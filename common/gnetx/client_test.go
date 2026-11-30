@@ -34,6 +34,7 @@ func noopClientHandler() Handler {
 
 // TestClientSend：Client 连到 server，WriteAsync 发 echo，server 回包，client handler 收到。
 func TestClientSend(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -82,6 +83,7 @@ func TestClientSend(t *testing.T) {
 
 // TestClientRequestResponse：Client 发 Request 等 server 回包（Response 自动路由）。
 func TestClientRequestResponse(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -120,6 +122,7 @@ func TestClientRequestResponse(t *testing.T) {
 
 // TestClientRequestTimeout：Request 超时返回错误。
 func TestClientRequestTimeout(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) { return nil, nil })
@@ -146,6 +149,7 @@ func TestClientRequestTimeout(t *testing.T) {
 
 // TestClientConnectFailureStartsReconnect：首次拨号失败时返回 client 并启动后台重连。
 func TestClientConnectFailureStartsReconnect(t *testing.T) {
+	t.Parallel()
 	port := freePort(t) // 未监听端口
 
 	cli, err := NewClient("127.0.0.1:"+strconv.Itoa(port),
@@ -165,6 +169,7 @@ func TestClientConnectFailureStartsReconnect(t *testing.T) {
 
 // TestClientOnConnect：TCP 连接建立触发 OnConnect 回调。
 func TestClientOnConnect(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	stop := startServer(t, port, noopServerHandler())
 	defer stop()
@@ -193,6 +198,7 @@ func TestClientOnConnect(t *testing.T) {
 
 // TestClientSendViaClient：使用 Client.WriteAsync 便捷方法。
 func TestClientSendViaClient(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -235,6 +241,7 @@ func TestClientSendViaClient(t *testing.T) {
 
 // TestClientRequestViaClient：使用 Client.Request 便捷方法（而非 Session().Request）。
 func TestClientRequestViaClient(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -273,6 +280,7 @@ func TestClientRequestViaClient(t *testing.T) {
 
 // TestClientOpsOnDisconnected：连接关闭后 WriteAsync/Request 返回 ErrSessionClosed。
 func TestClientOpsOnDisconnected(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	stop := startServer(t, port, noopServerHandler())
 	defer stop()
@@ -297,6 +305,7 @@ func TestClientOpsOnDisconnected(t *testing.T) {
 
 // TestClientCloseIdempotent：多次 Close 不 panic。
 func TestClientCloseIdempotent(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	stop := startServer(t, port, noopServerHandler())
 	defer stop()
@@ -316,6 +325,7 @@ func TestClientCloseIdempotent(t *testing.T) {
 
 // TestHandlerError：client handler 返回 error 不 panic，仅日志。
 func TestHandlerError(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -349,6 +359,7 @@ func TestHandlerError(t *testing.T) {
 
 // TestClientOnConnectOnReconnect：OnConnect 在每次 TCP 连接建立时触发（含重连）。
 func TestClientOnConnectOnReconnect(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -413,6 +424,7 @@ func TestClientOnConnectOnReconnect(t *testing.T) {
 // TestClientReconnect：连接被服务端断开后，Client 按固定间隔自动重连到仍在运行的 server，
 // 且重连后 Session 可正常收发。用连接计数监听器判定重连发生（server 全程不停，避免端口复用抖动）。
 func TestClientReconnect(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -481,6 +493,7 @@ func TestClientReconnect(t *testing.T) {
 
 // TestClientRequestViaServer 验证 Client 单连接模型下 Request/Response 全链路。
 func TestClientRequestViaServer(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvStop := startServer(t, port, HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -515,6 +528,7 @@ func TestClientRequestViaServer(t *testing.T) {
 
 // TestClientSessionNilAfterClose 验证 Close 后 Session() 返回 nil。
 func TestClientSessionNilAfterClose(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	stop := startServer(t, port, noopServerHandler())
 	defer stop()
@@ -536,6 +550,7 @@ func TestClientSessionNilAfterClose(t *testing.T) {
 
 // TestClientHeartbeat 验证 client 按 HeartbeatInterval 定时发送心跳报文。
 func TestClientHeartbeat(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	hbCh := make(chan struct{}, 10)
@@ -575,6 +590,7 @@ func TestClientHeartbeat(t *testing.T) {
 
 // TestClientHeartbeatDisabled 验证 HeartbeatInterval=0 时不发送心跳。
 func TestClientHeartbeatDisabled(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	hbCh := make(chan struct{}, 10)
@@ -614,6 +630,7 @@ func TestClientHeartbeatDisabled(t *testing.T) {
 
 // TestClientIdleTimeout 验证 client 空闲超时关闭（通过 server idle timeout 断开 client）。
 func TestClientIdleTimeout(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srv, err := NewServer(

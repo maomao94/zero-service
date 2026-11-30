@@ -7,6 +7,7 @@ import (
 )
 
 func TestRouterRouteByID(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	r.RegisterFunc(1, func(ctx context.Context, c Conn, msg any) (any, error) {
 		return "handler-1", nil
@@ -26,6 +27,7 @@ func TestRouterRouteByID(t *testing.T) {
 }
 
 func TestRouterNoHandler(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	_, err := r.Handle(context.Background(), nil, testMsg{id: 999})
 	if !errors.Is(err, ErrNoHandler) {
@@ -34,6 +36,7 @@ func TestRouterNoHandler(t *testing.T) {
 }
 
 func TestRouterFallback(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	r.FallbackFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
 		return "fallback", nil
@@ -45,6 +48,7 @@ func TestRouterFallback(t *testing.T) {
 }
 
 func TestRouterMsgNotIdentifiable(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	r.RegisterFunc(1, func(ctx context.Context, c Conn, msg any) (any, error) {
 		return "handler-1", nil
@@ -64,6 +68,7 @@ func TestRouterMsgNotIdentifiable(t *testing.T) {
 }
 
 func TestHandleTyped(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	HandleTyped(r, 1, func(ctx context.Context, c Conn, msg testMsg) (any, error) {
 		return msg.id * 10, nil
@@ -81,6 +86,7 @@ func TestHandleTyped(t *testing.T) {
 }
 
 func TestRouterResolve(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	r.RegisterFunc(42, func(ctx context.Context, c Conn, msg any) (any, error) {
 		return "resolved", nil
@@ -102,6 +108,7 @@ func TestRouterResolve(t *testing.T) {
 }
 
 func TestRouterAsyncEntryIsAsyncHandler(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	r.RegisterFunc(1, func(ctx context.Context, c Conn, msg any) (any, error) {
 		return "sync", nil
@@ -118,6 +125,7 @@ func TestRouterAsyncEntryIsAsyncHandler(t *testing.T) {
 }
 
 func TestRouterSyncEntryNotAsync(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	r.RegisterFunc(1, func(ctx context.Context, c Conn, msg any) (any, error) {
 		return "sync", nil
@@ -133,6 +141,7 @@ func TestRouterSyncEntryNotAsync(t *testing.T) {
 }
 
 func TestHandleTypedAsyncResolvesToAsyncHandler(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	HandleTypedAsync(r, 1, func(ctx context.Context, c Conn, msg testMsg) (any, error) {
 		return "async-typed", nil
@@ -148,6 +157,7 @@ func TestHandleTypedAsyncResolvesToAsyncHandler(t *testing.T) {
 }
 
 func TestRouterFallbackFuncAsyncIsAsync(t *testing.T) {
+	t.Parallel()
 	r := NewRouter()
 	r.FallbackFuncAsync(func(ctx context.Context, c Conn, msg any) (any, error) {
 		return "async-fallback", nil

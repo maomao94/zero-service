@@ -20,6 +20,7 @@ type testClient struct{ cid string }
 func (c testClient) ClientID() string { return c.cid }
 
 func TestMessageInterfaces(t *testing.T) {
+	t.Parallel()
 	var (
 		corr Correlatable       = testReq{serial: 1}
 		resp Response           = testResp{respSerial: 1}
@@ -51,6 +52,7 @@ func TestMessageInterfaces(t *testing.T) {
 }
 
 func TestErrorsAreSentinel(t *testing.T) {
+	t.Parallel()
 	errs := []error{
 		ErrIncompletePacket,
 		ErrFrameTooLarge,

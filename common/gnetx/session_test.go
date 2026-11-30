@@ -26,6 +26,7 @@ func (c *ctxCaptureCodec) Encode(ctx context.Context, _ any, _ Conn) ([]byte, er
 }
 
 func TestSessionManagerGetAllCount(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	mc1 := newMockConn(nil)
 	mc2 := newMockConn(nil)
@@ -54,6 +55,7 @@ func TestSessionManagerGetAllCount(t *testing.T) {
 }
 
 func TestSessionManagerDoesNotAddClosedSession(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	cn := newSession("closed-before-add", newMockConn(nil), newTestCodec(), mgr, nil)
 	if err := cn.Close(); err != nil {
@@ -71,6 +73,7 @@ func TestSessionManagerDoesNotAddClosedSession(t *testing.T) {
 }
 
 func TestSessionManagerRejectsUnmanagedSessionBinding(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	cn := newSession("not-added", newMockConn(nil), newTestCodec(), mgr, nil)
 
@@ -83,6 +86,7 @@ func TestSessionManagerRejectsUnmanagedSessionBinding(t *testing.T) {
 }
 
 func TestSessionManagerClientIDConflict(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	mc1 := newMockConn(nil)
 	mc2 := newMockConn(nil)
@@ -113,6 +117,7 @@ func TestSessionManagerClientIDConflict(t *testing.T) {
 }
 
 func TestSessionManagerClientIDRebindRemovesPreviousIndex(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	cn := newSession("session-1", newMockConn(nil), newTestCodec(), mgr, nil)
 	mgr.add(cn)
@@ -133,6 +138,7 @@ func TestSessionManagerClientIDRebindRemovesPreviousIndex(t *testing.T) {
 }
 
 func TestSessionManagerIDNamespacesAreIndependent(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	bySessionID := newSession("shared-id", newMockConn(nil), newTestCodec(), mgr, nil)
 	byClientID := newSession("session-2", newMockConn(nil), newTestCodec(), mgr, nil)
@@ -151,6 +157,7 @@ func TestSessionManagerIDNamespacesAreIndependent(t *testing.T) {
 }
 
 func TestBindClientIDValidation(t *testing.T) {
+	t.Parallel()
 	cn := newSession("session-1", newMockConn(nil), newTestCodec(), nil, nil)
 	if err := cn.BindClientID(""); !errors.Is(err, ErrInvalidClientID) {
 		t.Fatalf("empty client ID error = %v, want ErrInvalidClientID", err)
@@ -165,6 +172,7 @@ func TestBindClientIDValidation(t *testing.T) {
 }
 
 func TestClientSessionConcurrentBindAndClose(t *testing.T) {
+	t.Parallel()
 	cn := newSession("client-session", newMockConn(nil), newTestCodec(), nil, nil)
 
 	var wg sync.WaitGroup
@@ -191,6 +199,7 @@ func TestClientSessionConcurrentBindAndClose(t *testing.T) {
 }
 
 func TestClientDoesNotExposeClosedSession(t *testing.T) {
+	t.Parallel()
 	cn := newSession("client-session", newMockConn(nil), newTestCodec(), nil, nil)
 	cli := &Client{}
 	cli.sess.Store(cn)
@@ -207,6 +216,7 @@ func TestClientDoesNotExposeClosedSession(t *testing.T) {
 }
 
 func TestSessionManagerConcurrentClientIDBinding(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	cn := newSession("session-1", newMockConn(nil), newTestCodec(), mgr, nil)
 	mgr.add(cn)
@@ -232,6 +242,7 @@ func TestSessionManagerConcurrentClientIDBinding(t *testing.T) {
 }
 
 func TestSessionManagerConcurrentBindAndClose(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	cn := newSession("session-close-race", newMockConn(nil), newTestCodec(), mgr, nil)
 	mgr.add(cn)
@@ -261,6 +272,7 @@ func TestSessionManagerConcurrentBindAndClose(t *testing.T) {
 }
 
 func TestSessionManagerRemove(t *testing.T) {
+	t.Parallel()
 	mgr := NewSessionManager(nil)
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), mgr, nil)
@@ -287,6 +299,7 @@ func TestSessionManagerRemove(t *testing.T) {
 }
 
 func TestSessionAttributes(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 
@@ -313,6 +326,7 @@ func TestSessionAttributes(t *testing.T) {
 }
 
 func TestSessionCloseIdempotent(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 
@@ -328,6 +342,7 @@ func TestSessionCloseIdempotent(t *testing.T) {
 }
 
 func TestSessionCloseFromEventLoopOnlyMarksState(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 
@@ -345,6 +360,7 @@ func TestSessionCloseFromEventLoopOnlyMarksState(t *testing.T) {
 }
 
 func TestSessionCreatedAt(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 	if cn.CreatedAt().IsZero() {
@@ -353,6 +369,7 @@ func TestSessionCreatedAt(t *testing.T) {
 }
 
 func TestSessionRemoteAddrLocalAddr(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 	wantRemote := mc.remote.String()
@@ -369,6 +386,7 @@ func TestSessionRemoteAddrLocalAddr(t *testing.T) {
 }
 
 func TestSessionIDAndClientID(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("my-id", mc, newTestCodec(), nil, nil)
 	var clientConn ClientConn = cn
@@ -398,6 +416,7 @@ func TestSessionIDAndClientID(t *testing.T) {
 }
 
 func TestSessionLastActiveAt(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 
@@ -414,6 +433,7 @@ func TestSessionLastActiveAt(t *testing.T) {
 }
 
 func TestSessionSendOnClosed(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 	cn.Close()
@@ -424,6 +444,7 @@ func TestSessionSendOnClosed(t *testing.T) {
 }
 
 func TestSessionSendPassesContextToCodec(t *testing.T) {
+	t.Parallel()
 	codec := &ctxCaptureCodec{}
 	cn := newSession("id1", newMockConn(nil), codec, nil, nil)
 	ctx := context.WithValue(context.Background(), ctxTestKey{}, "value")
@@ -437,6 +458,7 @@ func TestSessionSendPassesContextToCodec(t *testing.T) {
 }
 
 func TestServerWriteReplyPassesContextToCodec(t *testing.T) {
+	t.Parallel()
 	codec := &ctxCaptureCodec{}
 	cn := newSession("id1", newMockConn(nil), codec, nil, nil)
 	srv := &Server{opts: ServerOptions{Codec: codec}}
@@ -451,6 +473,7 @@ func TestServerWriteReplyPassesContextToCodec(t *testing.T) {
 }
 
 func TestSessionRequestOnClosed(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 	cn.Close()
@@ -462,6 +485,7 @@ func TestSessionRequestOnClosed(t *testing.T) {
 }
 
 func TestSessionRequestNilReplyPool(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 
@@ -472,6 +496,7 @@ func TestSessionRequestNilReplyPool(t *testing.T) {
 }
 
 func TestSessionResolveResponseNilReplyPool(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	cn := newSession("id1", mc, newTestCodec(), nil, nil)
 
@@ -481,6 +506,7 @@ func TestSessionResolveResponseNilReplyPool(t *testing.T) {
 }
 
 func TestSessionResolveResponseEmptyTID(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	replyPool := antsx.NewReplyPool[any]()
 	defer replyPool.Close()
@@ -492,6 +518,7 @@ func TestSessionResolveResponseEmptyTID(t *testing.T) {
 }
 
 func TestSessionResolveResponse(t *testing.T) {
+	t.Parallel()
 	mc := newMockConn(nil)
 	replyPool := antsx.NewReplyPool[any]()
 	defer replyPool.Close()
@@ -513,6 +540,7 @@ func TestSessionResolveResponse(t *testing.T) {
 }
 
 func TestNewSessionID(t *testing.T) {
+	t.Parallel()
 	id1 := newSessionID()
 	id2 := newSessionID()
 	if id1 == "" || id2 == "" {
@@ -524,6 +552,7 @@ func TestNewSessionID(t *testing.T) {
 }
 
 func TestSessionNextSendSeqStartsAtConfiguredValue(t *testing.T) {
+	t.Parallel()
 	cn := newSession("id1", newMockConn(nil), newTestCodec(), nil, nil, 7)
 
 	if seq := cn.NextSendSeq(); seq != 7 {
@@ -535,6 +564,7 @@ func TestSessionNextSendSeqStartsAtConfiguredValue(t *testing.T) {
 }
 
 func TestSequenceStartAppliedByConnectionOwners(t *testing.T) {
+	t.Parallel()
 	serverConn := newMockConn(nil)
 	srv := &Server{
 		opts: ServerOptions{Codec: newTestCodec(), SequenceStart: 10},
@@ -564,6 +594,7 @@ func TestSequenceStartAppliedByConnectionOwners(t *testing.T) {
 }
 
 func TestNextSendSeqConcurrent(t *testing.T) {
+	t.Parallel()
 	cn := newSession("id1", newMockConn(nil), newTestCodec(), nil, nil)
 	const goroutines = 16
 	const calls = 1000
@@ -605,6 +636,7 @@ func TestNextSendSeqConcurrent(t *testing.T) {
 }
 
 func TestNextSendSeqViaConnInterface(t *testing.T) {
+	t.Parallel()
 	cn := newSession("id1", newMockConn(nil), newTestCodec(), nil, nil)
 	var conn Conn = cn
 
@@ -617,6 +649,7 @@ func TestNextSendSeqViaConnInterface(t *testing.T) {
 }
 
 func TestNextSendSeqViaServerConn(t *testing.T) {
+	t.Parallel()
 	srv := &Server{
 		opts: ServerOptions{Codec: newTestCodec(), SequenceStart: 5},
 		mgr:  NewSessionManager(nil),
@@ -635,6 +668,7 @@ func TestNextSendSeqViaServerConn(t *testing.T) {
 }
 
 func TestNextSendSeqViaClientConn(t *testing.T) {
+	t.Parallel()
 	conn := newMockConn(nil)
 	cli := &Client{opts: ClientOptions{Codec: newTestCodec(), SequenceStart: 100}}
 	cli.OnOpen(conn)
@@ -649,6 +683,7 @@ func TestNextSendSeqViaClientConn(t *testing.T) {
 }
 
 func TestNextSendSeqViaDialerConn(t *testing.T) {
+	t.Parallel()
 	conn := newMockConn(nil)
 	d := &Dialer{opts: ClientOptions{Codec: newTestCodec(), SequenceStart: 200}}
 	d.OnOpen(conn)

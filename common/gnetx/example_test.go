@@ -89,6 +89,7 @@ func freePortExample() int {
 // TestExampleMinimalProtocol 演示：server 收 REQ 回 RESP，原始 TCP client 发请求收响应。
 // 这是 gnetx 最小可用形态：Codec + Handler + Server。
 func TestExampleMinimalProtocol(t *testing.T) {
+	t.Parallel()
 	port := freePortExample()
 
 	// 1) 构造 server：handler 收到 exampleReq 返回 exampleResp

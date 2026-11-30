@@ -169,6 +169,7 @@ func startServer(t *testing.T, port int, handler Handler, opts ...ServerOption) 
 // === 测试 ===
 
 func TestServerEcho(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	handler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
 		if e, ok := msg.(*echoMsg); ok {
@@ -201,6 +202,7 @@ func TestServerEcho(t *testing.T) {
 }
 
 func TestServerResponseAutoRoute(t *testing.T) {
+	t.Parallel()
 	// server 主动 Request client（client 回 pong）。
 	// 这里用 goroutine 模拟：server handler 收到 ping 后 conn.Request 等回包。
 	// 但 on-loop 不能 Request，所以用 AsyncHandler offload。
@@ -248,6 +250,7 @@ func TestServerResponseAutoRoute(t *testing.T) {
 }
 
 func TestServerPartialFrame(t *testing.T) {
+	t.Parallel()
 	// 验证半包：先发一半，等一会再发另一半，server 应正确拼接。
 	port := freePort(t)
 	handler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -282,6 +285,7 @@ func TestServerPartialFrame(t *testing.T) {
 }
 
 func TestServerMultipleFramesInOnePacket(t *testing.T) {
+	t.Parallel()
 	// 验证粘包：一次发两帧，server 应分别处理并回两包。
 	port := freePort(t)
 	handler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -317,6 +321,7 @@ func TestServerMultipleFramesInOnePacket(t *testing.T) {
 }
 
 func TestServerIdleTimeout(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	handler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) { return nil, nil })
 	stop := startServer(t, port, handler, WithIdleTimeout(300*time.Millisecond))
@@ -338,6 +343,7 @@ func TestServerIdleTimeout(t *testing.T) {
 }
 
 func TestServerGracefulShutdown(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	handler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
 		if e, ok := msg.(*echoMsg); ok {
@@ -387,6 +393,7 @@ func TestServerGracefulShutdown(t *testing.T) {
 }
 
 func TestServerShutdownBeforeRunClosesReplyPool(t *testing.T) {
+	t.Parallel()
 	srv, err := NewServer(
 		WithAddr("127.0.0.1:0"),
 		WithCodec(newTestCodec()),
@@ -406,6 +413,7 @@ func TestServerShutdownBeforeRunClosesReplyPool(t *testing.T) {
 }
 
 func TestServerRunFailureClosesReplyPool(t *testing.T) {
+	t.Parallel()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
@@ -431,6 +439,7 @@ func TestServerRunFailureClosesReplyPool(t *testing.T) {
 
 // TestServerHandlerError：handler 返回 error 不 panic，不回包，记日志。
 func TestServerHandlerError(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	handler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
 		if _, ok := msg.(*echoMsg); ok {
@@ -461,6 +470,7 @@ func TestServerHandlerError(t *testing.T) {
 
 // TestServerDecodeErrorLogOnly：DecodeErrorLogOnly 下解码错误不关闭连接。
 func TestServerDecodeErrorLogOnly(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	handler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
 		if e, ok := msg.(*echoMsg); ok {
@@ -523,6 +533,7 @@ func isTimeout(err error) bool {
 // TestServerOnCloseNilContext 验证 OnClose 收到 nil context 时不 panic。
 // 正常流程 OnOpen 总会 SetContext，但防御性测试确认没问题。
 func TestServerOnCloseNilContext(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) { return nil, nil })
 
@@ -547,6 +558,7 @@ func TestServerOnCloseNilContext(t *testing.T) {
 
 // TestServerDecodeErrorClose 验证 DecodeErrorClose（默认）下，不可恢复解码错误会关闭连接。
 func TestServerDecodeErrorClose(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) { return nil, nil })
 	stop := startServer(t, port, srvHandler)

@@ -14,6 +14,7 @@ import (
 // TestServerWithServiceGroup 验证 Server 实现 service.Service 接口，可接入 service.NewServiceGroup()。
 // 用 service.Group 管理 Server 生命周期（Start 阻塞，proc 信号或 Stop 触发停止）。
 func TestServerWithServiceGroup(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srv, err := NewServer(

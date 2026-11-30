@@ -29,6 +29,9 @@ jobs:
       # 第 1 步：把仓库代码下载到虚拟机
       - name: Check out code
         uses: actions/checkout@v7   # 官方 checkout 动作
+        with:
+          # PR 上要拿 HEAD^1（基线提交）算改动包，depth=2 才带得到父提交
+          fetch-depth: 2
 
       # 第 2 步：安装 Go
       - name: Set up Go
@@ -36,9 +39,42 @@ jobs:
         with:
           go-version-file: go.mod  # 自动读取 go.mod 里的 go 版本，保持本地和 CI 一致
           check-latest: true       # 有更新的补丁版本就用最新的
-          cache: true              # 缓存 Go 模块，加快下次运行
+          cache: false             # 关掉内置缓存，改用下面带 restore-keys 的缓存（见说明）
 
-      # 第 3 步：装系统依赖
+      # 第 3 步：恢复 Go 模块缓存 + 编译缓存
+      # 为什么不用 setup-go 的 cache: true：
+      #   它的 key 里写死了 go.sum 的 hash，也没有 restore-keys，
+      #   dependabot 每次升一个依赖就换 key、整份缓存 0 命中，
+      #   vet + test 两轮全量重编要 20 分钟。
+      # 这里改成一个滚动 key，并用 restore-keys 做前缀回退：
+      #   Go 的 build cache 是内容寻址的，依赖变了也只有受影响的包需要重编，
+      #   没变的编译产物继续命中。
+      # 为什么 PR 只恢复不保存：
+      #   dependabot 之类的 PR 如果也写缓存，一个 2.7GB 的条目会把仓库 10GB 配额
+      #   直接挤爆，主干上正在用的缓存反而被 LRU 淘汰，所以只让主干 push 负责写。
+      - name: Restore Go caches (PR)
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-
+
+      - name: Restore and save Go caches (mainline)
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-
+
+      # 第 4 步：装系统依赖
       # 本项目用了几个 C 库，这里逐一说明哪些必须装、哪些不用：
       #   - GEOS（common/gisx/geos → go-geos）：必须装 libgeos-dev，
       #     编译时要 pkg-config 能找到 geos.pc，否则报 Package geos was not found
@@ -51,16 +87,51 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgeos-dev
 
-      # 第 4 步：下载依赖
+      # 第 5 步：下载依赖
+      # 只做下载，不做隐式升级：go get -d 会解析并可能改动 go.mod，
+      # 而 go mod download 只按 go.mod/go.sum 拉取，更快也更确定。
       - name: Get dependencies
-        run: |
-          go get -v -t -d ./...    # 拉取 go.mod 声明的所有依赖
+        run: go mod download
 
-      # 第 5 步：静态检查（go vet 是 Go 自带的代码质量检查）
+      # 第 6 步：静态检查（go vet 是 Go 自带的代码质量检查）
+      # go vet 的耗时几乎全在编译整棵依赖树（冷缓存约 8 分钟，热缓存约 45 秒），
+      # 所以 PR 上只校验有 Go 改动的包，主干 push 仍做全量校验。
+      # 注意：go vet 与 staticcheck 的检查集并不完全重合，两边都保留，不做互相替代。
       - name: Vet
-        run: go vet ./...
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -uo pipefail
+          reason=""
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            reason="非 PR 事件，执行全量 go vet"
+          elif ! git rev-parse --verify --quiet HEAD^1 >/dev/null; then
+            reason="取不到 PR 基线提交，回退为全量 go vet"
+          elif ! git diff --name-only --diff-filter=d HEAD^1 HEAD -- '*.go' > "$RUNNER_TEMP/changed_go_files.txt"; then
+            reason="计算 PR 改动文件失败，回退为全量 go vet"
+          fi
 
-      # 第 6 步：校验 go.mod/go.sum 是否已整理
+          if [ -n "$reason" ]; then
+            echo "$reason"
+            go vet ./...
+            exit $?
+          fi
+
+          # 包路径统一加 ./ 前缀；仓库根目录的包 dirname 是 "."，单独还原成 "."
+          pkgs=()
+          while IFS= read -r pkg; do
+            [ -n "$pkg" ] && pkgs+=("$pkg")
+          done < <(xargs -r -n1 dirname < "$RUNNER_TEMP/changed_go_files.txt" | sort -u \
+                   | sed -e 's|^|./|' -e 's|^\./\.$|.|')
+          if [ ${#pkgs[@]} -eq 0 ]; then
+            echo "PR 未改动 Go 文件，跳过 go vet"
+            exit 0
+          fi
+          echo "PR 改动涉及的包："
+          printf '%s\n' "${pkgs[@]}"
+          go vet "${pkgs[@]}"
+
+      # 第 7 步：校验 go.mod/go.sum 是否已整理
       # go mod tidy 后若文件有改动，说明有人提交了未整理的依赖，
       # 直接失败并提示，避免 develop 上依赖状态漂移（参考 go-zero 的做法）
       - name: Check go mod tidy
@@ -71,6 +142,6 @@ jobs:
             exit 1
           fi
 
-      # 第 7 步：跑全部单元测试，带 -race 开启数据竞争检测
+      # 第 8 步：跑全部单元测试，带 -race 开启数据竞争检测
       - name: Test
         run: go test -race ./...
