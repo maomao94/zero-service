@@ -65,7 +65,7 @@ require (
 	github.com/qiniu/go-sdk/v7 v7.32.0
 	github.com/redis/go-redis/v9 v9.24.0
 	github.com/robfig/cron/v3 v3.0.1
-	github.com/segmentio/kafka-go v0.4.47
+	github.com/segmentio/kafka-go v0.4.51
 	github.com/shopspring/decimal v1.6.0
 	github.com/spf13/cast v1.10.0
 	github.com/taosdata/driver-go/v3 v3.8.2
