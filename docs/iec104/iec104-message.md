@@ -107,7 +107,8 @@
 - `traceId` 和 `headers.traceparent` 中的 trace ID 一致。
 - Kafka、MQTT、gRPC 三条推送通道的 JSON payload 均包含上述字段。
 - Kafka 额外在消息 headers 中携带 `traceparent`（Kafka 原生 header 机制）；该 header 只在本次 broker 投递内有效，bridge 类服务转发时只透传 payload。
-- MQTT 通道的 trace 头由 `common/mqttx` 的 `Publish` 自动注入：payload 已带 `traceparent` 时原字节不动，未带时才在末尾追加顶层 `headers`；因此这两条通道的报文结构一致，消费端一次 `json.Unmarshal` 即可。
+- MQTT 通道的 ASDU payload 自带顶层 `headers`（由 `iec104.TraceHeaders` 写入），与 Kafka 通道结构一致；`common/mqttx` 的 `Publish` 不改写任何报文，ASDU 推送走的就是这条路径。
+- 其他业务报文如需跨 MQTT 续接 trace，由发送方显式调用 `mqttx.PublishWithTrace`，报文会被包成 `{"headers":...,"otel_payload":<原始 payload>}` 信封（业务字节原样嵌套）；这是独立于 ASDU 契约的传输层封装，mqttx 消费侧会自动解封并把原始字节交给 handler。
 - gRPC `PushChunkAsdu` 的 `streamevent.MsgBody` 同样包含 `traceId` 和 `headers` 字段。
 - 批量转发（`PushAsduChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace；逐条链路靠每条消息自己的 `headers` 续接。
 - 无有效 span context 时（如手动重发），`traceId` 和 `headers` 均缺省。

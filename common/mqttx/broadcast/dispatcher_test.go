@@ -85,6 +85,10 @@ func (m *mockMqttClient) Publish(_ context.Context, topic string, payload []byte
 	return err
 }
 
+func (m *mockMqttClient) PublishWithTrace(ctx context.Context, topic string, payload []byte) (string, error) {
+	return "", m.Publish(ctx, topic, payload)
+}
+
 func (m *mockMqttClient) Close() {}
 
 func (m *mockMqttClient) GetClientID() string { return "mock-client" }

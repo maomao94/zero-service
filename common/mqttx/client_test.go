@@ -529,8 +529,8 @@ func TestPublishGuardsConnectionAndReportsTokenErrors(t *testing.T) {
 	})
 }
 
-// 覆盖 Publish 的自动注入：ctx 有 span 时对 JSON 对象追加 headers，原有字节保持不变。
-func TestPublishInlinesTraceHeaders(t *testing.T) {
+// Publish 不替业务决定消息体内容：ctx 带 span 也必须原样发送，trace 由 PublishWithTrace 显式携带。
+func TestPublishKeepsPayloadBytes(t *testing.T) {
 	setupTestPropagator(t)
 	ctx := withTestSpanContext(context.Background())
 
@@ -543,66 +543,102 @@ func TestPublishInlinesTraceHeaders(t *testing.T) {
 	}
 
 	_, publishes := paho.snapshot()
-	if len(publishes) != 1 {
-		t.Fatalf("publish calls = %d, want 1", len(publishes))
+	if len(publishes) != 1 || string(publishes[0].payload) != original {
+		t.Fatalf("Publish must not rewrite payload: %q", string(publishes[0].payload))
 	}
-	sent := string(publishes[0].payload)
-	if !strings.HasPrefix(sent, original[:len(original)-1]) {
-		t.Fatalf("original bytes not preserved: %q", sent)
+}
+
+// PublishWithTrace 用 {"headers":...,"otel_payload":...} 两字段信封承载 trace，业务字节原样嵌套。
+func TestPublishWithTraceWrapsOTelPayload(t *testing.T) {
+	setupTestPropagator(t)
+	ctx := withTestSpanContext(context.Background())
+
+	const original = `{"a":1,"msg":"hi"}`
+	publish := func(t *testing.T, ctx context.Context, payload string) fakePublish {
+		t.Helper()
+		paho := newFakePahoClient(true)
+		c := newTestMqttClient(paho)
+		if _, err := c.PublishWithTrace(ctx, "device/1", []byte(payload)); err != nil {
+			t.Fatalf("PublishWithTrace returned error: %v", err)
+		}
+		_, publishes := paho.snapshot()
+		if len(publishes) != 1 {
+			t.Fatalf("publish calls = %d, want 1", len(publishes))
+		}
+		return publishes[0]
 	}
 
-	var envelope struct {
-		A       int               `json:"a"`
-		Msg     string            `json:"msg"`
-		Headers map[string]string `json:"headers"`
-	}
-	if err := json.Unmarshal(publishes[0].payload, &envelope); err != nil {
+	sent := publish(t, ctx, original)
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(sent.payload, &fields); err != nil {
 		t.Fatalf("published payload is not valid json: %v", err)
 	}
-	if envelope.A != 1 || envelope.Msg != "hi" {
-		t.Fatalf("original fields lost after injection: %+v", envelope)
+	if len(fields) != 2 || fields["otel_payload"] == nil || fields["headers"] == nil {
+		t.Fatalf("envelope fields = %v, want exactly headers and otel_payload", keysOf(fields))
 	}
-	if envelope.Headers["traceparent"] != testSpanTraceparent() {
-		t.Fatalf("unexpected traceparent: %+v", envelope.Headers)
+	if got := string(fields["otel_payload"]); got != original {
+		t.Fatalf("otel_payload = %q, want original bytes %q", got, original)
 	}
+	var headers map[string]string
+	if err := json.Unmarshal(fields["headers"], &headers); err != nil {
+		t.Fatalf("headers is not a string map: %v", err)
+	}
+	if headers["traceparent"] != testSpanTraceparent() {
+		t.Fatalf("unexpected traceparent: %+v", headers)
+	}
+
+	t.Run("returns trace id", func(t *testing.T) {
+		paho := newFakePahoClient(true)
+		c := newTestMqttClient(paho)
+		traceID, err := c.PublishWithTrace(ctx, "device/1", []byte(original))
+		if err != nil {
+			t.Fatalf("PublishWithTrace returned error: %v", err)
+		}
+		if traceID != testTraceID.String() {
+			t.Fatalf("traceId = %q, want %s", traceID, testTraceID)
+		}
+	})
 
 	t.Run("no span context publishes as is", func(t *testing.T) {
-		paho := newFakePahoClient(true)
-		c := newTestMqttClient(paho)
-
-		if err := c.Publish(context.Background(), "device/1", []byte(original)); err != nil {
-			t.Fatalf("Publish returned error: %v", err)
-		}
-		_, publishes := paho.snapshot()
-		if len(publishes) != 1 || string(publishes[0].payload) != original {
-			t.Fatalf("payload must stay untouched without span: %q", string(publishes[0].payload))
+		if got := publish(t, context.Background(), original); string(got.payload) != original {
+			t.Fatalf("payload must stay untouched without span: %q", string(got.payload))
 		}
 	})
 
-	t.Run("non-json payload sent as is", func(t *testing.T) {
-		paho := newFakePahoClient(true)
-		c := newTestMqttClient(paho)
-
-		if err := c.Publish(ctx, "device/1", []byte("hello")); err != nil {
-			t.Fatalf("Publish returned error: %v", err)
-		}
-		_, publishes := paho.snapshot()
-		if len(publishes) != 1 || string(publishes[0].payload) != "hello" {
-			t.Fatalf("unexpected publish: %+v", publishes)
+	t.Run("payload fields are nested verbatim", func(t *testing.T) {
+		const rawPayload = `{"a":1, "msg":"hi"}`
+		got := publish(t, ctx, rawPayload)
+		want := `{"headers":{"traceparent":"` + testSpanTraceparent() + `"},"otel_payload":` + rawPayload + `}`
+		if string(got.payload) != want {
+			t.Fatalf("envelope = %q, want %q", string(got.payload), want)
 		}
 	})
 
-	t.Run("existing headers are not duplicated", func(t *testing.T) {
-		paho := newFakePahoClient(true)
-		c := newTestMqttClient(paho)
-
-		const withHeaders = `{"a":1,"headers":{"traceparent":"00-keep-me"}}`
-		if err := c.Publish(ctx, "device/1", []byte(withHeaders)); err != nil {
-			t.Fatalf("Publish returned error: %v", err)
+	t.Run("empty payload sent as is", func(t *testing.T) {
+		if got := publish(t, ctx, ""); len(got.payload) != 0 {
+			t.Fatalf("empty payload must stay untouched: %q", string(got.payload))
 		}
-		_, publishes := paho.snapshot()
-		if len(publishes) != 1 || string(publishes[0].payload) != withHeaders {
-			t.Fatalf("payload with headers must not be rewritten: %q", string(publishes[0].payload))
+	})
+
+	t.Run("original payload is wrapped without inspection", func(t *testing.T) {
+		// 约定入参永远是原始业务报文：发送侧不扫描报文内容，自带 headers 的报文也原样嵌套
+		const asdu = `{"asdu":"raw","headers":{"traceparent":"00-keep-me"}}`
+		got := publish(t, ctx, asdu)
+		want := `{"headers":{"traceparent":"` + testSpanTraceparent() + `"},"otel_payload":` + asdu + `}`
+		if string(got.payload) != want {
+			t.Fatalf("envelope = %q, want %q", string(got.payload), want)
+		}
+	})
+
+	t.Run("business headers stay inside otel_payload", func(t *testing.T) {
+		const bizHeaders = `{"a":1,"headers":{"biz":"keep"}}`
+		got := publish(t, ctx, bizHeaders)
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(got.payload, &fields); err != nil {
+			t.Fatalf("published payload is not valid json: %v", err)
+		}
+		if string(fields["otel_payload"]) != bizHeaders {
+			t.Fatalf("business payload = %q, want %q", string(fields["otel_payload"]), bizHeaders)
 		}
 	})
 
@@ -612,10 +648,19 @@ func TestPublishInlinesTraceHeaders(t *testing.T) {
 		paho.publishToken = &fakeToken{err: publishErr}
 		c := newTestMqttClient(paho)
 
-		if err := c.Publish(ctx, "device/1", []byte(`{"a":1}`)); !errors.Is(err, publishErr) {
-			t.Fatalf("Publish error = %v, want publish error", err)
+		if _, err := c.PublishWithTrace(ctx, "device/1", []byte(`{"a":1}`)); !errors.Is(err, publishErr) {
+			t.Fatalf("PublishWithTrace error = %v, want publish error", err)
 		}
 	})
+}
+
+func keysOf(m map[string]json.RawMessage) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func TestProcessMessageDispatchesInlineTracePayload(t *testing.T) {
@@ -671,6 +716,81 @@ func TestProcessMessageDispatchesInlineTracePayload(t *testing.T) {
 		c.processMessage(&fakeMessage{topic: "empty/1", payload: nil}, "empty/+")
 		if called {
 			t.Fatal("empty payload must not reach handlers")
+		}
+	})
+}
+
+// 消费侧必须解开 otel_payload 信封：业务 handler 拿到的仍是发送侧的原始字节。
+func TestProcessMessageUnwrapsOTelPayload(t *testing.T) {
+	setupTestPropagator(t)
+	paho := newFakePahoClient(true)
+	c := newTestMqttClient(paho)
+
+	var gotPayload []byte
+	var gotTraceID string
+	c.handlerMgr.addHandler("device/+", ConsumeHandlerFunc(func(ctx context.Context, payload []byte, _ string, _ string) error {
+		gotPayload = append([]byte(nil), payload...)
+		gotTraceID = oteltrace.SpanContextFromContext(ctx).TraceID().String()
+		return nil
+	}))
+
+	const original = `{"a":1,"msg":"hi"}`
+	envelope := []byte(`{"headers":{"traceparent":"` + testSpanTraceparent() + `"},"otel_payload":` + original + `}`)
+
+	c.processMessage(&fakeMessage{topic: "device/1", payload: envelope, qos: 1, messageID: 8}, "device/+")
+
+	if string(gotPayload) != original {
+		t.Fatalf("handler payload = %q, want unwrapped %q", gotPayload, original)
+	}
+	if gotTraceID != testTraceID.String() {
+		t.Fatalf("handler traceId = %q, want %s", gotTraceID, testTraceID)
+	}
+
+	t.Run("envelope without traceparent still unwraps", func(t *testing.T) {
+		called := false
+		c.handlerMgr.addHandler("plain-env/+", ConsumeHandlerFunc(func(ctx context.Context, payload []byte, _ string, _ string) error {
+			called = true
+			if string(payload) != original {
+				t.Fatalf("handler payload = %q, want %q", payload, original)
+			}
+			if oteltrace.SpanContextFromContext(ctx).IsValid() {
+				t.Fatal("invalid envelope headers must not yield a span context")
+			}
+			return nil
+		}))
+		c.processMessage(&fakeMessage{topic: "plain-env/1", payload: []byte(`{"headers":{"biz":"x"},"otel_payload":` + original + `}`)}, "plain-env/+")
+		if !called {
+			t.Fatal("expected handler to be called")
+		}
+	})
+
+	t.Run("handler receives original bytes including formatting", func(t *testing.T) {
+		var got []byte
+		c.handlerMgr.addHandler("fmt/+", ConsumeHandlerFunc(func(_ context.Context, payload []byte, _ string, _ string) error {
+			got = append([]byte(nil), payload...)
+			return nil
+		}))
+		const raw = `{"a":1, "msg":"hi"}`
+		enveloped := []byte(`{"headers":{"traceparent":"` + testSpanTraceparent() + `"},"otel_payload":` + raw + `}`)
+		c.processMessage(&fakeMessage{topic: "fmt/1", payload: enveloped}, "fmt/+")
+		if string(got) != raw {
+			t.Fatalf("handler payload = %q, want original bytes %q", got, raw)
+		}
+	})
+
+	t.Run("business payload with same field name is not unwrapped", func(t *testing.T) {
+		called := false
+		const biz = `{"otel_payload":"business-text"}`
+		c.handlerMgr.addHandler("biz/+", ConsumeHandlerFunc(func(_ context.Context, payload []byte, _ string, _ string) error {
+			called = true
+			if string(payload) != biz {
+				t.Fatalf("handler payload = %q, want %q", payload, biz)
+			}
+			return nil
+		}))
+		c.processMessage(&fakeMessage{topic: "biz/1", payload: []byte(biz)}, "biz/+")
+		if !called {
+			t.Fatal("expected handler to be called")
 		}
 	})
 }

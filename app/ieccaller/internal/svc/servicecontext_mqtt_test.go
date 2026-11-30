@@ -66,6 +66,10 @@ func (f *fakeMqttClient) Publish(ctx context.Context, topic string, payload []by
 	return nil
 }
 
+func (f *fakeMqttClient) PublishWithTrace(ctx context.Context, topic string, payload []byte) (string, error) {
+	return "", f.Publish(ctx, topic, payload)
+}
+
 func (f *fakeMqttClient) Close() {}
 
 func (f *fakeMqttClient) GetClientID() string { return "fake-mqtt-client" }
