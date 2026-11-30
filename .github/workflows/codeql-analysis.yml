@@ -48,15 +48,27 @@ jobs:
 
       # 第 2 步：恢复 go.yml 在主干写的 Go 编译缓存（只读）
       # CodeQL 的 Autobuild 会用 go build 编译整棵树，缓存命中能省 5 分钟左右
-      - name: Restore Go caches
+      # 缓存在 go.yml 里拆成模块缓存（按 go.sum）和编译缓存（按周）两份，
+      # 这里的 key / restore-keys 必须和 go.yml 完全一致，否则命中不了。
+      - name: Compute build cache bucket
+        id: cache_bucket
+        run: echo "build=go-build-${{ runner.os }}-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Go module cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
           restore-keys: |
-            go-${{ runner.os }}-
+            go-mod-${{ runner.os }}-
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.cache_bucket.outputs.build }}
+          restore-keys: |
+            go-build-${{ runner.os }}-
 
       # 第 3 步：初始化 CodeQL
       # 告诉工具要分析哪种语言、用哪套内置规则

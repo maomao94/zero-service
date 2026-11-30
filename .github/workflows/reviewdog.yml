@@ -31,17 +31,29 @@ jobs:
           cache: false
 
       # 只恢复 go.yml 在主干上写好的同一套缓存，不再自己写：
-      # 多个 Go job 各存一份 2.7GB 会互相挤爆仓库缓存配额。
+      # 多个 Go job 各存一份会把仓库 10GB 缓存配额挤爆。
       # staticcheck 同样要编译整棵树，恢复缓存后从 9 分钟降到 2 分钟内。
-      - name: Restore Go caches
+      # 缓存在 go.yml 里拆成了模块缓存（按 go.sum）和编译缓存（按周）两份，
+      # 这里的 key / restore-keys 必须和 go.yml 完全一致，否则命中不了。
+      - name: Compute build cache bucket
+        id: cache_bucket
+        run: echo "build=go-build-${{ runner.os }}-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Go module cache
         uses: actions/cache/restore@v6
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
           restore-keys: |
-            go-${{ runner.os }}-
+            go-mod-${{ runner.os }}-
+
+      - name: Restore Go build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.cache_bucket.outputs.build }}
+          restore-keys: |
+            go-build-${{ runner.os }}-
 
       # 装系统依赖（和 go.yml 保持一致）
       # GEOS（common/gisx/geos → go-geos）必须装 libgeos-dev，缺了 geos.pc
