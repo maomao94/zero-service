@@ -59,11 +59,8 @@ jobs:
         with:
           path: ~/go/pkg/mod
           key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
-          # 第二个前缀是迁移用的：旧版合并缓存 go-<os>-<go.sum> 里同样含模块目录，
-          # 新 key 体系生效后的第一次运行可以靠它热启动，旧条目淘汰后这行可删
           restore-keys: |
             go-mod-${{ runner.os }}-
-            go-${{ runner.os }}-
 
       - name: Restore Go build cache
         uses: actions/cache/restore@v6

@@ -71,6 +71,10 @@ jobs:
       #   PR 也写缓存的话，一份 1~2GB 的条目会把仓库 10GB 配额挤爆，
       #   主干上正在用的缓存反而被 LRU 淘汰，所以只让主干 push 负责写。
       #   分片后只让 shard 1 写，避免两个分片同时抢同一个 key。
+      #
+      # 切换缓存体系的代价：actions/cache 的条目版本里包含 path，
+      # 旧的合并条目（path 同时含模块目录和编译目录）没法被新的单路径步骤复用，
+      # 所以合入后第一次 run 会冷启动一次（约 15~20 分钟），之后恢复正常。
 
       # 编译缓存按周分桶：同一周内 key 固定，保存一次后其余 run 自动跳过，
       # 依赖变更也不会产生新条目。
@@ -84,11 +88,8 @@ jobs:
         with:
           path: ~/go/pkg/mod
           key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
-          # 第二个前缀是迁移用的：旧版合并缓存 go-<os>-<go.sum> 里同样含模块目录，
-          # 新 key 体系生效后的第一次运行可以靠它热启动，旧条目淘汰后这行可删
           restore-keys: |
             go-mod-${{ runner.os }}-
-            go-${{ runner.os }}-
 
       - name: Restore Go build cache (PR / 非写入分片)
         if: github.event_name == 'pull_request' || matrix.shard != 1
@@ -105,11 +106,8 @@ jobs:
         with:
           path: ~/go/pkg/mod
           key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
-          # 第二个前缀是迁移用的：旧版合并缓存 go-<os>-<go.sum> 里同样含模块目录，
-          # 新 key 体系生效后的第一次运行可以靠它热启动，旧条目淘汰后这行可删
           restore-keys: |
             go-mod-${{ runner.os }}-
-            go-${{ runner.os }}-
 
       - name: Restore and save Go build cache (mainline, shard 1)
         if: github.event_name != 'pull_request' && matrix.shard == 1
