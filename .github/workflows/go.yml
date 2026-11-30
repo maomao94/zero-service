@@ -54,7 +54,7 @@ jobs:
       #   直接挤爆，主干上正在用的缓存反而被 LRU 淘汰，所以只让主干 push 负责写。
       - name: Restore Go caches (PR)
         if: github.event_name == 'pull_request'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/go/pkg/mod
@@ -65,7 +65,7 @@ jobs:
 
       - name: Restore and save Go caches (mainline)
         if: github.event_name != 'pull_request'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/go/pkg/mod

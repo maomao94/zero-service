@@ -49,7 +49,7 @@ jobs:
       # 第 2 步：恢复 go.yml 在主干写的 Go 编译缓存（只读）
       # CodeQL 的 Autobuild 会用 go build 编译整棵树，缓存命中能省 5 分钟左右
       - name: Restore Go caches
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/go/pkg/mod
