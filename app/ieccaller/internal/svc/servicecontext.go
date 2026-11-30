@@ -24,6 +24,7 @@ import (
 	"zero-service/model/gormmodel"
 
 	"github.com/zeromicro/go-queue/kq"
+	"github.com/zeromicro/go-zero/core/executors"
 	"github.com/zeromicro/go-zero/core/jsonx"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/mr"
@@ -44,6 +45,7 @@ type ServiceContext struct {
 	ClientManager       *client.ClientManager
 	KafkaASDUPusher     *kq.Pusher
 	MqttClient          mqttx.Client
+	MqttAsduPusher      *MqttAsduPusher
 	StreamEventCli      streamevent.StreamEventClient
 	ChunkAsduPusher     *executorx.ChunkMessagesPusher
 	Broadcaster         broadcast.Broadcaster
@@ -99,6 +101,14 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		cfg.ClientID = svcCtx.broadcastInstanceId
 		svcCtx.MqttClient = mqttx.MustNewClient(cfg)
 	}
+	if svcCtx.MqttClient != nil && c.MqttConfig.IsPush && len(c.MqttConfig.Topic) > 0 {
+		svcCtx.MqttAsduPusher = NewMqttAsduPusher(
+			svcCtx.MqttClient,
+			svcCtx.mqttPublishTimeout(),
+			c.MqttAsduChunkBytes,
+			c.MqttAsduFlushInterval,
+		)
+	}
 	if len(c.StreamEventConf.Endpoints) > 0 || len(c.StreamEventConf.Target) > 0 {
 		streamEventCli := streamevent.NewStreamEventClient(zrpc.MustNewClient(c.StreamEventConf,
 			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
@@ -134,6 +144,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 				}
 			},
 			c.PushAsduChunkBytes,
+			executors.WithFlushInterval(c.PushAsduFlushInterval),
 		)
 	}
 	if len(c.DB.DataSource) > 0 {
@@ -175,7 +186,7 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			}
 		}
 	}
-	data.Headers, data.TraceId = iec104.TraceHeaders(ctx)
+	data.TraceId = iec104.TraceIdFromContext(ctx)
 	byteData, err := jsonx.Marshal(data)
 	if err != nil {
 		return fmt.Errorf("json marshal error: %w", err)
@@ -199,38 +210,32 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 				logx.WithContext(pushKafkaCtx).Errorf("failed to push asdu to kafka: %v", kafkaErr)
 			}
 		},
-		// MQTT 推送
+		// MQTT 推送：topic 在接收侧生成，发布交给独立的 MqttAsduPusher 队列，
+		// 避免 broker 抖动直接阻塞 ASDU 接收链路。
 		func() {
-			if !svc.Config.MqttConfig.IsPush {
+			if !svc.Config.MqttConfig.IsPush || svc.MqttAsduPusher == nil {
 				return
 			}
 			mqttCtx := logx.WithFields(ctx, logx.Field("channel", "mqtt"))
-			if svc.MqttClient == nil {
-				logx.WithContext(mqttCtx).Error("mqtt client is nil")
+			topicPatterns := svc.Config.MqttConfig.Topic
+			if len(topicPatterns) == 0 {
 				return
 			}
 
-			topics := svc.Config.MqttConfig.Topic
+			topics := make([]string, 0, len(topicPatterns))
+			for _, topicPattern := range topicPatterns {
+				topic, genErr := util.GenerateTopic(topicPattern, data)
+				if genErr != nil {
+					logx.WithContext(mqttCtx).Debugf("failed to generate mqtt topic, pattern: %s, err: %v", topicPattern, genErr)
+					continue
+				}
+				topics = append(topics, topic)
+			}
 			if len(topics) == 0 {
 				return
 			}
-
-			for _, topicPattern := range topics {
-				// 与 mqttx 客户端的等待上限保持一致：Timeout 同时约束连接与单次发布。
-				pushMqttCtx, cancel := context.WithTimeout(mqttCtx, svc.mqttPublishTimeout())
-				topic, genErr := util.GenerateTopic(topicPattern, data)
-				if genErr != nil {
-					logx.WithContext(pushMqttCtx).Debugf("failed to generate mqtt topic, pattern: %s, err: %v", topicPattern, genErr)
-					cancel()
-					continue
-				}
-				logx.WithContext(pushMqttCtx).Debugf("pushing asdu to mqtt topic: %s", topic)
-				mqttErr := svc.MqttClient.Publish(pushMqttCtx, topic, byteData)
-				cancel()
-				if mqttErr != nil {
-					logx.WithContext(pushMqttCtx).Errorf("failed to push asdu to mqtt topic: %s, err: %v", topic, mqttErr)
-					continue
-				}
+			if err := svc.MqttAsduPusher.Write(topics, byteData); err != nil {
+				logx.WithContext(mqttCtx).Errorf("failed to write asdu to mqtt pusher: %v", err)
 			}
 		},
 		func() {
@@ -317,6 +322,10 @@ func (svc ServiceContext) Close() {
 		if err := svc.KafkaASDUPusher.Close(); err != nil {
 			logx.Errorf("failed to close kafka asdu pusher: %v", err)
 		}
+	}
+	if svc.MqttAsduPusher != nil {
+		logx.Infof("closing mqtt asdu pusher")
+		svc.MqttAsduPusher.Close()
 	}
 	if svc.MqttClient != nil {
 		logx.Infof("closing mqtt client")

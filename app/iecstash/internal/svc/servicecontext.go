@@ -10,6 +10,7 @@ import (
 	"zero-service/facade/streamevent/msgbody"
 	"zero-service/facade/streamevent/streamevent"
 
+	"github.com/zeromicro/go-zero/core/executors"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/timex"
 	"github.com/zeromicro/go-zero/zrpc"
@@ -60,6 +61,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 			logger.WithDuration(duration).Infof("PushChunkAsdu success")
 		},
 		c.PushAsduChunkBytes,
+		executors.WithFlushInterval(c.PushAsduFlushInterval),
 	)
 
 	return &ServiceContext{

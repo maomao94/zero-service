@@ -150,19 +150,19 @@ print(key)  # 127.0.0.1_1_0x0007d1
 - Kafka 只保证分区内有序，消费端需保证同分区串行处理（或按 key 固定 worker），否则同一 key 的数据仍会被并发处理打乱。
 - 以 `msgId` 做幂等处理，避免重试造成重复写入。
 - 按 `typeId` 或 `asdu` 分流，再按 `body.ioa` 更新点位状态。
-- 链路追踪信息位于 Kafka message headers，同时 JSON payload 顶层 `headers` 也为同一内容。
+- 链路追踪信息位于 Kafka message headers；JSON payload 顶层只保留 `traceId`，不再携带 `headers`。
 
 ### MQTT 消费建议
 
 - Topic 可由 `pm`、`asdu`、`coa` 等字段模板生成。
 - 消费者不能假设 `pm` 一定存在。没有点位映射时，仍可使用 `host`、`coa`、`body.ioa` 识别点位。
 - 多 Topic 推送时，同一条消息的 JSON 内容一致。
-- 如需恢复链路追踪上下文，从顶层 `headers.traceparent` / `headers.tracestate` 读取 W3C trace context；不要从 `metaData` 读取追踪传输字段。
+- MQTT 不携带 W3C trace headers，只保留 `traceId` 用于日志关联；不要从 `metaData` 读取追踪字段。
 
 ### gRPC 流事件消费建议
 
 - 推送内容与 Kafka/MQTT payload 同源：`MsgBody.bodyRaw`、`MsgBody.metaDataRaw` 是 JSON 文本，分别等价于 JSON payload 的 `body`、`metaData` 子对象，字段映射见[三条通道的字段映射](./iec104-message.md#15-三条通道的字段映射)。消费方可直接 `json.Unmarshal` 转 map，或按 `typeId` 选择 `streamevent` 包中的信息体 message 用 `protojson.Unmarshal` 转强类型。
-- `streamevent.MsgBody` 已包含 `headers` 字段（map<string, string>），服务端可直接读取 `headers["traceparent"]` 还原链路上下文。
+- 链路追踪通过 gRPC metadata 传播；`streamevent.MsgBody.headers` 为兼容旧消费端保留，ASDU 推送不再写入，消费端不要依赖它。
 - 批量或流式消费方应逐条解析 `bodyRaw`（JSON 通道为 `body`），不要按批次共享同一个信息体类型。
 
 ### 时区与时标处理

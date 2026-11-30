@@ -64,7 +64,7 @@ func WithAllowAutoTopicCreation() Option {
 	}
 }
 
-// WithChunkSize 设置异步批量推送的单批字节数。
+// WithChunkSize 设置异步批量推送的单批字节数（如 1MB = 1048576）。
 func WithChunkSize(size int) Option {
 	return func(o *options) {
 		o.pusherOpts = append(o.pusherOpts, kq.WithChunkSize(size))

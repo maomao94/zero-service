@@ -2,9 +2,6 @@ package iec104
 
 import (
 	"context"
-	"encoding/json"
-
-	tracex "zero-service/common/trace"
 
 	"github.com/wendy512/go-iecp5/asdu"
 	ztrace "github.com/zeromicro/go-zero/core/trace"
@@ -39,24 +36,9 @@ func StartForwardSpan(ctx context.Context) (context.Context, oteltrace.Span) {
 	return tracer.Start(ctx, "iec104-forward-chunk", oteltrace.WithSpanKind(oteltrace.SpanKindProducer))
 }
 
-// TraceHeaders 从 ctx 提取 OTel propagation headers 和 traceId。
-func TraceHeaders(ctx context.Context) (map[string]string, string) {
-	headers := make(map[string]string)
-	tracex.Inject(ctx, tracex.NewCarrier(headers))
-	return headers, TraceIdFromContext(ctx)
-}
-
+// TraceIdFromContext 返回 ctx 中的 OTel trace ID，仅用于日志关联。
+// W3C 传播上下文由各通道传输层承载（Kafka record headers、gRPC metadata），
+// ASDU 业务 JSON 不再携带传播头。
 func TraceIdFromContext(ctx context.Context) string {
 	return ztrace.TraceIDFromContext(ctx)
-}
-
-// ExtractTraceHeaders 从 JSON payload 顶层 "headers" 字段恢复 OTel propagation context。
-func ExtractTraceHeaders(ctx context.Context, payload string) context.Context {
-	var obj struct {
-		Headers map[string]string `json:"headers"`
-	}
-	if err := json.Unmarshal([]byte(payload), &obj); err != nil || len(obj.Headers) == 0 {
-		return ctx
-	}
-	return tracex.Extract(ctx, tracex.NewCarrier(obj.Headers))
 }
