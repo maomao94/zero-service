@@ -149,7 +149,7 @@ print(key)  # 127.0.0.1_1_0x0007d1
 - `ieccaller` 生产端固定按消息 key 哈希选分区，同一 `host`、`coa`、`ioa` 的事件落在同一分区。
 - Kafka 只保证分区内有序，消费端需保证同分区串行处理（或按 key 固定 worker），否则同一 key 的数据仍会被并发处理打乱。
 - 以 `msgId` 做幂等处理，避免重试造成重复写入。
-- 按 `typeId` 或 `asdu` 分流，再按 `body.ioa` 更新点位状态。
+- 按 `asduTypeId` 或 `asdu` 分流，再按 `body.ioa` 更新点位状态。
 - 链路追踪信息位于 Kafka message headers；JSON payload 顶层只保留 `traceId`，不再携带 `headers`。
 
 ### MQTT 消费建议
@@ -161,7 +161,7 @@ print(key)  # 127.0.0.1_1_0x0007d1
 
 ### gRPC 流事件消费建议
 
-- 推送内容与 Kafka/MQTT payload 同源：`MsgBody.bodyRaw`、`MsgBody.metaDataRaw` 是 JSON 文本，分别等价于 JSON payload 的 `body`、`metaData` 子对象，字段映射见[三条通道的字段映射](./iec104-message.md#15-三条通道的字段映射)。消费方可直接 `json.Unmarshal` 转 map，或按 `typeId` 选择 `streamevent` 包中的信息体 message 用 `protojson.Unmarshal` 转强类型。
+- 推送内容与 Kafka/MQTT payload 同源：`MsgBody.bodyRaw`、`MsgBody.metaDataRaw` 是 JSON 文本，分别等价于 JSON payload 的 `body`、`metaData` 子对象，字段映射见[三条通道的字段映射](./iec104-message.md#15-三条通道的字段映射)。消费方可直接 `json.Unmarshal` 转 map，或按 `asduTypeId` 选择 `streamevent` 包中的信息体 message 用 `protojson.Unmarshal` 转强类型。
 - 链路追踪通过 gRPC metadata 传播；`streamevent.MsgBody.headers` 为兼容旧消费端保留，ASDU 推送不再写入，消费端不要依赖它。
 - 批量或流式消费方应逐条解析 `bodyRaw`（JSON 通道为 `body`），不要按批次共享同一个信息体类型。
 
@@ -188,8 +188,8 @@ raw = '''{
   "host": "127.0.0.1",
   "port": 2404,
   "asdu": "M_SP_NA_1",
-  "typeId": 1,
-  "dataType": 0,
+  "asduTypeId": 1,
+  "pointType": 0,
   "coa": 1,
   "body": {
     "ioa": 2001,

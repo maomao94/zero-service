@@ -7,7 +7,6 @@ import (
 	dameng "github.com/godoes/gorm-dameng"
 	kingbase "github.com/godoes/gorm-kingbase"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -220,7 +219,11 @@ func TestGaussDBUsesPostgresCompatibleDSN(t *testing.T) {
 }
 
 func TestDatabaseTypeOfUsesDBDialector(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared"), &gorm.Config{})
+	dialector, err := GetDialector(DatabaseSQLite, "file:"+t.Name()+"?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("get dialector error = %v", err)
+	}
+	db, err := gorm.Open(dialector, &gorm.Config{})
 	if err != nil {
 		t.Fatalf("open db error = %v", err)
 	}

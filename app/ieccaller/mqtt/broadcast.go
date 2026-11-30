@@ -305,10 +305,12 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 			for _, key := range in.Keys {
 				if _, exists := b.store.GetCache(ctx, key); exists {
 					if err := b.store.RemoveCache(ctx, key); err != nil {
-						logx.WithContext(ctx).Errorw("mqtt broadcast cache remove failed",
+						logx.WithContext(ctx).WithFields(
+							logx.Field("component", "broadcast"),
+							logx.Field("channel", "mqtt"),
 							logx.Field("key", key),
 							logx.Field("error", err),
-						)
+						).Errorw("remove mqtt broadcast cache failed | 移除 MQTT 广播缓存失败")
 						continue
 					}
 					clearedCount++
@@ -320,25 +322,36 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 				key := b.store.GenerateCacheKey(info.TagStation, info.Coa, info.Ioa)
 				if _, exists := b.store.GetCache(ctx, key); exists {
 					if err := b.store.RemoveCache(ctx, key); err != nil {
-						logx.WithContext(ctx).Errorw("mqtt broadcast cache remove failed",
-							logx.Field("tag_station", info.TagStation),
+						logx.WithContext(ctx).WithFields(
+							logx.Field("component", "broadcast"),
+							logx.Field("channel", "mqtt"),
+							logx.Field("tagStation", info.TagStation),
 							logx.Field("coa", info.Coa),
 							logx.Field("ioa", info.Ioa),
 							logx.Field("error", err),
-						)
+						).Errorw("remove mqtt broadcast cache failed | 移除 MQTT 广播缓存失败")
 						continue
 					}
 					clearedCount++
 				}
 			}
 		}
-		logx.WithContext(ctx).Infow("mqtt broadcast cache cleared", logx.Field("cleared_count", clearedCount))
+		logx.WithContext(ctx).WithFields(
+			logx.Field("component", "broadcast"),
+			logx.Field("channel", "mqtt"),
+			logx.Field("clearedCount", clearedCount),
+		).Infow("mqtt broadcast cache cleared | MQTT 广播缓存已清除")
 	}
 	return nil, broadcast.ErrSkipAck
 }
 
 func logBroadcastClientError(ctx context.Context, method string, host string, port uint32, err error) {
-	logx.WithContext(ctx).Debugw(fmt.Sprintf("mqtt broadcast client skipped: method=%s target=%s:%d", method, host, port),
+	logx.WithContext(ctx).WithFields(
+		logx.Field("component", "broadcast"),
+		logx.Field("channel", "mqtt"),
+		logx.Field("method", method),
+		logx.Field("host", host),
+		logx.Field("port", port),
 		logx.Field("error", err),
-	)
+	).Debugw("mqtt broadcast client skipped | MQTT 广播客户端已跳过")
 }

@@ -1210,9 +1210,9 @@ func (m *MsgBody) validate(all bool) error {
 
 	// no validation rules for Asdu
 
-	// no validation rules for TypeId
+	// no validation rules for AsduTypeId
 
-	// no validation rules for DataType
+	// no validation rules for PointType
 
 	// no validation rules for Coa
 
@@ -1357,8 +1357,6 @@ func (m *PointMapping) validate(all bool) error {
 	// no validation rules for DeviceId
 
 	// no validation rules for DeviceName
-
-	// no validation rules for TdTableType
 
 	// no validation rules for Ext1
 

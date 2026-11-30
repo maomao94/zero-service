@@ -77,7 +77,7 @@ func main() {
 	// cron
 	serviceGroup.Add(cron.NewCronService(ctx))
 
-	logx.Infof("Deploy mode: %s\n", c.DeployMode)
-	logx.Infof("Starting rpc server at %s...\n", c.ListenOn)
+	logx.Infof("deploy mode: %s", c.DeployMode)
+	logx.Infof("starting rpc server, listenOn: %s", c.ListenOn)
 	serviceGroup.Start()
 }

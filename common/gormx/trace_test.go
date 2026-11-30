@@ -3,7 +3,7 @@ package gormx
 import (
 	"testing"
 
-	"gorm.io/driver/sqlite"
+	sqlite "github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 )
 

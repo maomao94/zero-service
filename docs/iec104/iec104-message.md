@@ -24,8 +24,8 @@
   "host": "127.0.0.1",
   "port": 2404,
   "asdu": "M_SP_NA_1",
-  "typeId": 1,
-  "dataType": 0,
+  "asduTypeId": 1,
+  "pointType": 0,
   "coa": 1001,
   "body": {
     "ioa": 2001,
@@ -47,7 +47,6 @@
   "pm": {
     "deviceId": "device_123",
     "deviceName": "测试设备",
-    "tdTableType": "yx,yc",
     "ext1": "alarm",
     "ext2": "",
     "ext3": "",
@@ -62,14 +61,16 @@
 | `msgId` | string | 消息 ID，由 ieccaller 为每条信息体生成。 |
 | `host` | string | IEC 104 从站 IP。 |
 | `port` | int | IEC 104 从站端口。 |
-| `asdu` | string | ASDU 类型名称，来自 IEC 104 TypeId。 |
-| `typeId` | int | ASDU 类型编号。完整映射见[第 2 节](#2-asdu-类型映射表)。 |
-| `dataType` | int | ieccaller 内部信息体分类编号。 |
+| `asdu` | string | 104 类型英文名，例如 `M_SP_NA_1`。 |
+| `asduTypeId` | int | 104 类型标识符，例如 `1`。完整映射见[第 2 节](#2-asdu-类型映射表)。 |
+| `pointType` | int | 业务汇总分类编号，例如 `0`。 |
 | `coa` | uint | 公共地址，范围通常为 1 至 65534，65535 为全局地址。 |
-| `body` | object | 信息体对象，结构随 `typeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
+| `body` | object | 信息体对象，结构随 `asduTypeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
 | `time` | string | ieccaller 推送时间，由服务端写入。 |
 | `metaData` | object | 应用级元数据，来自客户端配置。可携带 `stationId` 等业务字段，但不携带链路追踪字段。 |
 | `pm` | object | 点位映射信息。未配置映射或映射禁用时可能缺省。 |
+
+> 业务侧如需中文类型名，调用 `IecCaller.ListTypeCh` 一次拉取全量 `asduTypeId/asdu/asduTypeCh/pointType/pointTypeName/pointTypeCh` 并缓存；消息体本身不携带中文名，避免每条报文增加 20~40 字节。
 
 `body.time` 与 `time` 含义不同：
 
@@ -90,8 +91,8 @@
   "host": "127.0.0.1",
   "port": 2404,
   "asdu": "M_SP_NA_1",
-  "typeId": 1,
-  "dataType": 0,
+  "asduTypeId": 1,
+  "pointType": 0,
   "coa": 1001,
   "body": { "ioa": 2001, "value": true },
   "time": "2026-06-05 14:30:00.000000",
@@ -117,7 +118,6 @@ PointMapping 来自 `device_point_mapping` 表，用于设备识别、动态 MQT
 {
   "deviceId": "device_123",
   "deviceName": "测试设备",
-  "tdTableType": "yx,yc",
   "ext1": "alarm",
   "ext2": "",
   "ext3": "",
@@ -130,8 +130,9 @@ PointMapping 来自 `device_point_mapping` 表，用于设备识别、动态 MQT
 | --- | --- | --- |
 | `deviceId` | string | 设备唯一标识。 |
 | `deviceName` | string | 设备名称。 |
-| `tdTableType` | string | TDengine 表类型，可用逗号分隔，如 `yx,yc`。 |
 | `ext1` 至 `ext5` | string | 扩展字段，用于 Topic 拆分和业务透传。 |
+
+PointMapping 只描述设备身份和业务扩展，不包含任何存储引擎相关的表名或表类型；点位数据落到哪种时序库、哪张表，由消费方自行决定。
 
 扩展字段常见用途：
 
@@ -155,39 +156,7 @@ device_123/alarm/M_SP_NA_1
 
 `device_point_mapping` 是点位映射、弱校验推送和动态 Topic 生成的配置来源。
 
-使用内嵌数据库（SQLite 或 PostgreSQL），`id` 为去杠 UUID 字符串主键。
-
-```sql
-CREATE TABLE IF NOT EXISTS device_point_mapping (
-    id VARCHAR(64) PRIMARY KEY,
-    create_time TIMESTAMP NOT NULL,
-    update_time TIMESTAMP NOT NULL,
-    delete_time TIMESTAMP NULL,
-    is_deleted INTEGER NOT NULL DEFAULT 0,
-
-    create_user VARCHAR(64) DEFAULT '',
-    update_user VARCHAR(64) DEFAULT '',
-    dept_code VARCHAR(64) DEFAULT '',
-
-    tag_station VARCHAR(64) NOT NULL DEFAULT '',
-    coa INTEGER NOT NULL DEFAULT 0,
-    ioa INTEGER NOT NULL DEFAULT 0,
-    device_id VARCHAR(64) NOT NULL DEFAULT '',
-    device_name VARCHAR(128) NOT NULL DEFAULT '',
-    td_table_type VARCHAR(255) DEFAULT '',
-    enable_push INTEGER NOT NULL DEFAULT 1,
-    enable_raw_insert INTEGER NOT NULL DEFAULT 1,
-    description VARCHAR(256) DEFAULT '',
-
-    ext_1 VARCHAR(64) DEFAULT '',
-    ext_2 VARCHAR(64) DEFAULT '',
-    ext_3 VARCHAR(64) DEFAULT '',
-    ext_4 VARCHAR(64) DEFAULT '',
-    ext_5 VARCHAR(64) DEFAULT '',
-
-    UNIQUE(tag_station, coa, ioa)
-);
-```
+表结构由 GORM 模型 `model/gormmodel/device_point_mapping.go` 通过 AutoMigrate 创建，不再单独维护 DDL；`id` 为去杠 UUID 字符串主键。字段含义如下。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -200,7 +169,6 @@ CREATE TABLE IF NOT EXISTS device_point_mapping (
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`。 |
 | `device_name` | string | 映射到 `pm.deviceName`。 |
-| `td_table_type` | string | 映射到 `pm.tdTableType`。 |
 | `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送。 |
 | `enable_raw_insert` | int | 是否允许写入原始数据，`0` 为不写入，`1` 为写入。 |
 | `description` | string | 点位描述信息。 |
@@ -220,8 +188,8 @@ CREATE TABLE IF NOT EXISTS device_point_mapping (
 
 `bodyRaw` 中的文本与第 2 节 Body 结构体一一对应，消费方按需二选一解析：
 
-- 转通用结构：`json.Unmarshal([]byte(msg.BodyRaw), &m)`，后续按 `typeId` 自行分支。
-- 转强类型：按第 2 节的 `dataType` / `typeId` 选择 `facade/streamevent/streamevent` 包中同名的 message，再 `protojson.Unmarshal([]byte(msg.BodyRaw), pb)`。
+- 转通用结构：`json.Unmarshal([]byte(msg.BodyRaw), &m)`，后续按 `asduTypeId` 自行分支。
+- 转强类型：按第 2 节的 `pointType` / `asduTypeId` 选择 `facade/streamevent/streamevent` 包中同名的 message，再 `protojson.Unmarshal([]byte(msg.BodyRaw), pb)`。
 
 `metaDataRaw` 的键由 `IecServerConfig[].MetaData` 配置决定，没有固定结构，只能转 map。
 
@@ -236,9 +204,63 @@ CREATE TABLE IF NOT EXISTS device_point_mapping (
 
 ## 2. ASDU 类型映射表
 
+### 2.1 数据模型归类
+
+104 点位数据有两个归类维度，消费方不要混用：
+
+- **协议维度 `asduTypeId`**：决定 `body` 的 JSON 结构、时标形态和品质字类型，是解析分支的唯一依据。
+- **业务维度 `pointType`**：把语义相同的 ASDU 合并成一个数据模型，是下游建表、告警和统计的归类依据。
+
+`facade/streamevent/streamevent.proto` 中的 12 个信息体 message 据此归为 4 个数据模型族、6 种字段模板。
+
+#### 2.1.1 数据模型族
+
+| 模型族 | 值语义 | 信息体结构体 | pointType |
+| --- | --- | --- | --- |
+| 状态量 | 布尔或离散状态，按位表达开关、刀闸、档位 | SinglePointInfo、DoublePointInfo、StepPositionInfo、BitString32Info、PackedSinglePointWithSCDInfo | 0、1、4、5、11 |
+| 模拟量 | 连续数值，带工程量纲 | MeasuredValueScaledInfo、MeasuredValueNormalInfo、MeasuredValueFloatInfo | 2、3、6 |
+| 累计量 | 计数器读数，含顺序号、进位和人工调整标志 | BinaryCounterReadingInfo | 7 |
+| 保护事件 | 保护动作事件码，含动作相对时间和输出电路 | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo、PackedOutputCircuitInfo | 8、9、10 |
+
+> 模型族只描述数据语义，不绑定存储引擎。落到哪种时序库、是否分表、表名如何生成，由消费方决定；`pointType=19`（初始化结束）和 `20`（未识别）不推送，没有信息体结构。
+
+#### 2.1.2 字段模板
+
+12 个结构体只有 6 种字段骨架，差异集中在值字段和品质字：
+
+| 模板 | 字段骨架 | 信息体结构体 | 说明 |
+| --- | --- | --- | --- |
+| 标量 | ioa + value + qds/qdsDesc + ov/bl/sb/nt/iv + time | SinglePointInfo、DoublePointInfo、MeasuredValueScaledInfo、MeasuredValueFloatInfo、BitString32Info | value 依次为 bool、uint32、int32、float32、uint32。 |
+| 归一化 | 标量骨架 + nva | MeasuredValueNormalInfo | nva 为 value/32768 的派生值，两个字段同时给出。 |
+| 嵌套值 | ioa + value{val,hasTransient} + qds 品质 + time | StepPositionInfo | value 是对象，不是标量。 |
+| 计数器 | ioa + value{counterReading,seqNumber,hasCarry,isAdjusted,isInvalid} + time | BinaryCounterReadingInfo | 没有 qds，品质位在 value 内部。 |
+| 事件 | ioa + event + qdp/qdpDesc + ei/bl/sb/nt/iv + msec + time | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo | 用 QDP，没有 qds；msec 是动作相对时间。 |
+| 成组 | ioa + 位掩码 + 展开位 + 品质 + time | PackedOutputCircuitInfo、PackedSinglePointWithSCDInfo | 输出电路把 oci 展开为 gc/cl1/cl2/cl3；成组单点给出 scd 与 stn/cdn，且没有 time。 |
+
+#### 2.1.3 时标形态
+
+时标只影响解析，不改变模型族。同一点位可能因上送方式不同（总召唤、突发、带时标上送）在多个 ASDU 之间切换。
+
+| 时标 | 适用 ASDU | 信息体结构体 | time 字段 |
+| --- | --- | --- | --- |
+| 无时标 | 全部 `_NA_1`、`M_ME_ND_1`、`M_PS_NA_1` | 全部 | 空字符串。 |
+| CP24Time2a | 全部 `_TA_1`、`M_ME_TB_1`、`M_ME_TE_1`、`M_EP_TA_1`、`M_EP_TB_1`、`M_EP_TC_1` | 对应模型族结构体 | 解码后的绝对时间。 |
+| CP56Time2a | 全部 `_TB_1`、`M_ME_TD_1`、`M_ME_TF_1`、`M_EP_TD_1`、`M_EP_TE_1`、`M_EP_TF_1` | 对应模型族结构体 | 解码后的绝对时间。 |
+
+保护事件另外携带 CP16Time2a 的 `msec`（动作相对时间），与时标 `time` 独立：`msec` 不能当绝对时间使用，也不能作为排序键。
+
+#### 2.1.4 归类规则
+
+1. 解析先按 `asduTypeId` 选结构体，再按 `pointType` 归类，不要用 `asdu` 字符串做分支。
+2. 品质字按模型族处理：状态量和模拟量用 QDS（`ov/bl/sb/nt/iv`），保护事件用 QDP（`ei/bl/sb/nt/iv`），累计量的 `isInvalid`、`hasCarry`、`isAdjusted` 在 `value` 内部。
+3. 位串类（`BitString32Info`、`PackedSinglePointWithSCDInfo`、`PackedOutputCircuitInfo`）平台只做字段展开，不拆成多条消息，消费方需要按掩码或 `stn`/`cdn` 自行拆分点位。
+4. 中文名不进入消息体，业务侧调用 `ListTypeCh` 拉取全量映射后，按 `asduTypeId` 或 `pointType` 查表。
+
+### 2.2 类型明细
+
 下表列出 ieccaller 会解析并推送给下游的监视方向 ASDU。控制方向命令和回执见[控制命令文档](./iec104-command.md)。
 
-| DataType | TypeId | ASDU | Body 结构体 | 说明 |
+| PointType | AsduTypeId | ASDU | Body 结构体 | 说明 |
 | --- | --- | --- | --- | --- |
 | 0 | 1 | M_SP_NA_1 | `SinglePointInfo` | 单点遥信，不带时标。 |
 | 0 | 2 | M_SP_TA_1 | `SinglePointInfo` | 单点遥信，带 CP24Time2a 时标。 |
@@ -265,12 +287,12 @@ CREATE TABLE IF NOT EXISTS device_point_mapping (
 | 7 | 15 | M_IT_NA_1 | `BinaryCounterReadingInfo` | 累计量，不带时标。 |
 | 7 | 16 | M_IT_TA_1 | `BinaryCounterReadingInfo` | 累计量，带 CP24Time2a 时标。 |
 | 7 | 37 | M_IT_TB_1 | `BinaryCounterReadingInfo` | 累计量，带 CP56Time2a 时标。 |
-| 8 | 17 | M_EP_TA_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP16Time2a 时标。 |
-| 8 | 38 | M_EP_TD_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP56Time2a 时标。 |
-| 9 | 18 | M_EP_TB_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP16Time2a 时标。 |
-| 9 | 39 | M_EP_TE_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP56Time2a 时标。 |
-| 10 | 19 | M_EP_TC_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP16Time2a 时标。 |
-| 10 | 40 | M_EP_TF_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP56Time2a 时标。 |
+| 8 | 17 | M_EP_TA_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 8 | 38 | M_EP_TD_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
+| 9 | 18 | M_EP_TB_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 9 | 39 | M_EP_TE_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
+| 10 | 19 | M_EP_TC_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 10 | 40 | M_EP_TF_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
 | 11 | 20 | M_PS_NA_1 | `PackedSinglePointWithSCDInfo` | 带变位检出的成组单点信息。 |
 | 19 | 70 | M_EI_NA_1 | 不推送 | 初始化结束，仅记录日志。 |
 | 20 | 其他 | UNKNOWN | 不推送 | 未识别 ASDU，仅记录日志。 |

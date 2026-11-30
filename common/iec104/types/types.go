@@ -9,29 +9,28 @@ import (
 )
 
 type MsgBody struct {
-	MsgId    string         `json:"msgId"`
-	Host     string         `json:"host"`
-	Port     int            `json:"port"`
-	Asdu     string         `json:"asdu"`
-	TypeId   int            `json:"typeId"`
-	DataType int            `json:"dataType"`
-	Coa      uint           `json:"coa"` // 公共地址
-	Body     IoaGetter      `json:"body"`
-	Time     string         `json:"time"`
-	MetaData map[string]any `json:"metaData,omitempty"`
-	Pm       *PointMapping  `json:"pm,omitempty"`
-	TraceId  string         `json:"traceId,omitempty"`
+	MsgId      string         `json:"msgId"`
+	Host       string         `json:"host"`
+	Port       int            `json:"port"`
+	Asdu       string         `json:"asdu"`
+	AsduTypeId int            `json:"asduTypeId"` // 104 类型标识符
+	PointType  int            `json:"pointType"`  // 业务汇总分类
+	Coa        uint           `json:"coa"`        // 公共地址
+	Body       IoaGetter      `json:"body"`
+	Time       string         `json:"time"`
+	MetaData   map[string]any `json:"metaData,omitempty"`
+	Pm         *PointMapping  `json:"pm,omitempty"`
+	TraceId    string         `json:"traceId,omitempty"`
 }
 
 type PointMapping struct {
-	DeviceId    string `json:"deviceId"`    // 设备编号/ID
-	DeviceName  string `json:"deviceName"`  // 设备名称
-	TdTableType string `json:"tdTableType"` // TDengine 表类型（遥信表/遥测表等，逗号分隔）
-	Ext1        string `json:"ext1"`        // 扩展字段1，如：alarm, normal, control等，用于主题拆分
-	Ext2        string `json:"ext2"`        // 扩展字段2
-	Ext3        string `json:"ext3"`        // 扩展字段3
-	Ext4        string `json:"ext4"`        // 扩展字段4
-	Ext5        string `json:"ext5"`        // 扩展字段5
+	DeviceId   string `json:"deviceId"`   // 设备编号/ID
+	DeviceName string `json:"deviceName"` // 设备名称
+	Ext1       string `json:"ext1"`       // 扩展字段1，如：alarm, normal, control等，用于主题拆分
+	Ext2       string `json:"ext2"`       // 扩展字段2
+	Ext3       string `json:"ext3"`       // 扩展字段3
+	Ext4       string `json:"ext4"`       // 扩展字段4
+	Ext5       string `json:"ext5"`       // 扩展字段5
 }
 
 func (m *MsgBody) GetKey() (string, error) {

@@ -123,15 +123,15 @@ func flushMqttAsdu(svcCtx ServiceContext) {
 
 func newTestMsgBody() *types.MsgBody {
 	return &types.MsgBody{
-		MsgId:    "msg-001",
-		Host:     testHost,
-		Port:     testPort,
-		Asdu:     "M_SP_NA_1",
-		TypeId:   1,
-		DataType: 1,
-		Coa:      1,
-		Body:     &types.SinglePointInfo{Ioa: testIoa, Value: true},
-		MetaData: map[string]any{"stationId": testStationID},
+		MsgId:      "msg-001",
+		Host:       testHost,
+		Port:       testPort,
+		Asdu:       "M_SP_NA_1",
+		AsduTypeId: 1,
+		PointType:  1,
+		Coa:        1,
+		Body:       &types.SinglePointInfo{Ioa: testIoa, Value: true},
+		MetaData:   map[string]any{"stationId": testStationID},
 	}
 }
 
@@ -152,7 +152,7 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	fake := &fakeMqttClient{}
 	svcCtx := newTestServiceContext([]string{
 		"iec/asdu",
-		"iec/asdu/{{.MetaData.stationId}}/{{.TypeId}}",
+		"iec/asdu/{{.MetaData.stationId}}/{{.AsduTypeId}}",
 		"iec/asdu/{{.Host}}/{{.Port}}",
 		"iec/asdu/{{.MetaData.stationId}}/{{.Body.Ioa}}",
 	}, true, fake)
@@ -191,13 +191,13 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	}
 
 	var payload struct {
-		MsgId    string `json:"msgId"`
-		Host     string `json:"host"`
-		Port     int    `json:"port"`
-		TypeId   int    `json:"typeId"`
-		Coa      uint   `json:"coa"`
-		Time     string `json:"time"`
-		MetaData struct {
+		MsgId      string `json:"msgId"`
+		Host       string `json:"host"`
+		Port       int    `json:"port"`
+		AsduTypeId int    `json:"asduTypeId"`
+		Coa        uint   `json:"coa"`
+		Time       string `json:"time"`
+		MetaData   struct {
 			StationID string `json:"stationId"`
 		} `json:"metaData"`
 		Body struct {
@@ -211,7 +211,7 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	if payload.MsgId != "msg-001" || payload.Host != testHost || payload.Port != testPort {
 		t.Fatalf("unexpected payload header: %+v", payload)
 	}
-	if payload.TypeId != 1 || payload.Coa != 1 || payload.Body.Ioa != testIoa || !payload.Body.Value {
+	if payload.AsduTypeId != 1 || payload.Coa != 1 || payload.Body.Ioa != testIoa || !payload.Body.Value {
 		t.Fatalf("unexpected payload body: %+v", payload)
 	}
 	if payload.MetaData.StationID != testStationID {

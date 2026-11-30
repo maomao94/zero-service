@@ -53,9 +53,9 @@ func (l *ClearPointMappingCacheLogic) ClearPointMappingCache(in *ieccaller.Clear
 		}
 	}
 	if err := l.svcCtx.PushPbBroadcast(l.ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, in); err != nil {
-		l.Errorf("Broadcast cache clear failed, err: %v", err)
+		l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, error: %v", err)
 	}
-	l.Infof("Clear point mapping cache, cleared count: %d", clearedCount)
+	l.Infof("point mapping cache cleared | 点位映射缓存已清除, clearedCount: %d", clearedCount)
 	return &ieccaller.ClearPointMappingCacheRes{
 		ClearedCount: clearedCount,
 	}, nil
