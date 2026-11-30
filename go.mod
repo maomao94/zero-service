@@ -3,8 +3,8 @@ module zero-service
 go 1.27.0
 
 require (
-	github.com/ArtisanCloud/PowerLibs/v3 v3.3.2
-	github.com/ArtisanCloud/PowerWeChat/v3 v3.4.58
+	github.com/ArtisanCloud/PowerLibs/v3 v3.3.3
+	github.com/ArtisanCloud/PowerWeChat/v3 v3.4.60
 	github.com/Azure/go-workflow v0.1.14-0.20260515042214-fc60b72c83a8
 	github.com/Masterminds/squirrel v1.5.4
 	github.com/NimbleMarkets/ntcharts v0.5.2
@@ -12,9 +12,9 @@ require (
 	github.com/aliyun/aliyun-oss-go-sdk v3.0.2+incompatible
 	github.com/benbjohnson/clock v1.3.5
 	github.com/brianvoe/gofakeit/v7 v7.18.11
-	github.com/charmbracelet/bubbles v1.0.0
-	github.com/charmbracelet/bubbletea v1.3.10
-	github.com/charmbracelet/lipgloss v1.1.0
+	github.com/charmbracelet/bubbles v1.0.1
+	github.com/charmbracelet/bubbletea v1.3.11
+	github.com/charmbracelet/lipgloss v1.1.1
 	github.com/cloudwego/eino v0.9.23
 	github.com/cloudwego/eino-ext/adk/backend/local v0.2.6
 	github.com/cloudwego/eino-ext/components/model/ark v0.1.73
@@ -27,15 +27,17 @@ require (
 	github.com/docker/go-connections v0.8.2
 	github.com/doquangtan/socketio/v4 v4.1.9
 	github.com/doug-martin/goqu/v9 v9.27.0
-	github.com/dromara/carbon/v2 v2.7.1
+	github.com/dromara/carbon/v2 v2.7.2
 	github.com/dsoprea/go-exif/v3 v3.0.1
 	github.com/dsoprea/go-logging v0.0.0-20200710184922-b02d349568dd
 	github.com/duke-git/lancet/v2 v2.4.0
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	github.com/envoyproxy/protoc-gen-validate v1.3.3
 	github.com/fsnotify/fsnotify v1.10.1
+	github.com/glebarez/go-sqlite v1.21.2
+	github.com/glebarez/sqlite v1.11.0
 	github.com/go-playground/validator/v10 v10.30.6
-	github.com/go-sql-driver/mysql v1.10.2
+	github.com/go-sql-driver/mysql v1.11.0
 	github.com/godoes/gorm-dameng v0.7.2
 	github.com/godoes/gorm-kingbase v1.11.0
 	github.com/golang-jwt/jwt/v4 v4.5.2
@@ -63,12 +65,12 @@ require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/qichengzx/coordtransform v0.0.0-20261113085823-53d036063e78
 	github.com/qiniu/go-sdk/v7 v7.32.0
-	github.com/redis/go-redis/v9 v9.24.0
+	github.com/redis/go-redis/v9 v9.24.1
 	github.com/robfig/cron/v3 v3.0.1
-	github.com/segmentio/kafka-go v0.4.47
+	github.com/segmentio/kafka-go v0.4.51
 	github.com/shopspring/decimal v1.6.0
 	github.com/spf13/cast v1.10.0
-	github.com/taosdata/driver-go/v3 v3.8.2
+	github.com/taosdata/driver-go/v3 v3.9.0
 	github.com/teambition/rrule-go v1.8.2
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
 	github.com/tidwall/gjson v1.20.7
@@ -100,7 +102,6 @@ require (
 	gorm.io/plugin/opentelemetry v0.1.16
 	gorm.io/plugin/optimisticlock v1.1.3
 	gorm.io/plugin/soft_delete v1.2.1
-	modernc.org/sqlite v1.63.0
 )
 
 require (
@@ -399,6 +400,7 @@ require (
 	modernc.org/libc v1.82.13 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.13.0 // indirect
+	modernc.org/sqlite v1.63.0 // indirect
 	sigs.k8s.io/json v0.0.0-20250730193827-2d320260d730 // indirect
 	sigs.k8s.io/randfill v1.0.0 // indirect
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect

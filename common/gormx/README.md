@@ -155,6 +155,8 @@ err := gormx.UnscopedDeleteWithTenant(db.DB.WithContext(ctx), &Device{}, "id = ?
 ctx = gormx.WithFullSQL(ctx)
 ```
 
+`WithFullSQL` 优先级高于 `ParameterizedQueries`：即使开启了参数化 SQL，也能按上下文临时打印完整参数。
+
 OpenTelemetry 默认启用，但不采集 metrics 和 query variables。需要关闭：
 
 ```go

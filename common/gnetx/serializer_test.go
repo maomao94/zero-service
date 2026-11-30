@@ -3,6 +3,7 @@ package gnetx
 import "testing"
 
 func TestRawSerializer(t *testing.T) {
+	t.Parallel()
 	var s RawSerializer
 
 	// Encode []byte
@@ -31,6 +32,7 @@ func TestRawSerializer(t *testing.T) {
 }
 
 func TestJSONSerializer(t *testing.T) {
+	t.Parallel()
 	var s JSONSerializer
 
 	// Encode
@@ -62,6 +64,7 @@ func TestJSONSerializer(t *testing.T) {
 }
 
 func TestDebugSerializerAcceptsHexFormatOption(t *testing.T) {
+	t.Parallel()
 	s := DebugSerializer(RawSerializer{}, WithDebugHexFormat(HexUpperSpace))
 	debug, ok := s.(*debugSerializer)
 	if !ok {
@@ -73,6 +76,7 @@ func TestDebugSerializerAcceptsHexFormatOption(t *testing.T) {
 }
 
 func TestDebugSerializerDefaultsToLowerCompactHex(t *testing.T) {
+	t.Parallel()
 	s := DebugSerializer(RawSerializer{})
 	debug, ok := s.(*debugSerializer)
 	if !ok {
@@ -91,6 +95,7 @@ func TestDebugSerializerDefaultsToLowerCompactHex(t *testing.T) {
 }
 
 func TestFormatDebugHexUsesToolFormat(t *testing.T) {
+	t.Parallel()
 	raw := []byte{0x68, 0x0e, 0x00, 0xff}
 	got := formatDebugHex(raw, HexUpperSpace)
 	want := "68 0E 00 FF"

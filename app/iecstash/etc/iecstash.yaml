@@ -39,6 +39,8 @@ StreamEventConf:
 #    - 127.0.0.1:21009
   NonBlock: true
   Timeout: 10000
-# 1MB 一批次
+# gRPC PushChunkAsdu 单批字节上限：1048576 字节 = 1MB，约 1700~2500 条 ASDU
 PushAsduChunkBytes: 1048576
+# gRPC 最大攒批延迟，低峰期控制遥测时延
+PushAsduFlushInterval: 200ms
 GracePeriod: 30s

@@ -170,6 +170,7 @@ func newTestServer(opts ServerOptions) *Server {
 // 测试: Encode 无 PacketContext — 主动发送场景 (ack=0)
 // =========================================================================
 func TestEncodeActiveRequestNoPacketContext(t *testing.T) {
+	t.Parallel()
 	cn := newSeqSession()
 	codec := &seqProtocolCodec{}
 	ctx := context.Background()
@@ -202,6 +203,7 @@ func TestEncodeActiveRequestNoPacketContext(t *testing.T) {
 // 模拟: Server 收到请求(seq=10), handler 返回 reply, dispatch 注入 pc 到 ctx
 // =========================================================================
 func TestEncodeReplyWithPacketContext(t *testing.T) {
+	t.Parallel()
 	cn := newSeqSession()
 	codec := &seqProtocolCodec{}
 
@@ -227,6 +229,7 @@ func TestEncodeReplyWithPacketContext(t *testing.T) {
 // 测试: 回复后请求方 Decode 拿到正确的 ack
 // =========================================================================
 func TestDecodeReplyFrame(t *testing.T) {
+	t.Parallel()
 	codec := &seqProtocolCodec{}
 	cn := newSeqSession()
 
@@ -265,6 +268,7 @@ func TestDecodeReplyFrame(t *testing.T) {
 // 测试: dispatchSync 将消息的 PacketContext 注入 ctx — reply 路径闭环
 // =========================================================================
 func TestDispatchInjectsPacketContextIntoReplyCtx(t *testing.T) {
+	t.Parallel()
 	// 构造一对消息, 模拟 server 收到请求 → handler 回复
 	req := &seqReqMsg{Seq: 42, Ack: 0, Body: "ping"}
 	resp := &seqRespMsg{Body: "pong"}
@@ -300,6 +304,7 @@ func TestDispatchInjectsPacketContextIntoReplyCtx(t *testing.T) {
 type plainMsg struct{ Body string }
 
 func TestDispatchNoPacketContextProvider(t *testing.T) {
+	t.Parallel()
 	msg := &plainMsg{Body: "hi"}
 	var capturedCtx context.Context
 	handler := HandlerFunc(func(ctx context.Context, conn Conn, msg any) (any, error) {
@@ -322,6 +327,7 @@ func TestDispatchNoPacketContextProvider(t *testing.T) {
 // 测试: 推送消息 — handler 收到 PacketContext, 但 reply=nil (不回复)
 // =========================================================================
 func TestPushMessagePacketContext(t *testing.T) {
+	t.Parallel()
 	push := &seqPushMsg{Seq: 99, Body: "event"}
 	var capturedCtx context.Context
 	handler := HandlerFunc(func(ctx context.Context, conn Conn, msg any) (any, error) {
@@ -348,6 +354,7 @@ func TestPushMessagePacketContext(t *testing.T) {
 // 测试: Conn.NextSendSeq 连续递增 — 多次发送
 // =========================================================================
 func TestNextSendSeqIncrementsAcrossFrames(t *testing.T) {
+	t.Parallel()
 	codec := &seqProtocolCodec{}
 	cn := newSeqSession()
 
@@ -365,6 +372,7 @@ func TestNextSendSeqIncrementsAcrossFrames(t *testing.T) {
 // 测试: goroutine 间 conn.WriteAsync 触发 Encode — ctx 透传
 // =========================================================================
 func TestSessionSendPassesContextToProtocolCodec(t *testing.T) {
+	t.Parallel()
 	type ctxKey struct{}
 	codec := &seqProtocolCodec{}
 	cn := newSession("test-send", newMockConn(nil), codec, nil, nil)
@@ -384,6 +392,7 @@ func TestSessionSendPassesContextToProtocolCodec(t *testing.T) {
 // 模拟: mockConn 上放一帧, OnTraffic Decode → dispatch → writeReply → Encode
 // =========================================================================
 func TestServerOnionEndToEnd(t *testing.T) {
+	t.Parallel()
 	codec := &seqProtocolCodec{}
 
 	// 构造入站帧: msgType=1(请求), seq=7, ack=0, body="ping"
@@ -440,6 +449,7 @@ func TestServerOnionEndToEnd(t *testing.T) {
 // 测试: server 主动发请求(无 PacketContext), client 回复 — 双向 seq/ack
 // =========================================================================
 func TestBidirectionalSeqAck(t *testing.T) {
+	t.Parallel()
 	codec := &seqProtocolCodec{}
 
 	// --- 服务端主动发给客户端 ---
@@ -495,6 +505,7 @@ func TestBidirectionalSeqAck(t *testing.T) {
 // 测试: 直推(双推) — 无回复周期, PacketContext 仅用于 handler 读取
 // =========================================================================
 func TestPushBidirectional(t *testing.T) {
+	t.Parallel()
 	codec := &seqProtocolCodec{}
 
 	// Server→Client push

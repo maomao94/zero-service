@@ -76,7 +76,7 @@ services:
 
   ieccaller:
     image: "${REGISTER}/ieccaller:${MAIN_TAG}"
-    mem_limit: 1G
+    mem_limit: 2G
     environment:
       - TZ=Asia/Shanghai
     privileged: true
@@ -88,7 +88,7 @@ services:
 
   iecstash:
     image: "${REGISTER}/iecstash:${MAIN_TAG}"
-    mem_limit: 1G
+    mem_limit: 2G
     environment:
       - TZ=Asia/Shanghai
     privileged: true

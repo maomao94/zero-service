@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	sqlite "github.com/glebarez/sqlite"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 

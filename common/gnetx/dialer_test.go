@@ -9,6 +9,7 @@ import (
 )
 
 func TestDialerRequest(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -39,6 +40,7 @@ func TestDialerRequest(t *testing.T) {
 }
 
 func TestDialerRequestTimeout(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	// server handler that does NOT reply (returns nil)
@@ -60,6 +62,7 @@ func TestDialerRequestTimeout(t *testing.T) {
 }
 
 func TestDialerDial(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	srvHandler := HandlerFunc(func(ctx context.Context, c Conn, msg any) (any, error) {
@@ -95,6 +98,7 @@ func TestDialerDial(t *testing.T) {
 }
 
 func TestDialerClose(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 	stop := startServer(t, port, noopServerHandler())
 	defer stop()
@@ -115,6 +119,7 @@ func TestDialerClose(t *testing.T) {
 }
 
 func TestDialerRequestConnectError(t *testing.T) {
+	t.Parallel()
 	dialer := NewDialer(WithClientCodec(newTestCodec()))
 	defer dialer.Close()
 
@@ -127,6 +132,7 @@ func TestDialerRequestConnectError(t *testing.T) {
 }
 
 func TestDialerCodecRequired(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if r := recover(); r == nil {
 			t.Fatal("expect panic for NewDialer without codec")

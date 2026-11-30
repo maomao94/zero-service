@@ -24,25 +24,23 @@ func FromJSON(raw string) *streamevent.MsgBody {
 		Host:        result.Get("host").String(),
 		Port:        int32(result.Get("port").Int()),
 		Asdu:        result.Get("asdu").String(),
-		TypeId:      int32(result.Get("typeId").Int()),
-		DataType:    int32(result.Get("dataType").Int()),
+		AsduTypeId:  int32(result.Get("asduTypeId").Int()),
+		PointType:   int32(result.Get("pointType").Int()),
 		Coa:         uint32(result.Get("coa").Int()),
 		BodyRaw:     result.Get("body").Raw,
 		Time:        result.Get("time").String(),
 		MetaDataRaw: result.Get("metaData").String(),
 		TraceId:     result.Get("traceId").String(),
-		Headers:     headersFromJSON(result.Get("headers")),
 	}
 	if pm := result.Get("pm"); pm.Exists() {
 		item.Pm = &streamevent.PointMapping{
-			DeviceId:    pm.Get("deviceId").String(),
-			DeviceName:  pm.Get("deviceName").String(),
-			TdTableType: pm.Get("tdTableType").String(),
-			Ext1:        pm.Get("ext1").String(),
-			Ext2:        pm.Get("ext2").String(),
-			Ext3:        pm.Get("ext3").String(),
-			Ext4:        pm.Get("ext4").String(),
-			Ext5:        pm.Get("ext5").String(),
+			DeviceId:   pm.Get("deviceId").String(),
+			DeviceName: pm.Get("deviceName").String(),
+			Ext1:       pm.Get("ext1").String(),
+			Ext2:       pm.Get("ext2").String(),
+			Ext3:       pm.Get("ext3").String(),
+			Ext4:       pm.Get("ext4").String(),
+			Ext5:       pm.Get("ext5").String(),
 		}
 	}
 	return item
@@ -55,16 +53,4 @@ func FromJSONBatch(raws []string) []*streamevent.MsgBody {
 		items = append(items, FromJSON(raw))
 	}
 	return items
-}
-
-// headersFromJSON 把 trace 传播头还原为 map；缺失时返回 nil，避免下游拿到空 map。
-func headersFromJSON(r gjson.Result) map[string]string {
-	if !r.Exists() {
-		return nil
-	}
-	m := make(map[string]string, len(r.Map()))
-	for k, v := range r.Map() {
-		m[k] = v.String()
-	}
-	return m
 }

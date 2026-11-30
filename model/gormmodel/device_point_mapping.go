@@ -30,7 +30,6 @@ type GormDevicePointMapping struct {
 	Ioa             int            `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_device_point_mapping_tag_station_coa_ioa,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
 	DeviceId        string         `gorm:"column:device_id;size:64;not null;default:'';comment:设备编号/ID" json:"device_id"`
 	DeviceName      string         `gorm:"column:device_name;size:128;not null;default:'';comment:设备名称" json:"device_name"`
-	TdTableType     string         `gorm:"column:td_table_type;size:255;default:'';comment:TDengine 表类型（遥信表/遥测表等，逗号分隔）" json:"td_table_type"`
 	EnablePush      int            `gorm:"column:enable_push;not null;default:1;comment:是否允许caller服务推送数据：0-不允许，1-允许" json:"enable_push"`
 	EnableRawInsert int            `gorm:"column:enable_raw_insert;not null;default:1;comment:是否允许插入 raw 原生数据：0-否，1-是" json:"enable_raw_insert"`
 	Description     sql.NullString `gorm:"column:description;size:256;default:'';comment:备注信息" json:"description"`
@@ -116,6 +115,10 @@ func (s *DevicePointMappingStore) GenerateCacheKey(tagStation string, coa, ioa i
 
 func (s *DevicePointMappingStore) FindCacheOneByTagStationCoaIoa(ctx context.Context, tagStation string, coa, ioa int64) (*GormDevicePointMapping, bool, error) {
 	key := s.GenerateCacheKey(tagStation, coa, ioa)
+	// 点位映射属于可选配置：未配置站点/点位时查不到属于常态，首次冷缓存会按点位各查一次。
+	// 命中走成功查询的 trace 日志、未命中走 record not found 的错误日志，两段都关闭，避免首次刷屏；
+	// 真实 SQL 错误与慢 SQL 仍会输出，调用方也继续按 Error 记录。
+	ctx = gormx.WithoutSQLTrace(gormx.WithoutRecordNotFound(ctx))
 	val, err := s.cache.Take(key, func() (any, error) {
 		v, err := s.FindOneByTagStationCoaIoa(ctx, tagStation, coa, ioa)
 		if err != nil {
@@ -148,13 +151,12 @@ func (m *GormDevicePointMapping) ToPointMapping() *types.PointMapping {
 		return nil
 	}
 	return &types.PointMapping{
-		DeviceId:    m.DeviceId,
-		DeviceName:  m.DeviceName,
-		TdTableType: m.TdTableType,
-		Ext1:        m.Ext1.String,
-		Ext2:        m.Ext2.String,
-		Ext3:        m.Ext3.String,
-		Ext4:        m.Ext4.String,
-		Ext5:        m.Ext5.String,
+		DeviceId:   m.DeviceId,
+		DeviceName: m.DeviceName,
+		Ext1:       m.Ext1.String,
+		Ext2:       m.Ext2.String,
+		Ext3:       m.Ext3.String,
+		Ext4:       m.Ext4.String,
+		Ext5:       m.Ext5.String,
 	}
 }

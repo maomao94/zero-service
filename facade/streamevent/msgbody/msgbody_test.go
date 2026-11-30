@@ -23,21 +23,20 @@ func TestFromJSONFullMessage(t *testing.T) {
 		Ov: true, Nt: true, Time: "2026-06-05 14:30:00.000000",
 	}
 	data := &types.MsgBody{
-		MsgId:    "msg-1",
-		Host:     "127.0.0.1",
-		Port:     2404,
-		Asdu:     "M_SP_NA_1",
-		TypeId:   1,
-		DataType: 0,
-		Coa:      1001,
-		Body:     body,
-		Time:     "2026-06-05 14:30:00.000000",
-		MetaData: map[string]any{"stationId": "station_001"},
+		MsgId:      "msg-1",
+		Host:       "127.0.0.1",
+		Port:       2404,
+		Asdu:       "M_SP_NA_1",
+		AsduTypeId: 1,
+		PointType:  0,
+		Coa:        1001,
+		Body:       body,
+		Time:       "2026-06-05 14:30:00.000000",
+		MetaData:   map[string]any{"stationId": "station_001"},
 		Pm: &types.PointMapping{
-			DeviceId: "device_123", DeviceName: "测试设备", TdTableType: "yx,yc",
+			DeviceId: "device_123", DeviceName: "测试设备",
 			Ext1: "alarm", Ext2: "e2", Ext3: "e3", Ext4: "e4", Ext5: "e5",
 		},
-		Headers: map[string]string{"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"},
 		TraceId: "4bf92f3577b34da6a3ce929d0e0e4736",
 	}
 
@@ -72,15 +71,13 @@ func TestFromJSONFullMessage(t *testing.T) {
 		{"host", data.Host, got.Host},
 		{"port", int32(data.Port), got.Port},
 		{"asdu", data.Asdu, got.Asdu},
-		{"typeId", int32(data.TypeId), got.TypeId},
-		{"dataType", int32(data.DataType), got.DataType},
+		{"asduTypeId", int32(data.AsduTypeId), got.AsduTypeId},
+		{"pointType", int32(data.PointType), got.PointType},
 		{"coa", uint32(data.Coa), got.Coa},
 		{"time", data.Time, got.Time},
 		{"traceId", data.TraceId, got.TraceId},
-		{"headers", data.Headers, got.Headers},
 		{"pm.deviceId", data.Pm.DeviceId, got.GetPm().GetDeviceId()},
 		{"pm.deviceName", data.Pm.DeviceName, got.GetPm().GetDeviceName()},
-		{"pm.tdTableType", data.Pm.TdTableType, got.GetPm().GetTdTableType()},
 		{"pm.ext1", data.Pm.Ext1, got.GetPm().GetExt1()},
 		{"pm.ext2", data.Pm.Ext2, got.GetPm().GetExt2()},
 		{"pm.ext3", data.Pm.Ext3, got.GetPm().GetExt3()},
@@ -158,9 +155,17 @@ func TestFromJSONMapsEveryMsgBodyField(t *testing.T) {
 	}
 
 	// 反向检查：protobuf 契约新增了字段，但 types.MsgBody 没有对应 JSON 字段。
+	// headers 已从 ASDU 业务 JSON 契约移除（只保留 traceId），proto 字段为兼容旧消费端
+	// 暂时保留且不再写入，因此不参与该反向校验；后续契约升级时应一并删除。
+	deprecatedFields := map[string]struct{}{
+		"headers": {},
+	}
 	fields := (&streamevent.MsgBody{}).ProtoReflect().Descriptor().Fields()
 	for i := 0; i < fields.Len(); i++ {
 		name := fields.Get(i).JSONName()
+		if _, ok := deprecatedFields[name]; ok {
+			continue
+		}
 		if _, ok := mapped[name]; !ok {
 			t.Errorf("streamevent.MsgBody 新增了字段 %s，但 types.MsgBody 没有对应 JSON 字段，需要同步", name)
 		}
@@ -188,7 +193,7 @@ func sampleJSONValue(t *testing.T, f reflect.StructField) string {
 		if f.Type != reflect.TypeOf(&types.PointMapping{}) {
 			t.Fatalf("字段 %s 的指针类型 %s 未覆盖，请补充样例值", f.Name, f.Type)
 		}
-		return `{"deviceId":"d","deviceName":"n","tdTableType":"t","ext1":"1","ext2":"2","ext3":"3","ext4":"4","ext5":"5"}`
+		return `{"deviceId":"d","deviceName":"n","ext1":"1","ext2":"2","ext3":"3","ext4":"4","ext5":"5"}`
 	}
 	t.Fatalf("字段 %s 的类型 %s 未覆盖，请补充样例值", f.Name, f.Type)
 	return ""

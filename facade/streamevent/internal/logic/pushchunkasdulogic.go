@@ -166,24 +166,22 @@ func (l *PushChunkAsduLogic) PushChunkAsdu(in *streamevent.PushChunkAsduReq) (*s
 					insertSQL := fmt.Sprintf(
 						"INSERT INTO %s.%s USING %s.raw_point_data "+
 							"TAGS ('%s', %d, %d) "+
-							"VALUES ('%s', '%s', '%s', %d, '%s', %d, %d, %d, %d, '%s', '%s')",
+							"VALUES ('%s', '%s', '%s', %d, '%s', %d, %d, '%s', '%s')",
 						l.svcCtx.Config.TaosDB.DBName,
 						deviceTableName, // 子表名
 						l.svcCtx.Config.TaosDB.DBName,
 						strings.ReplaceAll(stationId, "'", "''"), // tag_station
-						msgBody.Coa,                              // coa
-						ioa,                                      // ioa
+						msgBody.Coa,                              // tag_coa
+						ioa,                                      // tag_ioa
 						strings.ReplaceAll(msgBody.Time, "'", "''"),  // ts
 						strings.ReplaceAll(msgBody.MsgId, "'", "''"), // msg_id
 						strings.ReplaceAll(msgBody.Host, "'", "''"),  // host_v
 						msgBody.Port, // port_v
-						strings.ReplaceAll(msgBody.Asdu, "'", "''"), // asdu
-						msgBody.TypeId,   // type_id
-						msgBody.DataType, // data_type
-						msgBody.Coa,      // coa
-						ioa,              // ioa
+						strings.ReplaceAll(msgBody.Asdu, "'", "''"),    // asdu
+						msgBody.AsduTypeId,                             // asdu_type_id
+						msgBody.PointType,                              // point_type
 						strings.ReplaceAll(ioaValueStr, "'", "''"),     // ioa_value
-						strings.ReplaceAll(msgBody.BodyRaw, "'", "''")) // raw_msg
+						strings.ReplaceAll(msgBody.BodyRaw, "'", "''")) // body_raw
 					source <- insertSQL
 				} else {
 					ignoreCount++

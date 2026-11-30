@@ -28,7 +28,7 @@ const (
 //
 // Bridge MQTT 服务
 type BridgeMqttClient interface {
-	// 发布消息。请求上下文携带 span 时由 mqttx 自动注入 trace 头，无需单独的带 trace 接口。
+	// 发布消息。payload 原样发布，mqttx 不追加任何 trace 字段；需要跨 MQTT 续接链路请使用 PublishWithTrace。
 	Publish(ctx context.Context, in *PublishReq, opts ...grpc.CallOption) (*PublishRes, error)
 }
 
@@ -56,7 +56,7 @@ func (c *bridgeMqttClient) Publish(ctx context.Context, in *PublishReq, opts ...
 //
 // Bridge MQTT 服务
 type BridgeMqttServer interface {
-	// 发布消息。请求上下文携带 span 时由 mqttx 自动注入 trace 头，无需单独的带 trace 接口。
+	// 发布消息。payload 原样发布，mqttx 不追加任何 trace 字段；需要跨 MQTT 续接链路请使用 PublishWithTrace。
 	Publish(context.Context, *PublishReq) (*PublishRes, error)
 	mustEmbedUnimplementedBridgeMqttServer()
 }

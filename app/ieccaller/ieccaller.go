@@ -39,6 +39,8 @@ func main() {
 	conf.MustLoad(*configFile, &c)
 	proc.SetTimeToForceQuit(c.GracePeriod)
 	ctx := svc.NewServiceContext(c)
+	// serviceGroup.Stop() 先停采集与 RPC，随后由 ctx.Close() 刷写推送队列并关闭 MQTT。
+	defer ctx.Close()
 
 	// Print Go version
 	tool.PrintGoVersion()
@@ -75,7 +77,7 @@ func main() {
 	// cron
 	serviceGroup.Add(cron.NewCronService(ctx))
 
-	logx.Infof("Deploy mode: %s\n", c.DeployMode)
-	logx.Infof("Starting rpc server at %s...\n", c.ListenOn)
+	logx.Infof("deploy mode: %s", c.DeployMode)
+	logx.Infof("starting rpc server, listenOn: %s", c.ListenOn)
 	serviceGroup.Start()
 }

@@ -10,6 +10,7 @@ import (
 	"zero-service/facade/streamevent/msgbody"
 	"zero-service/facade/streamevent/streamevent"
 
+	"github.com/zeromicro/go-zero/core/executors"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/timex"
 	"github.com/zeromicro/go-zero/zrpc"
@@ -44,6 +45,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 			ctx := context.Background()
 			logger := logx.WithContext(ctx).WithFields(
 				logx.Field("component", "iecstash.pusher"),
+				logx.Field("channel", "grpc"),
 				logx.Field("tId", tid),
 				logx.Field("asduCount", len(msgBodyList)),
 			)
@@ -54,12 +56,14 @@ func NewServiceContext(c config.Config) *ServiceContext {
 			})
 			duration := timex.Since(startTime)
 			if err != nil {
-				logger.WithDuration(duration).Errorf("PushChunkAsdu failed: %v", err)
+				logger.WithDuration(duration).Errorf("PushChunkAsdu failed | gRPC 批量推送失败, error: %v", err)
 				return
 			}
-			logger.WithDuration(duration).Infof("PushChunkAsdu success")
+			// 高吞吐场景每个批次都会成功，成功日志只保留 Debug，避免刷满 access.log。
+			logger.WithDuration(duration).Debugf("PushChunkAsdu succeeded | gRPC 批量推送成功")
 		},
 		c.PushAsduChunkBytes,
+		executors.WithFlushInterval(c.PushAsduFlushInterval),
 	)
 
 	return &ServiceContext{

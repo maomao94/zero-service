@@ -66,6 +66,10 @@ func (f *fakeMqttClient) Publish(ctx context.Context, topic string, payload []by
 	return nil
 }
 
+func (f *fakeMqttClient) PublishWithTrace(ctx context.Context, topic string, payload []byte) (string, error) {
+	return "", f.Publish(ctx, topic, payload)
+}
+
 func (f *fakeMqttClient) Close() {}
 
 func (f *fakeMqttClient) GetClientID() string { return "fake-mqtt-client" }
@@ -93,23 +97,41 @@ func newTestServiceContext(topics []string, isPush bool, client mqttx.Client) Se
 	cfg.MqttConfig.Topic = topics
 	cfg.MqttConfig.IsPush = isPush
 	cfg.MqttConfig.Timeout = 2000
-	return ServiceContext{
+	cfg.MqttAsduChunkBytes = 32 * 1024
+	cfg.MqttAsduFlushInterval = 100 * time.Millisecond
+	svcCtx := ServiceContext{
 		Config:     cfg,
 		MqttClient: client,
+	}
+	if client != nil && isPush && len(topics) > 0 {
+		svcCtx.MqttAsduPusher = NewMqttAsduPusher(
+			client,
+			svcCtx.mqttPublishTimeout(),
+			cfg.MqttAsduChunkBytes,
+			cfg.MqttAsduFlushInterval,
+		)
+	}
+	return svcCtx
+}
+
+// flushMqttAsdu 等待 MQTT 推送队列排空，便于同步断言发布结果。
+func flushMqttAsdu(svcCtx ServiceContext) {
+	if svcCtx.MqttAsduPusher != nil {
+		svcCtx.MqttAsduPusher.Close()
 	}
 }
 
 func newTestMsgBody() *types.MsgBody {
 	return &types.MsgBody{
-		MsgId:    "msg-001",
-		Host:     testHost,
-		Port:     testPort,
-		Asdu:     "M_SP_NA_1",
-		TypeId:   1,
-		DataType: 1,
-		Coa:      1,
-		Body:     &types.SinglePointInfo{Ioa: testIoa, Value: true},
-		MetaData: map[string]any{"stationId": testStationID},
+		MsgId:      "msg-001",
+		Host:       testHost,
+		Port:       testPort,
+		Asdu:       "M_SP_NA_1",
+		AsduTypeId: 1,
+		PointType:  1,
+		Coa:        1,
+		Body:       &types.SinglePointInfo{Ioa: testIoa, Value: true},
+		MetaData:   map[string]any{"stationId": testStationID},
 	}
 }
 
@@ -130,7 +152,7 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	fake := &fakeMqttClient{}
 	svcCtx := newTestServiceContext([]string{
 		"iec/asdu",
-		"iec/asdu/{{.MetaData.stationId}}/{{.TypeId}}",
+		"iec/asdu/{{.MetaData.stationId}}/{{.AsduTypeId}}",
 		"iec/asdu/{{.Host}}/{{.Port}}",
 		"iec/asdu/{{.MetaData.stationId}}/{{.Body.Ioa}}",
 	}, true, fake)
@@ -139,6 +161,7 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 		t.Fatalf("PushASDU failed: %v", err)
 	}
+	flushMqttAsdu(svcCtx)
 
 	assertTopics(t, fake.topics(), []string{
 		"iec/asdu",
@@ -168,13 +191,13 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	}
 
 	var payload struct {
-		MsgId    string `json:"msgId"`
-		Host     string `json:"host"`
-		Port     int    `json:"port"`
-		TypeId   int    `json:"typeId"`
-		Coa      uint   `json:"coa"`
-		Time     string `json:"time"`
-		MetaData struct {
+		MsgId      string `json:"msgId"`
+		Host       string `json:"host"`
+		Port       int    `json:"port"`
+		AsduTypeId int    `json:"asduTypeId"`
+		Coa        uint   `json:"coa"`
+		Time       string `json:"time"`
+		MetaData   struct {
 			StationID string `json:"stationId"`
 		} `json:"metaData"`
 		Body struct {
@@ -188,7 +211,7 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	if payload.MsgId != "msg-001" || payload.Host != testHost || payload.Port != testPort {
 		t.Fatalf("unexpected payload header: %+v", payload)
 	}
-	if payload.TypeId != 1 || payload.Coa != 1 || payload.Body.Ioa != testIoa || !payload.Body.Value {
+	if payload.AsduTypeId != 1 || payload.Coa != 1 || payload.Body.Ioa != testIoa || !payload.Body.Value {
 		t.Fatalf("unexpected payload body: %+v", payload)
 	}
 	if payload.MetaData.StationID != testStationID {
@@ -212,6 +235,7 @@ func TestPushASDUSkipsInvalidTopicPatternAndContinues(t *testing.T) {
 	if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
 		t.Fatalf("PushASDU failed: %v", err)
 	}
+	flushMqttAsdu(svcCtx)
 
 	assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost + "/2404"})
 }
@@ -230,6 +254,7 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
 		}
+		flushMqttAsdu(svcCtx)
 
 		assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost})
 	})
@@ -246,6 +271,7 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
 		}
+		flushMqttAsdu(svcCtx)
 
 		assertTopics(t, fake.topics(), []string{
 			"iec/asdu/device/device-1",
@@ -268,6 +294,7 @@ func TestPushASDUContinuesAfterPublishError(t *testing.T) {
 	if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
 		t.Fatalf("PushASDU should not propagate publish error: %v", err)
 	}
+	flushMqttAsdu(svcCtx)
 
 	assertTopics(t, fake.topics(), []string{"iec/asdu/1", "iec/asdu/2", "iec/asdu/3"})
 	if err := fake.snapshot()[1].err; err == nil || err.Error() != "broker rejected" {

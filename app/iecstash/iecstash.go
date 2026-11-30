@@ -2,7 +2,6 @@ package main
 
 import (
 	"flag"
-	"fmt"
 	"zero-service/app/iecstash/kafka"
 	"zero-service/common/grpcx"
 	_ "zero-service/common/nacosx"
@@ -64,6 +63,6 @@ func main() {
 		serviceGroup.Add(kq.MustNewQueue(fullConf, kafka.NewAsdu(ctx)))
 	}
 
-	fmt.Printf("Starting rpc server at %s...\n", c.ListenOn)
+	logx.Infof("starting rpc server, listenOn: %s", c.ListenOn)
 	serviceGroup.Start()
 }

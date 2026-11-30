@@ -19,7 +19,6 @@ import (
 	"zero-service/common/mqttx"
 	"zero-service/common/mqttx/broadcast"
 	"zero-service/common/tool"
-	"zero-service/facade/streamevent/msgbody"
 	"zero-service/facade/streamevent/streamevent"
 	"zero-service/model/gormmodel"
 
@@ -28,7 +27,6 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/mr"
 	"github.com/zeromicro/go-zero/core/service"
-	"github.com/zeromicro/go-zero/core/timex"
 	"github.com/zeromicro/go-zero/zrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -44,8 +42,9 @@ type ServiceContext struct {
 	ClientManager       *client.ClientManager
 	KafkaASDUPusher     *kq.Pusher
 	MqttClient          mqttx.Client
+	MqttAsduPusher      *executorx.ChunkPusher[asduPushMessage]
 	StreamEventCli      streamevent.StreamEventClient
-	ChunkAsduPusher     *executorx.ChunkMessagesPusher
+	ChunkAsduPusher     *executorx.ChunkPusher[asduPushMessage]
 	Broadcaster         broadcast.Broadcaster
 	broadcastPrefix     string
 	broadcastInstanceId string
@@ -99,6 +98,14 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		cfg.ClientID = svcCtx.broadcastInstanceId
 		svcCtx.MqttClient = mqttx.MustNewClient(cfg)
 	}
+	if svcCtx.MqttClient != nil && c.MqttConfig.IsPush && len(c.MqttConfig.Topic) > 0 {
+		svcCtx.MqttAsduPusher = NewMqttAsduPusher(
+			svcCtx.MqttClient,
+			svcCtx.mqttPublishTimeout(),
+			c.MqttAsduChunkBytes,
+			c.MqttAsduFlushInterval,
+		)
+	}
 	if len(c.StreamEventConf.Endpoints) > 0 || len(c.StreamEventConf.Target) > 0 {
 		streamEventCli := streamevent.NewStreamEventClient(zrpc.MustNewClient(c.StreamEventConf,
 			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
@@ -111,30 +118,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		).Conn())
 		svcCtx.StreamEventCli = streamEventCli
 
-		svcCtx.ChunkAsduPusher = executorx.NewChunkMessagesPusher(
-			func(messages []string) {
-				tid, _ := tool.SimpleUUID()
-				msgBodyList := msgbody.FromJSONBatch(messages)
-
-				if len(msgBodyList) > 0 {
-					ctx, span := iec104.StartForwardSpan(context.Background())
-					defer span.End()
-					startTime := timex.Now()
-					_, err := streamEventCli.PushChunkAsdu(ctx, &streamevent.PushChunkAsduReq{
-						MsgBody: msgBodyList,
-						TId:     tid,
-					})
-					invokeflg := "success"
-					if err != nil {
-						invokeflg = "fail"
-						logx.WithContext(ctx).Errorf("PushChunkAsdu failed, tId: %s, err: %v", tid, err)
-					}
-					duration := timex.Since(startTime)
-					logx.WithContext(ctx).WithDuration(duration).Infof("PushChunkAsdu, tId: %s, asdu size: %d - %s", tid, len(msgBodyList), invokeflg)
-				}
-			},
-			c.PushAsduChunkBytes,
-		)
+		svcCtx.ChunkAsduPusher = NewChunkAsduPusher(streamEventCli, c.PushAsduChunkBytes, c.PushAsduFlushInterval)
 	}
 	if len(c.DB.DataSource) > 0 {
 		db := gormx.MustOpenWithConf(c.DB)
@@ -155,27 +139,27 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 	stationId, ok := ctx.Value("stationId").(string)
 	if !ok {
 		stationId = util.GenerateStationId(data.Host, data.Port)
-		logx.WithContext(ctx).Debugf("stationId not found in context, generated: %s, msgId: %s", stationId, data.MsgId)
+		logx.WithContext(ctx).Debugf("stationId not found in context, generated | 上下文缺少 stationId，已生成, stationId: %s, msgId: %s", stationId, data.MsgId)
 	}
 	if svc.DevicePointMappingStore != nil {
 		query, exist, cacheErr := svc.DevicePointMappingStore.FindCacheOneByTagStationCoaIoa(ctx, stationId, int64(data.Coa), int64(ioa))
 		if cacheErr != nil {
-			logx.WithContext(ctx).Errorf("cache error %v, msgId: %s", cacheErr, data.MsgId)
+			logx.WithContext(ctx).Errorf("point mapping cache lookup failed | 点位映射缓存查询失败, error: %v, msgId: %s", cacheErr, data.MsgId)
 			// 继续推送
 		} else {
 			if !exist {
-				logx.WithContext(ctx).Debugf("no mapping for stationId: %s, coa: %d, ioa: %d, msgId: %s", stationId, data.Coa, ioa, data.MsgId)
+				logx.WithContext(ctx).Debugf("no point mapping found, continue pushing | 未找到点位映射，继续推送, stationId: %s, coa: %d, ioa: %d, msgId: %s", stationId, data.Coa, ioa, data.MsgId)
 				// 继续推送
 			} else {
 				if query.EnablePush != 1 {
-					logx.WithContext(ctx).Debugf("push asdu disabled for stationId: %s, coa: %d, ioa: %d, msgId: %s", stationId, data.Coa, ioa, data.MsgId)
+					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, stationId: %s, coa: %d, ioa: %d, msgId: %s", stationId, data.Coa, ioa, data.MsgId)
 					return nil
 				}
 				data.Pm = query.ToPointMapping()
 			}
 		}
 	}
-	data.Headers, data.TraceId = iec104.TraceHeaders(ctx)
+	data.TraceId = iec104.TraceIdFromContext(ctx)
 	byteData, err := jsonx.Marshal(data)
 	if err != nil {
 		return fmt.Errorf("json marshal error: %w", err)
@@ -189,57 +173,57 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			}
 			kafkaCtx := logx.WithFields(ctx, logx.Field("channel", "kafka"))
 			if svc.KafkaASDUPusher == nil {
-				logx.WithContext(kafkaCtx).Error("kafka asdu pusher is nil")
+				logx.WithContext(kafkaCtx).Error("ASDU Kafka pusher is nil | Kafka 推送队列未初始化")
 				return
 			}
 			pushKafkaCtx, cancel := context.WithTimeout(kafkaCtx, 10*time.Second)
 			defer cancel()
 			kafkaErr := svc.KafkaASDUPusher.PushWithKey(pushKafkaCtx, key, string(byteData))
 			if kafkaErr != nil {
-				logx.WithContext(pushKafkaCtx).Errorf("failed to push asdu to kafka: %v", kafkaErr)
+				logx.WithContext(pushKafkaCtx).Errorf("ASDU Kafka enqueue failed | Kafka 入队失败, error: %v", kafkaErr)
+			} else {
+				// 每条 ASDU 都打印会放大日志量（单站可达每秒几十万条），成功日志只保留 Debug。
+				logx.WithContext(pushKafkaCtx).Debugf("ASDU Kafka enqueued | Kafka 入队成功, msgId: %s, key: %s", data.MsgId, key)
 			}
 		},
-		// MQTT 推送
+		// MQTT 推送：topic 在接收侧生成，发布交给独立的 MqttAsduPusher 队列，
+		// 避免 broker 抖动直接阻塞 ASDU 接收链路。
 		func() {
-			if !svc.Config.MqttConfig.IsPush {
+			if !svc.Config.MqttConfig.IsPush || svc.MqttAsduPusher == nil {
 				return
 			}
 			mqttCtx := logx.WithFields(ctx, logx.Field("channel", "mqtt"))
-			if svc.MqttClient == nil {
-				logx.WithContext(mqttCtx).Error("mqtt client is nil")
+			topicPatterns := svc.Config.MqttConfig.Topic
+			if len(topicPatterns) == 0 {
 				return
 			}
 
-			topics := svc.Config.MqttConfig.Topic
+			topics := make([]string, 0, len(topicPatterns))
+			for _, topicPattern := range topicPatterns {
+				topic, genErr := util.GenerateTopic(topicPattern, data)
+				if genErr != nil {
+					logx.WithContext(mqttCtx).Debugf("generate MQTT topic failed | 生成 MQTT topic 失败, pattern: %s, error: %v", topicPattern, genErr)
+					continue
+				}
+				topics = append(topics, topic)
+			}
 			if len(topics) == 0 {
 				return
 			}
-
-			for _, topicPattern := range topics {
-				// 与 mqttx 客户端的等待上限保持一致：Timeout 同时约束连接与单次发布。
-				pushMqttCtx, cancel := context.WithTimeout(mqttCtx, svc.mqttPublishTimeout())
-				topic, genErr := util.GenerateTopic(topicPattern, data)
-				if genErr != nil {
-					logx.WithContext(pushMqttCtx).Debugf("failed to generate mqtt topic, pattern: %s, err: %v", topicPattern, genErr)
-					cancel()
-					continue
-				}
-				logx.WithContext(pushMqttCtx).Debugf("pushing asdu to mqtt topic: %s", topic)
-				mqttErr := svc.MqttClient.Publish(pushMqttCtx, topic, byteData)
-				cancel()
-				if mqttErr != nil {
-					logx.WithContext(pushMqttCtx).Errorf("failed to push asdu to mqtt topic: %s, err: %v", topic, mqttErr)
-					continue
-				}
+			if err := svc.MqttAsduPusher.Write(asduPushMessage{payload: byteData, topics: topics}); err != nil {
+				logx.WithContext(mqttCtx).Errorf("ASDU MQTT enqueue failed | MQTT 入队失败, error: %v", err)
+			} else {
+				logx.WithContext(mqttCtx).Debugf("ASDU MQTT enqueued | MQTT 入队成功, msgId: %s, topics: %v", data.MsgId, topics)
 			}
 		},
 		func() {
 			if svc.ChunkAsduPusher != nil {
 				grpcCtx := logx.WithFields(ctx, logx.Field("channel", "grpc"))
-				if chunkErr := svc.ChunkAsduPusher.Write(string(byteData)); chunkErr != nil {
-					logx.WithContext(grpcCtx).Errorf("failed to write asdu to batch pusher: %v", chunkErr)
+				if chunkErr := svc.ChunkAsduPusher.Write(asduPushMessage{payload: byteData}); chunkErr != nil {
+					logx.WithContext(grpcCtx).Errorf("ASDU gRPC enqueue failed | gRPC 入队失败, error: %v", chunkErr)
+				} else {
+					logx.WithContext(grpcCtx).Debugf("ASDU gRPC enqueued | gRPC 入队成功, msgId: %s", data.MsgId)
 				}
-				logx.WithContext(grpcCtx).Debug("write asdu to batch pusher")
 			}
 		},
 	)
@@ -313,13 +297,18 @@ func (svc ServiceContext) BroadcastAckTopic() string {
 // Close 关闭所有资源
 func (svc ServiceContext) Close() {
 	if svc.KafkaASDUPusher != nil {
-		logx.Infof("closing kafka asdu pusher")
+		kafkaLogger := logx.WithContext(context.Background()).WithFields(logx.Field("channel", "kafka"))
+		kafkaLogger.Infof("closing kafka asdu pusher")
 		if err := svc.KafkaASDUPusher.Close(); err != nil {
-			logx.Errorf("failed to close kafka asdu pusher: %v", err)
+			kafkaLogger.Errorf("close kafka asdu pusher failed, error: %v", err)
 		}
 	}
+	if svc.MqttAsduPusher != nil {
+		logx.WithContext(context.Background()).WithFields(logx.Field("channel", "mqtt")).Infof("closing mqtt asdu pusher")
+		svc.MqttAsduPusher.Close()
+	}
 	if svc.MqttClient != nil {
-		logx.Infof("closing mqtt client")
+		logx.WithContext(context.Background()).WithFields(logx.Field("channel", "mqtt")).Infof("closing mqtt client")
 		svc.MqttClient.Close()
 	}
 	logx.Infof("service context closed")

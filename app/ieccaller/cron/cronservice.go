@@ -1,6 +1,8 @@
 package cron
 
 import (
+	"context"
+
 	"zero-service/app/ieccaller/internal/svc"
 
 	"github.com/robfig/cron/v3"
@@ -20,12 +22,17 @@ func NewCronService(svcCtx *svc.ServiceContext) *CronService {
 }
 
 func (s *CronService) Start() {
+	logger := logx.WithContext(context.Background()).WithFields(logx.Field("component", "cron"))
+
 	if len(s.svcCtx.Config.InterrogationCmdCron) > 0 {
 		if _, err := s.c.AddFunc(s.svcCtx.Config.InterrogationCmdCron, func() {
 			for _, serverCfg := range s.svcCtx.Config.IecServerConfig {
 				cli, err := s.svcCtx.ClientManager.GetClient(serverCfg.Host, serverCfg.Port)
 				if err != nil {
-					logx.Errorf("get iec104 client failed, host: %s, port: %d, err: %v", serverCfg.Host, serverCfg.Port, err)
+					logger.WithFields(
+						logx.Field("host", serverCfg.Host),
+						logx.Field("port", serverCfg.Port),
+					).Errorf("get iec104 client failed | 获取 IEC104 客户端失败, error: %v", err)
 					continue
 				}
 				if !cli.IsConnected() {
@@ -33,14 +40,24 @@ func (s *CronService) Start() {
 				}
 				for _, v := range serverCfg.IcCoaList {
 					if err := cli.SendInterrogationCmd(v); err != nil {
-						logx.Errorf("send interrogation cmd failed, server: %s:%d, coa: %d, err: %v", serverCfg.Host, serverCfg.Port, v, err)
+						logger.WithFields(
+							logx.Field("host", serverCfg.Host),
+							logx.Field("port", serverCfg.Port),
+							logx.Field("coa", v),
+						).Errorf("send interrogation command failed | 发送总召唤命令失败, error: %v", err)
 						continue
 					}
-					logx.Infof("send interrogation cmd, server: %s:%d, coa: %d", serverCfg.Host, serverCfg.Port, v)
+					logger.WithFields(
+						logx.Field("host", serverCfg.Host),
+						logx.Field("port", serverCfg.Port),
+						logx.Field("coa", v),
+					).Infof("interrogation command sent | 总召唤命令已发送")
 				}
 			}
 		}); err != nil {
-			logx.Errorf("add interrogation cron failed, cron: %s, err: %v", s.svcCtx.Config.InterrogationCmdCron, err)
+			logger.WithFields(
+				logx.Field("cron", s.svcCtx.Config.InterrogationCmdCron),
+			).Errorf("register interrogation cron failed | 注册总召唤定时任务失败, error: %v", err)
 		}
 	}
 
@@ -49,7 +66,10 @@ func (s *CronService) Start() {
 			for _, serverCfg := range s.svcCtx.Config.IecServerConfig {
 				cli, err := s.svcCtx.ClientManager.GetClient(serverCfg.Host, serverCfg.Port)
 				if err != nil {
-					logx.Errorf("get iec104 client failed, host: %s, port: %d, err: %v", serverCfg.Host, serverCfg.Port, err)
+					logger.WithFields(
+						logx.Field("host", serverCfg.Host),
+						logx.Field("port", serverCfg.Port),
+					).Errorf("get iec104 client failed | 获取 IEC104 客户端失败, error: %v", err)
 					continue
 				}
 				if !cli.IsConnected() {
@@ -57,18 +77,28 @@ func (s *CronService) Start() {
 				}
 				for _, v := range serverCfg.CcCoaList {
 					if err := cli.SendCounterInterrogationCmd(v); err != nil {
-						logx.Errorf("send counter interrogation cmd failed, server: %s:%d, coa: %d, err: %v", serverCfg.Host, serverCfg.Port, v, err)
+						logger.WithFields(
+							logx.Field("host", serverCfg.Host),
+							logx.Field("port", serverCfg.Port),
+							logx.Field("coa", v),
+						).Errorf("send counter interrogation command failed | 发送累计量召唤命令失败, error: %v", err)
 						continue
 					}
-					logx.Infof("send counter interrogation cmd, server: %s:%d, coa: %d", serverCfg.Host, serverCfg.Port, v)
+					logger.WithFields(
+						logx.Field("host", serverCfg.Host),
+						logx.Field("port", serverCfg.Port),
+						logx.Field("coa", v),
+					).Infof("counter interrogation command sent | 累计量召唤命令已发送")
 				}
 			}
 		}); err != nil {
-			logx.Errorf("add counter interrogation cron failed, cron: %s, err: %v", s.svcCtx.Config.CounterInterrogationCmd, err)
+			logger.WithFields(
+				logx.Field("cron", s.svcCtx.Config.CounterInterrogationCmd),
+			).Errorf("register counter interrogation cron failed | 注册累计量召唤定时任务失败, error: %v", err)
 		}
 	}
 	s.c.Start()
-	logx.Infof("starting cron server")
+	logger.Infof("cron server started | 定时任务服务已启动")
 }
 
 func (s *CronService) Stop() {

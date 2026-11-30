@@ -23,7 +23,7 @@ func NewBridgeMqttServer(svcCtx *svc.ServiceContext) *BridgeMqttServer {
 	}
 }
 
-// 发布消息。请求上下文携带 span 时由 mqttx 自动注入 trace 头，无需单独的带 trace 接口。
+// 发布消息。payload 原样发布，mqttx 不追加任何 trace 字段；需要跨 MQTT 续接链路请使用 PublishWithTrace。
 func (s *BridgeMqttServer) Publish(ctx context.Context, in *bridgemqtt.PublishReq) (*bridgemqtt.PublishRes, error) {
 	l := logic.NewPublishLogic(ctx, s.svcCtx)
 	return l.Publish(in)

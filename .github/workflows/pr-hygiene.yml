@@ -38,7 +38,9 @@ jobs:
         with:
           go-version-file: go.mod   # 与 go.yml 保持一致，读 go.mod 里的版本
           check-latest: true
-          cache: true
+          # 这个 job 只对改动文件跑 gofmt，不编译任何包，缓存恢复/保存纯属浪费
+          #（实测 Set up Go 因此多花了 100s 左右），关掉
+          cache: false
 
       - name: Check gofmt on changed files
         run: |

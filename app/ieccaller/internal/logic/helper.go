@@ -22,7 +22,6 @@ func toPbDevicePointMapping(m *gormmodel.GormDevicePointMapping) *ieccaller.PbDe
 		Ioa:         int64(m.Ioa),
 		DeviceId:    m.DeviceId,
 		DeviceName:  m.DeviceName,
-		TdTableType: m.TdTableType,
 		EnablePush:  int32(m.EnablePush),
 		Description: m.Description.String,
 		Ext1:        m.Ext1.String,

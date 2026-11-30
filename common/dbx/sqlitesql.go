@@ -1,8 +1,8 @@
 package dbx
 
 import (
+	_ "github.com/glebarez/go-sqlite"
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
-	_ "modernc.org/sqlite"
 )
 
 const sqliteDriverName = "sqlite"
