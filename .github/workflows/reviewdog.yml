@@ -28,7 +28,20 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
-          cache: true
+          cache: false
+
+      # 只恢复 go.yml 在主干上写好的同一套缓存，不再自己写：
+      # 多个 Go job 各存一份 2.7GB 会互相挤爆仓库缓存配额。
+      # staticcheck 同样要编译整棵树，恢复缓存后从 9 分钟降到 2 分钟内。
+      - name: Restore Go caches
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            go-${{ runner.os }}-
 
       # 装系统依赖（和 go.yml 保持一致）
       # GEOS（common/gisx/geos → go-geos）必须装 libgeos-dev，缺了 geos.pc

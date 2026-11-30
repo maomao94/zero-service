@@ -158,22 +158,27 @@ func TestNextRunsMatchesUnshiftedAfter(t *testing.T) {
 		{name: "rdate-exdate", rule: "DTSTART;TZID=Asia/Shanghai:20260101T093000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=30;BYSECOND=0\nRDATE;TZID=Asia/Shanghai:20260115T100000\nEXDATE;TZID=Asia/Shanghai:20260201T093000"},
 	}
 	queries := []time.Time{now, now.Add(3 * time.Hour), now.Add(30 * 24 * time.Hour)}
+	// 每个规则 × 查询点相互独立，且参考实现每次都会新建 Set，
+	// 用并行子测试把逐个查询累计的耗时压到多核上（原来串行跑满 7s）。
 	for _, tt := range rules {
 		for _, q := range queries {
-			want := refNextAfter(t, tt.rule, q)
-			runs, err := NextRuns(tt.rule, q, false, 1, nil)
-			if err != nil {
-				t.Fatalf("%s: NextRuns failed: %v", tt.name, err)
-			}
-			if want.IsZero() {
-				if len(runs) != 0 {
-					t.Errorf("%s: NextRuns(%v) = %v, want exhausted", tt.name, q.Format("2006-01-02 15:04:05"), runs)
+			t.Run(tt.name+"/"+q.Format("20060102-150405"), func(t *testing.T) {
+				t.Parallel()
+				want := refNextAfter(t, tt.rule, q)
+				runs, err := NextRuns(tt.rule, q, false, 1, nil)
+				if err != nil {
+					t.Fatalf("%s: NextRuns failed: %v", tt.name, err)
 				}
-				continue
-			}
-			if len(runs) != 1 || !runs[0].Equal(want) {
-				t.Errorf("%s: NextRuns(%v) = %v, want %v", tt.name, q.Format("2006-01-02 15:04:05"), runs, want)
-			}
+				if want.IsZero() {
+					if len(runs) != 0 {
+						t.Errorf("%s: NextRuns(%v) = %v, want exhausted", tt.name, q.Format("2006-01-02 15:04:05"), runs)
+					}
+					return
+				}
+				if len(runs) != 1 || !runs[0].Equal(want) {
+					t.Errorf("%s: NextRuns(%v) = %v, want %v", tt.name, q.Format("2006-01-02 15:04:05"), runs, want)
+				}
+			})
 		}
 	}
 }

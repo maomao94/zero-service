@@ -17,6 +17,7 @@ import (
 //  2. server 端业务 goroutine 从 Manager 取到该会话，调用 Request 发 pingReq 等 pongResp。
 //  3. client 收到 pingReq → 回 pongResp → server OnTraffic 识别为 Response → resolveResponse 命中在途 → Request 返回。
 func TestServerInitiatedRequest(t *testing.T) {
+	t.Parallel()
 	port := freePort(t)
 
 	// server handler：普通消息不处理（本测试由 server 主动发起请求）。

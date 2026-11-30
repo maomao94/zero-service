@@ -11,6 +11,7 @@ import (
 // codec 测试用 mockConn + RawSerializer，直接测 Codec.Decode/Encode。
 
 func TestLengthPrefixCodecFullFrame(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(4, binary.BigEndian, RawSerializer{}, WithMaxFrameSize(1<<20))
 	// 构造 [4B len=5][5B payload "hello"]
 	frame := make([]byte, 9)
@@ -32,6 +33,7 @@ func TestLengthPrefixCodecFullFrame(t *testing.T) {
 }
 
 func TestLengthPrefixCodecPartial(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(4, binary.BigEndian, RawSerializer{})
 	// 不足长度字段
 	mc := newMockConn([]byte{0x00, 0x00})
@@ -50,6 +52,7 @@ func TestLengthPrefixCodecPartial(t *testing.T) {
 }
 
 func TestLengthPrefixCodecMultipleFrames(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{})
 	// [2B len=3][abc][2B len=2][de]
 	buf := []byte{0x00, 0x03, 'a', 'b', 'c', 0x00, 0x02, 'd', 'e'}
@@ -72,6 +75,7 @@ func TestLengthPrefixCodecMultipleFrames(t *testing.T) {
 }
 
 func TestLengthPrefixCodecTooLarge(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{}, WithMaxFrameSize(10))
 	buf := []byte{0x00, 100}
 	mc := newMockConn(buf)
@@ -82,6 +86,7 @@ func TestLengthPrefixCodecTooLarge(t *testing.T) {
 }
 
 func TestLengthPrefixCodecEncodeRoundtrip(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{})
 	out, err := c.Encode(context.Background(), []byte("hi"), nil)
 	if err != nil {
@@ -100,6 +105,7 @@ func TestLengthPrefixCodecEncodeRoundtrip(t *testing.T) {
 }
 
 func TestDelimiterCodec(t *testing.T) {
+	t.Parallel()
 	delim := []byte{0xEB, 0x90}
 	c := NewDelimiterCodec(delim, RawSerializer{}) // 默认 strip=true
 
@@ -119,6 +125,7 @@ func TestDelimiterCodec(t *testing.T) {
 }
 
 func TestDelimiterCodecNoStrip(t *testing.T) {
+	t.Parallel()
 	delim := []byte{0xEB, 0x90}
 	c := NewDelimiterCodec(delim, RawSerializer{}, WithDelimiterStrip(false))
 	mc := newMockConn([]byte("hi\xEB\x90"))
@@ -132,6 +139,7 @@ func TestDelimiterCodecNoStrip(t *testing.T) {
 }
 
 func TestDelimiterCodecPartial(t *testing.T) {
+	t.Parallel()
 	c := NewDelimiterCodec([]byte{0x0A}, RawSerializer{})
 	mc := newMockConn([]byte("no-delimiter"))
 	_, err := c.Decode(mc, nil)
@@ -141,6 +149,7 @@ func TestDelimiterCodecPartial(t *testing.T) {
 }
 
 func TestDelimiterCodecEncode(t *testing.T) {
+	t.Parallel()
 	c := NewDelimiterCodec([]byte{0x0A}, RawSerializer{})
 	out, err := c.Encode(context.Background(), []byte("hi"), nil)
 	if err != nil || string(out) != "hi\x0A" {
@@ -149,6 +158,7 @@ func TestDelimiterCodecEncode(t *testing.T) {
 }
 
 func TestFixedLengthCodec(t *testing.T) {
+	t.Parallel()
 	c := NewFixedLengthCodec(3, RawSerializer{})
 	mc := newMockConn([]byte("abcdef"))
 	m1, _ := c.Decode(mc, nil)
@@ -159,6 +169,7 @@ func TestFixedLengthCodec(t *testing.T) {
 }
 
 func TestFixedLengthCodecPartial(t *testing.T) {
+	t.Parallel()
 	c := NewFixedLengthCodec(5, RawSerializer{})
 	mc := newMockConn([]byte("ab"))
 	_, err := c.Decode(mc, nil)
@@ -169,6 +180,7 @@ func TestFixedLengthCodecPartial(t *testing.T) {
 
 // TestLengthPrefixCodecEncodeOverflow 验证 payload 超过长度字段容量时 Encode 报错而非静默截断。
 func TestLengthPrefixCodecEncodeOverflow(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{}) // 2 字节字段，max 65535
 	big := make([]byte, 70000)                                      // 超过 65535
 	_, err := c.Encode(context.Background(), big, nil)
@@ -179,6 +191,7 @@ func TestLengthPrefixCodecEncodeOverflow(t *testing.T) {
 
 // TestLengthPrefixCodecEncodeMaxFrameSize 验证 Encode 侧同样受 maxFrameSize 约束（收发对称）。
 func TestLengthPrefixCodecEncodeMaxFrameSize(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{}, WithMaxFrameSize(8))
 	if _, err := c.Encode(context.Background(), []byte("hi"), nil); err != nil {
 		t.Fatalf("4-byte frame should encode, got %v", err)
@@ -190,6 +203,7 @@ func TestLengthPrefixCodecEncodeMaxFrameSize(t *testing.T) {
 
 // TestDelimiterCodecEncodeMaxSize 验证 Encode 侧同样受 maxSize 约束（收发对称）。
 func TestDelimiterCodecEncodeMaxSize(t *testing.T) {
+	t.Parallel()
 	c := NewDelimiterCodec([]byte{0x0A}, RawSerializer{}, WithDelimiterMaxSize(4))
 	if _, err := c.Encode(context.Background(), []byte("hi"), nil); err != nil {
 		t.Fatalf("3-byte frame should encode, got %v", err)
@@ -201,6 +215,7 @@ func TestDelimiterCodecEncodeMaxSize(t *testing.T) {
 
 // TestLengthPrefixCodecInvalidLengthBytes 验证非法 lengthBytes 在构造时 panic（而非运行时）。
 func TestLengthPrefixCodecInvalidLengthBytes(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if r := recover(); r == nil {
 			t.Fatal("expect panic for invalid lengthBytes=3")
@@ -211,6 +226,7 @@ func TestLengthPrefixCodecInvalidLengthBytes(t *testing.T) {
 
 // TestDelimiterCodecEmptyPanic 验证空分隔符在构造时 panic。
 func TestDelimiterCodecEmptyPanic(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if r := recover(); r == nil {
 			t.Fatal("expect panic for empty delimiter")
@@ -221,6 +237,7 @@ func TestDelimiterCodecEmptyPanic(t *testing.T) {
 
 // TestLengthPrefixCodecNegativePayloadLen 验证负数 payloadLen（lengthAdjust 导致）返回 ErrFrameTooLarge。
 func TestLengthPrefixCodecNegativePayloadLen(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(1, binary.BigEndian, RawSerializer{}, WithLengthAdjust(-10))
 	buf := []byte{0x01, 'x'}
 	mc := newMockConn(buf)
@@ -231,6 +248,7 @@ func TestLengthPrefixCodecNegativePayloadLen(t *testing.T) {
 }
 
 func TestLengthPrefixCodecUint64LengthOverflow(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(8, binary.BigEndian, RawSerializer{},
 		WithLengthAdjust(2), WithMaxFrameSize(1024))
 	frame := make([]byte, 9)
@@ -244,6 +262,7 @@ func TestLengthPrefixCodecUint64LengthOverflow(t *testing.T) {
 }
 
 func TestLengthPrefixCodecEncodeMaxFits(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(1, binary.BigEndian, RawSerializer{}) // 1 字节字段，max 255
 	payload := make([]byte, 255)
 	out, err := c.Encode(context.Background(), payload, nil)
@@ -258,6 +277,7 @@ func TestLengthPrefixCodecEncodeMaxFits(t *testing.T) {
 // --- leading/trailing bytes tests ---
 
 func TestLengthPrefixLeadingBytes(t *testing.T) {
+	t.Parallel()
 	// EB(2) + length(2, BE) + "hello"
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithLeadingBytes([]byte{0xEB, 0xEB}),
@@ -283,6 +303,7 @@ func TestLengthPrefixLeadingBytes(t *testing.T) {
 }
 
 func TestLengthPrefixLeadingBytesMismatch(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithLeadingBytes([]byte{0xEB, 0xEB}),
 	)
@@ -295,6 +316,7 @@ func TestLengthPrefixLeadingBytesMismatch(t *testing.T) {
 }
 
 func TestLengthPrefixTrailingBytes(t *testing.T) {
+	t.Parallel()
 	// length(2, BE) + payload + EB(2); length field counts trailing bytes
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithTrailingBytes([]byte{0xEB, 0xEB}),
@@ -320,6 +342,7 @@ func TestLengthPrefixTrailingBytes(t *testing.T) {
 }
 
 func TestLengthPrefixTrailingBytesMismatch(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithTrailingBytes([]byte{0xEB, 0xEB}),
 	)
@@ -332,6 +355,7 @@ func TestLengthPrefixTrailingBytesMismatch(t *testing.T) {
 }
 
 func TestLengthPrefixLeadingAndTrailing(t *testing.T) {
+	t.Parallel()
 	// EB(2) + length(2, LE) + "data" + EB(2)
 	c := NewLengthPrefixCodec(2, binary.LittleEndian, RawSerializer{},
 		WithLeadingBytes([]byte{0xEB, 0xEB}),
@@ -358,6 +382,7 @@ func TestLengthPrefixLeadingAndTrailing(t *testing.T) {
 }
 
 func TestLengthPrefixLeadingAndTrailingWithAdjust(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithLeadingBytes([]byte{0xEB, 0xEB}),
 		WithTrailingBytes([]byte{0xEB, 0xEB}),
@@ -376,6 +401,7 @@ func TestLengthPrefixLeadingAndTrailingWithAdjust(t *testing.T) {
 }
 
 func TestLengthPrefixLeadingBytesAutoOffset(t *testing.T) {
+	t.Parallel()
 	// WithLeadingBytes should auto-set lengthOffset
 	c := NewLengthPrefixCodec(1, binary.BigEndian, RawSerializer{},
 		WithLeadingBytes([]byte{0x01, 0x02, 0x03}),
@@ -395,6 +421,7 @@ func TestLengthPrefixLeadingBytesAutoOffset(t *testing.T) {
 }
 
 func TestLengthPrefixLeadingBytesExplicitOffset(t *testing.T) {
+	t.Parallel()
 	// Explicit offset should NOT be overridden by leading bytes
 	c := NewLengthPrefixCodec(1, binary.BigEndian, RawSerializer{},
 		WithLeadingBytes([]byte{0xEB, 0xEB}),
@@ -406,6 +433,7 @@ func TestLengthPrefixLeadingBytesExplicitOffset(t *testing.T) {
 }
 
 func TestLengthPrefixLeadingBytesLargerThanOffset(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if r := recover(); r == nil {
 			t.Fatal("expect panic when leadingBytes > lengthOffset")
@@ -418,6 +446,7 @@ func TestLengthPrefixLeadingBytesLargerThanOffset(t *testing.T) {
 }
 
 func TestLengthPrefixTrailingTooShort(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithTrailingBytes([]byte{0xEB, 0xEB, 0xEB}),
 	)
@@ -430,6 +459,7 @@ func TestLengthPrefixTrailingTooShort(t *testing.T) {
 }
 
 func TestLengthPrefixPartialLeadingBytes(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithLeadingBytes([]byte{0xEB, 0xEB}),
 	)
@@ -456,6 +486,7 @@ func bytesEqual(a, b []byte) bool {
 // --- stripBytes tests ---
 
 func TestLengthPrefixStripBytesDefault(t *testing.T) {
+	t.Parallel()
 	// Default stripBytes == headerLen: serializer gets body only
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{}) // headerLen=2
 	out, _ := c.Encode(context.Background(), []byte("hi"), nil)
@@ -473,6 +504,7 @@ func TestLengthPrefixStripBytesDefault(t *testing.T) {
 }
 
 func TestLengthPrefixStripBytesZero(t *testing.T) {
+	t.Parallel()
 	// stripBytes=0: serializer gets full frame (must include length field in output)
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithStripBytes(0),
@@ -499,6 +531,7 @@ func TestLengthPrefixStripBytesZero(t *testing.T) {
 }
 
 func TestLengthPrefixStripBytesKeepLength(t *testing.T) {
+	t.Parallel()
 	// stripBytes = lengthField offset: serializer gets length field + body
 	// Protocol: [msgID 2B][length 2B][body]
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
@@ -529,6 +562,7 @@ func TestLengthPrefixStripBytesKeepLength(t *testing.T) {
 }
 
 func TestLengthPrefixStripBytesWithLeadingZero(t *testing.T) {
+	t.Parallel()
 	// stripBytes=0 + WithLeadingBytes: leading goes at pos 0, serializer output also starts at 0
 	// Serializer overwrites leading region
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
@@ -556,6 +590,7 @@ func TestLengthPrefixStripBytesWithLeadingZero(t *testing.T) {
 }
 
 func TestLengthPrefixStripBytesTooLarge(t *testing.T) {
+	t.Parallel()
 	defer func() {
 		if r := recover(); r == nil {
 			t.Fatal("expect panic for stripBytes > headerLen")
@@ -567,6 +602,7 @@ func TestLengthPrefixStripBytesTooLarge(t *testing.T) {
 }
 
 func TestLengthPrefixInvalidOptionsPanic(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		opts []LengthPrefixOption
@@ -598,6 +634,7 @@ func TestLengthPrefixInvalidOptionsPanic(t *testing.T) {
 }
 
 func TestLengthPrefixDecodeNegativeSerializedLenReturnsError(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{})
 	c.stripBytes = 3 // simulate an internal invariant violation after construction
 
@@ -612,6 +649,7 @@ func TestLengthPrefixDecodeNegativeSerializedLenReturnsError(t *testing.T) {
 }
 
 func TestLengthPrefixEncodeInvalidInternalConfigReturnsError(t *testing.T) {
+	t.Parallel()
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{})
 	c.stripBytes = -1 // simulate an internal invariant violation after construction
 
@@ -622,6 +660,7 @@ func TestLengthPrefixEncodeInvalidInternalConfigReturnsError(t *testing.T) {
 }
 
 func TestLengthPrefixStripBytesFullRoundtrip(t *testing.T) {
+	t.Parallel()
 	// Protocol: [msgID 2B][properties 1B][length 2B][body N]
 	c := NewLengthPrefixCodec(2, binary.BigEndian, RawSerializer{},
 		WithLengthOffset(3), // skip msgID(2) + props(1)
