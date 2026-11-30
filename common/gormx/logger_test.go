@@ -172,6 +172,44 @@ func TestGormLoggerTraceCallsRecordNotFoundAtInfoLevel(t *testing.T) {
 	}
 }
 
+func TestGormLoggerTraceSkipsRecordNotFoundErrorWhenContextDisablesRecordNotFound(t *testing.T) {
+	var buf bytes.Buffer
+	logx.SetWriter(logx.NewWriter(&buf))
+	defer logx.Reset()
+
+	l := NewGormLogger(LoggerConfig{LogLevel: logger.Info, SlowThreshold: time.Hour})
+	l.Trace(WithoutRecordNotFound(context.Background()), time.Now(), func() (string, int64) {
+		return "select 1", 1
+	}, gorm.ErrRecordNotFound)
+
+	output := buf.String()
+	if strings.Contains(output, "error: record not found") {
+		t.Fatalf("expected no error log for record not found, got: %s", output)
+	}
+	if strings.Count(output, "record not found") != 1 {
+		t.Fatalf("expected only the info log for record not found, got: %s", output)
+	}
+}
+
+func TestGormLoggerTraceSkipsRecordNotFoundInfoWhenContextDisablesTrace(t *testing.T) {
+	var buf bytes.Buffer
+	logx.SetWriter(logx.NewWriter(&buf))
+	defer logx.Reset()
+
+	l := NewGormLogger(LoggerConfig{LogLevel: logger.Info, SlowThreshold: time.Hour})
+	l.Trace(WithoutSQLTrace(context.Background()), time.Now(), func() (string, int64) {
+		return "select 1", 1
+	}, gorm.ErrRecordNotFound)
+
+	output := buf.String()
+	if strings.Count(output, "record not found") != 1 {
+		t.Fatalf("expected only the error log for record not found, got: %s", output)
+	}
+	if strings.Contains(output, `"level":"info"`) {
+		t.Fatalf("expected no info log when context disables sql trace, got: %s", output)
+	}
+}
+
 func TestGormLoggerTraceCallsSQLWhenWarnLevelIsSlow(t *testing.T) {
 	l := NewGormLogger(LoggerConfig{LogLevel: logger.Warn, SlowThreshold: time.Millisecond})
 	called := false
@@ -257,6 +295,18 @@ func TestGormLoggerParamsFilterIgnoresNonFullSQLContext(t *testing.T) {
 	}
 	if params != nil {
 		t.Fatalf("params should be nil for non-FullSQL context")
+	}
+}
+
+func TestGormLoggerParamsFilterFullSQLOverridesParameterizedQueries(t *testing.T) {
+	l := NewGormLogger(LoggerConfig{ParameterizedQueries: true})
+	sql, params := l.(*gormLogger).ParamsFilter(WithFullSQL(context.Background()), "select * from users where phone = ?", "13800000000")
+
+	if sql != "select * from users where phone = ?" {
+		t.Fatalf("sql = %q", sql)
+	}
+	if len(params) != 1 || params[0] != "13800000000" {
+		t.Fatalf("params = %#v", params)
 	}
 }
 

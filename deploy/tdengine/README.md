@@ -74,8 +74,8 @@ streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单
 | 超表 | 用途 |
 | --- | --- |
 | `iec104.raw_point_data` | 原始数据总表（ASDU 原始报文，子表按 `raw_<stationId>_<coa>_<ioa>` 自动创建） |
-| `iec104.tele_signal_data` | 遥信表（开关状态，bool） |
-| `iec104.telemetry_data` | 遥测表（模拟量，double） |
+
+协议数据只落这一张超表，业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
 
 初始化命令（等价手动方式）：
 
@@ -86,7 +86,7 @@ bash deploy/tdengine/deploy.sh init model/sql/tdengine.sql
 # 方式二: 手动逐个执行（taos -s 整文件传参；注意 taos < file 管道方式会报
 #         Incomplete SQL statement，taos CLI 把管道 stdin 按交互终端逐字符解析）
 docker exec tdengine taos -s "$(cat deploy/tdengine/init.d/01-create_iec104.sql)"   # 建库 iec104
-docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                         # 建三张超表
+docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                         # 建原始数据超表
 ```
 
 **方式三: Web 管理界面（taosExplorer）**——图形化操作，不依赖命令行：
@@ -95,8 +95,8 @@ docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                    
 2. 进入左侧导航 **Data Browser（数据浏览器）**
 3. 在 SQL 编辑器中依次粘贴执行（支持一条或多条 SQL）：
    - `deploy/tdengine/init.d/01-create_iec104.sql` 的建库语句（`CREATE DATABASE IF NOT EXISTS iec104 ...`）
-   - `model/sql/tdengine.sql` 的三张超表 DDL（`CREATE STABLE IF NOT EXISTS ...`）
-4. 左侧库表树中确认 `iec104` 库下出现三张超表
+   - `model/sql/tdengine.sql` 的超表 DDL（`CREATE STABLE IF NOT EXISTS ...`）
+4. 左侧库表树中确认 `iec104` 库下出现 `raw_point_data` 超表
 
 > Web 端与命令行方式等价，均幂等可重跑；SQL 编辑器执行的历史可收藏复用。
 

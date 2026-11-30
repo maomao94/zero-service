@@ -663,7 +663,7 @@ func (*PushChunkAsduRes) Descriptor() ([]byte, []int) {
 // body_raw、meta_data_raw 为 JSON 文本，分别等价于 Kafka、MQTT 通道 payload
 // 中的 body、metaData 子对象。消费方可二选一解析：
 //   - json.Unmarshal 转 map（动态结构）；
-//   - 按 type_id/data_type 选择本文件对应的信息体 message，protojson.Unmarshal 转强类型。
+//   - 按 asdu_type_id/point_type 选择本文件对应的信息体 message，protojson.Unmarshal 转强类型。
 //
 // 约束：protojson 默认拒绝未知字段，body 新增字段时必须同步更新本文件的
 // 信息体 message，契约由 facade/streamevent/internal/logic/msgbody_contract_test.go 校验。
@@ -676,15 +676,15 @@ type MsgBody struct {
 	Host string `protobuf:"bytes,2,opt,name=host,proto3" json:"host,omitempty"`
 	// 采集设备端口号
 	Port int32 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
-	// ASDU类型名称
+	// 104 类型英文名
 	Asdu string `protobuf:"bytes,4,opt,name=asdu,proto3" json:"asdu,omitempty"`
-	// ASDU类型标识符
-	TypeId int32 `protobuf:"varint,5,opt,name=type_id,json=typeId,proto3" json:"type_id,omitempty"`
-	// 信息体类型标识符
-	DataType int32 `protobuf:"varint,6,opt,name=data_type,json=dataType,proto3" json:"data_type,omitempty"`
+	// 104 类型标识符
+	AsduTypeId int32 `protobuf:"varint,5,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
+	// 业务汇总分类
+	PointType int32 `protobuf:"varint,6,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	// 公共地址（范围：1-65534,全局地址65535保留）
 	Coa uint32 `protobuf:"varint,7,opt,name=coa,proto3" json:"coa,omitempty"`
-	// 信息体对象（结构随typeId变化）
+	// 信息体对象（结构随 asduTypeId 变化）
 	// JSON 文本，内容等价于 Kafka、MQTT 通道 payload 的 body 子对象；
 	// 按 typeId 解析为本文件对应的信息体 message，或直接转 map。
 	BodyRaw string `protobuf:"bytes,8,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
@@ -760,16 +760,16 @@ func (x *MsgBody) GetAsdu() string {
 	return ""
 }
 
-func (x *MsgBody) GetTypeId() int32 {
+func (x *MsgBody) GetAsduTypeId() int32 {
 	if x != nil {
-		return x.TypeId
+		return x.AsduTypeId
 	}
 	return 0
 }
 
-func (x *MsgBody) GetDataType() int32 {
+func (x *MsgBody) GetPointType() int32 {
 	if x != nil {
-		return x.DataType
+		return x.PointType
 	}
 	return 0
 }
@@ -829,8 +829,6 @@ type PointMapping struct {
 	DeviceId string `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 设备名称
 	DeviceName string `protobuf:"bytes,2,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	// TDengine 表类型（遥信表/遥测表等，逗号分隔）
-	TdTableType string `protobuf:"bytes,3,opt,name=td_table_type,json=tdTableType,proto3" json:"td_table_type,omitempty"`
 	// 扩展字段1，如：alarm, normal, control等，用于主题拆分
 	Ext1 string `protobuf:"bytes,4,opt,name=ext1,proto3" json:"ext1,omitempty"`
 	// 扩展字段2
@@ -889,13 +887,6 @@ func (x *PointMapping) GetDeviceName() string {
 	return ""
 }
 
-func (x *PointMapping) GetTdTableType() string {
-	if x != nil {
-		return x.TdTableType
-	}
-	return ""
-}
-
 func (x *PointMapping) GetExt1() string {
 	if x != nil {
 		return x.Ext1
@@ -931,7 +922,7 @@ func (x *PointMapping) GetExt5() string {
 	return ""
 }
 
-// 单点遥信
+// 状态量模型：单点遥信（标量模板）
 type SinglePointInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -1058,7 +1049,7 @@ func (x *SinglePointInfo) GetTime() string {
 	return ""
 }
 
-// 双点遥信
+// 状态量模型：双点遥信（标量模板）
 type DoublePointInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -1185,7 +1176,7 @@ func (x *DoublePointInfo) GetTime() string {
 	return ""
 }
 
-// 标度化遥测值
+// 模拟量模型：标度化遥测值（标量模板）
 type MeasuredValueScaledInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -1312,7 +1303,7 @@ func (x *MeasuredValueScaledInfo) GetTime() string {
 	return ""
 }
 
-// 无品质描述的规一化遥测值
+// 模拟量模型：归一化遥测值（归一化模板，value + nva）
 type MeasuredValueNormalInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -1448,7 +1439,7 @@ func (x *MeasuredValueNormalInfo) GetTime() string {
 	return ""
 }
 
-// 步位置信息
+// 状态量模型：步位置信息（嵌套值模板）
 type StepPositionInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -1630,7 +1621,7 @@ func (x *StepPosition) GetHasTransient() bool {
 	return false
 }
 
-// 32位比特串
+// 状态量模型：32 位比特串（掩码模板，平台不拆位）
 type BitString32Info struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -1757,7 +1748,7 @@ func (x *BitString32Info) GetTime() string {
 	return ""
 }
 
-// 短浮点数遥测值
+// 模拟量模型：短浮点数遥测值（标量模板）
 type MeasuredValueFloatInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -1884,7 +1875,7 @@ func (x *MeasuredValueFloatInfo) GetTime() string {
 	return ""
 }
 
-// 累计量
+// 累计量模型：累计量（计数器模板，品质位在 value 内）
 type BinaryCounterReadingInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -2029,7 +2020,7 @@ func (x *BinaryCounterReading) GetIsInvalid() bool {
 	return false
 }
 
-// 继电保护事件
+// 保护事件模型：继电保护事件（事件模板，QDP + msec）
 type EventOfProtectionEquipmentInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -2165,7 +2156,7 @@ func (x *EventOfProtectionEquipmentInfo) GetTime() string {
 	return ""
 }
 
-// 继电器保护设备成组启动事件
+// 保护事件模型：继电器保护设备成组启动事件（事件模板，QDP + msec）
 type PackedStartEventsOfProtectionEquipmentInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -2301,7 +2292,7 @@ func (x *PackedStartEventsOfProtectionEquipmentInfo) GetTime() string {
 	return ""
 }
 
-// 继电器保护设备成组输出电路信息
+// 保护事件模型：继电器保护设备成组输出电路信息（成组模板，oci 展开为 gc/cl1/cl2/cl3）
 type PackedOutputCircuitInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -2473,7 +2464,7 @@ func (x *PackedOutputCircuitInfo) GetTime() string {
 	return ""
 }
 
-// 带变位检出的成组单点信息
+// 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 stn/cdn，无 time）
 type PackedSinglePointWithSCDInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -3659,14 +3650,16 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x10PushChunkAsduReq\x12\x11\n" +
 	"\x04t_id\x18\x01 \x01(\tR\x03tId\x12/\n" +
 	"\bmsg_body\x18\x02 \x03(\v2\x14.streamevent.MsgBodyR\amsgBody\"\x12\n" +
-	"\x10PushChunkAsduRes\"\xb6\x03\n" +
+	"\x10PushChunkAsduRes\"\xc1\x03\n" +
 	"\aMsgBody\x12\x15\n" +
 	"\x06msg_id\x18\x01 \x01(\tR\x05msgId\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x12\n" +
 	"\x04port\x18\x03 \x01(\x05R\x04port\x12\x12\n" +
-	"\x04asdu\x18\x04 \x01(\tR\x04asdu\x12\x17\n" +
-	"\atype_id\x18\x05 \x01(\x05R\x06typeId\x12\x1b\n" +
-	"\tdata_type\x18\x06 \x01(\x05R\bdataType\x12\x10\n" +
+	"\x04asdu\x18\x04 \x01(\tR\x04asdu\x12 \n" +
+	"\fasdu_type_id\x18\x05 \x01(\x05R\n" +
+	"asduTypeId\x12\x1d\n" +
+	"\n" +
+	"point_type\x18\x06 \x01(\x05R\tpointType\x12\x10\n" +
 	"\x03coa\x18\a \x01(\rR\x03coa\x12\x19\n" +
 	"\bbody_raw\x18\b \x01(\tR\abodyRaw\x12\x12\n" +
 	"\x04time\x18\t \x01(\tR\x04time\x12\"\n" +
@@ -3677,17 +3670,16 @@ const file_streamevent_proto_rawDesc = "" +
 	"\aheaders\x18\r \x03(\v2!.streamevent.MsgBody.HeadersEntryR\aheaders\x1a:\n" +
 	"\fHeadersEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xd4\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc5\x01\n" +
 	"\fPointMapping\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
-	"deviceName\x12\"\n" +
-	"\rtd_table_type\x18\x03 \x01(\tR\vtdTableType\x12\x12\n" +
+	"deviceName\x12\x12\n" +
 	"\x04ext1\x18\x04 \x01(\tR\x04ext1\x12\x12\n" +
 	"\x04ext2\x18\x05 \x01(\tR\x04ext2\x12\x12\n" +
 	"\x04ext3\x18\x06 \x01(\tR\x04ext3\x12\x12\n" +
 	"\x04ext4\x18\a \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\b \x01(\tR\x04ext5\"\xca\x01\n" +
+	"\x04ext5\x18\b \x01(\tR\x04ext5J\x04\b\x03\x10\x04R\rtd_table_type\"\xca\x01\n" +
 	"\x0fSinglePointInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\bR\x05value\x12\x10\n" +

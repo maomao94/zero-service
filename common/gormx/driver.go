@@ -3,12 +3,12 @@ package gormx
 import (
 	"strings"
 
+	sqlite "github.com/glebarez/sqlite"
 	dameng "github.com/godoes/gorm-dameng"
 	kingbase "github.com/godoes/gorm-kingbase"
 	"github.com/pkg/errors"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -72,13 +72,16 @@ func GetDatabaseTypeFromDialector(db *gorm.DB) DatabaseType {
 	if db == nil || db.Dialector == nil {
 		return DatabaseMySQL
 	}
+	// SQLite 有多个 GORM 方言实现（纯 Go 的 glebarez、CGO 的 gorm.io/driver/sqlite 等），
+	// 统一按方言名识别，避免测试或外部初始化使用其他实现时被误判成 MySQL。
+	if db.Dialector.Name() == "sqlite" {
+		return DatabaseSQLite
+	}
 	switch db.Dialector.(type) {
 	case *mysql.Dialector:
 		return DatabaseMySQL
 	case *postgres.Dialector:
 		return DatabasePostgres
-	case *sqlite.Dialector:
-		return DatabaseSQLite
 	case *dameng.Dialector:
 		return DatabaseDM
 	case *kingbase.Dialector:

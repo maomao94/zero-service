@@ -97,7 +97,7 @@ message PushChunkAsduRes {
 // body_raw、meta_data_raw 为 JSON 文本，分别等价于 Kafka、MQTT 通道 payload
 // 中的 body、metaData 子对象。消费方可二选一解析：
 //   - json.Unmarshal 转 map（动态结构）；
-//   - 按 type_id/data_type 选择本文件对应的信息体 message，protojson.Unmarshal 转强类型。
+//   - 按 asdu_type_id/point_type 选择本文件对应的信息体 message，protojson.Unmarshal 转强类型。
 //
 // 约束：protojson 默认拒绝未知字段，body 新增字段时必须同步更新本文件的
 // 信息体 message，契约由 facade/streamevent/internal/logic/msgbody_contract_test.go 校验。
@@ -109,15 +109,15 @@ message MsgBody {
   string host = 2 [json_name = "host"];
   // 采集设备端口号
   int32 port = 3 [json_name = "port"];
-  // ASDU类型名称
+  // 104 类型英文名
   string asdu = 4 [json_name = "asdu"];
-  // ASDU类型标识符
-  int32 type_id = 5 [json_name = "typeId"];
-  // 信息体类型标识符
-  int32 data_type = 6 [json_name = "dataType"];
+  // 104 类型标识符
+  int32 asdu_type_id = 5 [json_name = "asduTypeId"];
+  // 业务汇总分类
+  int32 point_type = 6 [json_name = "pointType"];
   // 公共地址（范围：1-65534,全局地址65535保留）
   uint32 coa = 7 [json_name = "coa"];
-  // 信息体对象（结构随typeId变化）
+  // 信息体对象（结构随 asduTypeId 变化）
   // JSON 文本，内容等价于 Kafka、MQTT 通道 payload 的 body 子对象；
   // 按 typeId 解析为本文件对应的信息体 message，或直接转 map。
   string body_raw = 8 [json_name = "bodyRaw"];
@@ -134,12 +134,12 @@ message MsgBody {
 }
 
 message PointMapping {
+  reserved 3;                  // 曾为 td_table_type，时序库无关化后移除，勿复用该编号
+  reserved "td_table_type";
   // 设备编号/ID
   string device_id = 1 [json_name = "deviceId"];
   // 设备名称
   string device_name = 2 [json_name = "deviceName"];
-  // TDengine 表类型（遥信表/遥测表等，逗号分隔）
-  string td_table_type = 3 [json_name = "tdTableType"];
   // 扩展字段1，如：alarm, normal, control等，用于主题拆分
   string ext1 = 4 [json_name = "ext1"];
   // 扩展字段2
@@ -152,7 +152,18 @@ message PointMapping {
   string ext5 = 8 [json_name = "ext5"];
 }
 
-// 单点遥信
+// -------------------- 104 点位数据模型 --------------------
+//
+// 以下 message 是 104 监视方向点位数据的 body 结构，按数据模型族归类：
+//   - 状态量：SinglePointInfo、DoublePointInfo、StepPositionInfo、BitString32Info、PackedSinglePointWithSCDInfo
+//   - 模拟量：MeasuredValueScaledInfo、MeasuredValueNormalInfo、MeasuredValueFloatInfo
+//   - 累计量：BinaryCounterReadingInfo
+//   - 保护事件：EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo、PackedOutputCircuitInfo
+//
+// 协议维度 asdu_type_id 决定解析结构和时标形态，业务维度 point_type 决定下游归类。
+// 完整对应关系见 docs/iec104/iec104-message.md 第 2 节「ASDU 类型映射表」。
+
+// 状态量模型：单点遥信（标量模板）
 message SinglePointInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -176,7 +187,7 @@ message SinglePointInfo {
   string time = 10 [json_name = "time"];
 }
 
-// 双点遥信
+// 状态量模型：双点遥信（标量模板）
 message DoublePointInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -200,7 +211,7 @@ message DoublePointInfo {
   string time = 10 [json_name = "time"];
 }
 
-// 标度化遥测值
+// 模拟量模型：标度化遥测值（标量模板）
 message MeasuredValueScaledInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -224,7 +235,7 @@ message MeasuredValueScaledInfo {
   string time = 10 [json_name = "time"];
 }
 
-// 无品质描述的规一化遥测值
+// 模拟量模型：归一化遥测值（归一化模板，value + nva）
 message MeasuredValueNormalInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -250,7 +261,7 @@ message MeasuredValueNormalInfo {
   string time = 11 [json_name = "time"];
 }
 
-// 步位置信息
+// 状态量模型：步位置信息（嵌套值模板）
 message StepPositionInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -282,7 +293,7 @@ message StepPosition {
   bool has_transient = 2 [json_name = "hasTransient"];
 }
 
-// 32位比特串
+// 状态量模型：32 位比特串（掩码模板，平台不拆位）
 message BitString32Info {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -306,7 +317,7 @@ message BitString32Info {
   string time = 10 [json_name = "time"];
 }
 
-// 短浮点数遥测值
+// 模拟量模型：短浮点数遥测值（标量模板）
 message MeasuredValueFloatInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -330,7 +341,7 @@ message MeasuredValueFloatInfo {
   string time = 10 [json_name = "time"];
 }
 
-// 累计量
+// 累计量模型：累计量（计数器模板，品质位在 value 内）
 message BinaryCounterReadingInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -353,7 +364,7 @@ message BinaryCounterReading {
   bool is_invalid = 5 [json_name = "isInvalid"];
 }
 
-// 继电保护事件
+// 保护事件模型：继电保护事件（事件模板，QDP + msec）
 message EventOfProtectionEquipmentInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -379,7 +390,7 @@ message EventOfProtectionEquipmentInfo {
   string time = 11 [json_name = "time"];
 }
 
-// 继电器保护设备成组启动事件
+// 保护事件模型：继电器保护设备成组启动事件（事件模板，QDP + msec）
 message PackedStartEventsOfProtectionEquipmentInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -405,7 +416,7 @@ message PackedStartEventsOfProtectionEquipmentInfo {
   string time = 11 [json_name = "time"];
 }
 
-// 继电器保护设备成组输出电路信息
+// 保护事件模型：继电器保护设备成组输出电路信息（成组模板，oci 展开为 gc/cl1/cl2/cl3）
 message PackedOutputCircuitInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
@@ -439,7 +450,7 @@ message PackedOutputCircuitInfo {
   string time = 15 [json_name = "time"];
 }
 
-// 带变位检出的成组单点信息
+// 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 stn/cdn，无 time）
 message PackedSinglePointWithSCDInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];

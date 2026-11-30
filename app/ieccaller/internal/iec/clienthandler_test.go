@@ -51,8 +51,12 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 		`"host":"127.0.0.1"`,
 		`"port":2404`,
 		`"stationId":"station-1"`,
-		`"iecType":"M_SP_NA_1"`,
-		`"typeId":1`,
+		`"asdu":"M_SP_NA_1"`,
+		`"asduTypeId":1`,
+		`"asduTypeCh":"单点信息"`,
+		`"pointType":0`,
+		`"pointTypeName":"SinglePoint"`,
+		`"pointTypeCh":"单点信息"`,
 		`"coa":7`,
 	} {
 		if !strings.Contains(got, want) {
@@ -92,11 +96,11 @@ func TestClientCallNewMsgBodyFillsCommonFields(t *testing.T) {
 	if got.Asdu != client.GenTypeName(packet.Type) {
 		t.Fatalf("expected asdu %s, got %s", client.GenTypeName(packet.Type), got.Asdu)
 	}
-	if got.TypeId != int(packet.Type) {
-		t.Fatalf("expected typeId %d, got %d", int(packet.Type), got.TypeId)
+	if got.AsduTypeId != int(packet.Type) {
+		t.Fatalf("expected asduTypeId %d, got %d", int(packet.Type), got.AsduTypeId)
 	}
-	if got.DataType != int(client.GetDataType(packet.Type)) {
-		t.Fatalf("expected dataType %d, got %d", int(client.GetDataType(packet.Type)), got.DataType)
+	if got.PointType != int(client.GetDataType(packet.Type)) {
+		t.Fatalf("expected pointType %d, got %d", int(client.GetDataType(packet.Type)), got.PointType)
 	}
 	if got.Coa != uint(packet.CommonAddr) {
 		t.Fatalf("expected coa %d, got %d", packet.CommonAddr, got.Coa)
