@@ -16,13 +16,23 @@ on:
     branches: [ master, develop ]
 
 # =============================================================
-# jobs：定义要执行的任务（可多个，这里只一个 test-linux）
+# jobs：
+#  - test-linux：真正跑 vet / test，按分片（matrix.shard）拆成多个 runner 并行
+#  - linux：只做分片结果汇总，因为分支保护的必需检查名固定是 Linux，
+#           分片 job 不能叫这个名字，否则 required status check 会失效
 # =============================================================
 jobs:
   # 任务标识名，可任意，这里叫 test-linux
   test-linux:
-    name: Linux          # 在界面显示的任务名
+    # 分片后的显示名；必需检查名由下面的 linux 汇总 job 承担
+    name: Linux test (shard ${{ matrix.shard }}/2)
     runs-on: ubuntu-latest  # 运行环境：GitHub 提供的 Linux 虚拟机
+    # fail-fast: false：一个分片失败时另一个分片继续跑完，
+    #   这样失败的包能一次看全，而不是被 cancel 掉一半
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [ 1, 2 ]
 
     # steps：按顺序执行的一个个步骤
     steps:
@@ -41,38 +51,74 @@ jobs:
           check-latest: true       # 有更新的补丁版本就用最新的
           cache: false             # 关掉内置缓存，改用下面带 restore-keys 的缓存（见说明）
 
-      # 第 3 步：恢复 Go 模块缓存 + 编译缓存
+      # 第 3 步：恢复 Go 模块缓存 + 编译缓存（两份缓存，key 策略不同）
+      #
+      # 为什么要拆成两份：
+      #   1) 模块缓存只跟 go.sum 走，依赖不变就一直复用，体积也稳定；
+      #   2) 编译缓存是内容寻址的，随时间（每跑一次 test 就变大）而增长。
+      #   合在一起时，只要 go.sum 变一次就得整体重传一份 3.5GB 的条目，
+      #   仓库 10GB 配额很快被新旧两份挤爆，实测出现过 Cache not found
+      #   直接冷编译、单次 run 拖到 20 分钟以上的情况。
+      #   拆开后：依赖变更只重传 1.x GB 的模块缓存，编译缓存按周滚动，
+      #   一周只写一次（key 已存在时 actions/cache 会直接跳过保存）。
+      #
       # 为什么不用 setup-go 的 cache: true：
-      #   它的 key 里写死了 go.sum 的 hash，也没有 restore-keys，
-      #   dependabot 每次升一个依赖就换 key、整份缓存 0 命中，
-      #   vet + test 两轮全量重编要 20 分钟。
-      # 这里改成一个滚动 key，并用 restore-keys 做前缀回退：
-      #   Go 的 build cache 是内容寻址的，依赖变了也只有受影响的包需要重编，
-      #   没变的编译产物继续命中。
+      #   它的 key 写死 go.sum 的 hash，也没有 restore-keys，
+      #   dependabot 每次升一个依赖就换 key、整份缓存 0 命中。
+      #   这里用 restore-keys 做前缀回退，依赖变了也能吃到上一份编译产物。
+      #
       # 为什么 PR 只恢复不保存：
-      #   dependabot 之类的 PR 如果也写缓存，一个 2.7GB 的条目会把仓库 10GB 配额
-      #   直接挤爆，主干上正在用的缓存反而被 LRU 淘汰，所以只让主干 push 负责写。
-      - name: Restore Go caches (PR)
-        if: github.event_name == 'pull_request'
+      #   PR 也写缓存的话，一份 1~2GB 的条目会把仓库 10GB 配额挤爆，
+      #   主干上正在用的缓存反而被 LRU 淘汰，所以只让主干 push 负责写。
+      #   分片后只让 shard 1 写，避免两个分片同时抢同一个 key。
+
+      # 编译缓存按周分桶：同一周内 key 固定，保存一次后其余 run 自动跳过，
+      # 依赖变更也不会产生新条目。
+      - name: Compute build cache bucket
+        id: cache_bucket
+        run: echo "build=go-build-${{ runner.os }}-$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Go module cache (PR / 非写入分片)
+        if: github.event_name == 'pull_request' || matrix.shard != 1
         uses: actions/cache/restore@v6
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          # 第二个前缀是迁移用的：旧版合并缓存 go-<os>-<go.sum> 里同样含模块目录，
+          # 新 key 体系生效后的第一次运行可以靠它热启动，旧条目淘汰后这行可删
           restore-keys: |
+            go-mod-${{ runner.os }}-
             go-${{ runner.os }}-
 
-      - name: Restore and save Go caches (mainline)
-        if: github.event_name != 'pull_request'
+      - name: Restore Go build cache (PR / 非写入分片)
+        if: github.event_name == 'pull_request' || matrix.shard != 1
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.cache_bucket.outputs.build }}
+          restore-keys: |
+            go-build-${{ runner.os }}-
+
+      - name: Restore and save Go module cache (mainline, shard 1)
+        if: github.event_name != 'pull_request' && matrix.shard == 1
         uses: actions/cache@v6
         with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: go-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          path: ~/go/pkg/mod
+          key: go-mod-${{ runner.os }}-${{ hashFiles('**/go.sum') }}
+          # 第二个前缀是迁移用的：旧版合并缓存 go-<os>-<go.sum> 里同样含模块目录，
+          # 新 key 体系生效后的第一次运行可以靠它热启动，旧条目淘汰后这行可删
           restore-keys: |
+            go-mod-${{ runner.os }}-
             go-${{ runner.os }}-
+
+      - name: Restore and save Go build cache (mainline, shard 1)
+        if: github.event_name != 'pull_request' && matrix.shard == 1
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/go-build
+          key: ${{ steps.cache_bucket.outputs.build }}
+          restore-keys: |
+            go-build-${{ runner.os }}-
 
       # 第 4 步：装系统依赖
       # 本项目用了几个 C 库，这里逐一说明哪些必须装、哪些不用：
@@ -97,7 +143,10 @@ jobs:
       # go vet 的耗时几乎全在编译整棵依赖树（冷缓存约 8 分钟，热缓存约 45 秒），
       # 所以 PR 上只校验有 Go 改动的包，主干 push 仍做全量校验。
       # 注意：go vet 与 staticcheck 的检查集并不完全重合，两边都保留，不做互相替代。
+      # 分片后只让 shard 1 跑 vet：两个分片各跑一遍全量 vet 纯属重复，
+      # 不影响结果——vet 失败会让 shard 1 变红，汇总 job 一样会拦住合并。
       - name: Vet
+        if: matrix.shard == 1
         env:
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -134,7 +183,9 @@ jobs:
       # 第 7 步：校验 go.mod/go.sum 是否已整理
       # go mod tidy 后若文件有改动，说明有人提交了未整理的依赖，
       # 直接失败并提示，避免 develop 上依赖状态漂移（参考 go-zero 的做法）
+      # 同样只让 shard 1 跑一次，两个分片重复检查没有意义。
       - name: Check go mod tidy
+        if: matrix.shard == 1
         run: |
           go mod tidy
           if ! test -z "$(git status --porcelain -- go.mod go.sum)"; then
@@ -142,6 +193,39 @@ jobs:
             exit 1
           fi
 
-      # 第 8 步：跑全部单元测试，带 -race 开启数据竞争检测
+      # 第 8 步：跑单元测试，带 -race 开启数据竞争检测
+      # 分片：按包名排序后轮询取模（NR % n），同一个 commit 的分片划分可复现。
+      # 只挑「有测试文件」的包，避免为纯类型包白起进程。
+      # 实测 test 的耗时大头是 -race 下的编译和链接，单包运行基本 1s，
+      # 所以拆到两个 runner 上接近线性加速。
       - name: Test
-        run: go test -race ./...
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: 2
+        run: |
+          set -euo pipefail
+          go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... \
+            | sed '/^$/d' | sort > "$RUNNER_TEMP/test_pkgs.txt"
+          mapfile -t pkgs < <(awk -v s="${SHARD}" -v n="${SHARDS}" 'NR % n == s - 1' "$RUNNER_TEMP/test_pkgs.txt")
+          if [ ${#pkgs[@]} -eq 0 ]; then
+            echo "分片 ${SHARD}/${SHARDS} 没有需要执行的包"
+            exit 0
+          fi
+          echo "分片 ${SHARD}/${SHARDS}：${#pkgs[@]} 个包"
+          printf '%s\n' "${pkgs[@]}"
+          go test -race "${pkgs[@]}"
+
+  # 汇总 job：分支保护里的必需检查名是 Linux，分片 job 改名后靠它兜住。
+  # 只有所有分片都成功才算通过，任一失败/取消/跳过都会让这个 check 变红。
+  linux:
+    name: Linux
+    needs: test-linux
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate shard results
+        env:
+          SHARD_RESULT: ${{ needs.test-linux.result }}
+        run: |
+          echo "分片汇总结果：${SHARD_RESULT}"
+          test "${SHARD_RESULT}" = "success"
