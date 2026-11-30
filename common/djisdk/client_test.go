@@ -2,12 +2,15 @@ package djisdk
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"zero-service/common/mqttx"
+
+	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 type publishedMessage struct {
@@ -28,6 +31,10 @@ func (c *recordingMQTTClient) Publish(ctx context.Context, topic string, payload
 	data := append([]byte(nil), payload...)
 	c.published = append(c.published, publishedMessage{topic: topic, payload: data})
 	return nil
+}
+
+func (c *recordingMQTTClient) PublishWithTrace(ctx context.Context, topic string, payload []byte) (string, error) {
+	return "", c.Publish(ctx, topic, payload)
 }
 
 func (c *recordingMQTTClient) AddHandlerFunc(topic string, fn func(context.Context, []byte, string, string) error) error {
@@ -90,6 +97,41 @@ func TestNewHandlerClientSendCommandReturnsNoReplyRouter(t *testing.T) {
 	}
 	if len(mqtt.published) != 0 {
 		t.Fatalf("SendCommand() published %d messages, want 0 without a reply router", len(mqtt.published))
+	}
+}
+
+// DJI 协议报文是第三方契约：即使 ctx 带 span，下行 payload 也必须保持协议原始结构，
+// 不能被链路追踪追加 headers 或封装成 otel_payload 信封。
+func TestSendCommandFireAndForgetKeepsProtocolBytes(t *testing.T) {
+	mqtt := &recordingMQTTClient{}
+	client := NewHandlerClient()
+	client.mqttClient = mqtt
+
+	ctx := oteltrace.ContextWithSpanContext(context.Background(), oteltrace.NewSpanContext(oteltrace.SpanContextConfig{
+		TraceID:    oteltrace.TraceID{1, 2, 3, 4},
+		SpanID:     oteltrace.SpanID{5, 6, 7, 8},
+		TraceFlags: oteltrace.FlagsSampled,
+	}))
+	if _, err := client.SendCommandFireAndForget(ctx, "gateway-1", MethodFlightTaskExecute, map[string]any{"flight_id": "f1"}); err != nil {
+		t.Fatalf("SendCommandFireAndForget() error = %v", err)
+	}
+	if len(mqtt.published) != 1 {
+		t.Fatalf("published %d messages, want 1", len(mqtt.published))
+	}
+
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(mqtt.published[0].payload, &fields); err != nil {
+		t.Fatalf("published payload is not valid json: %v", err)
+	}
+	for _, key := range []string{"tid", "bid", "timestamp", "method", "data"} {
+		if _, ok := fields[key]; !ok {
+			t.Fatalf("published payload lost protocol field %q: %s", key, mqtt.published[0].payload)
+		}
+	}
+	for _, key := range []string{"headers", "otel_payload"} {
+		if _, ok := fields[key]; ok {
+			t.Fatalf("published payload must not carry trace field %q: %s", key, mqtt.published[0].payload)
+		}
 	}
 }
 

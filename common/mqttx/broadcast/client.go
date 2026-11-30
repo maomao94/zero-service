@@ -183,7 +183,8 @@ func (b *broadcaster) wrapRequest(method string, payload []byte) (*BroadcastBody
 	}, nil
 }
 
-// publishBroadcast 将构造好的 broadcast body 发布到广播主题（trace 头由 Publish 按 ctx 自动注入）。
+// publishBroadcast 将构造好的 broadcast body 以 PublishWithTrace 发布到广播主题。
+// 广播是本生态内部的集群协作，链路需要跨节点续接，因此显式携带 trace 信封。
 func (b *broadcaster) publishBroadcast(ctx context.Context, body *BroadcastBody) error {
 	byteData, err := jsonx.Marshal(body)
 	if err != nil {
@@ -191,7 +192,7 @@ func (b *broadcaster) publishBroadcast(ctx context.Context, body *BroadcastBody)
 	}
 	pushCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := b.client.Publish(pushCtx, b.broadcastTopic(), byteData); err != nil {
+	if _, err := b.client.PublishWithTrace(pushCtx, b.broadcastTopic(), byteData); err != nil {
 		return fmt.Errorf("publish broadcast to mqtt: %w", err)
 	}
 	return nil

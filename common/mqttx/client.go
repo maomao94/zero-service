@@ -27,12 +27,14 @@ import (
 	"github.com/zeromicro/go-zero/core/trace"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	oteltrace "go.opentelemetry.io/otel/trace"
 )
 
 // OpenTelemetry 属性 key
 const (
 	attrTopicTemplate = "mqtt.topic_template"
+	attrTopic         = "mqtt.topic"
 	attrClientID      = "mqtt.client_id"
 	attrMsgID         = "mqtt.message_id"
 	attrQoS           = "mqtt.qos"
@@ -50,9 +52,16 @@ type Client interface {
 	AddHandlerFunc(topicTemplate string, fn func(context.Context, []byte, string, string) error) error
 	// AddReplyRouter 注册应答路由：登记分发（优先于普通 handler）并按需订阅模板。
 	AddReplyRouter(topicTemplate string, router ConsumeHandler) error
-	// Publish 发布消息。ctx 携带有效 span 时自动把 traceparent 内联进 JSON payload 的 headers 字段，
-	// 与 Kafka 的 record header 语义对齐，调用方无需区分是否跟踪。
+	// Publish 发布消息，payload 一个字节都不改写：MQTT 3.1.1 没有 header 位，
+	// 客户端不能替业务决定往消息体里加字段，需要携带链路信息时显式调用 PublishWithTrace。
 	Publish(ctx context.Context, topic string, payload []byte) error
+	// PublishWithTrace 发布消息并携带 OTel 链路上下文，返回当前 traceId。
+	// 发送侧会起 mqtt-publish span（Producer）作为注入父节点，消费侧 mqtt-consume 续接。
+	// MQTT 没有 header 位，trace 头与业务 payload 用固定信封承载：
+	// {"headers":{"traceparent":"..."},"otel_payload":<原始 payload>}
+	// payload 必须是原始业务报文：其字节原样成为 otel_payload 的值，不解析、不追加字段、不重排。
+	// 只有无有效 span 或 payload 为空时退化为 Publish 原样发送。
+	PublishWithTrace(ctx context.Context, topic string, payload []byte) (string, error)
 	Close()
 	GetClientID() string
 }
@@ -469,11 +478,8 @@ func (c *mqttClient) messageHandler(topicTemplate string) mqtt.MessageHandler {
 // processMessage 处理接收到的消息
 // topicTemplate 为触发当前 MQTT 回调的订阅模板。
 func (c *mqttClient) processMessage(msg mqtt.Message, topicTemplate string) {
-	ctx := context.Background()
-	payload := msg.Payload()
-
-	// trace 头内联在 payload 顶层 headers 字段，与 Kafka record header 语义一致
-	ctx = c.extractInlineTraceContext(ctx, payload)
+	// 恢复链路上下文，并把业务原始字节交还 handler：信封只在传输层使用
+	ctx, payload := extractOTelContext(context.Background(), msg.Payload())
 
 	// 启动追踪 span
 	ctx, span := c.startSpan(ctx, msg, topicTemplate)
@@ -495,21 +501,38 @@ func (c *mqttClient) processMessage(msg mqtt.Message, topicTemplate string) {
 	c.dispatcher.dispatch(ctx, payload, msg.Topic(), topicTemplate)
 }
 
+// traceparentMarker 用于快速判断 payload 是否已自带 trace 头（如 ASDU 顶层 headers）。
+var traceparentMarker = []byte(`"traceparent"`)
+
+// extractOTelContext 从 payload 恢复链路上下文，并返回应交给业务的原始字节。
+//
+// 支持两种线上形态：
+//   - otel_payload 信封（PublishWithTrace 产出）：只解析 headers 续接 trace，
+//     otel_payload 按原字节切出交给业务，业务报文本身不参与解析；
+//   - 业务自带顶层 headers（如 ASDU）：从 headers 续接 trace，payload 原样交给业务；
+//   - 其余：payload 原样交给业务，由 mqtt-consume 自建根 span。
+func extractOTelContext(ctx context.Context, payload []byte) (context.Context, []byte) {
+	if msg, ok := DecodeTraceMessage(payload); ok {
+		return tracex.Extract(ctx, tracex.NewCarrier(msg.Headers)), msg.OtelPayload
+	}
+	return extractInlineTraceContext(ctx, payload), payload
+}
+
 // extractInlineTraceContext 从 payload 顶层的 headers 字段恢复链路上下文。
-// Publish 自动注入写入的就是该字段；解析失败或无 headers 时原样返回。
-func (c *mqttClient) extractInlineTraceContext(ctx context.Context, payload []byte) context.Context {
+// 这是 ASDU 等业务报文自带的 trace 载体；解析失败或无 headers 时原样返回。
+func extractInlineTraceContext(ctx context.Context, payload []byte) context.Context {
 	// 快速路径：绝大多数消息不带 trace 头（如业务自发的点位数据），不必解析
 	if !bytes.Contains(payload, traceparentMarker) {
 		return ctx
 	}
 
-	var envelope struct {
+	var inline struct {
 		Headers map[string]string `json:"headers"`
 	}
-	if err := json.Unmarshal(payload, &envelope); err != nil || len(envelope.Headers) == 0 {
+	if err := json.Unmarshal(payload, &inline); err != nil || len(inline.Headers) == 0 {
 		return ctx
 	}
-	return tracex.Extract(ctx, tracex.NewCarrier(envelope.Headers))
+	return tracex.Extract(ctx, tracex.NewCarrier(inline.Headers))
 }
 
 // startSpan 启动追踪 span
@@ -527,93 +550,76 @@ func (c *mqttClient) startSpan(ctx context.Context, msg mqtt.Message, topicTempl
 	return ctx, span
 }
 
-// traceparentMarker 用于快速判断 payload 是否已携带 trace 头（ASDU 每条点位报文都自带）。
-var traceparentMarker = []byte(`"traceparent"`)
-
-// injectTraceHeaders 在 payload 是 JSON 对象且尚未携带 trace 头时，把 traceparent 内联到顶层 headers。
-// MQTT 3.1.1 没有自定义 header 位，这是与 Kafka record header 对齐的等价载体：
-// 只在末尾追加字段，原有字节原样保留。
+// wrapOTelPayload 生成 trace 信封：业务 payload 的字节原样成为 otel_payload 的值，
+// 不解析、不校验、不重排、不追加字段，也不判断报文内容（约定入参永远是原始业务报文）。
 //
-// 过滤顺序按成本递增：无 span → 非对象形态 → 已含 traceparent → JSON 结构探测。
-// 已含 traceparent 的判定是字面量扫描，可能被业务数据里的同名文本误命中断而放弃注入，
-// 这是为高频 ASDU 保留的零分配快速路径。
-func injectTraceHeaders(ctx context.Context, payload []byte) ([]byte, bool) {
-	if ctx == nil {
-		return nil, false
-	}
-	// 绝大多数消息没有 span，先挡掉，避免任何解析开销
-	if !oteltrace.SpanContextFromContext(ctx).IsValid() {
-		return nil, false
-	}
-
-	// 便宜的形态判断：不是 JSON 对象（二进制、数组、标量、截断）直接原样发送
-	trimmed := bytes.TrimSpace(payload)
-	if len(trimmed) < 2 || trimmed[0] != '{' || trimmed[len(trimmed)-1] != '}' {
+// MQTT 3.1.1 没有自定义 header 位，trace 头只能进消息体；但直接往业务 JSON 追加顶层字段
+// 会改变业务契约（严格 schema、第三方协议如 DJI 都无法接受），所以只在显式调用
+// PublishWithTrace 时封装，把影响限制在“需要 trace 的消息 + 显式选择”。
+//
+// 只有 ctx 无有效 span 或 payload 为空时退化为原样发送，发送路径不做任何报文扫描。
+func wrapOTelPayload(ctx context.Context, payload []byte) ([]byte, bool) {
+	// 绝大多数消息没有 span，先挡掉，避免任何额外开销
+	if ctx == nil || !oteltrace.SpanContextFromContext(ctx).IsValid() {
 		return nil, false
 	}
 
-	// 快速路径：已带 traceparent 的消息（如 ASDU）跳过解析，避免逐字段扫描
-	if bytes.Contains(trimmed, traceparentMarker) {
-		return nil, false
-	}
-
-	// 一次遍历同时完成两件事：payload 是否完整合法、顶层是否已占用 headers
-	var probe struct {
-		Headers json.RawMessage `json:"headers"`
-	}
-	if err := json.Unmarshal(trimmed, &probe); err != nil {
-		// 非法 JSON：不追加任何字段，坏数据原样发出，便于上游排查
-		return nil, false
-	}
-	// 业务已自带 headers（无论类型是否合法），不覆盖也不合并，避免破坏业务字段
-	if probe.Headers != nil {
-		return nil, false
-	}
-
-	headers := make(map[string]string)
+	headers := make(map[string]string, 1)
 	tracex.Inject(ctx, tracex.NewCarrier(headers))
-	return appendJSONHeaders(trimmed, headers)
+	return TraceMessage{Headers: headers, OtelPayload: payload}.Encode()
 }
 
-// appendJSONHeaders 在 JSON 对象末尾追加 headers 字段，原有字节原样保留。
-// payload 不是 JSON 对象（二进制、数组、标量）时返回 false。
-func appendJSONHeaders(payload []byte, headers map[string]string) ([]byte, bool) {
-	if len(headers) == 0 {
-		return nil, false
+// startPublishSpan 启动发送 span（Producer），作为注入到下游的 traceparent 父节点。
+// 未配置 TracerProvider 时 otel 返回 noop span，SpanContext 会丢失父链路；
+// 此时保留原 ctx，避免整条链路断在发送侧。
+func (c *mqttClient) startPublishSpan(ctx context.Context, topic string) (context.Context, oteltrace.Span) {
+	parentCtx := ctx
+	ctx, span := c.tracer.Start(ctx, "mqtt-publish",
+		oteltrace.WithSpanKind(oteltrace.SpanKindProducer),
+	)
+	if !oteltrace.SpanContextFromContext(ctx).IsValid() {
+		ctx = parentCtx
+	}
+	span.SetAttributes(
+		attribute.String(attrClientID, c.cfg.ClientID),
+		attribute.String(attrTopic, topic),
+		attribute.Int(attrQoS, int(c.qos)),
+		attribute.String(attrAction, "publish"),
+	)
+	return ctx, span
+}
+
+// PublishWithTrace 发布消息并携带 OTel 链路上下文，返回当前 traceId。
+// 先起 mqtt-publish span（Producer），再用它的上下文生成 otel_payload 信封，
+// 下游 mqtt-consume 会以该 span 为父节点续接，MQTT 这一跳在链路中可见。
+//
+// payload 必须是原始业务报文，封装为 {"headers":...,"otel_payload":<payload>} 后发布；
+// 无有效 span 或 payload 为空时退化为 Publish 原样发送。消费侧由 mqttx 自动解封，
+// handler 仍拿到发送侧的原始字节。
+func (c *mqttClient) PublishWithTrace(ctx context.Context, topic string, payload []byte) (string, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, span := c.startPublishSpan(ctx, topic)
+	defer span.End()
+
+	if traced, ok := wrapOTelPayload(ctx, payload); ok {
+		payload = traced
 	}
 
-	trimmed := bytes.TrimRight(payload, " \t\r\n")
-	if len(trimmed) < 2 || trimmed[0] != '{' || trimmed[len(trimmed)-1] != '}' {
-		return nil, false
-	}
-
-	encoded, err := json.Marshal(headers)
+	err := c.Publish(ctx, topic, payload)
 	if err != nil {
-		return nil, false
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 	}
-
-	// 按原 payload 长度预分配，追加部分交给 append 扩容。
-	// 不写成 len(trimmed)+len(encoded)+16，避免 CodeQL 判定分配大小可能溢出。
-	out := make([]byte, 0, len(trimmed))
-	out = append(out, trimmed[:len(trimmed)-1]...)
-	if len(trimmed) > 2 {
-		out = append(out, ',')
-	}
-	out = append(out, `"headers":`...)
-	out = append(out, encoded...)
-	out = append(out, '}')
-	return out, true
+	return trace.TraceIDFromContext(ctx), err
 }
 
-// Publish 发布消息到指定主题。
-// ctx 携带有效 span 时自动注入 trace 头（见 injectTraceHeaders），无 span 或 payload 不可注入时原样发送。
+// Publish 发布消息到指定主题，payload 原样发送，不做任何改写。
+// 需要携带链路信息请使用 PublishWithTrace。
 func (c *mqttClient) Publish(ctx context.Context, topic string, payload []byte) error {
 	if !c.client.IsConnected() {
 		return errors.New("cannot publish: client not connected")
-	}
-
-	if traced, ok := injectTraceHeaders(ctx, payload); ok {
-		payload = traced
 	}
 
 	timeout := time.Duration(c.cfg.Timeout) * time.Millisecond
