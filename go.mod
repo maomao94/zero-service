@@ -3,7 +3,7 @@ module zero-service
 go 1.27.0
 
 require (
-	github.com/ArtisanCloud/PowerLibs/v3 v3.3.2
+	github.com/ArtisanCloud/PowerLibs/v3 v3.3.3
 	github.com/ArtisanCloud/PowerWeChat/v3 v3.4.58
 	github.com/Azure/go-workflow v0.1.14-0.20260515042214-fc60b72c83a8
 	github.com/Masterminds/squirrel v1.5.4
