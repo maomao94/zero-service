@@ -92,6 +92,13 @@ StreamEventConf:
 # 累计量召唤 默认 @every 60s
 #CounterInterrogationCmd: "*/60 * * * * *"
 
-# 1MB 一批次
+# gRPC PushChunkAsdu 单批字节上限：1048576 字节 = 1MB，约 1700~2500 条 ASDU
 PushAsduChunkBytes: 1048576
+# gRPC 最大攒批延迟，低峰期控制遥测时延
+PushAsduFlushInterval: 200ms
+# MQTT 单批字节上限：32768 字节 = 32KB = 0.03125MB，约 55~80 条 ASDU
+# 约等于 1 帧最大 APDU 展开后的 JSON 量
+MqttAsduChunkBytes: 32768
+# MQTT 最大攒批延迟，低峰期控制遥测时延
+MqttAsduFlushInterval: 100ms
 GracePeriod: 30s

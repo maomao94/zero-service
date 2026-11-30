@@ -97,9 +97,27 @@ func newTestServiceContext(topics []string, isPush bool, client mqttx.Client) Se
 	cfg.MqttConfig.Topic = topics
 	cfg.MqttConfig.IsPush = isPush
 	cfg.MqttConfig.Timeout = 2000
-	return ServiceContext{
+	cfg.MqttAsduChunkBytes = 32 * 1024
+	cfg.MqttAsduFlushInterval = 100 * time.Millisecond
+	svcCtx := ServiceContext{
 		Config:     cfg,
 		MqttClient: client,
+	}
+	if client != nil && isPush && len(topics) > 0 {
+		svcCtx.MqttAsduPusher = NewMqttAsduPusher(
+			client,
+			svcCtx.mqttPublishTimeout(),
+			cfg.MqttAsduChunkBytes,
+			cfg.MqttAsduFlushInterval,
+		)
+	}
+	return svcCtx
+}
+
+// flushMqttAsdu 等待 MQTT 推送队列排空，便于同步断言发布结果。
+func flushMqttAsdu(svcCtx ServiceContext) {
+	if svcCtx.MqttAsduPusher != nil {
+		svcCtx.MqttAsduPusher.Close()
 	}
 }
 
@@ -143,6 +161,7 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 		t.Fatalf("PushASDU failed: %v", err)
 	}
+	flushMqttAsdu(svcCtx)
 
 	assertTopics(t, fake.topics(), []string{
 		"iec/asdu",
@@ -216,6 +235,7 @@ func TestPushASDUSkipsInvalidTopicPatternAndContinues(t *testing.T) {
 	if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
 		t.Fatalf("PushASDU failed: %v", err)
 	}
+	flushMqttAsdu(svcCtx)
 
 	assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost + "/2404"})
 }
@@ -234,6 +254,7 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
 		}
+		flushMqttAsdu(svcCtx)
 
 		assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost})
 	})
@@ -250,6 +271,7 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
 		}
+		flushMqttAsdu(svcCtx)
 
 		assertTopics(t, fake.topics(), []string{
 			"iec/asdu/device/device-1",
@@ -272,6 +294,7 @@ func TestPushASDUContinuesAfterPublishError(t *testing.T) {
 	if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
 		t.Fatalf("PushASDU should not propagate publish error: %v", err)
 	}
+	flushMqttAsdu(svcCtx)
 
 	assertTopics(t, fake.topics(), []string{"iec/asdu/1", "iec/asdu/2", "iec/asdu/3"})
 	if err := fake.snapshot()[1].err; err == nil || err.Error() != "broker rejected" {

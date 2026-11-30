@@ -37,7 +37,6 @@ func TestFromJSONFullMessage(t *testing.T) {
 			DeviceId: "device_123", DeviceName: "测试设备", TdTableType: "yx,yc",
 			Ext1: "alarm", Ext2: "e2", Ext3: "e3", Ext4: "e4", Ext5: "e5",
 		},
-		Headers: map[string]string{"traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"},
 		TraceId: "4bf92f3577b34da6a3ce929d0e0e4736",
 	}
 
@@ -77,7 +76,6 @@ func TestFromJSONFullMessage(t *testing.T) {
 		{"coa", uint32(data.Coa), got.Coa},
 		{"time", data.Time, got.Time},
 		{"traceId", data.TraceId, got.TraceId},
-		{"headers", data.Headers, got.Headers},
 		{"pm.deviceId", data.Pm.DeviceId, got.GetPm().GetDeviceId()},
 		{"pm.deviceName", data.Pm.DeviceName, got.GetPm().GetDeviceName()},
 		{"pm.tdTableType", data.Pm.TdTableType, got.GetPm().GetTdTableType()},
@@ -158,9 +156,17 @@ func TestFromJSONMapsEveryMsgBodyField(t *testing.T) {
 	}
 
 	// 反向检查：protobuf 契约新增了字段，但 types.MsgBody 没有对应 JSON 字段。
+	// headers 已从 ASDU 业务 JSON 契约移除（只保留 traceId），proto 字段为兼容旧消费端
+	// 暂时保留且不再写入，因此不参与该反向校验；后续契约升级时应一并删除。
+	deprecatedFields := map[string]struct{}{
+		"headers": {},
+	}
 	fields := (&streamevent.MsgBody{}).ProtoReflect().Descriptor().Fields()
 	for i := 0; i < fields.Len(); i++ {
 		name := fields.Get(i).JSONName()
+		if _, ok := deprecatedFields[name]; ok {
+			continue
+		}
 		if _, ok := mapped[name]; !ok {
 			t.Errorf("streamevent.MsgBody 新增了字段 %s，但 types.MsgBody 没有对应 JSON 字段，需要同步", name)
 		}

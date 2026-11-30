@@ -41,7 +41,15 @@ type Config struct {
 
 	StreamEventConf zrpc.RpcClientConf
 
-	DB                 gormx.Config  `json:",optional"`
-	PushAsduChunkBytes int           `json:",default=1048576"` // 1M
-	GracePeriod        time.Duration `json:",default=10s"`
+	DB gormx.Config `json:",optional"`
+	// PushAsduChunkBytes 是 gRPC PushChunkAsdu 的单批字节上限；未配置时默认 1048576 字节（1MB），约 1700~2500 条 ASDU。
+	PushAsduChunkBytes int `json:",default=1048576"` // 1MB（1048576 字节）
+	// PushAsduFlushInterval 是 gRPC 最大攒批延迟；未配置时默认 200ms。
+	PushAsduFlushInterval time.Duration `json:",default=200ms"`
+	// MqttAsduChunkBytes 是 MQTT 单批字节上限；未配置时默认 32768 字节（32KB / 0.03125MB），约 55~80 条 ASDU。
+	// MQTT 没有批量发布能力，该值只控制单批 sender 的处理时长与阻塞粒度。
+	MqttAsduChunkBytes int `json:",default=32768"` // 32KB（0.03125MB）
+	// MqttAsduFlushInterval 是 MQTT 最大攒批延迟；未配置时默认 100ms。
+	MqttAsduFlushInterval time.Duration `json:",default=100ms"`
+	GracePeriod           time.Duration `json:",default=10s"`
 }

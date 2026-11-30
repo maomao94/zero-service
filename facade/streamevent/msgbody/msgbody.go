@@ -31,7 +31,6 @@ func FromJSON(raw string) *streamevent.MsgBody {
 		Time:        result.Get("time").String(),
 		MetaDataRaw: result.Get("metaData").String(),
 		TraceId:     result.Get("traceId").String(),
-		Headers:     headersFromJSON(result.Get("headers")),
 	}
 	if pm := result.Get("pm"); pm.Exists() {
 		item.Pm = &streamevent.PointMapping{
@@ -55,16 +54,4 @@ func FromJSONBatch(raws []string) []*streamevent.MsgBody {
 		items = append(items, FromJSON(raw))
 	}
 	return items
-}
-
-// headersFromJSON 把 trace 传播头还原为 map；缺失时返回 nil，避免下游拿到空 map。
-func headersFromJSON(r gjson.Result) map[string]string {
-	if !r.Exists() {
-		return nil
-	}
-	m := make(map[string]string, len(r.Map()))
-	for k, v := range r.Map() {
-		m[k] = v.String()
-	}
-	return m
 }

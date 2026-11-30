@@ -78,12 +78,11 @@
 
 ### 1.2.1 链路追踪
 
-每条 ASDU 消息 JSON 顶层携带两个链路追踪字段：
+每条 ASDU 消息 JSON 顶层只携带 `traceId`：
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `traceId` | string | 消息对应的 OTel trace ID，同一帧拆分的多条消息共享。 |
-| `headers` | object | W3C Trace Context 传播头，包含 `traceparent` 和可选的 `tracestate`。 |
+| `traceId` | string | 消息对应的 OTel trace ID，同一帧拆分的多条消息共享，用于日志关联。 |
 
 ```json
 {
@@ -97,22 +96,16 @@
   "body": { "ioa": 2001, "value": true },
   "time": "2026-06-05 14:30:00.000000",
   "metaData": {},
-  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
-  "headers": {
-    "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-  }
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736"
 }
 ```
 
-- `traceId` 和 `headers.traceparent` 中的 trace ID 一致。
-- Kafka、MQTT、gRPC 三条推送通道的 JSON payload 均包含上述字段。
-- Kafka 额外在消息 headers 中携带 `traceparent`（Kafka 原生 header 机制）；该 header 只在本次 broker 投递内有效，bridge 类服务转发时只透传 payload。
-- MQTT 通道的 ASDU payload 自带顶层 `headers`（由 `iec104.TraceHeaders` 写入），与 Kafka 通道结构一致；`common/mqttx` 的 `Publish` 不改写任何报文，ASDU 推送走的就是这条路径。
-- 其他业务报文如需跨 MQTT 续接 trace，由发送方显式调用 `mqttx.PublishWithTrace`，报文会被包成 `{"headers":...,"otel_payload":<原始 payload>}` 信封（业务字节原样嵌套）；这是独立于 ASDU 契约的传输层封装，mqttx 消费侧会自动解封并把原始字节交给 handler。
-- gRPC `PushChunkAsdu` 的 `streamevent.MsgBody` 同样包含 `traceId` 和 `headers` 字段。
-- 批量转发（`PushAsduChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace；逐条链路靠每条消息自己的 `headers` 续接。
-- 无有效 span context 时（如手动重发），`traceId` 和 `headers` 均缺省。
-- 消费端应把 `headers` 视为传输头，不应落入业务元数据；跨服务续接请以消息体为准，不要依赖 broker header。
+- `traceId` 只用于链路观测和日志关联，不要拿它做业务主键，也不要用它恢复 W3C 传播上下文。
+- Kafka 通道在 record headers 中携带 `traceparent`（Kafka 原生 header 机制）；该 header 只在本次 broker 投递内有效，bridge 类服务转发时只透传 payload。
+- gRPC 通道通过 gRPC metadata 传播 trace（`grpcx` 拦截器）；`streamevent.MsgBody` 的 `headers` 字段为兼容旧消费端保留，但 ASDU 推送不再写入，消费端不要依赖它。
+- MQTT 通道不携带 W3C 传播头，只保留 `traceId`；如需完整的 MQTT 链路追踪，请使用独立的 `mqttx.PublishWithTrace` 信封，不要把 trace 字段写回 ASDU 业务 JSON。
+- 批量转发（`PushAsduChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace。
+- 无有效 span context 时（如手动重发），`traceId` 缺省。
 
 > **注意**: handler 入口会把业务 `stationId` 写入普通 `context.Context`，供点位映射查询使用；它不属于 trace transport 字段。JSON payload 的 `metaData` 只来自 `IecServerConfig[].MetaData` 配置，配置含 `stationId` 时才会出现在 `metaData.stationId`。`traceId` 只用于链路观测，不要拿它做业务主键。
 

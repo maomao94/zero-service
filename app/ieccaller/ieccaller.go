@@ -39,6 +39,8 @@ func main() {
 	conf.MustLoad(*configFile, &c)
 	proc.SetTimeToForceQuit(c.GracePeriod)
 	ctx := svc.NewServiceContext(c)
+	// serviceGroup.Stop() 先停采集与 RPC，随后由 ctx.Close() 刷写推送队列并关闭 MQTT。
+	defer ctx.Close()
 
 	// Print Go version
 	tool.PrintGoVersion()
