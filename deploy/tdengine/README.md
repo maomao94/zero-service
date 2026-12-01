@@ -80,6 +80,8 @@ streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单
 | `iec104.raw_point_data` | 原始数据总表（ASDU 原始报文，子表按 `raw_<stationId>_<coa>_<ioa>` 自动创建） |
 
 协议数据只落这一张超表，业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
+点位映射字段（`device_id`、`device_name`、`ext_1` ~ `ext_5`）与 `trace_id` 随原始数据冗余写入，
+已有旧超表可用 `model/sql/tdengine.sql` 末尾的 `ALTER STABLE ... ADD COLUMN` 语句补列。
 
 初始化命令（等价手动方式）：
 

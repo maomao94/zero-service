@@ -695,9 +695,7 @@ type MsgBody struct {
 	MetaDataRaw string        `protobuf:"bytes,10,opt,name=meta_data_raw,json=metaDataRaw,proto3" json:"meta_data_raw,omitempty"`
 	Pm          *PointMapping `protobuf:"bytes,11,opt,name=pm,proto3" json:"pm,omitempty"`
 	// IEC104 帧关联ID（同一帧拆分出来的多条消息共享）
-	TraceId string `protobuf:"bytes,12,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
-	// OTel propagation headers（traceparent, tracestate）
-	Headers       map[string]string `protobuf:"bytes,13,rep,name=headers,proto3" json:"headers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	TraceId       string `protobuf:"bytes,12,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -814,13 +812,6 @@ func (x *MsgBody) GetTraceId() string {
 		return x.TraceId
 	}
 	return ""
-}
-
-func (x *MsgBody) GetHeaders() map[string]string {
-	if x != nil {
-		return x.Headers
-	}
-	return nil
 }
 
 type PointMapping struct {
@@ -3650,7 +3641,7 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x10PushChunkAsduReq\x12\x11\n" +
 	"\x04t_id\x18\x01 \x01(\tR\x03tId\x12/\n" +
 	"\bmsg_body\x18\x02 \x03(\v2\x14.streamevent.MsgBodyR\amsgBody\"\x12\n" +
-	"\x10PushChunkAsduRes\"\xc1\x03\n" +
+	"\x10PushChunkAsduRes\"\xc8\x02\n" +
 	"\aMsgBody\x12\x15\n" +
 	"\x06msg_id\x18\x01 \x01(\tR\x05msgId\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x12\n" +
@@ -3666,11 +3657,7 @@ const file_streamevent_proto_rawDesc = "" +
 	"\rmeta_data_raw\x18\n" +
 	" \x01(\tR\vmetaDataRaw\x12)\n" +
 	"\x02pm\x18\v \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
-	"\btrace_id\x18\f \x01(\tR\atraceId\x12;\n" +
-	"\aheaders\x18\r \x03(\v2!.streamevent.MsgBody.HeadersEntryR\aheaders\x1a:\n" +
-	"\fHeadersEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xc5\x01\n" +
+	"\btrace_id\x18\f \x01(\tR\atraceId\"\xb0\x01\n" +
 	"\fPointMapping\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -3679,7 +3666,7 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x04ext2\x18\x05 \x01(\tR\x04ext2\x12\x12\n" +
 	"\x04ext3\x18\x06 \x01(\tR\x04ext3\x12\x12\n" +
 	"\x04ext4\x18\a \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\b \x01(\tR\x04ext5J\x04\b\x03\x10\x04R\rtd_table_type\"\xca\x01\n" +
+	"\x04ext5\x18\b \x01(\tR\x04ext5\"\xca\x01\n" +
 	"\x0fSinglePointInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\bR\x05value\x12\x10\n" +
@@ -3965,7 +3952,7 @@ func file_streamevent_proto_rawDescGZIP() []byte {
 }
 
 var file_streamevent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_streamevent_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
+var file_streamevent_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_streamevent_proto_goTypes = []any{
 	(PlanEventType)(0),                                 // 0: streamevent.PlanEventType
 	(CronJobReceiptPb)(0),                              // 1: streamevent.CronJobReceiptPb
@@ -4005,43 +3992,41 @@ var file_streamevent_proto_goTypes = []any{
 	(*NotifyPlanEventRes)(nil),                         // 35: streamevent.NotifyPlanEventRes
 	(*HandleCronJobEventReq)(nil),                      // 36: streamevent.HandleCronJobEventReq
 	(*HandleCronJobEventRes)(nil),                      // 37: streamevent.HandleCronJobEventRes
-	nil,                                                // 38: streamevent.MsgBody.HeadersEntry
-	nil,                                                // 39: streamevent.NotifyPlanEventReq.AttributesEntry
+	nil,                                                // 38: streamevent.NotifyPlanEventReq.AttributesEntry
 }
 var file_streamevent_proto_depIdxs = []int32{
 	4,  // 0: streamevent.ReceiveMQTTMessageReq.messages:type_name -> streamevent.MqttMessage
 	9,  // 1: streamevent.ReceiveKafkaMessageReq.messages:type_name -> streamevent.KafkaMessage
 	12, // 2: streamevent.PushChunkAsduReq.msg_body:type_name -> streamevent.MsgBody
 	13, // 3: streamevent.MsgBody.pm:type_name -> streamevent.PointMapping
-	38, // 4: streamevent.MsgBody.headers:type_name -> streamevent.MsgBody.HeadersEntry
-	19, // 5: streamevent.StepPositionInfo.value:type_name -> streamevent.StepPosition
-	23, // 6: streamevent.BinaryCounterReadingInfo.value:type_name -> streamevent.BinaryCounterReading
-	30, // 7: streamevent.HandlerPlanTaskEventReq.plan:type_name -> streamevent.PlanPb
-	33, // 8: streamevent.HandlerPlanTaskEventRes.delay_config:type_name -> streamevent.DelayConfigPb
-	0,  // 9: streamevent.NotifyPlanEventReq.event_type:type_name -> streamevent.PlanEventType
-	39, // 10: streamevent.NotifyPlanEventReq.attributes:type_name -> streamevent.NotifyPlanEventReq.AttributesEntry
-	1,  // 11: streamevent.HandleCronJobEventRes.receipt:type_name -> streamevent.CronJobReceiptPb
-	2,  // 12: streamevent.StreamEvent.ReceiveMQTTMessage:input_type -> streamevent.ReceiveMQTTMessageReq
-	5,  // 13: streamevent.StreamEvent.ReceiveWSMessage:input_type -> streamevent.ReceiveWSMessageReq
-	7,  // 14: streamevent.StreamEvent.ReceiveKafkaMessage:input_type -> streamevent.ReceiveKafkaMessageReq
-	10, // 15: streamevent.StreamEvent.PushChunkAsdu:input_type -> streamevent.PushChunkAsduReq
-	28, // 16: streamevent.StreamEvent.UpSocketMessage:input_type -> streamevent.UpSocketMessageReq
-	31, // 17: streamevent.StreamEvent.HandlerPlanTaskEvent:input_type -> streamevent.HandlerPlanTaskEventReq
-	34, // 18: streamevent.StreamEvent.NotifyPlanEvent:input_type -> streamevent.NotifyPlanEventReq
-	36, // 19: streamevent.StreamEvent.HandleCronJobEvent:input_type -> streamevent.HandleCronJobEventReq
-	3,  // 20: streamevent.StreamEvent.ReceiveMQTTMessage:output_type -> streamevent.ReceiveMQTTMessageRes
-	6,  // 21: streamevent.StreamEvent.ReceiveWSMessage:output_type -> streamevent.ReceiveWSMessageRes
-	8,  // 22: streamevent.StreamEvent.ReceiveKafkaMessage:output_type -> streamevent.ReceiveKafkaMessageRes
-	11, // 23: streamevent.StreamEvent.PushChunkAsdu:output_type -> streamevent.PushChunkAsduRes
-	29, // 24: streamevent.StreamEvent.UpSocketMessage:output_type -> streamevent.UpSocketMessageRes
-	32, // 25: streamevent.StreamEvent.HandlerPlanTaskEvent:output_type -> streamevent.HandlerPlanTaskEventRes
-	35, // 26: streamevent.StreamEvent.NotifyPlanEvent:output_type -> streamevent.NotifyPlanEventRes
-	37, // 27: streamevent.StreamEvent.HandleCronJobEvent:output_type -> streamevent.HandleCronJobEventRes
-	20, // [20:28] is the sub-list for method output_type
-	12, // [12:20] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	19, // 4: streamevent.StepPositionInfo.value:type_name -> streamevent.StepPosition
+	23, // 5: streamevent.BinaryCounterReadingInfo.value:type_name -> streamevent.BinaryCounterReading
+	30, // 6: streamevent.HandlerPlanTaskEventReq.plan:type_name -> streamevent.PlanPb
+	33, // 7: streamevent.HandlerPlanTaskEventRes.delay_config:type_name -> streamevent.DelayConfigPb
+	0,  // 8: streamevent.NotifyPlanEventReq.event_type:type_name -> streamevent.PlanEventType
+	38, // 9: streamevent.NotifyPlanEventReq.attributes:type_name -> streamevent.NotifyPlanEventReq.AttributesEntry
+	1,  // 10: streamevent.HandleCronJobEventRes.receipt:type_name -> streamevent.CronJobReceiptPb
+	2,  // 11: streamevent.StreamEvent.ReceiveMQTTMessage:input_type -> streamevent.ReceiveMQTTMessageReq
+	5,  // 12: streamevent.StreamEvent.ReceiveWSMessage:input_type -> streamevent.ReceiveWSMessageReq
+	7,  // 13: streamevent.StreamEvent.ReceiveKafkaMessage:input_type -> streamevent.ReceiveKafkaMessageReq
+	10, // 14: streamevent.StreamEvent.PushChunkAsdu:input_type -> streamevent.PushChunkAsduReq
+	28, // 15: streamevent.StreamEvent.UpSocketMessage:input_type -> streamevent.UpSocketMessageReq
+	31, // 16: streamevent.StreamEvent.HandlerPlanTaskEvent:input_type -> streamevent.HandlerPlanTaskEventReq
+	34, // 17: streamevent.StreamEvent.NotifyPlanEvent:input_type -> streamevent.NotifyPlanEventReq
+	36, // 18: streamevent.StreamEvent.HandleCronJobEvent:input_type -> streamevent.HandleCronJobEventReq
+	3,  // 19: streamevent.StreamEvent.ReceiveMQTTMessage:output_type -> streamevent.ReceiveMQTTMessageRes
+	6,  // 20: streamevent.StreamEvent.ReceiveWSMessage:output_type -> streamevent.ReceiveWSMessageRes
+	8,  // 21: streamevent.StreamEvent.ReceiveKafkaMessage:output_type -> streamevent.ReceiveKafkaMessageRes
+	11, // 22: streamevent.StreamEvent.PushChunkAsdu:output_type -> streamevent.PushChunkAsduRes
+	29, // 23: streamevent.StreamEvent.UpSocketMessage:output_type -> streamevent.UpSocketMessageRes
+	32, // 24: streamevent.StreamEvent.HandlerPlanTaskEvent:output_type -> streamevent.HandlerPlanTaskEventRes
+	35, // 25: streamevent.StreamEvent.NotifyPlanEvent:output_type -> streamevent.NotifyPlanEventRes
+	37, // 26: streamevent.StreamEvent.HandleCronJobEvent:output_type -> streamevent.HandleCronJobEventRes
+	19, // [19:27] is the sub-list for method output_type
+	11, // [11:19] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_streamevent_proto_init() }
@@ -4055,7 +4040,7 @@ func file_streamevent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_streamevent_proto_rawDesc), len(file_streamevent_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   38,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

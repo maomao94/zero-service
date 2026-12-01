@@ -103,7 +103,7 @@
 
 - `traceId` 只用于链路观测和日志关联，不要拿它做业务主键，也不要用它恢复 W3C 传播上下文。
 - Kafka 通道在 record headers 中携带 `traceparent`（Kafka 原生 header 机制）；该 header 只在本次 broker 投递内有效，bridge 类服务转发时只透传 payload。
-- gRPC 通道通过 gRPC metadata 传播 trace（`grpcx` 拦截器）；`streamevent.MsgBody` 的 `headers` 字段为兼容旧消费端保留，但 ASDU 推送不再写入，消费端不要依赖它。
+- gRPC 通道通过 gRPC metadata 传播 trace（`grpcx` 拦截器）；ASDU 推送只保留 `traceId`。
 - MQTT 通道不携带 W3C 传播头，只保留 `traceId`；如需完整的 MQTT 链路追踪，请使用独立的 `mqttx.PublishWithTrace` 信封，不要把 trace 字段写回 ASDU 业务 JSON。
 - 批量转发（`PushAsduChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace。
 - 无有效 span context 时（如手动重发），`traceId` 缺省。
