@@ -25,13 +25,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	svcCtx := &ServiceContext{
 		Config: c,
 	}
-	svcCtx.TaosConn = dbx.NewTaosWithConf(dbx.TaosConf{
-		DataSource:      c.TaosDB.DataSource,
-		MaxOpenConns:    c.TaosDB.MaxOpenConns,
-		MaxIdleConns:    c.TaosDB.MaxIdleConns,
-		ConnMaxLifetime: c.TaosDB.ConnMaxLifetime,
-		ConnMaxIdleTime: c.TaosDB.ConnMaxIdleTime,
-	})
+	svcCtx.TaosConn = dbx.NewTaosWithConf(c.TaosDB.TaosConf)
 	svcCtx.DB = gormx.MustOpenWithConf(c.DB)
 	if c.Mode == service.DevMode || c.Mode == service.TestMode {
 		svcCtx.DB.MustAutoMigrate(&gormmodel.GormDevicePointMapping{})

@@ -21,7 +21,14 @@ const (
 	defaultTaosConnMaxIdleTime = 5 * time.Minute
 )
 
-// TaosConf TDengine 连接配置。
+// TaosConf TDengine 连接配置，可直接嵌入 go-zero 服务配置复用：
+//
+//	type Config struct {
+//		TaosDB dbx.TaosConf
+//	}
+//
+// 连接池参数通过 json default 提供默认值；不经 conf 加载而直接构造时，
+// NewTaosWithConf 仍按相同内置默认值兜底。
 //
 // 驱动级参数（写在 DataSource 查询串中，driver-go taosWS 原生支持）：
 //
@@ -43,13 +50,13 @@ type TaosConf struct {
 	//   taos://user:pass@host:6041/db?timezone=Asia%2FShanghai&readTimeout=30s
 	DataSource string
 	// 最大打开连接数，默认 16。
-	MaxOpenConns int
+	MaxOpenConns int `json:",optional,default=16"`
 	// 最大空闲连接数，默认 4。
-	MaxIdleConns int
+	MaxIdleConns int `json:",optional,default=4"`
 	// 连接最大生命周期，默认 30m；设为负值表示不回收。
-	ConnMaxLifetime time.Duration
+	ConnMaxLifetime time.Duration `json:",optional,default=30m"`
 	// 空闲连接最大存活时间，默认 5m；设为负值表示不回收。
-	ConnMaxIdleTime time.Duration
+	ConnMaxIdleTime time.Duration `json:",optional,default=5m"`
 }
 
 // ParseTaosDSN 将项目统一的 taos:// DSN 转换为 driver-go 的驱动 DSN。
