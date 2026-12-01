@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"zero-service/app/opengtw/internal/model/gormmodel"
 	"zero-service/app/opengtw/internal/security"
 	"zero-service/common/gormx"
-	"zero-service/model/gormmodel"
 	"zero-service/third_party/extproto"
 
 	xhttp "github.com/zeromicro/x/http"

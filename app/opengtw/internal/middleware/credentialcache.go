@@ -6,9 +6,9 @@ import (
 	"sync"
 	"time"
 
+	"zero-service/app/opengtw/internal/model/gormmodel"
 	"zero-service/app/opengtw/internal/security"
 	"zero-service/common/errx"
-	"zero-service/model/gormmodel"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )

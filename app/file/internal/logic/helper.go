@@ -7,8 +7,8 @@ import (
 	"gorm.io/gorm/clause"
 
 	"zero-service/app/file/file"
+	"zero-service/app/file/internal/model/gormmodel"
 	"zero-service/common/carbonx"
-	"zero-service/model/gormmodel"
 )
 
 const (

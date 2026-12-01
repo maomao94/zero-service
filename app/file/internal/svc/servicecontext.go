@@ -11,10 +11,10 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpc"
 
 	"zero-service/app/file/internal/config"
+	"zero-service/app/file/internal/model/gormmodel"
 	"zero-service/common/gormx"
 	"zero-service/common/netx"
 	"zero-service/common/ossx"
-	"zero-service/model/gormmodel"
 )
 
 type ServiceContext struct {

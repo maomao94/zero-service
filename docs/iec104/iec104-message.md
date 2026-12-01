@@ -154,9 +154,9 @@ device_123/alarm/M_SP_NA_1
 
 ### 1.4 设备点位映射表
 
-`device_point_mapping` 是点位映射、弱校验推送和动态 Topic 生成的配置来源。
+`device_point_mapping` 是点位映射、弱校验推送和动态 Topic 生成的配置来源。ieccaller 命中映射后会把结果写入消息的 `pm` 字段；streamevent 不再读取该表，落库时直接使用消息里的 `pm`。
 
-表结构由 GORM 模型 `model/gormmodel/device_point_mapping.go` 通过 AutoMigrate 创建，不再单独维护 DDL；`id` 为去杠 UUID 字符串主键。字段含义如下。
+表结构由 GORM 模型 `app/ieccaller/internal/model/gormmodel/device_point_mapping.go` 通过 AutoMigrate 创建，不再单独维护 DDL；`id` 为去杠 UUID 字符串主键。字段含义如下。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -169,8 +169,7 @@ device_123/alarm/M_SP_NA_1
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`。 |
 | `device_name` | string | 映射到 `pm.deviceName`。 |
-| `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送。 |
-| `enable_raw_insert` | int | 是否允许写入原始数据，`0` 为不写入，`1` 为写入。 |
+| `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送；推送出去的数据统一由 streamevent 写入 TDengine。 |
 | `description` | string | 点位描述信息。 |
 | `ext_1` 至 `ext_5` | string | 映射到 `pm.ext1` 至 `pm.ext5`。 |
 

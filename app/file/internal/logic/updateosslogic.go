@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"zero-service/app/file/file"
+	"zero-service/app/file/internal/model/gormmodel"
 	"zero-service/app/file/internal/svc"
 	"zero-service/common/ossx"
-	"zero-service/model/gormmodel"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )

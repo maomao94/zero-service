@@ -5,11 +5,11 @@ import (
 	"testing"
 
 	"zero-service/app/bridgemodbus/bridgemodbus"
+	"zero-service/app/bridgemodbus/internal/model/gormmodel"
 	"zero-service/app/bridgemodbus/internal/svc"
 	"zero-service/common/errx"
 	"zero-service/common/gormx"
 	"zero-service/common/modbusx"
-	"zero-service/model/gormmodel"
 	"zero-service/third_party/extproto"
 )
 

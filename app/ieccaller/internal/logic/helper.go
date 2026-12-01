@@ -4,8 +4,8 @@ import (
 	"strconv"
 
 	"zero-service/app/ieccaller/ieccaller"
+	"zero-service/app/ieccaller/internal/model/gormmodel"
 	"zero-service/common/carbonx"
-	"zero-service/model/gormmodel"
 )
 
 func toPbDevicePointMapping(m *gormmodel.GormDevicePointMapping) *ieccaller.PbDevicePointMapping {

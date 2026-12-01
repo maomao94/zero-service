@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	"zero-service/app/opengtw/internal/model/gormmodel"
 	"zero-service/app/opengtw/internal/security"
 	"zero-service/common/gormx"
-	"zero-service/model/gormmodel"
 )
 
 const (
