@@ -12,6 +12,14 @@ facade/*/env/
 socketapp/*/env/
 gtw/env/
 
+# 本地 SQLite 运行库（由 GORM AutoMigrate 创建，不入库）
+model/sql/*.db
+model/sql/*.db-shm
+model/sql/*.db-wal
+app/ispagent/data/*.db
+app/ispagent/data/*.db-shm
+app/ispagent/data/*.db-wal
+
 # Claude directories
 #.claude/
 /.sisyphus

@@ -6,6 +6,7 @@ import (
 	"zero-service/facade/streamevent/internal/config"
 	"zero-service/model/gormmodel"
 
+	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
 )
 
@@ -32,6 +33,9 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		ConnMaxIdleTime: c.TaosDB.ConnMaxIdleTime,
 	})
 	svcCtx.DB = gormx.MustOpenWithConf(c.DB)
+	if c.Mode == service.DevMode || c.Mode == service.TestMode {
+		svcCtx.DB.MustAutoMigrate(&gormmodel.GormDevicePointMapping{})
+	}
 	svcCtx.DevicePointMappingStore = gormmodel.NewDevicePointMappingStore(svcCtx.DB)
 	return svcCtx
 }
