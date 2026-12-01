@@ -20,6 +20,8 @@ NacosConfig:
   NamespaceId: public
   ServiceName: stream-event
 TaosDB:
+  # 业务库名，需与 deploy/tdengine/init.d/01-create_iec104.sql 一致
+  DBName: iec104
   # 驱动级参数优先写在 URL 查询串，driver-go taosWS 原生支持：
   #   timezone=Asia%2FShanghai  会话时区，IANA 名称需 URL 编码
   #   readTimeout=30s           读超时，驱动默认 5m
@@ -28,10 +30,8 @@ TaosDB:
   #   reconnectIntervalMs=2000  重连间隔（毫秒），驱动默认 2000
   #   reconnectRetryCount=3     重连次数，驱动默认 3
   DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai&readTimeout=30s&writeTimeout=10s&autoReconnect=true&reconnectIntervalMs=2000&reconnectRetryCount=3
-  # 采集库名，必须与 deploy/tdengine/init.d/01-create_iec104.sql 一致；用于 INSERT ... USING 的库前缀
-  DBName: iec104
   # 以下为 database/sql 连接池参数，DSN 不支持，只能走配置项：
-  # 最大打开连接数，与 MapReduce 默认 16 worker 对齐
+  # 批量写入为串行执行，连接池无需过大，8~16 足够
   MaxOpenConns: 16
   # 最大空闲连接数
   MaxIdleConns: 4
@@ -39,4 +39,10 @@ TaosDB:
   ConnMaxLifetime: 30m
   # 空闲连接最大存活时间，负值表示不回收
   ConnMaxIdleTime: 5m
+  # 单条 INSERT 最大行数，按子表分组后生效
+  MaxRowsPerStmt: 800
+  # 单条 INSERT 最大字节数，需不超过 TDengine maxSQLLength（默认 1MB）
+  MaxSQLBytes: 524288
+  # 跨子表并发写入度；同一子表内部始终串行，保证同点位有序
+  WriteConcurrency: 8
 DisableStmtLog: false

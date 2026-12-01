@@ -40,6 +40,8 @@ func main() {
 	tool.PrintGoVersion()
 	zrpc.DontLogClientContentForMethod(streamevent.StreamEvent_PushChunkAsdu_FullMethodName)
 	ctx := svc.NewServiceContext(c)
+	// 先于 serviceGroup.Stop 注册，defer 后进先出：先停消费，再刷写并释放落点队列。
+	defer ctx.Close()
 
 	s := zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {
 		iecstash.RegisterIecStashServer(grpcServer, server.NewIecStashServer(ctx))
