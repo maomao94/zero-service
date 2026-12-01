@@ -67,6 +67,10 @@ bash deploy/tdengine/deploy.sh init model/sql/tdengine.sql
 docker exec tdengine taos -s "use iec104; show stables;"
 ```
 
+> `deploy.sh init` 执行前会剥离 SQL 中的 `--` 注释：`taos -s` 按分号切分语句，
+> 注释里的分号（如 `-- DROP ...;`）会产生纯注释残片并报 `Incomplete SQL statement`。
+> 手动执行或图形化粘贴时，请先去掉注释中的分号或整段注释。
+
 ### IEC 104 采集（当前已接入业务）
 
 streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单源维护在 `model/sql/tdengine.sql`）：
@@ -84,7 +88,8 @@ streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单
 bash deploy/tdengine/deploy.sh init model/sql/tdengine.sql
 
 # 方式二: 手动逐个执行（taos -s 整文件传参；注意 taos < file 管道方式会报
-#         Incomplete SQL statement，taos CLI 把管道 stdin 按交互终端逐字符解析）
+#         Incomplete SQL statement，taos CLI 把管道 stdin 按交互终端逐字符解析；
+#         含 -- 注释的文件先剥离注释，避免注释里的分号被当作语句分隔）
 docker exec tdengine taos -s "$(cat deploy/tdengine/init.d/01-create_iec104.sql)"   # 建库 iec104
 docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                         # 建原始数据超表
 ```
@@ -106,20 +111,68 @@ docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                    
 
 ```yaml
 TaosDB:
-  DataSource: root:taosdata@http(localhost:6041)/?timezone=Asia%2FShanghai
+  # 驱动级参数优先写在 URL，driver-go taosWS 原生支持：
+  #   timezone=Asia%2FShanghai  会话时区，IANA 名称需 URL 编码
+  #   readTimeout=30s           读超时，驱动默认 5m
+  #   writeTimeout=10s          写超时，驱动默认 10s
+  #   autoReconnect=true        断线自动重连，驱动默认 false
+  #   reconnectIntervalMs=2000  重连间隔（毫秒），驱动默认 2000
+  #   reconnectRetryCount=3     重连次数，驱动默认 3
+  DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai&readTimeout=30s&writeTimeout=10s&autoReconnect=true&reconnectIntervalMs=2000&reconnectRetryCount=3
   DBName: iec104
+  # 以下为 database/sql 连接池参数，DSN 不支持，只能走配置项：
+  MaxOpenConns: 16
+  MaxIdleConns: 4
+  ConnMaxLifetime: 30m
+  ConnMaxIdleTime: 5m
 ```
 
 说明：
-- DSN 使用 driver-go v3 `taosWS` 驱动（WebSocket 6041），`timezone` 参数 URL 编码为 Asia/Shanghai
-- 修改 root 密码后 DSN 中的密码需同步更新
+- DSN 统一使用 `taos://user:pass@host:6041/db?...` 前缀，`dbx` 内部转换为 driver-go v3 `taosWS` 驱动（WebSocket 6041）
+- 配置原则：**driver-go 原生支持的参数优先写在 URL；DSN 不支持的连接池参数才用配置项**
+- 库名直接写进 URL（`/iec104`）——驱动重连成功后会丢失连接上的当前 DB，DSN 指定库更稳；`DBName` 保留给 `INSERT ... USING` 的库前缀
+- 不再兼容旧的 `root:taosdata@ws(...)` / `@http(...)` 写法
+- 修改 root 密码后 DSN 中的密码需同步更新；密码含 `@`、`/`、`:`、`?` 时需先用 `url.QueryEscape` 编码
 - 建库参数（`PRECISION 'ms'` / `KEEP 3650`）见 `init.d/01-create_iec104.sql`，按业务留存要求调整
+
+### 驱动与连接池配置
+
+驱动级参数（写在 `DataSource` URL 中）：
+
+| URL 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `timezone` | 无 | 会话时区，IANA 名称需 URL 编码，如 `Asia%2FShanghai` |
+| `readTimeout` | 5m | 读超时，超时会占用一个 worker |
+| `writeTimeout` | 10s | 写超时 |
+| `autoReconnect` | false | 驱动层断线自动重连 |
+| `reconnectIntervalMs` | 2000 | 重连间隔（毫秒） |
+| `reconnectRetryCount` | 3 | 重连次数 |
+| `chanLength` | 1 | 消息通道长度，按需调整 |
+| `enableCompression` | false | 是否启用传输压缩 |
+| `adapterHa` | false | taosAdapter 高可用，多实例时按需开启 |
+
+连接池参数（`database/sql` 层，只能通过配置项设置）：
+
+| 配置项 | 默认 | 说明 |
+| --- | --- | --- |
+| `MaxOpenConns` | 16 | 与 streamevent 的 MapReduce 默认 16 worker 对齐，超过后请求在池内排队 |
+| `MaxIdleConns` | 4 | 保留少量空闲连接，避免突发流量反复握手 |
+| `ConnMaxLifetime` | 30m | 定时回收连接，规避网络/地址变化后的僵死连接；负数表示不回收 |
+| `ConnMaxIdleTime` | 5m | 低流量时释放空闲连接；负数表示不回收 |
+
+- 驱动重连后会丢失连接上的当前 DB，因此库名固定写在 URL 和 `DBName`，SQL 始终使用 `iec104.` 前缀，不要依赖 `USE`。
+
+服务端（taosAdapter）：
+
+- `[pool] maxConnect` / `maxIdle` 默认是 CPU 核数的 2 倍，官方建议保持默认；`waitTimeout` 默认 60s，获取不到连接返回 503。
+- 连接池按用户名分别维护，实际连接数约为 `用户数 × maxConnect`；同时受 taosd `maxShellConns` 限制，多服务或多 adapter 实例时要预留余量。
+- 可用环境变量临时调整，例如 `TAOS_ADAPTER_POOL_MAX_CONNECT=32`；本项目单机写入量下无需调大。
 
 ## 连接信息
 
 | 项 | 值 |
 | --- | --- |
-| Host / Port | `127.0.0.1:6030`（native）/ `127.0.0.1:6041`（REST） |
+| Host / Port | `127.0.0.1:6030`（native）/ `127.0.0.1:6041`（REST/WebSocket） |
 | 用户 / 密码 | `root` / `taosdata`（默认，生产环境必须修改） |
 | Web 管理 | `http://localhost:6060`（taosExplorer） |
 | 数据卷 | `./data`（容器 `/var/lib/taos`）、`./log`（容器 `/var/log/taos`） |
