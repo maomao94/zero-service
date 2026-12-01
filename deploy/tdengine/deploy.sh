@@ -20,6 +20,7 @@
 #   - 默认宿主机端口 6030/6041；端口冲突时设置 TDENGINE_HOST_PORT / TDENGINE_REST_PORT
 #   - 默认账号 root/taosdata，生产环境务必通过 TDENGINE_ROOT_PASSWORD 修改
 #   - REST 接口: curl -u root:taosdata -d "show databases" localhost:6041/rest/sql
+#   - init 执行 SQL 前会剥离 -- 注释，避免注释中的分号被 taos 当作语句分隔而误报
 
 set -e
 # 记录执行时的工作目录：脚本内部 cd 到部署目录后，
@@ -79,15 +80,40 @@ cmd_deploy() {
   echo "  REST:   curl -u root:${TDENGINE_ROOT_PASSWORD} -d \"show databases\" localhost:${TDENGINE_REST_PORT}/rest/sql"
 }
 
+# 剥离 SQL 注释（-- 至行尾，单引号字符串内的 -- 保留），并丢弃纯空白行
+# 说明: taos -s 按分号切分语句，注释中的分号（如 "-- DROP ...;"）会把注释
+#       残片切成独立语句，报 "Incomplete SQL statement"（实测）
+strip_sql_comments() {
+  awk '
+    {
+      out = ""; in_str = 0
+      for (i = 1; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == "\047") { in_str = !in_str; out = out c; continue }
+        if (!in_str && c == "-" && substr($0, i + 1, 1) == "-") break
+        out = out c
+      }
+      if (out ~ /[^[:space:]]/) print out
+    }
+  ' "$1"
+}
+
 # 执行一个 SQL 文件（taos -s 整文件传参）
 # 说明:
 #   - taos 管道 stdin（taos < file）会被按交互终端逐字符解析导致
 #     "Incomplete SQL statement"（实测），须用官方非交互 -s 传整文件内容
-#     （-s 支持分号分隔多语句，-- 注释与多行 DDL 均正常解析，实测验证）
+#   - 执行前先剥离 -- 注释：taos -s 按分号切分语句，注释里的分号会产生
+#     纯注释残片并报 "Incomplete SQL statement"，导致初始化被误判为失败
 #   - taos -s 对失败 SQL 的退出码仍为 0（实测），须检查输出中的 DB error
 run_sql_file() {
-  local sql="$1" out
-  out=$(docker exec tdengine taos -s "$(cat "$sql")" 2>&1)
+  local sql="$1" cleaned out
+  [ -r "$sql" ] || { echo "错误: 无法读取 SQL 文件 $sql"; exit 1; }
+  cleaned=$(strip_sql_comments "$sql")
+  if [ -z "$cleaned" ]; then
+    echo "提示: $sql 无有效 SQL（仅注释），跳过"
+    return 0
+  fi
+  out=$(docker exec tdengine taos -s "$cleaned" 2>&1)
   if echo "$out" | grep -q "DB error"; then
     echo "错误: $sql 执行失败:"
     echo "$out" | grep "DB error"
@@ -134,7 +160,7 @@ cmd_init() {
   echo "初始化完成（幂等可重跑）；服务配置对齐: 各服务 TaosDB.DBName 必须与对应库名一致"
   echo "IEC 104 采集示例（facade/streamevent/etc/streamevent.yaml）:"
   echo "  TaosDB:"
-  echo "    DataSource: root:taosdata@http(localhost:6041)/?timezone=Asia%2FShanghai"
+  echo "    DataSource: taos://root:taosdata@localhost:6041/?timezone=Asia%2FShanghai"
   echo "    DBName: iec104   # 必须与库名一致，默认值 default 不会命中本库"
 }
 
