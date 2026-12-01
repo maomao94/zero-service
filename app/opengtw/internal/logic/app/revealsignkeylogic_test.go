@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
+	"zero-service/app/opengtw/internal/model/gormmodel"
 	"zero-service/app/opengtw/internal/security"
 	"zero-service/app/opengtw/internal/svc"
 	"zero-service/app/opengtw/internal/types"
-	"zero-service/model/gormmodel"
 	"zero-service/third_party/extproto"
 
 	xerrors "github.com/zeromicro/x/errors"

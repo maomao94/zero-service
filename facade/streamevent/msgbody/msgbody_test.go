@@ -155,17 +155,9 @@ func TestFromJSONMapsEveryMsgBodyField(t *testing.T) {
 	}
 
 	// 反向检查：protobuf 契约新增了字段，但 types.MsgBody 没有对应 JSON 字段。
-	// headers 已从 ASDU 业务 JSON 契约移除（只保留 traceId），proto 字段为兼容旧消费端
-	// 暂时保留且不再写入，因此不参与该反向校验；后续契约升级时应一并删除。
-	deprecatedFields := map[string]struct{}{
-		"headers": {},
-	}
 	fields := (&streamevent.MsgBody{}).ProtoReflect().Descriptor().Fields()
 	for i := 0; i < fields.Len(); i++ {
 		name := fields.Get(i).JSONName()
-		if _, ok := deprecatedFields[name]; ok {
-			continue
-		}
 		if _, ok := mapped[name]; !ok {
 			t.Errorf("streamevent.MsgBody 新增了字段 %s，但 types.MsgBody 没有对应 JSON 字段，需要同步", name)
 		}

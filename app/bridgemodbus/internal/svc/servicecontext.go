@@ -2,9 +2,9 @@ package svc
 
 import (
 	"zero-service/app/bridgemodbus/internal/config"
+	"zero-service/app/bridgemodbus/internal/model/gormmodel"
 	"zero-service/common/gormx"
 	"zero-service/common/modbusx"
-	"zero-service/model/gormmodel"
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/service"

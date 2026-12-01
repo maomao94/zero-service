@@ -39,6 +39,4 @@ TaosDB:
   ConnMaxLifetime: 30m
   # 空闲连接最大存活时间，负值表示不回收
   ConnMaxIdleTime: 5m
-DB:
-  DataSource: file:./model/sql/default.db?_busy_timeout=5000&_journal_mode=WAL
 DisableStmtLog: false

@@ -14,8 +14,6 @@ Name: streamevent
 ListenOn: 127.0.0.1:11006
 TaosDB:
   DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai
-DB:
-  DataSource: file:./default.db
 `), &c)
 	if err != nil {
 		t.Fatal(err)

@@ -103,7 +103,7 @@
 
 - `traceId` 只用于链路观测和日志关联，不要拿它做业务主键，也不要用它恢复 W3C 传播上下文。
 - Kafka 通道在 record headers 中携带 `traceparent`（Kafka 原生 header 机制）；该 header 只在本次 broker 投递内有效，bridge 类服务转发时只透传 payload。
-- gRPC 通道通过 gRPC metadata 传播 trace（`grpcx` 拦截器）；`streamevent.MsgBody` 的 `headers` 字段为兼容旧消费端保留，但 ASDU 推送不再写入，消费端不要依赖它。
+- gRPC 通道通过 gRPC metadata 传播 trace（`grpcx` 拦截器）；ASDU 推送只保留 `traceId`。
 - MQTT 通道不携带 W3C 传播头，只保留 `traceId`；如需完整的 MQTT 链路追踪，请使用独立的 `mqttx.PublishWithTrace` 信封，不要把 trace 字段写回 ASDU 业务 JSON。
 - 批量转发（`PushAsduChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace。
 - 无有效 span context 时（如手动重发），`traceId` 缺省。
@@ -154,9 +154,9 @@ device_123/alarm/M_SP_NA_1
 
 ### 1.4 设备点位映射表
 
-`device_point_mapping` 是点位映射、弱校验推送和动态 Topic 生成的配置来源。
+`device_point_mapping` 是点位映射、弱校验推送和动态 Topic 生成的配置来源。ieccaller 命中映射后会把结果写入消息的 `pm` 字段；streamevent 不再读取该表，落库时直接使用消息里的 `pm`。
 
-表结构由 GORM 模型 `model/gormmodel/device_point_mapping.go` 通过 AutoMigrate 创建，不再单独维护 DDL；`id` 为去杠 UUID 字符串主键。字段含义如下。
+表结构由 GORM 模型 `app/ieccaller/internal/model/gormmodel/device_point_mapping.go` 通过 AutoMigrate 创建，不再单独维护 DDL；`id` 为去杠 UUID 字符串主键。字段含义如下。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -169,8 +169,7 @@ device_123/alarm/M_SP_NA_1
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`。 |
 | `device_name` | string | 映射到 `pm.deviceName`。 |
-| `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送。 |
-| `enable_raw_insert` | int | 是否允许写入原始数据，`0` 为不写入，`1` 为写入。 |
+| `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送；推送出去的数据统一由 streamevent 写入 TDengine。 |
 | `description` | string | 点位描述信息。 |
 | `ext_1` 至 `ext_5` | string | 映射到 `pm.ext1` 至 `pm.ext5`。 |
 

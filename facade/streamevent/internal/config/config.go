@@ -2,7 +2,6 @@ package config
 
 import (
 	"zero-service/common/dbx"
-	"zero-service/common/gormx"
 	"zero-service/common/nacosx"
 
 	"github.com/zeromicro/go-zero/zrpc"
@@ -18,5 +17,4 @@ type Config struct {
 		// 用于 INSERT ... USING 的库前缀。
 		DBName string `json:",default=default"`
 	}
-	DB gormx.Config
 }

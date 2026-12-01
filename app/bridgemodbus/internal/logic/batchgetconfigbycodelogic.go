@@ -2,8 +2,8 @@ package logic
 
 import (
 	"context"
+	"zero-service/app/bridgemodbus/internal/model/gormmodel"
 	"zero-service/common/copierx"
-	"zero-service/model/gormmodel"
 
 	"zero-service/app/bridgemodbus/bridgemodbus"
 	"zero-service/app/bridgemodbus/internal/svc"

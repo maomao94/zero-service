@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"zero-service/app/ieccaller/ieccaller"
+	"zero-service/app/ieccaller/internal/model/gormmodel"
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/errx"
-	"zero-service/model/gormmodel"
 	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"

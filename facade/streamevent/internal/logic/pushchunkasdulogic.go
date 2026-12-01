@@ -114,6 +114,11 @@ func extractIoaValue(bodyMap map[string]any) string {
 	}
 }
 
+// escapeSQLString 转义 TDengine SQL 单引号字符串字面量中的单引号。
+func escapeSQLString(s string) string {
+	return strings.ReplaceAll(s, "'", "''")
+}
+
 func (l *PushChunkAsduLogic) PushChunkAsdu(in *streamevent.PushChunkAsduReq) (*streamevent.PushChunkAsduRes, error) {
 	startTime := timex.Now()
 	reqId := carbonx.NowUnixMicro()
@@ -156,36 +161,40 @@ func (l *PushChunkAsduLogic) PushChunkAsdu(in *streamevent.PushChunkAsduReq) (*s
 						}
 					}
 				}
-				// 查询本地缓存表
-				query, ok, err := l.svcCtx.DevicePointMappingStore.FindCacheOneByTagStationCoaIoa(ctx, stationId, int64(msgBody.Coa), ioa)
-				if err != nil {
-					l.WithContext(ctx).Errorf("Failed to find point mapping: %v, msgId: %s", err, msgBody.MsgId)
-					continue
-				}
-				if ok && query.EnableRawInsert == 1 {
-					insertSQL := fmt.Sprintf(
-						"INSERT INTO %s.%s USING %s.raw_point_data "+
-							"TAGS ('%s', %d, %d) "+
-							"VALUES ('%s', '%s', '%s', %d, '%s', %d, %d, '%s', '%s')",
-						l.svcCtx.Config.TaosDB.DBName,
-						deviceTableName, // 子表名
-						l.svcCtx.Config.TaosDB.DBName,
-						strings.ReplaceAll(stationId, "'", "''"), // tag_station
-						msgBody.Coa,                              // tag_coa
-						ioa,                                      // tag_ioa
-						strings.ReplaceAll(msgBody.Time, "'", "''"),  // ts
-						strings.ReplaceAll(msgBody.MsgId, "'", "''"), // msg_id
-						strings.ReplaceAll(msgBody.Host, "'", "''"),  // host_v
-						msgBody.Port, // port_v
-						strings.ReplaceAll(msgBody.Asdu, "'", "''"),    // asdu
-						msgBody.AsduTypeId,                             // asdu_type_id
-						msgBody.PointType,                              // point_type
-						strings.ReplaceAll(ioaValueStr, "'", "''"),     // ioa_value
-						strings.ReplaceAll(msgBody.BodyRaw, "'", "''")) // body_raw
-					source <- insertSQL
-				} else {
-					ignoreCount++
-				}
+				// caller 推送即落库：点位元数据随消息携带，不再查询关系库。
+				pm := msgBody.Pm
+				insertSQL := fmt.Sprintf(
+					"INSERT INTO %s.%s "+
+						"(ts, msg_id, trace_id, host_v, port_v, asdu, asdu_type_id, point_type, ioa_value, body_raw, "+
+						"device_id, device_name, ext_1, ext_2, ext_3, ext_4, ext_5) "+
+						"USING %s.raw_point_data "+
+						"TAGS ('%s', %d, %d) "+
+						"VALUES ('%s', '%s', '%s', '%s', %d, '%s', %d, %d, '%s', '%s', "+
+						"'%s', '%s', '%s', '%s', '%s', '%s', '%s')",
+					l.svcCtx.Config.TaosDB.DBName,
+					deviceTableName, // 子表名
+					l.svcCtx.Config.TaosDB.DBName,
+					escapeSQLString(stationId),          // tag_station
+					msgBody.Coa,                         // tag_coa
+					ioa,                                 // tag_ioa
+					escapeSQLString(msgBody.Time),       // ts
+					escapeSQLString(msgBody.MsgId),      // msg_id
+					escapeSQLString(msgBody.TraceId),    // trace_id
+					escapeSQLString(msgBody.Host),       // host_v
+					msgBody.Port,                        // port_v
+					escapeSQLString(msgBody.Asdu),       // asdu
+					msgBody.AsduTypeId,                  // asdu_type_id
+					msgBody.PointType,                   // point_type
+					escapeSQLString(ioaValueStr),        // ioa_value
+					escapeSQLString(msgBody.BodyRaw),    // body_raw
+					escapeSQLString(pm.GetDeviceId()),   // device_id
+					escapeSQLString(pm.GetDeviceName()), // device_name
+					escapeSQLString(pm.GetExt1()),       // ext_1
+					escapeSQLString(pm.GetExt2()),       // ext_2
+					escapeSQLString(pm.GetExt3()),       // ext_3
+					escapeSQLString(pm.GetExt4()),       // ext_4
+					escapeSQLString(pm.GetExt5()))       // ext_5
+				source <- insertSQL
 			}
 		},
 		// Map
