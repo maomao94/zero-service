@@ -1,0 +1,482 @@
+package rawpoint
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"zero-service/common/tsdbx"
+	"zero-service/facade/streamevent/streamevent"
+)
+
+// testMsgID 测试用 msgId。
+const testMsgID = "0123456789abcdef0123456789abcdef"
+
+func validMsg() *streamevent.MsgBody {
+	return &streamevent.MsgBody{
+		MsgId:       testMsgID,
+		Host:        "10.0.0.1",
+		Port:        2404,
+		Asdu:        "M_SP_NA_1",
+		AsduTypeId:  1,
+		PointType:   0,
+		Coa:         1,
+		BodyRaw:     `{"ioa":100,"value":true,"time":""}`,
+		Time:        "2026-12-01 10:00:00.123456",
+		MetaDataRaw: `{"stationId":"S1"}`,
+	}
+}
+
+func schemaByStable(t *testing.T, stable string) tsdbx.Schema {
+	t.Helper()
+	for _, schema := range Schemas() {
+		if schema.Stable == stable {
+			return schema
+		}
+	}
+	t.Fatalf("schema %q not found", stable)
+	return tsdbx.Schema{}
+}
+
+func columnNames(schema tsdbx.Schema) []string {
+	names := make([]string, 0, len(schema.Columns))
+	for _, col := range schema.Columns {
+		names = append(names, col.Name)
+	}
+	return names
+}
+
+func TestSchemasMatchDDL(t *testing.T) {
+	schemas := Schemas()
+	if len(schemas) != 13 {
+		t.Fatalf("got %d schemas, want 13", len(schemas))
+	}
+
+	seen := map[string]bool{}
+	for _, schema := range schemas {
+		if seen[schema.Stable] {
+			t.Fatalf("duplicate stable %q", schema.Stable)
+		}
+		seen[schema.Stable] = true
+		if schema.Columns[0].Name != "ts" {
+			t.Fatalf("%s: first column must be ts, got %q", schema.Stable, schema.Columns[0].Name)
+		}
+		if len(schema.Tags) != 3 {
+			t.Fatalf("%s: got %d tags, want 3", schema.Stable, len(schema.Tags))
+		}
+	}
+
+	wantStables := []string{
+		StableSinglePoint, StableDoublePoint, StableMeasuredScaled, StableMeasuredNormal,
+		StableStepPosition, StableBitString32, StableMeasuredFloat, StableCounter,
+		StableProtectionEvent, StablePackedStartEvent, StablePackedOutputCircuit,
+		StablePackedSinglePoint, StableUnknown,
+	}
+	for _, stable := range wantStables {
+		if !seen[stable] {
+			t.Fatalf("stable %q missing", stable)
+		}
+	}
+
+	wantSingle := []string{
+		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
+		"point_type", "body_time", "ioa_value", "qds", "ov", "bl", "sb", "nt", "iv",
+		"body_raw", "device_id", "device_name", "ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
+	}
+	got := columnNames(schemaByStable(t, StableSinglePoint))
+	if strings.Join(got, ",") != strings.Join(wantSingle, ",") {
+		t.Fatalf("single point columns:\n got %v\nwant %v", got, wantSingle)
+	}
+
+	wantCounter := []string{
+		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
+		"point_type", "body_time", "counter_reading", "seq_number", "has_carry",
+		"is_adjusted", "is_invalid", "body_raw", "device_id", "device_name",
+		"ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
+	}
+	got = columnNames(schemaByStable(t, StableCounter))
+	if strings.Join(got, ",") != strings.Join(wantCounter, ",") {
+		t.Fatalf("counter columns:\n got %v\nwant %v", got, wantCounter)
+	}
+}
+
+func TestFromMsgBodyRoutesByDataType(t *testing.T) {
+	cases := []struct {
+		name      string
+		typeID    int32
+		pointType int32
+		asdu      string
+		body      string
+		stable    string
+		prefix    string
+		check     func(t *testing.T, values []any)
+	}{
+		{
+			name: "single point", typeID: 1, pointType: 0, asdu: "M_SP_NA_1",
+			body:   `{"ioa":100,"value":true,"qds":160,"ov":false,"bl":false,"sb":true,"nt":false,"iv":true,"time":"2026-12-01 09:59:59.000000"}`,
+			stable: StableSinglePoint, prefix: PrefixSinglePoint,
+			check: func(t *testing.T, v []any) {
+				if v[9] != true || v[10] != int64(160) || v[13] != true || v[15] != true {
+					t.Fatalf("unexpected single values %#v", v[9:16])
+				}
+				if v[8] != "2026-12-01 09:59:59.000000" {
+					t.Fatalf("unexpected body_time %#v", v[8])
+				}
+			},
+		},
+		{
+			name: "double point", typeID: 3, pointType: 1, asdu: "M_DP_NA_1",
+			body:   `{"ioa":100,"value":2,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
+			stable: StableDoublePoint, prefix: PrefixDoublePoint,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(2) {
+					t.Fatalf("unexpected double value %#v", v[9])
+				}
+			},
+		},
+		{
+			name: "measured scaled", typeID: 11, pointType: 2, asdu: "M_ME_NB_1",
+			body:   `{"ioa":100,"value":500,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
+			stable: StableMeasuredScaled, prefix: PrefixMeasuredScaled,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(500) {
+					t.Fatalf("unexpected scaled value %#v", v[9])
+				}
+			},
+		},
+		{
+			name: "measured normal", typeID: 9, pointType: 3, asdu: "M_ME_NA_1",
+			body:   `{"ioa":100,"value":16384,"nva":0.5,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
+			stable: StableMeasuredNormal, prefix: PrefixMeasuredNormal,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(16384) {
+					t.Fatalf("unexpected normal value %#v", v[9])
+				}
+			},
+		},
+		{
+			name: "step position", typeID: 5, pointType: 4, asdu: "M_ST_NA_1",
+			body:   `{"ioa":100,"value":{"val":63,"hasTransient":true},"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
+			stable: StableStepPosition, prefix: PrefixStepPosition,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(63) || v[10] != true {
+					t.Fatalf("unexpected step values %#v", v[9:11])
+				}
+			},
+		},
+		{
+			name: "bit string32", typeID: 7, pointType: 5, asdu: "M_BO_NA_1",
+			body:   `{"ioa":100,"value":4294967295,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
+			stable: StableBitString32, prefix: PrefixBitString32,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(4294967295) {
+					t.Fatalf("unexpected bitstring value %#v", v[9])
+				}
+			},
+		},
+		{
+			name: "measured float", typeID: 13, pointType: 6, asdu: "M_ME_NC_1",
+			body:   `{"ioa":100,"value":220.5,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
+			stable: StableMeasuredFloat, prefix: PrefixMeasuredFloat,
+			check: func(t *testing.T, v []any) {
+				if v[9] != 220.5 {
+					t.Fatalf("unexpected float value %#v", v[9])
+				}
+			},
+		},
+		{
+			name: "counter", typeID: 15, pointType: 7, asdu: "M_IT_NA_1",
+			body:   `{"ioa":100,"value":{"counterReading":1000,"seqNumber":5,"hasCarry":true,"isAdjusted":false,"isInvalid":false},"time":""}`,
+			stable: StableCounter, prefix: PrefixCounter,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(1000) || v[10] != int64(5) || v[11] != true || v[12] != false || v[13] != false {
+					t.Fatalf("unexpected counter values %#v", v[9:14])
+				}
+			},
+		},
+		{
+			name: "protection event", typeID: 17, pointType: 8, asdu: "M_EP_TA_1",
+			body:   `{"ioa":100,"event":1,"qdp":145,"ei":false,"bl":true,"sb":false,"nt":false,"iv":true,"msec":500,"time":"2026-12-01 09:59:59.000000"}`,
+			stable: StableProtectionEvent, prefix: PrefixProtectionEvent,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(1) || v[10] != int64(145) || v[12] != true || v[15] != true || v[16] != int64(500) {
+					t.Fatalf("unexpected event values %#v", v[9:17])
+				}
+			},
+		},
+		{
+			name: "packed start event", typeID: 18, pointType: 9, asdu: "M_EP_TB_1",
+			body:   `{"ioa":100,"event":5,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
+			stable: StablePackedStartEvent, prefix: PrefixPackedStartEvent,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(5) || v[16] != int64(120) {
+					t.Fatalf("unexpected packed start values %#v", v[9:17])
+				}
+			},
+		},
+		{
+			name: "output circuit", typeID: 19, pointType: 10, asdu: "M_EP_TC_1",
+			body:   `{"ioa":100,"oci":10,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
+			stable: StablePackedOutputCircuit, prefix: PrefixPackedOutputCircuit,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(10) || v[16] != int64(120) {
+					t.Fatalf("unexpected output circuit values %#v", v[9:17])
+				}
+			},
+		},
+		{
+			name: "packed single point", typeID: 20, pointType: 11, asdu: "M_PS_NA_1",
+			body:   `{"ioa":100,"scd":65295,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false}`,
+			stable: StablePackedSinglePoint, prefix: PrefixPackedSinglePoint,
+			check: func(t *testing.T, v []any) {
+				if v[9] != int64(65295) {
+					t.Fatalf("unexpected scd value %#v", v[9])
+				}
+				if v[8] != "" {
+					t.Fatalf("packed single point should have empty body_time, got %#v", v[8])
+				}
+			},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := validMsg()
+			m.Asdu, m.AsduTypeId, m.PointType, m.BodyRaw = c.asdu, c.typeID, c.pointType, c.body
+			point, ok := FromMsgBody(m)
+			if !ok {
+				t.Fatal("expected point")
+			}
+			if point.Stable != c.stable {
+				t.Fatalf("stable: got %q, want %q", point.Stable, c.stable)
+			}
+			if point.Table != c.prefix+"_S1_1_100" {
+				t.Fatalf("table: got %q", point.Table)
+			}
+			schema := schemaByStable(t, c.stable)
+			if len(point.Values) != len(schema.Columns) {
+				t.Fatalf("got %d values, want %d", len(point.Values), len(schema.Columns))
+			}
+			c.check(t, point.Values)
+		})
+	}
+}
+
+func TestFromMsgBodyUnknownFallsBackToUnknownStable(t *testing.T) {
+	m := validMsg()
+	m.Asdu, m.AsduTypeId, m.PointType = "200", 200, 20
+	m.BodyRaw = `{"ioa":100,"custom":"x"}`
+
+	point, ok := FromMsgBody(m)
+	if !ok {
+		t.Fatal("expected unknown type to fall back to raw_unknown")
+	}
+	if point.Stable != StableUnknown {
+		t.Fatalf("stable: got %q, want %q", point.Stable, StableUnknown)
+	}
+	if point.Table != PrefixUnknown+"_S1_1_100" {
+		t.Fatalf("table: got %q", point.Table)
+	}
+	if point.Values[9] != m.BodyRaw {
+		t.Fatalf("body_raw should be kept, got %#v", point.Values[9])
+	}
+}
+
+func TestFromMsgBodyRejectsControlAndMismatch(t *testing.T) {
+	cases := []struct {
+		name string
+		mod  func(*streamevent.MsgBody)
+	}{
+		{"control direction", func(m *streamevent.MsgBody) {
+			m.Asdu, m.AsduTypeId, m.PointType = "C_SE_NC_1", 50, 17
+		}},
+		{"point type mismatch", func(m *streamevent.MsgBody) { m.PointType = 2 }},
+		{"type id out of range", func(m *streamevent.MsgBody) { m.AsduTypeId = 256 }},
+		{"type id negative", func(m *streamevent.MsgBody) { m.AsduTypeId = -1 }},
+	}
+	for _, c := range cases {
+		m := validMsg()
+		c.mod(m)
+		if _, ok := FromMsgBody(m); ok {
+			t.Fatalf("%s: expected rejection", c.name)
+		}
+	}
+}
+
+func TestFromMsgBodyRejectsInvalid(t *testing.T) {
+	if _, ok := FromMsgBody(nil); ok {
+		t.Fatal("nil message should be rejected")
+	}
+	if _, ok := FromMsgBody(&streamevent.MsgBody{BodyRaw: "not-json"}); ok {
+		t.Fatal("invalid body should be rejected")
+	}
+	if _, ok := FromMsgBody(&streamevent.MsgBody{BodyRaw: `{"value":1}`}); ok {
+		t.Fatal("missing ioa should be rejected")
+	}
+}
+
+func TestFromMsgBodyBatchCountsIgnored(t *testing.T) {
+	valid1 := validMsg()
+	valid2 := validMsg()
+	valid2.BodyRaw = `{"ioa":2,"value":false}`
+	control := validMsg()
+	control.Asdu, control.AsduTypeId, control.PointType = "C_SC_NA_1", 45, 12
+
+	points, ignored := FromMsgBodyBatch([]*streamevent.MsgBody{
+		valid1,
+		{BodyRaw: `not-json`},
+		control,
+		valid2,
+	})
+	if len(points) != 2 || ignored != 2 {
+		t.Fatalf("got points=%d ignored=%d", len(points), ignored)
+	}
+}
+
+func TestFromMsgBodyFallsBackToGeneratedStation(t *testing.T) {
+	m := validMsg()
+	m.MetaDataRaw = ""
+	point, ok := FromMsgBody(m)
+	if !ok {
+		t.Fatal("expected point")
+	}
+	if point.Table != PrefixSinglePoint+"_10_0_0_1_2404_1_100" {
+		t.Fatalf("unexpected table %q", point.Table)
+	}
+}
+
+func TestValidateStationID(t *testing.T) {
+	bad := []string{
+		"station-001",
+		"station 001",
+		"站点001",
+		"station;drop",
+		strings.Repeat("s", 65),
+	}
+	for _, sid := range bad {
+		m := validMsg()
+		m.MetaDataRaw = `{"stationId":"` + sid + `"}`
+		if _, ok := FromMsgBody(m); ok {
+			t.Fatalf("station %q should be rejected", sid)
+		}
+	}
+
+	m := validMsg()
+	m.MetaDataRaw = `{"stationId":"330KV_1"}`
+	if _, ok := FromMsgBody(m); !ok {
+		t.Fatal("valid station should be accepted")
+	}
+
+	m = validMsg()
+	m.MetaDataRaw = `{"stationId":""}`
+	if _, ok := FromMsgBody(m); !ok {
+		t.Fatal("empty station id should fall back to generated one")
+	}
+}
+
+func TestValueExtractionHandlesStringNumbers(t *testing.T) {
+	m := validMsg()
+	m.Asdu, m.AsduTypeId, m.PointType = "M_ME_NC_1", 13, 6
+	m.BodyRaw = `{"ioa":100,"value":"220.5","qds":"0","iv":"false"}`
+
+	point, ok := FromMsgBody(m)
+	if !ok {
+		t.Fatal("expected point")
+	}
+	if point.Values[9] != 220.5 {
+		t.Fatalf("string float value: got %#v", point.Values[9])
+	}
+	if point.Values[10] != int64(0) {
+		t.Fatalf("string qds: got %#v", point.Values[10])
+	}
+	if point.Values[15] != false {
+		t.Fatalf("string bool: got %#v", point.Values[15])
+	}
+}
+
+func TestMissingFieldsBecomeNil(t *testing.T) {
+	m := validMsg()
+	m.Asdu, m.AsduTypeId, m.PointType = "M_ME_ND_1", 21, 3
+	m.BodyRaw = `{"ioa":100,"value":16384}`
+
+	point, ok := FromMsgBody(m)
+	if !ok {
+		t.Fatal("expected point")
+	}
+	// qds/ov/bl/sb/nt/iv 缺失时应为 nil，落库渲染为 NULL，而不是 0/false。
+	for i := 10; i <= 15; i++ {
+		if point.Values[i] != nil {
+			t.Fatalf("value[%d]: got %#v, want nil", i, point.Values[i])
+		}
+	}
+}
+
+// TestSchemasMatchSQLFile 直接解析 model/sql/tdengine.sql，校验 Go 侧 schema 的
+// 超表名、列顺序、标签顺序与 DDL 完全一致，避免两侧手工维护漂移。
+func TestSchemasMatchSQLFile(t *testing.T) {
+	raw, err := os.ReadFile("../../../model/sql/tdengine.sql")
+	if err != nil {
+		t.Fatalf("read ddl: %v", err)
+	}
+
+	stableRe := regexp.MustCompile(`(?s)CREATE STABLE IF NOT EXISTS iec104\.(\w+)\s*\((.*?)\)\s*TAGS\s*\((.*?)\)\s*;`)
+	matches := stableRe.FindAllStringSubmatch(string(raw), -1)
+	if len(matches) != 13 {
+		t.Fatalf("got %d stables in ddl, want 13", len(matches))
+	}
+
+	type ddlSchema struct {
+		columns []string
+		tags    []string
+	}
+	ddl := make(map[string]ddlSchema, len(matches))
+	for _, match := range matches {
+		stable := match[1]
+		var columns []string
+		for _, line := range strings.Split(match[2], "\n") {
+			if i := strings.Index(line, "--"); i >= 0 {
+				line = line[:i]
+			}
+			line = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ","))
+			if line == "" {
+				continue
+			}
+			columns = append(columns, strings.Fields(line)[0])
+		}
+		var tags []string
+		for _, line := range strings.Split(match[3], "\n") {
+			if i := strings.Index(line, "--"); i >= 0 {
+				line = line[:i]
+			}
+			line = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(line), ","))
+			if line == "" {
+				continue
+			}
+			tags = append(tags, strings.Fields(line)[0])
+		}
+		ddl[stable] = ddlSchema{columns: columns, tags: tags}
+	}
+
+	schemas := Schemas()
+	if len(schemas) != len(ddl) {
+		t.Fatalf("schema count: got %d, ddl %d", len(schemas), len(ddl))
+	}
+	for _, schema := range schemas {
+		want, ok := ddl[schema.Stable]
+		if !ok {
+			t.Fatalf("stable %q not found in ddl", schema.Stable)
+		}
+		got := columnNames(schema)
+		if strings.Join(got, ",") != strings.Join(want.columns, ",") {
+			t.Fatalf("%s columns mismatch:\n got %v\nddl %v", schema.Stable, got, want.columns)
+		}
+		gotTags := make([]string, 0, len(schema.Tags))
+		for _, tag := range schema.Tags {
+			gotTags = append(gotTags, tag.Name)
+		}
+		if strings.Join(gotTags, ",") != strings.Join(want.tags, ",") {
+			t.Fatalf("%s tags mismatch:\n got %v\nddl %v", schema.Stable, gotTags, want.tags)
+		}
+	}
+}

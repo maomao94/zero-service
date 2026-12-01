@@ -21,15 +21,15 @@ func optionsOf(opts ...Option) options {
 	return o
 }
 
-func TestNoOrderedOptionKeepsGoQueueDefault(t *testing.T) {
-	if o := optionsOf(); o.ordered {
-		t.Fatal("ordering should not be enabled by default")
+func TestNoKeyHashOptionKeepsGoQueueDefault(t *testing.T) {
+	if o := optionsOf(); o.keyHash {
+		t.Fatal("key hash routing should not be enabled by default")
 	}
 }
 
-func TestWithOrderedKeepsSameKeyOnSamePartition(t *testing.T) {
-	if o := optionsOf(WithOrdered()); !o.ordered {
-		t.Fatal("WithOrdered did not enable ordered routing")
+func TestWithKeyHashKeepsSameKeyOnSamePartition(t *testing.T) {
+	if o := optionsOf(WithKeyHash()); !o.keyHash {
+		t.Fatal("WithKeyHash did not enable key hash routing")
 	}
 
 	balancer := &kafka.Hash{}
@@ -41,7 +41,7 @@ func TestWithOrderedKeepsSameKeyOnSamePartition(t *testing.T) {
 	}
 }
 
-func TestWithOrderedHandlesEmptyKeyDeterministically(t *testing.T) {
+func TestWithKeyHashHandlesEmptyKeyDeterministically(t *testing.T) {
 	// PushWithKey 传入空字符串时是 []byte("")，非 nil，kafka.Hash 仍会做哈希。
 	balancer := &kafka.Hash{}
 	first := balancer.Balance(msgWithKey(""), testPartitions...)
@@ -55,7 +55,7 @@ func TestWithOrderedHandlesEmptyKeyDeterministically(t *testing.T) {
 
 func TestNewPusherAppliesOptions(t *testing.T) {
 	pusher := NewPusher([]string{"127.0.0.1:9092"}, "asdu",
-		WithOrdered(),
+		WithKeyHash(),
 		WithSyncPush(),
 		WithAllowAutoTopicCreation(),
 		WithChunkSize(64*1024),

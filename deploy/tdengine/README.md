@@ -75,13 +75,27 @@ docker exec tdengine taos -s "use iec104; show stables;"
 
 streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单源维护在 `model/sql/tdengine.sql`）：
 
+协议数据按信息体结构拆为 12 张超表，另加 `iec_unknown` 兜底，共 13 张：
+
 | 超表 | 用途 |
 | --- | --- |
-| `iec104.raw_point_data` | 原始数据总表（ASDU 原始报文，子表按 `raw_<stationId>_<coa>_<ioa>` 自动创建） |
+| `iec104.iec_single_point` | 单点信息（1、2、30） |
+| `iec104.iec_double_point` | 双点信息（3、4、31） |
+| `iec104.iec_measured_scaled` | 标度化遥测（11、12、35） |
+| `iec104.iec_measured_normal` | 归一化遥测（9、10、21、34） |
+| `iec104.iec_step_position` | 步位置信息（5、6、32） |
+| `iec104.iec_bit_string32` | 32 位比特串（7、8、33） |
+| `iec104.iec_measured_float` | 短浮点遥测（13、14、36） |
+| `iec104.iec_counter` | 累计量（15、16、37） |
+| `iec104.iec_protection_event` | 继电保护事件（17、38） |
+| `iec104.iec_packed_start_event` | 保护成组启动事件（18、39） |
+| `iec104.iec_packed_output_circuit` | 保护成组输出电路（19、40） |
+| `iec104.iec_packed_single_point` | 带变位检出成组单点（20） |
+| `iec104.iec_unknown` | 未知类型/解析失败兜底 |
 
-协议数据只落这一张超表，业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
-点位映射字段（`device_id`、`device_name`、`ext_1` ~ `ext_5`）与 `trace_id` 随原始数据冗余写入，
-已有旧超表可用 `model/sql/tdengine.sql` 末尾的 `ALTER STABLE ... ADD COLUMN` 语句补列。
+子表按 `<前缀>_<stationId>_<coa>_<ioa>` 自动创建，前缀见 [`docs/iec104/iec104.md`](../../docs/iec104/iec104.md)。
+业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
+点位映射字段（`device_id`、`device_name`、`ext_1` ~ `ext_5`）与 `trace_id` 随原始数据冗余写入。
 
 初始化命令（等价手动方式）：
 
@@ -103,7 +117,7 @@ docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                    
 3. 在 SQL 编辑器中依次粘贴执行（支持一条或多条 SQL）：
    - `deploy/tdengine/init.d/01-create_iec104.sql` 的建库语句（`CREATE DATABASE IF NOT EXISTS iec104 ...`）
    - `model/sql/tdengine.sql` 的超表 DDL（`CREATE STABLE IF NOT EXISTS ...`）
-4. 左侧库表树中确认 `iec104` 库下出现 `raw_point_data` 超表
+4. 左侧库表树中确认 `iec104` 库下出现 13 张 `iec_*` 超表（`iec_single_point`、`iec_counter` 等）
 
 > Web 端与命令行方式等价，均幂等可重跑；SQL 编辑器执行的历史可收藏复用。
 
@@ -135,7 +149,8 @@ TaosDB:
 - 库名直接写进 URL（`/iec104`）——驱动重连成功后会丢失连接上的当前 DB，DSN 指定库更稳；`DBName` 保留给 `INSERT ... USING` 的库前缀
 - 不再兼容旧的 `root:taosdata@ws(...)` / `@http(...)` 写法
 - 修改 root 密码后 DSN 中的密码需同步更新；密码含 `@`、`/`、`:`、`?` 时需先用 `url.QueryEscape` 编码
-- 建库参数（`PRECISION 'ms'` / `KEEP 3650`）见 `init.d/01-create_iec104.sql`，按业务留存要求调整
+- 建库参数（`PRECISION 'us'` / `KEEP 3650`）见 `init.d/01-create_iec104.sql`，按业务留存要求调整
+- 时间戳精度为微秒，与 ieccaller 上报的 `time`（6 位小数）对齐；已按 `ms` 建库的实例不能原地改精度，需重建库或新建库后迁移
 
 ### 驱动与连接池配置
 
@@ -256,6 +271,29 @@ services:
 - 企业版镜像：`tdengine/tsdb-ee`（3.3.7.0 起由 `tdengine/tdengine-ee` 更名）
 - 当前 latest 版本：3.4.2.8
 - 支持架构：linux/amd64、linux/arm64
+
+## 多实例部署（iecstash 直连 + streamevent）
+
+IEC 104 链路支持两套 TDengine 实例，互不重复：
+
+| 实例 | 写入方 | 说明 |
+| --- | --- | --- |
+| 2.199 | `iecstash`（`Sink.Tsdb`） | 消费 Kafka 后直接批量入库 |
+| 1.213 | `streamevent`（`TaosDB`） | 接收 gRPC `PushChunkAsdu` 后批量入库 |
+
+两套实例都需执行相同的建库与超表 DDL：
+
+```bash
+docker exec tdengine taos -s "$(cat init.sql)"    # 建库 + 13 张 iec_* 超表
+curl -u root:taosdata -d "show iec104.stables" http://127.0.0.1:6041/rest/sql
+```
+
+部署后需从写入方所在主机验证连通性（taosAdapter 默认 6041）：
+
+```bash
+curl -u root:taosdata -d "select server_version()" http://<tdengine-host>:6041/rest/sql
+```
+
 
 ## 参考
 

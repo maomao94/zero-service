@@ -77,6 +77,15 @@
 - `time` 是消息推送时间，所有成功推送的消息都有值。
 - `body.time` 是 IEC 104 信息体携带的时标。对应不带时标的 ASDU 时，该字段为空字符串。
 
+> **落库校验**：`iecstash` 与 `streamevent` 在写入时序库前只做类型与站点标识校验，不通过则整条丢弃并计入 `ignored`，不影响同批其它报文。
+>
+> - `asduTypeId` 必须是监视方向类型（1~21、30~41）；控制方向（45~64、100~107）不落库。
+> - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 0、`M_ME_NC_1` 为 6）。
+> - `metaData.stationId` 只允许字母、数字、下划线且不超过 64 字节（会拼进子表名）；为空时按 `host_port` 生成。
+>
+> 闸门位于每批每条的写入热路径上，因此不做 `msgId` 格式、字段宽度、时间格式等逐字节校验；
+> 这些字段由上游按约定生成，异常时由 TDengine 拒绝并按批记录错误日志。
+
 ### 1.2.1 链路追踪
 
 每条 ASDU 消息 JSON 顶层只携带 `traceId`：
@@ -105,7 +114,7 @@
 - Kafka 通道在 record headers 中携带 `traceparent`（Kafka 原生 header 机制）；该 header 只在本次 broker 投递内有效，bridge 类服务转发时只透传 payload。
 - gRPC 通道通过 gRPC metadata 传播 trace（`grpcx` 拦截器）；ASDU 推送只保留 `traceId`。
 - MQTT 通道不携带 W3C 传播头，只保留 `traceId`；如需完整的 MQTT 链路追踪，请使用独立的 `mqttx.PublishWithTrace` 信封，不要把 trace 字段写回 ASDU 业务 JSON。
-- 批量转发（`PushAsduChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace。
+- 批量转发（`Sink.Grpc.ChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace。
 - 无有效 span context 时（如手动重发），`traceId` 缺省。
 
 > **注意**: handler 入口会把业务 `stationId` 写入普通 `context.Context`，供点位映射查询使用；它不属于 trace transport 字段。JSON payload 的 `metaData` 只来自 `IecServerConfig[].MetaData` 配置，配置含 `stationId` 时才会出现在 `metaData.stationId`。`traceId` 只用于链路观测，不要拿它做业务主键。

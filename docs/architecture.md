@@ -28,7 +28,7 @@ Zero-Service 由一组可独立运行的服务组成，服务之间以 gRPC 为�
   <img src="./images/diagrams/flow-iec104.png" alt="IEC 104 数采数据流：ieccaller 三通道推送、iecstash 合并、streamevent 落库" style="max-width: 88%; height: auto;" />
 </div>
 
-`ieccaller` 采集后经 Kafka、MQTT、gRPC 三通道并行推送。`iecstash` 消费 Kafka 数据并批量转发给 `streamevent`，由 `streamevent` 完成事件分发和 TDengine 落库。流事件协议采用跨语言的 gRPC 定义，也可供其他语言实现端消费。详见[IEC 104 数采平台](./iec104/README.md)。
+`ieccaller` 采集后经 Kafka、MQTT、gRPC 三通道并行推送。`iecstash` 顺序消费 Kafka 数据，可批量转发给 `streamevent`，也可直接批量写入时序库；`streamevent` 负责 gRPC 入口的批量落库。流事件协议采用跨语言的 gRPC 定义，也可供其他语言实现端消费。详见[IEC 104 数采平台](./iec104/README.md)。
 
 ### DJI 云平台
 

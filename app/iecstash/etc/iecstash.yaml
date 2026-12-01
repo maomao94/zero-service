@@ -15,32 +15,81 @@ NacosConfig:
   PassWord: nacos
   NamespaceId: public
   ServiceName: iec-stash
+
+# 关闭 SQL 语句的 info 日志：不打印 "sql exec: INSERT ..."，避免大批量写入撑爆 access.log。
+# 仅关闭成功语句的 info 日志；执行失败仍按 error 打印（含完整语句），慢 SQL 仍进慢日志。
+DisableStmtLog: false
+
 KafkaASDUConfig:
   Brokers:
     - 127.0.0.1:9094
   Topic: asdu
   Group: iec-stash
-  # 链接kafka的链接数，链接数依据cpu的核数，一般<= CPU的核数
+  # 并行度靠 reader 横向扩展，不靠 handler 并发：
+  #   - 每个 Conns 是同一消费组内的一个独立 reader，分区独占；
+  #   - 总成员数 = 副本数 × Conns，需 <= topic 分区数，多出的 reader 会空闲；
+  #   - 实测单 reader 约 4k 条/秒，容量估算：分区数 ≈ 峰值条数/秒 ÷ 4000 × 2；
+  #   - 单副本 Conns = 分区数；多副本 Conns = ceil(分区数 / 副本数)。
   Conns: 3
-  # 每个连接数打开的协程数，计算规则为Conns * Consumers，不建议超过分片总数，比如topic分片为30，Conns *Consumers <= 30
-  Consumers: 3
-  # 处理数据的协程数量，依据CPU的核数，可以适当增加，建议配置：Conns * Consumers * 2 或 Conns * Consumers * 3，例如：60  或 90
-  Processors: 18
-  # 每次从kafka获取数据块的区间大小，默认为1M~10M，网络和IO较好的情况下，可以适当调高
-  MinBytes: 1048576
+
+  # 处理并发（可选，不是硬性要求）：
+  #   Consumers  单 reader 的拉取协程数；
+  #   Processors 单 reader 的处理协程数。
+  #   - 需要「同 key 按到达顺序处理/落库」时用 1/1（当前值）；
+  #   - 只要求数据按 ts 有序时可以调大（如 Processors: 8）换吞吐：
+  #     不同 ts 的行不受写入顺序影响，只有同 ts 冲突才会后写覆盖、结果不确定。
+  Consumers: 1
+  Processors: 1
+
+  # 不要用 CommitInOrder=true 实现顺序消费：
+  #   go-queue 的 StableRunner 只保证 offset 按拉取顺序提交，handler 仍按
+  #   runtime.NumCPU() 并发执行；且该分支不启动 startConsumers/startProducers，
+  #   Consumers/Processors 会完全失效。顺序消费只认上面的 1/1。
+
+  # 拉取批大小：
+  #   MinBytes 单次拉取的最小字节数，太小请求多，太大低速率下延迟高；
+  #   MaxWait 由 go-queue 固定为 1s（当前未透传），32KB 在遥测场景折中。
+  MinBytes: 32768
+  # 单次拉取上限，积压时一次多取、减少请求次数。
   MaxBytes: 10485760
-  CommitInOrder: true
-  # 可选last和first，默认为last，表示从头从kafka开始读取数据
-  Offset: first
-StreamEventConf:
-  # nacos://[user:passwd]@host/service?param=value'
-  Target: nacos://nacos:nacos@127.0.0.1:8848/stream-event?namespaceid=public&timeout=5s
-#  Endpoints:
-#    - 127.0.0.1:21009
-  NonBlock: true
-  Timeout: 10000
-# gRPC PushChunkAsdu 单批字节上限：1048576 字节 = 1MB，约 1700~2500 条 ASDU
-PushAsduChunkBytes: 1048576
-# gRPC 最大攒批延迟，低峰期控制遥测时延
-PushAsduFlushInterval: 200ms
+
+  # 起始位点：
+  #   last 新消费组从最新位点开始，避免重放整个 topic 历史；
+  #   first 仅在需要回填历史时临时使用，会全量重放，注意耗时与重复数据。
+  Offset: last
+Sink:
+  # gRPC 通道：转发给 streamevent，由 streamevent 写入其配置的时序库。
+  Grpc:
+    Enable: true
+    StreamEventConf:
+      # nacos://[user:passwd]@host/service?param=value'
+      Target: nacos://nacos:nacos@127.0.0.1:8848/stream-event?namespaceid=public&timeout=5s
+      # Endpoints:
+      #   - 127.0.0.1:21009
+      NonBlock: true
+      Timeout: 10000
+    # 单批字节上限：1MB，约 1700~2500 条 ASDU；gRPC 单请求粒度，不宜过小。
+    ChunkBytes: 1048576
+    FlushInterval: 200ms
+  # 时序库通道：直接批量入库，不经过 streamevent。
+  Tsdb:
+    Enable: true
+    # 时序库类型，目前支持 tdengine；新增时序库时实现 tsdbx.Writer 后在此切换。
+    Type: tdengine
+    DBName: iec104
+    DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai&readTimeout=30s&writeTimeout=10s&autoReconnect=true&reconnectIntervalMs=2000&reconnectRetryCount=3
+    # 批量写入串行执行，单实例 4~8 个连接足够。
+    MaxOpenConns: 8
+    MaxIdleConns: 4
+    ConnMaxLifetime: 30m
+    ConnMaxIdleTime: 5m
+    # 单条多行 INSERT 的行数上限。
+    MaxRowsPerStmt: 800
+    # 单条 SQL 字节上限，需小于 TDengine maxSQLLength（默认 1MB）。
+    MaxSQLBytes: 524288
+    # 跨子表并发写入度；同一子表内部始终串行，保证同点位有序。
+    WriteConcurrency: 4
+    # 攒批：256KB / 100ms，比 gRPC 通道更小，降低点位延迟与单 SQL 体积。
+    ChunkBytes: 262144
+    FlushInterval: 100ms
 GracePeriod: 30s

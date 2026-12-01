@@ -69,7 +69,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	svcCtx.broadcastInstanceId = "iec-caller-" + uid
 	if len(c.KafkaConfig.Brokers) > 0 {
 		// 按消息 key（host_coa_ioaHex）哈希分区，保证同一点位的数据落同一分区、按采集顺序投递。
-		svcCtx.KafkaASDUPusher = kqx.NewPusher(c.KafkaConfig.Brokers, c.KafkaConfig.Topic, kqx.WithOrdered())
+		svcCtx.KafkaASDUPusher = kqx.NewPusher(c.KafkaConfig.Brokers, c.KafkaConfig.Topic, kqx.WithKeyHash())
 	}
 	if svcCtx.IsBroadcast() {
 		svcCtx.broadcastPrefix = broadcast.Prefix("iec")

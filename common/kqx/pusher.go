@@ -10,7 +10,7 @@ import (
 
 type options struct {
 	pusherOpts []kq.PushOption
-	ordered    bool
+	keyHash    bool
 }
 
 // Option 自定义生产端行为。
@@ -18,8 +18,8 @@ type Option func(*options)
 
 // NewPusher 创建 Kafka 生产端。
 //
-// 分区策略保持 go-queue 的默认行为（LeastBytes），除非显式传入 WithOrdered。
-// 是否保序由调用方决定，本函数不替业务做选择。
+// 分区策略保持 go-queue 的默认行为（LeastBytes），除非显式传入 WithKeyHash。
+// 是否按 key 路由由调用方决定，本函数不替业务做选择。
 //
 // 注意：go-queue 默认的 LeastBytes 不读取消息 key，同一 key 的消息会被
 // 分散到多个分区，跨分区无法保证顺序。
@@ -31,18 +31,20 @@ func NewPusher(brokers []string, topic string, opts ...Option) *kq.Pusher {
 
 	kqOpts := make([]kq.PushOption, 0, len(o.pusherOpts)+1)
 	kqOpts = append(kqOpts, o.pusherOpts...)
-	if o.ordered {
+	if o.keyHash {
 		kqOpts = append(kqOpts, kq.WithBalancer(&kafka.Hash{}))
 	}
 	return kq.NewPusher(brokers, topic, kqOpts...)
 }
 
-// WithOrdered 按完整消息 key 哈希分区，保证同一 key 的消息投递有序。
+// WithKeyHash 按完整消息 key 哈希分区，同一 key 固定落同一分区，因此 broker
+// 会按发送顺序追加；它只解决「同 key 同分区」，不保证消费端处理顺序。
+//
 // key 为 nil 时 kafka.Hash 会退化为轮询；PushWithKey 传入空字符串得到的是
 // 非 nil 的 []byte("")，仍会按哈希稳定落分区。
-func WithOrdered() Option {
+func WithKeyHash() Option {
 	return func(o *options) {
-		o.ordered = true
+		o.keyHash = true
 	}
 }
 
