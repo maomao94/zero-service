@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"zero-service/app/opengtw/internal/model/gormmodel"
 	"zero-service/app/opengtw/internal/security"
-	"zero-service/model/gormmodel"
 	"zero-service/third_party/extproto"
 
 	"github.com/alicebob/miniredis/v2"

@@ -1,4 +1,4 @@
--- 设备与 IEC104 点位映射表由 GORM 模型 gormmodel.GormDevicePointMapping 统一管理（AutoMigrate）
+-- 设备与 IEC104 点位映射表由 GORM 模型 app/ieccaller/internal/model/gormmodel.GormDevicePointMapping 统一管理（AutoMigrate）
 
 -- 计划任务表
 CREATE TABLE IF NOT EXISTS `plan` (

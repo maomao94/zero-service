@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"zero-service/app/opengtw/internal/middleware"
+	"zero-service/app/opengtw/internal/model/gormmodel"
 	"zero-service/app/opengtw/internal/security"
 	"zero-service/app/opengtw/internal/svc"
 	"zero-service/app/opengtw/internal/types"
 	"zero-service/common/gormx"
-	"zero-service/model/gormmodel"
 	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"

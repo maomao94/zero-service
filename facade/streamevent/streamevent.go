@@ -33,6 +33,9 @@ func main() {
 	tool.PrintGoVersion()
 
 	ctx := svc.NewServiceContext(c)
+	defer func() {
+		_ = ctx.Tsdb.Close()
+	}()
 
 	s := zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {
 		streamevent.RegisterStreamEventServer(grpcServer, server.NewStreamEventServer(ctx))

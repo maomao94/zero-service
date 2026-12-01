@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"zero-service/app/file/file"
+	"zero-service/app/file/internal/model/gormmodel"
 	"zero-service/app/file/internal/svc"
 	"zero-service/common/gormx"
-	"zero-service/model/gormmodel"
 
 	"gorm.io/gorm"
 )

@@ -129,13 +129,9 @@ message MsgBody {
   PointMapping pm = 11 [json_name = "pm"];
   // IEC104 帧关联ID（同一帧拆分出来的多条消息共享）
   string trace_id = 12 [json_name = "traceId"];
-  // OTel propagation headers（traceparent, tracestate）
-  map<string, string> headers = 13 [json_name = "headers"];
 }
 
 message PointMapping {
-  reserved 3;                  // 曾为 td_table_type，时序库无关化后移除，勿复用该编号
-  reserved "td_table_type";
   // 设备编号/ID
   string device_id = 1 [json_name = "deviceId"];
   // 设备名称

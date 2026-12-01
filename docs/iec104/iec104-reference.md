@@ -162,7 +162,7 @@ print(key)  # 127.0.0.1_1_0x0007d1
 ### gRPC 流事件消费建议
 
 - 推送内容与 Kafka/MQTT payload 同源：`MsgBody.bodyRaw`、`MsgBody.metaDataRaw` 是 JSON 文本，分别等价于 JSON payload 的 `body`、`metaData` 子对象，字段映射见[三条通道的字段映射](./iec104-message.md#15-三条通道的字段映射)。消费方可直接 `json.Unmarshal` 转 map，或按 `asduTypeId` 选择 `streamevent` 包中的信息体 message 用 `protojson.Unmarshal` 转强类型。
-- 链路追踪通过 gRPC metadata 传播；`streamevent.MsgBody.headers` 为兼容旧消费端保留，ASDU 推送不再写入，消费端不要依赖它。
+- 链路追踪通过 gRPC metadata 传播；消费端以消息体 `traceId` 为准。
 - 批量或流式消费方应逐条解析 `bodyRaw`（JSON 通道为 `body`），不要按批次共享同一个信息体类型。
 
 ### 时区与时标处理

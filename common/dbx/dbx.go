@@ -1,17 +1,12 @@
 package dbx
 
 import (
-	"context"
-	"database/sql"
 	"strings"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/dialect/mysql"
-	_ "github.com/doug-martin/goqu/v9/dialect/mysql"
 	_ "github.com/doug-martin/goqu/v9/dialect/postgres"
-	goqupostgres "github.com/doug-martin/goqu/v9/dialect/postgres"
-	_ "github.com/doug-martin/goqu/v9/dialect/sqlite3"
-	_ "github.com/doug-martin/goqu/v9/dialect/sqlserver"
+	"github.com/doug-martin/goqu/v9/dialect/sqlite3"
 	_ "github.com/go-sql-driver/mysql" // MySQL驱动
 	_ "github.com/lib/pq"              // PostgreSQL驱动
 	"github.com/zeromicro/go-zero/core/logx"
@@ -28,30 +23,38 @@ const (
 	DatabaseTypeTAOS     DatabaseType = "taos"
 )
 
+// ParseDatabaseType 根据 DSN 前缀判断数据库类型，不再兼容无前缀的
+// TDengine http()/ws() 写法。
 func ParseDatabaseType(datasource string) DatabaseType {
-	datasource = strings.TrimSpace(datasource)
-	if strings.HasPrefix(datasource, "file:") || strings.Contains(datasource, ".db") {
-		return DatabaseTypeSQLite
-	} else if strings.Contains(datasource, "http") || strings.Contains(datasource, "https") {
+	dsn := strings.TrimSpace(datasource)
+	lower := strings.ToLower(dsn)
+	switch {
+	case strings.HasPrefix(lower, taosScheme):
 		return DatabaseTypeTAOS
-	} else if strings.Contains(datasource, "@tcp(") {
-		return DatabaseTypeMySQL
-	} else if strings.HasPrefix(strings.ToLower(datasource), "postgres") {
+	case strings.HasPrefix(lower, "file:") || strings.HasPrefix(lower, "sqlite://") ||
+		strings.HasPrefix(lower, "sqlite3://") || strings.Contains(dsn, ".db"):
+		return DatabaseTypeSQLite
+	case strings.HasPrefix(lower, "postgres://") || strings.HasPrefix(lower, "postgresql://"):
 		return DatabaseTypePostgres
-	} else {
+	case strings.Contains(lower, "@tcp("):
+		return DatabaseTypeMySQL
+	default:
 		return DatabaseTypeMySQL
 	}
 }
 
-// New 根据数据源URL自动判断数据库类型并创建连接
+// New 根据数据源前缀自动判断数据库类型并创建连接
 // 支持的数据库类型：
-// - SQLite: 数据源以"file:"开头或包含".db"后缀
-// - TAOS: 数据源包含"http"或"https"
-// - MySQL: 数据源包含":"和"@tcp("
-// - PostgreSQL: 数据源以"postgres://"开头
+// - TAOS: 数据源以"taos://"开头，内部转换为 driver-go 连接
+// - SQLite: 数据源以"file:"/"sqlite://"开头或包含".db"后缀
+// - MySQL: 数据源包含"@tcp("
+// - PostgreSQL: 数据源以"postgres://"或"postgresql://"开头
 func New(datasource string, opts ...sqlx.SqlOption) sqlx.SqlConn {
-	dbType := ParseDatabaseType(datasource)
-	switch dbType {
+	return newConn(datasource, opts...)
+}
+
+func newConn(datasource string, opts ...sqlx.SqlOption) sqlx.SqlConn {
+	switch ParseDatabaseType(datasource) {
 	case DatabaseTypeSQLite:
 		return NewSqlite(datasource, opts...)
 	case DatabaseTypeTAOS:
@@ -63,76 +66,22 @@ func New(datasource string, opts ...sqlx.SqlOption) sqlx.SqlConn {
 	}
 }
 
-type SqlConnAdapter struct {
-	conn sqlx.SqlConn
-	db   *sql.DB
-}
-
-func NewSqlConnAdapter(conn sqlx.SqlConn) (*SqlConnAdapter, error) {
-	db, err := conn.RawDB()
-	if err != nil {
-		return nil, err
-	}
-	return &SqlConnAdapter{
-		conn: conn,
-		db:   db,
-	}, nil
-}
-
-func (a *SqlConnAdapter) Begin() (*sql.Tx, error) {
-	return a.db.Begin()
-}
-
-func (a *SqlConnAdapter) BeginTx(ctx context.Context, opts *sql.TxOptions) (*sql.Tx, error) {
-	return a.db.BeginTx(ctx, opts)
-}
-
-func (a *SqlConnAdapter) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	return a.db.ExecContext(ctx, query, args...)
-}
-
-func (a *SqlConnAdapter) PrepareContext(ctx context.Context, query string) (*sql.Stmt, error) {
-	return a.db.PrepareContext(ctx, query)
-}
-
-func (a *SqlConnAdapter) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	return a.db.QueryContext(ctx, query, args...)
-}
-
-func (a *SqlConnAdapter) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
-	return a.db.QueryRowContext(ctx, query, args...)
-}
-
 func MustNewQoqu(datasource string, opts ...sqlx.SqlOption) *goqu.Database {
 	database, err := NewQoqu(datasource, opts...)
 	logx.Must(err)
 	return database
 }
 
+// NewQoqu 创建 goqu 查询构建器。goqu 直接使用 database/sql 的 *sql.DB，
+// 无需额外的适配层。
 func NewQoqu(datasource string, opts ...sqlx.SqlOption) (*goqu.Database, error) {
-	var conn sqlx.SqlConn
-	dbType := ParseDatabaseType(datasource)
-	switch dbType {
-	case DatabaseTypeSQLite:
-		conn = NewSqlite(datasource, opts...)
-	case DatabaseTypeTAOS:
-		conn = NewTaos(datasource, opts...)
-	case DatabaseTypePostgres:
-		conn = postgres.New(datasource, opts...)
-	default: // DatabaseTypeMySQL and others
-		conn = sqlx.NewMysql(datasource, opts...)
-	}
-	adapter, err := NewSqlConnAdapter(conn)
+	conn := newConn(datasource, opts...)
+	db, err := conn.RawDB()
 	if err != nil {
-		db, rawErr := conn.RawDB()
-		if rawErr != nil {
-			return nil, err
-		}
-		database := goqu.New(string(dbType), db)
-		database.Logger(&QoquLog{})
-		return database, nil
+		return nil, err
 	}
-	database := goqu.New(string(dbType), adapter)
+
+	database := goqu.New(string(ParseDatabaseType(datasource)), db)
 	database.Logger(&QoquLog{})
 	return database, nil
 }
@@ -144,11 +93,9 @@ func (log *QoquLog) Printf(format string, v ...any) {
 	logx.Infof(format, v...)
 }
 
-// 注册一个无反引号的 mysql dialect
 func init() {
-	opts := mysql.DialectOptions()
-	goqu.RegisterDialect(string(DatabaseTypeMySQL), opts)
-
-	optspostgres := goqupostgres.DialectOptions()
-	goqu.RegisterDialect(string(DatabaseTypePostgres), optspostgres)
+	// goqu 内置的 SQLite dialect 名称是 sqlite3，这里补上项目使用的 sqlite 别名。
+	goqu.RegisterDialect(string(DatabaseTypeSQLite), sqlite3.DialectOptions())
+	// TDengine SQL 与 MySQL 接近（反引号标识符、? 占位符），复用 MySQL dialect。
+	goqu.RegisterDialect(string(DatabaseTypeTAOS), mysql.DialectOptions())
 }

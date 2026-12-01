@@ -22,10 +22,10 @@ import (
 	"time"
 
 	"zero-service/app/opengtw/internal/config"
+	"zero-service/app/opengtw/internal/model/gormmodel"
 	"zero-service/app/opengtw/internal/security"
 	"zero-service/app/opengtw/internal/signkey"
 	"zero-service/common/gormx"
-	"zero-service/model/gormmodel"
 
 	"github.com/google/uuid"
 	"github.com/zeromicro/go-zero/core/conf"

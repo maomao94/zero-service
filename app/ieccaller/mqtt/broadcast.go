@@ -5,9 +5,9 @@ import (
 	"fmt"
 
 	"zero-service/app/ieccaller/ieccaller"
+	"zero-service/app/ieccaller/internal/model/gormmodel"
 	"zero-service/common/iec104/client"
 	"zero-service/common/mqttx/broadcast"
-	"zero-service/model/gormmodel"
 
 	"github.com/duke-git/lancet/v2/convertor"
 	"github.com/wendy512/go-iecp5/asdu"

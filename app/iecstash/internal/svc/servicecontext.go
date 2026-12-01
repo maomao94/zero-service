@@ -2,39 +2,105 @@ package svc
 
 import (
 	"context"
+	"errors"
 	"math"
+	"time"
 	"zero-service/app/iecstash/internal/config"
 	"zero-service/common/executorx"
 	"zero-service/common/grpcx"
+	"zero-service/common/iec104/rawpoint"
 	"zero-service/common/tool"
+	"zero-service/common/tsdbx"
 	"zero-service/facade/streamevent/msgbody"
 	"zero-service/facade/streamevent/streamevent"
 
 	"github.com/zeromicro/go-zero/core/executors"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/stores/sqlx"
 	"github.com/zeromicro/go-zero/core/timex"
 	"github.com/zeromicro/go-zero/zrpc"
 	"google.golang.org/grpc"
 )
 
+// ServiceContext 持有已启用的 ASDU 落点队列。
+//
+// 每个落点一个独立的 ChunkPusher：独立攒批、独立串行 sender，
+// Consume 收到消息后按固定顺序写入全部队列，从而保证两个落点看到的
+// 消息顺序一致，同一点位在任一落点内都不乱序。
 type ServiceContext struct {
-	Config          config.Config
-	StreamEventCli  streamevent.StreamEventClient
-	ChunkAsduPusher *executorx.ChunkMessagesPusher
+	Config  config.Config
+	pushers []*executorx.ChunkPusher[string]
+	closers []func() error
 }
 
 func NewServiceContext(c config.Config) *ServiceContext {
-	streamEventCli := streamevent.NewStreamEventClient(zrpc.MustNewClient(c.StreamEventConf,
+	if c.DisableStmtLog {
+		sqlx.DisableStmtLog()
+	}
+
+	svcCtx := &ServiceContext{Config: c}
+
+	if c.Sink.Grpc.Enable {
+		client := newStreamEventClient(c.Sink.Grpc.StreamEventConf)
+		svcCtx.pushers = append(svcCtx.pushers, newGrpcPusher(
+			client,
+			c.Sink.Grpc.ChunkBytes,
+			c.Sink.Grpc.FlushInterval,
+		))
+	}
+
+	if c.Sink.Tsdb.Enable {
+		writer, err := tsdbx.New(c.Sink.Tsdb.Config, rawpoint.Schemas()...)
+		logx.Must(err)
+		svcCtx.pushers = append(svcCtx.pushers, newTsdbPusher(
+			writer,
+			c.Sink.Tsdb.ChunkBytes,
+			c.Sink.Tsdb.FlushInterval,
+		))
+		svcCtx.closers = append(svcCtx.closers, writer.Close)
+	}
+
+	if len(svcCtx.pushers) == 0 {
+		logx.Must(errors.New("no asdu sink enabled: set Sink.Grpc.Enable or Sink.Tsdb.Enable"))
+	}
+
+	return svcCtx
+}
+
+// Pushers 返回全部落点队列，顺序即 Consume 的写入顺序。
+func (s *ServiceContext) Pushers() []*executorx.ChunkPusher[string] {
+	return s.pushers
+}
+
+// Close 刷写并释放全部落点资源。
+func (s *ServiceContext) Close() {
+	for _, pusher := range s.pushers {
+		pusher.Close()
+	}
+	for _, closer := range s.closers {
+		if err := closer(); err != nil {
+			logx.Errorf("close asdu sink failed: %v", err)
+		}
+	}
+}
+
+func newStreamEventClient(c zrpc.RpcClientConf) streamevent.StreamEventClient {
+	return streamevent.NewStreamEventClient(zrpc.MustNewClient(c,
 		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-		// 添加最大消息配置
+		// 单批可达 1MB，放宽发送上限避免大报文被客户端截断。
 		zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-			grpc.MaxCallSendMsgSize(math.MaxInt32), // 发送最大2GB
-			//grpc.MaxCallSendMsgSize(50 * 1024 * 1024),   // 发送最大50MB
-			//grpc.MaxCallRecvMsgSize(100 * 1024 * 1024),  // 接收最大100MB
+			grpc.MaxCallSendMsgSize(math.MaxInt32),
 		)),
 	).Conn())
+}
 
-	chunkAsduPusher := executorx.NewChunkMessagesPusher(
+// newGrpcPusher 创建 gRPC 批量转发队列。
+func newGrpcPusher(client streamevent.StreamEventClient, chunkBytes int, flushInterval time.Duration) *executorx.ChunkPusher[string] {
+	logger := logx.WithContext(context.Background()).WithFields(
+		logx.Field("component", "iecstash.pusher"),
+		logx.Field("channel", "grpc"),
+	)
+	return executorx.NewChunkMessagesPusher(
 		func(msgs []string) {
 			tid, _ := tool.SimpleUUID()
 			msgBodyList := msgbody.FromJSONBatch(msgs)
@@ -43,32 +109,58 @@ func NewServiceContext(c config.Config) *ServiceContext {
 			}
 
 			ctx := context.Background()
-			logger := logx.WithContext(ctx).WithFields(
-				logx.Field("component", "iecstash.pusher"),
-				logx.Field("channel", "grpc"),
-				logx.Field("tId", tid),
-				logx.Field("asduCount", len(msgBodyList)),
-			)
 			startTime := timex.Now()
-			_, err := streamEventCli.PushChunkAsdu(ctx, &streamevent.PushChunkAsduReq{
+			_, err := client.PushChunkAsdu(ctx, &streamevent.PushChunkAsduReq{
 				MsgBody: msgBodyList,
 				TId:     tid,
 			})
 			duration := timex.Since(startTime)
 			if err != nil {
-				logger.WithDuration(duration).Errorf("PushChunkAsdu failed | gRPC 批量推送失败, error: %v", err)
+				logger.WithFields(logx.Field("tId", tid), logx.Field("asduCount", len(msgBodyList))).
+					Errorf("PushChunkAsdu failed | gRPC 批量推送失败, error: %v", err)
 				return
 			}
 			// 高吞吐场景每个批次都会成功，成功日志只保留 Debug，避免刷满 access.log。
-			logger.WithDuration(duration).Debugf("PushChunkAsdu succeeded | gRPC 批量推送成功")
+			logger.WithFields(logx.Field("tId", tid), logx.Field("asduCount", len(msgBodyList))).
+				WithDuration(duration).Debugf("PushChunkAsdu succeeded | gRPC 批量推送成功")
 		},
-		c.PushAsduChunkBytes,
-		executors.WithFlushInterval(c.PushAsduFlushInterval),
+		chunkBytes,
+		executors.WithFlushInterval(flushInterval),
 	)
+}
 
-	return &ServiceContext{
-		Config:          c,
-		StreamEventCli:  streamEventCli,
-		ChunkAsduPusher: chunkAsduPusher,
-	}
+// newTsdbPusher 创建时序库批量直写队列。
+func newTsdbPusher(writer tsdbx.Writer, chunkBytes int, flushInterval time.Duration) *executorx.ChunkPusher[string] {
+	logger := logx.WithContext(context.Background()).WithFields(
+		logx.Field("component", "iecstash.pusher"),
+		logx.Field("channel", "tsdb"),
+	)
+	return executorx.NewChunkMessagesPusher(
+		func(msgs []string) {
+			msgBodyList := msgbody.FromJSONBatch(msgs)
+			if len(msgBodyList) == 0 {
+				return
+			}
+			points, ignored := rawpoint.FromMsgBodyBatch(msgBodyList)
+
+			startTime := timex.Now()
+			inserted, err := writer.Write(context.Background(), points)
+			duration := timex.Since(startTime)
+			if err != nil {
+				logger.WithFields(
+					logx.Field("received", len(msgBodyList)),
+					logx.Field("ignored", ignored),
+					logx.Field("inserted", inserted),
+				).Errorf("tsdb batch insert failed | 时序库批量入库失败, error: %v", err)
+				return
+			}
+			logger.WithFields(
+				logx.Field("received", len(msgBodyList)),
+				logx.Field("ignored", ignored),
+				logx.Field("inserted", inserted),
+			).WithDuration(duration).Debugf("tsdb batch insert succeeded | 时序库批量入库成功")
+		},
+		chunkBytes,
+		executors.WithFlushInterval(flushInterval),
+	)
 }

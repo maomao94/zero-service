@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"zero-service/app/bridgemodbus/bridgemodbus"
+	"zero-service/app/bridgemodbus/internal/model/gormmodel"
 	"zero-service/app/bridgemodbus/internal/svc"
 	"zero-service/common/gormx"
 	"zero-service/common/modbusx"
-	"zero-service/model/gormmodel"
 
 	"gorm.io/gorm"
 )

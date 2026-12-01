@@ -67,15 +67,35 @@ bash deploy/tdengine/deploy.sh init model/sql/tdengine.sql
 docker exec tdengine taos -s "use iec104; show stables;"
 ```
 
+> `deploy.sh init` 执行前会剥离 SQL 中的 `--` 注释：`taos -s` 按分号切分语句，
+> 注释里的分号（如 `-- DROP ...;`）会产生纯注释残片并报 `Incomplete SQL statement`。
+> 手动执行或图形化粘贴时，请先去掉注释中的分号或整段注释。
+
 ### IEC 104 采集（当前已接入业务）
 
 streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单源维护在 `model/sql/tdengine.sql`）：
 
+协议数据按信息体结构拆为 12 张超表，另加 `iec_unknown` 兜底，共 13 张：
+
 | 超表 | 用途 |
 | --- | --- |
-| `iec104.raw_point_data` | 原始数据总表（ASDU 原始报文，子表按 `raw_<stationId>_<coa>_<ioa>` 自动创建） |
+| `iec104.iec_single_point` | 单点信息（1、2、30） |
+| `iec104.iec_double_point` | 双点信息（3、4、31） |
+| `iec104.iec_measured_scaled` | 标度化遥测（11、12、35） |
+| `iec104.iec_measured_normal` | 归一化遥测（9、10、21、34） |
+| `iec104.iec_step_position` | 步位置信息（5、6、32） |
+| `iec104.iec_bit_string32` | 32 位比特串（7、8、33） |
+| `iec104.iec_measured_float` | 短浮点遥测（13、14、36） |
+| `iec104.iec_counter` | 累计量（15、16、37） |
+| `iec104.iec_protection_event` | 继电保护事件（17、38） |
+| `iec104.iec_packed_start_event` | 保护成组启动事件（18、39） |
+| `iec104.iec_packed_output_circuit` | 保护成组输出电路（19、40） |
+| `iec104.iec_packed_single_point` | 带变位检出成组单点（20） |
+| `iec104.iec_unknown` | 未知类型/解析失败兜底 |
 
-协议数据只落这一张超表，业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
+子表按 `<前缀>_<stationId>_<coa>_<ioa>` 自动创建，前缀见 [`docs/iec104/iec104.md`](../../docs/iec104/iec104.md)。
+业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
+点位映射字段（`device_id`、`device_name`、`ext_1` ~ `ext_5`）与 `trace_id` 随原始数据冗余写入。
 
 初始化命令（等价手动方式）：
 
@@ -84,7 +104,8 @@ streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单
 bash deploy/tdengine/deploy.sh init model/sql/tdengine.sql
 
 # 方式二: 手动逐个执行（taos -s 整文件传参；注意 taos < file 管道方式会报
-#         Incomplete SQL statement，taos CLI 把管道 stdin 按交互终端逐字符解析）
+#         Incomplete SQL statement，taos CLI 把管道 stdin 按交互终端逐字符解析；
+#         含 -- 注释的文件先剥离注释，避免注释里的分号被当作语句分隔）
 docker exec tdengine taos -s "$(cat deploy/tdengine/init.d/01-create_iec104.sql)"   # 建库 iec104
 docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                         # 建原始数据超表
 ```
@@ -96,7 +117,7 @@ docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                    
 3. 在 SQL 编辑器中依次粘贴执行（支持一条或多条 SQL）：
    - `deploy/tdengine/init.d/01-create_iec104.sql` 的建库语句（`CREATE DATABASE IF NOT EXISTS iec104 ...`）
    - `model/sql/tdengine.sql` 的超表 DDL（`CREATE STABLE IF NOT EXISTS ...`）
-4. 左侧库表树中确认 `iec104` 库下出现 `raw_point_data` 超表
+4. 左侧库表树中确认 `iec104` 库下出现 13 张 `iec_*` 超表（`iec_single_point`、`iec_counter` 等）
 
 > Web 端与命令行方式等价，均幂等可重跑；SQL 编辑器执行的历史可收藏复用。
 
@@ -106,20 +127,69 @@ docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                    
 
 ```yaml
 TaosDB:
-  DataSource: root:taosdata@http(localhost:6041)/?timezone=Asia%2FShanghai
+  # 驱动级参数优先写在 URL，driver-go taosWS 原生支持：
+  #   timezone=Asia%2FShanghai  会话时区，IANA 名称需 URL 编码
+  #   readTimeout=30s           读超时，驱动默认 5m
+  #   writeTimeout=10s          写超时，驱动默认 10s
+  #   autoReconnect=true        断线自动重连，驱动默认 false
+  #   reconnectIntervalMs=2000  重连间隔（毫秒），驱动默认 2000
+  #   reconnectRetryCount=3     重连次数，驱动默认 3
+  DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai&readTimeout=30s&writeTimeout=10s&autoReconnect=true&reconnectIntervalMs=2000&reconnectRetryCount=3
   DBName: iec104
+  # 以下为 database/sql 连接池参数，DSN 不支持，只能走配置项：
+  MaxOpenConns: 16
+  MaxIdleConns: 4
+  ConnMaxLifetime: 30m
+  ConnMaxIdleTime: 5m
 ```
 
 说明：
-- DSN 使用 driver-go v3 `taosWS` 驱动（WebSocket 6041），`timezone` 参数 URL 编码为 Asia/Shanghai
-- 修改 root 密码后 DSN 中的密码需同步更新
-- 建库参数（`PRECISION 'ms'` / `KEEP 3650`）见 `init.d/01-create_iec104.sql`，按业务留存要求调整
+- DSN 统一使用 `taos://user:pass@host:6041/db?...` 前缀，`dbx` 内部转换为 driver-go v3 `taosWS` 驱动（WebSocket 6041）
+- 配置原则：**driver-go 原生支持的参数优先写在 URL；DSN 不支持的连接池参数才用配置项**
+- 库名直接写进 URL（`/iec104`）——驱动重连成功后会丢失连接上的当前 DB，DSN 指定库更稳；`DBName` 保留给 `INSERT ... USING` 的库前缀
+- 不再兼容旧的 `root:taosdata@ws(...)` / `@http(...)` 写法
+- 修改 root 密码后 DSN 中的密码需同步更新；密码含 `@`、`/`、`:`、`?` 时需先用 `url.QueryEscape` 编码
+- 建库参数（`PRECISION 'us'` / `KEEP 3650`）见 `init.d/01-create_iec104.sql`，按业务留存要求调整
+- 时间戳精度为微秒，与 ieccaller 上报的 `time`（6 位小数）对齐；已按 `ms` 建库的实例不能原地改精度，需重建库或新建库后迁移
+
+### 驱动与连接池配置
+
+驱动级参数（写在 `DataSource` URL 中）：
+
+| URL 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `timezone` | 无 | 会话时区，IANA 名称需 URL 编码，如 `Asia%2FShanghai` |
+| `readTimeout` | 5m | 读超时，超时会占用一个 worker |
+| `writeTimeout` | 10s | 写超时 |
+| `autoReconnect` | false | 驱动层断线自动重连 |
+| `reconnectIntervalMs` | 2000 | 重连间隔（毫秒） |
+| `reconnectRetryCount` | 3 | 重连次数 |
+| `chanLength` | 1 | 消息通道长度，按需调整 |
+| `enableCompression` | false | 是否启用传输压缩 |
+| `adapterHa` | false | taosAdapter 高可用，多实例时按需开启 |
+
+连接池参数（`database/sql` 层，只能通过配置项设置）：
+
+| 配置项 | 默认 | 说明 |
+| --- | --- | --- |
+| `MaxOpenConns` | 16 | 与 streamevent 的 MapReduce 默认 16 worker 对齐，超过后请求在池内排队 |
+| `MaxIdleConns` | 4 | 保留少量空闲连接，避免突发流量反复握手 |
+| `ConnMaxLifetime` | 30m | 定时回收连接，规避网络/地址变化后的僵死连接；负数表示不回收 |
+| `ConnMaxIdleTime` | 5m | 低流量时释放空闲连接；负数表示不回收 |
+
+- 驱动重连后会丢失连接上的当前 DB，因此库名固定写在 URL 和 `DBName`，SQL 始终使用 `iec104.` 前缀，不要依赖 `USE`。
+
+服务端（taosAdapter）：
+
+- `[pool] maxConnect` / `maxIdle` 默认是 CPU 核数的 2 倍，官方建议保持默认；`waitTimeout` 默认 60s，获取不到连接返回 503。
+- 连接池按用户名分别维护，实际连接数约为 `用户数 × maxConnect`；同时受 taosd `maxShellConns` 限制，多服务或多 adapter 实例时要预留余量。
+- 可用环境变量临时调整，例如 `TAOS_ADAPTER_POOL_MAX_CONNECT=32`；本项目单机写入量下无需调大。
 
 ## 连接信息
 
 | 项 | 值 |
 | --- | --- |
-| Host / Port | `127.0.0.1:6030`（native）/ `127.0.0.1:6041`（REST） |
+| Host / Port | `127.0.0.1:6030`（native）/ `127.0.0.1:6041`（REST/WebSocket） |
 | 用户 / 密码 | `root` / `taosdata`（默认，生产环境必须修改） |
 | Web 管理 | `http://localhost:6060`（taosExplorer） |
 | 数据卷 | `./data`（容器 `/var/lib/taos`）、`./log`（容器 `/var/log/taos`） |
@@ -201,6 +271,29 @@ services:
 - 企业版镜像：`tdengine/tsdb-ee`（3.3.7.0 起由 `tdengine/tdengine-ee` 更名）
 - 当前 latest 版本：3.4.2.8
 - 支持架构：linux/amd64、linux/arm64
+
+## 多实例部署（iecstash 直连 + streamevent）
+
+IEC 104 链路支持两套 TDengine 实例，互不重复：
+
+| 实例 | 写入方 | 说明 |
+| --- | --- | --- |
+| 2.199 | `iecstash`（`Sink.Tsdb`） | 消费 Kafka 后直接批量入库 |
+| 1.213 | `streamevent`（`TaosDB`） | 接收 gRPC `PushChunkAsdu` 后批量入库 |
+
+两套实例都需执行相同的建库与超表 DDL：
+
+```bash
+docker exec tdengine taos -s "$(cat init.sql)"    # 建库 + 13 张 iec_* 超表
+curl -u root:taosdata -d "show iec104.stables" http://127.0.0.1:6041/rest/sql
+```
+
+部署后需从写入方所在主机验证连通性（taosAdapter 默认 6041）：
+
+```bash
+curl -u root:taosdata -d "select server_version()" http://<tdengine-host>:6041/rest/sql
+```
+
 
 ## 参考
 

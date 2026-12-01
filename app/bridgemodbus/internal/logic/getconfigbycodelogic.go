@@ -3,10 +3,10 @@ package logic
 import (
 	"context"
 	"zero-service/app/bridgemodbus/bridgemodbus"
+	"zero-service/app/bridgemodbus/internal/model/gormmodel"
 	"zero-service/app/bridgemodbus/internal/svc"
 	"zero-service/common/copierx"
 	"zero-service/common/errx"
-	"zero-service/model/gormmodel"
 	"zero-service/third_party/extproto"
 
 	"github.com/jinzhu/copier"

@@ -22,11 +22,17 @@ func NewAsdu(svcCtx *svc.ServiceContext) *Asdu {
 	}
 }
 
+// Consume 按固定顺序把同一条 ASDU 写入全部已启用的落点队列。
+//
+// 每个落点各自攒批、各自串行 sender；这里的顺序写入保证两个落点看到
+// 的消息序列一致。单条报文不逐条打日志，推送结果由各 sender 统一记录。
 func (l Asdu) Consume(ctx context.Context, key, value string) error {
 	logger := l.logger.WithContext(ctx)
-	// 单条报文不做逐条日志；推送结果由 svc 层统一记录，成功 Debug、失败 Error。
-	if err := l.svcCtx.ChunkAsduPusher.Write(value); err != nil {
-		logger.WithFields(logx.Field("key", key)).Errorf("write asdu to batch pusher failed | ASDU 写入批量推送队列失败, error: %v", err)
+	for _, pusher := range l.svcCtx.Pushers() {
+		if err := pusher.Write(value); err != nil {
+			logger.WithFields(logx.Field("key", key)).
+				Errorf("write asdu to pusher failed | ASDU 写入批量推送队列失败, error: %v", err)
+		}
 	}
 	return nil
 }
