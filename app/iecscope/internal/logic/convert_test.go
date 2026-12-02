@@ -152,3 +152,20 @@ func TestToPointRecordIdentityFromTags(t *testing.T) {
 		t.Fatalf("ioa = %d, want 1001", record.GetSinglePoint().GetIoa())
 	}
 }
+
+func TestClampUint32ToInt32(t *testing.T) {
+	tests := []struct {
+		in   uint32
+		want int32
+	}{
+		{0, 0},
+		{1, 1},
+		{1 << 31, 1<<31 - 1},
+		{^uint32(0), 1<<31 - 1},
+	}
+	for _, tt := range tests {
+		if got := clampUint32ToInt32(tt.in); got != tt.want {
+			t.Fatalf("clampUint32ToInt32(%d) = %d, want %d", tt.in, got, tt.want)
+		}
+	}
+}

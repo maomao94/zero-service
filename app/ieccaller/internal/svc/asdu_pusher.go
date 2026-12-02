@@ -49,7 +49,8 @@ func publishShard(topic, pointId string, shards int) int {
 	for i := 0; i < len(topic); i++ {
 		h = (h ^ uint32(topic[i])) * prime32
 	}
-	h = (h ^ 0) * prime32
+	// 0x00 分隔符，避免 topic 与 pointId 拼接产生歧义。
+	h *= prime32
 	for i := 0; i < len(pointId); i++ {
 		h = (h ^ uint32(pointId[i])) * prime32
 	}
