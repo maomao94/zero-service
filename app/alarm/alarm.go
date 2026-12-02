@@ -7,6 +7,7 @@ import (
 	"zero-service/app/alarm/internal/config"
 	"zero-service/app/alarm/internal/server"
 	"zero-service/app/alarm/internal/svc"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/grpcx"
 	"zero-service/common/tool"
 

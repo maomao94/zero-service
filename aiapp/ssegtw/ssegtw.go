@@ -12,6 +12,7 @@ import (
 	"zero-service/aiapp/ssegtw/internal/handler"
 	"zero-service/aiapp/ssegtw/internal/svc"
 
+	_ "zero-service/common/carbonx"
 	"zero-service/common/gtwx"
 	_ "zero-service/common/nacosx"
 	"zero-service/common/tool"

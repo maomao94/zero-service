@@ -8,6 +8,7 @@ import (
 	"zero-service/aiapp/mcpserver/internal/skills"
 	"zero-service/aiapp/mcpserver/internal/svc"
 	"zero-service/aiapp/mcpserver/internal/tools"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/mcpx"
 	"zero-service/common/tool"
 

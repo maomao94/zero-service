@@ -8,6 +8,7 @@ import (
 	"zero-service/app/lalhook/internal/config"
 	"zero-service/app/lalhook/internal/handler"
 	"zero-service/app/lalhook/internal/svc"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/tool"
 
 	"github.com/zeromicro/go-zero/core/conf"

@@ -8,6 +8,7 @@ import (
 	"zero-service/aiapp/aichat/internal/config"
 	"zero-service/aiapp/aichat/internal/server"
 	"zero-service/aiapp/aichat/internal/svc"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/grpcx"
 	"zero-service/common/tool"
 

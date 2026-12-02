@@ -82,6 +82,12 @@ func FormatDateTimeMicro(value time.Time, timezone ...string) string {
 	return FromTime(value, timezone...).ToDateTimeMicroString()
 }
 
+// FormatUnixMicro 把 Unix 微秒时间戳按 Carbon 默认时区（Asia/Shanghai）格式化为微秒精度文本。
+// 默认时区由本包 init 统一设置，业务 main 需 blank import 本包。
+func FormatUnixMicro(value int64) string {
+	return carbon.CreateFromTimestampMicro(value).ToDateTimeMicroString()
+}
+
 // FormatDate 以日期格式（yyyy-mm-dd）格式化 value。
 // 默认保留原时区；timezone 或 Carbon 输入无效时返回 Carbon 定义的空字符串。
 func FormatDate(value time.Time, timezone ...string) string {
