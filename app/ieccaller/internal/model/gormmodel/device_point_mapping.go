@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"time"
 
 	"zero-service/common/gormx"
@@ -25,9 +24,13 @@ type GormDevicePointMapping struct {
 	UpdateUser string `gorm:"column:update_user;size:64;default:'';comment:更新人" json:"update_user"`
 	DeptCode   string `gorm:"column:dept_code;size:64;default:'';comment:机构code" json:"dept_code"`
 
-	TagStation  string         `gorm:"column:tag_station;size:64;not null;default:'';uniqueIndex:uk_device_point_mapping_tag_station_coa_ioa,priority:1;comment:与 TDengine tag_station 对应" json:"tag_station"`
-	Coa         int            `gorm:"column:coa;not null;default:0;uniqueIndex:uk_device_point_mapping_tag_station_coa_ioa,priority:2;comment:与 TDengine coa 对应" json:"coa"`
-	Ioa         int            `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_device_point_mapping_tag_station_coa_ioa,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
+	Station     string         `gorm:"column:station;size:64;not null;default:'';index:idx_device_point_mapping_station;comment:业务站点标识，仅用于筛选" json:"station"`
+	LinkId      string         `gorm:"column:link_id;size:64;not null;default:'';index:idx_device_point_mapping_link_id;comment:链路标识，动环设备维度" json:"link_id"`
+	Host        string         `gorm:"column:host;size:64;not null;default:'';index:idx_device_point_mapping_link,priority:1;comment:从站 IP 或域名" json:"host"`
+	Port        int            `gorm:"column:port;not null;default:0;index:idx_device_point_mapping_link,priority:2;comment:从站端口" json:"port"`
+	PointId     sql.NullString `gorm:"column:point_id;size:80;uniqueIndex:uk_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
+	Coa         int            `gorm:"column:coa;not null;default:0;index:idx_device_point_mapping_link,priority:3;comment:与 TDengine coa 对应" json:"coa"`
+	Ioa         int            `gorm:"column:ioa;not null;default:0;index:idx_device_point_mapping_link,priority:4;comment:与 TDengine ioa 对应" json:"ioa"`
 	DeviceId    string         `gorm:"column:device_id;size:64;not null;default:'';comment:设备编号/ID" json:"device_id"`
 	DeviceName  string         `gorm:"column:device_name;size:128;not null;default:'';comment:设备名称" json:"device_name"`
 	EnablePush  int            `gorm:"column:enable_push;not null;default:1;comment:是否允许caller服务推送数据：0-不允许，1-允许" json:"enable_push"`
@@ -42,9 +45,13 @@ type GormDevicePointMapping struct {
 func (GormDevicePointMapping) TableName() string { return "device_point_mapping" }
 
 type DevicePointMappingFilter struct {
-	TagStation string
-	Coa        int64
-	DeviceId   string
+	Station  string
+	LinkId   string
+	Host     string
+	Port     int64
+	PointId  string
+	Coa      int64
+	DeviceId string
 }
 
 type DevicePointMappingStore struct {
@@ -66,10 +73,10 @@ func (s *DevicePointMappingStore) FindOne(ctx context.Context, id int64) (*GormD
 	return &mapping, nil
 }
 
-func (s *DevicePointMappingStore) FindOneByTagStationCoaIoa(ctx context.Context, tagStation string, coa, ioa int64) (*GormDevicePointMapping, error) {
+func (s *DevicePointMappingStore) FindOneByPointID(ctx context.Context, pointID string) (*GormDevicePointMapping, error) {
 	var mapping GormDevicePointMapping
 	err := s.db.WithContext(ctx).
-		Where("tag_station = ? AND coa = ? AND ioa = ?", tagStation, coa, ioa).
+		Where("point_id = ?", pointID).
 		First(&mapping).Error
 	if err != nil {
 		return nil, err
@@ -79,8 +86,20 @@ func (s *DevicePointMappingStore) FindOneByTagStationCoaIoa(ctx context.Context,
 
 func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePointMappingFilter, page, pageSize int64) ([]GormDevicePointMapping, int64, error) {
 	db := s.db.WithContext(ctx).Model(&GormDevicePointMapping{})
-	if filter.TagStation != "" {
-		db = db.Where("tag_station = ?", filter.TagStation)
+	if filter.Station != "" {
+		db = db.Where("station = ?", filter.Station)
+	}
+	if filter.LinkId != "" {
+		db = db.Where("link_id = ?", filter.LinkId)
+	}
+	if filter.Host != "" {
+		db = db.Where("host = ?", filter.Host)
+	}
+	if filter.Port > 0 {
+		db = db.Where("port = ?", filter.Port)
+	}
+	if filter.PointId != "" {
+		db = db.Where("point_id = ?", filter.PointId)
 	}
 	if filter.Coa > 0 {
 		db = db.Where("coa = ?", filter.Coa)
@@ -108,18 +127,18 @@ func (s *DevicePointMappingStore) GetCache(ctx context.Context, key string) (any
 	return s.cache.Get(key)
 }
 
-func (s *DevicePointMappingStore) GenerateCacheKey(tagStation string, coa, ioa int64) string {
-	return fmt.Sprintf("pm:%s:%d:%d", tagStation, coa, ioa)
+func (s *DevicePointMappingStore) GenerateCacheKey(pointID string) string {
+	return "pm:" + pointID
 }
 
-func (s *DevicePointMappingStore) FindCacheOneByTagStationCoaIoa(ctx context.Context, tagStation string, coa, ioa int64) (*GormDevicePointMapping, bool, error) {
-	key := s.GenerateCacheKey(tagStation, coa, ioa)
-	// 点位映射属于可选配置：未配置站点/点位时查不到属于常态，首次冷缓存会按点位各查一次。
+func (s *DevicePointMappingStore) FindCacheOneByPointID(ctx context.Context, pointID string) (*GormDevicePointMapping, bool, error) {
+	key := s.GenerateCacheKey(pointID)
+	// 点位映射属于可选配置：未配置点位时查不到属于常态，首次冷缓存会按点位各查一次。
 	// 命中走成功查询的 trace 日志、未命中走 record not found 的错误日志，两段都关闭，避免首次刷屏；
 	// 真实 SQL 错误与慢 SQL 仍会输出，调用方也继续按 Error 记录。
 	ctx = gormx.WithoutSQLTrace(gormx.WithoutRecordNotFound(ctx))
 	val, err := s.cache.Take(key, func() (any, error) {
-		v, err := s.FindOneByTagStationCoaIoa(ctx, tagStation, coa, ioa)
+		v, err := s.FindOneByPointID(ctx, pointID)
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				return model.CacheEntry[GormDevicePointMapping]{}, nil

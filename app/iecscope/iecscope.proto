@@ -128,16 +128,25 @@ enum AggregateFunc {
   AGG_FUNC_COUNT = 7;
 }
 
-// PointSelector 点位定位，四个字段共同确定一个点位。
+// PointSelector 点位定位。
+// pointId 优先；未提供时由 linkId 或 host/port + coa/ioa 定位。
 message PointSelector {
-  // 站点标识。
-  string station = 1 [json_name = "station"];
+  // 点位全局唯一标识，格式：<linkId>_<base36(coa + 0x00 + ioa)>。
+  string point_id = 1 [json_name = "pointId"];
+  // 链路标识；未提供时由 host/port 生成。
+  string link_id = 2 [json_name = "linkId"];
+  // 从站 IP 或域名；linkId 与 pointId 都为空时必填。
+  string host = 3 [json_name = "host"];
+  // 从站端口；linkId 与 pointId 都为空时必填。
+  int32 port = 4 [json_name = "port"];
   // 公共地址。
-  int32 coa = 2 [json_name = "coa"];
+  int32 coa = 5 [json_name = "coa"];
   // 信息体地址。
-  int32 ioa = 3 [json_name = "ioa"];
+  int32 ioa = 6 [json_name = "ioa"];
   // 信息体分类，决定数据模型结构；未指定时返回参数错误。
-  PointType point_type = 4 [json_name = "pointType"];
+  PointType point_type = 7 [json_name = "pointType"];
+  // 业务站点，可选过滤/展示字段，不参与唯一键。
+  string station = 8 [json_name = "station"];
 }
 
 // Downsample 窗口降采样参数，为空时返回原始点。
@@ -177,6 +186,14 @@ message PointRecord {
   string device_name = 11 [json_name = "deviceName"];
   // 完整原始 JSON，用于回放与未知字段兜底。
   string body_raw = 12 [json_name = "bodyRaw"];
+  // 业务站点标识。
+  string station = 13 [json_name = "station"];
+  // 链路标识。
+  string link_id = 14 [json_name = "linkId"];
+  // 点位全局唯一标识。
+  string point_id = 15 [json_name = "pointId"];
+  // 公共地址。
+  int32 coa = 16 [json_name = "coa"];
   // 信息体结构，按 point_type 选择；UNKNOWN 时为空。
   oneof body {
     // 单点信息，point_type=SINGLE_POINT。

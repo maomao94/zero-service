@@ -128,25 +128,24 @@ statusChange := (scd >> 16) & 0xFFFF
 
 ### 唯一键生成规则
 
-ieccaller 生成 Kafka key 时使用 `MsgBody.GetKey()`，格式为：
+ieccaller 生成 Kafka key 时直接使用消息里的 `pointId`，格式为：
 
 ```text
-{host}_{coa}_{ioaHex}
+{linkId}_{base36(coa + 0x00 + ioa)}
 ```
 
-`ioaHex` 使用 6 位十六进制小写格式。
+`linkId = h + base36(host + 0x00 + port)`，host 会先归一化：转小写、IPv4/IPv6 用标准形式、FQDN 去掉末尾的点。
+
+长度约束：host 参与编码最长 30 字节，`linkId` 最大 53，`pointId` 最大 64。完整说明见 [IEC 104 数采平台 § 标识长度约束](iec104.md#标识长度约束)。
 
 ```python
-host = "127.0.0.1"
-coa = 1
-ioa = 2001
-key = f"{host}_{coa}_0x{ioa:06x}"
-print(key)  # 127.0.0.1_1_0x0007d1
+msg = {"pointId": "h1h52i5nxbw9yhfa3m90_1z143ip"}
+print(msg["pointId"])  # h1h52i5nxbw9yhfa3m90_1z143ip
 ```
 
 ### Kafka 消费建议
 
-- `ieccaller` 生产端固定按消息 key 哈希选分区，同一 `host`、`coa`、`ioa` 的事件落在同一分区。
+- `ieccaller` 生产端固定按消息 key 哈希选分区，同一 `pointId`（`<linkId>_<base36(coa + 0x00 + ioa)>`）的事件落在同一分区。
 - Kafka 只保证分区内有序，消费端需保证同分区串行处理（或按 key 固定 worker），否则同一 key 的数据仍会被并发处理打乱。
 - 以 `msgId` 做幂等处理，避免重试造成重复写入。
 - 按 `asduTypeId` 或 `asdu` 分流，再按 `body.ioa` 更新点位状态。
@@ -155,7 +154,7 @@ print(key)  # 127.0.0.1_1_0x0007d1
 ### MQTT 消费建议
 
 - Topic 可由 `pm`、`asdu`、`coa` 等字段模板生成。
-- 消费者不能假设 `pm` 一定存在。没有点位映射时，仍可使用 `host`、`coa`、`body.ioa` 识别点位。
+- 消费者不能假设 `pm` 一定存在。没有点位映射时，仍可使用 `pointId` 或 `host`/`port`/`coa`/`body.ioa` 识别点位。
 - 多 Topic 推送时，同一条消息的 JSON 内容一致。
 - MQTT 不携带 W3C trace headers，只保留 `traceId` 用于日志关联；不要从 `metaData` 读取追踪字段。
 
@@ -208,7 +207,7 @@ raw = '''{
 
 msg = json.loads(raw)
 body = msg["body"]
-point_key = f'{msg["host"]}_{msg["coa"]}_0x{body["ioa"]:06x}'
+point_key = msg["pointId"]
 
 if body.get("iv"):
     raise ValueError(f"invalid IEC104 value: {point_key}")

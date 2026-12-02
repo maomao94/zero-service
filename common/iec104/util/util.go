@@ -1,8 +1,11 @@
 package util
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"math/big"
+	"net"
 	"strings"
 	"text/template"
 	"zero-service/common/iec104/types"
@@ -187,13 +190,6 @@ func NormalizeToFloat(n asdu.Normalize) float32 {
 	return float32(n) / 32768.0
 }
 
-// GenerateStationId 根据host和port生成stationId
-// 替换host中的.为_,然后与port拼接
-func GenerateStationId(host string, port any) string {
-	safeHost := strings.ReplaceAll(host, ".", "_")
-	return fmt.Sprintf("%s_%v", safeHost, port)
-}
-
 // generateTopic 根据配置的topic规则和报文值生成最终的topic
 func GenerateTopic(topicPattern string, data *types.MsgBody) (string, error) {
 	if data == nil {
@@ -238,4 +234,146 @@ func GenerateTopic(topicPattern string, data *types.MsgBody) (string, error) {
 	}
 
 	return topic, nil
+}
+
+// ---------------------------------------------------------------------------
+// IEC 104 点位/链路标识
+// ---------------------------------------------------------------------------
+
+// CanonicalHost 归一化 host：
+//   - 去空白、转小写（DNS 不区分大小写）
+//   - IPv4/IPv6 用标准形式，IPv6 去掉方括号
+//   - FQDN 去掉末尾的点
+//
+// 归一化后同一台设备无论写成 10.0.0.1、FE80::1 还是 EXAMPLE.COM.，
+// 都会得到稳定的链路和点位标识。
+func CanonicalHost(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	host = strings.Trim(host, "[]")
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.String()
+	}
+	return strings.TrimSuffix(host, ".")
+}
+
+// LinkID 生成链路标识：h + base36(host + 0x00 + port(2 字节))。
+//
+// host 直接按 UTF-8 字节编码，配置侧保证 host 不超过 HostIDMaxBytes；
+// 0x00 分隔 host 和固定 2 字节 port，保证不同 host/port 不会拼出同一个值。
+func LinkID(host string, port int) string {
+	canonical := CanonicalHost(host)
+	if port <= 0 || port > 65535 {
+		return ""
+	}
+	hostBytes := []byte(canonical)
+	if len(hostBytes) == 0 || len(hostBytes) > HostIDMaxBytes {
+		return ""
+	}
+	payload := make([]byte, 0, len(hostBytes)+1+2)
+	payload = append(payload, hostBytes...)
+	payload = append(payload, 0x00, byte(port>>8), byte(port))
+	return linkKeyPrefix + encodeBase36(payload)
+}
+
+// encodeBase36 把字节串当作大整数编码为小写 base36。
+// host 是非空可打印字符串，首字节不为 0，因此不存在前导零丢失问题。
+func encodeBase36(b []byte) string {
+	if len(b) == 0 {
+		return "0"
+	}
+	return new(big.Int).SetBytes(b).Text(36)
+}
+
+// PointID 生成编码后的点位标识：<linkID>_<base36(coa + 0x00 + ioa)>。
+// coa 固定 2 字节、ioa 固定 3 字节（IEC104 协议上限 16777215），中间插入 0x00 分隔符。
+func PointID(linkID string, coa uint32, ioa int64) string {
+	if coa > uint32(^uint16(0)) || ioa < 0 || ioa > 0xFFFFFF {
+		return ""
+	}
+	var payload [PointSuffixBytes]byte
+	binary.BigEndian.PutUint16(payload[:2], uint16(coa))
+	payload[2] = 0x00
+	payload[3] = byte(ioa >> 16)
+	payload[4] = byte(ioa >> 8)
+	payload[5] = byte(ioa)
+	return linkID + PointIDSeparator + encodeBase36(payload[:])
+}
+
+// PointIDFromHost 按 host/port/coa/ioa 直接生成 pointID，供没有显式 linkID 的场景使用。
+func PointIDFromHost(host string, port int, coa uint32, ioa int64) string {
+	return PointID(LinkID(host, port), coa, ioa)
+}
+
+// ValidPointID 校验 pointID 是否为 PointID 生成的合法格式。
+func ValidPointID(id string) bool {
+	_, _, _, ok := ParsePointID(id)
+	return ok
+}
+
+// ParsePointID 拆分 pointID：最后一个 '_' 前是 linkID，后面是 6 字节 coa+分隔符+ioa。
+func ParsePointID(id string) (linkID string, coa uint32, ioa int64, ok bool) {
+	if id == "" || len(id) > PointIDMaxBytes {
+		return "", 0, 0, false
+	}
+	idx := strings.LastIndexByte(id, '_')
+	if idx <= 0 || idx == len(id)-1 {
+		return "", 0, 0, false
+	}
+	linkID = id[:idx]
+	if !ValidLinkID(linkID) {
+		return "", 0, 0, false
+	}
+	payload, err := decodeBase36(id[idx+1:])
+	if err != nil || len(payload) > PointSuffixBytes {
+		return "", 0, 0, false
+	}
+	// big.Int.Bytes() 会丢掉前导零，这里补回固定 6 字节。
+	padded := make([]byte, PointSuffixBytes)
+	copy(padded[PointSuffixBytes-len(payload):], payload)
+	if padded[2] != 0x00 {
+		return "", 0, 0, false
+	}
+	parsedIoa := int64(padded[3])<<16 | int64(padded[4])<<8 | int64(padded[5])
+	return linkID, uint32(binary.BigEndian.Uint16(padded[:2])), parsedIoa, true
+}
+
+// decodeBase36 把 base36 字符串还原为字节串。
+func decodeBase36(s string) ([]byte, error) {
+	if s == "" {
+		return nil, errors.New("empty base36")
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') {
+			continue
+		}
+		return nil, errors.New("invalid base36")
+	}
+	n, ok := new(big.Int).SetString(s, 36)
+	if !ok || n.Sign() < 0 {
+		return nil, errors.New("invalid base36")
+	}
+	return n.Bytes(), nil
+}
+
+// ValidLinkID 校验链路标识：h 前缀 + 小写字母/数字。
+func ValidLinkID(id string) bool {
+	if len(id) < 2 || len(id) > LinkIDMaxBytes || id[0] != linkKeyPrefix[0] {
+		return false
+	}
+	for i := 1; i < len(id); i++ {
+		c := id[i]
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// ValidHost 校验 host 能否用于生成链路标识。
+// host 统一限制 30 字节，配置侧应先做校验；超长时 LinkID 会直接返回空。
+func ValidHost(host string) bool {
+	canonical := CanonicalHost(host)
+	return canonical != "" && len(canonical) <= HostIDMaxBytes
 }

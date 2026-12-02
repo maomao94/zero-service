@@ -13,16 +13,18 @@ import (
 var tracer = otel.Tracer(ztrace.TraceName)
 
 type FrameTraceOptions struct {
-	Host      string
-	Port      int
-	StationId string
+	Host    string
+	Port    int
+	Station string
+	LinkID  string
 }
 
 // StartRecvSpan 从站推送帧到主站客户端，spanKind=Consumer。
 func StartRecvSpan(ctx context.Context, packet *asdu.ASDU, opts FrameTraceOptions) (context.Context, oteltrace.Span) {
 	ctx, span := tracer.Start(ctx, "iec104-recv-frame", oteltrace.WithSpanKind(oteltrace.SpanKindConsumer))
 	span.SetAttributes(
-		attribute.String("iec.station_id", opts.StationId),
+		attribute.String("iec.station", opts.Station),
+		attribute.String("iec.link_id", opts.LinkID),
 		attribute.String("iec.host", opts.Host),
 		attribute.Int("iec.port", opts.Port),
 		attribute.Int("iec.type_id", int(packet.Type)),

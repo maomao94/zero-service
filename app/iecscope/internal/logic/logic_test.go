@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/errx"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
 	"zero-service/third_party/extproto"
 )
@@ -56,6 +58,8 @@ func (f *fakeReader) lastQuery(t *testing.T) tsdbx.Query {
 
 func measuredPoint(ioa int32) *iecscope.PointSelector {
 	return &iecscope.PointSelector{
+		Host:      "10.0.0.1",
+		Port:      2404,
 		Station:   "s1",
 		Coa:       1,
 		Ioa:       ioa,
@@ -75,7 +79,7 @@ func filterValue(filters []tsdbx.Filter, column string) any {
 func TestQueryLatest(t *testing.T) {
 	reader := &fakeReader{handler: func(q tsdbx.Query) ([]tsdbx.Row, error) {
 		if q.Table == "iec_measured_float" && filterValue(q.Filters, "tag_ioa") == int64(1001) {
-			return []tsdbx.Row{{"ts": time.UnixMicro(1), "ioa_value": float64(1.5)}}, nil
+			return []tsdbx.Row{{"point_type": int64(6), "ts": time.UnixMicro(1), "ioa_value": float64(1.5)}}, nil
 		}
 		return nil, nil
 	}}
@@ -104,7 +108,8 @@ func TestQueryLatest(t *testing.T) {
 	if query.Table != "iec_measured_float" {
 		t.Fatalf("table = %q, want super table", query.Table)
 	}
-	if filterValue(query.Filters, "tag_station") != "s1" || filterValue(query.Filters, "tag_coa") != int64(1) {
+	if filterValue(query.Filters, "tag_link_id") != util.LinkID("10.0.0.1", 2404) ||
+		filterValue(query.Filters, "tag_station") != "s1" || filterValue(query.Filters, "tag_coa") != int64(1) {
 		t.Fatalf("filters = %+v", query.Filters)
 	}
 }
@@ -112,9 +117,9 @@ func TestQueryLatest(t *testing.T) {
 func TestQuerySeriesPagination(t *testing.T) {
 	reader := &fakeReader{handler: func(tsdbx.Query) ([]tsdbx.Row, error) {
 		return []tsdbx.Row{
-			{"ts": time.UnixMicro(1), "ioa_value": float64(1)},
-			{"ts": time.UnixMicro(2), "ioa_value": float64(2)},
-			{"ts": time.UnixMicro(3), "ioa_value": float64(3)},
+			{"point_type": int64(6), "ts": time.UnixMicro(1), "ioa_value": float64(1)},
+			{"point_type": int64(6), "ts": time.UnixMicro(2), "ioa_value": float64(2)},
+			{"point_type": int64(6), "ts": time.UnixMicro(3), "ioa_value": float64(3)},
 		}, nil
 	}}
 	logic := NewQuerySeriesLogic(context.Background(), &svc.ServiceContext{Reader: reader})
@@ -160,8 +165,8 @@ func TestQuerySeriesPagination(t *testing.T) {
 func TestQuerySeriesDescendingPagination(t *testing.T) {
 	reader := &fakeReader{handler: func(tsdbx.Query) ([]tsdbx.Row, error) {
 		return []tsdbx.Row{
-			{"ts": time.UnixMicro(10), "ioa_value": float64(10)},
-			{"ts": time.UnixMicro(9), "ioa_value": float64(9)},
+			{"point_type": int64(6), "ts": time.UnixMicro(10), "ioa_value": float64(10)},
+			{"point_type": int64(6), "ts": time.UnixMicro(9), "ioa_value": float64(9)},
 		}, nil
 	}}
 	logic := NewQuerySeriesLogic(context.Background(), &svc.ServiceContext{Reader: reader})
@@ -193,7 +198,7 @@ func TestQuerySeriesDescendingPagination(t *testing.T) {
 
 func TestQuerySeriesAggregate(t *testing.T) {
 	reader := &fakeReader{handler: func(tsdbx.Query) ([]tsdbx.Row, error) {
-		return []tsdbx.Row{{"ts": time.UnixMicro(60000000), "agg_value": float64(9)}}, nil
+		return []tsdbx.Row{{"point_type": int64(6), "ts": time.UnixMicro(60000000), "agg_value": float64(9)}}, nil
 	}}
 	logic := NewQuerySeriesLogic(context.Background(), &svc.ServiceContext{Reader: reader})
 
@@ -227,8 +232,8 @@ func TestQuerySeriesAggregate(t *testing.T) {
 func TestQueryRecordsPagination(t *testing.T) {
 	reader := &fakeReader{handler: func(tsdbx.Query) ([]tsdbx.Row, error) {
 		return []tsdbx.Row{
-			{"ts": time.UnixMicro(1), "ioa_value": float64(1)},
-			{"ts": time.UnixMicro(2), "ioa_value": float64(2)},
+			{"point_type": int64(6), "ts": time.UnixMicro(1), "ioa_value": float64(1)},
+			{"point_type": int64(6), "ts": time.UnixMicro(2), "ioa_value": float64(2)},
 		}, nil
 	}}
 	logic := NewQueryRecordsLogic(context.Background(), &svc.ServiceContext{Reader: reader})
@@ -272,7 +277,7 @@ func TestValidationErrorsUseExtprotoCode(t *testing.T) {
 		t.Fatalf("unspecified point type error = %v, want PARAM_MISSING", err)
 	}
 	if _, err := records.QueryRecords(&iecscope.QueryRecordsReq{
-		Point: &iecscope.PointSelector{Station: "a.b", Coa: 1, Ioa: 1, PointType: iecscope.PointType_POINT_TYPE_SINGLE_POINT},
+		Point: &iecscope.PointSelector{Host: strings.Repeat("a", 65), Port: 2404, Coa: 1, Ioa: 1, PointType: iecscope.PointType_POINT_TYPE_SINGLE_POINT},
 	}); !errx.IsErrorByPbCode(err, extproto.Code__1_00_PARAM_INVALID) {
 		t.Fatalf("invalid station error = %v, want PARAM_INVALID", err)
 	}
@@ -286,5 +291,33 @@ func TestQuerySeriesRejectsOversizedPage(t *testing.T) {
 	})
 	if !errx.IsErrorByPbCode(err, extproto.Code__1_00_PARAM_RANGE) {
 		t.Fatalf("error = %v, want PARAM_RANGE", err)
+	}
+}
+
+func TestQueryLatestByPointID(t *testing.T) {
+	reader := &fakeReader{handler: func(tsdbx.Query) ([]tsdbx.Row, error) {
+		return []tsdbx.Row{{"point_type": int64(6), "ts": time.UnixMicro(1), "ioa_value": float64(1.5)}}, nil
+	}}
+	logic := NewQueryLatestLogic(context.Background(), &svc.ServiceContext{Reader: reader})
+
+	res, err := logic.QueryLatest(&iecscope.QueryLatestReq{Points: []*iecscope.PointSelector{
+		{
+			PointId:   util.PointIDFromHost("10.0.0.1", 2404, 1, 1001),
+			PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+			Station:   "s1",
+		},
+	}})
+	if err != nil {
+		t.Fatalf("QueryLatest() error = %v", err)
+	}
+	if len(res.GetPoints()) != 1 || !res.GetPoints()[0].GetFound() {
+		t.Fatal("point should be found")
+	}
+	query := reader.lastQuery(t)
+	if filterValue(query.Filters, "tag_point_id") != util.PointIDFromHost("10.0.0.1", 2404, 1, 1001) {
+		t.Fatalf("filters = %+v", query.Filters)
+	}
+	if filterValue(query.Filters, "tag_link_id") != nil {
+		t.Fatalf("pointId query should not filter tag_link_id: %+v", query.Filters)
 	}
 }

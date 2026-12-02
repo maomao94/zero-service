@@ -7,6 +7,7 @@ import (
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/model/gormmodel"
 	"zero-service/common/iec104/client"
+	"zero-service/common/iec104/util"
 	"zero-service/common/mqttx/broadcast"
 
 	"github.com/duke-git/lancet/v2/convertor"
@@ -319,13 +320,23 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 		}
 		if len(in.KeyInfos) > 0 {
 			for _, info := range in.KeyInfos {
-				key := b.store.GenerateCacheKey(info.TagStation, info.Coa, info.Ioa)
+				pointID := info.PointId
+				if pointID == "" {
+					linkID := info.LinkId
+					if linkID == "" && info.Host != "" && info.Port > 0 {
+						linkID = util.LinkID(info.Host, int(info.Port))
+					}
+					pointID = util.PointID(linkID, uint32(info.Coa), info.Ioa)
+				}
+				key := b.store.GenerateCacheKey(pointID)
 				if _, exists := b.store.GetCache(ctx, key); exists {
 					if err := b.store.RemoveCache(ctx, key); err != nil {
 						logx.WithContext(ctx).WithFields(
 							logx.Field("component", "broadcast"),
 							logx.Field("channel", "mqtt"),
-							logx.Field("tagStation", info.TagStation),
+							logx.Field("pointId", pointID),
+							logx.Field("host", info.Host),
+							logx.Field("port", info.Port),
 							logx.Field("coa", info.Coa),
 							logx.Field("ioa", info.Ioa),
 							logx.Field("error", err),

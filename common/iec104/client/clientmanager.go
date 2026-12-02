@@ -14,6 +14,7 @@ type ClientManager struct {
 	register    chan *Client
 }
 
+// NewClientManager 创建客户端管理器；管理器只负责已创建客户端的注册与生命周期，不接收配置。
 func NewClientManager() *ClientManager {
 	m := &ClientManager{
 		clients:  make(map[string]*Client),

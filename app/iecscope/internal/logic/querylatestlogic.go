@@ -60,7 +60,7 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 			}
 
 			result[i].Found = true
-			result[i].Record = toPointRecord(rows[0], point)
+			result[i].Record = toPointRecord(rows[0])
 			return nil
 		})
 	}

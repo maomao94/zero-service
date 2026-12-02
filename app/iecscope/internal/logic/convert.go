@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zero-service/app/iecscope/iecscope"
+	"zero-service/common/iec104/asdutype"
 	"zero-service/common/tsdbx"
 )
 
@@ -15,7 +16,13 @@ import (
 //
 // 落库表只保留协议原始字段，部分派生字段（qdsDesc/qdpDesc、nva、stn/cdn）
 // 没有独立列，统一从 body_raw 还原，保证返回结构与 104 信息体定义一致。
-func toPointRecord(row tsdbx.Row, point *iecscope.PointSelector) *iecscope.PointRecord {
+func toPointRecord(row tsdbx.Row) *iecscope.PointRecord {
+	pointType := pointTypeOfRow(rowInt32(row, "point_type"))
+	body := parseBodyRaw(rowString(row, "body_raw"))
+	ioa := rowUint32(row, "tag_ioa")
+	if _, ok := row["tag_ioa"]; !ok {
+		ioa = uint32(bodyFloat(body, "ioa"))
+	}
 	record := &iecscope.PointRecord{
 		Ts:         rowTimeMicro(row, "ts"),
 		MsgId:      rowString(row, "msg_id"),
@@ -24,14 +31,52 @@ func toPointRecord(row tsdbx.Row, point *iecscope.PointSelector) *iecscope.Point
 		Port:       rowInt32(row, "port_v"),
 		Asdu:       rowString(row, "asdu"),
 		AsduTypeId: rowInt32(row, "asdu_type_id"),
-		PointType:  point.GetPointType(),
+		PointType:  pointType,
 		BodyTime:   rowString(row, "body_time"),
 		DeviceId:   rowString(row, "device_id"),
 		DeviceName: rowString(row, "device_name"),
 		BodyRaw:    rowString(row, "body_raw"),
+		Station:    rowString(row, "tag_station"),
+		LinkId:     rowString(row, "tag_link_id"),
+		PointId:    rowString(row, "tag_point_id"),
+		Coa:        int32(rowUint32(row, "tag_coa")),
 	}
-	fillBody(record, row, parseBodyRaw(record.GetBodyRaw()), point)
+	fillBody(record, row, body, pointType, ioa)
 	return record
+}
+
+// pointTypeOfRow 把落库的 point_type 数值映射为查询契约枚举。
+func pointTypeOfRow(value int32) iecscope.PointType {
+	switch asdutype.DataType(value) {
+	case asdutype.SinglePoint:
+		return iecscope.PointType_POINT_TYPE_SINGLE_POINT
+	case asdutype.DoublePoint:
+		return iecscope.PointType_POINT_TYPE_DOUBLE_POINT
+	case asdutype.MeasuredValueScaled:
+		return iecscope.PointType_POINT_TYPE_MEASURED_SCALED
+	case asdutype.MeasuredValueNormal:
+		return iecscope.PointType_POINT_TYPE_MEASURED_NORMAL
+	case asdutype.StepPosition:
+		return iecscope.PointType_POINT_TYPE_STEP_POSITION
+	case asdutype.BitString32:
+		return iecscope.PointType_POINT_TYPE_BIT_STRING32
+	case asdutype.MeasuredValueFloat:
+		return iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+	case asdutype.IntegratedTotals:
+		return iecscope.PointType_POINT_TYPE_COUNTER
+	case asdutype.EventOfProtectionEquipment:
+		return iecscope.PointType_POINT_TYPE_PROTECTION_EVENT
+	case asdutype.PackedStartEventsOfProtectionEquipment:
+		return iecscope.PointType_POINT_TYPE_PACKED_START_EVENT
+	case asdutype.PackedOutputCircuitInfo:
+		return iecscope.PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT
+	case asdutype.PackedSinglePointWithSCD:
+		return iecscope.PointType_POINT_TYPE_PACKED_SINGLE_POINT
+	case asdutype.UNKNOWN:
+		return iecscope.PointType_POINT_TYPE_UNKNOWN
+	default:
+		return iecscope.PointType_POINT_TYPE_UNSPECIFIED
+	}
 }
 
 // parseBodyRaw 解析原始 JSON，解析失败返回 nil，由调用方按缺省值处理。
@@ -46,11 +91,10 @@ func parseBodyRaw(raw string) map[string]any {
 	return body
 }
 
-func fillBody(record *iecscope.PointRecord, row tsdbx.Row, body map[string]any, point *iecscope.PointSelector) {
-	ioa := clampUint32(int64(point.GetIoa()))
+func fillBody(record *iecscope.PointRecord, row tsdbx.Row, body map[string]any, pointType iecscope.PointType, ioa uint32) {
 	bodyTime := record.GetBodyTime()
 
-	switch point.GetPointType() {
+	switch pointType {
 	case iecscope.PointType_POINT_TYPE_SINGLE_POINT:
 		record.Body = &iecscope.PointRecord_SinglePoint{SinglePoint: &iecscope.SinglePointInfo{
 			Ioa:     ioa,

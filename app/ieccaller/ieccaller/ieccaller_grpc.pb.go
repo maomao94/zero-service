@@ -71,7 +71,7 @@ type IecCallerClient interface {
 	SendBitstringCommand(ctx context.Context, in *SendBitstringCommandReq, opts ...grpc.CallOption) (*SendBitstringCommandRes, error)
 	// 根据ID查询点位绑定信息
 	QueryPointMappingById(ctx context.Context, in *QueryPointMappingByIdReq, opts ...grpc.CallOption) (*QueryPointMappingByIdRes, error)
-	// 根据tagStation、coa、ioa查询点位绑定信息
+	// 根据 pointId 或 host/port/coa/ioa 查询点位绑定信息
 	QueryPointMappingByKey(ctx context.Context, in *QueryPointMappingByKeyReq, opts ...grpc.CallOption) (*QueryPointMappingByKeyRes, error)
 	// 分页查询点位绑定列表
 	PageListPointMapping(ctx context.Context, in *PageListPointMappingReq, opts ...grpc.CallOption) (*PageListPointMappingRes, error)
@@ -312,7 +312,7 @@ type IecCallerServer interface {
 	SendBitstringCommand(context.Context, *SendBitstringCommandReq) (*SendBitstringCommandRes, error)
 	// 根据ID查询点位绑定信息
 	QueryPointMappingById(context.Context, *QueryPointMappingByIdReq) (*QueryPointMappingByIdRes, error)
-	// 根据tagStation、coa、ioa查询点位绑定信息
+	// 根据 pointId 或 host/port/coa/ioa 查询点位绑定信息
 	QueryPointMappingByKey(context.Context, *QueryPointMappingByKeyReq) (*QueryPointMappingByKeyRes, error)
 	// 分页查询点位绑定列表
 	PageListPointMapping(context.Context, *PageListPointMappingReq) (*PageListPointMappingRes, error)

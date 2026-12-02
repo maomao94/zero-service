@@ -43,7 +43,12 @@ func (l *ClearPointMappingCacheLogic) ClearPointMappingCache(in *ieccaller.Clear
 	}
 	if len(in.KeyInfos) > 0 {
 		for _, info := range in.KeyInfos {
-			key := l.svcCtx.DevicePointMappingStore.GenerateCacheKey(info.TagStation, info.Coa, info.Ioa)
+			pointID, err := resolvePointID(info.PointId, info.LinkId, info.Host, info.Port, info.Coa, info.Ioa)
+			if err != nil {
+				l.Errorf("resolve point id failed | 解析点位标识失败, pointId: %s, linkId: %s, host: %s, port: %d, coa: %d, ioa: %d, error: %v", info.PointId, info.LinkId, info.Host, info.Port, info.Coa, info.Ioa, err)
+				continue
+			}
+			key := l.svcCtx.DevicePointMappingStore.GenerateCacheKey(pointID)
 			if _, exists := l.svcCtx.DevicePointMappingStore.GetCache(l.ctx, key); exists {
 				if err := l.svcCtx.DevicePointMappingStore.RemoveCache(l.ctx, key); err != nil {
 					return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_CACHE, err, "清除缓存失败(keyInfo)")

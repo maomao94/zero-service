@@ -32,9 +32,13 @@ func (l *PageListPointMappingLogic) PageListPointMapping(in *ieccaller.PageListP
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "device point mapping model is not initialized")
 	}
 	mappings, total, err := l.svcCtx.DevicePointMappingStore.FindPage(l.ctx, gormmodel.DevicePointMappingFilter{
-		TagStation: in.TagStation,
-		Coa:        in.Coa,
-		DeviceId:   in.DeviceId,
+		Station:  in.Station,
+		LinkId:   in.LinkId,
+		Host:     in.Host,
+		Port:     in.Port,
+		PointId:  in.PointId,
+		Coa:      in.Coa,
+		DeviceId: in.DeviceId,
 	}, in.Page, in.PageSize)
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "分页查询点位映射失败")
