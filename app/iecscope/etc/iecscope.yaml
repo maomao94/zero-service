@@ -1,0 +1,30 @@
+Name: iecscope.rpc
+ListenOn: 0.0.0.0:21019
+Mode: dev
+Log:
+  Encoding: plain
+  #  Mode: file
+  Path: /opt/logs/iecscope.rpc
+  Level: info
+  KeepDays: 300
+NacosConfig:
+  IsRegister: true
+  Host: 127.0.0.1
+  Port: 8848
+  Username: nacos
+  PassWord: nacos
+  NamespaceId: public
+  ServiceName: iec-scope
+
+# 时序库只读连接，与 iecstash 写入侧指向同一个库。
+# 查询客户端按 Type 选择实现，调用方不感知底层时序库。
+Tsdb:
+  Type: tdengine
+  DBName: iec104
+  DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai&readTimeout=30s&autoReconnect=true&reconnectIntervalMs=2000&reconnectRetryCount=3
+  # 只读查询，连接数按并发查询数配置，默认 16。
+  MaxOpenConns: 16
+  MaxIdleConns: 8
+  ConnMaxLifetime: 30m
+  ConnMaxIdleTime: 5m
+GracePeriod: 10s

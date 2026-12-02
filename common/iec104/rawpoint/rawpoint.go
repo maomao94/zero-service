@@ -55,11 +55,12 @@ const (
 	PrefixUnknown             = "unk"
 )
 
-// tableSpec 一张超表的落库定义：稳定名、子表前缀、列结构与取值函数。
+// tableSpec 一张超表的落库定义：稳定名、子表前缀、主值列、列结构与取值函数。
 type tableSpec struct {
 	dataType    asdutype.DataType
 	stable      string
 	prefix      string
+	valueColumn string
 	valueCols   []tsdbx.Column
 	buildValues func(body map[string]any) []any
 	schema      tsdbx.Schema
@@ -103,45 +104,50 @@ var (
 func init() {
 	specs := []*tableSpec{
 		{
-			dataType:  asdutype.SinglePoint,
-			stable:    StableSinglePoint,
-			prefix:    PrefixSinglePoint,
-			valueCols: append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindBool}}, qdsColumns()...),
+			dataType:    asdutype.SinglePoint,
+			stable:      StableSinglePoint,
+			prefix:      PrefixSinglePoint,
+			valueColumn: "ioa_value",
+			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindBool}}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{boolValue(body["value"])}, qdsValues(body)...)
 			},
 		},
 		{
-			dataType:  asdutype.DoublePoint,
-			stable:    StableDoublePoint,
-			prefix:    PrefixDoublePoint,
-			valueCols: append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			dataType:    asdutype.DoublePoint,
+			stable:      StableDoublePoint,
+			prefix:      PrefixDoublePoint,
+			valueColumn: "ioa_value",
+			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
 			},
 		},
 		{
-			dataType:  asdutype.MeasuredValueScaled,
-			stable:    StableMeasuredScaled,
-			prefix:    PrefixMeasuredScaled,
-			valueCols: append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			dataType:    asdutype.MeasuredValueScaled,
+			stable:      StableMeasuredScaled,
+			prefix:      PrefixMeasuredScaled,
+			valueColumn: "ioa_value",
+			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
 			},
 		},
 		{
-			dataType:  asdutype.MeasuredValueNormal,
-			stable:    StableMeasuredNormal,
-			prefix:    PrefixMeasuredNormal,
-			valueCols: append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			dataType:    asdutype.MeasuredValueNormal,
+			stable:      StableMeasuredNormal,
+			prefix:      PrefixMeasuredNormal,
+			valueColumn: "ioa_value",
+			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
 			},
 		},
 		{
-			dataType: asdutype.StepPosition,
-			stable:   StableStepPosition,
-			prefix:   PrefixStepPosition,
+			dataType:    asdutype.StepPosition,
+			stable:      StableStepPosition,
+			prefix:      PrefixStepPosition,
+			valueColumn: "ioa_value",
 			valueCols: append([]tsdbx.Column{
 				{Name: "ioa_value", Kind: tsdbx.KindInt},
 				{Name: "has_transient", Kind: tsdbx.KindBool},
@@ -153,27 +159,30 @@ func init() {
 			},
 		},
 		{
-			dataType:  asdutype.BitString32,
-			stable:    StableBitString32,
-			prefix:    PrefixBitString32,
-			valueCols: append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			dataType:    asdutype.BitString32,
+			stable:      StableBitString32,
+			prefix:      PrefixBitString32,
+			valueColumn: "ioa_value",
+			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
 			},
 		},
 		{
-			dataType:  asdutype.MeasuredValueFloat,
-			stable:    StableMeasuredFloat,
-			prefix:    PrefixMeasuredFloat,
-			valueCols: append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindFloat}}, qdsColumns()...),
+			dataType:    asdutype.MeasuredValueFloat,
+			stable:      StableMeasuredFloat,
+			prefix:      PrefixMeasuredFloat,
+			valueColumn: "ioa_value",
+			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindFloat}}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{floatValue(body["value"])}, qdsValues(body)...)
 			},
 		},
 		{
-			dataType: asdutype.IntegratedTotals,
-			stable:   StableCounter,
-			prefix:   PrefixCounter,
+			dataType:    asdutype.IntegratedTotals,
+			stable:      StableCounter,
+			prefix:      PrefixCounter,
+			valueColumn: "counter_reading",
 			valueCols: []tsdbx.Column{
 				{Name: "counter_reading", Kind: tsdbx.KindInt},
 				{Name: "seq_number", Kind: tsdbx.KindInt},
@@ -193,9 +202,10 @@ func init() {
 			},
 		},
 		{
-			dataType: asdutype.EventOfProtectionEquipment,
-			stable:   StableProtectionEvent,
-			prefix:   PrefixProtectionEvent,
+			dataType:    asdutype.EventOfProtectionEquipment,
+			stable:      StableProtectionEvent,
+			prefix:      PrefixProtectionEvent,
+			valueColumn: "event",
 			valueCols: append(append([]tsdbx.Column{
 				{Name: "event", Kind: tsdbx.KindInt},
 			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt}),
@@ -204,9 +214,10 @@ func init() {
 			},
 		},
 		{
-			dataType: asdutype.PackedStartEventsOfProtectionEquipment,
-			stable:   StablePackedStartEvent,
-			prefix:   PrefixPackedStartEvent,
+			dataType:    asdutype.PackedStartEventsOfProtectionEquipment,
+			stable:      StablePackedStartEvent,
+			prefix:      PrefixPackedStartEvent,
+			valueColumn: "event",
 			valueCols: append(append([]tsdbx.Column{
 				{Name: "event", Kind: tsdbx.KindInt},
 			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt}),
@@ -215,9 +226,10 @@ func init() {
 			},
 		},
 		{
-			dataType: asdutype.PackedOutputCircuitInfo,
-			stable:   StablePackedOutputCircuit,
-			prefix:   PrefixPackedOutputCircuit,
+			dataType:    asdutype.PackedOutputCircuitInfo,
+			stable:      StablePackedOutputCircuit,
+			prefix:      PrefixPackedOutputCircuit,
+			valueColumn: "oci",
 			valueCols: append(append([]tsdbx.Column{
 				{Name: "oci", Kind: tsdbx.KindInt},
 			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt}),
@@ -226,10 +238,11 @@ func init() {
 			},
 		},
 		{
-			dataType:  asdutype.PackedSinglePointWithSCD,
-			stable:    StablePackedSinglePoint,
-			prefix:    PrefixPackedSinglePoint,
-			valueCols: append([]tsdbx.Column{{Name: "scd", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			dataType:    asdutype.PackedSinglePointWithSCD,
+			stable:      StablePackedSinglePoint,
+			prefix:      PrefixPackedSinglePoint,
+			valueColumn: "scd",
+			valueCols:   append([]tsdbx.Column{{Name: "scd", Kind: tsdbx.KindInt}}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["scd"])}, qdsValues(body)...)
 			},
@@ -245,6 +258,7 @@ func init() {
 		dataType:    asdutype.UNKNOWN,
 		stable:      StableUnknown,
 		prefix:      PrefixUnknown,
+		valueColumn: "",
 		buildValues: func(map[string]any) []any { return nil },
 		schema:      newSchema(StableUnknown, nil),
 	}
@@ -263,6 +277,19 @@ func Schemas() []tsdbx.Schema {
 // TableName 生成子表名：<prefix>_<stationId>_<coa>_<ioa>。
 func TableName(prefix, stationID string, coa uint32, ioa int64) string {
 	return fmt.Sprintf("%s_%s_%d_%d", prefix, stationID, coa, ioa)
+}
+
+// Stable 返回点位所在超表名与主值列，供查询侧按 point_type 定位数据。
+// 查询走超表并按标签过滤，避免点位子表尚未创建时直接报错。
+func Stable(dataType asdutype.DataType) (stable, valueColumn string, ok bool) {
+	if dataType == asdutype.UNKNOWN {
+		return unknownSpec.stable, "", true
+	}
+	spec, ok := specByDataType[dataType]
+	if !ok {
+		return "", "", false
+	}
+	return spec.stable, spec.valueColumn, true
 }
 
 // resolveStationID 取 metaData.stationId，缺省时由 host:port 生成。
