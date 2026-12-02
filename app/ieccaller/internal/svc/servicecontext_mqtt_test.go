@@ -103,6 +103,7 @@ func newTestServiceContext(topics []string, isPush bool, client mqttx.Client) Se
 		Config:     cfg,
 		MqttClient: client,
 	}
+	svcCtx.compileMqttTopicTemplates()
 	if client != nil && isPush && len(topics) > 0 {
 		svcCtx.MqttAsduPusher = NewMqttAsduPusher(
 			client,
@@ -323,6 +324,29 @@ func TestPushASDUSkipsWhenPushDisabledOrTopicEmpty(t *testing.T) {
 		}
 		assertTopics(t, fake.topics(), nil)
 	})
+}
+
+// topic 模板在启动期预编译；语法错误的模板在启动期丢弃，不影响其余模板。
+func TestCompileMqttTopicTemplates(t *testing.T) {
+	svcCtx := newTestServiceContext([]string{
+		"iec/asdu/{{.Host}}",
+		"iec/asdu/{{.Host}",             // 模板未闭合，启动期丢弃
+		"iec/asdu/{{.Host | nopeFunc}}", // 未定义函数，启动期丢弃
+		"iec/asdu/{{.Station}}",
+	}, true, &fakeMqttClient{})
+
+	if got := len(svcCtx.mqttTopicTemplates); got != 2 {
+		t.Fatalf("compiled template count: got %d, want 2", got)
+	}
+
+	patterns := make([]string, 0, len(svcCtx.mqttTopicTemplates))
+	for _, tmpl := range svcCtx.mqttTopicTemplates {
+		patterns = append(patterns, tmpl.Pattern())
+	}
+	want := []string{"iec/asdu/{{.Host}}", "iec/asdu/{{.Station}}"}
+	if len(patterns) != len(want) || patterns[0] != want[0] || patterns[1] != want[1] {
+		t.Fatalf("unexpected compiled patterns: %v, want %v", patterns, want)
+	}
 }
 
 // MQTT 客户端未初始化时只记录错误日志，不能 panic。

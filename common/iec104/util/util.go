@@ -191,26 +191,65 @@ func NormalizeToFloat(n asdu.Normalize) float32 {
 	return float32(n) / 32768.0
 }
 
-// generateTopic 根据配置的topic规则和报文值生成最终的topic
+// TopicTemplate 是预编译后的 topic 模板。
+//
+// text/template 的 Template 在 Parse 完成后可安全并发执行，因此编译结果可以在
+// 多条 ASDU、多个协程之间共享；模板只依赖启动期配置，运行期不需要重新解析。
+type TopicTemplate struct {
+	pattern string
+	tmpl    *template.Template
+}
+
+// Pattern 返回原始模板串，便于日志定位到具体配置项。
+func (t TopicTemplate) Pattern() string {
+	return t.pattern
+}
+
+// CompileTopic 解析单个 topic 模板，供启动期一次性预编译使用。
+// 返回的 TopicTemplate 可重复、并发调用 Generate。
+func CompileTopic(topicPattern string) (TopicTemplate, error) {
+	tmpl, err := template.New("topic").Parse(topicPattern)
+	if err != nil {
+		return TopicTemplate{}, fmt.Errorf("failed to parse topic template: %w", err)
+	}
+	return TopicTemplate{pattern: topicPattern, tmpl: tmpl}, nil
+}
+
+// Generate 根据报文值渲染 topic，并做 MQTT topic 合法性校验。
+func (t TopicTemplate) Generate(data *types.MsgBody) (string, error) {
+	if data == nil {
+		return "", errors.New("msg body is nil")
+	}
+
+	var result strings.Builder
+	// 预留模板串长度，实际值一般比占位符略长，减少一次扩容。
+	result.Grow(len(t.pattern) + 32)
+	if err := t.tmpl.Execute(&result, data); err != nil {
+		// 保留底层错误（字段名大小写不符、Pm 未命中映射等），便于对照模板排查。
+		return "", fmt.Errorf("failed to execute topic template: %w", err)
+	}
+
+	return validateTopic(result.String())
+}
+
+// GenerateTopic 根据配置的 topic 规则和报文值生成最终的 topic。
+//
+// 该入口每次调用都会重新解析模板，只适合低频或测试场景；高频推送路径应使用
+// CompileTopic 在启动期预编译，再循环调用 TopicTemplate.Generate。
 func GenerateTopic(topicPattern string, data *types.MsgBody) (string, error) {
 	if data == nil {
 		return "", errors.New("msg body is nil")
 	}
 
-	tmpl, err := template.New("topic").Parse(topicPattern)
+	tmpl, err := CompileTopic(topicPattern)
 	if err != nil {
-		return "", errors.New("failed to parse topic template")
+		return "", err
 	}
+	return tmpl.Generate(data)
+}
 
-	// Execute the template directly with the MsgBody struct
-	var result strings.Builder
-	err = tmpl.Execute(&result, data)
-	if err != nil {
-		return "", errors.New("failed to execute topic template")
-	}
-
-	topic := result.String()
-
+// validateTopic 校验渲染结果是否是可发布的合法 topic。
+func validateTopic(topic string) (string, error) {
 	if strings.Contains(topic, "{{") && strings.Contains(topic, "}}") {
 		return "", errors.New("unresolved placeholders in topic")
 	}
