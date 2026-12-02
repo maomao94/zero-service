@@ -49,6 +49,10 @@ type ServiceContext struct {
 	broadcastPrefix     string
 	broadcastInstanceId string
 
+	// mqttTopicTemplates 是启动期预编译好的 MQTT topic 模板，避免每条 ASDU 重复 Parse。
+	// 配置没有热加载，模板在 NewServiceContext 里编译一次后只读使用。
+	mqttTopicTemplates []util.TopicTemplate
+
 	DB                      *gormx.DB
 	DevicePointMappingStore *gormmodel.DevicePointMappingStore
 }
@@ -59,6 +63,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		Config:        c,
 		ClientManager: client.NewClientManager(),
 	}
+	svcCtx.compileMqttTopicTemplates()
 	if svcCtx.IsBroadcast() && len(c.MqttConfig.Broker) == 0 {
 		logx.Must(fmt.Errorf("broadcast is enabled, but mqtt config is empty"))
 	}
@@ -193,16 +198,16 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 				return
 			}
 			mqttCtx := logx.WithFields(ctx, logx.Field("channel", "mqtt"))
-			topicPatterns := svc.Config.MqttConfig.Topic
-			if len(topicPatterns) == 0 {
+			topicTemplates := svc.mqttTopicTemplates
+			if len(topicTemplates) == 0 {
 				return
 			}
 
-			topics := make([]string, 0, len(topicPatterns))
-			for _, topicPattern := range topicPatterns {
-				topic, genErr := util.GenerateTopic(topicPattern, data)
+			topics := make([]string, 0, len(topicTemplates))
+			for _, topicTemplate := range topicTemplates {
+				topic, genErr := topicTemplate.Generate(data)
 				if genErr != nil {
-					logx.WithContext(mqttCtx).Debugf("generate MQTT topic failed | 生成 MQTT topic 失败, pattern: %s, error: %v", topicPattern, genErr)
+					logx.WithContext(mqttCtx).Debugf("generate MQTT topic failed | 生成 MQTT topic 失败, pattern: %s, error: %v", topicTemplate.Pattern(), genErr)
 					continue
 				}
 				topics = append(topics, topic)
@@ -228,6 +233,24 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 		},
 	)
 	return nil
+}
+
+// compileMqttTopicTemplates 在启动期一次性解析 MQTT topic 模板。
+//
+// topic 模板来自启动配置，运行期不会变化，没必要每条 ASDU 重新 Parse。
+// 解析失败的模板直接丢弃并以 Error 记录：线上日志级别通常高于 Debug，如果只在
+// 推送时用 Debug 记录，配置写错会表现为对应 topic 静默丢数据。
+func (svc *ServiceContext) compileMqttTopicTemplates() {
+	patterns := svc.Config.MqttConfig.Topic
+	svc.mqttTopicTemplates = make([]util.TopicTemplate, 0, len(patterns))
+	for _, pattern := range patterns {
+		tmpl, err := util.CompileTopic(pattern)
+		if err != nil {
+			logx.Errorf("compile MQTT topic template failed, pattern is skipped | MQTT topic 模板预编译失败，已跳过, pattern: %s, error: %v", pattern, err)
+			continue
+		}
+		svc.mqttTopicTemplates = append(svc.mqttTopicTemplates, tmpl)
+	}
 }
 
 // mqttPublishTimeout 返回 MQTT 单次发布等待上限。
