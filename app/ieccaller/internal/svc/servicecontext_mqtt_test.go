@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -32,9 +33,13 @@ type publishAttempt struct {
 
 // fakeMqttClient 是 mqttx.Client 的测试实现，只记录发布行为。
 type fakeMqttClient struct {
-	mu        sync.Mutex
-	attempts  []publishAttempt
-	failTopic map[string]error
+	mu          sync.Mutex
+	attempts    []publishAttempt
+	failTopic   map[string]error
+	delay       time.Duration
+	discard     bool // 置 true 时不记录 attempts，供 benchmark 使用
+	inFlight    int
+	maxInFlight int
 }
 
 func (f *fakeMqttClient) AddHandler(string, mqttx.ConsumeHandler) error { return nil }
@@ -56,7 +61,24 @@ func (f *fakeMqttClient) Publish(ctx context.Context, topic string, payload []by
 	}
 
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	f.inFlight++
+	if f.inFlight > f.maxInFlight {
+		f.maxInFlight = f.inFlight
+	}
+	f.mu.Unlock()
+
+	if f.delay > 0 {
+		time.Sleep(f.delay)
+	}
+
+	f.mu.Lock()
+	defer func() {
+		f.inFlight--
+		f.mu.Unlock()
+	}()
+	if f.discard {
+		return nil
+	}
 	if err, ok := f.failTopic[topic]; ok {
 		attempt.err = err
 		f.attempts = append(f.attempts, attempt)
@@ -91,14 +113,29 @@ func (f *fakeMqttClient) topics() []string {
 	return topics
 }
 
+// maxConcurrent 返回观测到的最大并发发布数，用于验证分片并发与并发上限。
+func (f *fakeMqttClient) maxConcurrent() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.maxInFlight
+}
+
 // newTestServiceContext 构造只启用 MQTT 推送的 ServiceContext。
+// 默认并发度为 1（单协程串行），保证依赖发布顺序的断言稳定；并发场景用
+// newTestServiceContextWithConcurrency 显式指定。
 func newTestServiceContext(topics []string, isPush bool, client mqttx.Client) ServiceContext {
+	return newTestServiceContextWithConcurrency(topics, isPush, client, 1)
+}
+
+// newTestServiceContextWithConcurrency 构造指定 MQTT 发布并发度的 ServiceContext。
+func newTestServiceContextWithConcurrency(topics []string, isPush bool, client mqttx.Client, concurrency int) ServiceContext {
 	var cfg config.Config
 	cfg.MqttConfig.Topic = topics
 	cfg.MqttConfig.IsPush = isPush
 	cfg.MqttConfig.Timeout = 2000
 	cfg.MqttAsduChunkBytes = 32 * 1024
 	cfg.MqttAsduFlushInterval = 100 * time.Millisecond
+	cfg.MqttPublishConcurrency = concurrency
 	svcCtx := ServiceContext{
 		Config:     cfg,
 		MqttClient: client,
@@ -110,6 +147,7 @@ func newTestServiceContext(topics []string, isPush bool, client mqttx.Client) Se
 			svcCtx.mqttPublishTimeout(),
 			cfg.MqttAsduChunkBytes,
 			cfg.MqttAsduFlushInterval,
+			cfg.MqttPublishConcurrency,
 		)
 	}
 	return svcCtx
@@ -347,6 +385,161 @@ func TestCompileMqttTopicTemplates(t *testing.T) {
 	if len(patterns) != len(want) || patterns[0] != want[0] || patterns[1] != want[1] {
 		t.Fatalf("unexpected compiled patterns: %v, want %v", patterns, want)
 	}
+}
+
+// MQTT 发布按 topic 分片并发：不同 topic 可同时发布，单 topic 内保持入队顺序，并发度不超过配置。
+func TestMqttPusherPublishesByTopicShard(t *testing.T) {
+	fake := &fakeMqttClient{delay: 15 * time.Millisecond}
+	svcCtx := newTestServiceContextWithConcurrency([]string{
+		"iec/asdu/{{.Host}}",
+		"iec/asdu/{{.Station}}/{{.AsduTypeId}}",
+		"iec/asdu/{{.Station}}/{{.Body.Ioa}}",
+		"iec/asdu/raw",
+	}, true, fake, 4)
+
+	for i := 0; i < 3; i++ {
+		data := newTestMsgBody()
+		data.MsgId = fmt.Sprintf("msg-%d", i)
+		data.Station = testStationID
+		data.PointId = "point-a"
+		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+			t.Fatalf("PushASDU failed: %v", err)
+		}
+	}
+	flushMqttAsdu(svcCtx)
+
+	attempts := fake.snapshot()
+	if len(attempts) != 12 {
+		t.Fatalf("unexpected publish count: got %d, want 12", len(attempts))
+	}
+	if got := fake.maxConcurrent(); got < 2 || got > 4 {
+		t.Fatalf("unexpected concurrent publishes: got %d, want 2~4", got)
+	}
+
+	// 每个 topic 收到 3 条，且 msgId 顺序与推送顺序一致。
+	perTopic := make(map[string][]string)
+	for _, attempt := range attempts {
+		var payload struct {
+			MsgId string `json:"msgId"`
+		}
+		if err := json.Unmarshal(attempt.payload, &payload); err != nil {
+			t.Fatalf("unmarshal payload failed: %v", err)
+		}
+		perTopic[attempt.topic] = append(perTopic[attempt.topic], payload.MsgId)
+	}
+	wantTopics := []string{
+		"iec/asdu/" + testHost,
+		"iec/asdu/" + testStationID + "/1",
+		fmt.Sprintf("iec/asdu/%s/%d", testStationID, testIoa),
+		"iec/asdu/raw",
+	}
+	for _, topic := range wantTopics {
+		got := perTopic[topic]
+		want := []string{"msg-0", "msg-1", "msg-2"}
+		if len(got) != len(want) {
+			t.Fatalf("topic %q publishes: got %v, want %v", topic, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("topic %q out of order: got %v, want %v", topic, got, want)
+			}
+		}
+	}
+}
+
+// 并发度配置为 1 时退回单协程串行发布。
+func TestMqttPusherConcurrencyOneIsSerial(t *testing.T) {
+	fake := &fakeMqttClient{delay: 5 * time.Millisecond}
+	svcCtx := newTestServiceContextWithConcurrency([]string{
+		"iec/asdu/{{.Host}}",
+		"iec/asdu/{{.Station}}",
+		"iec/asdu/raw",
+	}, true, fake, 1)
+
+	data := newTestMsgBody()
+	data.Station = testStationID
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	if got := len(fake.snapshot()); got != 3 {
+		t.Fatalf("unexpected publish count: got %d, want 3", got)
+	}
+	if got := fake.maxConcurrent(); got != 1 {
+		t.Fatalf("serial publish should never overlap: got %d", got)
+	}
+}
+
+// 并发度上限必须被严格遵守。
+func TestMqttPusherConcurrencyIsBounded(t *testing.T) {
+	fake := &fakeMqttClient{delay: 10 * time.Millisecond}
+	svcCtx := newTestServiceContextWithConcurrency([]string{
+		"iec/asdu/a", "iec/asdu/b", "iec/asdu/c", "iec/asdu/d", "iec/asdu/e", "iec/asdu/f",
+	}, true, fake, 2)
+
+	if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	if got := len(fake.snapshot()); got != 6 {
+		t.Fatalf("unexpected publish count: got %d, want 6", got)
+	}
+	if got := fake.maxConcurrent(); got > 2 {
+		t.Fatalf("concurrency exceeded limit: got %d, want <= 2", got)
+	}
+}
+
+// 同一点位在单个 topic 下串行保序，不同点位可并行：只有一个 topic 时也要能并发。
+func TestMqttPusherShardsByTopicAndPoint(t *testing.T) {
+	fake := &fakeMqttClient{delay: 10 * time.Millisecond}
+	svcCtx := newTestServiceContextWithConcurrency([]string{"iec/asdu"}, true, fake, 4)
+
+	for i := 0; i < 8; i++ {
+		data := newTestMsgBody()
+		data.MsgId = fmt.Sprintf("msg-%d", i)
+		data.PointId = fmt.Sprintf("point-%d", i)
+		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+			t.Fatalf("PushASDU failed: %v", err)
+		}
+	}
+	flushMqttAsdu(svcCtx)
+
+	if got := len(fake.snapshot()); got != 8 {
+		t.Fatalf("unexpected publish count: got %d, want 8", got)
+	}
+	if got := fake.maxConcurrent(); got < 2 {
+		t.Fatalf("distinct points on the same topic should publish concurrently: got %d", got)
+	}
+}
+
+// benchmarkMqttPusher 模拟 QoS1 单次发布固定等待，对比串行与分片并发的吞吐。
+func benchmarkMqttPusher(b *testing.B, concurrency int) {
+	const publishDelay = 200 * time.Microsecond
+	client := &fakeMqttClient{delay: publishDelay, discard: true}
+	pusher := NewMqttAsduPusher(client, time.Second, 32*1024, time.Millisecond, concurrency)
+	msg := asduPushMessage{
+		payload: []byte(`{"msgId":"bench","station":"S"}`),
+		topics:  []string{"iec/asdu", "iec/asdu/S/1", "iec/asdu/S/2", "iec/asdu/S/3", "iec/asdu/S/4"},
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if err := pusher.Write(msg); err != nil {
+			b.Fatal(err)
+		}
+		pusher.Wait()
+	}
+}
+
+func BenchmarkMqttPusherPublishSerial(b *testing.B) {
+	benchmarkMqttPusher(b, 1)
+}
+
+func BenchmarkMqttPusherPublishConcurrent4(b *testing.B) {
+	benchmarkMqttPusher(b, 4)
 }
 
 // MQTT 客户端未初始化时只记录错误日志，不能 panic。

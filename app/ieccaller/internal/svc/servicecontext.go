@@ -109,6 +109,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 			svcCtx.mqttPublishTimeout(),
 			c.MqttAsduChunkBytes,
 			c.MqttAsduFlushInterval,
+			c.MqttPublishConcurrency,
 		)
 	}
 	if len(c.StreamEventConf.Endpoints) > 0 || len(c.StreamEventConf.Target) > 0 {
@@ -215,7 +216,7 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			if len(topics) == 0 {
 				return
 			}
-			if err := svc.MqttAsduPusher.Write(asduPushMessage{payload: byteData, topics: topics}); err != nil {
+			if err := svc.MqttAsduPusher.Write(asduPushMessage{payload: byteData, topics: topics, pointId: data.PointId}); err != nil {
 				logx.WithContext(mqttCtx).Errorf("ASDU MQTT enqueue failed | MQTT 入队失败, error: %v", err)
 			} else {
 				logx.WithContext(mqttCtx).Debugf("ASDU MQTT enqueued | MQTT 入队成功, msgId: %s, topics: %v", data.MsgId, topics)

@@ -44,7 +44,7 @@
   },
   "time": "2026-06-05 14:30:00.000000",
   "metaData": {
-    "stationId": "station_001",
+    "deviceSn": "SN-2026-0001",
     "appId": "iec104"
   },
   "pm": {
@@ -73,7 +73,7 @@
 | `coa` | uint | 公共地址，范围通常为 1 至 65534，65535 为全局地址。 |
 | `body` | object | 信息体对象，结构随 `asduTypeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
 | `time` | string | ieccaller 推送时间，由服务端写入。 |
-| `metaData` | object | 应用级元数据，来自客户端配置；`stationId` 仅透传，不参与点位唯一键。 |
+| `metaData` | object | 应用级元数据，键名由 `IecServerConfig[].MetaData` 自定义（示例 `deptCode`）；仅透传，不参与点位唯一键。 |
 | `pm` | object | 点位映射信息。未配置映射或映射禁用时可能缺省。 |
 
 > 业务侧如需中文类型名，调用 `IecCaller.ListTypeCh` 一次拉取全量 `asduTypeId/asdu/asduTypeCh/pointType/pointTypeName/pointTypeCh` 并缓存；消息体本身不携带中文名，避免每条报文增加 20~40 字节。
@@ -129,7 +129,7 @@
 - 批量转发（`Sink.Grpc.ChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace。
 - 无有效 span context 时（如手动重发），`traceId` 缺省。
 
-> **注意**: handler 入口会把 `station`、`linkId` 写入普通 `context.Context`，仅用于日志关联；点位映射查询使用消息里的 `pointId`，不依赖 context。JSON payload 的 `metaData` 只来自 `IecServerConfig[].MetaData` 配置，配置含 `stationId` 时才会出现在 `metaData.stationId`，且仅透传。`traceId` 只用于链路观测，不要拿它做业务主键。
+> **注意**: handler 入口会把 `station`、`linkId` 写入普通 `context.Context`，仅用于日志关联；点位映射查询使用消息里的 `pointId`，不依赖 context。JSON payload 的 `metaData` 只来自 `IecServerConfig[].MetaData` 配置，键名由配置自定义（示例 `deptCode`），仅透传，不再覆盖顶层 `station`。`traceId` 只用于链路观测，不要拿它做业务主键。
 
 ### 1.3 PointMapping 结构
 

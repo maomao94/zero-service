@@ -39,7 +39,7 @@ func toPointRecord(row tsdbx.Row) *iecscope.PointRecord {
 		Station:    rowString(row, "tag_station"),
 		LinkId:     rowString(row, "tag_link_id"),
 		PointId:    rowString(row, "tag_point_id"),
-		Coa:        int32(rowUint32(row, "tag_coa")),
+		Coa:        clampUint32ToInt32(rowUint32(row, "tag_coa")),
 	}
 	fillBody(record, row, body, pointType, ioa)
 	return record
@@ -293,6 +293,14 @@ func clampUint32(value int64) uint32 {
 		return math.MaxUint32
 	}
 	return uint32(value)
+}
+
+// clampUint32ToInt32 把 uint32 钳制到 int32 范围，避免高位为 1 时转成负数。
+func clampUint32ToInt32(value uint32) int32 {
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	return int32(value)
 }
 
 // rowValue 返回列值，缺失返回 nil。
