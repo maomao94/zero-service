@@ -44,7 +44,7 @@
   },
   "time": "2026-06-05 14:30:00.000000",
   "metaData": {
-    "deptCode": "dept_001",
+    "deviceSn": "SN-2026-0001",
     "appId": "iec104"
   },
   "pm": {
