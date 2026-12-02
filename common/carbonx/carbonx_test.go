@@ -241,6 +241,20 @@ func TestFormatDateTimeTimezone(t *testing.T) {
 	}
 }
 
+func TestFormatUnixMicro(t *testing.T) {
+	t.Parallel()
+
+	// 默认时区为 Asia/Shanghai：UTC 09:08:07 对应东八区 17:08:07。
+	value := time.Date(2026, time.August, 13, 9, 8, 7, 123456000, time.UTC)
+	if got, want := FormatUnixMicro(value.UnixMicro()), "2026-08-13 17:08:07.123456"; got != want {
+		t.Fatalf("FormatUnixMicro() = %q, want %q", got, want)
+	}
+	// 微秒为 0 时 Carbon 会去掉小数部分，TDengine 时间字面量同样接受。
+	if got, want := FormatUnixMicro(value.UnixMicro()/1000000*1000000), "2026-08-13 17:08:07"; got != want {
+		t.Fatalf("FormatUnixMicro(whole second) = %q, want %q", got, want)
+	}
+}
+
 func TestTimezoneErrorsFollowCarbonSemantics(t *testing.T) {
 	t.Parallel()
 

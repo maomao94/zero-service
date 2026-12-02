@@ -336,6 +336,20 @@ func TestFromMsgBodyBatchCountsIgnored(t *testing.T) {
 	}
 }
 
+func TestFromMsgBodyInvalidUTF8HostReason(t *testing.T) {
+	// 非法 UTF-8 的 host 会在归一化时膨胀，必须拒绝，且原因里要带原始 host 便于定位。
+	m := validMsg()
+	m.Host = strings.Repeat("\xff", util.HostIDMaxBytes)
+
+	_, err := fromMsgBody(m)
+	if err == nil {
+		t.Fatal("invalid utf8 host should be rejected")
+	}
+	if !strings.Contains(err.Error(), "UTF-8") || !strings.Contains(err.Error(), `\xff`) {
+		t.Fatalf("reason should carry UTF-8 detail and original host, got %v", err)
+	}
+}
+
 func TestFromMsgBodyRequiresStation(t *testing.T) {
 	m := validMsg()
 	m.Station = ""

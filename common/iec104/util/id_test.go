@@ -106,6 +106,8 @@ func TestValidPointID(t *testing.T) {
 		linkID + "_-1",
 		linkID + "_1_extra",
 		"H" + linkID + "_1_1001",
+		// 后缀带前导零：能解码成同样的 coa/ioa，但不是生成器产出的规范串。
+		linkID + "_0" + PointID(linkID, 1, 1001)[len(linkID)+1:],
 	}
 	for _, id := range invalid {
 		if ValidPointID(id) {
@@ -114,10 +116,41 @@ func TestValidPointID(t *testing.T) {
 	}
 }
 
+func TestPointIDRejectsInvalidLinkID(t *testing.T) {
+	// 非法 linkID 必须返回空串，而不是拼出一个 ValidPointID 不认的 ID。
+	for _, linkID := range []string{"", "ABC", "h0", "h0abc", strings.Repeat("h", LinkIDMaxBytes)} {
+		if got := PointID(linkID, 1, 1001); got != "" {
+			t.Fatalf("PointID(%q, 1, 1001) = %q, want empty", linkID, got)
+		}
+	}
+}
+
+func TestGeneratorMatchesValidator(t *testing.T) {
+	// 生成器产出的 ID 必须 100% 通过校验，且校验不接受等价但不同的写法。
+	hosts := []string{"10.0.0.1", "example.com", strings.Repeat("中", 10)}
+	for _, host := range hosts {
+		linkID := LinkID(host, 2404)
+		if !ValidLinkID(linkID) {
+			t.Fatalf("ValidLinkID(%q) rejected generated id", linkID)
+		}
+		for _, coa := range []uint32{0, 1, 65535} {
+			for _, ioa := range []int64{0, 1001, 1<<24 - 1} {
+				id := PointID(linkID, coa, ioa)
+				if !ValidPointID(id) {
+					t.Fatalf("ValidPointID(%q) rejected generated id", id)
+				}
+				if gotLink, gotCoa, gotIoa, ok := ParsePointID(id); !ok || gotLink != linkID || gotCoa != coa || gotIoa != ioa {
+					t.Fatalf("ParsePointID(%q) = (%q, %d, %d, %v)", id, gotLink, gotCoa, gotIoa, ok)
+				}
+			}
+		}
+	}
+}
+
 func TestValidLinkID(t *testing.T) {
 	valid := []string{
 		LinkID("10.0.0.1", 2404),
-		"h0",
+		LinkID("example.com", 65535),
 	}
 	for _, id := range valid {
 		if !ValidLinkID(id) {
@@ -130,6 +163,10 @@ func TestValidLinkID(t *testing.T) {
 		"abc_",
 		"ABC",
 		"hqxff5p92prn5-2404",
+		// base36 规范编码不带前导零，以下都是生成器产不出的串。
+		"h0",
+		"h0abc",
+		"h00",
 		strings.Repeat("a", LinkIDMaxBytes+1),
 	}
 	for _, id := range invalid {
@@ -148,6 +185,32 @@ func TestValidHost(t *testing.T) {
 	}
 	if !ValidHost("fe80::1") || !ValidHost("2001:db8::1") {
 		t.Fatal("ValidHost rejected a legal IPv6 host")
+	}
+}
+
+func TestCheckHost(t *testing.T) {
+	// 非法 UTF-8：ToLower 会膨胀成 3 倍字节，必须在原串上提前拒绝并给出原因。
+	bad := strings.Repeat("\xff", HostIDMaxBytes)
+	err := CheckHost(bad)
+	if err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("CheckHost(bad utf8) = %v, want UTF-8 error", err)
+	}
+	// 原因里必须带原始 host，否则现场无法定位是哪条链路。
+	if !strings.Contains(err.Error(), `\xff`) {
+		t.Fatalf("CheckHost error should quote the original host, got %v", err)
+	}
+
+	if err := CheckHost(""); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("CheckHost(empty) = %v, want empty error", err)
+	}
+
+	long := strings.Repeat("a", HostIDMaxBytes+1)
+	if err := CheckHost(long); err == nil || !strings.Contains(err.Error(), "too long") {
+		t.Fatalf("CheckHost(long) = %v, want too-long error", err)
+	}
+
+	if err := CheckHost("Example.COM."); err != nil {
+		t.Fatalf("CheckHost(legal) = %v, want nil", err)
 	}
 }
 

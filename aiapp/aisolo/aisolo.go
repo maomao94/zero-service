@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/grpcx"
 
 	"zero-service/aiapp/aisolo/aisolo"

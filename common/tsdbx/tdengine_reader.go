@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
+	"zero-service/common/carbonx"
 	"zero-service/common/dbx"
 
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
@@ -16,12 +16,7 @@ import (
 const (
 	// defaultQueryLimit 未指定 Limit 时的默认返回行数。
 	defaultQueryLimit = 1000
-	// queryTimeLayout 查询时间字面量格式，固定 6 位小数以对齐微秒精度。
-	queryTimeLayout = "2006-01-02 15:04:05.000000"
 )
-
-// queryLocation 查询时间条件的时区，需与库会话时区（DSN timezone）一致。
-var queryLocation = time.FixedZone("CST", 8*60*60)
 
 // aggFuncs 支持的聚合函数白名单，避免把外部输入直接拼进 SQL。
 var aggFuncs = map[AggFunc]struct{}{
@@ -211,9 +206,10 @@ func formatFilterValue(value any) (string, error) {
 	}
 }
 
-// formatMicro 把 Unix 微秒格式化为库会话时区下的微秒精度时间文本。
+// formatMicro 把 Unix 微秒按 Carbon 默认时区格式化为微秒精度文本。
+// 默认时区（Asia/Shanghai）由 carbonx.init 设置，必须与库会话时区（DSN timezone）一致。
 func formatMicro(value int64) string {
-	return time.UnixMicro(value).In(queryLocation).Format(queryTimeLayout)
+	return carbonx.FormatUnixMicro(value)
 }
 
 // normalizeValue 把驱动返回的字节切片统一成字符串，其余类型原样返回。

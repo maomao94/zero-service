@@ -20,7 +20,7 @@ func TestBuildSQLRaw(t *testing.T) {
 	}
 
 	want := "SELECT * FROM iec104.mf_10_10_1_1_2404_1_1001" +
-		" WHERE ts >= '2023-11-15 06:13:20.000000' AND ts <= '2023-11-15 06:13:21.000000'" +
+		" WHERE ts >= '2023-11-15 06:13:20' AND ts <= '2023-11-15 06:13:21'" +
 		" ORDER BY ts DESC LIMIT 10"
 	if stmt != want {
 		t.Fatalf("buildSQL() = %q, want %q", stmt, want)
@@ -60,7 +60,7 @@ func TestBuildSQLAggregate(t *testing.T) {
 	}
 
 	want := "SELECT _wstart AS ts, avg(ioa_value) AS agg_value FROM iec104.mf_1_1_1001" +
-		" WHERE ts >= '2023-11-15 06:13:20.000000' AND ts <= '2023-11-15 06:14:20.000000'" +
+		" WHERE ts >= '2023-11-15 06:13:20' AND ts <= '2023-11-15 06:14:20'" +
 		" INTERVAL(60000000u) ORDER BY ts ASC LIMIT 100"
 	if stmt != want {
 		t.Fatalf("buildSQL() = %q, want %q", stmt, want)
