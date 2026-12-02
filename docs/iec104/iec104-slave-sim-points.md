@@ -92,5 +92,5 @@ SELECT COUNT(*) FROM iec104.iec_packed_single_point;   -- 1
 ```sql
 SELECT ts, asdu_type_id, point_type, ioa_value, qds, body_time
 FROM iec104.iec_single_point
-WHERE tag_station = 'MOCK_213' AND tag_coa = 1 AND tag_ioa = 100;
+WHERE tag_link_id = 'h1h52i5nxbw9yhfa3tys' AND tag_coa = 1 AND tag_ioa = 100;
 ```

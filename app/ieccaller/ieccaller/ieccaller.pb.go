@@ -1620,18 +1620,25 @@ type PbDevicePointMapping struct {
 	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
 	CreateTime    string                 `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	UpdateTime    string                 `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	TagStation    string                 `protobuf:"bytes,4,opt,name=tag_station,json=tagStation,proto3" json:"tag_station,omitempty"`
-	Coa           int64                  `protobuf:"varint,5,opt,name=coa,proto3" json:"coa,omitempty"`
-	Ioa           int64                  `protobuf:"varint,6,opt,name=ioa,proto3" json:"ioa,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,7,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,8,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	EnablePush    int32                  `protobuf:"varint,10,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"` // 0: 禁用推送, 1: 启用推送
-	Description   string                 `protobuf:"bytes,11,opt,name=description,proto3" json:"description,omitempty"`                  // 点位描述信息
-	Ext1          string                 `protobuf:"bytes,12,opt,name=ext1,proto3" json:"ext1,omitempty"`
-	Ext2          string                 `protobuf:"bytes,13,opt,name=ext2,proto3" json:"ext2,omitempty"`
-	Ext3          string                 `protobuf:"bytes,14,opt,name=ext3,proto3" json:"ext3,omitempty"`
-	Ext4          string                 `protobuf:"bytes,15,opt,name=ext4,proto3" json:"ext4,omitempty"`
-	Ext5          string                 `protobuf:"bytes,16,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	CreateUser    string                 `protobuf:"bytes,4,opt,name=create_user,json=createUser,proto3" json:"create_user,omitempty"`
+	UpdateUser    string                 `protobuf:"bytes,5,opt,name=update_user,json=updateUser,proto3" json:"update_user,omitempty"`
+	DeptCode      string                 `protobuf:"bytes,6,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	Station       string                 `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
+	LinkId        string                 `protobuf:"bytes,8,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	Host          string                 `protobuf:"bytes,9,opt,name=host,proto3" json:"host,omitempty"`
+	Port          int64                  `protobuf:"varint,10,opt,name=port,proto3" json:"port,omitempty"`
+	PointId       string                 `protobuf:"bytes,11,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	Coa           int64                  `protobuf:"varint,12,opt,name=coa,proto3" json:"coa,omitempty"`
+	Ioa           int64                  `protobuf:"varint,13,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,14,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName    string                 `protobuf:"bytes,15,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	EnablePush    int32                  `protobuf:"varint,16,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
+	Description   string                 `protobuf:"bytes,17,opt,name=description,proto3" json:"description,omitempty"`
+	Ext1          string                 `protobuf:"bytes,18,opt,name=ext1,proto3" json:"ext1,omitempty"`
+	Ext2          string                 `protobuf:"bytes,19,opt,name=ext2,proto3" json:"ext2,omitempty"`
+	Ext3          string                 `protobuf:"bytes,20,opt,name=ext3,proto3" json:"ext3,omitempty"`
+	Ext4          string                 `protobuf:"bytes,21,opt,name=ext4,proto3" json:"ext4,omitempty"`
+	Ext5          string                 `protobuf:"bytes,22,opt,name=ext5,proto3" json:"ext5,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1687,9 +1694,58 @@ func (x *PbDevicePointMapping) GetUpdateTime() string {
 	return ""
 }
 
-func (x *PbDevicePointMapping) GetTagStation() string {
+func (x *PbDevicePointMapping) GetCreateUser() string {
 	if x != nil {
-		return x.TagStation
+		return x.CreateUser
+	}
+	return ""
+}
+
+func (x *PbDevicePointMapping) GetUpdateUser() string {
+	if x != nil {
+		return x.UpdateUser
+	}
+	return ""
+}
+
+func (x *PbDevicePointMapping) GetDeptCode() string {
+	if x != nil {
+		return x.DeptCode
+	}
+	return ""
+}
+
+func (x *PbDevicePointMapping) GetStation() string {
+	if x != nil {
+		return x.Station
+	}
+	return ""
+}
+
+func (x *PbDevicePointMapping) GetLinkId() string {
+	if x != nil {
+		return x.LinkId
+	}
+	return ""
+}
+
+func (x *PbDevicePointMapping) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *PbDevicePointMapping) GetPort() int64 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *PbDevicePointMapping) GetPointId() string {
+	if x != nil {
+		return x.PointId
 	}
 	return ""
 }
@@ -1861,9 +1917,13 @@ func (x *QueryPointMappingByIdRes) GetMapping() *PbDevicePointMapping {
 
 type QueryPointMappingByKeyReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TagStation    string                 `protobuf:"bytes,1,opt,name=tag_station,json=tagStation,proto3" json:"tag_station,omitempty"`
-	Coa           int64                  `protobuf:"varint,2,opt,name=coa,proto3" json:"coa,omitempty"`
-	Ioa           int64                  `protobuf:"varint,3,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	PointId       string                 `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	LinkId        string                 `protobuf:"bytes,2,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	Host          string                 `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
+	Port          int64                  `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
+	Coa           int64                  `protobuf:"varint,5,opt,name=coa,proto3" json:"coa,omitempty"`
+	Ioa           int64                  `protobuf:"varint,6,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	Station       string                 `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1898,11 +1958,32 @@ func (*QueryPointMappingByKeyReq) Descriptor() ([]byte, []int) {
 	return file_ieccaller_proto_rawDescGZIP(), []int{29}
 }
 
-func (x *QueryPointMappingByKeyReq) GetTagStation() string {
+func (x *QueryPointMappingByKeyReq) GetPointId() string {
 	if x != nil {
-		return x.TagStation
+		return x.PointId
 	}
 	return ""
+}
+
+func (x *QueryPointMappingByKeyReq) GetLinkId() string {
+	if x != nil {
+		return x.LinkId
+	}
+	return ""
+}
+
+func (x *QueryPointMappingByKeyReq) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *QueryPointMappingByKeyReq) GetPort() int64 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
 }
 
 func (x *QueryPointMappingByKeyReq) GetCoa() int64 {
@@ -1917,6 +1998,13 @@ func (x *QueryPointMappingByKeyReq) GetIoa() int64 {
 		return x.Ioa
 	}
 	return 0
+}
+
+func (x *QueryPointMappingByKeyReq) GetStation() string {
+	if x != nil {
+		return x.Station
+	}
+	return ""
 }
 
 type QueryPointMappingByKeyRes struct {
@@ -1965,11 +2053,15 @@ func (x *QueryPointMappingByKeyRes) GetMapping() *PbDevicePointMapping {
 
 type PageListPointMappingReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Page          int64                  `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`                         // 页码
-	PageSize      int64                  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"` // 每页大小
-	TagStation    string                 `protobuf:"bytes,3,opt,name=tag_station,json=tagStation,proto3" json:"tag_station,omitempty"`
-	Coa           int64                  `protobuf:"varint,4,opt,name=coa,proto3" json:"coa,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Page          int64                  `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize      int64                  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	Station       string                 `protobuf:"bytes,3,opt,name=station,proto3" json:"station,omitempty"`
+	LinkId        string                 `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	Host          string                 `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`
+	Port          int64                  `protobuf:"varint,6,opt,name=port,proto3" json:"port,omitempty"`
+	PointId       string                 `protobuf:"bytes,7,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	Coa           int64                  `protobuf:"varint,8,opt,name=coa,proto3" json:"coa,omitempty"`
+	DeviceId      string                 `protobuf:"bytes,9,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2018,9 +2110,37 @@ func (x *PageListPointMappingReq) GetPageSize() int64 {
 	return 0
 }
 
-func (x *PageListPointMappingReq) GetTagStation() string {
+func (x *PageListPointMappingReq) GetStation() string {
 	if x != nil {
-		return x.TagStation
+		return x.Station
+	}
+	return ""
+}
+
+func (x *PageListPointMappingReq) GetLinkId() string {
+	if x != nil {
+		return x.LinkId
+	}
+	return ""
+}
+
+func (x *PageListPointMappingReq) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *PageListPointMappingReq) GetPort() int64 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *PageListPointMappingReq) GetPointId() string {
+	if x != nil {
+		return x.PointId
 	}
 	return ""
 }
@@ -2093,8 +2213,8 @@ func (x *PageListPointMappingRes) GetMappings() []*PbDevicePointMapping {
 
 type ClearPointMappingCacheReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Keys          []string               `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`                         // 缓存key列表
-	KeyInfos      []*CacheKeyInfo        `protobuf:"bytes,2,rep,name=key_infos,json=keyInfos,proto3" json:"key_infos,omitempty"` // 缓存key信息列表，用于根据tagStation、coa、ioa生成key
+	Keys          []string               `protobuf:"bytes,1,rep,name=keys,proto3" json:"keys,omitempty"`
+	KeyInfos      []*CacheKeyInfo        `protobuf:"bytes,2,rep,name=key_infos,json=keyInfos,proto3" json:"key_infos,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2145,9 +2265,13 @@ func (x *ClearPointMappingCacheReq) GetKeyInfos() []*CacheKeyInfo {
 
 type CacheKeyInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	TagStation    string                 `protobuf:"bytes,1,opt,name=tag_station,json=tagStation,proto3" json:"tag_station,omitempty"`
-	Coa           int64                  `protobuf:"varint,2,opt,name=coa,proto3" json:"coa,omitempty"`
-	Ioa           int64                  `protobuf:"varint,3,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	PointId       string                 `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	LinkId        string                 `protobuf:"bytes,2,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	Host          string                 `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
+	Port          int64                  `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
+	Coa           int64                  `protobuf:"varint,5,opt,name=coa,proto3" json:"coa,omitempty"`
+	Ioa           int64                  `protobuf:"varint,6,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	Station       string                 `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2182,11 +2306,32 @@ func (*CacheKeyInfo) Descriptor() ([]byte, []int) {
 	return file_ieccaller_proto_rawDescGZIP(), []int{34}
 }
 
-func (x *CacheKeyInfo) GetTagStation() string {
+func (x *CacheKeyInfo) GetPointId() string {
 	if x != nil {
-		return x.TagStation
+		return x.PointId
 	}
 	return ""
+}
+
+func (x *CacheKeyInfo) GetLinkId() string {
+	if x != nil {
+		return x.LinkId
+	}
+	return ""
+}
+
+func (x *CacheKeyInfo) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *CacheKeyInfo) GetPort() int64 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
 }
 
 func (x *CacheKeyInfo) GetCoa() int64 {
@@ -2201,6 +2346,13 @@ func (x *CacheKeyInfo) GetIoa() int64 {
 		return x.Ioa
 	}
 	return 0
+}
+
+func (x *CacheKeyInfo) GetStation() string {
+	if x != nil {
+		return x.Station
+	}
+	return ""
 }
 
 type ClearPointMappingCacheRes struct {
@@ -2651,59 +2803,75 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x03coa\x18\x03 \x01(\rR\x03coa\x12\x10\n" +
 	"\x03ioa\x18\x04 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x05 \x01(\x04R\x05value\x12\x1b\n" +
-	"\twith_time\x18\x06 \x01(\bR\bwithTime\"\xa7\x03\n" +
+	"\twith_time\x18\x06 \x01(\bR\bwithTime\"\xc6\x04\n" +
 	"\x14PbDevicePointMapping\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1f\n" +
 	"\vcreate_time\x18\x02 \x01(\tR\n" +
 	"createTime\x12\x1f\n" +
 	"\vupdate_time\x18\x03 \x01(\tR\n" +
 	"updateTime\x12\x1f\n" +
-	"\vtag_station\x18\x04 \x01(\tR\n" +
-	"tagStation\x12\x10\n" +
-	"\x03coa\x18\x05 \x01(\x03R\x03coa\x12\x10\n" +
-	"\x03ioa\x18\x06 \x01(\x03R\x03ioa\x12\x1b\n" +
-	"\tdevice_id\x18\a \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vdevice_name\x18\b \x01(\tR\n" +
+	"\vcreate_user\x18\x04 \x01(\tR\n" +
+	"createUser\x12\x1f\n" +
+	"\vupdate_user\x18\x05 \x01(\tR\n" +
+	"updateUser\x12\x1b\n" +
+	"\tdept_code\x18\x06 \x01(\tR\bdeptCode\x12\x18\n" +
+	"\astation\x18\a \x01(\tR\astation\x12\x17\n" +
+	"\alink_id\x18\b \x01(\tR\x06linkId\x12\x12\n" +
+	"\x04host\x18\t \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\n" +
+	" \x01(\x03R\x04port\x12\x19\n" +
+	"\bpoint_id\x18\v \x01(\tR\apointId\x12\x10\n" +
+	"\x03coa\x18\f \x01(\x03R\x03coa\x12\x10\n" +
+	"\x03ioa\x18\r \x01(\x03R\x03ioa\x12\x1b\n" +
+	"\tdevice_id\x18\x0e \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\x0f \x01(\tR\n" +
 	"deviceName\x12\x1f\n" +
-	"\venable_push\x18\n" +
-	" \x01(\x05R\n" +
+	"\venable_push\x18\x10 \x01(\x05R\n" +
 	"enablePush\x12 \n" +
-	"\vdescription\x18\v \x01(\tR\vdescription\x12\x12\n" +
-	"\x04ext1\x18\f \x01(\tR\x04ext1\x12\x12\n" +
-	"\x04ext2\x18\r \x01(\tR\x04ext2\x12\x12\n" +
-	"\x04ext3\x18\x0e \x01(\tR\x04ext3\x12\x12\n" +
-	"\x04ext4\x18\x0f \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\x10 \x01(\tR\x04ext5J\x04\b\t\x10\n" +
-	"R\rtd_table_type\"*\n" +
+	"\vdescription\x18\x11 \x01(\tR\vdescription\x12\x12\n" +
+	"\x04ext1\x18\x12 \x01(\tR\x04ext1\x12\x12\n" +
+	"\x04ext2\x18\x13 \x01(\tR\x04ext2\x12\x12\n" +
+	"\x04ext3\x18\x14 \x01(\tR\x04ext3\x12\x12\n" +
+	"\x04ext4\x18\x15 \x01(\tR\x04ext4\x12\x12\n" +
+	"\x04ext5\x18\x16 \x01(\tR\x04ext5\"*\n" +
 	"\x18QueryPointMappingByIdReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"U\n" +
 	"\x18QueryPointMappingByIdRes\x129\n" +
-	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"`\n" +
-	"\x19QueryPointMappingByKeyReq\x12\x1f\n" +
-	"\vtag_station\x18\x01 \x01(\tR\n" +
-	"tagStation\x12\x10\n" +
-	"\x03coa\x18\x02 \x01(\x03R\x03coa\x12\x10\n" +
-	"\x03ioa\x18\x03 \x01(\x03R\x03ioa\"V\n" +
+	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xb5\x01\n" +
+	"\x19QueryPointMappingByKeyReq\x12\x19\n" +
+	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x17\n" +
+	"\alink_id\x18\x02 \x01(\tR\x06linkId\x12\x12\n" +
+	"\x04host\x18\x03 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x04 \x01(\x03R\x04port\x12\x10\n" +
+	"\x03coa\x18\x05 \x01(\x03R\x03coa\x12\x10\n" +
+	"\x03ioa\x18\x06 \x01(\x03R\x03ioa\x12\x18\n" +
+	"\astation\x18\a \x01(\tR\astation\"V\n" +
 	"\x19QueryPointMappingByKeyRes\x129\n" +
-	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\x9a\x01\n" +
+	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xef\x01\n" +
 	"\x17PageListPointMappingReq\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\x03R\x04page\x12\x1b\n" +
-	"\tpage_size\x18\x02 \x01(\x03R\bpageSize\x12\x1f\n" +
-	"\vtag_station\x18\x03 \x01(\tR\n" +
-	"tagStation\x12\x10\n" +
-	"\x03coa\x18\x04 \x01(\x03R\x03coa\x12\x1b\n" +
-	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\"l\n" +
+	"\tpage_size\x18\x02 \x01(\x03R\bpageSize\x12\x18\n" +
+	"\astation\x18\x03 \x01(\tR\astation\x12\x17\n" +
+	"\alink_id\x18\x04 \x01(\tR\x06linkId\x12\x12\n" +
+	"\x04host\x18\x05 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x06 \x01(\x03R\x04port\x12\x19\n" +
+	"\bpoint_id\x18\a \x01(\tR\apointId\x12\x10\n" +
+	"\x03coa\x18\b \x01(\x03R\x03coa\x12\x1b\n" +
+	"\tdevice_id\x18\t \x01(\tR\bdeviceId\"l\n" +
 	"\x17PageListPointMappingRes\x12\x14\n" +
 	"\x05total\x18\x01 \x01(\x03R\x05total\x12;\n" +
 	"\bmappings\x18\x02 \x03(\v2\x1f.ieccaller.PbDevicePointMappingR\bmappings\"e\n" +
 	"\x19ClearPointMappingCacheReq\x12\x12\n" +
 	"\x04keys\x18\x01 \x03(\tR\x04keys\x124\n" +
-	"\tkey_infos\x18\x02 \x03(\v2\x17.ieccaller.CacheKeyInfoR\bkeyInfos\"S\n" +
-	"\fCacheKeyInfo\x12\x1f\n" +
-	"\vtag_station\x18\x01 \x01(\tR\n" +
-	"tagStation\x12\x10\n" +
-	"\x03coa\x18\x02 \x01(\x03R\x03coa\x12\x10\n" +
-	"\x03ioa\x18\x03 \x01(\x03R\x03ioa\"@\n" +
+	"\tkey_infos\x18\x02 \x03(\v2\x17.ieccaller.CacheKeyInfoR\bkeyInfos\"\xa8\x01\n" +
+	"\fCacheKeyInfo\x12\x19\n" +
+	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x17\n" +
+	"\alink_id\x18\x02 \x01(\tR\x06linkId\x12\x12\n" +
+	"\x04host\x18\x03 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x04 \x01(\x03R\x04port\x12\x10\n" +
+	"\x03coa\x18\x05 \x01(\x03R\x03coa\x12\x10\n" +
+	"\x03ioa\x18\x06 \x01(\x03R\x03ioa\x12\x18\n" +
+	"\astation\x18\a \x01(\tR\astation\"@\n" +
 	"\x19ClearPointMappingCacheRes\x12#\n" +
 	"\rcleared_count\x18\x01 \x01(\x03R\fclearedCount\"\x0f\n" +
 	"\rListTypeChReq\"\xcf\x01\n" +

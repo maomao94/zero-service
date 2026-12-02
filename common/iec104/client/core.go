@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zero-service/common/iec104"
+	"zero-service/common/iec104/util"
 
 	"github.com/spf13/cast"
 	"github.com/wendy512/go-iecp5/asdu"
@@ -16,8 +17,12 @@ import (
 )
 
 type ClientConfig struct {
-	Host              string
-	Port              int
+	Host string
+	Port int
+	// Station 业务站点标识，必填；同一站点可以对应多条从站链路。
+	Station string
+	// LinkID 链路标识，由 NewClient 根据 host/port 计算，不读取配置文件。
+	LinkID            string         `json:"-"`
 	AutoConnect       bool           `json:",default=true"`
 	ReconnectInterval time.Duration  `json:",default=1m"`
 	LogEnable         bool           `json:",default=true"`
@@ -29,8 +34,17 @@ func (cfg ClientConfig) Validate() error {
 	if cfg.Host == "" {
 		return fmt.Errorf("host is required")
 	}
+	if err := util.CheckHost(cfg.Host); err != nil {
+		return fmt.Errorf("invalid host: %w", err)
+	}
 	if cfg.Port <= 0 || cfg.Port > 65535 {
 		return fmt.Errorf("invalid port: %d", cfg.Port)
+	}
+	if cfg.Station == "" {
+		return fmt.Errorf("station is required")
+	}
+	if len(cfg.Station) > util.StationMaxBytes {
+		return fmt.Errorf("station is too long: %d bytes", len(cfg.Station))
 	}
 	return nil
 }
@@ -49,6 +63,7 @@ type Client struct {
 	client104    *cs104.Client
 	cfg          ClientConfig
 	asduCall     ASDUCall
+	asduFactory  func(ClientConfig) ASDUCall
 	running      atomic.Bool
 	handler      *ClientHandler
 	cmdReplyPool *CommandReplyPool
@@ -69,10 +84,11 @@ func WithAck() CommandOption {
 	}
 }
 
-// WithASDUHandler 设置ASDU处理器
-func WithASDUHandler(handler ASDUCall) ClientOption {
+// WithASDUHandler 设置ASDU处理器工厂。
+// 工厂在 NewClient 完成配置归一化（补齐 LinkID）后调用，处理器能拿到最终配置。
+func WithASDUHandler(factory func(ClientConfig) ASDUCall) ClientOption {
 	return func(c *Client) {
-		c.asduCall = handler
+		c.asduFactory = factory
 	}
 }
 
@@ -101,6 +117,10 @@ func NewClient(cfg ClientConfig, opts ...ClientOption) (*Client, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
+	cfg.LinkID = util.LinkID(cfg.Host, cfg.Port)
+	if !util.ValidLinkID(cfg.LinkID) {
+		return nil, fmt.Errorf("invalid linkId: %s", cfg.LinkID)
+	}
 
 	cmdReplyTTL := 10 * time.Second
 	client := &Client{
@@ -114,15 +134,19 @@ func NewClient(cfg ClientConfig, opts ...ClientOption) (*Client, error) {
 	for _, opt := range opts {
 		opt(client)
 	}
+	if client.asduFactory != nil {
+		client.asduCall = client.asduFactory(cfg)
+	}
 
 	// 初始化客户端处理器
 	client.handler = &ClientHandler{
 		call:    client.asduCall,
 		metrics: stat.NewMetrics(fmt.Sprintf("tcp-%s_%d", cfg.Host, cfg.Port)),
 		traceOpts: iec104.FrameTraceOptions{
-			Host:      cfg.Host,
-			Port:      cfg.Port,
-			StationId: stationIdFromMeta(cfg.MetaData, cfg.Host, cfg.Port),
+			Host:    cfg.Host,
+			Port:    cfg.Port,
+			Station: cfg.Station,
+			LinkID:  cfg.LinkID,
 		},
 	}
 
@@ -551,11 +575,4 @@ func activationCoa() asdu.CauseOfTransmission {
 		IsNegative: false,
 		Cause:      asdu.Activation,
 	}
-}
-
-func stationIdFromMeta(meta map[string]any, host string, port int) string {
-	if sid, ok := meta["stationId"].(string); ok && sid != "" {
-		return sid
-	}
-	return fmt.Sprintf("%s:%d", host, port)
 }

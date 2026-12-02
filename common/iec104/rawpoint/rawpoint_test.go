@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
 	"zero-service/facade/streamevent/streamevent"
 )
@@ -16,6 +17,7 @@ const testMsgID = "0123456789abcdef0123456789abcdef"
 func validMsg() *streamevent.MsgBody {
 	return &streamevent.MsgBody{
 		MsgId:       testMsgID,
+		Station:     "S1",
 		Host:        "10.0.0.1",
 		Port:        2404,
 		Asdu:        "M_SP_NA_1",
@@ -62,8 +64,8 @@ func TestSchemasMatchDDL(t *testing.T) {
 		if schema.Columns[0].Name != "ts" {
 			t.Fatalf("%s: first column must be ts, got %q", schema.Stable, schema.Columns[0].Name)
 		}
-		if len(schema.Tags) != 3 {
-			t.Fatalf("%s: got %d tags, want 3", schema.Stable, len(schema.Tags))
+		if len(schema.Tags) != 5 {
+			t.Fatalf("%s: got %d tags, want 5", schema.Stable, len(schema.Tags))
 		}
 	}
 
@@ -251,8 +253,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			if point.Stable != c.stable {
 				t.Fatalf("stable: got %q, want %q", point.Stable, c.stable)
 			}
-			if point.Table != c.prefix+"_S1_1_100" {
-				t.Fatalf("table: got %q", point.Table)
+			if want := c.prefix + "_" + util.LinkID("10.0.0.1", 2404) + "_1_100"; point.Table != want {
+				t.Fatalf("table: got %q, want %q", point.Table, want)
 			}
 			schema := schemaByStable(t, c.stable)
 			if len(point.Values) != len(schema.Columns) {
@@ -275,8 +277,8 @@ func TestFromMsgBodyUnknownFallsBackToUnknownStable(t *testing.T) {
 	if point.Stable != StableUnknown {
 		t.Fatalf("stable: got %q, want %q", point.Stable, StableUnknown)
 	}
-	if point.Table != PrefixUnknown+"_S1_1_100" {
-		t.Fatalf("table: got %q", point.Table)
+	if want := PrefixUnknown + "_" + util.LinkID("10.0.0.1", 2404) + "_1_100"; point.Table != want {
+		t.Fatalf("table: got %q, want %q", point.Table, want)
 	}
 	if point.Values[9] != m.BodyRaw {
 		t.Fatalf("body_raw should be kept, got %#v", point.Values[9])
@@ -334,44 +336,57 @@ func TestFromMsgBodyBatchCountsIgnored(t *testing.T) {
 	}
 }
 
-func TestFromMsgBodyFallsBackToGeneratedStation(t *testing.T) {
+func TestFromMsgBodyInvalidUTF8HostReason(t *testing.T) {
+	// 非法 UTF-8 的 host 会在归一化时膨胀，必须拒绝，且原因里要带原始 host 便于定位。
 	m := validMsg()
-	m.MetaDataRaw = ""
-	point, ok := FromMsgBody(m)
-	if !ok {
-		t.Fatal("expected point")
+	m.Host = strings.Repeat("\xff", util.HostIDMaxBytes)
+
+	_, err := fromMsgBody(m)
+	if err == nil {
+		t.Fatal("invalid utf8 host should be rejected")
 	}
-	if point.Table != PrefixSinglePoint+"_10_0_0_1_2404_1_100" {
-		t.Fatalf("unexpected table %q", point.Table)
+	if !strings.Contains(err.Error(), "UTF-8") || !strings.Contains(err.Error(), `\xff`) {
+		t.Fatalf("reason should carry UTF-8 detail and original host, got %v", err)
 	}
 }
 
-func TestValidateStationID(t *testing.T) {
-	bad := []string{
-		"station-001",
-		"station 001",
-		"站点001",
-		"station;drop",
-		strings.Repeat("s", 65),
+func TestFromMsgBodyRequiresStation(t *testing.T) {
+	m := validMsg()
+	m.Station = ""
+	if _, ok := FromMsgBody(m); ok {
+		t.Fatal("empty station should be rejected")
 	}
-	for _, sid := range bad {
+}
+
+func TestStationTagNotRestricted(t *testing.T) {
+	for _, station := range []string{"station-001", "station 001", "站点001", "330KV"} {
 		m := validMsg()
-		m.MetaDataRaw = `{"stationId":"` + sid + `"}`
-		if _, ok := FromMsgBody(m); ok {
-			t.Fatalf("station %q should be rejected", sid)
+		m.Station = station
+		if _, ok := FromMsgBody(m); !ok {
+			t.Fatalf("station %q should be accepted as a tag value", station)
 		}
 	}
 
 	m := validMsg()
-	m.MetaDataRaw = `{"stationId":"330KV_1"}`
-	if _, ok := FromMsgBody(m); !ok {
-		t.Fatal("valid station should be accepted")
+	m.Station = strings.Repeat("s", 65)
+	if _, ok := FromMsgBody(m); ok {
+		t.Fatal("oversized station should be rejected")
 	}
+}
 
-	m = validMsg()
-	m.MetaDataRaw = `{"stationId":""}`
+func TestFromMsgBodyRejectsPointIDMismatch(t *testing.T) {
+	m := validMsg()
+	m.PointId = util.PointID(util.LinkID("10.0.0.1", 2404), 1, 999)
+	if _, ok := FromMsgBody(m); ok {
+		t.Fatal("mismatched pointId should be rejected")
+	}
+}
+
+func TestFromMsgBodyAcceptsComputedPointID(t *testing.T) {
+	m := validMsg()
+	m.PointId = util.PointID(util.LinkID("10.0.0.1", 2404), 1, 100)
 	if _, ok := FromMsgBody(m); !ok {
-		t.Fatal("empty station id should fall back to generated one")
+		t.Fatal("computed pointId should be accepted")
 	}
 }
 

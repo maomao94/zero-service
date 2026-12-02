@@ -9,7 +9,9 @@
 --      再加一张 iec_unknown 兜底，共 13 张。
 --   2. 不按 asduTypeId 建表：NA/TA/TB 只是时标变体，body 结构相同，
 --      同一点位必须落在同一张表，用 asdu_type_id 列区分。
---   3. 子表按点位维度生成：<prefix>_<stationId>_<coa>_<ioa>。
+--   3. 子表按点位维度生成：<prefix>_<linkId>_<coa>_<ioa>。
+--      linkId = h + base36(host + 0x00 + port)，只用于子表名；
+--      station 是业务标签，不参与唯一键，同一站点可以有多条从站链路。
 --      TDengine 表名是库级唯一，不同超表下不能重名，因此每张表有独立前缀。
 --   4. 只落协议层字段，不做业务归类；派生字段不落库：
 --      qdsDesc、qdpDesc、nva、stn、cdn、gc、cl1、cl2、cl3 均可由原始字段派生，
@@ -38,6 +40,13 @@
 --
 -- 子表前缀：
 --   sp_  dp_  ms_  mn_  stp_  bo_  mf_  ctr_  ep_  eps_  epo_  ps_  unk_
+--
+-- 标签：
+--   tag_station  业务站点标识，来自 IecServerConfig[].Station，可重复
+--   tag_link_id  链路标识，由 NewClient 根据 host/port 计算，动环设备维度
+--   tag_coa      104 公共地址
+--   tag_ioa      104 信息对象地址
+--   tag_point_id 点位全局唯一标识，格式：<linkId>_<base36(coa + 0x00 + ioa)>
 --
 -- 列名与 facade/streamevent/rawpoint 包的 Schema 定义保持一致
 -- （INSERT 已显式列出列名），新增或调整列时两处需同步。
@@ -94,13 +103,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   ext_4        VARCHAR(64),
   -- 点位映射扩展字段5
   ext_5        VARCHAR(64)
-) TAGS (
-  -- 站点标识，默认由 host:port 生成，可被 metaData.stationId 覆盖
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
-  tag_ioa      INT
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -132,10 +145,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -169,10 +189,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   ext_3         VARCHAR(64),
   ext_4         VARCHAR(64),
   ext_5         VARCHAR(64)
-) TAGS (
-  tag_station   VARCHAR(64),
-  tag_coa       INT,
-  tag_ioa       INT
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
+  tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
+  tag_coa      INT,
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -204,10 +231,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -240,10 +274,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -275,10 +316,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -310,10 +358,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -348,10 +403,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
   ext_3            VARCHAR(64),
   ext_4            VARCHAR(64),
   ext_5            VARCHAR(64)
-) TAGS (
-  tag_station      VARCHAR(64),
-  tag_coa          INT,
-  tag_ioa          INT
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
+  tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
+  tag_coa      INT,
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -387,10 +449,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -424,10 +493,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -461,10 +537,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -497,10 +580,17 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
 -- ---------------------------------------------------------------------------
@@ -525,22 +615,19 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
   ext_3        VARCHAR(64),
   ext_4        VARCHAR(64),
   ext_5        VARCHAR(64)
-) TAGS (
+ ) TAGS (
+  -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
+  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  tag_link_id  VARCHAR(64),
+  -- 104 公共地址
   tag_coa      INT,
-  tag_ioa      INT
+  -- 104 信息对象地址
+  tag_ioa      INT,
+  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  tag_point_id VARCHAR(80)
 );
 
--- 旧表升级说明
--- 旧版单表 raw_point_data（ioa_value VARCHAR 结构）升级到本文件的多超表结构时：
---   测试环境（允许丢弃历史原始数据）：
---     DROP STABLE IF EXISTS iec104.raw_point_data;
---     重新执行本文件，并同步升级 streamevent / iecstash 镜像；
---   生产环境（需保留历史数据）：
---     新表与旧表并行写入一段时间，确认新链路稳定后再迁移旧数据，
---     不要直接 DROP 旧超表；
---   TDengine 不支持列改类型或表改名，旧数据迁移需按信息体结构分别导入。
---
--- 仅新增列时（不涉及表拆分），可直接在对应超表上补列，
--- TDengine 会同步作用到全部子表，历史行取 NULL：
---   ALTER STABLE iec104.iec_single_point ADD COLUMN xxx VARCHAR(64);
+-- 本版本不兼容旧表结构：
+--   直接 DROP 13 张 iec_* 超表后重新执行本文件即可；
+--   如需保留历史数据，请自行按新结构迁移。

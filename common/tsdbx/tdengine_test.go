@@ -57,7 +57,7 @@ func TestRenderLiteral(t *testing.T) {
 		in   any
 		want string
 	}{
-		{name: "time", kind: KindTimestamp, in: ts, want: "'2026-12-01 10:20:30.456000'"},
+		{name: "time", kind: KindTimestamp, in: ts, want: "'2026-12-01 10:20:30.456'"},
 		{name: "time string", kind: KindTimestamp, in: "2026-12-01 10:20:30.456789", want: "'2026-12-01 10:20:30.456789'"},
 		{name: "int", kind: KindInt, in: uint32(7), want: "7"},
 		{name: "string quote", kind: KindString, in: "a'b", want: "'a''b'"},

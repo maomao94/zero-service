@@ -134,13 +134,15 @@ func GetDataType(typeId asdu.TypeID) DataType {
 }
 
 func IecLogContext(ctx context.Context, packet *asdu.ASDU, traceOpts iec104.FrameTraceOptions) context.Context {
-	ctx = context.WithValue(ctx, "stationId", traceOpts.StationId)
+	ctx = context.WithValue(ctx, "station", traceOpts.Station)
+	ctx = context.WithValue(ctx, "linkId", traceOpts.LinkID)
 	typeCh := GetTypeCh(packet.Type)
 	return logx.ContextWithFields(ctx,
 		logx.Field("component", "iec104"),
 		logx.Field("host", traceOpts.Host),
 		logx.Field("port", traceOpts.Port),
-		logx.Field("stationId", traceOpts.StationId),
+		logx.Field("station", traceOpts.Station),
+		logx.Field("linkId", traceOpts.LinkID),
 		logx.Field("asduTypeId", typeCh.AsduTypeId),
 		logx.Field("asdu", typeCh.Asdu),
 		logx.Field("asduTypeCh", typeCh.AsduTypeCh),

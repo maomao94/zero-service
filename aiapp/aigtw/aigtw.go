@@ -16,6 +16,7 @@ import (
 	"zero-service/aiapp/aigtw/internal/svc"
 
 	"zero-service/common/authctx"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/gtwx"
 	_ "zero-service/common/nacosx"
 	"zero-service/common/tool"

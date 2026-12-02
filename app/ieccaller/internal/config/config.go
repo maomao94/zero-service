@@ -51,5 +51,9 @@ type Config struct {
 	MqttAsduChunkBytes int `json:",default=32768"` // 32KB（0.03125MB）
 	// MqttAsduFlushInterval 是 MQTT 最大攒批延迟；未配置时默认 100ms。
 	MqttAsduFlushInterval time.Duration `json:",default=100ms"`
-	GracePeriod           time.Duration `json:",default=10s"`
+	// MqttPublishConcurrency 是 MQTT 发布并发度：按 (topic, pointId) 哈希分片并行发布，
+	// 同一 topic 下同一点位仍串行保序；不同点位、不同 topic 可并发。
+	// 未配置或非正数时默认 8；配置为 1 表示单协程串行发布。
+	MqttPublishConcurrency int           `json:",default=8"`
+	GracePeriod            time.Duration `json:",default=10s"`
 }

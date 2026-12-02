@@ -3,15 +3,18 @@ package types
 import (
 	"errors"
 	"fmt"
-	"reflect"
-
-	"github.com/zeromicro/go-zero/core/mapping"
 )
 
 type MsgBody struct {
-	MsgId      string         `json:"msgId"`
-	Host       string         `json:"host"`
-	Port       int            `json:"port"`
+	MsgId string `json:"msgId"`
+	// Station 业务站点标识，来自 IecServerConfig[].Station，必填。
+	Station string `json:"station"`
+	// LinkId 链路标识，来自 IecServerConfig[].LinkId，缺省由 host/port 生成。
+	LinkId string `json:"linkId"`
+	Host   string `json:"host"`
+	Port   int    `json:"port"`
+	// PointId 点位全局唯一标识，格式 <linkId>_<base36(coa + 0x00 + ioa)>。
+	PointId    string         `json:"pointId"`
 	Asdu       string         `json:"asdu"`
 	AsduTypeId int            `json:"asduTypeId"` // 104 类型标识符
 	PointType  int            `json:"pointType"`  // 业务汇总分类
@@ -34,16 +37,13 @@ type PointMapping struct {
 }
 
 func (m *MsgBody) GetKey() (string, error) {
-	if m.Body == nil {
-		return "", errors.New("body is nil")
+	if m == nil {
+		return "", errors.New("msg body is nil")
 	}
-	rv := reflect.ValueOf(m.Body)
-	if err := mapping.ValidatePtr(rv); err != nil {
-		return "", err
+	if m.PointId == "" {
+		return "", errors.New("pointId is empty")
 	}
-	coa := fmt.Sprintf("%d", m.Coa)
-	ioaHex := IoaHexAddress(m.Body.GetIoa())
-	return fmt.Sprintf("%s_%s_%s", m.Host, coa, ioaHex), nil
+	return m.PointId, nil
 }
 
 func IoaHexAddress[T ~uint](ioa T) string {

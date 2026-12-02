@@ -25,12 +25,16 @@ func NewQueryPointMappingByKeyLogic(ctx context.Context, svcCtx *svc.ServiceCont
 	}
 }
 
-// 根据tagStation、coa、ioa查询点位绑定信息
+// 根据 pointId 或 host/port/coa/ioa 查询点位绑定信息
 func (l *QueryPointMappingByKeyLogic) QueryPointMappingByKey(in *ieccaller.QueryPointMappingByKeyReq) (*ieccaller.QueryPointMappingByKeyRes, error) {
 	if l.svcCtx.DevicePointMappingStore == nil {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "device point mapping model is not initialized")
 	}
-	mapping, err := l.svcCtx.DevicePointMappingStore.FindOneByTagStationCoaIoa(l.ctx, in.TagStation, in.Coa, in.Ioa)
+	pointID, err := resolvePointID(in.PointId, in.LinkId, in.Host, in.Port, in.Coa, in.Ioa)
+	if err != nil {
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_PARAM_INVALID, err, "点位标识不合法")
+	}
+	mapping, err := l.svcCtx.DevicePointMappingStore.FindOneByPointID(l.ctx, pointID)
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询点位映射失败")
 	}

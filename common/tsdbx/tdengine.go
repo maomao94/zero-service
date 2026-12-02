@@ -8,13 +8,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"zero-service/common/carbonx"
+
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
 	"golang.org/x/sync/errgroup"
 )
-
-// tdengineTimeLayout 文本时间格式，保留微秒以对齐建库 PRECISION 'us'；
-// 若库为 'ms'，TDengine 会自行截断到毫秒，因此同一格式对两种精度都兼容。
-const tdengineTimeLayout = "2006-01-02 15:04:05.000000"
 
 // tdengineWriter 基于 TDengine 的批量写入器。
 //
@@ -254,7 +252,8 @@ func renderLiteral(kind ColumnKind, v any) (string, error) {
 	case KindTimestamp:
 		switch t := v.(type) {
 		case time.Time:
-			return "'" + t.Format(tdengineTimeLayout) + "'", nil
+			// 统一走 carbonx：保留 t 自身时区，输出微秒精度；若库为 'ms'，TDengine 会自行截断。
+			return "'" + carbonx.FormatDateTimeMicro(t) + "'", nil
 		case string:
 			return "'" + escapeString(t) + "'", nil
 		case int64:

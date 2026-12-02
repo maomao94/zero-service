@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecagent/internal/iec"
 	"zero-service/app/iecagent/internal/server"
 	"zero-service/app/iecagent/internal/svc"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/grpcx"
 	server2 "zero-service/common/iec104/server"
 	"zero-service/common/tool"

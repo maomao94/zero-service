@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/grpcx"
 	_ "zero-service/common/nacosx"
 	"zero-service/common/tool"

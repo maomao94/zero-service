@@ -49,6 +49,10 @@ type ServiceContext struct {
 	broadcastPrefix     string
 	broadcastInstanceId string
 
+	// mqttTopicTemplates 是启动期预编译好的 MQTT topic 模板，避免每条 ASDU 重复 Parse。
+	// 配置没有热加载，模板在 NewServiceContext 里编译一次后只读使用。
+	mqttTopicTemplates []util.TopicTemplate
+
 	DB                      *gormx.DB
 	DevicePointMappingStore *gormmodel.DevicePointMappingStore
 }
@@ -59,12 +63,13 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		Config:        c,
 		ClientManager: client.NewClientManager(),
 	}
+	svcCtx.compileMqttTopicTemplates()
 	if svcCtx.IsBroadcast() && len(c.MqttConfig.Broker) == 0 {
 		logx.Must(fmt.Errorf("broadcast is enabled, but mqtt config is empty"))
 	}
-	uid, err := tool.SimpleUUID()
-	if err != nil {
-		logx.Must(fmt.Errorf("generate instance id failed: %w", err))
+	uid, uidErr := tool.SimpleUUID()
+	if uidErr != nil {
+		logx.Must(fmt.Errorf("generate instance id failed: %w", uidErr))
 	}
 	svcCtx.broadcastInstanceId = "iec-caller-" + uid
 	if len(c.KafkaConfig.Brokers) > 0 {
@@ -104,6 +109,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 			svcCtx.mqttPublishTimeout(),
 			c.MqttAsduChunkBytes,
 			c.MqttAsduFlushInterval,
+			c.MqttPublishConcurrency,
 		)
 	}
 	if len(c.StreamEventConf.Endpoints) > 0 || len(c.StreamEventConf.Target) > 0 {
@@ -132,27 +138,27 @@ func NewServiceContext(c config.Config) *ServiceContext {
 }
 
 func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa uint) error {
+	if data.PointId == "" {
+		if data.LinkId == "" {
+			data.LinkId = util.LinkID(data.Host, data.Port)
+		}
+		data.PointId = util.PointID(data.LinkId, uint32(data.Coa), int64(ioa))
+	}
 	key, _ := data.GetKey()
 	data.Time = carbonx.NowDateTimeMicro()
 
-	// 获取 stationId，从上下文或生成
-	stationId, ok := ctx.Value("stationId").(string)
-	if !ok {
-		stationId = util.GenerateStationId(data.Host, data.Port)
-		logx.WithContext(ctx).Debugf("stationId not found in context, generated | 上下文缺少 stationId，已生成, stationId: %s, msgId: %s", stationId, data.MsgId)
-	}
 	if svc.DevicePointMappingStore != nil {
-		query, exist, cacheErr := svc.DevicePointMappingStore.FindCacheOneByTagStationCoaIoa(ctx, stationId, int64(data.Coa), int64(ioa))
+		query, exist, cacheErr := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
 		if cacheErr != nil {
 			logx.WithContext(ctx).Errorf("point mapping cache lookup failed | 点位映射缓存查询失败, error: %v, msgId: %s", cacheErr, data.MsgId)
 			// 继续推送
 		} else {
 			if !exist {
-				logx.WithContext(ctx).Debugf("no point mapping found, continue pushing | 未找到点位映射，继续推送, stationId: %s, coa: %d, ioa: %d, msgId: %s", stationId, data.Coa, ioa, data.MsgId)
+				logx.WithContext(ctx).Debugf("no point mapping found, continue pushing | 未找到点位映射，继续推送, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
 				// 继续推送
 			} else {
 				if query.EnablePush != 1 {
-					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, stationId: %s, coa: %d, ioa: %d, msgId: %s", stationId, data.Coa, ioa, data.MsgId)
+					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
 					return nil
 				}
 				data.Pm = query.ToPointMapping()
@@ -193,16 +199,16 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 				return
 			}
 			mqttCtx := logx.WithFields(ctx, logx.Field("channel", "mqtt"))
-			topicPatterns := svc.Config.MqttConfig.Topic
-			if len(topicPatterns) == 0 {
+			topicTemplates := svc.mqttTopicTemplates
+			if len(topicTemplates) == 0 {
 				return
 			}
 
-			topics := make([]string, 0, len(topicPatterns))
-			for _, topicPattern := range topicPatterns {
-				topic, genErr := util.GenerateTopic(topicPattern, data)
+			topics := make([]string, 0, len(topicTemplates))
+			for _, topicTemplate := range topicTemplates {
+				topic, genErr := topicTemplate.Generate(data)
 				if genErr != nil {
-					logx.WithContext(mqttCtx).Debugf("generate MQTT topic failed | 生成 MQTT topic 失败, pattern: %s, error: %v", topicPattern, genErr)
+					logx.WithContext(mqttCtx).Debugf("generate MQTT topic failed | 生成 MQTT topic 失败, pattern: %s, error: %v", topicTemplate.Pattern(), genErr)
 					continue
 				}
 				topics = append(topics, topic)
@@ -210,7 +216,7 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			if len(topics) == 0 {
 				return
 			}
-			if err := svc.MqttAsduPusher.Write(asduPushMessage{payload: byteData, topics: topics}); err != nil {
+			if err := svc.MqttAsduPusher.Write(asduPushMessage{payload: byteData, topics: topics, pointId: data.PointId}); err != nil {
 				logx.WithContext(mqttCtx).Errorf("ASDU MQTT enqueue failed | MQTT 入队失败, error: %v", err)
 			} else {
 				logx.WithContext(mqttCtx).Debugf("ASDU MQTT enqueued | MQTT 入队成功, msgId: %s, topics: %v", data.MsgId, topics)
@@ -228,6 +234,24 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 		},
 	)
 	return nil
+}
+
+// compileMqttTopicTemplates 在启动期一次性解析 MQTT topic 模板。
+//
+// topic 模板来自启动配置，运行期不会变化，没必要每条 ASDU 重新 Parse。
+// 解析失败的模板直接丢弃并以 Error 记录：线上日志级别通常高于 Debug，如果只在
+// 推送时用 Debug 记录，配置写错会表现为对应 topic 静默丢数据。
+func (svc *ServiceContext) compileMqttTopicTemplates() {
+	patterns := svc.Config.MqttConfig.Topic
+	svc.mqttTopicTemplates = make([]util.TopicTemplate, 0, len(patterns))
+	for _, pattern := range patterns {
+		tmpl, err := util.CompileTopic(pattern)
+		if err != nil {
+			logx.Errorf("compile MQTT topic template failed, pattern is skipped | MQTT topic 模板预编译失败，已跳过, pattern: %s, error: %v", pattern, err)
+			continue
+		}
+		svc.mqttTopicTemplates = append(svc.mqttTopicTemplates, tmpl)
+	}
 }
 
 // mqttPublishTimeout 返回 MQTT 单次发布等待上限。

@@ -69,7 +69,13 @@ func main() {
 	serviceGroup.Add(s)
 
 	for _, cf := range c.IecServerConfig {
-		iecCli := client.MustNewClient(cf.ClientConfig, client.WithASDUHandler(iec.NewClientCall(ctx, cf)))
+		iecCli, err := client.NewClient(cf.ClientConfig, client.WithASDUHandler(func(cfg client.ClientConfig) client.ASDUCall {
+			return iec.NewClientCall(ctx, cfg)
+		}))
+		if err != nil {
+			logx.Errorf("create iec client failed, check config | IEC104 客户端创建失败，请检查配置, host: %s, port: %d, error: %v", cf.Host, cf.Port, err)
+			continue
+		}
 		serviceGroup.Add(iecCli)
 		ctx.ClientManager.PublishRegister(iecCli)
 	}

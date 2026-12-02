@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"time"
-	"zero-service/app/ieccaller/internal/config"
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/copierx"
 	"zero-service/common/iec104/client"
@@ -24,32 +23,24 @@ import (
 const asduTaskTimeout = 5 * time.Minute
 
 type ClientCall struct {
-	svcCtx    *svc.ServiceContext
-	config    config.IecServerConfig
-	stationId string
+	svcCtx *svc.ServiceContext
+	cfg    client.ClientConfig
 }
 
 var _ client.ASDUCall = (*ClientCall)(nil)
 
-func NewClientCall(svcCtx *svc.ServiceContext, config config.IecServerConfig) *ClientCall {
-	// 生成 stationId
-	stationId := util.GenerateStationId(config.Host, config.Port)
-	if len(config.MetaData) > 0 {
-		if sid, ok := config.MetaData["stationId"].(string); ok && sid != "" {
-			stationId = sid
-		}
-	}
+func NewClientCall(svcCtx *svc.ServiceContext, cfg client.ClientConfig) *ClientCall {
 	logx.WithContext(context.Background()).WithFields(
 		logx.Field("component", "iec104"),
-		logx.Field("host", config.Host),
-		logx.Field("port", config.Port),
-		logx.Field("stationId", stationId),
+		logx.Field("host", cfg.Host),
+		logx.Field("port", cfg.Port),
+		logx.Field("station", cfg.Station),
+		logx.Field("linkId", cfg.LinkID),
 	).Infof("client handler created | IEC104 从站处理器已创建")
 
 	return &ClientCall{
-		svcCtx:    svcCtx,
-		config:    config,
-		stationId: stationId,
+		svcCtx: svcCtx,
+		cfg:    cfg,
 	}
 }
 
@@ -183,14 +174,17 @@ func (c *ClientCall) pushASDU(ctx context.Context, data *types.MsgBody, ioa uint
 func (c *ClientCall) newMsgBody(ctx context.Context, packet *asdu.ASDU, msgId string, coa asdu.CommonAddr, body types.IoaGetter) *types.MsgBody {
 	return &types.MsgBody{
 		MsgId:      msgId,
-		Host:       c.config.Host,
-		Port:       c.config.Port,
+		Station:    c.cfg.Station,
+		LinkId:     c.cfg.LinkID,
+		Host:       c.cfg.Host,
+		Port:       c.cfg.Port,
+		PointId:    util.PointID(c.cfg.LinkID, uint32(coa), int64(body.GetIoa())),
 		Asdu:       client.GenTypeName(packet.Type),
 		AsduTypeId: int(packet.Type),
 		PointType:  int(client.GetDataType(packet.Type)),
 		Coa:        uint(coa),
 		Body:       body,
-		MetaData:   copyMetaData(c.config.MetaData),
+		MetaData:   copyMetaData(c.cfg.MetaData),
 	}
 }
 
@@ -509,10 +503,10 @@ func (c *ClientCall) onCommandAck(ctx context.Context, packet *asdu.ASDU) {
 	)
 
 	// IEC104 短浮点设点 ACK：格式化为两位小数，避免 float32 二进制误差暴露给调用方
-	cli, err := c.svcCtx.ClientManager.GetClient(c.config.Host, c.config.Port)
+	cli, err := c.svcCtx.ClientManager.GetClient(c.cfg.Host, c.cfg.Port)
 	if err != nil {
 		logx.WithContext(ctx).Debugf("command ack client not found | 控制命令确认未找到客户端, host: %s, port: %d, error: %v",
-			c.config.Host, c.config.Port, err)
+			c.cfg.Host, c.cfg.Port, err)
 		return
 	}
 
