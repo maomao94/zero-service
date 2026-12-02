@@ -23,6 +23,11 @@ type asduPushMessage struct {
 }
 
 // NewMqttAsduPusher 创建 MQTT 专用推送队列。client 必须非 nil，调用方负责生命周期。
+//
+// 注意发布模型：sender 在单个后台协程内串行执行，chunk 内按入队顺序处理，同一条 ASDU
+// 会按 topics 顺序逐个 Publish（QoS1 时等待 PUBACK），所以单批耗时约等于
+// ASDU 条数 × topic 数 × PUBACK 往返。模板数量是 MQTT 吞吐的第一影响因素；
+// 如需提升吞吐，优先精简 Topic 列表，或按 topic 分片并行（同一 topic 内仍需串行保序）。
 func NewMqttAsduPusher(client mqttx.Client, timeout time.Duration, chunkBytes int, flushInterval time.Duration) *executorx.ChunkPusher[asduPushMessage] {
 	logger := logx.WithContext(context.Background()).WithFields(logx.Field("channel", "mqtt"))
 	return executorx.NewChunkPusher(

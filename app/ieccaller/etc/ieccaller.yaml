@@ -28,9 +28,9 @@ IecServerConfig:
     IcCoaList: [ 1,2 ]
     # 累计量召唤 COA
     CcCoaList: [ 1 ]
-    # 元数据配置，仅透传，不再参与点位唯一键
+    # 元数据配置，仅透传，不再参与点位唯一键；键名由业务自定义，这里用 deptCode 举例
     MetaData:
-      stationId: 330KV
+      deptCode: QH-330KV
       arrayId: [ 1,2,3 ]
     LogEnable: true
     TaskConcurrency: 16
@@ -54,7 +54,9 @@ MqttConfig:
   #   # 双向认证时同时配置客户端证书与私钥
   #   # CertFile: etc/client.pem
   #   # KeyFile: etc/client.key
-  # 推送数据Topic
+  # 推送数据Topic：列表中的每条模板都会对同一条 ASDU 各发布一次，
+  # 发布次数 = ASDU 条数 × 模板数；模板配得越多，MQTT 写入与 broker 流量按倍数增长，
+  # 请只保留消费方真正需要的模板。依赖 {{.Pm.*}} 的模板在点位未命中映射时会被跳过。
   Topic:
    - iec/asdu
    - iec/asdu/{{.Station}}/{{.AsduTypeId}}
