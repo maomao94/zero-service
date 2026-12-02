@@ -7,6 +7,7 @@ import (
 	"zero-service/app/bridgegtw/internal/config"
 	"zero-service/app/bridgegtw/internal/handler"
 	"zero-service/app/bridgegtw/internal/svc"
+	_ "zero-service/common/carbonx"
 	"zero-service/common/tool"
 
 	"github.com/zeromicro/go-zero/core/conf"

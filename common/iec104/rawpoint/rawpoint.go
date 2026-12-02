@@ -9,6 +9,7 @@ package rawpoint
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/duke-git/lancet/v2/convertor"
 	"github.com/wendy512/go-iecp5/asdu"
+	"github.com/zeromicro/go-zero/core/logx"
 )
 
 // 超表名，与 model/sql/tdengine.sql 一一对应。
@@ -299,74 +301,87 @@ func Stable(dataType asdutype.DataType) (stable, valueColumn string, ok bool) {
 }
 
 // resolveStation 返回业务站点标识。station 是必填字段，不再从 metaData.stationId 兜底。
-func resolveStation(m *streamevent.MsgBody) (string, bool) {
+func resolveStation(m *streamevent.MsgBody) (string, error) {
 	station := strings.TrimSpace(m.Station)
-	if station == "" || len(station) > util.StationMaxBytes {
-		return "", false
+	if station == "" {
+		return "", fmt.Errorf("station is required (host=%q port=%d)", m.Host, m.Port)
 	}
-	return station, true
+	if len(station) > util.StationMaxBytes {
+		return "", fmt.Errorf("station too long: %d > %d bytes (host=%q port=%d)", len(station), util.StationMaxBytes, m.Host, m.Port)
+	}
+	return station, nil
 }
 
 // resolveLinkID 始终由 host/port 重新计算，消息里的 linkId 只做一致性校验。
-func resolveLinkID(m *streamevent.MsgBody) (string, bool) {
-	if !util.ValidHost(m.Host) || m.Port <= 0 || m.Port > 65535 {
-		return "", false
+func resolveLinkID(m *streamevent.MsgBody) (string, error) {
+	if err := util.CheckHost(m.Host); err != nil {
+		return "", err
+	}
+	if m.Port <= 0 || m.Port > 65535 {
+		return "", fmt.Errorf("invalid port %d (host=%q)", m.Port, m.Host)
 	}
 	expected := util.LinkID(m.Host, int(m.Port))
 	if !util.ValidLinkID(expected) {
-		return "", false
+		return "", fmt.Errorf("invalid linkId %q (host=%q port=%d)", expected, m.Host, m.Port)
 	}
 	if m.LinkId != "" && strings.TrimSpace(m.LinkId) != expected {
-		return "", false
+		return "", fmt.Errorf("linkId mismatch: carried %q, computed %q (host=%q port=%d)", m.LinkId, expected, m.Host, m.Port)
 	}
-	return expected, true
+	return expected, nil
 }
 
 // resolvePointID 计算并校验点位全局唯一标识。
 // 消息自带的 pointId 只做一致性校验，真正落库的值始终由 linkId + coa + ioa 重新计算。
-func resolvePointID(m *streamevent.MsgBody, linkID string, ioa int64) (string, bool) {
+func resolvePointID(m *streamevent.MsgBody, linkID string, ioa int64) (string, error) {
 	computed := util.PointID(linkID, m.Coa, ioa)
 	if !util.ValidPointID(computed) {
-		return "", false
+		return "", fmt.Errorf("invalid point address: coa=%d ioa=%d linkId=%q", m.Coa, ioa, linkID)
 	}
 	if m.PointId != "" && m.PointId != computed {
-		return "", false
+		return "", fmt.Errorf("pointId mismatch: carried %q, computed %q (coa=%d ioa=%d)", m.PointId, computed, m.Coa, ioa)
 	}
-	return computed, true
+	return computed, nil
 }
 
 // FromMsgBody 把一条 ASDU 转换为待写入点位。
-// body 解析失败、缺少 ioa、station/host/port 非法、控制方向或类型自相矛盾时返回 ok=false，
-// 由调用方统计忽略数量；未知 asduTypeId 落 iec_unknown，避免新类型直接丢数据。
+// body 解析失败、缺少 ioa、station/host/port 非法、控制方向或类型自相矛盾时返回 ok=false；
+// 未知 asduTypeId 落 iec_unknown，避免新类型直接丢数据。
+// 需要失败原因时用 FromMsgBodyBatch，它会把原因补齐 host/port/coa/ioa 后打印。
 func FromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, bool) {
+	point, err := fromMsgBody(m)
+	return point, err == nil
+}
+
+// fromMsgBody 解析单条 ASDU，失败时返回带定位字段的原因串，成功后 err 为 nil。
+func fromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, error) {
 	if m == nil {
-		return tsdbx.Point{}, false
+		return tsdbx.Point{}, errors.New("nil msg body")
 	}
 
 	var bodyMap map[string]any
 	if err := json.Unmarshal([]byte(m.BodyRaw), &bodyMap); err != nil {
-		return tsdbx.Point{}, false
+		return tsdbx.Point{}, fmt.Errorf("invalid body_raw json (host=%q port=%d): %w", m.Host, m.Port, err)
 	}
 	ioa, err := convertor.ToInt(bodyMap["ioa"])
 	if err != nil {
-		return tsdbx.Point{}, false
+		return tsdbx.Point{}, fmt.Errorf("invalid body.ioa (host=%q port=%d coa=%d ioa=%v): %w", m.Host, m.Port, m.Coa, bodyMap["ioa"], err)
 	}
 
-	station, ok := resolveStation(m)
-	if !ok {
-		return tsdbx.Point{}, false
+	station, err := resolveStation(m)
+	if err != nil {
+		return tsdbx.Point{}, err
 	}
-	linkID, ok := resolveLinkID(m)
-	if !ok {
-		return tsdbx.Point{}, false
+	linkID, err := resolveLinkID(m)
+	if err != nil {
+		return tsdbx.Point{}, err
 	}
-	pointID, ok := resolvePointID(m, linkID, ioa)
-	if !ok {
-		return tsdbx.Point{}, false
+	pointID, err := resolvePointID(m, linkID, ioa)
+	if err != nil {
+		return tsdbx.Point{}, err
 	}
-	spec, ok := resolveSpec(m)
-	if !ok {
-		return tsdbx.Point{}, false
+	spec, err := resolveSpec(m)
+	if err != nil {
+		return tsdbx.Point{}, fmt.Errorf("%w (host=%q coa=%d ioa=%d pointId=%q)", err, m.Host, m.Coa, ioa, pointID)
 	}
 
 	values := make([]any, 0, len(spec.schema.Columns))
@@ -379,36 +394,41 @@ func FromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, bool) {
 		Table:  TableName(spec.prefix, linkID, m.Coa, ioa),
 		Tags:   []any{station, linkID, m.Coa, ioa, pointID},
 		Values: values,
-	}, true
+	}, nil
 }
 
 // resolveSpec 按 asduTypeId 选择超表，并校验 pointType 与类型推导值一致。
-func resolveSpec(m *streamevent.MsgBody) (*tableSpec, bool) {
+func resolveSpec(m *streamevent.MsgBody) (*tableSpec, error) {
 	if m.AsduTypeId < 0 || m.AsduTypeId > 255 {
-		return nil, false
+		return nil, fmt.Errorf("invalid asduTypeId %d", m.AsduTypeId)
 	}
 	dataType := asdutype.GetDataType(asdu.TypeID(m.AsduTypeId))
 	if dataType == asdutype.UNKNOWN {
-		return unknownSpec, true
+		return unknownSpec, nil
 	}
 	if !asdutype.IsMonitoring(dataType) {
-		return nil, false
+		return nil, fmt.Errorf("non-monitoring asduTypeId %d", m.AsduTypeId)
 	}
 	if int(dataType) != int(m.PointType) {
-		return nil, false
+		return nil, fmt.Errorf("pointType mismatch: got %d, want %d (asduTypeId %d)", m.PointType, int(dataType), m.AsduTypeId)
 	}
 	spec, ok := specByDataType[dataType]
-	return spec, ok
+	if !ok {
+		return nil, fmt.Errorf("unsupported dataType %d (asduTypeId %d)", int(dataType), m.AsduTypeId)
+	}
+	return spec, nil
 }
 
 // FromMsgBodyBatch 批量转换，返回点位列表与忽略数量，点位顺序与入参一致。
+// 单条失败原因带 host/port/coa/ioa，直接打印，便于定位非法编码、越界和标识不一致。
 func FromMsgBodyBatch(msgs []*streamevent.MsgBody) ([]tsdbx.Point, int) {
 	points := make([]tsdbx.Point, 0, len(msgs))
 	ignored := 0
 	for _, msg := range msgs {
-		point, ok := FromMsgBody(msg)
-		if !ok {
+		point, err := fromMsgBody(msg)
+		if err != nil {
 			ignored++
+			logx.Errorf("asdu ignored | 点位解析失败被忽略, reason: %s", err)
 			continue
 		}
 		points = append(points, point)

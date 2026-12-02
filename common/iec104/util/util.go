@@ -8,6 +8,7 @@ import (
 	"net"
 	"strings"
 	"text/template"
+	"unicode/utf8"
 	"zero-service/common/iec104/types"
 
 	"github.com/wendy512/go-iecp5/asdu"
@@ -286,7 +287,11 @@ func encodeBase36(b []byte) string {
 
 // PointID 生成编码后的点位标识：<linkID>_<base36(coa + 0x00 + ioa)>。
 // coa 固定 2 字节、ioa 固定 3 字节（IEC104 协议上限 16777215），中间插入 0x00 分隔符。
+// linkID 必须是 LinkID 产出的合法标识；入参非法时返回空串，避免产出自己都校验不过的 ID。
 func PointID(linkID string, coa uint32, ioa int64) string {
+	if !ValidLinkID(linkID) {
+		return ""
+	}
 	if coa > uint32(^uint16(0)) || ioa < 0 || ioa > 0xFFFFFF {
 		return ""
 	}
@@ -296,7 +301,13 @@ func PointID(linkID string, coa uint32, ioa int64) string {
 	payload[3] = byte(ioa >> 16)
 	payload[4] = byte(ioa >> 8)
 	payload[5] = byte(ioa)
-	return linkID + PointIDSeparator + encodeBase36(payload[:])
+	id := linkID + PointIDSeparator + encodeBase36(payload[:])
+	// 兜底长度：linkID 允许到 LinkIDMaxBytes(64)，但 pointID 上限更小，
+	// 超长时返回空串，保证 PointID 的产出一定能通过 ValidPointID。
+	if len(id) > PointIDMaxBytes {
+		return ""
+	}
+	return id
 }
 
 // PointIDFromHost 按 host/port/coa/ioa 直接生成 pointID，供没有显式 linkID 的场景使用。
@@ -305,9 +316,14 @@ func PointIDFromHost(host string, port int, coa uint32, ioa int64) string {
 }
 
 // ValidPointID 校验 pointID 是否为 PointID 生成的合法格式。
+// 采用"解析后重新编码必须与原串一致"的口径：后缀带前导零等非规范写法一律拒绝，
+// 保证同一个 (linkId, coa, ioa) 只有一种合法字符串，不会在唯一索引里落成两行。
 func ValidPointID(id string) bool {
-	_, _, _, ok := ParsePointID(id)
-	return ok
+	linkID, coa, ioa, ok := ParsePointID(id)
+	if !ok {
+		return false
+	}
+	return PointID(linkID, coa, ioa) == id
 }
 
 // ParsePointID 拆分 pointID：最后一个 '_' 前是 linkID，后面是 6 字节 coa+分隔符+ioa。
@@ -356,9 +372,15 @@ func decodeBase36(s string) ([]byte, error) {
 	return n.Bytes(), nil
 }
 
-// ValidLinkID 校验链路标识：h 前缀 + 小写字母/数字。
+// ValidLinkID 校验链路标识：h 前缀 + 小写字母/数字，且 base36 段不能有前导零。
+// big.Int.Text(36) 不会产出前导零，拒绝 h0、h00abc 这类生成器永远产不出的串，
+// 避免同一链路出现多个"合法"但不同的 link_id。
+// 这里只做格式与规范编码校验，不还原 host/port（生成侧统一走 LinkID）。
 func ValidLinkID(id string) bool {
 	if len(id) < 2 || len(id) > LinkIDMaxBytes || id[0] != linkKeyPrefix[0] {
+		return false
+	}
+	if id[1] == '0' {
 		return false
 	}
 	for i := 1; i < len(id); i++ {
@@ -371,9 +393,27 @@ func ValidLinkID(id string) bool {
 	return true
 }
 
-// ValidHost 校验 host 能否用于生成链路标识。
-// host 统一限制 30 字节，配置侧应先做校验；超长时 LinkID 会直接返回空。
-func ValidHost(host string) bool {
+// CheckHost 校验 host 能否用于生成链路标识，并返回不可用的具体原因。
+//
+// 先校验原始字符串是合法 UTF-8：CanonicalHost 的 ToLower 会把非法字节替换成
+// 3 字节的 U+FFFD，30 字节的坏 host 归一化后会膨胀到 90 字节，
+// 最终表现为"配置没超长却生成空 linkId"。这里提前拒绝并给出原始 host，便于排查编码问题。
+func CheckHost(host string) error {
+	if !utf8.ValidString(host) {
+		return fmt.Errorf("host is not valid UTF-8, check config encoding: %q", host)
+	}
 	canonical := CanonicalHost(host)
-	return canonical != "" && len(canonical) <= HostIDMaxBytes
+	if canonical == "" {
+		return errors.New("host is empty")
+	}
+	if len(canonical) > HostIDMaxBytes {
+		return fmt.Errorf("host too long after normalization: %d > %d bytes: %q", len(canonical), HostIDMaxBytes, host)
+	}
+	return nil
+}
+
+// ValidHost 校验 host 能否用于生成链路标识。
+// host 统一限制 30 字节，配置侧应先做校验；超长或非法编码时 LinkID 会直接返回空。
+func ValidHost(host string) bool {
+	return CheckHost(host) == nil
 }

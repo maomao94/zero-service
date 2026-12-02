@@ -34,8 +34,8 @@ func (cfg ClientConfig) Validate() error {
 	if cfg.Host == "" {
 		return fmt.Errorf("host is required")
 	}
-	if !util.ValidHost(cfg.Host) {
-		return fmt.Errorf("invalid host or host too long: %s", cfg.Host)
+	if err := util.CheckHost(cfg.Host); err != nil {
+		return fmt.Errorf("invalid host: %w", err)
 	}
 	if cfg.Port <= 0 || cfg.Port > 65535 {
 		return fmt.Errorf("invalid port: %d", cfg.Port)
