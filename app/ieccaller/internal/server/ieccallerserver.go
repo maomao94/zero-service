@@ -106,7 +106,7 @@ func (s *IecCallerServer) QueryPointMappingById(ctx context.Context, in *ieccall
 	return l.QueryPointMappingById(in)
 }
 
-// 根据tagStation、coa、ioa查询点位绑定信息
+// 根据 pointId 或 host/port/coa/ioa 查询点位绑定信息
 func (s *IecCallerServer) QueryPointMappingByKey(ctx context.Context, in *ieccaller.QueryPointMappingByKeyReq) (*ieccaller.QueryPointMappingByKeyRes, error) {
 	l := logic.NewQueryPointMappingByKeyLogic(ctx, s.svcCtx)
 	return l.QueryPointMappingByKey(in)

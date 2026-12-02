@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"zero-service/app/ieccaller/internal/config"
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/iec104"
 	"zero-service/common/iec104/client"
 	"zero-service/common/iec104/types"
+	"zero-service/common/iec104/util"
 
 	"github.com/wendy512/go-iecp5/asdu"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -21,13 +21,13 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 	logx.SetWriter(logx.NewWriter(&buf))
 	defer logx.Reset()
 
-	clientCall := NewClientCall(&svc.ServiceContext{}, config.IecServerConfig{
-		ClientConfig: client.ClientConfig{
-			Host: "127.0.0.1",
-			Port: 2404,
-			MetaData: map[string]any{
-				"stationId": "station-1",
-			},
+	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{
+		Host:    "127.0.0.1",
+		Port:    2404,
+		Station: "station-1",
+		LinkID:  util.LinkID("127.0.0.1", 2404),
+		MetaData: map[string]any{
+			"stationId": "station-1",
 		},
 	})
 	packet := &asdu.ASDU{
@@ -39,9 +39,10 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 
 	ctx := context.Background()
 	ctx = client.IecLogContext(ctx, packet, iec104.FrameTraceOptions{
-		Host:      clientCall.config.Host,
-		Port:      clientCall.config.Port,
-		StationId: clientCall.stationId,
+		Host:    clientCall.cfg.Host,
+		Port:    clientCall.cfg.Port,
+		Station: clientCall.cfg.Station,
+		LinkID:  util.LinkID(clientCall.cfg.Host, clientCall.cfg.Port),
 	})
 	logx.WithContext(ctx).Error("asdu log context test")
 
@@ -50,7 +51,8 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 		"asdu log context test",
 		`"host":"127.0.0.1"`,
 		`"port":2404`,
-		`"stationId":"station-1"`,
+		`"station":"station-1"`,
+		`"linkId":"` + util.LinkID("127.0.0.1", 2404) + `"`,
 		`"asdu":"M_SP_NA_1"`,
 		`"asduTypeId":1`,
 		`"asduTypeCh":"单点信息"`,
@@ -67,12 +69,12 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 
 func TestClientCallNewMsgBodyFillsCommonFields(t *testing.T) {
 	meta := map[string]any{"stationId": "station-1"}
-	clientCall := NewClientCall(&svc.ServiceContext{}, config.IecServerConfig{
-		ClientConfig: client.ClientConfig{
-			Host:     "127.0.0.1",
-			Port:     2404,
-			MetaData: meta,
-		},
+	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{
+		Host:     "127.0.0.1",
+		Port:     2404,
+		Station:  "station-1",
+		LinkID:   util.LinkID("127.0.0.1", 2404),
+		MetaData: meta,
 	})
 	packet := &asdu.ASDU{
 		Identifier: asdu.Identifier{
@@ -87,11 +89,17 @@ func TestClientCallNewMsgBodyFillsCommonFields(t *testing.T) {
 	if got.MsgId != "msg-1" {
 		t.Fatalf("expected msgId msg-1, got %s", got.MsgId)
 	}
+	if got.Station != "station-1" {
+		t.Fatalf("expected station station-1, got %s", got.Station)
+	}
 	if got.Host != "127.0.0.1" {
 		t.Fatalf("expected host 127.0.0.1, got %s", got.Host)
 	}
 	if got.Port != 2404 {
 		t.Fatalf("expected port 2404, got %d", got.Port)
+	}
+	if want := util.PointID(util.LinkID("127.0.0.1", 2404), uint32(packet.CommonAddr), 1); got.PointId != want {
+		t.Fatalf("expected pointId %s, got %s", want, got.PointId)
 	}
 	if got.Asdu != client.GenTypeName(packet.Type) {
 		t.Fatalf("expected asdu %s, got %s", client.GenTypeName(packet.Type), got.Asdu)
@@ -127,11 +135,9 @@ func TestClientCallNewMsgBodyFillsCommonFields(t *testing.T) {
 
 // 覆盖异步处理上下文：任务内带上整体超时的 deadline，并继承接收侧上下文的值。
 func TestClientCallTaskContextHasDeadlineAndInheritsValues(t *testing.T) {
-	clientCall := NewClientCall(&svc.ServiceContext{}, config.IecServerConfig{
-		ClientConfig: client.ClientConfig{Host: "127.0.0.1", Port: 2404},
-	})
+	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{Host: "127.0.0.1", Port: 2404, Station: "station-1", LinkID: util.LinkID("127.0.0.1", 2404)})
 
-	parent := context.WithValue(context.Background(), "stationId", "station-1")
+	parent := context.WithValue(context.Background(), "station", "station-1")
 	taskCtx, cancel := clientCall.newTaskContext(parent)
 	defer cancel()
 
@@ -142,13 +148,13 @@ func TestClientCallTaskContextHasDeadlineAndInheritsValues(t *testing.T) {
 	if remaining := time.Until(deadline); remaining <= 0 || remaining > asduTaskTimeout {
 		t.Fatalf("unexpected task deadline in %s", remaining)
 	}
-	if got := taskCtx.Value("stationId"); got != "station-1" {
-		t.Fatalf("expected task context to inherit stationId, got %v", got)
+	if got := taskCtx.Value("station"); got != "station-1" {
+		t.Fatalf("expected task context to inherit station, got %v", got)
 	}
 }
 
 func TestClientCallPushASDUKeepsNonBlockingSemantics(t *testing.T) {
-	clientCall := NewClientCall(&svc.ServiceContext{}, config.IecServerConfig{})
+	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{Host: "127.0.0.1", Port: 2404, Station: "station-1", LinkID: util.LinkID("127.0.0.1", 2404)})
 
 	err := clientCall.pushASDU(context.Background(), &types.MsgBody{
 		MsgId: "msg-1",

@@ -22,11 +22,13 @@ NacosConfig:
 IecServerConfig:
   - Host: 127.0.0.1
     Port: 2404
+    # 业务站点标识，必填；同一站点可配置多条从站链路
+    Station: 330KV
     # 定时总召唤COA
     IcCoaList: [ 1,2 ]
     # 累计量召唤 COA
     CcCoaList: [ 1 ]
-    # 元数据配置
+    # 元数据配置，仅透传，不再参与点位唯一键
     MetaData:
       stationId: 330KV
       arrayId: [ 1,2,3 ]
@@ -55,8 +57,8 @@ MqttConfig:
   # 推送数据Topic
   Topic:
    - iec/asdu
-   - iec/asdu/{{.MetaData.stationId}}/{{.AsduTypeId}}
-   - iec/asdu/{{.MetaData.stationId}}/{{.Body.Ioa}}
+   - iec/asdu/{{.Station}}/{{.AsduTypeId}}
+   - iec/asdu/{{.Station}}/{{.Body.Ioa}}
    - iec/asdu/device/{{.Pm.DeviceId}}
    - iec/asdu/ext1/{{.Pm.Ext1}}
   # 是否推送指令数据

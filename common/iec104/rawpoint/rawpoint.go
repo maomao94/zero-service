@@ -1,7 +1,7 @@
 // Package rawpoint 把 IEC 104 的 ASDU 消息转换为时序库原始数据点。
 //
 // 落库结构按信息体结构拆分：32 个监视方向 asduTypeId 归并为 12 张超表，
-// 另加 iec_unknown 兜底。同一点位（station+coa+ioa）在同一结构族内始终落同一张表，
+// 另加 iec_unknown 兜底。同一点位（linkId+coa+ioa）在同一结构族内始终落同一张表，
 // NA/TA/TB 时标变体通过 asdu_type_id 列区分，避免一个点位的历史被拆到多张表。
 // 字段顺序与 model/sql/tdengine.sql 的超表定义严格一致，
 // 供 iecstash 直连时序库、streamevent 接收 gRPC 批量推送两条链路共用。
@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"zero-service/common/iec104/asdutype"
 	"zero-service/common/iec104/util"
@@ -91,10 +92,14 @@ var (
 		{Name: "ext_5", Kind: tsdbx.KindString},
 	}
 	// 标签列：点位维度，所有超表一致。
+	// tag_station 是业务站点分组；tag_link_id 是链路标识（动环设备维度）；
+	// tag_point_id 是 <linkId>_<base36(coa + 0x00 + ioa)> 的编码点位标识。
 	stableTags = []tsdbx.Column{
 		{Name: "tag_station", Kind: tsdbx.KindString},
+		{Name: "tag_link_id", Kind: tsdbx.KindString},
 		{Name: "tag_coa", Kind: tsdbx.KindInt},
 		{Name: "tag_ioa", Kind: tsdbx.KindInt},
+		{Name: "tag_point_id", Kind: tsdbx.KindString},
 	}
 
 	specByDataType = map[asdutype.DataType]*tableSpec{}
@@ -274,9 +279,10 @@ func Schemas() []tsdbx.Schema {
 	return schemas
 }
 
-// TableName 生成子表名：<prefix>_<stationId>_<coa>_<ioa>。
-func TableName(prefix, stationID string, coa uint32, ioa int64) string {
-	return fmt.Sprintf("%s_%s_%d_%d", prefix, stationID, coa, ioa)
+// TableName 生成子表名：<prefix>_<linkId>_<coa>_<ioa>。
+// 链路维度使用 host+port，station 不再参与子表名，避免同一站点多链路时撞表。
+func TableName(prefix, linkID string, coa uint32, ioa int64) string {
+	return fmt.Sprintf("%s_%s_%d_%d", prefix, linkID, coa, ioa)
 }
 
 // Stable 返回点位所在超表名与主值列，供查询侧按 point_type 定位数据。
@@ -292,24 +298,45 @@ func Stable(dataType asdutype.DataType) (stable, valueColumn string, ok bool) {
 	return spec.stable, spec.valueColumn, true
 }
 
-// resolveStationID 取 metaData.stationId，缺省时由 host:port 生成。
-func resolveStationID(m *streamevent.MsgBody) string {
-	stationID := util.GenerateStationId(m.Host, m.Port)
-	if len(m.MetaDataRaw) == 0 {
-		return stationID
+// resolveStation 返回业务站点标识。station 是必填字段，不再从 metaData.stationId 兜底。
+func resolveStation(m *streamevent.MsgBody) (string, bool) {
+	station := strings.TrimSpace(m.Station)
+	if station == "" || len(station) > util.StationMaxBytes {
+		return "", false
 	}
-	var metaDataMap map[string]any
-	if err := json.Unmarshal([]byte(m.MetaDataRaw), &metaDataMap); err != nil {
-		return stationID
+	return station, true
+}
+
+// resolveLinkID 始终由 host/port 重新计算，消息里的 linkId 只做一致性校验。
+func resolveLinkID(m *streamevent.MsgBody) (string, bool) {
+	if !util.ValidHost(m.Host) || m.Port <= 0 || m.Port > 65535 {
+		return "", false
 	}
-	if sid, ok := metaDataMap["stationId"].(string); ok && sid != "" {
-		return sid
+	expected := util.LinkID(m.Host, int(m.Port))
+	if !util.ValidLinkID(expected) {
+		return "", false
 	}
-	return stationID
+	if m.LinkId != "" && strings.TrimSpace(m.LinkId) != expected {
+		return "", false
+	}
+	return expected, true
+}
+
+// resolvePointID 计算并校验点位全局唯一标识。
+// 消息自带的 pointId 只做一致性校验，真正落库的值始终由 linkId + coa + ioa 重新计算。
+func resolvePointID(m *streamevent.MsgBody, linkID string, ioa int64) (string, bool) {
+	computed := util.PointID(linkID, m.Coa, ioa)
+	if !util.ValidPointID(computed) {
+		return "", false
+	}
+	if m.PointId != "" && m.PointId != computed {
+		return "", false
+	}
+	return computed, true
 }
 
 // FromMsgBody 把一条 ASDU 转换为待写入点位。
-// body 解析失败、缺少 ioa、站点标识非法、控制方向或类型自相矛盾时返回 ok=false，
+// body 解析失败、缺少 ioa、station/host/port 非法、控制方向或类型自相矛盾时返回 ok=false，
 // 由调用方统计忽略数量；未知 asduTypeId 落 iec_unknown，避免新类型直接丢数据。
 func FromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, bool) {
 	if m == nil {
@@ -325,8 +352,16 @@ func FromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, bool) {
 		return tsdbx.Point{}, false
 	}
 
-	stationID := resolveStationID(m)
-	if !validStationID(stationID) {
+	station, ok := resolveStation(m)
+	if !ok {
+		return tsdbx.Point{}, false
+	}
+	linkID, ok := resolveLinkID(m)
+	if !ok {
+		return tsdbx.Point{}, false
+	}
+	pointID, ok := resolvePointID(m, linkID, ioa)
+	if !ok {
 		return tsdbx.Point{}, false
 	}
 	spec, ok := resolveSpec(m)
@@ -341,8 +376,8 @@ func FromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, bool) {
 
 	return tsdbx.Point{
 		Stable: spec.stable,
-		Table:  TableName(spec.prefix, stationID, m.Coa, ioa),
-		Tags:   []any{stationID, m.Coa, ioa},
+		Table:  TableName(spec.prefix, linkID, m.Coa, ioa),
+		Tags:   []any{station, linkID, m.Coa, ioa, pointID},
 		Values: values,
 	}, true
 }

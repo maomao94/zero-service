@@ -1,12 +1,42 @@
 package logic
 
 import (
+	"errors"
 	"strconv"
 
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/model/gormmodel"
 	"zero-service/common/carbonx"
+	"zero-service/common/iec104/util"
 )
+
+// resolvePointID 优先使用显式 pointId；未提供时由 linkId 或 host/port 计算。
+// 查询和清缓存共用同一规则，避免两处生成的 key 不一致。
+func resolvePointID(pointID, linkID, host string, port, coa, ioa int64) (string, error) {
+	if pointID != "" {
+		if !util.ValidPointID(pointID) {
+			return "", errors.New("pointId 格式不合法")
+		}
+		return pointID, nil
+	}
+	if coa < 0 || ioa < 0 {
+		return "", errors.New("coa 与 ioa 不能为负数")
+	}
+	if linkID == "" {
+		if host == "" || port <= 0 || port > 65535 {
+			return "", errors.New("linkId 或 host/port 必填")
+		}
+		linkID = util.LinkID(host, int(port))
+	}
+	if !util.ValidLinkID(linkID) {
+		return "", errors.New("linkId 格式不合法")
+	}
+	id := util.PointID(linkID, uint32(coa), ioa)
+	if !util.ValidPointID(id) {
+		return "", errors.New("pointId 计算失败")
+	}
+	return id, nil
+}
 
 func toPbDevicePointMapping(m *gormmodel.GormDevicePointMapping) *ieccaller.PbDevicePointMapping {
 	if m == nil {
@@ -17,7 +47,14 @@ func toPbDevicePointMapping(m *gormmodel.GormDevicePointMapping) *ieccaller.PbDe
 		Id:          id,
 		CreateTime:  carbonx.FormatDateTimeMicro(m.CreateTime),
 		UpdateTime:  carbonx.FormatDateTimeMicro(m.UpdateTime),
-		TagStation:  m.TagStation,
+		CreateUser:  m.CreateUser,
+		UpdateUser:  m.UpdateUser,
+		DeptCode:    m.DeptCode,
+		Station:     m.Station,
+		LinkId:      m.LinkId,
+		Host:        m.Host,
+		Port:        int64(m.Port),
+		PointId:     m.PointId.String,
 		Coa:         int64(m.Coa),
 		Ioa:         int64(m.Ioa),
 		DeviceId:    m.DeviceId,

@@ -62,9 +62,9 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if svcCtx.IsBroadcast() && len(c.MqttConfig.Broker) == 0 {
 		logx.Must(fmt.Errorf("broadcast is enabled, but mqtt config is empty"))
 	}
-	uid, err := tool.SimpleUUID()
-	if err != nil {
-		logx.Must(fmt.Errorf("generate instance id failed: %w", err))
+	uid, uidErr := tool.SimpleUUID()
+	if uidErr != nil {
+		logx.Must(fmt.Errorf("generate instance id failed: %w", uidErr))
 	}
 	svcCtx.broadcastInstanceId = "iec-caller-" + uid
 	if len(c.KafkaConfig.Brokers) > 0 {
@@ -132,27 +132,27 @@ func NewServiceContext(c config.Config) *ServiceContext {
 }
 
 func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa uint) error {
+	if data.PointId == "" {
+		if data.LinkId == "" {
+			data.LinkId = util.LinkID(data.Host, data.Port)
+		}
+		data.PointId = util.PointID(data.LinkId, uint32(data.Coa), int64(ioa))
+	}
 	key, _ := data.GetKey()
 	data.Time = carbonx.NowDateTimeMicro()
 
-	// 获取 stationId，从上下文或生成
-	stationId, ok := ctx.Value("stationId").(string)
-	if !ok {
-		stationId = util.GenerateStationId(data.Host, data.Port)
-		logx.WithContext(ctx).Debugf("stationId not found in context, generated | 上下文缺少 stationId，已生成, stationId: %s, msgId: %s", stationId, data.MsgId)
-	}
 	if svc.DevicePointMappingStore != nil {
-		query, exist, cacheErr := svc.DevicePointMappingStore.FindCacheOneByTagStationCoaIoa(ctx, stationId, int64(data.Coa), int64(ioa))
+		query, exist, cacheErr := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
 		if cacheErr != nil {
 			logx.WithContext(ctx).Errorf("point mapping cache lookup failed | 点位映射缓存查询失败, error: %v, msgId: %s", cacheErr, data.MsgId)
 			// 继续推送
 		} else {
 			if !exist {
-				logx.WithContext(ctx).Debugf("no point mapping found, continue pushing | 未找到点位映射，继续推送, stationId: %s, coa: %d, ioa: %d, msgId: %s", stationId, data.Coa, ioa, data.MsgId)
+				logx.WithContext(ctx).Debugf("no point mapping found, continue pushing | 未找到点位映射，继续推送, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
 				// 继续推送
 			} else {
 				if query.EnablePush != 1 {
-					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, stationId: %s, coa: %d, ioa: %d, msgId: %s", stationId, data.Coa, ioa, data.MsgId)
+					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
 					return nil
 				}
 				data.Pm = query.ToPointMapping()

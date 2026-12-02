@@ -263,17 +263,26 @@ func (AggregateFunc) EnumDescriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{2}
 }
 
-// PointSelector 点位定位，四个字段共同确定一个点位。
+// PointSelector 点位定位。
+// pointId 优先；未提供时由 linkId 或 host/port + coa/ioa 定位。
 type PointSelector struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 站点标识。
-	Station string `protobuf:"bytes,1,opt,name=station,proto3" json:"station,omitempty"`
+	// 点位全局唯一标识，格式：<linkId>_<base36(coa + 0x00 + ioa)>。
+	PointId string `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 链路标识；未提供时由 host/port 生成。
+	LinkId string `protobuf:"bytes,2,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	// 从站 IP 或域名；linkId 与 pointId 都为空时必填。
+	Host string `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
+	// 从站端口；linkId 与 pointId 都为空时必填。
+	Port int32 `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
 	// 公共地址。
-	Coa int32 `protobuf:"varint,2,opt,name=coa,proto3" json:"coa,omitempty"`
+	Coa int32 `protobuf:"varint,5,opt,name=coa,proto3" json:"coa,omitempty"`
 	// 信息体地址。
-	Ioa int32 `protobuf:"varint,3,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	Ioa int32 `protobuf:"varint,6,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 信息体分类，决定数据模型结构；未指定时返回参数错误。
-	PointType     PointType `protobuf:"varint,4,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
+	PointType PointType `protobuf:"varint,7,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
+	// 业务站点，可选过滤/展示字段，不参与唯一键。
+	Station       string `protobuf:"bytes,8,opt,name=station,proto3" json:"station,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -308,11 +317,32 @@ func (*PointSelector) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *PointSelector) GetStation() string {
+func (x *PointSelector) GetPointId() string {
 	if x != nil {
-		return x.Station
+		return x.PointId
 	}
 	return ""
+}
+
+func (x *PointSelector) GetLinkId() string {
+	if x != nil {
+		return x.LinkId
+	}
+	return ""
+}
+
+func (x *PointSelector) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *PointSelector) GetPort() int32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
 }
 
 func (x *PointSelector) GetCoa() int32 {
@@ -334,6 +364,13 @@ func (x *PointSelector) GetPointType() PointType {
 		return x.PointType
 	}
 	return PointType_POINT_TYPE_UNSPECIFIED
+}
+
+func (x *PointSelector) GetStation() string {
+	if x != nil {
+		return x.Station
+	}
+	return ""
 }
 
 // Downsample 窗口降采样参数，为空时返回原始点。
@@ -421,6 +458,14 @@ type PointRecord struct {
 	DeviceName string `protobuf:"bytes,11,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 完整原始 JSON，用于回放与未知字段兜底。
 	BodyRaw string `protobuf:"bytes,12,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
+	// 业务站点标识。
+	Station string `protobuf:"bytes,13,opt,name=station,proto3" json:"station,omitempty"`
+	// 链路标识。
+	LinkId string `protobuf:"bytes,14,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	// 点位全局唯一标识。
+	PointId string `protobuf:"bytes,15,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 公共地址。
+	Coa int32 `protobuf:"varint,16,opt,name=coa,proto3" json:"coa,omitempty"`
 	// 信息体结构，按 point_type 选择；UNKNOWN 时为空。
 	//
 	// Types that are valid to be assigned to Body:
@@ -554,6 +599,34 @@ func (x *PointRecord) GetBodyRaw() string {
 		return x.BodyRaw
 	}
 	return ""
+}
+
+func (x *PointRecord) GetStation() string {
+	if x != nil {
+		return x.Station
+	}
+	return ""
+}
+
+func (x *PointRecord) GetLinkId() string {
+	if x != nil {
+		return x.LinkId
+	}
+	return ""
+}
+
+func (x *PointRecord) GetPointId() string {
+	if x != nil {
+		return x.PointId
+	}
+	return ""
+}
+
+func (x *PointRecord) GetCoa() int32 {
+	if x != nil {
+		return x.Coa
+	}
+	return 0
 }
 
 func (x *PointRecord) GetBody() isPointRecord_Body {
@@ -2979,17 +3052,22 @@ var File_iecscope_proto protoreflect.FileDescriptor
 
 const file_iecscope_proto_rawDesc = "" +
 	"\n" +
-	"\x0eiecscope.proto\x12\biecscope\"\x81\x01\n" +
-	"\rPointSelector\x12\x18\n" +
-	"\astation\x18\x01 \x01(\tR\astation\x12\x10\n" +
-	"\x03coa\x18\x02 \x01(\x05R\x03coa\x12\x10\n" +
-	"\x03ioa\x18\x03 \x01(\x05R\x03ioa\x122\n" +
+	"\x0eiecscope.proto\x12\biecscope\"\xdd\x01\n" +
+	"\rPointSelector\x12\x19\n" +
+	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x17\n" +
+	"\alink_id\x18\x02 \x01(\tR\x06linkId\x12\x12\n" +
+	"\x04host\x18\x03 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x04 \x01(\x05R\x04port\x12\x10\n" +
+	"\x03coa\x18\x05 \x01(\x05R\x03coa\x12\x10\n" +
+	"\x03ioa\x18\x06 \x01(\x05R\x03ioa\x122\n" +
 	"\n" +
-	"point_type\x18\x04 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\"U\n" +
+	"point_type\x18\a \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x18\n" +
+	"\astation\x18\b \x01(\tR\astation\"U\n" +
 	"\n" +
 	"Downsample\x12\x1a\n" +
 	"\binterval\x18\x01 \x01(\x03R\binterval\x12+\n" +
-	"\x04func\x18\x02 \x01(\x0e2\x17.iecscope.AggregateFuncR\x04func\"\xf9\t\n" +
+	"\x04func\x18\x02 \x01(\x0e2\x17.iecscope.AggregateFuncR\x04func\"\xd9\n" +
+	"\n" +
 	"\vPointRecord\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\x03R\x02ts\x12\x15\n" +
 	"\x06msg_id\x18\x02 \x01(\tR\x05msgId\x12\x19\n" +
@@ -3006,7 +3084,11 @@ const file_iecscope_proto_rawDesc = "" +
 	" \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\v \x01(\tR\n" +
 	"deviceName\x12\x19\n" +
-	"\bbody_raw\x18\f \x01(\tR\abodyRaw\x12>\n" +
+	"\bbody_raw\x18\f \x01(\tR\abodyRaw\x12\x18\n" +
+	"\astation\x18\r \x01(\tR\astation\x12\x17\n" +
+	"\alink_id\x18\x0e \x01(\tR\x06linkId\x12\x19\n" +
+	"\bpoint_id\x18\x0f \x01(\tR\apointId\x12\x10\n" +
+	"\x03coa\x18\x10 \x01(\x05R\x03coa\x12>\n" +
 	"\fsingle_point\x18\x14 \x01(\v2\x19.iecscope.SinglePointInfoH\x00R\vsinglePoint\x12>\n" +
 	"\fdouble_point\x18\x15 \x01(\v2\x19.iecscope.DoublePointInfoH\x00R\vdoublePoint\x12L\n" +
 	"\x0fmeasured_scaled\x18\x16 \x01(\v2!.iecscope.MeasuredValueScaledInfoH\x00R\x0emeasuredScaled\x12L\n" +

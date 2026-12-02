@@ -27,7 +27,7 @@ type ASDUCall interface {
 }
 
 // emptyASDUCall 是ASDUCall接口的空实现，用于默认初始化
-// 这样可以避免空指针异常，同时允许用户通过WithASDUHandler覆盖
+// 这样可以避免空指针异常，同时允许用户通过 WithASDUHandler 工厂覆盖
 
 type emptyASDUCall struct{}
 

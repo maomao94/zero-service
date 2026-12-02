@@ -5,26 +5,43 @@ import (
 	"zero-service/common/errx"
 	"zero-service/common/iec104/asdutype"
 	"zero-service/common/iec104/rawpoint"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
 	"zero-service/third_party/extproto"
 )
 
-// validateSelector 校验点位定位：站点与信息体分类必填，地址不能为负。
+// validateSelector 校验点位定位：pointId 优先；未提供时 host/port 必填，pointType 必填。
 func validateSelector(point *iecscope.PointSelector) error {
 	if point == nil {
 		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "point 不能为空")
 	}
-	if point.GetStation() == "" {
-		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "point.station 不能为空")
-	}
-	if !validStation(point.GetStation()) {
-		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "point.station 格式不合法")
-	}
 	if point.GetPointType() == iecscope.PointType_POINT_TYPE_UNSPECIFIED {
 		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "point.pointType 不能为空")
 	}
+	if point.GetPointId() != "" {
+		if !util.ValidPointID(point.GetPointId()) {
+			return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "point.pointId 格式不合法")
+		}
+	} else if point.GetLinkId() != "" {
+		if !util.ValidLinkID(point.GetLinkId()) {
+			return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "point.linkId 格式不合法")
+		}
+	} else {
+		if point.GetHost() == "" {
+			return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "point.host 不能为空")
+		}
+		if !util.ValidHost(point.GetHost()) {
+			return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "point.host 格式不合法")
+		}
+		if point.GetPort() <= 0 || point.GetPort() > 65535 {
+			return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_RANGE, "point.port 必须在 1~65535 之间")
+		}
+	}
 	if point.GetCoa() < 0 || point.GetIoa() < 0 {
 		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_RANGE, "point.coa 与 point.ioa 不能为负数")
+	}
+	if point.GetStation() != "" && len(point.GetStation()) > 64 {
+		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "point.station 过长")
 	}
 	return nil
 }
@@ -104,22 +121,6 @@ func valueTypeOf(pointType iecscope.PointType) iecscope.PointValueType {
 	}
 }
 
-// validStation 校验站点标识，与落库时的 tag_station 规则一致。
-func validStation(value string) bool {
-	if value == "" || len(value) > 64 {
-		return false
-	}
-	for i := 0; i < len(value); i++ {
-		c := value[i]
-		switch {
-		case c >= '0' && c <= '9', c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_':
-		default:
-			return false
-		}
-	}
-	return true
-}
-
 // resolveQuery 返回点位超表名、主值列与标签过滤条件。
 // 查询走超表 + 标签过滤，点位没有数据时返回空结果，而不是子表不存在的错误。
 func resolveQuery(point *iecscope.PointSelector) (table, valueColumn string, filters []tsdbx.Filter, err error) {
@@ -131,10 +132,22 @@ func resolveQuery(point *iecscope.PointSelector) (table, valueColumn string, fil
 	if !ok {
 		return "", "", nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "point.pointType 不合法")
 	}
-	filters = []tsdbx.Filter{
-		{Column: "tag_station", Value: point.GetStation()},
-		{Column: "tag_coa", Value: int64(point.GetCoa())},
-		{Column: "tag_ioa", Value: int64(point.GetIoa())},
+	filters = make([]tsdbx.Filter, 0, 5)
+	if point.GetPointId() != "" {
+		filters = append(filters, tsdbx.Filter{Column: "tag_point_id", Value: point.GetPointId()})
+	} else {
+		linkID := point.GetLinkId()
+		if linkID == "" {
+			linkID = util.LinkID(point.GetHost(), int(point.GetPort()))
+		}
+		filters = append(filters,
+			tsdbx.Filter{Column: "tag_link_id", Value: linkID},
+			tsdbx.Filter{Column: "tag_coa", Value: int64(point.GetCoa())},
+			tsdbx.Filter{Column: "tag_ioa", Value: int64(point.GetIoa())},
+		)
+	}
+	if point.GetStation() != "" {
+		filters = append(filters, tsdbx.Filter{Column: "tag_station", Value: point.GetStation()})
 	}
 	return table, valueColumn, filters, nil
 }

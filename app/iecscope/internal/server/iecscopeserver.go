@@ -29,7 +29,7 @@ func (s *IecScopeServer) QueryLatest(ctx context.Context, in *iecscope.QueryLate
 	return l.QueryLatest(in)
 }
 
-// QuerySeries 批量查询点位时间序列，支持原始点与窗口降采样，用于曲线与报表。
+// QuerySeries 查询单点位时间序列，支持原始点与窗口降采样，用于曲线与报表。
 func (s *IecScopeServer) QuerySeries(ctx context.Context, in *iecscope.QuerySeriesReq) (*iecscope.QuerySeriesRes, error) {
 	l := logic.NewQuerySeriesLogic(ctx, s.svcCtx)
 	return l.QuerySeries(in)

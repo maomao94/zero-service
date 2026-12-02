@@ -21,6 +21,9 @@
 ```json
 {
   "msgId": "消息id",
+  "station": "330KV",
+  "linkId": "h1h52i5nxbw9yhfa3m90",
+  "pointId": "h1h52i5nxbw9yhfa3m90_1iv1xqytt",
   "host": "127.0.0.1",
   "port": 2404,
   "asdu": "M_SP_NA_1",
@@ -59,7 +62,10 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `msgId` | string | 消息 ID，由 ieccaller 为每条信息体生成。 |
-| `host` | string | IEC 104 从站 IP。 |
+| `station` | string | 业务站点标识，必填，来自 `IecServerConfig[].Station`。 |
+| `linkId` | string | 链路标识，由 `NewClient` 根据 host/port 计算，每个动环链路一个。 |
+| `pointId` | string | 点位全局唯一标识，格式 `<linkId>_<base36(coa + 0x00 + ioa)>`。 |
+| `host` | string | IEC 104 从站 IP 或域名。 |
 | `port` | int | IEC 104 从站端口。 |
 | `asdu` | string | 104 类型英文名，例如 `M_SP_NA_1`。 |
 | `asduTypeId` | int | 104 类型标识符，例如 `1`。完整映射见[第 2 节](#2-asdu-类型映射表)。 |
@@ -67,7 +73,7 @@
 | `coa` | uint | 公共地址，范围通常为 1 至 65534，65535 为全局地址。 |
 | `body` | object | 信息体对象，结构随 `asduTypeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
 | `time` | string | ieccaller 推送时间，由服务端写入。 |
-| `metaData` | object | 应用级元数据，来自客户端配置。可携带 `stationId` 等业务字段，但不携带链路追踪字段。 |
+| `metaData` | object | 应用级元数据，来自客户端配置；`stationId` 仅透传，不参与点位唯一键。 |
 | `pm` | object | 点位映射信息。未配置映射或映射禁用时可能缺省。 |
 
 > 业务侧如需中文类型名，调用 `IecCaller.ListTypeCh` 一次拉取全量 `asduTypeId/asdu/asduTypeCh/pointType/pointTypeName/pointTypeCh` 并缓存；消息体本身不携带中文名，避免每条报文增加 20~40 字节。
@@ -77,11 +83,14 @@
 - `time` 是消息推送时间，所有成功推送的消息都有值。
 - `body.time` 是 IEC 104 信息体携带的时标。对应不带时标的 ASDU 时，该字段为空字符串。
 
-> **落库校验**：`iecstash` 与 `streamevent` 在写入时序库前只做类型与站点标识校验，不通过则整条丢弃并计入 `ignored`，不影响同批其它报文。
+> **落库校验**：`iecstash` 与 `streamevent` 在写入时序库前只做类型与链路标识校验，不通过则整条丢弃并计入 `ignored`，不影响同批其它报文。
 >
 > - `asduTypeId` 必须是监视方向类型（1~21、30~41）；控制方向（45~64、100~107）不落库。
 > - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 0、`M_ME_NC_1` 为 6）。
-> - `metaData.stationId` 只允许字母、数字、下划线且不超过 64 字节（会拼进子表名）；为空时按 `host_port` 生成。
+> - `station` 必填，最大 64 字节；只作为 `tag_station`，不参与唯一键。
+> - `host` 必填，最大 64 字节；`port` 必须在 1~65535。
+> - `linkId` 由 `NewClient` 根据 host/port 统一计算，消息里的值只做一致性校验。
+> - `pointId` 由 `linkId + coa + ioa` 重新计算校验；消息携带值与计算值不一致时整条丢弃。
 >
 > 闸门位于每批每条的写入热路径上，因此不做 `msgId` 格式、字段宽度、时间格式等逐字节校验；
 > 这些字段由上游按约定生成，异常时由 TDengine 拒绝并按批记录错误日志。
@@ -97,6 +106,9 @@
 ```json
 {
   "msgId": "消息id",
+  "station": "330KV",
+  "linkId": "h1h52i5nxbw9yhfa3m90",
+  "pointId": "h1h52i5nxbw9yhfa3m90_1iv1xqytt",
   "host": "127.0.0.1",
   "port": 2404,
   "asdu": "M_SP_NA_1",
@@ -117,7 +129,7 @@
 - 批量转发（`Sink.Grpc.ChunkBytes` 合并多条 ASDU）时，批级转发 span 独立，不继承任何单条消息的 trace。
 - 无有效 span context 时（如手动重发），`traceId` 缺省。
 
-> **注意**: handler 入口会把业务 `stationId` 写入普通 `context.Context`，供点位映射查询使用；它不属于 trace transport 字段。JSON payload 的 `metaData` 只来自 `IecServerConfig[].MetaData` 配置，配置含 `stationId` 时才会出现在 `metaData.stationId`。`traceId` 只用于链路观测，不要拿它做业务主键。
+> **注意**: handler 入口会把 `station`、`linkId` 写入普通 `context.Context`，仅用于日志关联；点位映射查询使用消息里的 `pointId`，不依赖 context。JSON payload 的 `metaData` 只来自 `IecServerConfig[].MetaData` 配置，配置含 `stationId` 时才会出现在 `metaData.stationId`，且仅透传。`traceId` 只用于链路观测，不要拿它做业务主键。
 
 ### 1.3 PointMapping 结构
 
@@ -173,7 +185,11 @@ device_123/alarm/M_SP_NA_1
 | `create_time` / `update_time` | timestamp | 创建/更新时间。 |
 | `delete_time` / `is_deleted` | timestamp / int | 旧系统兼容软删除字段，查询只返回 `is_deleted=0` 的记录。 |
 | `create_user` / `update_user` / `dept_code` | string | 旧系统审计与机构字段。 |
-| `tag_station` | string | 站点标识。默认由 `host` 和 `port` 生成，也可通过 `metaData.stationId` 覆盖。消息推送时按此字段匹配点位映射。 |
+| `station` | string | 业务站点标识，仅用于筛选/展示，不参与唯一键。 |
+| `link_id` | string | 链路标识，动环设备维度；由 `NewClient` 根据 host/port 计算。 |
+| `host` | string | 从站 IP 或域名。 |
+| `port` | int | 从站端口。 |
+| `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<base36(coa + 0x00 + ioa)>`。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`。 |
@@ -182,7 +198,10 @@ device_123/alarm/M_SP_NA_1
 | `description` | string | 点位描述信息。 |
 | `ext_1` 至 `ext_5` | string | 映射到 `pm.ext1` 至 `pm.ext5`。 |
 
-唯一索引为 `UNIQUE(tag_station, coa, ioa)`，同一个站点、公共地址、信息对象地址只能绑定一条映射。
+唯一索引为 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
+`device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
+
+> **升级说明**：本版本不兼容旧表，`device_point_mapping` 直接删除重建即可。
 
 ### 1.5 三条通道的字段映射
 

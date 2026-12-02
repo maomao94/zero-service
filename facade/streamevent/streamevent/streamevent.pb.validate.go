@@ -1204,9 +1204,15 @@ func (m *MsgBody) validate(all bool) error {
 
 	// no validation rules for MsgId
 
+	// no validation rules for Station
+
+	// no validation rules for LinkId
+
 	// no validation rules for Host
 
 	// no validation rules for Port
+
+	// no validation rules for PointId
 
 	// no validation rules for Asdu
 

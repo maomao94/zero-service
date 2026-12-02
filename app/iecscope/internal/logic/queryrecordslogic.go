@@ -74,7 +74,7 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 
 	records := make([]*iecscope.PointRecord, 0, len(rows))
 	for _, row := range rows {
-		records = append(records, toPointRecord(row, in.GetPoint()))
+		records = append(records, toPointRecord(row))
 	}
 
 	nextPageToken := ""
