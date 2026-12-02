@@ -49,6 +49,7 @@
 | oryxserver.rpc | 21016 | `app/oryxserver/` | Oryx 流媒体 API 代理 |
 | live.rpc | 21017 | `app/live/` | LiveKit 会议管理 |
 | openapi.rpc | 21018 | `app/openapi/` | 开放平台统一转发（Podman、Modbus、GIS） |
+| iecscope.rpc | 21019 | `app/iecscope/` | IEC 104 时序数据查询 |
 
 ### 桥接与扩展
 
@@ -68,7 +69,7 @@
 |--------|------|
 | 11001 – 11005 | HTTP 网关 |
 | 15001 | 桥接 HTTP 网关 |
-| 21001 – 21018 | 核心业务 gRPC |
+| 21001 – 21019 | 核心业务 gRPC |
 | 25001 – 25007 | 桥接与扩展 gRPC |
 
 ## 特殊端口
