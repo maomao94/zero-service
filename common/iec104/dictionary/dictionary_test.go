@@ -1,0 +1,91 @@
+package dictionary
+
+import "testing"
+
+func TestCategories(t *testing.T) {
+	categories := Categories()
+	if len(categories) < 8 {
+		t.Fatalf("Categories() = %d, want at least 8", len(categories))
+	}
+	seen := map[string]bool{}
+	for _, category := range categories {
+		if category.Code == "" || category.Name == "" {
+			t.Fatalf("empty category: %+v", category)
+		}
+		if len(category.Items) == 0 {
+			t.Fatalf("category %s has no items", category.Code)
+		}
+		seen[category.Code] = true
+	}
+	for _, code := range []string{"point_type", "command_type", "asdu_type", "quality_qds", "quality_qdp", "single_point_state", "double_point_state", "oci_bit", "scd"} {
+		if !seen[code] {
+			t.Fatalf("missing category %s", code)
+		}
+	}
+}
+
+func TestNames(t *testing.T) {
+	if got := PointTypeNameZh(0); got != "单点信息" {
+		t.Fatalf("PointTypeNameZh(0) = %q", got)
+	}
+	if got := ASDUTypeNameZh(13); got != "短浮点测量值" {
+		t.Fatalf("ASDUTypeNameZh(13) = %q", got)
+	}
+}
+
+func TestPointTypeCategoryValues(t *testing.T) {
+	var pointType *Category
+	for i := range Categories() {
+		if Categories()[i].Code == "point_type" {
+			pointType = &Categories()[i]
+		}
+	}
+	if pointType == nil {
+		t.Fatal("point_type category missing")
+	}
+	for _, item := range pointType.Items {
+		if item.Category != "point_type" {
+			t.Fatalf("item %s category = %q", item.Code, item.Category)
+		}
+		// value 与消息体 pointType 同一套 0 基编号（0~11 监视方向、20 未知兜底）。
+		if item.Value < 0 || (item.Value > 11 && item.Value != 20) {
+			t.Fatalf("item %s value = %d, want business pointType numbering", item.Code, item.Value)
+		}
+		if item.Code == "POINT_TYPE_SINGLE_POINT" && item.Value != 0 {
+			t.Fatalf("POINT_TYPE_SINGLE_POINT value = %d, want 0", item.Value)
+		}
+		if item.Code == "POINT_TYPE_UNKNOWN" && item.Value != 20 {
+			t.Fatalf("POINT_TYPE_UNKNOWN value = %d, want 20", item.Value)
+		}
+	}
+}
+
+func TestAllPointTypeCh(t *testing.T) {
+	items := AllPointTypeCh()
+	if len(items) != 21 {
+		t.Fatalf("AllPointTypeCh() = %d items, want 21 (0~20)", len(items))
+	}
+	byType := make(map[int]PointTypeCh, len(items))
+	monitoring := 0
+	for _, item := range items {
+		byType[item.PointType] = item
+		if item.Monitoring {
+			monitoring++
+		}
+	}
+	if monitoring != 12 {
+		t.Fatalf("monitoring count = %d, want 12 (0~11)", monitoring)
+	}
+	// 单点覆盖 3 种时标变体，且是可查询的监视方向。
+	if got := byType[0]; !got.Monitoring || got.AsduTypeCount != 3 || got.Name != "SinglePoint" || got.NameZh != "单点信息" {
+		t.Fatalf("pointType 0 = %+v, want monitoring single point with 3 ASDU variants", got)
+	}
+	// 累计量同样 3 种时标变体。
+	if got := byType[7]; !got.Monitoring || got.AsduTypeCount != 3 {
+		t.Fatalf("pointType 7 = %+v, want monitoring counter with 3 ASDU variants", got)
+	}
+	// 命令与未知兜底不可查询。
+	if byType[12].Monitoring || byType[19].Monitoring || byType[20].Monitoring {
+		t.Fatal("command/system/unknown pointType should not be monitoring")
+	}
+}

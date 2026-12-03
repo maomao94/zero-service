@@ -1,0 +1,626 @@
+// Package logic 实现 iecscope 的查询、统计与参数校验。
+package logic
+
+import (
+	"fmt"
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"zero-service/app/iecscope/iecscope"
+	"zero-service/common/carbonx"
+	"zero-service/common/dbx"
+	"zero-service/common/errx"
+	"zero-service/common/iec104/asdutype"
+	"zero-service/common/iec104/rawpoint"
+	"zero-service/common/iec104/util"
+	"zero-service/common/tsdbx"
+	"zero-service/third_party/extproto"
+
+	"github.com/doug-martin/goqu/v9"
+)
+
+const (
+	// maxPointIDs 单次请求允许指定的点位上限。
+	maxPointIDs = 200
+	// defaultPageSize / maxPageSize 目录与统计类接口分页默认值与上限。
+	defaultPageSize = 200
+	maxPageSize     = 1000
+	// defaultSeriesPageSize / maxSeriesPageSize 曲线接口分页默认值与上限。
+	defaultSeriesPageSize = 2000
+	maxSeriesPageSize     = 10000
+	// defaultRecordsPageSize / maxRecordsPageSize 原始记录分页默认值与上限。
+	defaultRecordsPageSize = 100
+	maxRecordsPageSize     = 1000
+	// defaultEnergyPageSize / maxEnergyPageSize 累计量与模拟量统计分页默认值与上限。
+	defaultEnergyPageSize = 500
+	maxEnergyPageSize     = 2000
+	// defaultActiveWindow 活跃点位默认判定窗口。
+	defaultActiveWindow = 5 * time.Minute
+	// maxPointStatsOffset 点位统计允许的最大偏移量。
+	maxPointStatsOffset = 10000
+	// maxEnergyWindows 统计接口允许的最大窗口数，防止大范围细粒度请求
+	// 让 TDengine 一次算出海量窗口并把结果整体拉回内存。
+	maxEnergyWindows = 2000
+	// maxEnergySamples group_by=POINT 时窗口数 × 点位数的上限。
+	maxEnergySamples = 20000
+	// minDownsampleInterval 曲线降采样允许的最小窗口宽度。
+	minDownsampleInterval = time.Second
+	// maxDownsampleWindows 曲线降采样允许的最大窗口数。
+	maxDownsampleWindows = 10000
+)
+
+// pointTypeInfo 一种点位类型与底层稳定表的映射。
+type pointTypeInfo struct {
+	// pointType 契约中的点位类型。
+	pointType iecscope.PointType
+	// dataType 协议业务分类。
+	dataType asdutype.DataType
+	// stable 稳定表名。
+	stable string
+	// valueColumn 主值列名；未知类型为空。
+	valueColumn string
+	// valueType 主值类型。
+	valueType iecscope.PointValueType
+}
+
+var (
+	// pointTypeInfos 全部点位类型；顺序与 PointType 枚举一致。
+	pointTypeInfos = []pointTypeInfo{
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_SINGLE_POINT, asdutype.SinglePoint),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_DOUBLE_POINT, asdutype.DoublePoint),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_MEASURED_SCALED, asdutype.MeasuredValueScaled),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_MEASURED_NORMAL, asdutype.MeasuredValueNormal),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_STEP_POSITION, asdutype.StepPosition),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_BIT_STRING32, asdutype.BitString32),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT, asdutype.MeasuredValueFloat),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_COUNTER, asdutype.IntegratedTotals),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PROTECTION_EVENT, asdutype.EventOfProtectionEquipment),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_START_EVENT, asdutype.PackedStartEventsOfProtectionEquipment),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT, asdutype.PackedOutputCircuitInfo),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_SINGLE_POINT, asdutype.PackedSinglePointWithSCD),
+		newPointTypeInfo(iecscope.PointType_POINT_TYPE_UNKNOWN, asdutype.UNKNOWN),
+	}
+	// pointTypeInfoByType 点位类型到映射的索引。
+	pointTypeInfoByType = map[iecscope.PointType]pointTypeInfo{}
+	// pointTypeInfoByStable 稳定表名到映射的索引。
+	pointTypeInfoByStable = map[string]pointTypeInfo{}
+	// schemaByStable 稳定表到列结构的索引。
+	schemaByStable = map[string]tsdbx.Schema{}
+)
+
+func init() {
+	for _, info := range pointTypeInfos {
+		pointTypeInfoByType[info.pointType] = info
+		pointTypeInfoByStable[info.stable] = info
+	}
+	for _, schema := range rawpoint.Schemas() {
+		schemaByStable[schema.Stable] = schema
+	}
+}
+
+// newPointTypeInfo 构造类型映射，失败时直接 panic，属于启动期配置错误。
+func newPointTypeInfo(pointType iecscope.PointType, dataType asdutype.DataType) pointTypeInfo {
+	stable, valueColumn, ok := rawpoint.Stable(dataType)
+	if !ok {
+		panic(fmt.Sprintf("iecscope: unsupported point type %v", pointType))
+	}
+	return pointTypeInfo{
+		pointType:   pointType,
+		dataType:    dataType,
+		stable:      stable,
+		valueColumn: valueColumn,
+		valueType:   valueTypeOf(pointType),
+	}
+}
+
+// valueTypeOf 返回点位主值的协议类型。
+func valueTypeOf(pointType iecscope.PointType) iecscope.PointValueType {
+	switch pointType {
+	case iecscope.PointType_POINT_TYPE_SINGLE_POINT:
+		return iecscope.PointValueType_POINT_VALUE_TYPE_BOOL
+	case iecscope.PointType_POINT_TYPE_MEASURED_FLOAT:
+		return iecscope.PointValueType_POINT_VALUE_TYPE_FLOAT
+	default:
+		return iecscope.PointValueType_POINT_VALUE_TYPE_INT
+	}
+}
+
+// hasColumn 判断稳定表是否存在指定列。
+func (info pointTypeInfo) hasColumn(name string) bool {
+	schema, ok := schemaByStable[info.stable]
+	if !ok {
+		return false
+	}
+	for _, column := range schema.Columns {
+		if column.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// scopeFilter 解析后的业务过滤范围。
+type scopeFilter struct {
+	// stationID 业务站点标识。
+	stationID string
+	// linkID 装置（链路）标识。
+	linkID string
+	// pointIDs 点位集合。
+	pointIDs []string
+}
+
+// parseScope 校验并解析业务过滤范围。
+func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
+	filter := scopeFilter{}
+	if scope == nil {
+		return filter, nil
+	}
+
+	station := strings.TrimSpace(scope.GetStationId())
+	if station != "" {
+		if len(station) > util.StationMaxBytes {
+			return filter, paramInvalid("stationId 长度不能超过 %d", util.StationMaxBytes)
+		}
+		if !validStation(station) {
+			return filter, paramInvalid("stationId 仅允许字母、数字与下划线")
+		}
+		filter.stationID = station
+	}
+
+	linkID := strings.TrimSpace(scope.GetLinkId())
+	if linkID != "" {
+		if !util.ValidLinkID(linkID) {
+			return filter, paramInvalid("linkId 格式不合法")
+		}
+		filter.linkID = linkID
+	}
+
+	if len(scope.GetPointIds()) > maxPointIDs {
+		return filter, paramRange("pointIds 最多 %d 个", maxPointIDs)
+	}
+	for _, pointID := range scope.GetPointIds() {
+		pointID = strings.TrimSpace(pointID)
+		if !util.ValidPointID(pointID) {
+			return filter, paramInvalid("pointIds 包含非法 pointId")
+		}
+		filter.pointIDs = append(filter.pointIDs, pointID)
+	}
+
+	return filter, nil
+}
+
+// parsePointType 解析点位类型，数据类查询一次只允许一种业务模型。
+// 是否漏传由调用方用请求字段的显式 presence（proto3 optional）判断，这里只校验取值。
+func parsePointType(pointType iecscope.PointType) (pointTypeInfo, error) {
+	info, ok := pointTypeInfoByType[pointType]
+	if !ok {
+		return pointTypeInfo{}, paramInvalid("pointType 不合法")
+	}
+	return info, nil
+}
+
+// typesFromList 校验点位类型列表，空列表表示全部类型。
+func typesFromList(list []iecscope.PointType) ([]pointTypeInfo, error) {
+	if len(list) == 0 {
+		return pointTypeInfos, nil
+	}
+	types := make([]pointTypeInfo, 0, len(list))
+	seen := make(map[iecscope.PointType]struct{}, len(list))
+	for _, pointType := range list {
+		if _, ok := seen[pointType]; ok {
+			continue
+		}
+		info, ok := pointTypeInfoByType[pointType]
+		if !ok {
+			return nil, paramInvalid("pointTypes 包含不支持的类型")
+		}
+		seen[pointType] = struct{}{}
+		types = append(types, info)
+	}
+	return types, nil
+}
+
+// apply 把过滤条件追加到 goqu 数据集。
+func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
+	if f.stationID != "" {
+		ds = ds.Where(goqu.C("tag_station").Eq(f.stationID))
+	}
+	if f.linkID != "" {
+		ds = ds.Where(goqu.C("tag_link_id").Eq(f.linkID))
+	}
+	if len(f.pointIDs) > 0 {
+		ds = ds.Where(goqu.C("tag_point_id").In(f.pointIDs))
+	}
+	return ds
+}
+
+// applyTimeRange 把时间范围追加到 goqu 数据集，零值表示不限。
+func applyTimeRange(ds *goqu.SelectDataset, start, end time.Time) *goqu.SelectDataset {
+	if !start.IsZero() {
+		ds = ds.Where(goqu.C("ts").Gte(carbonx.FormatDateTimeMicro(start)))
+	}
+	if !end.IsZero() {
+		ds = ds.Where(goqu.C("ts").Lte(carbonx.FormatDateTimeMicro(end)))
+	}
+	return ds
+}
+
+// dateTimePattern 请求时间必须严格为 yyyy-MM-dd HH:mm:ss。
+var dateTimePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$`)
+
+// parseTimeParam 解析请求时间参数，空字符串表示零值。
+func parseTimeParam(name, value string) (time.Time, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}, nil
+	}
+	if !dateTimePattern.MatchString(value) {
+		return time.Time{}, paramInvalid("%s 格式应为 yyyy-MM-dd HH:mm:ss", name)
+	}
+	parsed, err := carbonx.ParseDateTime(value)
+	if err != nil {
+		return time.Time{}, paramInvalid("%s 格式应为 yyyy-MM-dd HH:mm:ss", name)
+	}
+	return parsed, nil
+}
+
+// parseDurationParam 解析请求时长参数，空字符串使用默认值。
+func parseDurationParam(name, value string, defaultValue time.Duration) (time.Duration, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return defaultValue, nil
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil || parsed <= 0 {
+		return 0, paramInvalid("%s 必须是大于 0 的时长，例如 5m、1h、24h", name)
+	}
+	return parsed, nil
+}
+
+// normalizePageSize 归一化分页大小。
+func normalizePageSize(size int32, defaultValue, maxValue int) (int, error) {
+	if size < 0 {
+		return 0, paramRange("pageSize 不能为负数")
+	}
+	if size == 0 {
+		return defaultValue, nil
+	}
+	if int(size) > maxValue {
+		return 0, paramRange("pageSize 最大为 %d", maxValue)
+	}
+	return int(size), nil
+}
+
+// formatMicroTime 以微秒精度格式化时间，零值返回空串。
+func formatMicroTime(value time.Time) string {
+	return carbonx.FormatDateTimeMicroOrEmpty(value)
+}
+
+// formatSecondTime 以秒精度格式化时间，零值返回空串。
+func formatSecondTime(value time.Time) string {
+	return carbonx.FormatDateTimeOrEmpty(value)
+}
+
+// encodeToken 把内部游标编码为不透明 pageToken。
+func encodeToken(value string) string {
+	return dbx.EncodeCursor(value)
+}
+
+// decodeToken 解析 pageToken，空 token 返回空串。
+func decodeToken(token string) (string, error) {
+	raw, err := dbx.DecodeCursor(token)
+	if err != nil {
+		return "", errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	return raw, nil
+}
+
+// decodePrefixedCursor 解析带前缀的业务游标，空 token 返回空串。
+func decodePrefixedCursor(token, prefix string) (string, error) {
+	raw, err := dbx.DecodePrefixedCursor(token, prefix)
+	if err != nil {
+		return "", errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	return raw, nil
+}
+
+// encodeOffset 把偏移量编码为 pageToken。
+func encodeOffset(offset int) string {
+	return dbx.EncodePrefixedCursor("o:", strconv.Itoa(offset))
+}
+
+// decodeOffset 解析偏移量 pageToken。
+func decodeOffset(token string) (int, error) {
+	raw, err := dbx.DecodePrefixedCursor(token, "o:")
+	if err != nil {
+		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	if raw == "" {
+		return 0, nil
+	}
+	offset, err := strconv.Atoi(raw)
+	if err != nil || offset < 0 {
+		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	return offset, nil
+}
+
+// encodeTimeToken 把 Unix 微秒时间编码为 pageToken。
+func encodeTimeToken(micro int64) string {
+	return dbx.EncodePrefixedCursor("t:", strconv.FormatInt(micro, 10))
+}
+
+// decodeTimeToken 解析时间游标 pageToken。
+func decodeTimeToken(token string) (int64, error) {
+	raw, err := dbx.DecodePrefixedCursor(token, "t:")
+	if err != nil {
+		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	if raw == "" {
+		return 0, nil
+	}
+	micro, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || micro <= 0 {
+		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	return micro, nil
+}
+
+// aggFuncSQL 把契约聚合枚举映射为 SQL 聚合函数。
+func aggFuncSQL(fn iecscope.AggregateFunc) (string, error) {
+	switch fn {
+	case iecscope.AggregateFunc_AGG_FUNC_UNSPECIFIED, iecscope.AggregateFunc_AGG_FUNC_AVG:
+		return "AVG", nil
+	case iecscope.AggregateFunc_AGG_FUNC_MAX:
+		return "MAX", nil
+	case iecscope.AggregateFunc_AGG_FUNC_MIN:
+		return "MIN", nil
+	case iecscope.AggregateFunc_AGG_FUNC_FIRST:
+		return "FIRST", nil
+	case iecscope.AggregateFunc_AGG_FUNC_LAST:
+		return "LAST", nil
+	case iecscope.AggregateFunc_AGG_FUNC_SUM:
+		return "SUM", nil
+	case iecscope.AggregateFunc_AGG_FUNC_COUNT:
+		return "COUNT", nil
+	default:
+		return "", paramInvalid("downsample.func 不合法")
+	}
+}
+
+// energyIntervalClause 生成能效窗口子句。
+// 24h 使用 16h 偏移，让窗口按 Asia/Shanghai 本地零点对齐。
+func energyIntervalClause(interval time.Duration) string {
+	if interval == 24*time.Hour {
+		return "INTERVAL(1d, 16h)"
+	}
+	return tsdbx.IntervalClause(interval)
+}
+
+// parseEnergyGroup 归一化统计分组维度，未指定按 NONE 处理。
+func parseEnergyGroup(group iecscope.EnergyGroup) (iecscope.EnergyGroup, error) {
+	switch group {
+	case iecscope.EnergyGroup_ENERGY_GROUP_UNSPECIFIED, iecscope.EnergyGroup_ENERGY_GROUP_NONE:
+		return iecscope.EnergyGroup_ENERGY_GROUP_NONE, nil
+	case iecscope.EnergyGroup_ENERGY_GROUP_STATION,
+		iecscope.EnergyGroup_ENERGY_GROUP_LINK,
+		iecscope.EnergyGroup_ENERGY_GROUP_POINT:
+		return group, nil
+	default:
+		return 0, paramInvalid("groupBy 不合法")
+	}
+}
+
+// validateStatsInterval 校验统计粒度范围。
+func validateStatsInterval(interval time.Duration) error {
+	if interval < time.Minute || interval > 24*time.Hour {
+		return paramRange("interval 必须在 1m 到 24h 之间")
+	}
+	return nil
+}
+
+// validateStatsWindows 校验统计窗口数量与 POINT 分组的样本总量上限。
+func validateStatsWindows(start, end time.Time, interval time.Duration, group iecscope.EnergyGroup, pointCount int) error {
+	windows := countWindows(start, end, interval)
+	if windows > maxEnergyWindows {
+		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大 interval", maxEnergyWindows)
+	}
+	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
+		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大 interval", maxEnergySamples)
+	}
+	return nil
+}
+
+// countWindows 计算时间范围内的窗口数，start/end 必须已解析非零。
+// TDengine 窗口按 epoch 网格对齐，start 落在窗口中间时实际窗口数会比整除多 1，
+// 这里按保守口径 +1，保证上限校验不会低估实际窗口数。
+func countWindows(start, end time.Time, interval time.Duration) int {
+	if interval <= 0 {
+		return 0
+	}
+	span := end.Sub(start)
+	if span <= 0 {
+		return 0
+	}
+	return int(span/interval) + 1
+}
+
+// itoa 转换整数为字符串。
+func itoa(value int) string {
+	return strconv.Itoa(value)
+}
+
+// paramInvalid 构造参数非法错误。
+func paramInvalid(format string, args ...any) error {
+	return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, append([]any{format}, args...)...)
+}
+
+// paramMissing 构造参数缺失错误。
+func paramMissing(format string, args ...any) error {
+	return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, append([]any{format}, args...)...)
+}
+
+// paramRange 构造参数越界错误。
+func paramRange(format string, args ...any) error {
+	return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_RANGE, append([]any{format}, args...)...)
+}
+
+// dbError 包装时序查询错误。
+func dbError(err error) error {
+	return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询时序数据失败")
+}
+
+// validStation 校验站点标识，与落库规则对齐：非空且不超过 StationMaxBytes。
+// 落库侧 resolveStation 不限制字符集，站点可能含连字符、中文等；查询侧若限制
+// 字符集，合法落库的站点将无法被过滤。SQL 侧由 goqu 内联转义保证安全。
+func validStation(value string) bool {
+	return value != "" && len(value) <= util.StationMaxBytes
+}
+
+// rowValue 返回列值，缺失返回 nil。
+func rowValue(row tsdbx.Row, key string) any {
+	return row[key]
+}
+
+// rowString 读取字符串列。
+func rowString(row tsdbx.Row, key string) string {
+	switch value := rowValue(row, key).(type) {
+	case nil:
+		return ""
+	case string:
+		return value
+	case []byte:
+		return string(value)
+	default:
+		return fmt.Sprint(value)
+	}
+}
+
+// rowInt64 读取整型列。
+func rowInt64(row tsdbx.Row, key string) int64 {
+	switch value := rowValue(row, key).(type) {
+	case int64:
+		return value
+	case int32:
+		return int64(value)
+	case int:
+		return int64(value)
+	case uint64:
+		return int64(value)
+	case uint32:
+		return int64(value)
+	case uint16:
+		return int64(value)
+	case uint8:
+		return int64(value)
+	case float64:
+		return int64(value)
+	case float32:
+		return int64(value)
+	case bool:
+		if value {
+			return 1
+		}
+		return 0
+	case string:
+		parsed, _ := strconv.ParseInt(value, 10, 64)
+		return parsed
+	case []byte:
+		parsed, _ := strconv.ParseInt(string(value), 10, 64)
+		return parsed
+	default:
+		return 0
+	}
+}
+
+// rowBool 读取布尔列。
+func rowBool(row tsdbx.Row, key string) bool {
+	switch value := rowValue(row, key).(type) {
+	case bool:
+		return value
+	case string:
+		parsed, _ := strconv.ParseBool(value)
+		return parsed
+	default:
+		return rowInt64(row, key) != 0
+	}
+}
+
+// rowFloat 读取浮点列。
+func rowFloat(row tsdbx.Row, key string) float64 {
+	switch value := rowValue(row, key).(type) {
+	case float64:
+		return value
+	case float32:
+		return float64(value)
+	case int64:
+		return float64(value)
+	case int32:
+		return float64(value)
+	case int:
+		return float64(value)
+	case uint32:
+		return float64(value)
+	case uint64:
+		return float64(value)
+	case bool:
+		if value {
+			return 1
+		}
+		return 0
+	case string:
+		parsed, _ := strconv.ParseFloat(value, 64)
+		return parsed
+	case []byte:
+		parsed, _ := strconv.ParseFloat(string(value), 64)
+		return parsed
+	default:
+		return 0
+	}
+}
+
+// rowUint32 读取整型列并钳制到 uint32 范围。
+func rowUint32(row tsdbx.Row, key string) uint32 {
+	value := rowInt64(row, key)
+	if value <= 0 {
+		return 0
+	}
+	if value > math.MaxUint32 {
+		return math.MaxUint32
+	}
+	return uint32(value)
+}
+
+// rowTime 读取时间列。
+func rowTime(row tsdbx.Row, key string) time.Time {
+	switch value := rowValue(row, key).(type) {
+	case time.Time:
+		return value
+	case string:
+		return parseDBTime(value)
+	case []byte:
+		return parseDBTime(string(value))
+	default:
+		return time.Time{}
+	}
+}
+
+// parseDBTime 解析数据库返回的时间文本，统一按业务时区解释。
+// ws 驱动对 TIMESTAMP 直接返回 time.Time 不走此函数；字符串路径是防御：
+// 驱动升级或经 REST 通道时可能返回 ISO8601 带时区文本，兜底解析失败按零值处理。
+func parseDBTime(value string) time.Time {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}
+	}
+	if parsed, err := carbonx.ParseDateTime(value); err == nil {
+		return parsed
+	}
+	if parsed, err := time.Parse(time.RFC3339Nano, value); err == nil {
+		return parsed
+	}
+	return time.Time{}
+}

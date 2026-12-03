@@ -37,6 +37,7 @@ const (
 	IecCaller_PageListPointMapping_FullMethodName        = "/ieccaller.IecCaller/PageListPointMapping"
 	IecCaller_ClearPointMappingCache_FullMethodName      = "/ieccaller.IecCaller/ClearPointMappingCache"
 	IecCaller_ListTypeCh_FullMethodName                  = "/ieccaller.IecCaller/ListTypeCh"
+	IecCaller_ListPointTypeCh_FullMethodName             = "/ieccaller.IecCaller/ListPointTypeCh"
 	IecCaller_ListCotCh_FullMethodName                   = "/ieccaller.IecCaller/ListCotCh"
 )
 
@@ -79,6 +80,8 @@ type IecCallerClient interface {
 	ClearPointMappingCache(ctx context.Context, in *ClearPointMappingCacheReq, opts ...grpc.CallOption) (*ClearPointMappingCacheRes, error)
 	// 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 	ListTypeCh(ctx context.Context, in *ListTypeChReq, opts ...grpc.CallOption) (*ListTypeChRes, error)
+	// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
+	ListPointTypeCh(ctx context.Context, in *ListPointTypeChReq, opts ...grpc.CallOption) (*ListPointTypeChRes, error)
 	// 获取全部 104 传送原因（COT）中文映射，业务系统启动时拉取一次并缓存即可
 	ListCotCh(ctx context.Context, in *ListCotChReq, opts ...grpc.CallOption) (*ListCotChRes, error)
 }
@@ -271,6 +274,16 @@ func (c *iecCallerClient) ListTypeCh(ctx context.Context, in *ListTypeChReq, opt
 	return out, nil
 }
 
+func (c *iecCallerClient) ListPointTypeCh(ctx context.Context, in *ListPointTypeChReq, opts ...grpc.CallOption) (*ListPointTypeChRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPointTypeChRes)
+	err := c.cc.Invoke(ctx, IecCaller_ListPointTypeCh_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecCallerClient) ListCotCh(ctx context.Context, in *ListCotChReq, opts ...grpc.CallOption) (*ListCotChRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListCotChRes)
@@ -320,6 +333,8 @@ type IecCallerServer interface {
 	ClearPointMappingCache(context.Context, *ClearPointMappingCacheReq) (*ClearPointMappingCacheRes, error)
 	// 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 	ListTypeCh(context.Context, *ListTypeChReq) (*ListTypeChRes, error)
+	// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
+	ListPointTypeCh(context.Context, *ListPointTypeChReq) (*ListPointTypeChRes, error)
 	// 获取全部 104 传送原因（COT）中文映射，业务系统启动时拉取一次并缓存即可
 	ListCotCh(context.Context, *ListCotChReq) (*ListCotChRes, error)
 	mustEmbedUnimplementedIecCallerServer()
@@ -385,6 +400,9 @@ func (UnimplementedIecCallerServer) ClearPointMappingCache(context.Context, *Cle
 }
 func (UnimplementedIecCallerServer) ListTypeCh(context.Context, *ListTypeChReq) (*ListTypeChRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTypeCh not implemented")
+}
+func (UnimplementedIecCallerServer) ListPointTypeCh(context.Context, *ListPointTypeChReq) (*ListPointTypeChRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPointTypeCh not implemented")
 }
 func (UnimplementedIecCallerServer) ListCotCh(context.Context, *ListCotChReq) (*ListCotChRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListCotCh not implemented")
@@ -734,6 +752,24 @@ func _IecCaller_ListTypeCh_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecCaller_ListPointTypeCh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPointTypeChReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).ListPointTypeCh(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_ListPointTypeCh_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).ListPointTypeCh(ctx, req.(*ListPointTypeChReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecCaller_ListCotCh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListCotChReq)
 	if err := dec(in); err != nil {
@@ -830,6 +866,10 @@ var IecCaller_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListTypeCh",
 			Handler:    _IecCaller_ListTypeCh_Handler,
+		},
+		{
+			MethodName: "ListPointTypeCh",
+			Handler:    _IecCaller_ListPointTypeCh_Handler,
 		},
 		{
 			MethodName: "ListCotCh",
