@@ -1,0 +1,421 @@
+# 累计量与模拟量统计详细说明
+
+按业务拆成两个接口：`QueryConsumption` 算窗口用电量（累计量差值），`QueryAnalogStats` 算窗口模拟量均值/极值/条数。两者共用同一套窗口与分组机制，本文从“接口到底在算什么”开始，逐个解释请求字段、返回字段、空值场景和 SQL 实现，尽量不依赖电力业务背景也能看懂。
+
+接口定义见 `app/iecscope/iecscope.proto`。
+
+## 1. 一句话理解
+
+> 给一段时间和一个范围（站点/装置/点位），按固定粒度切开：
+>
+> - `QueryConsumption` 算出每个窗口的**用电量**（累计量差值 + 复位标记）；
+> - `QueryAnalogStats` 算出每个窗口的**模拟量统计**（平均/最大/最小/条数）。
+
+它们返回的是“基础数据”，不是最终的能效 KPI：
+
+- 返回：每个窗口的 `consumption` / `counter_reset`（累计量），或 `avg` / `max` / `min` / `sample_count`（模拟量）；
+- 不返回：峰谷平电量、负荷率、需量、分项占比、单位换算。
+
+## 2. 用到的数据
+
+| 数据 | 表 | 列 |
+| --- | --- | --- |
+| 累计量（电能等） | `iec_counter` | `counter_reading`、`has_carry`、`is_adjusted` |
+| 模拟量（功率/电压/电流等） | `iec_measured_scaled`、`iec_measured_normal`、`iec_measured_float` | `ioa_value` |
+| 点位标签 | 所有超表 | `tag_station`、`tag_link_id`、`tag_point_id` |
+
+累计量和模拟量是两类不同点位，分别由两个接口覆盖：
+
+- `QueryConsumption` 只查累计量（`iec_counter`），调用方不需要也不能传 `point_type`；
+- `QueryAnalogStats` 只查模拟量，`point_type` 必须是 `MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT` 之一；
+- 其它类型（遥信、保护事件等）不参与统计。
+
+## 3. 请求字段逐个说明
+
+```proto
+message QueryConsumptionReq {
+  Scope scope = 1;
+  string start_time = 2;
+  string end_time = 3;
+  string interval = 4;
+  EnergyGroup group_by = 5;
+  int32 page_size = 6;
+  string page_token = 7;
+}
+
+message QueryAnalogStatsReq {
+  Scope scope = 1;
+  optional PointType point_type = 2;
+  string start_time = 3;
+  string end_time = 4;
+  string interval = 5;
+  EnergyGroup group_by = 6;
+  int32 page_size = 7;
+  string page_token = 8;
+}
+```
+
+两接口除 `point_type`（仅 `QueryAnalogStats` 有）外字段语义一致。
+
+### 3.1 scope
+
+| 字段 | 必填 | 空值语义 | 示例 |
+| --- | --- | --- | --- |
+| `station_id` | 否 | 空 = 不按站点过滤 | `"330KV"` |
+| `link_id` | 否 | 空 = 不按装置过滤 | `"h22msa3mecrphqy0nhjmcms"` |
+| `point_ids` | 否 | 空 = 不限点位；最多 200 个；`group_by=POINT` 时必填 | `["h..._1z146ax"]` |
+| `point_type` | 仅 `QueryAnalogStats` 必填 | 累计量接口没有此字段 | `POINT_TYPE_MEASURED_FLOAT` |
+
+字段之间是 **AND**。例如同时给 `station_id` 和 `point_type=COUNTER`，表示“这个站点的累计量点位”。
+
+### 3.2 start_time / end_time
+
+- 格式：`yyyy-MM-dd HH:mm:ss`，时区固定 Asia/Shanghai；
+- **必填**，不能为空；任一为空返回参数错误；
+- 统计窗口是 `[start_time, end_time]`。
+
+### 3.3 interval
+
+- 格式：Go duration 文本，例如 `1m`、`5m`、`1h`、`24h`；
+- **必填**，范围 `1m ~ 24h`；
+- `24h` 按本地零点对齐；其它粒度按自然粒度对齐；
+- 窗口数量 = `(end_time - start_time) / interval` 向上取整。
+
+### 3.4 上限保护
+
+没有 `metrics` 字段：接口按业务拆开后，累计量接口固定返回 `consumption/sample_count/counter_reset`，模拟量接口固定返回 `avg/max/min/sample_count`，调用方不再需要声明要算哪些指标。
+
+为防止大范围细粒度请求把窗口数放大到不可控，服务端直接拒绝两类请求：
+
+- 统计窗口数（`(end_time - start_time) / interval` 向上取整）超过 **2000**；
+- `group_by=POINT` 时窗口数 × 点位数超过 **20000**。
+
+超出时缩小时间范围或调大 `interval` 后重试。
+
+### 3.5 group_by
+
+| 值 | 含义 | 返回粒度 |
+| --- | --- | --- |
+| `ENERGY_GROUP_NONE` | 整个 scope 汇总 | 每个窗口 1 条 |
+| `ENERGY_GROUP_STATION` | 按站点分组 | 每窗口 × 每站点 1 条 |
+| `ENERGY_GROUP_LINK` | 按装置分组 | 每窗口 × 每装置 1 条 |
+| `ENERGY_GROUP_POINT` | 按点位分组 | 每窗口 × 每点位 1 条 |
+
+空值等价于 `NONE`。
+
+### 3.6 page_size / page_token
+
+- `page_size` 默认 500，最大 2000；
+- `page_token` 是上一页返回的不透明游标，首页为空；
+- 结果先按 `ts` 升序，再按站点/装置/点位排序，然后分页。
+
+## 4. 返回字段逐个说明
+
+两接口各自只有一组业务字段，不存在“没请求的字段返回 0”的歧义。
+
+```proto
+message ConsumptionSample {
+  string ts = 1;
+  string station_id = 2;
+  string link_id = 3;
+  string point_id = 4;
+  double consumption = 5;
+  int64 sample_count = 6;
+  int64 point_count = 7;
+  bool counter_reset = 8;
+}
+
+message AnalogSample {
+  string ts = 1;
+  string station_id = 2;
+  string link_id = 3;
+  string point_id = 4;
+  double avg = 5;
+  double max = 6;
+  double min = 7;
+  int64 sample_count = 8;
+  int64 point_count = 9;
+}
+```
+
+| 字段 | 含义 | 什么时候为空/0 |
+| --- | --- | --- |
+| `ts` | 窗口起点，`yyyy-MM-dd HH:mm:ss` | 不会为空 |
+| `station_id` | 站点 | `group_by=NONE` 时为空 |
+| `link_id` | 装置（链路） | `group_by=NONE/STATION` 时为空 |
+| `point_id` | 点位 | 只有 `group_by=POINT` 时有值 |
+| `consumption` | 窗口用电量（累计量差值，仅 `QueryConsumption`） | 窗口内发生复位时该点位差值丢弃 |
+| `avg` | 窗口平均值（仅 `QueryAnalogStats`，按样本数加权） | 没有数据时为 0 |
+| `max` / `min` | 窗口最大/最小值（仅 `QueryAnalogStats`） | 没有数据时为 0 |
+| `sample_count` | 参与统计的记录条数 | 没有数据时为 0（但通常不会返回该窗口） |
+| `point_count` | 参与统计的去重点位数 | 没有数据时为 0 |
+| `counter_reset` | 窗口内累计量是否复位/溢出（仅 `QueryConsumption`） | 没有累计量数据时为 false |
+
+> `avg/max/min` 为 0 有两种可能：真实值就是 0，或者窗口内没有模拟量数据。需要区分时看 `sample_count` 是否为 0，或结合 `point_count`。
+
+## 5. 计算过程（按顺序）
+
+### 第 1 步：确定点位集合
+
+根据 `scope` 过滤出参与统计的点位。只有 `POINT_TYPE_COUNTER` 参与 `consumption`，只有模拟量类型参与 `avg/max/min`。
+
+### 第 2 步：按窗口取数
+
+每个点位按 `interval` 切窗口，取窗口内的：
+
+- 累计量：`FIRST(counter_reading)`、`LAST(counter_reading)`、`COUNT(*)`、`has_carry`、`is_adjusted`；
+- 模拟量：`AVG`、`MAX`、`MIN`、`COUNT(*)`。
+
+### 第 3 步：单点位单窗口计算
+
+累计量：
+
+```text
+delta = last - first
+if delta < 0 or has_carry or is_adjusted:
+    consumption = 0
+    counter_reset = true
+else:
+    consumption = delta
+```
+
+模拟量：
+
+```text
+avg = AVG(value)
+max = MAX(value)
+min = MIN(value)
+```
+
+### 第 4 步：按 group_by 汇总
+
+| 字段 | 汇总方式 |
+| --- | --- |
+| `consumption` | 组内未复位点位的 `consumption` 求和 |
+| `avg` | `Σ(avg × sample_count) / Σ sample_count`（按样本数加权） |
+| `max` | 组内 `max` 的最大值 |
+| `min` | 组内 `min` 的最小值 |
+| `sample_count` | 组内样本数求和 |
+| `point_count` | 组内去重点位数 |
+| `counter_reset` | 组内任一复位即为 true |
+
+## 6. 四种 group_by 的返回示例
+
+假设站点 `PS-01` 下有两台装置、三个点位，查询 2 个窗口。
+
+### NONE
+
+```json
+[
+  {"ts": "2026-12-01 00:00:00", "consumption": 100.5, "pointCount": 3},
+  {"ts": "2026-12-02 00:00:00", "consumption": 98.2, "pointCount": 3}
+]
+```
+
+### STATION
+
+```json
+[
+  {"ts": "2026-12-01 00:00:00", "stationId": "PS-01", "consumption": 100.5},
+  {"ts": "2026-12-02 00:00:00", "stationId": "PS-01", "consumption": 98.2}
+]
+```
+
+### LINK
+
+```json
+[
+  {"ts": "2026-12-01 00:00:00", "stationId": "PS-01", "linkId": "hA", "consumption": 60.0},
+  {"ts": "2026-12-01 00:00:00", "stationId": "PS-01", "linkId": "hB", "consumption": 40.5}
+]
+```
+
+### POINT
+
+```json
+[
+  {"ts": "2026-12-01 00:00:00", "stationId": "PS-01", "linkId": "hA", "pointId": "hA_...", "consumption": 60.0},
+  {"ts": "2026-12-01 00:00:00", "stationId": "PS-01", "linkId": "hB", "pointId": "hB_...", "consumption": 40.5}
+]
+```
+
+## 7. 什么情况下返回为空 / 为 0
+
+这是最容易困惑的地方，按场景列清楚：
+
+### 7.1 返回 `samples: []`
+
+| 场景 | 原因 |
+| --- | --- |
+| scope 内没有点位 | 站点/装置/类型过滤后没有匹配点位 |
+| 点位从未落库 | 目录和统计都不会包含它 |
+| 时间范围内没有数据 | 所有窗口都没有记录 |
+| 用 `QueryConsumption` 查了只有模拟量的范围 | 换用 `QueryAnalogStats` |
+| point_ids 全是不存在的点位 | 没有可统计数据 |
+
+### 7.2 `consumption = 0`
+
+| 场景 | 说明 |
+| --- | --- |
+| 累计量窗口内复位 | `counter_reset=true`，该窗口差值刻意丢弃，避免负值 |
+| 窗口内只有一个点 | `last - first = 0` |
+| 真实用电量为 0 | 正常情况 |
+
+### 7.3 `avg / max / min = 0`
+
+| 场景 | 说明 |
+| --- | --- |
+| 没有模拟量点位 | 只查累计量时这三个值恒为 0 |
+| 窗口内没有模拟量数据 | 看 `sample_count` 是否为 0 |
+| 真实值就是 0 | 正常情况 |
+
+### 7.4 `counter_reset = true`
+
+| 场景 | 说明 |
+| --- | --- |
+| `last < first` | 累计量回绕或表计复位 |
+| `has_carry = true` | 计数器进位/溢出 |
+| `is_adjusted = true` | 累计量被人工调整 |
+
+### 7.5 窗口首尾不完整
+
+查询范围首尾可能不足一个完整窗口，`sample_count` 会小于正常窗口。例如 `1h` 窗口正常 3600 条，首窗口可能只有 1200 条。业务侧可以据此判断是否参与结算。
+
+## 8. 完整请求示例
+
+### 8.1 各站日用电量（QueryConsumption）
+
+```json
+{
+  "startTime": "2026-12-01 00:00:00",
+  "endTime": "2026-12-04 00:00:00",
+  "interval": "24h",
+  "groupBy": "ENERGY_GROUP_STATION",
+  "pageSize": 100
+}
+```
+
+返回 3 天 × 各站点。
+
+### 8.2 某装置 1 小时用电量（QueryConsumption）
+
+```json
+{
+  "scope": {"linkId": "h22msa3mecrphqy0nhjmcms"},
+  "startTime": "2026-12-03 00:00:00",
+  "endTime": "2026-12-04 00:00:00",
+  "interval": "1h",
+  "groupBy": "ENERGY_GROUP_LINK"
+}
+```
+
+### 8.3 某点位按小时均值/极值（QueryAnalogStats）
+
+```json
+{
+  "scope": {"pointIds": ["h22msa3mecrphqy0nhjmcms_1z146ax"]},
+  "pointType": "POINT_TYPE_MEASURED_FLOAT",
+  "startTime": "2026-12-03 00:00:00",
+  "endTime": "2026-12-04 00:00:00",
+  "interval": "1h",
+  "groupBy": "ENERGY_GROUP_POINT"
+}
+```
+
+## 9. SQL 实现参考
+
+### 9.1 累计量
+
+```sql
+SELECT TBNAME,
+       tag_station,
+       tag_link_id,
+       tag_point_id,
+       _wstart AS ts,
+       FIRST(counter_reading) AS first_value,
+       LAST(counter_reading)  AS last_value,
+       COUNT(*)               AS sample_count,
+       MAX(CAST(has_carry AS INT))   AS has_carry,
+       MAX(CAST(is_adjusted AS INT)) AS is_adjusted
+FROM iec104.iec_counter
+WHERE ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
+PARTITION BY TBNAME
+INTERVAL(1d, 16h);
+```
+
+- `PARTITION BY TBNAME`：每个点位单独算窗口；
+- `INTERVAL(1d, 16h)`：按 Asia/Shanghai 本地零点切天；
+- 小于 `24h` 的粒度用 `INTERVAL(<微秒>u)`。
+
+### 9.2 模拟量
+
+```sql
+SELECT TBNAME,
+       tag_station,
+       tag_link_id,
+       tag_point_id,
+       _wstart AS ts,
+       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
+       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
+       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       COUNT(*) AS sample_count
+FROM iec104.iec_measured_float
+WHERE ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
+PARTITION BY TBNAME
+INTERVAL(1d, 16h);
+```
+
+### 9.3 分组汇总
+
+TDengine 对嵌套聚合限制较多，`consumption` 的求和、`avg` 的加权、`max/min` 的合并都在服务层完成：
+
+```text
+for each point-window:
+    if counter:  delta = last - first
+    if analog:   avg/max/min/count
+
+group by (window, group_key):
+    consumption += delta
+    avg = Σ(avg*count)/Σcount
+    max = max(max)
+    min = min(min)
+    sample_count += count
+    point_count = distinct(point_id)
+```
+
+## 10. 常见问题
+
+**Q：为什么我查 `QueryConsumption`，结果全是 0？**
+
+A：scope 里没有累计量点位，或者累计量窗口内没有数据。检查点位类型和落库情况。
+
+**Q：为什么 `avg` 是 0，但 `sample_count` 不是 0？**
+
+A：真实值可能就是 0；也可能是模拟量点位在窗口内只有 0 值。用 `sample_count` 判断有没有数据，用原始记录接口确认值。
+
+**Q：为什么天窗口从早上 8 点开始？**
+
+A：如果实现使用 `INTERVAL(1d)`，TDengine 会按 UTC 零点对齐，在 Asia/Shanghai 下显示为 08:00。本接口对 `24h` 使用 `INTERVAL(1d, 16h)`，保证从本地零点开始。
+
+**Q：为什么分组后的 `point_count` 比带电点位少？**
+
+A：只统计窗口内确实有数据的点位；没有数据的点位不会进入 `point_count`。
+
+**Q：能效接口能直接算峰谷平吗？**
+
+A：不能。接口只返回窗口用电量，峰谷平需要主站业务层按电价时段再切分。
+
+## 11. 与主站 KPI 的边界
+
+| 主站 KPI | 由谁计算 |
+| --- | --- |
+| 日/月用电量 | `consumption` 按日/月累加 |
+| 峰谷平电量 | 业务层按电价时段切分 |
+| 最大需量 | 业务层对功率点位做需量窗口 |
+| 负荷率 | 业务层定义负荷口径后计算 |
+| 分项能耗占比 | 业务层按点位/设备分组 |
+| 单位换算 | 业务层按点位映射换算 |
+
+`iecscope` 只保证“窗口、点位、数值、复位标记”准确，不固化业务口径。

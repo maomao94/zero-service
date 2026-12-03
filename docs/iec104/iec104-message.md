@@ -76,7 +76,7 @@
 | `metaData` | object | 应用级元数据，键名由 `IecServerConfig[].MetaData` 自定义（示例 `deptCode`）；仅透传，不参与点位唯一键。 |
 | `pm` | object | 点位映射信息。未配置映射或映射禁用时可能缺省。 |
 
-> 业务侧如需中文类型名，调用 `IecCaller.ListTypeCh` 一次拉取全量 `asduTypeId/asdu/asduTypeCh/pointType/pointTypeName/pointTypeCh` 并缓存；消息体本身不携带中文名，避免每条报文增加 20~40 字节。
+> 业务侧如需中文类型名，调用 `IecCaller.ListTypeCh` 一次拉取全量 `asduTypeId/asdu/asduTypeCh/pointType/pointTypeName/pointTypeCh` 并缓存；消息体本身不携带中文名，避免每条报文增加 20~40 字节。需要 pointType 维度本身的下拉/多选枚举时，调用 `IecCaller.ListPointTypeCh`，其 `pointType` 编号与消息体、iecscope 查询参数同一套，可直接回传。
 
 `body.time` 与 `time` 含义不同：
 
@@ -281,7 +281,7 @@ device_123/alarm/M_SP_NA_1
 1. 解析先按 `asduTypeId` 选结构体，再按 `pointType` 归类，不要用 `asdu` 字符串做分支。
 2. 品质字按模型族处理：状态量和模拟量用 QDS（`ov/bl/sb/nt/iv`），保护事件用 QDP（`ei/bl/sb/nt/iv`），累计量的 `isInvalid`、`hasCarry`、`isAdjusted` 在 `value` 内部。
 3. 位串类（`BitString32Info`、`PackedSinglePointWithSCDInfo`、`PackedOutputCircuitInfo`）平台只做字段展开，不拆成多条消息，消费方需要按掩码或 `stn`/`cdn` 自行拆分点位。
-4. 中文名不进入消息体，业务侧调用 `ListTypeCh` 拉取全量映射后，按 `asduTypeId` 或 `pointType` 查表。
+4. 中文名不进入消息体，业务侧调用 `ListTypeCh` 拉取全量映射后，按 `asduTypeId` 或 `pointType` 查表；类型下拉/多选直接用 `ListPointTypeCh` 的 pointType 维度枚举（含 monitoring 标记与 ASDU 覆盖数）。
 
 ### 2.2 类型明细
 

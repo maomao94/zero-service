@@ -130,6 +130,12 @@ func (s *IecCallerServer) ListTypeCh(ctx context.Context, in *ieccaller.ListType
 	return l.ListTypeCh(in)
 }
 
+// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
+func (s *IecCallerServer) ListPointTypeCh(ctx context.Context, in *ieccaller.ListPointTypeChReq) (*ieccaller.ListPointTypeChRes, error) {
+	l := logic.NewListPointTypeChLogic(ctx, s.svcCtx)
+	return l.ListPointTypeCh(in)
+}
+
 // 获取全部 104 传送原因（COT）中文映射，业务系统启动时拉取一次并缓存即可
 func (s *IecCallerServer) ListCotCh(ctx context.Context, in *ieccaller.ListCotChReq) (*ieccaller.ListCotChRes, error) {
 	l := logic.NewListCotChLogic(ctx, s.svcCtx)

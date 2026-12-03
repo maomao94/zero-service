@@ -53,6 +53,14 @@ func NowDateTimeCompact() string {
 	return carbon.Now().Format("YmdHis")
 }
 
+// NowAdd 返回 Carbon 全局默认时区（Asia/Shanghai）下的当前时间偏移 d 的时刻。
+// 用于构造要与库内会话时区对齐的“当前时间”边界（如活跃点位窗口起点），
+// 避免使用裸 time.Now()——其时区取决于进程运行环境，容器默认 UTC 时
+// 拼出的时间字面量会被会话时区错误解释，边界整体平移 8 小时。
+func NowAdd(d time.Duration) time.Time {
+	return carbon.Now().StdTime().Add(d)
+}
+
 // FromTime 创建 Carbon 值；未指定 timezone 时保留 value 的时区，指定时转换同一时刻。
 // timezone 无效时，错误记录在返回值的 Error 字段中。
 func FromTime(value time.Time, timezone ...string) *carbon.Carbon {
