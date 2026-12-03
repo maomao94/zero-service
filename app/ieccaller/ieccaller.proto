@@ -43,6 +43,8 @@ service IecCaller {
   rpc ClearPointMappingCache(ClearPointMappingCacheReq) returns (ClearPointMappingCacheRes);
   // 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
   rpc ListTypeCh(ListTypeChReq) returns (ListTypeChRes);
+  // 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
+  rpc ListPointTypeCh(ListPointTypeChReq) returns (ListPointTypeChRes);
   // 获取全部 104 传送原因（COT）中文映射，业务系统启动时拉取一次并缓存即可
   rpc ListCotCh(ListCotChReq) returns (ListCotChRes);
 }
@@ -296,13 +298,27 @@ message TypeChItem {
   int32 asdu_type_id = 1 [json_name = "asduTypeId"]; // 104 类型标识符，例如 1
   string asdu = 2 [json_name = "asdu"]; // 104 类型英文名，例如 M_SP_NA_1
   string asdu_type_ch = 3 [json_name = "asduTypeCh"]; // 104 类型中文名，例如 单点信息
-  int32 point_type = 4 [json_name = "pointType"]; // 业务汇总分类，例如 0
+  int32 point_type = 4 [json_name = "pointType"]; // 业务汇总分类，例如 0；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
   string point_type_name = 5 [json_name = "pointTypeName"]; // 业务汇总分类英文名，例如 SinglePoint
   string point_type_ch = 6 [json_name = "pointTypeCh"]; // 业务汇总分类中文名，例如 单点信息
 }
 
 message ListTypeChRes {
   repeated TypeChItem items = 1 [json_name = "items"];
+}
+
+message ListPointTypeChReq {}
+
+message PointTypeChItem {
+  int32 point_type = 1 [json_name = "pointType"]; // 业务汇总分类，例如 0；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
+  string point_type_name = 2 [json_name = "pointTypeName"]; // 英文名，例如 SinglePoint
+  string point_type_ch = 3 [json_name = "pointTypeCh"]; // 中文名，例如 单点信息
+  bool monitoring = 4 [json_name = "monitoring"]; // 是否监视方向（可落库、可经 iecscope 查询）；命令与系统类型为 false
+  int32 asdu_type_count = 5 [json_name = "asduTypeCount"]; // 该分类覆盖的 ASDU 类型数，例如单点覆盖 3 种时标变体
+}
+
+message ListPointTypeChRes {
+  repeated PointTypeChItem items = 1 [json_name = "items"];
 }
 
 message ListCotChReq {}

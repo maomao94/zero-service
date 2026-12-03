@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"zero-service/common/iec104"
 	"zero-service/common/iec104/asdutype"
+	"zero-service/common/iec104/dictionary"
 
 	"github.com/wendy512/go-iecp5/asdu"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -175,226 +176,28 @@ func GenTypeName(typeId asdu.TypeID) string {
 	return asdutype.GenTypeName(typeId)
 }
 
-// GenTypeNameZh 返回 ASDU 类型的中文名称，用于中文 debug/info 日志。
+// GenTypeNameZh 返回 ASDU 类型的中文名称，统一由业务字典维护。
 func GenTypeNameZh(typeId asdu.TypeID) string {
-	switch typeId {
-	case asdu.M_SP_NA_1:
-		return "单点信息"
-	case asdu.M_SP_TA_1:
-		return "带时标单点信息"
-	case asdu.M_SP_TB_1:
-		return "带CP56时标单点信息"
-	case asdu.M_DP_NA_1:
-		return "双点信息"
-	case asdu.M_DP_TA_1:
-		return "带时标双点信息"
-	case asdu.M_DP_TB_1:
-		return "带CP56时标双点信息"
-	case asdu.M_ST_NA_1:
-		return "步位置信息"
-	case asdu.M_ST_TA_1:
-		return "带时标步位置信息"
-	case asdu.M_ST_TB_1:
-		return "带CP56时标步位置信息"
-	case asdu.M_BO_NA_1:
-		return "32位位串"
-	case asdu.M_BO_TA_1:
-		return "带时标32位位串"
-	case asdu.M_BO_TB_1:
-		return "带CP56时标32位位串"
-	case asdu.M_ME_NA_1:
-		return "归一化测量值"
-	case asdu.M_ME_TA_1:
-		return "带时标归一化测量值"
-	case asdu.M_ME_TD_1:
-		return "带CP56时标归一化测量值"
-	case asdu.M_ME_ND_1:
-		return "归一化测量值（无品质）"
-	case asdu.M_ME_NB_1:
-		return "标度化测量值"
-	case asdu.M_ME_TB_1:
-		return "带时标标度化测量值"
-	case asdu.M_ME_TE_1:
-		return "带CP56时标标度化测量值"
-	case asdu.M_ME_NC_1:
-		return "短浮点测量值"
-	case asdu.M_ME_TC_1:
-		return "带时标短浮点测量值"
-	case asdu.M_ME_TF_1:
-		return "带CP56时标短浮点测量值"
-	case asdu.M_IT_NA_1:
-		return "累计量"
-	case asdu.M_IT_TA_1:
-		return "带时标累计量"
-	case asdu.M_IT_TB_1:
-		return "带CP56时标累计量"
-	case asdu.M_EP_TA_1:
-		return "继电保护事件"
-	case asdu.M_EP_TD_1:
-		return "带CP56时标继电保护事件"
-	case asdu.M_EP_TB_1:
-		return "继电保护启动事件"
-	case asdu.M_EP_TE_1:
-		return "带CP56时标继电保护启动事件"
-	case asdu.M_EP_TC_1:
-		return "继电保护输出电路信息"
-	case asdu.M_EP_TF_1:
-		return "带CP56时标继电保护输出电路信息"
-	case asdu.M_PS_NA_1:
-		return "带变位检出的成组单点信息"
-	case asdu.M_EI_NA_1:
-		return "初始化结束"
-	case asdu.C_SC_NA_1:
-		return "单点命令"
-	case asdu.C_SC_TA_1:
-		return "带时标单点命令"
-	case asdu.C_DC_NA_1:
-		return "双点命令"
-	case asdu.C_DC_TA_1:
-		return "带时标双点命令"
-	case asdu.C_RC_NA_1:
-		return "步调节命令"
-	case asdu.C_RC_TA_1:
-		return "带时标步调节命令"
-	case asdu.C_SE_NA_1:
-		return "归一化设点命令"
-	case asdu.C_SE_TA_1:
-		return "带时标归一化设点命令"
-	case asdu.C_SE_NB_1:
-		return "标度化设点命令"
-	case asdu.C_SE_TB_1:
-		return "带时标标度化设点命令"
-	case asdu.C_SE_NC_1:
-		return "短浮点设点命令"
-	case asdu.C_SE_TC_1:
-		return "带时标短浮点设点命令"
-	case asdu.C_BO_NA_1:
-		return "32位位串命令"
-	case asdu.C_BO_TA_1:
-		return "带时标32位位串命令"
-	case asdu.C_IC_NA_1:
-		return "总召唤"
-	case asdu.C_CI_NA_1:
-		return "累计量召唤"
-	case asdu.C_RD_NA_1:
-		return "读命令"
-	case asdu.C_CS_NA_1:
-		return "时钟同步"
-	case asdu.C_TS_NA_1:
-		return "测试命令"
-	case asdu.C_RP_NA_1:
-		return "复位进程"
-	case asdu.C_CD_NA_1:
-		return "延迟获取"
-	case asdu.C_TS_TA_1:
-		return "带CP56时标测试命令"
-	default:
-		return "未知类型(" + GenTypeName(typeId) + ")"
-	}
+	return dictionary.ASDUTypeNameZh(int(typeId))
 }
 
-// GenPointTypeNameZh 返回业务汇总分类（PointType）的中文名称，仅用于日志/查询展示。
+// GenPointTypeNameZh 返回业务汇总分类的中文名称，统一由业务字典维护。
 func GenPointTypeNameZh(dataType DataType) string {
-	switch dataType {
-	case SinglePoint:
-		return "单点信息"
-	case DoublePoint:
-		return "双点信息"
-	case MeasuredValueScaled:
-		return "标度化测量值"
-	case MeasuredValueNormal:
-		return "归一化测量值"
-	case StepPosition:
-		return "步位置信息"
-	case BitString32:
-		return "32位位串"
-	case MeasuredValueFloat:
-		return "短浮点测量值"
-	case IntegratedTotals:
-		return "累计量"
-	case EventOfProtectionEquipment:
-		return "继电保护事件"
-	case PackedStartEventsOfProtectionEquipment:
-		return "继电保护成组启动事件"
-	case PackedOutputCircuitInfo:
-		return "继电保护成组输出电路信息"
-	case PackedSinglePointWithSCD:
-		return "带变位检出的成组单点信息"
-	case SetSingleCommand:
-		return "单点命令"
-	case SetDoubleCommand:
-		return "双点命令"
-	case SetStepCommand:
-		return "步调节命令"
-	case SetSetpointNormalized:
-		return "归一化设点命令"
-	case SetSetpointScaled:
-		return "标度化设点命令"
-	case SetSetpointFloat:
-		return "短浮点设点命令"
-	case SetBitstringCommand:
-		return "32位位串命令"
-	case EndOfInitialization:
-		return "初始化结束"
-	default:
-		return "未知类型"
-	}
+	return dictionary.PointTypeNameZh(int(dataType))
 }
 
-// GenPointTypeName 返回业务汇总分类（PointType）的英文枚举名。
+// GenPointTypeName 返回业务汇总分类的英文名称。
 func GenPointTypeName(dataType DataType) string {
-	switch dataType {
-	case SinglePoint:
-		return "SinglePoint"
-	case DoublePoint:
-		return "DoublePoint"
-	case MeasuredValueScaled:
-		return "MeasuredValueScaled"
-	case MeasuredValueNormal:
-		return "MeasuredValueNormal"
-	case StepPosition:
-		return "StepPosition"
-	case BitString32:
-		return "BitString32"
-	case MeasuredValueFloat:
-		return "MeasuredValueFloat"
-	case IntegratedTotals:
-		return "IntegratedTotals"
-	case EventOfProtectionEquipment:
-		return "EventOfProtectionEquipment"
-	case PackedStartEventsOfProtectionEquipment:
-		return "PackedStartEventsOfProtectionEquipment"
-	case PackedOutputCircuitInfo:
-		return "PackedOutputCircuitInfo"
-	case PackedSinglePointWithSCD:
-		return "PackedSinglePointWithSCD"
-	case SetSingleCommand:
-		return "SetSingleCommand"
-	case SetDoubleCommand:
-		return "SetDoubleCommand"
-	case SetStepCommand:
-		return "SetStepCommand"
-	case SetSetpointNormalized:
-		return "SetSetpointNormalized"
-	case SetSetpointScaled:
-		return "SetSetpointScaled"
-	case SetSetpointFloat:
-		return "SetSetpointFloat"
-	case SetBitstringCommand:
-		return "SetBitstringCommand"
-	case EndOfInitialization:
-		return "EndOfInitialization"
-	default:
-		return "UNKNOWN"
-	}
+	return dictionary.PointTypeName(int(dataType))
 }
 
 // TypeCh 描述 ASDU 在 104 协议类型和业务汇总分类两个维度上的名称信息。
 // 仅用于日志、查询和展示，不进入 Kafka/MQTT/gRPC 消息体。
 type TypeCh struct {
-	AsduTypeId    int
-	Asdu          string
-	AsduTypeCh    string
+	AsduTypeId int
+	Asdu       string
+	AsduTypeCh string
+	// PointType 业务汇总分类编号（0 基），与消息体 pointType、iecscope 查询参数同一套编号。
 	PointType     int
 	PointTypeName string
 	PointTypeCh   string
@@ -447,6 +250,12 @@ func GetAllTypeCh() []TypeCh {
 		items = append(items, GetTypeCh(typeId))
 	}
 	return items
+}
+
+// GetAllPointTypeCh 返回全部业务汇总分类（pointType 维度）的中英文映射，
+// 与 GetAllTypeCh 的 point_type 字段同一套编号，供前端做类型下拉与多选。
+func GetAllPointTypeCh() []dictionary.PointTypeCh {
+	return dictionary.AllPointTypeCh()
 }
 
 // COTCh 是 104 传送原因（Cause Of Transmission）的中英文映射。

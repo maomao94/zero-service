@@ -1,9 +1,9 @@
-// Package tsdbx 提供业务统一的时序库写入抽象。
+// Package tsdbx 提供业务统一的 TDengine 写入与只读查询入口。
 //
-// 目前仅内置 TDengine：按「超表 + 子表」分组合并多行 INSERT、按行数与 SQL 字节数切分、
+// 写入侧按「超表 + 子表」分组合并多行 INSERT、按行数与 SQL 字节数切分、
 // 同子表串行执行，避免逐条 INSERT 带来的 SQL 解析与网络往返开销。
-// 支持一次注册多张超表，由 Point.Stable 选择目标超表；只注册一张时可省略 Stable。
-// 将来接入其他时序库时，实现 Writer 接口并在 New 中按 Type 注册即可，业务侧只改配置。
+// 查询侧只支持 TDengine：用 goqu 组织标准 SQL，TBNAME、_wstart、LAST_ROW、
+// INTERVAL、PARTITION BY 等专有语法通过本包的表达式与后缀拼接。
 package tsdbx
 
 import (

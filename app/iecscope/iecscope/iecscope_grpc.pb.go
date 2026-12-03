@@ -19,57 +19,62 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IecScope_QueryLatest_FullMethodName  = "/iecscope.IecScope/QueryLatest"
-	IecScope_QuerySeries_FullMethodName  = "/iecscope.IecScope/QuerySeries"
-	IecScope_QueryRecords_FullMethodName = "/iecscope.IecScope/QueryRecords"
+	IecScope_ListStations_FullMethodName      = "/iecscope.IecScope/ListStations"
+	IecScope_ListLinks_FullMethodName         = "/iecscope.IecScope/ListLinks"
+	IecScope_ListPoints_FullMethodName        = "/iecscope.IecScope/ListPoints"
+	IecScope_QueryLatest_FullMethodName       = "/iecscope.IecScope/QueryLatest"
+	IecScope_QuerySeries_FullMethodName       = "/iecscope.IecScope/QuerySeries"
+	IecScope_QueryRecords_FullMethodName      = "/iecscope.IecScope/QueryRecords"
+	IecScope_QueryTypeStats_FullMethodName    = "/iecscope.IecScope/QueryTypeStats"
+	IecScope_QueryPointStats_FullMethodName   = "/iecscope.IecScope/QueryPointStats"
+	IecScope_QueryConsumption_FullMethodName  = "/iecscope.IecScope/QueryConsumption"
+	IecScope_QueryAnalogStats_FullMethodName  = "/iecscope.IecScope/QueryAnalogStats"
+	IecScope_QueryRaw_FullMethodName          = "/iecscope.IecScope/QueryRaw"
+	IecScope_GetDataDictionary_FullMethodName = "/iecscope.IecScope/GetDataDictionary"
 )
 
 // IecScopeClient is the client API for IecScope service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// IecScope 提供 IEC 104 时序数据的只读查询能力。
+// IecScope 面向电力动环装置系统，提供站点 / 装置（链路）/ 点位的只读查询
+// 与运维、能效统计能力。
 //
-// 数据来源是 iecstash / streamevent 写入时序库的原始点位。点位由
-// station + coa + ioa 唯一确定，point_type 决定数据模型分类，
-// 因此三个标签与 point_type 必须一起给出，缺一不可。
+// 对外通过开放网关转发：RPC 名即 method 名，请求与响应均为扁平结构，
+// 按 protojson 编解码。字段统一 snake_case 并显式声明 json_name；
+// 后续只能追加字段与编号，禁止修改已发布字段编号。
 //
-// 指令类别：IEC 104 的 ASDU 分为监视方向（M_*，遥信/遥测/累计量/保护事件）
-// 与控制方向（C_*，遥控/遥调/设点）。落库链路只写监视方向，控制方向
-// 不落库，本服务也不提供控制指令的查询，PointType 只覆盖监视方向类型。
-//
-// 返回的记录头（ts、msg_id、host 等）来自落库公共字段，body 为 104
-// 点位信息体结构。点位结构在本文件内平铺定义，不跨服务引用 event 契约；
-// 字段与 facade/streamevent/streamevent.proto 的同名 message 保持一致，
-// 协议调整时两处需同步修改。
-//
-// 时间统一使用 Unix 微秒时间戳（time.UnixMicro），不引入额外格式转换；
-// 需要毫秒时由调用方除以 1000。
-//
-// 分页：时序数据按时间游标分页，不使用页码（pageNum）。
-// 原因：
-//  1. 时序表持续追加写入，页码分页的 OFFSET 需要扫描并跳过前面所有行，
-//     翻得越深越慢；游标按时间条件直接定位，单页成本恒定。
-//  2. 翻页期间新数据写入会让页码分页出现重复或遗漏；游标以时间戳为界，
-//     结果稳定，不会重复读取同一批数据。
-//  3. 曲线与报表按时间窗口滑动浏览，语义天然是“从某时刻继续”，
-//     而不是“第 N 页”。
-//
-// 请求传 pageSize 与 pageToken，响应返回 nextPageToken；nextPageToken
-// 为空表示没有更多。pageToken 采用 Google AIP-158 的不透明游标约定：
-// 调用方不解析内容，只原样回传；服务端当前编码上一页最后一条记录的
-// 时间，后续可扩展为复合游标（时间 + 主键）而不改变契约。
-//
-// 本服务只读：不提供写入、删除、建表能力，落库链路由 iecstash 独占。
-// 调用方只依赖本契约，不感知底层时序库实现。
+// 时间约定（统一使用 Asia/Shanghai 时区）：
+//   - 请求时间：yyyy-MM-dd HH:mm:ss，空字符串表示不限；
+//   - 数据点时间 ts：yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；
+//   - 统计与展示时间 first_ts / last_ts：yyyy-MM-dd HH:mm:ss；
+//   - 时长（active_window、downsample.interval、energy.interval）：
+//     Go duration 文本，如 "5m"、"1h"、"24h"。
 type IecScopeClient interface {
-	// QueryLatest 批量查询点位的最新一条记录，用于实时监视与首页概览。
-	// 这是快照查询，按点位批量返回，不分页，单次最多 200 个点位。
+	// 站点目录：点位/装置规模、活跃点位、数据量与首末上报时间。
+	ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error)
+	// 装置目录：按站点列出链路（装置）及其点位规模、活跃点位与首末上报时间。
+	ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error)
+	// 点位目录：按站点/装置/类型列出点位元数据。
+	ListPoints(ctx context.Context, in *ListPointsReq, opts ...grpc.CallOption) (*ListPointsRes, error)
+	// 实时快照：按点位集合或站点/装置范围取最新记录。
 	QueryLatest(ctx context.Context, in *QueryLatestReq, opts ...grpc.CallOption) (*QueryLatestRes, error)
-	// QuerySeries 查询单点位时间序列，支持原始点与窗口降采样，用于曲线与报表。
+	// 单点位曲线：原始点或窗口降采样。
 	QuerySeries(ctx context.Context, in *QuerySeriesReq, opts ...grpc.CallOption) (*QuerySeriesRes, error)
-	// QueryRecords 查询单点位原始记录，用于排查、审计与回放。
+	// 单点位原始记录：排查、审计、回放。
 	QueryRecords(ctx context.Context, in *QueryRecordsReq, opts ...grpc.CallOption) (*QueryRecordsRes, error)
+	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
+	QueryTypeStats(ctx context.Context, in *QueryTypeStatsReq, opts ...grpc.CallOption) (*QueryTypeStatsRes, error)
+	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+	QueryPointStats(ctx context.Context, in *QueryPointStatsReq, opts ...grpc.CallOption) (*QueryPointStatsRes, error)
+	// 累计量统计：按站点/装置/点位统计窗口内累计量差值（用电量等）。
+	QueryConsumption(ctx context.Context, in *QueryConsumptionReq, opts ...grpc.CallOption) (*QueryConsumptionRes, error)
+	// 模拟量统计：按站点/装置/点位统计窗口内模拟量均值/极值/条数。
+	QueryAnalogStats(ctx context.Context, in *QueryAnalogStatsReq, opts ...grpc.CallOption) (*QueryAnalogStatsRes, error)
+	// 自定义只读 SQL：仅限内部运维/业务自助查询，严禁通过开放网关对外暴露。
+	QueryRaw(ctx context.Context, in *QueryRawReq, opts ...grpc.CallOption) (*QueryRawRes, error)
+	// 业务数据字典：点位类型、ASDU 类型、品质、状态、命令等固定枚举，供前端渲染。
+	GetDataDictionary(ctx context.Context, in *GetDataDictionaryReq, opts ...grpc.CallOption) (*GetDataDictionaryRes, error)
 }
 
 type iecScopeClient struct {
@@ -78,6 +83,36 @@ type iecScopeClient struct {
 
 func NewIecScopeClient(cc grpc.ClientConnInterface) IecScopeClient {
 	return &iecScopeClient{cc}
+}
+
+func (c *iecScopeClient) ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStationsRes)
+	err := c.cc.Invoke(ctx, IecScope_ListStations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListLinksRes)
+	err := c.cc.Invoke(ctx, IecScope_ListLinks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListPoints(ctx context.Context, in *ListPointsReq, opts ...grpc.CallOption) (*ListPointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPointsRes)
+	err := c.cc.Invoke(ctx, IecScope_ListPoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (c *iecScopeClient) QueryLatest(ctx context.Context, in *QueryLatestReq, opts ...grpc.CallOption) (*QueryLatestRes, error) {
@@ -110,52 +145,108 @@ func (c *iecScopeClient) QueryRecords(ctx context.Context, in *QueryRecordsReq, 
 	return out, nil
 }
 
+func (c *iecScopeClient) QueryTypeStats(ctx context.Context, in *QueryTypeStatsReq, opts ...grpc.CallOption) (*QueryTypeStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryTypeStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryTypeStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) QueryPointStats(ctx context.Context, in *QueryPointStatsReq, opts ...grpc.CallOption) (*QueryPointStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryPointStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryPointStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) QueryConsumption(ctx context.Context, in *QueryConsumptionReq, opts ...grpc.CallOption) (*QueryConsumptionRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryConsumptionRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryConsumption_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) QueryAnalogStats(ctx context.Context, in *QueryAnalogStatsReq, opts ...grpc.CallOption) (*QueryAnalogStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryAnalogStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryAnalogStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) QueryRaw(ctx context.Context, in *QueryRawReq, opts ...grpc.CallOption) (*QueryRawRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryRawRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryRaw_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetDataDictionary(ctx context.Context, in *GetDataDictionaryReq, opts ...grpc.CallOption) (*GetDataDictionaryRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDataDictionaryRes)
+	err := c.cc.Invoke(ctx, IecScope_GetDataDictionary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IecScopeServer is the server API for IecScope service.
 // All implementations must embed UnimplementedIecScopeServer
 // for forward compatibility.
 //
-// IecScope 提供 IEC 104 时序数据的只读查询能力。
+// IecScope 面向电力动环装置系统，提供站点 / 装置（链路）/ 点位的只读查询
+// 与运维、能效统计能力。
 //
-// 数据来源是 iecstash / streamevent 写入时序库的原始点位。点位由
-// station + coa + ioa 唯一确定，point_type 决定数据模型分类，
-// 因此三个标签与 point_type 必须一起给出，缺一不可。
+// 对外通过开放网关转发：RPC 名即 method 名，请求与响应均为扁平结构，
+// 按 protojson 编解码。字段统一 snake_case 并显式声明 json_name；
+// 后续只能追加字段与编号，禁止修改已发布字段编号。
 //
-// 指令类别：IEC 104 的 ASDU 分为监视方向（M_*，遥信/遥测/累计量/保护事件）
-// 与控制方向（C_*，遥控/遥调/设点）。落库链路只写监视方向，控制方向
-// 不落库，本服务也不提供控制指令的查询，PointType 只覆盖监视方向类型。
-//
-// 返回的记录头（ts、msg_id、host 等）来自落库公共字段，body 为 104
-// 点位信息体结构。点位结构在本文件内平铺定义，不跨服务引用 event 契约；
-// 字段与 facade/streamevent/streamevent.proto 的同名 message 保持一致，
-// 协议调整时两处需同步修改。
-//
-// 时间统一使用 Unix 微秒时间戳（time.UnixMicro），不引入额外格式转换；
-// 需要毫秒时由调用方除以 1000。
-//
-// 分页：时序数据按时间游标分页，不使用页码（pageNum）。
-// 原因：
-//  1. 时序表持续追加写入，页码分页的 OFFSET 需要扫描并跳过前面所有行，
-//     翻得越深越慢；游标按时间条件直接定位，单页成本恒定。
-//  2. 翻页期间新数据写入会让页码分页出现重复或遗漏；游标以时间戳为界，
-//     结果稳定，不会重复读取同一批数据。
-//  3. 曲线与报表按时间窗口滑动浏览，语义天然是“从某时刻继续”，
-//     而不是“第 N 页”。
-//
-// 请求传 pageSize 与 pageToken，响应返回 nextPageToken；nextPageToken
-// 为空表示没有更多。pageToken 采用 Google AIP-158 的不透明游标约定：
-// 调用方不解析内容，只原样回传；服务端当前编码上一页最后一条记录的
-// 时间，后续可扩展为复合游标（时间 + 主键）而不改变契约。
-//
-// 本服务只读：不提供写入、删除、建表能力，落库链路由 iecstash 独占。
-// 调用方只依赖本契约，不感知底层时序库实现。
+// 时间约定（统一使用 Asia/Shanghai 时区）：
+//   - 请求时间：yyyy-MM-dd HH:mm:ss，空字符串表示不限；
+//   - 数据点时间 ts：yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；
+//   - 统计与展示时间 first_ts / last_ts：yyyy-MM-dd HH:mm:ss；
+//   - 时长（active_window、downsample.interval、energy.interval）：
+//     Go duration 文本，如 "5m"、"1h"、"24h"。
 type IecScopeServer interface {
-	// QueryLatest 批量查询点位的最新一条记录，用于实时监视与首页概览。
-	// 这是快照查询，按点位批量返回，不分页，单次最多 200 个点位。
+	// 站点目录：点位/装置规模、活跃点位、数据量与首末上报时间。
+	ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error)
+	// 装置目录：按站点列出链路（装置）及其点位规模、活跃点位与首末上报时间。
+	ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error)
+	// 点位目录：按站点/装置/类型列出点位元数据。
+	ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error)
+	// 实时快照：按点位集合或站点/装置范围取最新记录。
 	QueryLatest(context.Context, *QueryLatestReq) (*QueryLatestRes, error)
-	// QuerySeries 查询单点位时间序列，支持原始点与窗口降采样，用于曲线与报表。
+	// 单点位曲线：原始点或窗口降采样。
 	QuerySeries(context.Context, *QuerySeriesReq) (*QuerySeriesRes, error)
-	// QueryRecords 查询单点位原始记录，用于排查、审计与回放。
+	// 单点位原始记录：排查、审计、回放。
 	QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error)
+	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
+	QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error)
+	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+	QueryPointStats(context.Context, *QueryPointStatsReq) (*QueryPointStatsRes, error)
+	// 累计量统计：按站点/装置/点位统计窗口内累计量差值（用电量等）。
+	QueryConsumption(context.Context, *QueryConsumptionReq) (*QueryConsumptionRes, error)
+	// 模拟量统计：按站点/装置/点位统计窗口内模拟量均值/极值/条数。
+	QueryAnalogStats(context.Context, *QueryAnalogStatsReq) (*QueryAnalogStatsRes, error)
+	// 自定义只读 SQL：仅限内部运维/业务自助查询，严禁通过开放网关对外暴露。
+	QueryRaw(context.Context, *QueryRawReq) (*QueryRawRes, error)
+	// 业务数据字典：点位类型、ASDU 类型、品质、状态、命令等固定枚举，供前端渲染。
+	GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error)
 	mustEmbedUnimplementedIecScopeServer()
 }
 
@@ -166,6 +257,15 @@ type IecScopeServer interface {
 // pointer dereference when methods are called.
 type UnimplementedIecScopeServer struct{}
 
+func (UnimplementedIecScopeServer) ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListStations not implemented")
+}
+func (UnimplementedIecScopeServer) ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListLinks not implemented")
+}
+func (UnimplementedIecScopeServer) ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPoints not implemented")
+}
 func (UnimplementedIecScopeServer) QueryLatest(context.Context, *QueryLatestReq) (*QueryLatestRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryLatest not implemented")
 }
@@ -174,6 +274,24 @@ func (UnimplementedIecScopeServer) QuerySeries(context.Context, *QuerySeriesReq)
 }
 func (UnimplementedIecScopeServer) QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryRecords not implemented")
+}
+func (UnimplementedIecScopeServer) QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryTypeStats not implemented")
+}
+func (UnimplementedIecScopeServer) QueryPointStats(context.Context, *QueryPointStatsReq) (*QueryPointStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryPointStats not implemented")
+}
+func (UnimplementedIecScopeServer) QueryConsumption(context.Context, *QueryConsumptionReq) (*QueryConsumptionRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryConsumption not implemented")
+}
+func (UnimplementedIecScopeServer) QueryAnalogStats(context.Context, *QueryAnalogStatsReq) (*QueryAnalogStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryAnalogStats not implemented")
+}
+func (UnimplementedIecScopeServer) QueryRaw(context.Context, *QueryRawReq) (*QueryRawRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryRaw not implemented")
+}
+func (UnimplementedIecScopeServer) GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDataDictionary not implemented")
 }
 func (UnimplementedIecScopeServer) mustEmbedUnimplementedIecScopeServer() {}
 func (UnimplementedIecScopeServer) testEmbeddedByValue()                  {}
@@ -194,6 +312,60 @@ func RegisterIecScopeServer(s grpc.ServiceRegistrar, srv IecScopeServer) {
 		t.testEmbeddedByValue()
 	}
 	s.RegisterService(&IecScope_ServiceDesc, srv)
+}
+
+func _IecScope_ListStations_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStationsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListStations(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListStations_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListStations(ctx, req.(*ListStationsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListLinks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListLinksReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListLinks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListLinks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListLinks(ctx, req.(*ListLinksReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListPoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListPoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListPoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListPoints(ctx, req.(*ListPointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
 }
 
 func _IecScope_QueryLatest_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
@@ -250,6 +422,114 @@ func _IecScope_QueryRecords_Handler(srv interface{}, ctx context.Context, dec fu
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_QueryTypeStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryTypeStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryTypeStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryTypeStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryTypeStats(ctx, req.(*QueryTypeStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_QueryPointStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryPointStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryPointStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryPointStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryPointStats(ctx, req.(*QueryPointStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_QueryConsumption_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryConsumptionReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryConsumption(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryConsumption_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryConsumption(ctx, req.(*QueryConsumptionReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_QueryAnalogStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryAnalogStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryAnalogStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryAnalogStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryAnalogStats(ctx, req.(*QueryAnalogStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_QueryRaw_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryRawReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryRaw(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryRaw_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryRaw(ctx, req.(*QueryRawReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetDataDictionary_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDataDictionaryReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetDataDictionary(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetDataDictionary_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetDataDictionary(ctx, req.(*GetDataDictionaryReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IecScope_ServiceDesc is the grpc.ServiceDesc for IecScope service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -257,6 +537,18 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 	ServiceName: "iecscope.IecScope",
 	HandlerType: (*IecScopeServer)(nil),
 	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "ListStations",
+			Handler:    _IecScope_ListStations_Handler,
+		},
+		{
+			MethodName: "ListLinks",
+			Handler:    _IecScope_ListLinks_Handler,
+		},
+		{
+			MethodName: "ListPoints",
+			Handler:    _IecScope_ListPoints_Handler,
+		},
 		{
 			MethodName: "QueryLatest",
 			Handler:    _IecScope_QueryLatest_Handler,
@@ -268,6 +560,30 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "QueryRecords",
 			Handler:    _IecScope_QueryRecords_Handler,
+		},
+		{
+			MethodName: "QueryTypeStats",
+			Handler:    _IecScope_QueryTypeStats_Handler,
+		},
+		{
+			MethodName: "QueryPointStats",
+			Handler:    _IecScope_QueryPointStats_Handler,
+		},
+		{
+			MethodName: "QueryConsumption",
+			Handler:    _IecScope_QueryConsumption_Handler,
+		},
+		{
+			MethodName: "QueryAnalogStats",
+			Handler:    _IecScope_QueryAnalogStats_Handler,
+		},
+		{
+			MethodName: "QueryRaw",
+			Handler:    _IecScope_QueryRaw_Handler,
+		},
+		{
+			MethodName: "GetDataDictionary",
+			Handler:    _IecScope_GetDataDictionary_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

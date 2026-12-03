@@ -2440,7 +2440,7 @@ type TypeChItem struct {
 	AsduTypeId    int32                  `protobuf:"varint,1,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`         // 104 类型标识符，例如 1
 	Asdu          string                 `protobuf:"bytes,2,opt,name=asdu,proto3" json:"asdu,omitempty"`                                          // 104 类型英文名，例如 M_SP_NA_1
 	AsduTypeCh    string                 `protobuf:"bytes,3,opt,name=asdu_type_ch,json=asduTypeCh,proto3" json:"asdu_type_ch,omitempty"`          // 104 类型中文名，例如 单点信息
-	PointType     int32                  `protobuf:"varint,4,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`              // 业务汇总分类，例如 0
+	PointType     int32                  `protobuf:"varint,4,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`              // 业务汇总分类，例如 0；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
 	PointTypeName string                 `protobuf:"bytes,5,opt,name=point_type_name,json=pointTypeName,proto3" json:"point_type_name,omitempty"` // 业务汇总分类英文名，例如 SinglePoint
 	PointTypeCh   string                 `protobuf:"bytes,6,opt,name=point_type_ch,json=pointTypeCh,proto3" json:"point_type_ch,omitempty"`       // 业务汇总分类中文名，例如 单点信息
 	unknownFields protoimpl.UnknownFields
@@ -2563,6 +2563,162 @@ func (x *ListTypeChRes) GetItems() []*TypeChItem {
 	return nil
 }
 
+type ListPointTypeChReq struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPointTypeChReq) Reset() {
+	*x = ListPointTypeChReq{}
+	mi := &file_ieccaller_proto_msgTypes[39]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPointTypeChReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPointTypeChReq) ProtoMessage() {}
+
+func (x *ListPointTypeChReq) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[39]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPointTypeChReq.ProtoReflect.Descriptor instead.
+func (*ListPointTypeChReq) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{39}
+}
+
+type PointTypeChItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PointType     int32                  `protobuf:"varint,1,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`               // 业务汇总分类，例如 0；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
+	PointTypeName string                 `protobuf:"bytes,2,opt,name=point_type_name,json=pointTypeName,proto3" json:"point_type_name,omitempty"`  // 英文名，例如 SinglePoint
+	PointTypeCh   string                 `protobuf:"bytes,3,opt,name=point_type_ch,json=pointTypeCh,proto3" json:"point_type_ch,omitempty"`        // 中文名，例如 单点信息
+	Monitoring    bool                   `protobuf:"varint,4,opt,name=monitoring,proto3" json:"monitoring,omitempty"`                              // 是否监视方向（可落库、可经 iecscope 查询）；命令与系统类型为 false
+	AsduTypeCount int32                  `protobuf:"varint,5,opt,name=asdu_type_count,json=asduTypeCount,proto3" json:"asdu_type_count,omitempty"` // 该分类覆盖的 ASDU 类型数，例如单点覆盖 3 种时标变体
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PointTypeChItem) Reset() {
+	*x = PointTypeChItem{}
+	mi := &file_ieccaller_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PointTypeChItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PointTypeChItem) ProtoMessage() {}
+
+func (x *PointTypeChItem) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PointTypeChItem.ProtoReflect.Descriptor instead.
+func (*PointTypeChItem) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *PointTypeChItem) GetPointType() int32 {
+	if x != nil {
+		return x.PointType
+	}
+	return 0
+}
+
+func (x *PointTypeChItem) GetPointTypeName() string {
+	if x != nil {
+		return x.PointTypeName
+	}
+	return ""
+}
+
+func (x *PointTypeChItem) GetPointTypeCh() string {
+	if x != nil {
+		return x.PointTypeCh
+	}
+	return ""
+}
+
+func (x *PointTypeChItem) GetMonitoring() bool {
+	if x != nil {
+		return x.Monitoring
+	}
+	return false
+}
+
+func (x *PointTypeChItem) GetAsduTypeCount() int32 {
+	if x != nil {
+		return x.AsduTypeCount
+	}
+	return 0
+}
+
+type ListPointTypeChRes struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*PointTypeChItem     `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPointTypeChRes) Reset() {
+	*x = ListPointTypeChRes{}
+	mi := &file_ieccaller_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPointTypeChRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPointTypeChRes) ProtoMessage() {}
+
+func (x *ListPointTypeChRes) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPointTypeChRes.ProtoReflect.Descriptor instead.
+func (*ListPointTypeChRes) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListPointTypeChRes) GetItems() []*PointTypeChItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
 type ListCotChReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -2571,7 +2727,7 @@ type ListCotChReq struct {
 
 func (x *ListCotChReq) Reset() {
 	*x = ListCotChReq{}
-	mi := &file_ieccaller_proto_msgTypes[39]
+	mi := &file_ieccaller_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2583,7 +2739,7 @@ func (x *ListCotChReq) String() string {
 func (*ListCotChReq) ProtoMessage() {}
 
 func (x *ListCotChReq) ProtoReflect() protoreflect.Message {
-	mi := &file_ieccaller_proto_msgTypes[39]
+	mi := &file_ieccaller_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2596,7 +2752,7 @@ func (x *ListCotChReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCotChReq.ProtoReflect.Descriptor instead.
 func (*ListCotChReq) Descriptor() ([]byte, []int) {
-	return file_ieccaller_proto_rawDescGZIP(), []int{39}
+	return file_ieccaller_proto_rawDescGZIP(), []int{42}
 }
 
 type CotChItem struct {
@@ -2610,7 +2766,7 @@ type CotChItem struct {
 
 func (x *CotChItem) Reset() {
 	*x = CotChItem{}
-	mi := &file_ieccaller_proto_msgTypes[40]
+	mi := &file_ieccaller_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2622,7 +2778,7 @@ func (x *CotChItem) String() string {
 func (*CotChItem) ProtoMessage() {}
 
 func (x *CotChItem) ProtoReflect() protoreflect.Message {
-	mi := &file_ieccaller_proto_msgTypes[40]
+	mi := &file_ieccaller_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2635,7 +2791,7 @@ func (x *CotChItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CotChItem.ProtoReflect.Descriptor instead.
 func (*CotChItem) Descriptor() ([]byte, []int) {
-	return file_ieccaller_proto_rawDescGZIP(), []int{40}
+	return file_ieccaller_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *CotChItem) GetCause() int32 {
@@ -2668,7 +2824,7 @@ type ListCotChRes struct {
 
 func (x *ListCotChRes) Reset() {
 	*x = ListCotChRes{}
-	mi := &file_ieccaller_proto_msgTypes[41]
+	mi := &file_ieccaller_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2680,7 +2836,7 @@ func (x *ListCotChRes) String() string {
 func (*ListCotChRes) ProtoMessage() {}
 
 func (x *ListCotChRes) ProtoReflect() protoreflect.Message {
-	mi := &file_ieccaller_proto_msgTypes[41]
+	mi := &file_ieccaller_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2693,7 +2849,7 @@ func (x *ListCotChRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCotChRes.ProtoReflect.Descriptor instead.
 func (*ListCotChRes) Descriptor() ([]byte, []int) {
-	return file_ieccaller_proto_rawDescGZIP(), []int{41}
+	return file_ieccaller_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListCotChRes) GetItems() []*CotChItem {
@@ -2887,7 +3043,19 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x0fpoint_type_name\x18\x05 \x01(\tR\rpointTypeName\x12\"\n" +
 	"\rpoint_type_ch\x18\x06 \x01(\tR\vpointTypeCh\"<\n" +
 	"\rListTypeChRes\x12+\n" +
-	"\x05items\x18\x01 \x03(\v2\x15.ieccaller.TypeChItemR\x05items\"\x0e\n" +
+	"\x05items\x18\x01 \x03(\v2\x15.ieccaller.TypeChItemR\x05items\"\x14\n" +
+	"\x12ListPointTypeChReq\"\xc4\x01\n" +
+	"\x0fPointTypeChItem\x12\x1d\n" +
+	"\n" +
+	"point_type\x18\x01 \x01(\x05R\tpointType\x12&\n" +
+	"\x0fpoint_type_name\x18\x02 \x01(\tR\rpointTypeName\x12\"\n" +
+	"\rpoint_type_ch\x18\x03 \x01(\tR\vpointTypeCh\x12\x1e\n" +
+	"\n" +
+	"monitoring\x18\x04 \x01(\bR\n" +
+	"monitoring\x12&\n" +
+	"\x0fasdu_type_count\x18\x05 \x01(\x05R\rasduTypeCount\"F\n" +
+	"\x12ListPointTypeChRes\x120\n" +
+	"\x05items\x18\x01 \x03(\v2\x1a.ieccaller.PointTypeChItemR\x05items\"\x0e\n" +
 	"\fListCotChReq\"N\n" +
 	"\tCotChItem\x12\x14\n" +
 	"\x05cause\x18\x01 \x01(\x05R\x05cause\x12\x12\n" +
@@ -2904,7 +3072,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x0fSCO_NOT_ALLOWED\x10\x00\x12\f\n" +
 	"\bSCO_DOWN\x10\x01\x12\n" +
 	"\n" +
-	"\x06SCO_UP\x10\x022\xdd\f\n" +
+	"\x06SCO_UP\x10\x022\xae\r\n" +
 	"\tIecCaller\x12&\n" +
 	"\x04Ping\x12\x0e.ieccaller.Req\x1a\x0e.ieccaller.Res\x12C\n" +
 	"\vSendTestCmd\x12\x19.ieccaller.SendTestCmdReq\x1a\x19.ieccaller.SendTestCmdRes\x12C\n" +
@@ -2924,7 +3092,8 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x14PageListPointMapping\x12\".ieccaller.PageListPointMappingReq\x1a\".ieccaller.PageListPointMappingRes\x12d\n" +
 	"\x16ClearPointMappingCache\x12$.ieccaller.ClearPointMappingCacheReq\x1a$.ieccaller.ClearPointMappingCacheRes\x12@\n" +
 	"\n" +
-	"ListTypeCh\x12\x18.ieccaller.ListTypeChReq\x1a\x18.ieccaller.ListTypeChRes\x12=\n" +
+	"ListTypeCh\x12\x18.ieccaller.ListTypeChReq\x1a\x18.ieccaller.ListTypeChRes\x12O\n" +
+	"\x0fListPointTypeCh\x12\x1d.ieccaller.ListPointTypeChReq\x1a\x1d.ieccaller.ListPointTypeChRes\x12=\n" +
 	"\tListCotCh\x12\x17.ieccaller.ListCotChReq\x1a\x17.ieccaller.ListCotChResB;\n" +
 	"\x1acom.github.iec.caller.grpcB\x0eIecCallerProtoP\x01Z\v./ieccallerb\x06proto3"
 
@@ -2941,7 +3110,7 @@ func file_ieccaller_proto_rawDescGZIP() []byte {
 }
 
 var file_ieccaller_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_ieccaller_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
+var file_ieccaller_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_ieccaller_proto_goTypes = []any{
 	(DoubleCommandValue)(0),                // 0: ieccaller.DoubleCommandValue
 	(StepCommandValue)(0),                  // 1: ieccaller.StepCommandValue
@@ -2984,9 +3153,12 @@ var file_ieccaller_proto_goTypes = []any{
 	(*ListTypeChReq)(nil),                  // 38: ieccaller.ListTypeChReq
 	(*TypeChItem)(nil),                     // 39: ieccaller.TypeChItem
 	(*ListTypeChRes)(nil),                  // 40: ieccaller.ListTypeChRes
-	(*ListCotChReq)(nil),                   // 41: ieccaller.ListCotChReq
-	(*CotChItem)(nil),                      // 42: ieccaller.CotChItem
-	(*ListCotChRes)(nil),                   // 43: ieccaller.ListCotChRes
+	(*ListPointTypeChReq)(nil),             // 41: ieccaller.ListPointTypeChReq
+	(*PointTypeChItem)(nil),                // 42: ieccaller.PointTypeChItem
+	(*ListPointTypeChRes)(nil),             // 43: ieccaller.ListPointTypeChRes
+	(*ListCotChReq)(nil),                   // 44: ieccaller.ListCotChReq
+	(*CotChItem)(nil),                      // 45: ieccaller.CotChItem
+	(*ListCotChRes)(nil),                   // 46: ieccaller.ListCotChRes
 }
 var file_ieccaller_proto_depIdxs = []int32{
 	0,  // 0: ieccaller.SendDoubleCommandRes.value:type_name -> ieccaller.DoubleCommandValue
@@ -2997,50 +3169,53 @@ var file_ieccaller_proto_depIdxs = []int32{
 	28, // 5: ieccaller.PageListPointMappingRes.mappings:type_name -> ieccaller.PbDevicePointMapping
 	36, // 6: ieccaller.ClearPointMappingCacheReq.key_infos:type_name -> ieccaller.CacheKeyInfo
 	39, // 7: ieccaller.ListTypeChRes.items:type_name -> ieccaller.TypeChItem
-	42, // 8: ieccaller.ListCotChRes.items:type_name -> ieccaller.CotChItem
-	2,  // 9: ieccaller.IecCaller.Ping:input_type -> ieccaller.Req
-	4,  // 10: ieccaller.IecCaller.SendTestCmd:input_type -> ieccaller.SendTestCmdReq
-	6,  // 11: ieccaller.IecCaller.SendReadCmd:input_type -> ieccaller.SendReadCmdReq
-	8,  // 12: ieccaller.IecCaller.SendInterrogationCmd:input_type -> ieccaller.SendInterrogationCmdReq
-	10, // 13: ieccaller.IecCaller.SendCounterInterrogationCmd:input_type -> ieccaller.SendCounterInterrogationCmdReq
-	12, // 14: ieccaller.IecCaller.SendCommand:input_type -> ieccaller.SendCommandReq
-	21, // 15: ieccaller.IecCaller.SendSingleCommand:input_type -> ieccaller.SendSingleCommandReq
-	22, // 16: ieccaller.IecCaller.SendDoubleCommand:input_type -> ieccaller.SendDoubleCommandReq
-	23, // 17: ieccaller.IecCaller.SendStepCommand:input_type -> ieccaller.SendStepCommandReq
-	24, // 18: ieccaller.IecCaller.SendSetpointNormalized:input_type -> ieccaller.SendSetpointNormalizedReq
-	25, // 19: ieccaller.IecCaller.SendSetpointScaled:input_type -> ieccaller.SendSetpointScaledReq
-	26, // 20: ieccaller.IecCaller.SendSetpointFloat:input_type -> ieccaller.SendSetpointFloatReq
-	27, // 21: ieccaller.IecCaller.SendBitstringCommand:input_type -> ieccaller.SendBitstringCommandReq
-	29, // 22: ieccaller.IecCaller.QueryPointMappingById:input_type -> ieccaller.QueryPointMappingByIdReq
-	31, // 23: ieccaller.IecCaller.QueryPointMappingByKey:input_type -> ieccaller.QueryPointMappingByKeyReq
-	33, // 24: ieccaller.IecCaller.PageListPointMapping:input_type -> ieccaller.PageListPointMappingReq
-	35, // 25: ieccaller.IecCaller.ClearPointMappingCache:input_type -> ieccaller.ClearPointMappingCacheReq
-	38, // 26: ieccaller.IecCaller.ListTypeCh:input_type -> ieccaller.ListTypeChReq
-	41, // 27: ieccaller.IecCaller.ListCotCh:input_type -> ieccaller.ListCotChReq
-	3,  // 28: ieccaller.IecCaller.Ping:output_type -> ieccaller.Res
-	5,  // 29: ieccaller.IecCaller.SendTestCmd:output_type -> ieccaller.SendTestCmdRes
-	7,  // 30: ieccaller.IecCaller.SendReadCmd:output_type -> ieccaller.SendReadCmdRes
-	9,  // 31: ieccaller.IecCaller.SendInterrogationCmd:output_type -> ieccaller.SendInterrogationCmdRes
-	11, // 32: ieccaller.IecCaller.SendCounterInterrogationCmd:output_type -> ieccaller.SendCounterInterrogationCmdRes
-	13, // 33: ieccaller.IecCaller.SendCommand:output_type -> ieccaller.SendCommandRes
-	14, // 34: ieccaller.IecCaller.SendSingleCommand:output_type -> ieccaller.SendSingleCommandRes
-	15, // 35: ieccaller.IecCaller.SendDoubleCommand:output_type -> ieccaller.SendDoubleCommandRes
-	16, // 36: ieccaller.IecCaller.SendStepCommand:output_type -> ieccaller.SendStepCommandRes
-	17, // 37: ieccaller.IecCaller.SendSetpointNormalized:output_type -> ieccaller.SendSetpointNormalizedRes
-	18, // 38: ieccaller.IecCaller.SendSetpointScaled:output_type -> ieccaller.SendSetpointScaledRes
-	19, // 39: ieccaller.IecCaller.SendSetpointFloat:output_type -> ieccaller.SendSetpointFloatRes
-	20, // 40: ieccaller.IecCaller.SendBitstringCommand:output_type -> ieccaller.SendBitstringCommandRes
-	30, // 41: ieccaller.IecCaller.QueryPointMappingById:output_type -> ieccaller.QueryPointMappingByIdRes
-	32, // 42: ieccaller.IecCaller.QueryPointMappingByKey:output_type -> ieccaller.QueryPointMappingByKeyRes
-	34, // 43: ieccaller.IecCaller.PageListPointMapping:output_type -> ieccaller.PageListPointMappingRes
-	37, // 44: ieccaller.IecCaller.ClearPointMappingCache:output_type -> ieccaller.ClearPointMappingCacheRes
-	40, // 45: ieccaller.IecCaller.ListTypeCh:output_type -> ieccaller.ListTypeChRes
-	43, // 46: ieccaller.IecCaller.ListCotCh:output_type -> ieccaller.ListCotChRes
-	28, // [28:47] is the sub-list for method output_type
-	9,  // [9:28] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	42, // 8: ieccaller.ListPointTypeChRes.items:type_name -> ieccaller.PointTypeChItem
+	45, // 9: ieccaller.ListCotChRes.items:type_name -> ieccaller.CotChItem
+	2,  // 10: ieccaller.IecCaller.Ping:input_type -> ieccaller.Req
+	4,  // 11: ieccaller.IecCaller.SendTestCmd:input_type -> ieccaller.SendTestCmdReq
+	6,  // 12: ieccaller.IecCaller.SendReadCmd:input_type -> ieccaller.SendReadCmdReq
+	8,  // 13: ieccaller.IecCaller.SendInterrogationCmd:input_type -> ieccaller.SendInterrogationCmdReq
+	10, // 14: ieccaller.IecCaller.SendCounterInterrogationCmd:input_type -> ieccaller.SendCounterInterrogationCmdReq
+	12, // 15: ieccaller.IecCaller.SendCommand:input_type -> ieccaller.SendCommandReq
+	21, // 16: ieccaller.IecCaller.SendSingleCommand:input_type -> ieccaller.SendSingleCommandReq
+	22, // 17: ieccaller.IecCaller.SendDoubleCommand:input_type -> ieccaller.SendDoubleCommandReq
+	23, // 18: ieccaller.IecCaller.SendStepCommand:input_type -> ieccaller.SendStepCommandReq
+	24, // 19: ieccaller.IecCaller.SendSetpointNormalized:input_type -> ieccaller.SendSetpointNormalizedReq
+	25, // 20: ieccaller.IecCaller.SendSetpointScaled:input_type -> ieccaller.SendSetpointScaledReq
+	26, // 21: ieccaller.IecCaller.SendSetpointFloat:input_type -> ieccaller.SendSetpointFloatReq
+	27, // 22: ieccaller.IecCaller.SendBitstringCommand:input_type -> ieccaller.SendBitstringCommandReq
+	29, // 23: ieccaller.IecCaller.QueryPointMappingById:input_type -> ieccaller.QueryPointMappingByIdReq
+	31, // 24: ieccaller.IecCaller.QueryPointMappingByKey:input_type -> ieccaller.QueryPointMappingByKeyReq
+	33, // 25: ieccaller.IecCaller.PageListPointMapping:input_type -> ieccaller.PageListPointMappingReq
+	35, // 26: ieccaller.IecCaller.ClearPointMappingCache:input_type -> ieccaller.ClearPointMappingCacheReq
+	38, // 27: ieccaller.IecCaller.ListTypeCh:input_type -> ieccaller.ListTypeChReq
+	41, // 28: ieccaller.IecCaller.ListPointTypeCh:input_type -> ieccaller.ListPointTypeChReq
+	44, // 29: ieccaller.IecCaller.ListCotCh:input_type -> ieccaller.ListCotChReq
+	3,  // 30: ieccaller.IecCaller.Ping:output_type -> ieccaller.Res
+	5,  // 31: ieccaller.IecCaller.SendTestCmd:output_type -> ieccaller.SendTestCmdRes
+	7,  // 32: ieccaller.IecCaller.SendReadCmd:output_type -> ieccaller.SendReadCmdRes
+	9,  // 33: ieccaller.IecCaller.SendInterrogationCmd:output_type -> ieccaller.SendInterrogationCmdRes
+	11, // 34: ieccaller.IecCaller.SendCounterInterrogationCmd:output_type -> ieccaller.SendCounterInterrogationCmdRes
+	13, // 35: ieccaller.IecCaller.SendCommand:output_type -> ieccaller.SendCommandRes
+	14, // 36: ieccaller.IecCaller.SendSingleCommand:output_type -> ieccaller.SendSingleCommandRes
+	15, // 37: ieccaller.IecCaller.SendDoubleCommand:output_type -> ieccaller.SendDoubleCommandRes
+	16, // 38: ieccaller.IecCaller.SendStepCommand:output_type -> ieccaller.SendStepCommandRes
+	17, // 39: ieccaller.IecCaller.SendSetpointNormalized:output_type -> ieccaller.SendSetpointNormalizedRes
+	18, // 40: ieccaller.IecCaller.SendSetpointScaled:output_type -> ieccaller.SendSetpointScaledRes
+	19, // 41: ieccaller.IecCaller.SendSetpointFloat:output_type -> ieccaller.SendSetpointFloatRes
+	20, // 42: ieccaller.IecCaller.SendBitstringCommand:output_type -> ieccaller.SendBitstringCommandRes
+	30, // 43: ieccaller.IecCaller.QueryPointMappingById:output_type -> ieccaller.QueryPointMappingByIdRes
+	32, // 44: ieccaller.IecCaller.QueryPointMappingByKey:output_type -> ieccaller.QueryPointMappingByKeyRes
+	34, // 45: ieccaller.IecCaller.PageListPointMapping:output_type -> ieccaller.PageListPointMappingRes
+	37, // 46: ieccaller.IecCaller.ClearPointMappingCache:output_type -> ieccaller.ClearPointMappingCacheRes
+	40, // 47: ieccaller.IecCaller.ListTypeCh:output_type -> ieccaller.ListTypeChRes
+	43, // 48: ieccaller.IecCaller.ListPointTypeCh:output_type -> ieccaller.ListPointTypeChRes
+	46, // 49: ieccaller.IecCaller.ListCotCh:output_type -> ieccaller.ListCotChRes
+	30, // [30:50] is the sub-list for method output_type
+	10, // [10:30] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_ieccaller_proto_init() }
@@ -3054,7 +3229,7 @@ func file_ieccaller_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ieccaller_proto_rawDesc), len(file_ieccaller_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   42,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

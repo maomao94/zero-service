@@ -17,7 +17,7 @@ NacosConfig:
   ServiceName: iec-scope
 
 # 时序库只读连接，与 iecstash 写入侧指向同一个库。
-# 查询客户端按 Type 选择实现，调用方不感知底层时序库。
+# 本服务只支持 TDengine，Type 非 tdengine 会启动失败。
 Tsdb:
   Type: tdengine
   DBName: iec104
@@ -27,4 +27,6 @@ Tsdb:
   MaxIdleConns: 8
   ConnMaxLifetime: 30m
   ConnMaxIdleTime: 5m
+# 自定义只读 SQL 开关，默认 false。开启后仅限内部使用，禁止通过开放网关暴露。
+RawQueryEnabled: false
 GracePeriod: 10s
