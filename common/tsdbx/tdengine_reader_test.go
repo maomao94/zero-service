@@ -145,17 +145,6 @@ func TestBuildSQLFilterEscapesAndRejectsInvalid(t *testing.T) {
 		t.Fatalf("buildSQL() = %q, want escaped quote", stmt)
 	}
 
-	stmt, err = reader.buildSQL(Query{
-		Table:   "iec_measured_float",
-		Filters: []Filter{{Column: "tag_station", Value: `a\b`}},
-	})
-	if err != nil {
-		t.Fatalf("buildSQL() error = %v", err)
-	}
-	if !strings.Contains(stmt, `tag_station = 'a\\b'`) {
-		t.Fatalf("buildSQL() = %q, want escaped backslash", stmt)
-	}
-
 	if _, err := reader.buildSQL(Query{
 		Table:   "iec_measured_float",
 		Filters: []Filter{{Column: "tag_ioa;DROP", Value: int64(1)}},

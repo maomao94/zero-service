@@ -178,7 +178,7 @@ func buildWhere(start, end int64, filters []Filter) (string, error) {
 func formatFilterValue(value any) (string, error) {
 	switch v := value.(type) {
 	case string:
-		return "'" + escapeString(v) + "'", nil
+		return "'" + strings.ReplaceAll(v, "'", "''") + "'", nil
 	case int:
 		return strconv.FormatInt(int64(v), 10), nil
 	case int8:

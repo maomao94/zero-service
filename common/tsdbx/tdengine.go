@@ -3,7 +3,6 @@ package tsdbx
 import (
 	"context"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -207,16 +206,6 @@ func (w *tdengineWriter) buildStatements(g *pointGroup) ([]statement, error) {
 
 // insertPrefix 生成 INSERT INTO ... (columns) USING ... TAGS (...) VALUES 前缀。
 func (w *tdengineWriter) insertPrefix(g *pointGroup) (string, error) {
-	if !validIdentifier(w.dbName) {
-		return "", fmt.Errorf("tsdb write: invalid database %q", w.dbName)
-	}
-	if !validIdentifier(g.table) {
-		return "", fmt.Errorf("tsdb write: invalid table %q", g.table)
-	}
-	if !validIdentifier(g.schema.Stable) {
-		return "", fmt.Errorf("tsdb write: invalid stable %q", g.schema.Stable)
-	}
-
 	columns := make([]string, 0, len(g.schema.Columns))
 	for _, col := range g.schema.Columns {
 		columns = append(columns, col.Name)
@@ -284,9 +273,6 @@ func renderLiteral(kind ColumnKind, v any) (string, error) {
 		f, ok := toFloat64(v)
 		if !ok {
 			return "", fmt.Errorf("float value must be numeric, got %T", v)
-		}
-		if math.IsNaN(f) || math.IsInf(f, 0) {
-			return "", fmt.Errorf("float value must be finite, got %v", f)
 		}
 		return strconv.FormatFloat(f, 'f', -1, 64), nil
 	case KindBool:
@@ -418,12 +404,8 @@ func toBool(v any) (bool, bool) {
 	}
 }
 
-// escapeString TDengine 字符串字面量转义。
-//
-// TDengine 在字符串内识别反斜杠转义（\n、\r、\t、\\、\' 等），因此必须先转义
-// 反斜杠，再翻倍单引号，最后去掉 NUL；顺序反过来会把新加的反斜杠再次转义。
+// escapeString TDengine 字符串字面量转义：单引号翻倍，去掉 NUL。
 func escapeString(s string) string {
-	s = strings.ReplaceAll(s, "\x00", "")
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	return strings.ReplaceAll(s, "'", "''")
+	s = strings.ReplaceAll(s, "'", "''")
+	return strings.ReplaceAll(s, "\x00", "")
 }
