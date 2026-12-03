@@ -33,7 +33,7 @@ func (c *recordingConn) NewStream(context.Context, *grpc.StreamDesc, string, ...
 func TestRegistryCoversRPCContracts(t *testing.T) {
 	conn := &recordingConn{}
 	modbus := bridgemodbus.NewBridgeModbusClient(conn)
-	registry := NewRegistry(nil, modbus, gis.NewGisClient(conn))
+	registry := NewRegistry(nil, modbus, gis.NewGisClient(conn), nil)
 	for _, service := range []struct {
 		prefix string
 		desc   protoreflect.ServiceDescriptor
@@ -64,7 +64,7 @@ func TestRegistryCoversRPCContracts(t *testing.T) {
 		t.Fatalf("request did not reach downstream intact: %v, %v", conn.input, err)
 	}
 
-	withoutGIS := NewRegistry(nil, modbus, nil)
+	withoutGIS := NewRegistry(nil, modbus, nil, nil)
 	if _, err := withoutGIS.Invoke(context.Background(), MethodGISDistance, `{}`); !errx.IsErrorByPbCode(err, extproto.Code__1_30_METHOD_NOT_OPEN) {
 		t.Fatalf("%s: expected method not open, got %v", MethodGISDistance, err)
 	}

@@ -3655,6 +3655,217 @@ func (x *DictionaryItem) GetParent() string {
 	return ""
 }
 
+// ListTablesReq 超表目录请求。
+type ListTablesReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 可选精确超表过滤，例如 iec_single_point；空表示全部。
+	Stable        string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListTablesReq) Reset() {
+	*x = ListTablesReq{}
+	mi := &file_iecscope_proto_msgTypes[40]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTablesReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTablesReq) ProtoMessage() {}
+
+func (x *ListTablesReq) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[40]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTablesReq.ProtoReflect.Descriptor instead.
+func (*ListTablesReq) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{40}
+}
+
+func (x *ListTablesReq) GetStable() string {
+	if x != nil {
+		return x.Stable
+	}
+	return ""
+}
+
+// ListTablesRes 超表目录响应。
+type ListTablesRes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 全部超表结构。
+	Tables        []*TableSchema `protobuf:"bytes,1,rep,name=tables,proto3" json:"tables,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListTablesRes) Reset() {
+	*x = ListTablesRes{}
+	mi := &file_iecscope_proto_msgTypes[41]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListTablesRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListTablesRes) ProtoMessage() {}
+
+func (x *ListTablesRes) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[41]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListTablesRes.ProtoReflect.Descriptor instead.
+func (*ListTablesRes) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{41}
+}
+
+func (x *ListTablesRes) GetTables() []*TableSchema {
+	if x != nil {
+		return x.Tables
+	}
+	return nil
+}
+
+// TableSchema 单张超表的列与标签结构。
+type TableSchema struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 超表名，例如 iec_single_point。
+	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	// 普通列，首列为时间戳。
+	Columns []*TableColumn `protobuf:"bytes,2,rep,name=columns,proto3" json:"columns,omitempty"`
+	// 标签列。
+	Tags          []*TableColumn `protobuf:"bytes,3,rep,name=tags,proto3" json:"tags,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TableSchema) Reset() {
+	*x = TableSchema{}
+	mi := &file_iecscope_proto_msgTypes[42]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TableSchema) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TableSchema) ProtoMessage() {}
+
+func (x *TableSchema) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[42]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TableSchema.ProtoReflect.Descriptor instead.
+func (*TableSchema) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{42}
+}
+
+func (x *TableSchema) GetStable() string {
+	if x != nil {
+		return x.Stable
+	}
+	return ""
+}
+
+func (x *TableSchema) GetColumns() []*TableColumn {
+	if x != nil {
+		return x.Columns
+	}
+	return nil
+}
+
+func (x *TableSchema) GetTags() []*TableColumn {
+	if x != nil {
+		return x.Tags
+	}
+	return nil
+}
+
+// TableColumn 列或标签定义。
+type TableColumn struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 列名。
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// 列类型，取值 timestamp / int / float / bool / string。
+	Kind          string `protobuf:"bytes,2,opt,name=kind,proto3" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TableColumn) Reset() {
+	*x = TableColumn{}
+	mi := &file_iecscope_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TableColumn) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TableColumn) ProtoMessage() {}
+
+func (x *TableColumn) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TableColumn.ProtoReflect.Descriptor instead.
+func (*TableColumn) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *TableColumn) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *TableColumn) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
 var File_iecscope_proto protoreflect.FileDescriptor
 
 const file_iecscope_proto_rawDesc = "" +
@@ -3949,7 +4160,18 @@ const file_iecscope_proto_rawDesc = "" +
 	"\aname_zh\x18\x03 \x01(\tR\x06nameZh\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x14\n" +
 	"\x05value\x18\x05 \x01(\x05R\x05value\x12\x16\n" +
-	"\x06parent\x18\x06 \x01(\tR\x06parent*\x9d\x03\n" +
+	"\x06parent\x18\x06 \x01(\tR\x06parent\"'\n" +
+	"\rListTablesReq\x12\x16\n" +
+	"\x06stable\x18\x01 \x01(\tR\x06stable\">\n" +
+	"\rListTablesRes\x12-\n" +
+	"\x06tables\x18\x01 \x03(\v2\x15.iecscope.TableSchemaR\x06tables\"\x81\x01\n" +
+	"\vTableSchema\x12\x16\n" +
+	"\x06stable\x18\x01 \x01(\tR\x06stable\x12/\n" +
+	"\acolumns\x18\x02 \x03(\v2\x15.iecscope.TableColumnR\acolumns\x12)\n" +
+	"\x04tags\x18\x03 \x03(\v2\x15.iecscope.TableColumnR\x04tags\"5\n" +
+	"\vTableColumn\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind*\x9d\x03\n" +
 	"\tPointType\x12\x1b\n" +
 	"\x17POINT_TYPE_SINGLE_POINT\x10\x00\x12\x1b\n" +
 	"\x17POINT_TYPE_DOUBLE_POINT\x10\x01\x12\x1e\n" +
@@ -4011,7 +4233,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x14RAW_COLUMN_TYPE_JSON\x10\x10\x12\x1d\n" +
 	"\x19RAW_COLUMN_TYPE_TIMESTAMP\x10\x11\x12\x1c\n" +
 	"\x18RAW_COLUMN_TYPE_GEOMETRY\x10\x12\x12\x1b\n" +
-	"\x17RAW_COLUMN_TYPE_DECIMAL\x10\x132\xe7\x06\n" +
+	"\x17RAW_COLUMN_TYPE_DECIMAL\x10\x132\xa7\a\n" +
 	"\bIecScope\x12D\n" +
 	"\fListStations\x12\x19.iecscope.ListStationsReq\x1a\x19.iecscope.ListStationsRes\x12;\n" +
 	"\tListLinks\x12\x16.iecscope.ListLinksReq\x1a\x16.iecscope.ListLinksRes\x12>\n" +
@@ -4025,7 +4247,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x10QueryConsumption\x12\x1d.iecscope.QueryConsumptionReq\x1a\x1d.iecscope.QueryConsumptionRes\x12P\n" +
 	"\x10QueryAnalogStats\x12\x1d.iecscope.QueryAnalogStatsReq\x1a\x1d.iecscope.QueryAnalogStatsRes\x128\n" +
 	"\bQueryRaw\x12\x15.iecscope.QueryRawReq\x1a\x15.iecscope.QueryRawRes\x12S\n" +
-	"\x11GetDataDictionary\x12\x1e.iecscope.GetDataDictionaryReq\x1a\x1e.iecscope.GetDataDictionaryResB7\n" +
+	"\x11GetDataDictionary\x12\x1e.iecscope.GetDataDictionaryReq\x1a\x1e.iecscope.GetDataDictionaryRes\x12>\n" +
+	"\n" +
+	"ListTables\x12\x17.iecscope.ListTablesReq\x1a\x17.iecscope.ListTablesResB7\n" +
 	"\x18com.github.iecscope.grpcB\rIecScopeProtoP\x01Z\n" +
 	"./iecscopeb\x06proto3"
 
@@ -4042,7 +4266,7 @@ func file_iecscope_proto_rawDescGZIP() []byte {
 }
 
 var file_iecscope_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_iecscope_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
+var file_iecscope_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_iecscope_proto_goTypes = []any{
 	(PointType)(0),               // 0: iecscope.PointType
 	(PointValueType)(0),          // 1: iecscope.PointValueType
@@ -4090,6 +4314,10 @@ var file_iecscope_proto_goTypes = []any{
 	(*GetDataDictionaryRes)(nil), // 43: iecscope.GetDataDictionaryRes
 	(*DictionaryCategory)(nil),   // 44: iecscope.DictionaryCategory
 	(*DictionaryItem)(nil),       // 45: iecscope.DictionaryItem
+	(*ListTablesReq)(nil),        // 46: iecscope.ListTablesReq
+	(*ListTablesRes)(nil),        // 47: iecscope.ListTablesRes
+	(*TableSchema)(nil),          // 48: iecscope.TableSchema
+	(*TableColumn)(nil),          // 49: iecscope.TableColumn
 }
 var file_iecscope_proto_depIdxs = []int32{
 	0,  // 0: iecscope.PointItem.point_type:type_name -> iecscope.PointType
@@ -4135,35 +4363,40 @@ var file_iecscope_proto_depIdxs = []int32{
 	5,  // 40: iecscope.RawColumn.type:type_name -> iecscope.RawColumnType
 	44, // 41: iecscope.GetDataDictionaryRes.categories:type_name -> iecscope.DictionaryCategory
 	45, // 42: iecscope.DictionaryCategory.items:type_name -> iecscope.DictionaryItem
-	9,  // 43: iecscope.IecScope.ListStations:input_type -> iecscope.ListStationsReq
-	12, // 44: iecscope.IecScope.ListLinks:input_type -> iecscope.ListLinksReq
-	15, // 45: iecscope.IecScope.ListPoints:input_type -> iecscope.ListPointsReq
-	18, // 46: iecscope.IecScope.QueryLatest:input_type -> iecscope.QueryLatestReq
-	22, // 47: iecscope.IecScope.QuerySeries:input_type -> iecscope.QuerySeriesReq
-	24, // 48: iecscope.IecScope.QueryRecords:input_type -> iecscope.QueryRecordsReq
-	26, // 49: iecscope.IecScope.QueryTypeStats:input_type -> iecscope.QueryTypeStatsReq
-	29, // 50: iecscope.IecScope.QueryPointStats:input_type -> iecscope.QueryPointStatsReq
-	32, // 51: iecscope.IecScope.QueryConsumption:input_type -> iecscope.QueryConsumptionReq
-	35, // 52: iecscope.IecScope.QueryAnalogStats:input_type -> iecscope.QueryAnalogStatsReq
-	38, // 53: iecscope.IecScope.QueryRaw:input_type -> iecscope.QueryRawReq
-	42, // 54: iecscope.IecScope.GetDataDictionary:input_type -> iecscope.GetDataDictionaryReq
-	11, // 55: iecscope.IecScope.ListStations:output_type -> iecscope.ListStationsRes
-	14, // 56: iecscope.IecScope.ListLinks:output_type -> iecscope.ListLinksRes
-	16, // 57: iecscope.IecScope.ListPoints:output_type -> iecscope.ListPointsRes
-	19, // 58: iecscope.IecScope.QueryLatest:output_type -> iecscope.QueryLatestRes
-	23, // 59: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
-	25, // 60: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
-	28, // 61: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
-	31, // 62: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
-	34, // 63: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
-	37, // 64: iecscope.IecScope.QueryAnalogStats:output_type -> iecscope.QueryAnalogStatsRes
-	39, // 65: iecscope.IecScope.QueryRaw:output_type -> iecscope.QueryRawRes
-	43, // 66: iecscope.IecScope.GetDataDictionary:output_type -> iecscope.GetDataDictionaryRes
-	55, // [55:67] is the sub-list for method output_type
-	43, // [43:55] is the sub-list for method input_type
-	43, // [43:43] is the sub-list for extension type_name
-	43, // [43:43] is the sub-list for extension extendee
-	0,  // [0:43] is the sub-list for field type_name
+	48, // 43: iecscope.ListTablesRes.tables:type_name -> iecscope.TableSchema
+	49, // 44: iecscope.TableSchema.columns:type_name -> iecscope.TableColumn
+	49, // 45: iecscope.TableSchema.tags:type_name -> iecscope.TableColumn
+	9,  // 46: iecscope.IecScope.ListStations:input_type -> iecscope.ListStationsReq
+	12, // 47: iecscope.IecScope.ListLinks:input_type -> iecscope.ListLinksReq
+	15, // 48: iecscope.IecScope.ListPoints:input_type -> iecscope.ListPointsReq
+	18, // 49: iecscope.IecScope.QueryLatest:input_type -> iecscope.QueryLatestReq
+	22, // 50: iecscope.IecScope.QuerySeries:input_type -> iecscope.QuerySeriesReq
+	24, // 51: iecscope.IecScope.QueryRecords:input_type -> iecscope.QueryRecordsReq
+	26, // 52: iecscope.IecScope.QueryTypeStats:input_type -> iecscope.QueryTypeStatsReq
+	29, // 53: iecscope.IecScope.QueryPointStats:input_type -> iecscope.QueryPointStatsReq
+	32, // 54: iecscope.IecScope.QueryConsumption:input_type -> iecscope.QueryConsumptionReq
+	35, // 55: iecscope.IecScope.QueryAnalogStats:input_type -> iecscope.QueryAnalogStatsReq
+	38, // 56: iecscope.IecScope.QueryRaw:input_type -> iecscope.QueryRawReq
+	42, // 57: iecscope.IecScope.GetDataDictionary:input_type -> iecscope.GetDataDictionaryReq
+	46, // 58: iecscope.IecScope.ListTables:input_type -> iecscope.ListTablesReq
+	11, // 59: iecscope.IecScope.ListStations:output_type -> iecscope.ListStationsRes
+	14, // 60: iecscope.IecScope.ListLinks:output_type -> iecscope.ListLinksRes
+	16, // 61: iecscope.IecScope.ListPoints:output_type -> iecscope.ListPointsRes
+	19, // 62: iecscope.IecScope.QueryLatest:output_type -> iecscope.QueryLatestRes
+	23, // 63: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
+	25, // 64: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
+	28, // 65: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
+	31, // 66: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
+	34, // 67: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
+	37, // 68: iecscope.IecScope.QueryAnalogStats:output_type -> iecscope.QueryAnalogStatsRes
+	39, // 69: iecscope.IecScope.QueryRaw:output_type -> iecscope.QueryRawRes
+	43, // 70: iecscope.IecScope.GetDataDictionary:output_type -> iecscope.GetDataDictionaryRes
+	47, // 71: iecscope.IecScope.ListTables:output_type -> iecscope.ListTablesRes
+	59, // [59:72] is the sub-list for method output_type
+	46, // [46:59] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_iecscope_proto_init() }
@@ -4181,7 +4414,7 @@ func file_iecscope_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_iecscope_proto_rawDesc), len(file_iecscope_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   40,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

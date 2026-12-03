@@ -94,3 +94,9 @@ func (s *IecScopeServer) GetDataDictionary(ctx context.Context, in *iecscope.Get
 	l := logic.NewGetDataDictionaryLogic(ctx, s.svcCtx)
 	return l.GetDataDictionary(in)
 }
+
+// 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
+func (s *IecScopeServer) ListTables(ctx context.Context, in *iecscope.ListTablesReq) (*iecscope.ListTablesRes, error) {
+	l := logic.NewListTablesLogic(ctx, s.svcCtx)
+	return l.ListTables(in)
+}

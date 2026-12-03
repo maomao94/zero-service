@@ -31,6 +31,7 @@ const (
 	IecScope_QueryAnalogStats_FullMethodName  = "/iecscope.IecScope/QueryAnalogStats"
 	IecScope_QueryRaw_FullMethodName          = "/iecscope.IecScope/QueryRaw"
 	IecScope_GetDataDictionary_FullMethodName = "/iecscope.IecScope/GetDataDictionary"
+	IecScope_ListTables_FullMethodName        = "/iecscope.IecScope/ListTables"
 )
 
 // IecScopeClient is the client API for IecScope service.
@@ -75,6 +76,8 @@ type IecScopeClient interface {
 	QueryRaw(ctx context.Context, in *QueryRawReq, opts ...grpc.CallOption) (*QueryRawRes, error)
 	// 业务数据字典：点位类型、ASDU 类型、品质、状态、命令等固定枚举，供前端渲染。
 	GetDataDictionary(ctx context.Context, in *GetDataDictionaryReq, opts ...grpc.CallOption) (*GetDataDictionaryRes, error)
+	// 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
+	ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error)
 }
 
 type iecScopeClient struct {
@@ -205,6 +208,16 @@ func (c *iecScopeClient) GetDataDictionary(ctx context.Context, in *GetDataDicti
 	return out, nil
 }
 
+func (c *iecScopeClient) ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTablesRes)
+	err := c.cc.Invoke(ctx, IecScope_ListTables_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IecScopeServer is the server API for IecScope service.
 // All implementations must embed UnimplementedIecScopeServer
 // for forward compatibility.
@@ -247,6 +260,8 @@ type IecScopeServer interface {
 	QueryRaw(context.Context, *QueryRawReq) (*QueryRawRes, error)
 	// 业务数据字典：点位类型、ASDU 类型、品质、状态、命令等固定枚举，供前端渲染。
 	GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error)
+	// 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
+	ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error)
 	mustEmbedUnimplementedIecScopeServer()
 }
 
@@ -292,6 +307,9 @@ func (UnimplementedIecScopeServer) QueryRaw(context.Context, *QueryRawReq) (*Que
 }
 func (UnimplementedIecScopeServer) GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDataDictionary not implemented")
+}
+func (UnimplementedIecScopeServer) ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListTables not implemented")
 }
 func (UnimplementedIecScopeServer) mustEmbedUnimplementedIecScopeServer() {}
 func (UnimplementedIecScopeServer) testEmbeddedByValue()                  {}
@@ -530,6 +548,24 @@ func _IecScope_GetDataDictionary_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_ListTables_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTablesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListTables(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListTables_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListTables(ctx, req.(*ListTablesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IecScope_ServiceDesc is the grpc.ServiceDesc for IecScope service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -584,6 +620,10 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDataDictionary",
 			Handler:    _IecScope_GetDataDictionary_Handler,
+		},
+		{
+			MethodName: "ListTables",
+			Handler:    _IecScope_ListTables_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

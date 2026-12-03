@@ -6,6 +6,7 @@ import (
 
 	"zero-service/app/bridgemodbus/bridgemodbus"
 	"zero-service/app/gis/gis"
+	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/podengine/podengine"
 	"zero-service/common/errx"
 	"zero-service/third_party/extproto"
@@ -22,7 +23,7 @@ type Registry struct {
 }
 
 // NewRegistry 构建真实下游路由表。
-func NewRegistry(podClient podengine.PodEngineClient, modbusClient bridgemodbus.BridgeModbusClient, gisClient gis.GisClient) *Registry {
+func NewRegistry(podClient podengine.PodEngineClient, modbusClient bridgemodbus.BridgeModbusClient, gisClient gis.GisClient, iecScopeClient iecscope.IecScopeClient) *Registry {
 	routes := make(map[string]Handler)
 	if podClient != nil {
 		maps.Copy(routes, podmanRoutes(podClient))
@@ -32,6 +33,9 @@ func NewRegistry(podClient podengine.PodEngineClient, modbusClient bridgemodbus.
 	}
 	if gisClient != nil {
 		maps.Copy(routes, gisRoutes(gisClient))
+	}
+	if iecScopeClient != nil {
+		maps.Copy(routes, iecscopeRoutes(iecScopeClient))
 	}
 	return &Registry{routes: routes}
 }

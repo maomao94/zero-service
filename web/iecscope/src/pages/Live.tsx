@@ -1,0 +1,134 @@
+import { useState } from 'react'
+import { invoke } from '../lib/api'
+import type { Settings } from '../lib/api'
+import { formatNumber } from '../lib/format'
+import { POINT_TYPES, pointTypeLabel } from '../types'
+import type { LatestItem } from '../types'
+import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
+import type { Column } from '../components/ui'
+
+interface Props {
+  settings: Settings
+  stationId: string
+  linkId: string
+  onStationChange: (value: string) => void
+  onLinkChange: (value: string) => void
+  onError: (message: string) => void
+}
+
+function flags(row: LatestItem): string {
+  const record = row.record
+  if (!record) return '-'
+  const active = [
+    record.ov ? 'OV' : '',
+    record.bl ? 'BL' : '',
+    record.sb ? 'SB' : '',
+    record.nt ? 'NT' : '',
+    record.iv ? 'IV' : '',
+  ].filter(Boolean)
+  return active.length > 0 ? active.join(' ') : '正常'
+}
+
+export function LivePage(props: Props) {
+  const [pointType, setPointType] = useState(6)
+  const [pageSize, setPageSize] = useState(200)
+  const [items, setItems] = useState<LatestItem[]>([])
+  const [nextToken, setNextToken] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+
+  async function query(token = '') {
+    setLoading(true)
+    try {
+      const res = await invoke<{ items: LatestItem[]; nextPageToken: string }>(props.settings, 'iecscope.queryLatest', {
+        scope: { stationId: props.stationId, linkId: props.linkId },
+        pointType,
+        pageSize,
+        pageToken: token,
+      })
+      setItems((prev) => (token ? [...prev, ...(res.items ?? [])] : res.items ?? []))
+      setNextToken(res.nextPageToken ?? '')
+      setLoaded(true)
+      props.onError('')
+    } catch (error) {
+      props.onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const columns: Column<LatestItem>[] = [
+    { key: 'point', title: 'pointId', render: (row) => <code className="mono">{row.point.pointId}</code> },
+    { key: 'station', title: '站点', render: (row) => row.point.stationId || '-' },
+    {
+      key: 'value',
+      title: '最新值',
+      align: 'right',
+      render: (row) =>
+        row.found && row.record ? <b className="value">{formatNumber(row.record.value)}</b> : <span className="tag muted">无数据</span>,
+    },
+    {
+      key: 'flags',
+      title: '品质',
+      render: (row) => {
+        const text = flags(row)
+        return <span className={text === '正常' ? 'tag ok' : text === '-' ? 'tag muted' : 'tag warn'}>{text}</span>
+      },
+    },
+    { key: 'ts', title: '时间', render: (row) => row.record?.ts ?? '-' },
+    { key: 'asdu', title: 'ASDU', render: (row) => row.record?.asdu || '-' },
+    { key: 'type', title: '类型', render: (row) => pointTypeLabel(row.point.pointType) },
+  ]
+
+  return (
+    <div className="page">
+      <Card
+        title="实时快照"
+        actions={
+          <button type="button" className="button primary" onClick={() => void query()} disabled={loading}>
+            {loading ? '查询中…' : '刷新快照'}
+          </button>
+        }
+      >
+        <div className="filters">
+          <Field label="站点">
+            <input className="text-input" value={props.stationId} onChange={(event) => props.onStationChange(event.target.value)} />
+          </Field>
+          <Field label="装置">
+            <input className="text-input" value={props.linkId} onChange={(event) => props.onLinkChange(event.target.value)} />
+          </Field>
+          <Field label="点位类型">
+            <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
+              {POINT_TYPES.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="每页条数">
+            <input className="text-input" type="number" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} />
+          </Field>
+        </div>
+      </Card>
+      <Card
+        title={`快照结果（${items.length}）`}
+        actions={
+          nextToken ? (
+            <button type="button" className="button ghost" onClick={() => void query(nextToken)} disabled={loading}>
+              加载更多
+            </button>
+          ) : null
+        }
+      >
+        {loading && items.length === 0 ? (
+          <Loading />
+        ) : items.length === 0 ? (
+          <Empty text={loaded ? '没有匹配的数据' : '点击「刷新快照」加载最新值'} />
+        ) : (
+          <DataTable columns={columns} rows={items} rowKey={(row) => row.point.pointId} />
+        )}
+      </Card>
+    </div>
+  )
+}
