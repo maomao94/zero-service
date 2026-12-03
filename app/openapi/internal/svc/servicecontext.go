@@ -3,6 +3,7 @@ package svc
 import (
 	"zero-service/app/bridgemodbus/bridgemodbus"
 	"zero-service/app/gis/gis"
+	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/openapi/internal/config"
 	"zero-service/app/openapi/internal/dispatch"
 	"zero-service/app/podengine/podengine"
@@ -26,8 +27,13 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		gisClient = gis.NewGisClient(zrpc.MustNewClient(*c.GisConf,
 			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn())
 	}
+	var iecScopeClient iecscope.IecScopeClient
+	if c.IecScopeConf != nil {
+		iecScopeClient = iecscope.NewIecScopeClient(zrpc.MustNewClient(*c.IecScopeConf,
+			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn())
+	}
 	return &ServiceContext{
 		Config:   c,
-		Registry: dispatch.NewRegistry(client, modbusClient, gisClient),
+		Registry: dispatch.NewRegistry(client, modbusClient, gisClient, iecScopeClient),
 	}
 }

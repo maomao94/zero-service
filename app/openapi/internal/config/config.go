@@ -15,4 +15,6 @@ type Config struct {
 	BridgeModbusConf zrpc.RpcClientConf
 	// GisConf 为 GIS 下游连接配置。省略时不注册 GIS 方法。
 	GisConf *zrpc.RpcClientConf `json:",optional"`
+	// IecScopeConf 为 IEC104 动环查询下游连接配置。省略时不注册 iecscope 方法。
+	IecScopeConf *zrpc.RpcClientConf `json:",optional"`
 }

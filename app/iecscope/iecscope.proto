@@ -45,6 +45,8 @@ service IecScope {
   rpc QueryRaw(QueryRawReq) returns (QueryRawRes);
   // 业务数据字典：点位类型、ASDU 类型、品质、状态、命令等固定枚举，供前端渲染。
   rpc GetDataDictionary(GetDataDictionaryReq) returns (GetDataDictionaryRes);
+  // 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
+  rpc ListTables(ListTablesReq) returns (ListTablesRes);
 }
 
 // PointType 点位业务分类，仅覆盖 IEC 104 监视方向。
@@ -733,4 +735,34 @@ message DictionaryItem {
   int32 value = 5 [json_name = "value"];
   // 父级编码，例如 ASDU 类型对应的 pointType。
   string parent = 6 [json_name = "parent"];
+}
+
+// ListTablesReq 超表目录请求。
+message ListTablesReq {
+  // 可选精确超表过滤，例如 iec_single_point；空表示全部。
+  string stable = 1 [json_name = "stable"];
+}
+
+// ListTablesRes 超表目录响应。
+message ListTablesRes {
+  // 全部超表结构。
+  repeated TableSchema tables = 1 [json_name = "tables"];
+}
+
+// TableSchema 单张超表的列与标签结构。
+message TableSchema {
+  // 超表名，例如 iec_single_point。
+  string stable = 1 [json_name = "stable"];
+  // 普通列，首列为时间戳。
+  repeated TableColumn columns = 2 [json_name = "columns"];
+  // 标签列。
+  repeated TableColumn tags = 3 [json_name = "tags"];
+}
+
+// TableColumn 列或标签定义。
+message TableColumn {
+  // 列名。
+  string name = 1 [json_name = "name"];
+  // 列类型，取值 timestamp / int / float / bool / string。
+  string kind = 2 [json_name = "kind"];
 }
