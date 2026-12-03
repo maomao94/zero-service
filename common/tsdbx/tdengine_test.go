@@ -3,6 +3,7 @@ package tsdbx
 import (
 	"context"
 	"database/sql"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +62,10 @@ func TestRenderLiteral(t *testing.T) {
 		{name: "time string", kind: KindTimestamp, in: "2026-12-01 10:20:30.456789", want: "'2026-12-01 10:20:30.456789'"},
 		{name: "int", kind: KindInt, in: uint32(7), want: "7"},
 		{name: "string quote", kind: KindString, in: "a'b", want: "'a''b'"},
+		{name: "string backslash", kind: KindString, in: `C:\tmp\new`, want: `'C:\\tmp\\new'`},
+		{name: "string trailing backslash", kind: KindString, in: `a\`, want: `'a\\'`},
+		{name: "string quote and backslash", kind: KindString, in: `a\'b`, want: `'a\\''b'`},
+		{name: "string nul", kind: KindString, in: "a\x00b", want: "'ab'"},
 		{name: "nil string", kind: KindString, in: nil, want: "NULL"},
 		{name: "bool true", kind: KindBool, in: true, want: "true"},
 		{name: "bool false", kind: KindBool, in: false, want: "false"},
@@ -78,6 +83,40 @@ func TestRenderLiteral(t *testing.T) {
 		if got != c.want {
 			t.Fatalf("%s: got %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+func TestRenderLiteralRejectsNonFiniteFloat(t *testing.T) {
+	for _, in := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		if _, err := renderLiteral(KindFloat, in); err == nil {
+			t.Fatalf("renderLiteral(KindFloat, %v) error = nil, want finite value error", in)
+		}
+	}
+}
+
+func TestInsertPrefixRejectsInvalidIdentifier(t *testing.T) {
+	w := newTestWriter(800, 1<<20)
+	ts := time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)
+
+	bad := &pointGroup{
+		table:  "raw_S1_1_3;DROP",
+		tags:   []any{"S1", 1, 3},
+		schema: testSchema(),
+		rows:   []Point{testPoint("raw_S1_1_3;DROP", 3, ts)},
+	}
+	if _, err := w.buildStatements(bad); err == nil {
+		t.Fatal("buildStatements() error = nil, want invalid identifier error")
+	}
+
+	badDB := newTestWriter(800, 1<<20)
+	badDB.dbName = "iec104;DROP"
+	if _, err := badDB.buildStatements(&pointGroup{
+		table:  "raw_S1_1_3",
+		tags:   []any{"S1", 1, 3},
+		schema: testSchema(),
+		rows:   []Point{testPoint("raw_S1_1_3", 3, ts)},
+	}); err == nil {
+		t.Fatal("buildStatements() error = nil, want invalid database error")
 	}
 }
 
