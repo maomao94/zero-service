@@ -84,6 +84,16 @@ export function PointsPage(props: Props) {
             <LinkSelect settings={props.settings} stationId={props.stationId} value={props.linkId} onChange={props.onLinkChange} onError={props.onError} />
           </Field>
           <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
+          <Field label="设备" hint="支持关键词搜索">
+            <DeviceSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              linkId={props.linkId}
+              value={deviceId}
+              onChange={setDeviceId}
+              onError={props.onError}
+            />
+          </Field>
           <Field label="点位类型" hint="一次只查一种业务模型">
             <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
               {POINT_TYPES.map((item: { value: PointType; label: string }) => (

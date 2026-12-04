@@ -10,7 +10,7 @@ import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
 import { IntervalSelect } from '../components/IntervalSelect'
 import { GroupBySelect } from '../components/GroupBySelect'
 import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
-import { LinkSelect, StationSelect } from '../components/selects'
+import { LinkSelect, StationSelect, DeviceSelect } from '../components/selects'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
