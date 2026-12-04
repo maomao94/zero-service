@@ -186,8 +186,8 @@ message Scope {
   // 点位级统计使用 QueryPointConsumption / QueryPointAnalogStats，
   // QueryCountStats 仅在 group_by=POINT 时必填。
   repeated string point_ids = 3 [json_name = "pointIds"];
-  // 业务设备标识；空表示不按设备过滤。
-  string device_id = 4 [json_name = "deviceId"];
+  // 业务设备标识多选；空表示不按设备过滤。
+  repeated string device_ids = 4 [json_name = "deviceIds"];
   // 业务类型编码多选；空表示不按业务类型过滤。
   repeated string business_types = 5 [json_name = "businessTypes"];
 }

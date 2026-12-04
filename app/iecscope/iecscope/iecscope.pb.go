@@ -568,8 +568,8 @@ type Scope struct {
 	// 点位级统计使用 QueryPointConsumption / QueryPointAnalogStats，
 	// QueryCountStats 仅在 group_by=POINT 时必填。
 	PointIds []string `protobuf:"bytes,3,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
-	// 业务设备标识；空表示不按设备过滤。
-	DeviceId string `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// 业务设备标识多选；空表示不按设备过滤。
+	DeviceIds []string `protobuf:"bytes,4,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
 	// 业务类型编码多选；空表示不按业务类型过滤。
 	BusinessTypes []string `protobuf:"bytes,5,rep,name=business_types,json=businessTypes,proto3" json:"business_types,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -627,11 +627,11 @@ func (x *Scope) GetPointIds() []string {
 	return nil
 }
 
-func (x *Scope) GetDeviceId() string {
+func (x *Scope) GetDeviceIds() []string {
 	if x != nil {
-		return x.DeviceId
+		return x.DeviceIds
 	}
-	return ""
+	return nil
 }
 
 func (x *Scope) GetBusinessTypes() []string {
@@ -5084,13 +5084,14 @@ var File_iecscope_proto protoreflect.FileDescriptor
 
 const file_iecscope_proto_rawDesc = "" +
 	"\n" +
-	"\x0eiecscope.proto\x12\biecscope\"\xa0\x01\n" +
+	"\x0eiecscope.proto\x12\biecscope\"\xa2\x01\n" +
 	"\x05Scope\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x01 \x01(\tR\tstationId\x12\x17\n" +
 	"\alink_id\x18\x02 \x01(\tR\x06linkId\x12\x1b\n" +
-	"\tpoint_ids\x18\x03 \x03(\tR\bpointIds\x12\x1b\n" +
-	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12%\n" +
+	"\tpoint_ids\x18\x03 \x03(\tR\bpointIds\x12\x1d\n" +
+	"\n" +
+	"device_ids\x18\x04 \x03(\tR\tdeviceIds\x12%\n" +
 	"\x0ebusiness_types\x18\x05 \x03(\tR\rbusinessTypes\"\xd2\x02\n" +
 	"\tPointItem\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x1d\n" +
