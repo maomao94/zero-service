@@ -43,6 +43,7 @@ export function StatsPage(props: Props) {
   const [granularity, setGranularity] = useState(2)
   const [activeWindow, setActiveWindow] = useState('5m')
   const [businessType, setBusinessType] = useState('')
+  const [deviceId, setDeviceId] = useState('')
   const [startTime, setStartTime] = useState(hoursAgoGateway(24))
   const [endTime, setEndTime] = useState(nowGatewayTime())
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
@@ -60,6 +61,7 @@ export function StatsPage(props: Props) {
       const scope = {
         stationId: props.stationId || undefined,
         linkId: props.linkId || undefined,
+        deviceIds: deviceId ? [deviceId] : undefined,
         businessTypes: businessType ? [businessType] : undefined,
       }
       const window = { startTime: toGatewayTime(startTime), endTime: toGatewayTime(endTime) }
@@ -208,6 +210,16 @@ export function StatsPage(props: Props) {
             <LinkSelect settings={props.settings} stationId={props.stationId} value={props.linkId} onChange={props.onLinkChange} onError={props.onError} />
           </Field>
           <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
+          <Field label="设备" hint="支持关键词搜索">
+            <DeviceSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              linkId={props.linkId}
+              value={deviceId}
+              onChange={setDeviceId}
+              onError={props.onError}
+            />
+          </Field>
           <Field label="开始时间">
             <input className="text-input" type="datetime-local" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
           </Field>

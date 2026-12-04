@@ -17,6 +17,20 @@ export function hoursAgoGateway(hours: number): string {
   return formatGatewayTime(new Date(Date.now() - hours * 3600_000))
 }
 
+// 返回今天 00:00:00（当天开始）
+export function todayStartGateway(): string {
+  const now = new Date()
+  now.setHours(0, 0, 0, 0)
+  return formatGatewayTime(now)
+}
+
+// 返回今天 23:59:59（当天结束）
+export function todayEndGateway(): string {
+  const now = new Date()
+  now.setHours(23, 59, 59, 999)
+  return formatGatewayTime(now)
+}
+
 export function formatNumber(value: number | string | null | undefined): string {
   const num = typeof value === 'number' ? value : Number(value ?? 0)
   if (!Number.isFinite(num)) return '-'
