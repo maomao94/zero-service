@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointItem } from '../types'
+import type { PointItem, PointType } from '../types'
 import { POINT_TYPES } from '../types'
 
 interface PointSelectProps {
@@ -74,7 +74,7 @@ export function PointSelect(props: PointSelectProps) {
           value={pointType}
           onChange={(event) => onPointTypeChange(Number(event.target.value))}
         >
-          {POINT_TYPES.map((item) => (
+          {POINT_TYPES.map((item: { value: PointType; label: string }) => (
             <option key={item.value} value={item.value}>
               {item.label}
             </option>

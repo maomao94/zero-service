@@ -27,6 +27,9 @@ Tsdb:
   MaxIdleConns: 8
   ConnMaxLifetime: 30m
   ConnMaxIdleTime: 5m
+  # 是否打印 TDengine SQL 日志（语句、参数、耗时），默认 false。
+  # 仅测试/排查环境开启，开启后日志量显著增加。
+  TraceSQL: false
 # 自定义只读 SQL 开关，默认 false。开启后仅限内部使用，禁止通过开放网关暴露。
 RawQueryEnabled: false
 # 关系库配置（可选），用于业务类型字典与设备下拉。

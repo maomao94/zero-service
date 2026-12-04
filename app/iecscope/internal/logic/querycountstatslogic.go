@@ -100,14 +100,14 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	data := make(map[string]int64, len(rows))
 	groups := make(map[string]countGroup)
 	for _, row := range rows {
-		ts := countBucketStart(rowTime(row, "ts"), granularity)
-		stationID := rowString(row, "station_id")
-		linkID := rowString(row, "link_id")
-		pointID := rowString(row, "point_id")
-		deviceID := rowString(row, "device_id")
-		deviceName := rowString(row, "device_name")
+		ts := countBucketStart(valueTime(row.Ts), granularity)
+		stationID := row.StationID
+		linkID := row.LinkID
+		pointID := row.PointID
+		deviceID := row.DeviceID
+		deviceName := valueString(row.DeviceName)
 		fullKey := energyKey(ts, stationID, linkID, pointID, deviceID)
-		data[fullKey] += rowInt64(row, "cnt")
+		data[fullKey] += valueInt64(row.Cnt)
 		gk, gs, gl, gp, gd := energyGroupKey(group, stationID, linkID, pointID, deviceID)
 		if _, ok := groups[gk]; !ok {
 			groups[gk] = countGroup{stationID: gs, linkID: gl, pointID: gp, deviceID: gd, deviceName: deviceName}
@@ -172,7 +172,7 @@ func fillCountGroups(group iecscope.EnergyGroup, pointIDs []string, groups map[s
 // collect 按分组维度下推 PARTITION BY tag + INTERVAL，TDengine 直接返回分组×窗口的计数。
 //
 // TDengine 3.x 的窗口子句不允许与 GROUP BY 组合，分组窗口聚合统一用 PARTITION BY tag。
-func (l *QueryCountStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, granularity iecscope.TimeGranularity, start, end time.Time) ([]tsdbx.Row, error) {
+func (l *QueryCountStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, granularity iecscope.TimeGranularity, start, end time.Time) ([]statRow, error) {
 	selects := []any{
 		tsdbx.WStart().As("ts"),
 		goqu.L("COUNT(*)").As("cnt"),
@@ -206,8 +206,8 @@ func (l *QueryCountStatsLogic) collect(info pointTypeInfo, filter scopeFilter, g
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
-	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, partitionClause(partitionCols, countIntervalClause(granularity)))
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, partitionClause(partitionCols, countIntervalClause(granularity)), &rows); err != nil {
 		return nil, dbError(err)
 	}
 	return rows, nil

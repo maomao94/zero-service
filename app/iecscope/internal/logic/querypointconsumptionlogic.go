@@ -89,19 +89,19 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 
 	items := make([]windowItem[*iecscope.ConsumptionSample], 0, len(rows))
 	for _, row := range rows {
-		first := rowFloat(row, "first_value")
-		last := rowFloat(row, "last_value")
+		first := valueFloat(row.FirstValue)
+		last := valueFloat(row.LastValue)
 		delta := last - first
-		reset := delta < 0 || rowInt64(row, "has_carry") > 0 || rowInt64(row, "is_adjusted") > 0
+		reset := delta < 0 || valueInt64(row.HasCarry) > 0 || valueInt64(row.IsAdjusted) > 0
 		consumption := 0.0
 		if !reset {
 			consumption = delta
 		}
-		ts := rowTime(row, "ts")
-		stationID := rowString(row, "station_id")
-		linkID := rowString(row, "link_id")
-		pointID := rowString(row, "point_id")
-		deviceID := rowString(row, "device_id")
+		ts := valueTime(row.Ts)
+		stationID := row.StationID
+		linkID := row.LinkID
+		pointID := row.PointID
+		deviceID := row.DeviceID
 		items = append(items, windowItem[*iecscope.ConsumptionSample]{
 			key: energyKey(ts, stationID, linkID, pointID, deviceID),
 			value: &iecscope.ConsumptionSample{
@@ -110,12 +110,12 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 				LinkId:       linkID,
 				PointId:      pointID,
 				Consumption:  consumption,
-				SampleCount:  rowInt64(row, "sample_count"),
+				SampleCount:  valueInt64(row.SampleCount),
 				PointCount:   1,
 				CounterReset: reset,
 				DeviceId:     deviceID,
-				DeviceName:   rowString(row, "device_name"),
-				BusinessType: rowString(row, "business_type"),
+				DeviceName:   valueString(row.DeviceName),
+				BusinessType: row.BusinessType,
 			},
 		})
 	}
@@ -129,7 +129,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 
 // collect 按点位粒度采集每个点位每个窗口的累计量首末值。
 // 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行。
-func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration) ([]tsdbx.Row, error) {
+func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration) ([]statRow, error) {
 	selects := append(pointTags(),
 		tsdbx.WStart().As("ts"),
 		goqu.L("FIRST(counter_reading)").As("first_value"),
@@ -143,8 +143,8 @@ func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFil
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval)
-	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, suffix)
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)
 	}
 	return rows, nil

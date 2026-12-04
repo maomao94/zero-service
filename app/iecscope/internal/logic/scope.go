@@ -20,6 +20,7 @@ import (
 	"zero-service/third_party/extproto"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/duke-git/lancet/v2/convertor"
 )
 
 const (
@@ -632,141 +633,77 @@ func validStation(value string) bool {
 	return value != "" && len(value) <= util.StationMaxBytes
 }
 
-// rowValue 返回列值，缺失返回 nil。
-func rowValue(row tsdbx.Row, key string) any {
-	return row[key]
+// valueString 读取任意列值并转为字符串，NULL 返回空串。
+func valueString(value any) string {
+	return convertor.ToString(value)
 }
 
-// rowString 读取字符串列。
-func rowString(row tsdbx.Row, key string) string {
-	switch value := rowValue(row, key).(type) {
-	case nil:
-		return ""
-	case string:
-		return value
-	case []byte:
-		return string(value)
-	default:
-		return fmt.Sprint(value)
-	}
-}
-
-// rowInt64 读取整型列。
-func rowInt64(row tsdbx.Row, key string) int64 {
-	switch value := rowValue(row, key).(type) {
-	case int64:
-		return value
-	case int32:
-		return int64(value)
-	case int:
-		return int64(value)
-	case uint64:
-		return int64(value)
-	case uint32:
-		return int64(value)
-	case uint16:
-		return int64(value)
-	case uint8:
-		return int64(value)
-	case float64:
-		return int64(value)
-	case float32:
-		return int64(value)
-	case bool:
-		if value {
+// valueInt64 读取任意列值并转为 int64，NULL 返回 0。
+func valueInt64(value any) int64 {
+	if v, ok := value.(bool); ok {
+		if v {
 			return 1
 		}
 		return 0
-	case string:
-		parsed, _ := strconv.ParseInt(value, 10, 64)
-		return parsed
-	case []byte:
-		parsed, _ := strconv.ParseInt(string(value), 10, 64)
-		return parsed
-	default:
-		return 0
 	}
+	n, _ := convertor.ToInt(value)
+	return n
 }
 
-// rowBool 读取布尔列。
-func rowBool(row tsdbx.Row, key string) bool {
-	switch value := rowValue(row, key).(type) {
-	case bool:
-		return value
-	case string:
-		parsed, _ := strconv.ParseBool(value)
-		return parsed
-	default:
-		return rowInt64(row, key) != 0
-	}
-}
-
-// rowFloat 读取浮点列。
-func rowFloat(row tsdbx.Row, key string) float64 {
-	switch value := rowValue(row, key).(type) {
-	case float64:
-		return value
-	case float32:
-		return float64(value)
-	case int64:
-		return float64(value)
-	case int32:
-		return float64(value)
-	case int:
-		return float64(value)
-	case uint32:
-		return float64(value)
-	case uint64:
-		return float64(value)
-	case bool:
-		if value {
+// valueFloat 读取任意列值并转为 float64，NULL 返回 0。
+func valueFloat(value any) float64 {
+	if v, ok := value.(bool); ok {
+		if v {
 			return 1
 		}
 		return 0
-	case string:
-		parsed, _ := strconv.ParseFloat(value, 64)
-		return parsed
-	case []byte:
-		parsed, _ := strconv.ParseFloat(string(value), 64)
-		return parsed
-	default:
-		return 0
 	}
+	n, _ := convertor.ToFloat(value)
+	return n
 }
 
-// rowUint32 读取整型列并钳制到 uint32 范围。
-func rowUint32(row tsdbx.Row, key string) uint32 {
-	value := rowInt64(row, key)
-	if value <= 0 {
+// valueBool 读取任意列值并转为 bool，NULL 返回 false。
+func valueBool(value any) bool {
+	if v, ok := value.(bool); ok {
+		return v
+	}
+	v, _ := convertor.ToBool(convertor.ToString(value))
+	return v
+}
+
+// valueUint32 读取任意列值并钳制到 uint32 范围。
+func valueUint32(value any) uint32 {
+	n := valueInt64(value)
+	if n <= 0 {
 		return 0
 	}
-	if value > math.MaxUint32 {
+	if n > math.MaxUint32 {
 		return math.MaxUint32
 	}
-	return uint32(value)
+	return uint32(n)
 }
 
-// rowInt32 读取整型列并钳制到 int32 范围。
-func rowInt32(row tsdbx.Row, key string) int32 {
-	value := rowInt64(row, key)
-	if value > math.MaxInt32 {
+// valueInt32 读取任意列值并钳制到 int32 范围。
+func valueInt32(value any) int32 {
+	n := valueInt64(value)
+	if n > math.MaxInt32 {
 		return math.MaxInt32
 	}
-	if value < math.MinInt32 {
+	if n < math.MinInt32 {
 		return math.MinInt32
 	}
-	return int32(value)
+	return int32(n)
 }
 
-// rowTime 读取时间列。
-func rowTime(row tsdbx.Row, key string) time.Time {
-	switch value := rowValue(row, key).(type) {
+// valueTime 读取任意列值并转为时间，NULL 返回零值。
+func valueTime(value any) time.Time {
+	switch v := value.(type) {
 	case time.Time:
-		return value
+		return v
 	case string:
-		return parseDBTime(value)
+		return parseDBTime(v)
 	case []byte:
-		return parseDBTime(string(value))
+		return parseDBTime(string(v))
 	default:
 		return time.Time{}
 	}

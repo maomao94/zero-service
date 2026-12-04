@@ -63,7 +63,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 	}
 
 	var (
-		rows      []tsdbx.Row
+		rows      []seriesRow
 		valueType = info.valueType
 	)
 
@@ -82,8 +82,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 				Limit(uint(pageSize + 1))
 		}
 		query = applyTimeRange(query, start, end)
-		rows, err = l.svcCtx.DB.Run(l.ctx, query)
-		if err != nil {
+		if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 			return nil, dbError(err)
 		}
 	} else {
@@ -127,8 +126,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		} else {
 			suffix += " ORDER BY _wstart ASC LIMIT " + itoa(pageSize+1)
 		}
-		rows, err = l.svcCtx.DB.RunSuffix(l.ctx, query, suffix)
-		if err != nil {
+		if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 			return nil, dbError(err)
 		}
 		if in.GetDownsample().GetFunc() == iecscope.AggregateFunc_AGG_FUNC_COUNT {
@@ -143,14 +141,14 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 	points := make([]*iecscope.SeriesPoint, 0, len(rows))
 	for _, row := range rows {
 		points = append(points, &iecscope.SeriesPoint{
-			Ts:        formatMicroTime(rowTime(row, "ts")),
-			Value:     rowFloat(row, "point_value"),
+			Ts:        formatMicroTime(row.Ts),
+			Value:     valueFloat(row.PointValue),
 			ValueType: valueType,
 		})
 	}
 	nextPageToken := ""
 	if hasMore && len(points) > 0 {
-		nextPageToken = encodeTimeToken(rowTime(rows[len(rows)-1], "ts").UnixMicro())
+		nextPageToken = encodeTimeToken(rows[len(rows)-1].Ts.UnixMicro())
 	}
 	return &iecscope.QuerySeriesRes{
 		PointId:       pointID,

@@ -16,7 +16,7 @@ DIST_DIR="$NGINX_DIR/dist"
 
 APPS=("$@")
 if [ ${#APPS[@]} -eq 0 ]; then
-  APPS=(live socketio workspace openapi)
+  APPS=(live socketio workspace openapi iecscope)
 fi
 
 for app in "${APPS[@]}"; do

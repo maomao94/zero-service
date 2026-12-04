@@ -74,8 +74,8 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 	query = applyTimeRange(query, start, end)
 
-	rows, err := l.svcCtx.DB.Run(l.ctx, query)
-	if err != nil {
+	var rows []pointRecordRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 		return nil, dbError(err)
 	}
 	hasMore := len(rows) > pageSize
@@ -88,7 +88,7 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {
-		nextPageToken = encodeTimeToken(rowTime(rows[len(rows)-1], "ts").UnixMicro())
+		nextPageToken = encodeTimeToken(rows[len(rows)-1].Ts.UnixMicro())
 	}
 	return &iecscope.QueryRecordsRes{
 		Records:       records,

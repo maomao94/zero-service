@@ -114,8 +114,8 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	// Go 侧只拿到当前页数据。
 	query = query.Limit(uint(pageSize + 1)).Offset(uint(offset))
 
-	rows, err := l.svcCtx.DB.Run(l.ctx, query)
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 		return nil, dbError(err)
 	}
 	hasMore := len(rows) > pageSize
@@ -124,24 +124,25 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	}
 	page := make([]pointStatRow, 0, len(rows))
 	for _, row := range rows {
-		first := rowTime(row, "first_ts")
-		last := rowTime(row, "last_ts")
+		first := valueTime(row.FirstTs)
+		last := valueTime(row.LastTs)
+		dataCount := valueInt64(row.DataCount)
 		page = append(page, pointStatRow{
 			info:  info,
 			first: first,
 			last:  last,
 			stat: &iecscope.PointStat{
-				PointId:      pointIDOfRow(row),
-				StationId:    tagString(row, "station_id", "tag_station"),
-				LinkId:       tagString(row, "link_id", "tag_link_id"),
-				DeviceId:     rowString(row, "device_id"),
-				BusinessType: rowString(row, "business_type"),
+				PointId:      row.PointID,
+				StationId:    row.StationID,
+				LinkId:       row.LinkID,
+				DeviceId:     row.DeviceID,
+				BusinessType: row.BusinessType,
 				PointType:    info.pointType,
-				DataCount:    rowInt64(row, "data_count"),
-				InvalidCount: rowInt64(row, "invalid_count"),
+				DataCount:    dataCount,
+				InvalidCount: valueInt64(row.InvalidCount),
 				FirstTs:      formatSecondTime(first),
 				LastTs:       formatSecondTime(last),
-				Found:        rowInt64(row, "data_count") > 0,
+				Found:        dataCount > 0,
 			},
 		})
 	}
@@ -182,14 +183,14 @@ func fillLastValues(ctx context.Context, db *tsdbx.DB, rows []pointStatRow) {
 	query := db.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))
-	result, err := db.RunSuffix(ctx, query, tsdbx.PartitionByTBNameClause)
-	if err != nil {
+	var result []statRow
+	if err := db.ScanStructsSuffix(ctx, query, tsdbx.PartitionByTBNameClause, &result); err != nil {
 		logx.WithContext(ctx).Errorf("fill last values | 最新值补齐查询失败, reason: %s", err.Error())
 		return
 	}
-	byID := make(map[string]tsdbx.Row, len(result))
+	byID := make(map[string]statRow, len(result))
 	for _, row := range result {
-		byID[pointIDOfRow(row)] = row
+		byID[row.PointID] = row
 	}
 	for _, item := range rows {
 		row, ok := byID[item.stat.GetPointId()]
@@ -197,11 +198,11 @@ func fillLastValues(ctx context.Context, db *tsdbx.DB, rows []pointStatRow) {
 			continue
 		}
 		item.stat.Found = true
-		item.stat.DeviceId = rowString(row, "device_id")
-		item.stat.DeviceName = rowString(row, "device_name")
-		item.stat.BusinessType = rowString(row, "business_type")
+		item.stat.DeviceId = row.DeviceID
+		item.stat.DeviceName = valueString(row.DeviceName)
+		item.stat.BusinessType = row.BusinessType
 		if info.valueColumn != "" {
-			item.stat.LastValue = rowFloat(row, "last_value")
+			item.stat.LastValue = valueFloat(row.LastValue)
 		}
 		item.stat.LastValueType = info.valueType
 	}

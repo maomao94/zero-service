@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Database, Play, Clock, AlertCircle, CheckCircle2, Trash2 } from 'lucide-react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatNumber } from '../lib/format'
@@ -94,16 +95,28 @@ export function SqlConsolePage(props: Props) {
     })) ?? []
 
   return (
-    <div className="page sql-page">
+    <div className="sql-page">
+      {/* 左侧：对象树 */}
       <aside className="sql-side">
-        <Card title={`对象树（${tables.length}）`}>
+        <Card
+          title={
+            <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Database size={16} />
+              对象树 ({tables.length})
+            </span>
+          }
+        >
           {tables.length === 0 ? (
             <Empty text="未加载到超表" />
           ) : (
             <ul className="table-tree">
               {tables.map((table) => (
                 <li key={table.stable}>
-                  <button type="button" className="tree-node" onClick={() => setExpanded(expanded === table.stable ? '' : table.stable)}>
+                  <button
+                    type="button"
+                    className="tree-node"
+                    onClick={() => setExpanded(expanded === table.stable ? '' : table.stable)}
+                  >
                     <span className="mono">{table.stable}</span>
                     <small>{table.columns.length + table.tags.length} 列</small>
                   </button>
@@ -129,36 +142,85 @@ export function SqlConsolePage(props: Props) {
           )}
         </Card>
       </aside>
+
+      {/* 右侧：SQL 编辑器和结果 */}
       <div className="sql-main">
+        {/* SQL 编辑器 */}
         <Card
-          title="只读 SQL"
+          title="只读 SQL 查询"
           actions={
-            <button type="button" className="button primary" onClick={() => void run()} disabled={running}>
-              {running ? '执行中…' : '执行'}
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => void run()}
+              disabled={running}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+            >
+              {running ? (
+                <>
+                  <Clock size={14} />
+                  执行中…
+                </>
+              ) : (
+                <>
+                  <Play size={14} />
+                  执行查询
+                </>
+              )}
             </button>
           }
         >
-          <textarea className="sql-editor" value={sql} onChange={(event) => setSql(event.target.value)} spellCheck={false} rows={8} />
-          <div className="filters">
+          <textarea
+            className="sql-editor"
+            value={sql}
+            onChange={(event) => setSql(event.target.value)}
+            spellCheck={false}
+            rows={8}
+            placeholder="输入 SQL 查询语句..."
+          />
+          <div className="filters" style={{ marginTop: '12px' }}>
             <Field label="最大行数" hint="默认 1000，上限 10000">
-              <input className="text-input" type="number" value={maxRows} onChange={(event) => setMaxRows(Number(event.target.value))} />
+              <input
+                className="text-input"
+                type="number"
+                value={maxRows}
+                onChange={(event) => setMaxRows(Number(event.target.value))}
+              />
             </Field>
             <Field label="超时 (ms)" hint="默认 5000，上限 30000">
-              <input className="text-input" type="number" value={timeoutMs} onChange={(event) => setTimeoutMs(Number(event.target.value))} />
+              <input
+                className="text-input"
+                type="number"
+                value={timeoutMs}
+                onChange={(event) => setTimeoutMs(Number(event.target.value))}
+              />
             </Field>
           </div>
         </Card>
-        <Card title="结果">
+
+        {/* 查询结果 */}
+        <Card title="查询结果">
           {running ? (
-            <Loading text="正在执行 SQL…" />
+            <Loading text="正在执行 SQL 查询…" />
           ) : !result ? (
-            <Empty text="执行后在此查看结果" />
+            <Empty text="执行查询后在此查看结果" />
           ) : (
             <>
               <div className="result-meta">
-                <span>{formatNumber(result.rows.length)} 行</span>
-                <span>{result.elapsedMs} ms</span>
-                {result.truncated && <span className="tag warn">已按 maxRows 截断</span>}
+                <span>
+                  <CheckCircle2 size={14} />
+                  {formatNumber(result.rows.length)} 行
+                </span>
+                <span>
+                  <Clock size={14} />
+                  {result.elapsedMs} ms
+                </span>
+                {result.truncated && (
+                  <span className="tag warn">
+                    <AlertCircle size={12} />
+                    已按 maxRows 截断
+                  </span>
+                )}
               </div>
               {result.rows.length === 0 ? (
                 <Empty text="查询成功，无返回行" />
@@ -173,19 +235,25 @@ export function SqlConsolePage(props: Props) {
             </>
           )}
         </Card>
+
+        {/* 执行历史 */}
         <Card
           title={`执行历史（${history.length}）`}
           actions={
-            <button
-              type="button"
-              className="button ghost small"
-              onClick={() => {
-                setHistory([])
-                window.localStorage.removeItem(HISTORY_KEY)
-              }}
-            >
-              清空
-            </button>
+            history.length > 0 && (
+              <button
+                type="button"
+                className="button ghost small"
+                onClick={() => {
+                  setHistory([])
+                  window.localStorage.removeItem(HISTORY_KEY)
+                }}
+                style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                <Trash2 size={12} />
+                清空
+              </button>
+            )
           }
         >
           {history.length === 0 ? (
@@ -194,13 +262,28 @@ export function SqlConsolePage(props: Props) {
             <ul className="history-list">
               {history.map((item) => (
                 <li key={item.id}>
-                  <button type="button" className="history-sql" onClick={() => setSql(item.sql)}>
+                  <button
+                    type="button"
+                    className="history-sql"
+                    onClick={() => setSql(item.sql)}
+                    title="点击加载此 SQL"
+                  >
                     <code>{item.sql.split('\n')[0].slice(0, 120)}</code>
                   </button>
-                  <span className={item.code === 0 ? 'tag ok' : 'tag warn'}>
-                    {item.code === 0 ? `${item.rows} 行 · ${item.elapsedMs}ms` : `失败 ${item.code}`}
+                  <span className={item.code === 0 ? 'tag ok' : 'tag'} style={{ background: item.code !== 0 ? 'var(--danger-soft)' : undefined, color: item.code !== 0 ? 'var(--danger)' : undefined }}>
+                    {item.code === 0 ? (
+                      <>
+                        <CheckCircle2 size={11} />
+                        {item.rows} 行 · {item.elapsedMs}ms
+                      </>
+                    ) : (
+                      <>
+                        <AlertCircle size={11} />
+                        失败 {item.code}
+                      </>
+                    )}
                   </span>
-                  <time>{new Date(item.at).toLocaleString('zh-CN')}</time>
+                  <time>{new Date(item.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</time>
                 </li>
               ))}
             </ul>

@@ -161,20 +161,20 @@ func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, 
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval)
-	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, suffix)
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return dbError(err)
 	}
 	for _, row := range rows {
-		first := rowFloat(row, "first_value")
-		last := rowFloat(row, "last_value")
+		first := valueFloat(row.FirstValue)
+		last := valueFloat(row.LastValue)
 		delta := last - first
-		reset := delta < 0 || rowInt64(row, "has_carry") > 0 || rowInt64(row, "is_adjusted") > 0
-		pointID := pointIDOfRow(row)
-		agg := ensureConsumptionAgg(aggs, group, rowTime(row, "ts"),
-			rowString(row, "station_id"), rowString(row, "link_id"), pointID,
-			rowString(row, "device_id"), rowString(row, "device_name"), rowString(row, "business_type"))
-		agg.sampleCount += rowInt64(row, "sample_count")
+		reset := delta < 0 || valueInt64(row.HasCarry) > 0 || valueInt64(row.IsAdjusted) > 0
+		pointID := row.PointID
+		agg := ensureConsumptionAgg(aggs, group, valueTime(row.Ts),
+			row.StationID, row.LinkID, pointID,
+			row.DeviceID, valueString(row.DeviceName), row.BusinessType)
+		agg.sampleCount += valueInt64(row.SampleCount)
 		agg.pointSet[pointID] = struct{}{}
 		if reset {
 			agg.reset = true
@@ -195,14 +195,14 @@ func (l *QueryConsumptionLogic) countPoints(info pointTypeInfo, filter scopeFilt
 	inner = applyTimeRange(inner, start, end)
 	outer := l.svcCtx.DB.FromSub(inner, "t").
 		Select(goqu.L("COUNT(*)").As("point_count"))
-	rows, err := l.svcCtx.DB.Run(l.ctx, outer)
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
 		return 0, dbError(err)
 	}
 	if len(rows) == 0 {
 		return 0, nil
 	}
-	return rowInt64(rows[0], "point_count"), nil
+	return valueInt64(rows[0].PointCount), nil
 }
 
 // ensureConsumptionAgg 获取或初始化分组窗口聚合。

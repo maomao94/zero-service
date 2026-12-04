@@ -90,13 +90,13 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 
 	items := make([]windowItem[*iecscope.AnalogSample], 0, len(rows))
 	for _, row := range rows {
-		ts := rowTime(row, "ts")
-		stationID := rowString(row, "station_id")
-		linkID := rowString(row, "link_id")
-		pointID := rowString(row, "point_id")
-		deviceID := rowString(row, "device_id")
-		count := rowInt64(row, "sample_count")
-		avg := rowFloat(row, "avg_value")
+		ts := valueTime(row.Ts)
+		stationID := row.StationID
+		linkID := row.LinkID
+		pointID := row.PointID
+		deviceID := row.DeviceID
+		count := valueInt64(row.SampleCount)
+		avg := valueFloat(row.Avg)
 		if count == 0 {
 			avg = 0
 		}
@@ -108,13 +108,13 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 				LinkId:       linkID,
 				PointId:      pointID,
 				Avg:          avg,
-				Max:          rowFloat(row, "max_value"),
-				Min:          rowFloat(row, "min_value"),
+				Max:          valueFloat(row.Max),
+				Min:          valueFloat(row.Min),
 				SampleCount:  count,
 				PointCount:   1,
 				DeviceId:     deviceID,
-				DeviceName:   rowString(row, "device_name"),
-				BusinessType: rowString(row, "business_type"),
+				DeviceName:   valueString(row.DeviceName),
+				BusinessType: row.BusinessType,
 			},
 		})
 	}
@@ -128,7 +128,7 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 
 // collect 按点位粒度采集每个点位每个窗口的均值/极值/条数。
 // 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行，聚合在数据库侧完成。
-func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration) ([]tsdbx.Row, error) {
+func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration) ([]statRow, error) {
 	col := info.valueColumn
 	selects := []any{
 		goqu.C("tag_point_id").As("point_id"),
@@ -147,8 +147,8 @@ func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFil
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval)
-	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, suffix)
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)
 	}
 	return rows, nil

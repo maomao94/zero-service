@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatNumber } from '../lib/format'
-import { POINT_TYPES, pointTypeLabel } from '../types'
+import { POINT_TYPES, pointTypeLabel, PointType } from '../types'
 import type { LatestItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
@@ -99,7 +99,7 @@ export function LivePage(props: Props) {
           </Field>
           <Field label="点位类型">
             <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
-              {POINT_TYPES.map((item) => (
+              {POINT_TYPES.map((item: { value: PointType; label: string }) => (
                 <option key={item.value} value={item.value}>
                   {item.label}
                 </option>

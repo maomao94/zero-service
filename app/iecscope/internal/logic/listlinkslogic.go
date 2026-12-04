@@ -87,13 +87,13 @@ func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLin
 				goqu.L("COUNT(*)").As("point_count"),
 			).
 			GroupBy(goqu.C("tag_station"), goqu.C("tag_link_id"))
-		rows, err := l.svcCtx.DB.Run(l.ctx, outer)
-		if err != nil {
+		var rows []statRow
+		if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
 			return nil, dbError(err)
 		}
-		for _, row := range rows {
-			agg := ensureLinkAgg(aggs, rowString(row, "station_id"), rowString(row, "link_id"))
-			agg.pointCount += rowInt64(row, "point_count")
+		for _, item := range rows {
+			agg := ensureLinkAgg(aggs, item.StationID, item.LinkID)
+			agg.pointCount += valueInt64(item.PointCount)
 		}
 
 		dataQuery := l.svcCtx.DB.From(info.stable).
@@ -107,15 +107,14 @@ func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLin
 			GroupBy(goqu.C("tag_station"), goqu.C("tag_link_id"))
 		dataQuery = filter.apply(dataQuery)
 		dataQuery = applyTimeRange(dataQuery, start, end)
-		rows, err = l.svcCtx.DB.Run(l.ctx, dataQuery)
-		if err != nil {
+		if err := l.svcCtx.DB.ScanStructs(l.ctx, dataQuery, &rows); err != nil {
 			return nil, dbError(err)
 		}
-		for _, row := range rows {
-			agg := ensureLinkAgg(aggs, rowString(row, "station_id"), rowString(row, "link_id"))
-			agg.dataCount += rowInt64(row, "data_count")
-			agg.first = minTime(agg.first, rowTime(row, "first_ts"))
-			agg.last = maxTime(agg.last, rowTime(row, "last_ts"))
+		for _, item := range rows {
+			agg := ensureLinkAgg(aggs, item.StationID, item.LinkID)
+			agg.dataCount += valueInt64(item.DataCount)
+			agg.first = minTime(agg.first, valueTime(item.FirstTs))
+			agg.last = maxTime(agg.last, valueTime(item.LastTs))
 		}
 
 		activeInner := l.svcCtx.DB.From(info.stable).
@@ -130,13 +129,12 @@ func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLin
 				goqu.L("COUNT(*)").As("active_point_count"),
 			).
 			GroupBy(goqu.C("tag_station"), goqu.C("tag_link_id"))
-		rows, err = l.svcCtx.DB.Run(l.ctx, activeQuery)
-		if err != nil {
+		if err := l.svcCtx.DB.ScanStructs(l.ctx, activeQuery, &rows); err != nil {
 			return nil, dbError(err)
 		}
-		for _, row := range rows {
-			agg := ensureLinkAgg(aggs, rowString(row, "station_id"), rowString(row, "link_id"))
-			agg.activeCount += rowInt64(row, "active_point_count")
+		for _, item := range rows {
+			agg := ensureLinkAgg(aggs, item.StationID, item.LinkID)
+			agg.activeCount += valueInt64(item.ActivePointCount)
 		}
 	}
 

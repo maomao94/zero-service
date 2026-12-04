@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { pointTypeLabel } from '../types'
+import { pointTypeLabel, PointType } from '../types'
 import { POINT_TYPES } from '../types'
 import type { PointItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
@@ -70,7 +70,7 @@ export function PointsPage(props: Props) {
           </Field>
           <Field label="点位类型" hint="一次只查一种业务模型">
             <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
-              {POINT_TYPES.map((item) => (
+              {POINT_TYPES.map((item: { value: PointType; label: string }) => (
                 <option key={item.value} value={item.value}>
                   {item.label}
                 </option>

@@ -41,6 +41,7 @@ deploy/nginx/
 | `443`（`NGINX_SSL_HOST_PORT`） | 443 | 统一 HTTPS 入口：同上 |
 | `8090`（`SOCKETIO_HOST_PORT`） | 8090 | SocketIO 测试工具（仅 HTTP） |
 | `8091`（`WORKSPACE_HOST_PORT`） | 8091 | Zero 工作台（仅 HTTP） |
+| `8092`（`IECSCOPE_HOST_PORT`） | 8092 | 动环数据台（仅 HTTP） |
 | `22`（`GITLAB_SSH_HOST_PORT`） | 22 | GitLab SSH 转发（`git@gitlab.localhost`，客户端免 ssh 端口配置） |
 
 容器内 80/443 按 `Host` 头分发：默认站点是 Live，`gitlab.localhost` 走 GitLab 反代。
@@ -70,9 +71,10 @@ bash deploy/nginx/deploy.sh
 | GitLab SSH | `git@gitlab.localhost:<group>/<repo>.git` | - |
 | SocketIO 测试工具 | http://127.0.0.1:8090/ | - |
 | Zero 工作台 | http://127.0.0.1:8091/ | - |
+| 动环数据台 | http://127.0.0.1:8092/ | - |
 | OpenAPI 控制台 | http://127.0.0.1/openapi/ | https://127.0.0.1/openapi/ |
 
-端口可用环境变量覆盖：`NGINX_HOST_PORT`、`NGINX_SSL_HOST_PORT`、`SOCKETIO_HOST_PORT`、`WORKSPACE_HOST_PORT`、`GITLAB_SSH_HOST_PORT`。
+端口可用环境变量覆盖：`NGINX_HOST_PORT`、`NGINX_SSL_HOST_PORT`、`SOCKETIO_HOST_PORT`、`WORKSPACE_HOST_PORT`、`IECSCOPE_HOST_PORT`、`GITLAB_SSH_HOST_PORT`。
 
 ## 反向代理规则（Live 网关）
 

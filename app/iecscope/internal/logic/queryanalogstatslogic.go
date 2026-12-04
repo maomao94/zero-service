@@ -100,13 +100,13 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 
 	items := make([]windowItem[*iecscope.AnalogSample], 0, len(rows))
 	for _, row := range rows {
-		ts := rowTime(row, "ts")
-		stationID := rowString(row, "station_id")
-		linkID := rowString(row, "link_id")
-		pointID := rowString(row, "point_id")
-		deviceID := rowString(row, "device_id")
-		count := rowInt64(row, "sample_count")
-		avg := rowFloat(row, "avg_value")
+		ts := valueTime(row.Ts)
+		stationID := row.StationID
+		linkID := row.LinkID
+		pointID := row.PointID
+		deviceID := row.DeviceID
+		count := valueInt64(row.SampleCount)
+		avg := valueFloat(row.Avg)
 		if count == 0 {
 			avg = 0
 		}
@@ -118,13 +118,13 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 				LinkId:       linkID,
 				PointId:      pointID,
 				Avg:          avg,
-				Max:          rowFloat(row, "max_value"),
-				Min:          rowFloat(row, "min_value"),
+				Max:          valueFloat(row.Max),
+				Min:          valueFloat(row.Min),
 				SampleCount:  count,
 				PointCount:   pointCounts[energyKey(ts, stationID, linkID, pointID, deviceID)],
 				DeviceId:     deviceID,
-				DeviceName:   rowString(row, "device_name"),
-				BusinessType: rowString(row, "business_type"),
+				DeviceName:   valueString(row.DeviceName),
+				BusinessType: row.BusinessType,
 			},
 		})
 	}
@@ -141,7 +141,7 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 // TDengine 3.x 的窗口子句不允许与 GROUP BY 组合，分组窗口聚合统一用
 // PARTITION BY tag；整个聚合在数据库侧完成，返回行数 = 分组数 × 窗口数，
 // 消除了点×窗口物化与 Go 内存二次聚合的开销。
-func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration) ([]tsdbx.Row, error) {
+func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration) ([]statRow, error) {
 	col := info.valueColumn
 	// 通用聚合列：AVG/MAX/MIN 跳过 NULL，COUNT(值列) 保持口径一致。
 	aggCols := []any{
@@ -178,8 +178,8 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
-	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, partitionClause(partitionCols, energyIntervalClause(interval)))
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, partitionClause(partitionCols, energyIntervalClause(interval)), &rows); err != nil {
 		return nil, dbError(err)
 	}
 	return rows, nil
@@ -206,16 +206,16 @@ func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter sc
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval)
-	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, suffix)
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)
 	}
 	counts := make(map[string]int64, len(rows))
 	for _, row := range rows {
-		ts := rowTime(row, "ts")
-		stationID := rowString(row, "station_id")
-		linkID := rowString(row, "link_id")
-		deviceID := rowString(row, "device_id")
+		ts := valueTime(row.Ts)
+		stationID := row.StationID
+		linkID := row.LinkID
+		deviceID := row.DeviceID
 		counts[energyKey(ts, stationID, linkID, "", deviceID)]++
 	}
 	return counts, nil

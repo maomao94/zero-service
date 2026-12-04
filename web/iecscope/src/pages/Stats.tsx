@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatNumber, hoursAgoGateway, nowGatewayTime, toGatewayTime } from '../lib/format'
-import { POINT_TYPES, pointTypeLabel } from '../types'
-import type { AnalogSample, ConsumptionSample, PointStat, TypeStat } from '../types'
+import { POINT_TYPES, pointTypeLabel, PointType } from '../types'
+import type { AnalogSample, ConsumptionSample, CountSample, PointStat, TypeStat } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
 
@@ -16,13 +16,14 @@ interface Props {
   onError: (message: string) => void
 }
 
-type Tab = 'type' | 'point' | 'consumption' | 'analog'
+type Tab = 'type' | 'point' | 'consumption' | 'analog' | 'count'
 
 const TABS: Array<{ key: Tab; label: string }> = [
   { key: 'type', label: '类型统计' },
   { key: 'point', label: '点位统计' },
   { key: 'consumption', label: '累计量' },
   { key: 'analog', label: '模拟量' },
+  { key: 'count', label: '计数统计' },
 ]
 
 const ANALOG_TYPES = [2, 3, 6]
@@ -33,12 +34,14 @@ export function StatsPage(props: Props) {
   const [order, setOrder] = useState(0)
   const [groupBy, setGroupBy] = useState(2)
   const [interval, setInterval] = useState('1h')
+  const [granularity, setGranularity] = useState(2)
   const [startTime, setStartTime] = useState(hoursAgoGateway(24))
   const [endTime, setEndTime] = useState(nowGatewayTime())
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
   const [pointStats, setPointStats] = useState<PointStat[]>([])
   const [consumption, setConsumption] = useState<ConsumptionSample[]>([])
   const [analog, setAnalog] = useState<AnalogSample[]>([])
+  const [countStats, setCountStats] = useState<CountSample[]>([])
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
 
@@ -73,7 +76,7 @@ export function StatsPage(props: Props) {
           pageSize: 500,
         })
         setConsumption(res.samples ?? [])
-      } else {
+      } else if (tab === 'analog') {
         const res = await invoke<{ samples: AnalogSample[] }>(props.settings, 'iecscope.queryAnalogStats', {
           scope,
           pointType: ANALOG_TYPES.includes(pointType) ? pointType : 6,
@@ -83,6 +86,16 @@ export function StatsPage(props: Props) {
           pageSize: 500,
         })
         setAnalog(res.samples ?? [])
+      } else if (tab === 'count') {
+        const res = await invoke<{ samples: CountSample[] }>(props.settings, 'iecscope.queryCountStats', {
+          scope,
+          pointType,
+          ...window,
+          granularity,
+          groupBy,
+          pageSize: 500,
+        })
+        setCountStats(res.samples ?? [])
       }
       setLoaded(true)
       props.onError('')
@@ -136,6 +149,15 @@ export function StatsPage(props: Props) {
     { key: 'samples', title: '样本', align: 'right', render: (row) => formatNumber(row.sampleCount) },
   ]
 
+  const countColumns: Column<CountSample>[] = [
+    { key: 'bucket', title: '时间桶', render: (row) => row.bucket },
+    { key: 'station', title: '站点', render: (row) => row.stationId || '-' },
+    { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
+    { key: 'point', title: '点位', render: (row) => row.pointId || '-' },
+    { key: 'device', title: '设备', render: (row) => row.deviceId || '-' },
+    { key: 'count', title: '记录数', align: 'right', render: (row) => <b className="value">{formatNumber(row.count)}</b> },
+  ]
+
   return (
     <div className="page">
       <div className="tabs">
@@ -170,7 +192,7 @@ export function StatsPage(props: Props) {
             <>
               <Field label="点位类型">
                 <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
-                  {POINT_TYPES.map((item) => (
+                  {POINT_TYPES.map((item: { value: PointType; label: string }) => (
                     <option key={item.value} value={item.value}>
                       {item.label}
                     </option>
@@ -211,6 +233,36 @@ export function StatsPage(props: Props) {
               </Field>
             </>
           )}
+          {tab === 'count' && (
+            <>
+              <Field label="点位类型">
+                <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
+                  {POINT_TYPES.map((item: { value: PointType; label: string }) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="时间粒度">
+                <select className="text-input" value={granularity} onChange={(event) => setGranularity(Number(event.target.value))}>
+                  <option value={1}>小时</option>
+                  <option value={2}>天</option>
+                  <option value={3}>月</option>
+                  <option value={4}>年</option>
+                </select>
+              </Field>
+              <Field label="分组">
+                <select className="text-input" value={groupBy} onChange={(event) => setGroupBy(Number(event.target.value))}>
+                  <option value={1}>汇总</option>
+                  <option value={2}>按站点</option>
+                  <option value={3}>按装置</option>
+                  <option value={4}>按点位</option>
+                  <option value={5}>按设备</option>
+                </select>
+              </Field>
+            </>
+          )}
         </div>
       </Card>
       {loading ? (
@@ -221,6 +273,7 @@ export function StatsPage(props: Props) {
           {tab === 'point' && (pointStats.length ? <DataTable columns={pointColumns} rows={pointStats} rowKey={(row) => row.pointId} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
           {tab === 'consumption' && (consumption.length ? <DataTable columns={consumptionColumns} rows={consumption} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
           {tab === 'analog' && (analog.length ? <DataTable columns={analogColumns} rows={analog} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
+          {tab === 'count' && (countStats.length ? <DataTable columns={countColumns} rows={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
         </Card>
       )}
     </div>
