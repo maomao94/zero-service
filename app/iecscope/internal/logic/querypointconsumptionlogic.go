@@ -143,7 +143,7 @@ func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFil
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PageSuffix(
 		tsdbx.PartitionByTBNameClause+" "+energyIntervalClause(interval),
-		[]string{"tag_point_id"}, pageSize, offset)
+		[]string{"point_id"}, pageSize, offset)
 	var rows []statRow
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)
