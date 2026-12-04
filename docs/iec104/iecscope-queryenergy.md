@@ -111,8 +111,15 @@ message QueryAnalogStatsReq {
 ### 3.6 page_size / page_token
 
 - `page_size` 默认 500，最大 2000；
-- `page_token` 是上一页返回的不透明游标，首页为空；
-- 结果先按 `ts` 升序，再按站点/装置/点位排序，然后分页。
+- `page_token` 是上一页返回的不透明游标（编码后的偏移量），首页为空；
+- 排序与分页完全下推 TDengine：`ORDER BY _wstart, 分组列 + LIMIT page_size+1 OFFSET offset`，
+  多取的 1 条仅用于判断是否还有下一页，Go 侧不做内存排序与切片；
+- 结果按 `ts` 升序、分组维度升序排列。
+
+### 3.7 QueryCountStats 不分页
+
+`QueryCountStats` 无 `page_size` / `page_token` 字段：返回结果按 `[start_time, end_time]`
+补零铺满完整时间轴（行集由服务端构造），整体返回，行数受时间粒度窗口数上限约束。
 
 ## 4. 返回字段逐个说明
 

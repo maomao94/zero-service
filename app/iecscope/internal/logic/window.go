@@ -5,7 +5,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/carbonx"
-)// energyGroupKey 按分组维度生成分组键与返回字段。
+) // energyGroupKey 按分组维度生成分组键与返回字段。
 func energyGroupKey(group iecscope.EnergyGroup, stationID, linkID, pointID, deviceID string) (key, groupedStation, groupedLink, groupedPoint, groupedDevice string) {
 	switch group {
 	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
