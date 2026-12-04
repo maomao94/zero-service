@@ -194,7 +194,10 @@ func applyWindowCursor(start, end time.Time, cursor int64, interval time.Duratio
 	}
 	boundary := time.UnixMicro(cursor)
 	if desc {
-		boundary = boundary.Add(-interval)
+		// 上一页最后一个窗口起点是 boundary，该窗口本身已经完整返回；
+		// 下一页必须取 boundary 之前的数据，不能用 boundary-interval，
+		// 否则会跳过紧邻的上一窗口或把该窗口截断成只有起点一条记录。
+		boundary = boundary.Add(-time.Microsecond)
 		if end.IsZero() || end.After(boundary) {
 			end = boundary
 		}

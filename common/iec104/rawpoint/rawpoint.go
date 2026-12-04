@@ -82,10 +82,11 @@ var (
 		{Name: "point_type", Kind: tsdbx.KindInt},
 		{Name: "body_time", Kind: tsdbx.KindString},
 	}
-	// 公共尾列：原始 JSON、点位映射与扩展字段。
+	// 公共尾列：原始 JSON、设备名称与扩展字段。
+	// device_id / business_type 已提升为 TAG；device_name 作为冗余列保留，
+	// 由 ieccaller 从点位映射快照写入，查询侧直接读取，不回查关系库。
 	commonTailColumns = []tsdbx.Column{
 		{Name: "body_raw", Kind: tsdbx.KindString},
-		{Name: "device_id", Kind: tsdbx.KindString},
 		{Name: "device_name", Kind: tsdbx.KindString},
 		{Name: "ext_1", Kind: tsdbx.KindString},
 		{Name: "ext_2", Kind: tsdbx.KindString},
@@ -93,15 +94,18 @@ var (
 		{Name: "ext_4", Kind: tsdbx.KindString},
 		{Name: "ext_5", Kind: tsdbx.KindString},
 	}
-	// 标签列：点位维度，所有超表一致。
+	// 标签列：点位维度 + 设备/业务维度，所有超表一致。
 	// tag_station 是业务站点分组；tag_link_id 是链路标识（动环设备维度）；
-	// tag_point_id 是 <linkId>_<base36(coa + 0x00 + ioa)> 的编码点位标识。
+	// tag_point_id 是 <linkId>_<base36(coa + 0x00 + ioa)> 的编码点位标识；
+	// tag_device_id / tag_business_type 未匹配时统一写 __unassigned__。
 	stableTags = []tsdbx.Column{
 		{Name: "tag_station", Kind: tsdbx.KindString},
 		{Name: "tag_link_id", Kind: tsdbx.KindString},
 		{Name: "tag_coa", Kind: tsdbx.KindInt},
 		{Name: "tag_ioa", Kind: tsdbx.KindInt},
 		{Name: "tag_point_id", Kind: tsdbx.KindString},
+		{Name: "tag_device_id", Kind: tsdbx.KindString},
+		{Name: "tag_business_type", Kind: tsdbx.KindString},
 	}
 
 	specByDataType = map[asdutype.DataType]*tableSpec{}
@@ -392,9 +396,27 @@ func fromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, error) {
 	return tsdbx.Point{
 		Stable: spec.stable,
 		Table:  TableName(spec.prefix, linkID, m.Coa, ioa),
-		Tags:   []any{station, linkID, m.Coa, ioa, pointID},
+		Tags:   []any{station, linkID, m.Coa, ioa, pointID, resolveDeviceID(m), resolveBusinessType(m)},
 		Values: values,
 	}, nil
+}
+
+// resolveDeviceID 返回业务设备标识，未配置、超长或非法时统一落 __unassigned__。
+func resolveDeviceID(m *streamevent.MsgBody) string {
+	value := strings.TrimSpace(m.GetPm().GetDeviceId())
+	if value == "" || len(value) > util.DeviceIDMaxBytes {
+		return util.Unassigned
+	}
+	return value
+}
+
+// resolveBusinessType 返回业务类型编码，未配置、超长或非法时统一落 __unassigned__。
+func resolveBusinessType(m *streamevent.MsgBody) string {
+	value := strings.TrimSpace(m.GetPm().GetBusinessType())
+	if value == "" || len(value) > util.BusinessTypeMaxBytes {
+		return util.Unassigned
+	}
+	return value
 }
 
 // resolveSpec 按 asduTypeId 选择超表，并校验 pointType 与类型推导值一致。
@@ -509,7 +531,6 @@ func tailValues(m *streamevent.MsgBody) []any {
 	pm := m.Pm
 	return []any{
 		m.BodyRaw,
-		pm.GetDeviceId(),
 		pm.GetDeviceName(),
 		pm.GetExt1(),
 		pm.GetExt2(),

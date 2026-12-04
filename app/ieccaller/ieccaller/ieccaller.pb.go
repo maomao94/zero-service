@@ -1616,29 +1616,31 @@ func (x *SendBitstringCommandReq) GetWithTime() bool {
 }
 
 type PbDevicePointMapping struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	CreateTime    string                 `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
-	UpdateTime    string                 `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	CreateUser    string                 `protobuf:"bytes,4,opt,name=create_user,json=createUser,proto3" json:"create_user,omitempty"`
-	UpdateUser    string                 `protobuf:"bytes,5,opt,name=update_user,json=updateUser,proto3" json:"update_user,omitempty"`
-	DeptCode      string                 `protobuf:"bytes,6,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
-	Station       string                 `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
-	LinkId        string                 `protobuf:"bytes,8,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	Host          string                 `protobuf:"bytes,9,opt,name=host,proto3" json:"host,omitempty"`
-	Port          int64                  `protobuf:"varint,10,opt,name=port,proto3" json:"port,omitempty"`
-	PointId       string                 `protobuf:"bytes,11,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
-	Coa           int64                  `protobuf:"varint,12,opt,name=coa,proto3" json:"coa,omitempty"`
-	Ioa           int64                  `protobuf:"varint,13,opt,name=ioa,proto3" json:"ioa,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,14,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,15,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	EnablePush    int32                  `protobuf:"varint,16,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
-	Description   string                 `protobuf:"bytes,17,opt,name=description,proto3" json:"description,omitempty"`
-	Ext1          string                 `protobuf:"bytes,18,opt,name=ext1,proto3" json:"ext1,omitempty"`
-	Ext2          string                 `protobuf:"bytes,19,opt,name=ext2,proto3" json:"ext2,omitempty"`
-	Ext3          string                 `protobuf:"bytes,20,opt,name=ext3,proto3" json:"ext3,omitempty"`
-	Ext4          string                 `protobuf:"bytes,21,opt,name=ext4,proto3" json:"ext4,omitempty"`
-	Ext5          string                 `protobuf:"bytes,22,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Id          int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	CreateTime  string                 `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	UpdateTime  string                 `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	CreateUser  string                 `protobuf:"bytes,4,opt,name=create_user,json=createUser,proto3" json:"create_user,omitempty"`
+	UpdateUser  string                 `protobuf:"bytes,5,opt,name=update_user,json=updateUser,proto3" json:"update_user,omitempty"`
+	DeptCode    string                 `protobuf:"bytes,6,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	Station     string                 `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
+	LinkId      string                 `protobuf:"bytes,8,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	Host        string                 `protobuf:"bytes,9,opt,name=host,proto3" json:"host,omitempty"`
+	Port        int64                  `protobuf:"varint,10,opt,name=port,proto3" json:"port,omitempty"`
+	PointId     string                 `protobuf:"bytes,11,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	Coa         int64                  `protobuf:"varint,12,opt,name=coa,proto3" json:"coa,omitempty"`
+	Ioa         int64                  `protobuf:"varint,13,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	DeviceId    string                 `protobuf:"bytes,14,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName  string                 `protobuf:"bytes,15,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	EnablePush  int32                  `protobuf:"varint,16,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
+	Description string                 `protobuf:"bytes,17,opt,name=description,proto3" json:"description,omitempty"`
+	Ext1        string                 `protobuf:"bytes,18,opt,name=ext1,proto3" json:"ext1,omitempty"`
+	Ext2        string                 `protobuf:"bytes,19,opt,name=ext2,proto3" json:"ext2,omitempty"`
+	Ext3        string                 `protobuf:"bytes,20,opt,name=ext3,proto3" json:"ext3,omitempty"`
+	Ext4        string                 `protobuf:"bytes,21,opt,name=ext4,proto3" json:"ext4,omitempty"`
+	Ext5        string                 `protobuf:"bytes,22,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	// 业务类型编码，来自 iec_business_type.code。
+	BusinessType  string `protobuf:"bytes,23,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1823,6 +1825,13 @@ func (x *PbDevicePointMapping) GetExt4() string {
 func (x *PbDevicePointMapping) GetExt5() string {
 	if x != nil {
 		return x.Ext5
+	}
+	return ""
+}
+
+func (x *PbDevicePointMapping) GetBusinessType() string {
+	if x != nil {
+		return x.BusinessType
 	}
 	return ""
 }
@@ -2052,16 +2061,19 @@ func (x *QueryPointMappingByKeyRes) GetMapping() *PbDevicePointMapping {
 }
 
 type PageListPointMappingReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Page          int64                  `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
-	PageSize      int64                  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	Station       string                 `protobuf:"bytes,3,opt,name=station,proto3" json:"station,omitempty"`
-	LinkId        string                 `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	Host          string                 `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`
-	Port          int64                  `protobuf:"varint,6,opt,name=port,proto3" json:"port,omitempty"`
-	PointId       string                 `protobuf:"bytes,7,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
-	Coa           int64                  `protobuf:"varint,8,opt,name=coa,proto3" json:"coa,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,9,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	Page         int64                  `protobuf:"varint,1,opt,name=page,proto3" json:"page,omitempty"`
+	PageSize     int64                  `protobuf:"varint,2,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	Station      string                 `protobuf:"bytes,3,opt,name=station,proto3" json:"station,omitempty"`
+	LinkId       string                 `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	Host         string                 `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`
+	Port         int64                  `protobuf:"varint,6,opt,name=port,proto3" json:"port,omitempty"`
+	PointId      string                 `protobuf:"bytes,7,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	Coa          int64                  `protobuf:"varint,8,opt,name=coa,proto3" json:"coa,omitempty"`
+	DeviceId     string                 `protobuf:"bytes,9,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	BusinessType string                 `protobuf:"bytes,10,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	// 组织编码过滤，可选。
+	DeptCode      string `protobuf:"bytes,11,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2155,6 +2167,20 @@ func (x *PageListPointMappingReq) GetCoa() int64 {
 func (x *PageListPointMappingReq) GetDeviceId() string {
 	if x != nil {
 		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *PageListPointMappingReq) GetBusinessType() string {
+	if x != nil {
+		return x.BusinessType
+	}
+	return ""
+}
+
+func (x *PageListPointMappingReq) GetDeptCode() string {
+	if x != nil {
+		return x.DeptCode
 	}
 	return ""
 }
@@ -2859,6 +2885,363 @@ func (x *ListCotChRes) GetItems() []*CotChItem {
 	return nil
 }
 
+type ListBusinessTypesReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 是否包含停用项，默认 false。
+	IncludeDisabled bool `protobuf:"varint,1,opt,name=include_disabled,json=includeDisabled,proto3" json:"include_disabled,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ListBusinessTypesReq) Reset() {
+	*x = ListBusinessTypesReq{}
+	mi := &file_ieccaller_proto_msgTypes[45]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBusinessTypesReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBusinessTypesReq) ProtoMessage() {}
+
+func (x *ListBusinessTypesReq) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[45]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBusinessTypesReq.ProtoReflect.Descriptor instead.
+func (*ListBusinessTypesReq) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{45}
+}
+
+func (x *ListBusinessTypesReq) GetIncludeDisabled() bool {
+	if x != nil {
+		return x.IncludeDisabled
+	}
+	return false
+}
+
+type BusinessTypeItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Code          string                 `protobuf:"bytes,1,opt,name=code,proto3" json:"code,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Sort          int32                  `protobuf:"varint,3,opt,name=sort,proto3" json:"sort,omitempty"`
+	Enabled       bool                   `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BusinessTypeItem) Reset() {
+	*x = BusinessTypeItem{}
+	mi := &file_ieccaller_proto_msgTypes[46]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BusinessTypeItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BusinessTypeItem) ProtoMessage() {}
+
+func (x *BusinessTypeItem) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[46]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BusinessTypeItem.ProtoReflect.Descriptor instead.
+func (*BusinessTypeItem) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{46}
+}
+
+func (x *BusinessTypeItem) GetCode() string {
+	if x != nil {
+		return x.Code
+	}
+	return ""
+}
+
+func (x *BusinessTypeItem) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *BusinessTypeItem) GetSort() int32 {
+	if x != nil {
+		return x.Sort
+	}
+	return 0
+}
+
+func (x *BusinessTypeItem) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+type ListBusinessTypesRes struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Items         []*BusinessTypeItem    `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListBusinessTypesRes) Reset() {
+	*x = ListBusinessTypesRes{}
+	mi := &file_ieccaller_proto_msgTypes[47]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListBusinessTypesRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListBusinessTypesRes) ProtoMessage() {}
+
+func (x *ListBusinessTypesRes) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[47]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListBusinessTypesRes.ProtoReflect.Descriptor instead.
+func (*ListBusinessTypesRes) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{47}
+}
+
+func (x *ListBusinessTypesRes) GetItems() []*BusinessTypeItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+type ListDevicesReq struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	StationId string                 `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	LinkId    string                 `protobuf:"bytes,2,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	Keyword   string                 `protobuf:"bytes,3,opt,name=keyword,proto3" json:"keyword,omitempty"`
+	// 每页条数，默认 50，最大 200。
+	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// 上一页返回的游标，首页为空。
+	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	// 组织编码过滤，可选。
+	DeptCode      string `protobuf:"bytes,6,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDevicesReq) Reset() {
+	*x = ListDevicesReq{}
+	mi := &file_ieccaller_proto_msgTypes[48]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDevicesReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDevicesReq) ProtoMessage() {}
+
+func (x *ListDevicesReq) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[48]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDevicesReq.ProtoReflect.Descriptor instead.
+func (*ListDevicesReq) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{48}
+}
+
+func (x *ListDevicesReq) GetStationId() string {
+	if x != nil {
+		return x.StationId
+	}
+	return ""
+}
+
+func (x *ListDevicesReq) GetLinkId() string {
+	if x != nil {
+		return x.LinkId
+	}
+	return ""
+}
+
+func (x *ListDevicesReq) GetKeyword() string {
+	if x != nil {
+		return x.Keyword
+	}
+	return ""
+}
+
+func (x *ListDevicesReq) GetPageSize() int32 {
+	if x != nil {
+		return x.PageSize
+	}
+	return 0
+}
+
+func (x *ListDevicesReq) GetPageToken() string {
+	if x != nil {
+		return x.PageToken
+	}
+	return ""
+}
+
+func (x *ListDevicesReq) GetDeptCode() string {
+	if x != nil {
+		return x.DeptCode
+	}
+	return ""
+}
+
+type DeviceItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName    string                 `protobuf:"bytes,2,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	PointCount    int64                  `protobuf:"varint,3,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceItem) Reset() {
+	*x = DeviceItem{}
+	mi := &file_ieccaller_proto_msgTypes[49]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceItem) ProtoMessage() {}
+
+func (x *DeviceItem) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[49]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceItem.ProtoReflect.Descriptor instead.
+func (*DeviceItem) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{49}
+}
+
+func (x *DeviceItem) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *DeviceItem) GetDeviceName() string {
+	if x != nil {
+		return x.DeviceName
+	}
+	return ""
+}
+
+func (x *DeviceItem) GetPointCount() int64 {
+	if x != nil {
+		return x.PointCount
+	}
+	return 0
+}
+
+type ListDevicesRes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Items []*DeviceItem          `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
+	// 下一页游标，为空表示没有更多。
+	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListDevicesRes) Reset() {
+	*x = ListDevicesRes{}
+	mi := &file_ieccaller_proto_msgTypes[50]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListDevicesRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListDevicesRes) ProtoMessage() {}
+
+func (x *ListDevicesRes) ProtoReflect() protoreflect.Message {
+	mi := &file_ieccaller_proto_msgTypes[50]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListDevicesRes.ProtoReflect.Descriptor instead.
+func (*ListDevicesRes) Descriptor() ([]byte, []int) {
+	return file_ieccaller_proto_rawDescGZIP(), []int{50}
+}
+
+func (x *ListDevicesRes) GetItems() []*DeviceItem {
+	if x != nil {
+		return x.Items
+	}
+	return nil
+}
+
+func (x *ListDevicesRes) GetNextPageToken() string {
+	if x != nil {
+		return x.NextPageToken
+	}
+	return ""
+}
+
 var File_ieccaller_proto protoreflect.FileDescriptor
 
 const file_ieccaller_proto_rawDesc = "" +
@@ -2959,7 +3342,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x03coa\x18\x03 \x01(\rR\x03coa\x12\x10\n" +
 	"\x03ioa\x18\x04 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x05 \x01(\x04R\x05value\x12\x1b\n" +
-	"\twith_time\x18\x06 \x01(\bR\bwithTime\"\xc6\x04\n" +
+	"\twith_time\x18\x06 \x01(\bR\bwithTime\"\xeb\x04\n" +
 	"\x14PbDevicePointMapping\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1f\n" +
 	"\vcreate_time\x18\x02 \x01(\tR\n" +
@@ -2989,7 +3372,8 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x04ext2\x18\x13 \x01(\tR\x04ext2\x12\x12\n" +
 	"\x04ext3\x18\x14 \x01(\tR\x04ext3\x12\x12\n" +
 	"\x04ext4\x18\x15 \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\x16 \x01(\tR\x04ext5\"*\n" +
+	"\x04ext5\x18\x16 \x01(\tR\x04ext5\x12#\n" +
+	"\rbusiness_type\x18\x17 \x01(\tR\fbusinessType\"*\n" +
 	"\x18QueryPointMappingByIdReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\"U\n" +
 	"\x18QueryPointMappingByIdRes\x129\n" +
@@ -3003,7 +3387,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x03ioa\x18\x06 \x01(\x03R\x03ioa\x12\x18\n" +
 	"\astation\x18\a \x01(\tR\astation\"V\n" +
 	"\x19QueryPointMappingByKeyRes\x129\n" +
-	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xef\x01\n" +
+	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xb1\x02\n" +
 	"\x17PageListPointMappingReq\x12\x12\n" +
 	"\x04page\x18\x01 \x01(\x03R\x04page\x12\x1b\n" +
 	"\tpage_size\x18\x02 \x01(\x03R\bpageSize\x12\x18\n" +
@@ -3013,7 +3397,10 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x04port\x18\x06 \x01(\x03R\x04port\x12\x19\n" +
 	"\bpoint_id\x18\a \x01(\tR\apointId\x12\x10\n" +
 	"\x03coa\x18\b \x01(\x03R\x03coa\x12\x1b\n" +
-	"\tdevice_id\x18\t \x01(\tR\bdeviceId\"l\n" +
+	"\tdevice_id\x18\t \x01(\tR\bdeviceId\x12#\n" +
+	"\rbusiness_type\x18\n" +
+	" \x01(\tR\fbusinessType\x12\x1b\n" +
+	"\tdept_code\x18\v \x01(\tR\bdeptCode\"l\n" +
 	"\x17PageListPointMappingRes\x12\x14\n" +
 	"\x05total\x18\x01 \x01(\x03R\x05total\x12;\n" +
 	"\bmappings\x18\x02 \x03(\v2\x1f.ieccaller.PbDevicePointMappingR\bmappings\"e\n" +
@@ -3062,7 +3449,35 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x17\n" +
 	"\aname_zh\x18\x03 \x01(\tR\x06nameZh\":\n" +
 	"\fListCotChRes\x12*\n" +
-	"\x05items\x18\x01 \x03(\v2\x14.ieccaller.CotChItemR\x05items*B\n" +
+	"\x05items\x18\x01 \x03(\v2\x14.ieccaller.CotChItemR\x05items\"A\n" +
+	"\x14ListBusinessTypesReq\x12)\n" +
+	"\x10include_disabled\x18\x01 \x01(\bR\x0fincludeDisabled\"h\n" +
+	"\x10BusinessTypeItem\x12\x12\n" +
+	"\x04code\x18\x01 \x01(\tR\x04code\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04sort\x18\x03 \x01(\x05R\x04sort\x12\x18\n" +
+	"\aenabled\x18\x04 \x01(\bR\aenabled\"I\n" +
+	"\x14ListBusinessTypesRes\x121\n" +
+	"\x05items\x18\x01 \x03(\v2\x1b.ieccaller.BusinessTypeItemR\x05items\"\xbb\x01\n" +
+	"\x0eListDevicesReq\x12\x1d\n" +
+	"\n" +
+	"station_id\x18\x01 \x01(\tR\tstationId\x12\x17\n" +
+	"\alink_id\x18\x02 \x01(\tR\x06linkId\x12\x18\n" +
+	"\akeyword\x18\x03 \x01(\tR\akeyword\x12\x1b\n" +
+	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x1b\n" +
+	"\tdept_code\x18\x06 \x01(\tR\bdeptCode\"k\n" +
+	"\n" +
+	"DeviceItem\x12\x1b\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\x02 \x01(\tR\n" +
+	"deviceName\x12\x1f\n" +
+	"\vpoint_count\x18\x03 \x01(\x03R\n" +
+	"pointCount\"e\n" +
+	"\x0eListDevicesRes\x12+\n" +
+	"\x05items\x18\x01 \x03(\v2\x15.ieccaller.DeviceItemR\x05items\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*B\n" +
 	"\x12DoubleCommandValue\x12\x13\n" +
 	"\x0fDCO_NOT_ALLOWED\x10\x00\x12\n" +
 	"\n" +
@@ -3072,7 +3487,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x0fSCO_NOT_ALLOWED\x10\x00\x12\f\n" +
 	"\bSCO_DOWN\x10\x01\x12\n" +
 	"\n" +
-	"\x06SCO_UP\x10\x022\xae\r\n" +
+	"\x06SCO_UP\x10\x022\xca\x0e\n" +
 	"\tIecCaller\x12&\n" +
 	"\x04Ping\x12\x0e.ieccaller.Req\x1a\x0e.ieccaller.Res\x12C\n" +
 	"\vSendTestCmd\x12\x19.ieccaller.SendTestCmdReq\x1a\x19.ieccaller.SendTestCmdRes\x12C\n" +
@@ -3094,7 +3509,9 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\n" +
 	"ListTypeCh\x12\x18.ieccaller.ListTypeChReq\x1a\x18.ieccaller.ListTypeChRes\x12O\n" +
 	"\x0fListPointTypeCh\x12\x1d.ieccaller.ListPointTypeChReq\x1a\x1d.ieccaller.ListPointTypeChRes\x12=\n" +
-	"\tListCotCh\x12\x17.ieccaller.ListCotChReq\x1a\x17.ieccaller.ListCotChResB;\n" +
+	"\tListCotCh\x12\x17.ieccaller.ListCotChReq\x1a\x17.ieccaller.ListCotChRes\x12U\n" +
+	"\x11ListBusinessTypes\x12\x1f.ieccaller.ListBusinessTypesReq\x1a\x1f.ieccaller.ListBusinessTypesRes\x12C\n" +
+	"\vListDevices\x12\x19.ieccaller.ListDevicesReq\x1a\x19.ieccaller.ListDevicesResB;\n" +
 	"\x1acom.github.iec.caller.grpcB\x0eIecCallerProtoP\x01Z\v./ieccallerb\x06proto3"
 
 var (
@@ -3110,7 +3527,7 @@ func file_ieccaller_proto_rawDescGZIP() []byte {
 }
 
 var file_ieccaller_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_ieccaller_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_ieccaller_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_ieccaller_proto_goTypes = []any{
 	(DoubleCommandValue)(0),                // 0: ieccaller.DoubleCommandValue
 	(StepCommandValue)(0),                  // 1: ieccaller.StepCommandValue
@@ -3159,6 +3576,12 @@ var file_ieccaller_proto_goTypes = []any{
 	(*ListCotChReq)(nil),                   // 44: ieccaller.ListCotChReq
 	(*CotChItem)(nil),                      // 45: ieccaller.CotChItem
 	(*ListCotChRes)(nil),                   // 46: ieccaller.ListCotChRes
+	(*ListBusinessTypesReq)(nil),           // 47: ieccaller.ListBusinessTypesReq
+	(*BusinessTypeItem)(nil),               // 48: ieccaller.BusinessTypeItem
+	(*ListBusinessTypesRes)(nil),           // 49: ieccaller.ListBusinessTypesRes
+	(*ListDevicesReq)(nil),                 // 50: ieccaller.ListDevicesReq
+	(*DeviceItem)(nil),                     // 51: ieccaller.DeviceItem
+	(*ListDevicesRes)(nil),                 // 52: ieccaller.ListDevicesRes
 }
 var file_ieccaller_proto_depIdxs = []int32{
 	0,  // 0: ieccaller.SendDoubleCommandRes.value:type_name -> ieccaller.DoubleCommandValue
@@ -3171,51 +3594,57 @@ var file_ieccaller_proto_depIdxs = []int32{
 	39, // 7: ieccaller.ListTypeChRes.items:type_name -> ieccaller.TypeChItem
 	42, // 8: ieccaller.ListPointTypeChRes.items:type_name -> ieccaller.PointTypeChItem
 	45, // 9: ieccaller.ListCotChRes.items:type_name -> ieccaller.CotChItem
-	2,  // 10: ieccaller.IecCaller.Ping:input_type -> ieccaller.Req
-	4,  // 11: ieccaller.IecCaller.SendTestCmd:input_type -> ieccaller.SendTestCmdReq
-	6,  // 12: ieccaller.IecCaller.SendReadCmd:input_type -> ieccaller.SendReadCmdReq
-	8,  // 13: ieccaller.IecCaller.SendInterrogationCmd:input_type -> ieccaller.SendInterrogationCmdReq
-	10, // 14: ieccaller.IecCaller.SendCounterInterrogationCmd:input_type -> ieccaller.SendCounterInterrogationCmdReq
-	12, // 15: ieccaller.IecCaller.SendCommand:input_type -> ieccaller.SendCommandReq
-	21, // 16: ieccaller.IecCaller.SendSingleCommand:input_type -> ieccaller.SendSingleCommandReq
-	22, // 17: ieccaller.IecCaller.SendDoubleCommand:input_type -> ieccaller.SendDoubleCommandReq
-	23, // 18: ieccaller.IecCaller.SendStepCommand:input_type -> ieccaller.SendStepCommandReq
-	24, // 19: ieccaller.IecCaller.SendSetpointNormalized:input_type -> ieccaller.SendSetpointNormalizedReq
-	25, // 20: ieccaller.IecCaller.SendSetpointScaled:input_type -> ieccaller.SendSetpointScaledReq
-	26, // 21: ieccaller.IecCaller.SendSetpointFloat:input_type -> ieccaller.SendSetpointFloatReq
-	27, // 22: ieccaller.IecCaller.SendBitstringCommand:input_type -> ieccaller.SendBitstringCommandReq
-	29, // 23: ieccaller.IecCaller.QueryPointMappingById:input_type -> ieccaller.QueryPointMappingByIdReq
-	31, // 24: ieccaller.IecCaller.QueryPointMappingByKey:input_type -> ieccaller.QueryPointMappingByKeyReq
-	33, // 25: ieccaller.IecCaller.PageListPointMapping:input_type -> ieccaller.PageListPointMappingReq
-	35, // 26: ieccaller.IecCaller.ClearPointMappingCache:input_type -> ieccaller.ClearPointMappingCacheReq
-	38, // 27: ieccaller.IecCaller.ListTypeCh:input_type -> ieccaller.ListTypeChReq
-	41, // 28: ieccaller.IecCaller.ListPointTypeCh:input_type -> ieccaller.ListPointTypeChReq
-	44, // 29: ieccaller.IecCaller.ListCotCh:input_type -> ieccaller.ListCotChReq
-	3,  // 30: ieccaller.IecCaller.Ping:output_type -> ieccaller.Res
-	5,  // 31: ieccaller.IecCaller.SendTestCmd:output_type -> ieccaller.SendTestCmdRes
-	7,  // 32: ieccaller.IecCaller.SendReadCmd:output_type -> ieccaller.SendReadCmdRes
-	9,  // 33: ieccaller.IecCaller.SendInterrogationCmd:output_type -> ieccaller.SendInterrogationCmdRes
-	11, // 34: ieccaller.IecCaller.SendCounterInterrogationCmd:output_type -> ieccaller.SendCounterInterrogationCmdRes
-	13, // 35: ieccaller.IecCaller.SendCommand:output_type -> ieccaller.SendCommandRes
-	14, // 36: ieccaller.IecCaller.SendSingleCommand:output_type -> ieccaller.SendSingleCommandRes
-	15, // 37: ieccaller.IecCaller.SendDoubleCommand:output_type -> ieccaller.SendDoubleCommandRes
-	16, // 38: ieccaller.IecCaller.SendStepCommand:output_type -> ieccaller.SendStepCommandRes
-	17, // 39: ieccaller.IecCaller.SendSetpointNormalized:output_type -> ieccaller.SendSetpointNormalizedRes
-	18, // 40: ieccaller.IecCaller.SendSetpointScaled:output_type -> ieccaller.SendSetpointScaledRes
-	19, // 41: ieccaller.IecCaller.SendSetpointFloat:output_type -> ieccaller.SendSetpointFloatRes
-	20, // 42: ieccaller.IecCaller.SendBitstringCommand:output_type -> ieccaller.SendBitstringCommandRes
-	30, // 43: ieccaller.IecCaller.QueryPointMappingById:output_type -> ieccaller.QueryPointMappingByIdRes
-	32, // 44: ieccaller.IecCaller.QueryPointMappingByKey:output_type -> ieccaller.QueryPointMappingByKeyRes
-	34, // 45: ieccaller.IecCaller.PageListPointMapping:output_type -> ieccaller.PageListPointMappingRes
-	37, // 46: ieccaller.IecCaller.ClearPointMappingCache:output_type -> ieccaller.ClearPointMappingCacheRes
-	40, // 47: ieccaller.IecCaller.ListTypeCh:output_type -> ieccaller.ListTypeChRes
-	43, // 48: ieccaller.IecCaller.ListPointTypeCh:output_type -> ieccaller.ListPointTypeChRes
-	46, // 49: ieccaller.IecCaller.ListCotCh:output_type -> ieccaller.ListCotChRes
-	30, // [30:50] is the sub-list for method output_type
-	10, // [10:30] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	48, // 10: ieccaller.ListBusinessTypesRes.items:type_name -> ieccaller.BusinessTypeItem
+	51, // 11: ieccaller.ListDevicesRes.items:type_name -> ieccaller.DeviceItem
+	2,  // 12: ieccaller.IecCaller.Ping:input_type -> ieccaller.Req
+	4,  // 13: ieccaller.IecCaller.SendTestCmd:input_type -> ieccaller.SendTestCmdReq
+	6,  // 14: ieccaller.IecCaller.SendReadCmd:input_type -> ieccaller.SendReadCmdReq
+	8,  // 15: ieccaller.IecCaller.SendInterrogationCmd:input_type -> ieccaller.SendInterrogationCmdReq
+	10, // 16: ieccaller.IecCaller.SendCounterInterrogationCmd:input_type -> ieccaller.SendCounterInterrogationCmdReq
+	12, // 17: ieccaller.IecCaller.SendCommand:input_type -> ieccaller.SendCommandReq
+	21, // 18: ieccaller.IecCaller.SendSingleCommand:input_type -> ieccaller.SendSingleCommandReq
+	22, // 19: ieccaller.IecCaller.SendDoubleCommand:input_type -> ieccaller.SendDoubleCommandReq
+	23, // 20: ieccaller.IecCaller.SendStepCommand:input_type -> ieccaller.SendStepCommandReq
+	24, // 21: ieccaller.IecCaller.SendSetpointNormalized:input_type -> ieccaller.SendSetpointNormalizedReq
+	25, // 22: ieccaller.IecCaller.SendSetpointScaled:input_type -> ieccaller.SendSetpointScaledReq
+	26, // 23: ieccaller.IecCaller.SendSetpointFloat:input_type -> ieccaller.SendSetpointFloatReq
+	27, // 24: ieccaller.IecCaller.SendBitstringCommand:input_type -> ieccaller.SendBitstringCommandReq
+	29, // 25: ieccaller.IecCaller.QueryPointMappingById:input_type -> ieccaller.QueryPointMappingByIdReq
+	31, // 26: ieccaller.IecCaller.QueryPointMappingByKey:input_type -> ieccaller.QueryPointMappingByKeyReq
+	33, // 27: ieccaller.IecCaller.PageListPointMapping:input_type -> ieccaller.PageListPointMappingReq
+	35, // 28: ieccaller.IecCaller.ClearPointMappingCache:input_type -> ieccaller.ClearPointMappingCacheReq
+	38, // 29: ieccaller.IecCaller.ListTypeCh:input_type -> ieccaller.ListTypeChReq
+	41, // 30: ieccaller.IecCaller.ListPointTypeCh:input_type -> ieccaller.ListPointTypeChReq
+	44, // 31: ieccaller.IecCaller.ListCotCh:input_type -> ieccaller.ListCotChReq
+	47, // 32: ieccaller.IecCaller.ListBusinessTypes:input_type -> ieccaller.ListBusinessTypesReq
+	50, // 33: ieccaller.IecCaller.ListDevices:input_type -> ieccaller.ListDevicesReq
+	3,  // 34: ieccaller.IecCaller.Ping:output_type -> ieccaller.Res
+	5,  // 35: ieccaller.IecCaller.SendTestCmd:output_type -> ieccaller.SendTestCmdRes
+	7,  // 36: ieccaller.IecCaller.SendReadCmd:output_type -> ieccaller.SendReadCmdRes
+	9,  // 37: ieccaller.IecCaller.SendInterrogationCmd:output_type -> ieccaller.SendInterrogationCmdRes
+	11, // 38: ieccaller.IecCaller.SendCounterInterrogationCmd:output_type -> ieccaller.SendCounterInterrogationCmdRes
+	13, // 39: ieccaller.IecCaller.SendCommand:output_type -> ieccaller.SendCommandRes
+	14, // 40: ieccaller.IecCaller.SendSingleCommand:output_type -> ieccaller.SendSingleCommandRes
+	15, // 41: ieccaller.IecCaller.SendDoubleCommand:output_type -> ieccaller.SendDoubleCommandRes
+	16, // 42: ieccaller.IecCaller.SendStepCommand:output_type -> ieccaller.SendStepCommandRes
+	17, // 43: ieccaller.IecCaller.SendSetpointNormalized:output_type -> ieccaller.SendSetpointNormalizedRes
+	18, // 44: ieccaller.IecCaller.SendSetpointScaled:output_type -> ieccaller.SendSetpointScaledRes
+	19, // 45: ieccaller.IecCaller.SendSetpointFloat:output_type -> ieccaller.SendSetpointFloatRes
+	20, // 46: ieccaller.IecCaller.SendBitstringCommand:output_type -> ieccaller.SendBitstringCommandRes
+	30, // 47: ieccaller.IecCaller.QueryPointMappingById:output_type -> ieccaller.QueryPointMappingByIdRes
+	32, // 48: ieccaller.IecCaller.QueryPointMappingByKey:output_type -> ieccaller.QueryPointMappingByKeyRes
+	34, // 49: ieccaller.IecCaller.PageListPointMapping:output_type -> ieccaller.PageListPointMappingRes
+	37, // 50: ieccaller.IecCaller.ClearPointMappingCache:output_type -> ieccaller.ClearPointMappingCacheRes
+	40, // 51: ieccaller.IecCaller.ListTypeCh:output_type -> ieccaller.ListTypeChRes
+	43, // 52: ieccaller.IecCaller.ListPointTypeCh:output_type -> ieccaller.ListPointTypeChRes
+	46, // 53: ieccaller.IecCaller.ListCotCh:output_type -> ieccaller.ListCotChRes
+	49, // 54: ieccaller.IecCaller.ListBusinessTypes:output_type -> ieccaller.ListBusinessTypesRes
+	52, // 55: ieccaller.IecCaller.ListDevices:output_type -> ieccaller.ListDevicesRes
+	34, // [34:56] is the sub-list for method output_type
+	12, // [12:34] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_ieccaller_proto_init() }
@@ -3229,7 +3658,7 @@ func file_ieccaller_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ieccaller_proto_rawDesc), len(file_ieccaller_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   45,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

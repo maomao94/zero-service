@@ -133,7 +133,7 @@
 
 ### 1.3 PointMapping 结构
 
-PointMapping 来自 `device_point_mapping` 表，用于设备识别、动态 MQTT Topic 生成和业务侧点位归类。
+PointMapping 来自 `iec_device_point_mapping` 表，用于设备识别、动态 MQTT Topic 生成和业务侧点位归类。
 
 ```json
 {
@@ -175,9 +175,9 @@ device_123/alarm/M_SP_NA_1
 
 ### 1.4 设备点位映射表
 
-`device_point_mapping` 是点位映射、弱校验推送和动态 Topic 生成的配置来源。ieccaller 命中映射后会把结果写入消息的 `pm` 字段；streamevent 不再读取该表，落库时直接使用消息里的 `pm`。
+`iec_device_point_mapping` 是点位映射、弱校验推送和动态 Topic 生成的配置来源。ieccaller 命中映射后会把结果写入消息的 `pm` 字段；streamevent 不再读取该表，落库时直接使用消息里的 `pm`。
 
-表结构由 GORM 模型 `app/ieccaller/internal/model/gormmodel/device_point_mapping.go` 通过 AutoMigrate 创建，不再单独维护 DDL；`id` 为去杠 UUID 字符串主键。字段含义如下。
+表结构由公共 GORM 模型 `model/iec_device_point_mapping.go` 通过 AutoMigrate 创建，不再单独维护 DDL；`id` 为去杠 UUID 字符串主键。业务类型字典见 `model/iec_business_type.go`。字段含义如下。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -189,19 +189,24 @@ device_123/alarm/M_SP_NA_1
 | `link_id` | string | 链路标识，动环设备维度；由 `NewClient` 根据 host/port 计算。 |
 | `host` | string | 从站 IP 或域名。 |
 | `port` | int | 从站端口。 |
-| `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<base36(coa + 0x00 + ioa)>`。 |
+| `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<base36(coa + 0x00 + ioa)>`；由地址自动推导，允许 NULL 等待首个 ASDU 回填。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
-| `device_id` | string | 映射到 `pm.deviceId`。 |
+| `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`。 |
 | `device_name` | string | 映射到 `pm.deviceName`。 |
+| `business_type` | string | 业务类型编码，关联 `iec_business_type.code`，映射到 `pm.businessType` 与 TDengine `tag_business_type`。 |
 | `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送；推送出去的数据统一由 streamevent 写入 TDengine。 |
 | `description` | string | 点位描述信息。 |
 | `ext_1` 至 `ext_5` | string | 映射到 `pm.ext1` 至 `pm.ext5`。 |
 
-唯一索引为 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
+唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
-> **升级说明**：本版本不兼容旧表，`device_point_mapping` 直接删除重建即可。
+业务侧只需维护 `host` / `port` / `coa` / `ioa` / `device_id` / `device_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的空映射；已存在行不会被覆盖。
+
+当前不单独建设设备主数据表：`device_id` 使用业务侧唯一 ID，`device_name` 作为点位映射快照，并随每条数据冗余写入 TDengine，查询侧直接读时序库，不回查关系库。
+
+> **升级说明**：本版本不兼容旧表，`iec_device_point_mapping` 直接删除重建即可；旧表可改名为 `device_point_mapping_bak_<日期>` 留档。
 
 ### 1.5 三条通道的字段映射
 

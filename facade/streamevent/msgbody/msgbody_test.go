@@ -34,7 +34,7 @@ func TestFromJSONFullMessage(t *testing.T) {
 		Time:       "2026-06-05 14:30:00.000000",
 		MetaData:   map[string]any{"stationId": "station_001"},
 		Pm: &types.PointMapping{
-			DeviceId: "device_123", DeviceName: "测试设备",
+			DeviceId: "device_123", DeviceName: "测试设备", BusinessType: "normal",
 			Ext1: "alarm", Ext2: "e2", Ext3: "e3", Ext4: "e4", Ext5: "e5",
 		},
 		TraceId: "4bf92f3577b34da6a3ce929d0e0e4736",
@@ -78,6 +78,7 @@ func TestFromJSONFullMessage(t *testing.T) {
 		{"traceId", data.TraceId, got.TraceId},
 		{"pm.deviceId", data.Pm.DeviceId, got.GetPm().GetDeviceId()},
 		{"pm.deviceName", data.Pm.DeviceName, got.GetPm().GetDeviceName()},
+		{"pm.businessType", data.Pm.BusinessType, got.GetPm().GetBusinessType()},
 		{"pm.ext1", data.Pm.Ext1, got.GetPm().GetExt1()},
 		{"pm.ext2", data.Pm.Ext2, got.GetPm().GetExt2()},
 		{"pm.ext3", data.Pm.Ext3, got.GetPm().GetExt3()},
@@ -185,7 +186,7 @@ func sampleJSONValue(t *testing.T, f reflect.StructField) string {
 		if f.Type != reflect.TypeOf(&types.PointMapping{}) {
 			t.Fatalf("字段 %s 的指针类型 %s 未覆盖，请补充样例值", f.Name, f.Type)
 		}
-		return `{"deviceId":"d","deviceName":"n","ext1":"1","ext2":"2","ext3":"3","ext4":"4","ext5":"5"}`
+		return `{"deviceId":"d","deviceName":"n","businessType":"bt","ext1":"1","ext2":"2","ext3":"3","ext4":"4","ext5":"5"}`
 	}
 	t.Fatalf("字段 %s 的类型 %s 未覆盖，请补充样例值", f.Name, f.Type)
 	return ""

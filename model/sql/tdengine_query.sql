@@ -80,7 +80,7 @@ WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1d;
 
 -- 2.6 按分钟聚合（数值型点位）
-SELECT _wstart AS window_start,
+SELECT _wstart AS ts,
        COUNT(*) AS data_cnt,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
@@ -176,3 +176,228 @@ FROM iec104.iec_counter
 WHERE tag_station = '<station>' AND tag_ioa IN (<ioa5>)
 PARTITION BY TBNAME
 ORDER BY last_ts DESC;
+
+-- ---------------------------------------------------------------------------
+-- 4. 聚合级统计（PARTITION BY tag + INTERVAL）
+-- ---------------------------------------------------------------------------
+-- 场景：站点/线路/设备维度的周期性能耗/电量统计，点位数可能很多，需要汇总。
+-- 特点：
+--   1. 使用 PARTITION BY tag_station / tag_link_id / tag_device_id + INTERVAL。
+--   2. 一个分组（站点/线路/设备）每窗口一行，聚合跨多个点位。
+--   3. TDengine 3.x 的窗口子句（INTERVAL）不允许与 GROUP BY 一起使用，
+--      分组窗口聚合只能用 PARTITION BY tag（不能用 GROUP BY）。
+--   4. 累计量差值无法下推：必须按点位取 FIRST/LAST 再 Go 汇总。
+-- 使用限制：
+--   - 统计窗口数不超过 2000（maxEnergyWindows）。
+--   - QueryConsumption 点位数不超过 500（maxConsumptionPoints），且
+--     窗口数 * 点位数不超过 20000（maxEnergySamples）。
+--   - QueryAnalogStats 的分组窗口聚合在 DB 侧完成；point_count 另查
+--     PARTITION BY TBNAME INTERVAL，再由 Go 侧去重计数。
+
+-- 4.1 站点维度：某个站点每小时平均模拟量（电流/电压等）
+SELECT tag_station AS station_id,
+       _wstart AS ts,
+       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
+       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
+       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       COUNT(ioa_value) AS sample_count
+FROM iec104.iec_measured_float
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-01 00:00:00+08:00'
+  AND ts <  '2026-12-02 00:00:00+08:00'
+PARTITION BY tag_station
+INTERVAL(1h);
+
+-- 4.2 累计量：每个点位每天 FIRST/LAST（QueryConsumption 的中间步骤）
+-- 注意：累计量差值无法下推 GROUP BY，必须 PARTITION BY TBNAME 取每点位每窗口
+--       首末值，Go 侧再按 (分组, 窗口) 汇总 SUM(LAST - FIRST) 并检查复位/进位/调整。
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_coa           AS coa,
+       tag_ioa           AS ioa,
+       tag_device_id     AS device_id,
+       tag_business_type AS business_type,
+       _wstart AS ts,
+       FIRST(counter_reading)        AS first_value,
+       LAST(counter_reading)         AS last_value,
+       COUNT(*)                      AS sample_count,
+       MAX(CAST(has_carry AS INT))   AS has_carry,
+       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
+       MAX(device_name)              AS device_name
+FROM iec104.iec_counter
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-01 00:00:00+08:00'
+  AND ts <  '2026-12-08 00:00:00+08:00'
+PARTITION BY TBNAME
+INTERVAL(1d, 16h);  -- 对齐 Asia/Shanghai 零点（UTC+8 = UTC+16h）
+
+-- 4.3 设备维度：每个设备每天平均功率
+SELECT tag_device_id AS device_id,
+       MAX(device_name) AS device_name,
+       MAX(tag_business_type) AS business_type,
+       _wstart AS ts,
+       AVG(CAST(ioa_value AS DOUBLE)) AS avg_power,
+       COUNT(ioa_value) AS sample_count
+FROM iec104.iec_measured_float
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-01 00:00:00+08:00'
+  AND ts <  '2026-12-08 00:00:00+08:00'
+PARTITION BY tag_device_id
+INTERVAL(1d, 16h);
+
+-- 4.3b point_count 补充查询（DEVICE 分组）：TDengine 3.3 不支持
+-- COUNT(DISTINCT TBNAME)，按 TBNAME 取每点位每窗口一行，Go 侧按 (分组, 窗口) 去重计数。
+SELECT tag_device_id AS device_id,
+       _wstart AS ts,
+       COUNT(*) AS cnt
+FROM iec104.iec_measured_float
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-01 00:00:00+08:00'
+  AND ts <  '2026-12-08 00:00:00+08:00'
+PARTITION BY TBNAME
+INTERVAL(1d, 16h);
+
+-- 4.4 多级聚合：先按站点聚合再按时间窗口
+-- 实际应用中通常外层 Go 侧遍历多个站点，分别查询再汇总。
+SELECT tag_station AS station_id,
+       _wstart AS ts,
+       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value
+FROM iec104.iec_measured_float
+WHERE tag_station IN ('<station1>', '<station2>')
+  AND ts >= NOW - 7d
+PARTITION BY tag_station
+INTERVAL(1d, 16h)
+ORDER BY ts, station_id;
+
+-- ---------------------------------------------------------------------------
+-- 5. 点位级统计（PARTITION BY TBNAME + INTERVAL）
+-- ---------------------------------------------------------------------------
+-- 场景：列举指定点位集合（≤200 个），每点位每窗口独立统计。
+-- 特点：
+--   1. 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行。
+--   2. 聚合在数据库侧完成，Go 侧只做格式映射和分页。
+--   3. 结果行数 = 点位数 * 窗口数，前端可直接展示点位级曲线。
+--   4. 窗口聚合不能用 GROUP BY：TDengine 3.x 的 INTERVAL 不允许与 GROUP BY 组合。
+-- 使用限制：
+--   - point_ids 最多 200 个（maxPointIDs），服务端自动去重。
+--   - 窗口数 * 点位数不超过 20000（maxEnergySamples）。
+
+-- 5.1 累计量点位级统计：每点位每天累计量差值
+-- 单个点位的差值 = LAST - FIRST；复位/进位/调整标记在 Go 侧检查。
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_coa           AS coa,
+       tag_ioa           AS ioa,
+       tag_device_id     AS device_id,
+       tag_business_type AS business_type,
+       _wstart AS ts,
+       FIRST(counter_reading)        AS first_value,
+       LAST(counter_reading)         AS last_value,
+       COUNT(*)                      AS sample_count,
+       MAX(CAST(has_carry AS INT))   AS has_carry,
+       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
+       MAX(device_name)              AS device_name
+FROM iec104.iec_counter
+WHERE tag_point_id IN ('<point_id1>', '<point_id2>', '<point_id3>')
+  AND ts >= '2026-12-01 00:00:00+08:00'
+  AND ts <  '2026-12-08 00:00:00+08:00'
+PARTITION BY TBNAME
+INTERVAL(1d, 16h);
+
+-- 5.2 模拟量点位级统计：每点位每小时平均/最大/最小值
+SELECT tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_device_id     AS device_id,
+       tag_business_type AS business_type,
+       MAX(device_name)  AS device_name,
+       _wstart AS ts,
+       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
+       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
+       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       COUNT(ioa_value)               AS sample_count
+FROM iec104.iec_measured_float
+WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
+  AND ts >= '2026-12-03 00:00:00+08:00'
+  AND ts <  '2026-12-04 00:00:00+08:00'
+PARTITION BY TBNAME
+INTERVAL(1h);
+
+-- 5.3 点位级统计的分页：Go 侧排序后分页，不能在 SQL 层 ORDER BY
+-- TDengine PARTITION BY TBNAME 返回结果顺序不确定，必须 Go 侧排序。
+-- 参考接口：QueryPointConsumption / QueryPointAnalogStats。
+
+-- ---------------------------------------------------------------------------
+-- 5.4 计数统计（QueryCountStats，PARTITION BY tag 或 TBNAME + INTERVAL）
+-- ---------------------------------------------------------------------------
+-- 计数是纯 COUNT(*)，可直接下推；时间桶由 Go 侧补零（无数据桶 count=0）。
+-- HOUR 使用 INTERVAL(1h)；DAY/MONTH/YEAR 都用 INTERVAL(1d, 16h) 展开，
+-- MONTH/YEAR 再由 Go 侧按 Asia/Shanghai 日历归并。
+
+-- group_by=NONE
+SELECT _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2026-12-04 00:00:00+08:00'
+  AND ts <= '2026-12-04 23:59:59+08:00'
+INTERVAL(1h);
+
+-- group_by=STATION
+SELECT tag_station AS station_id, _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2026-12-04 00:00:00+08:00'
+  AND ts <= '2026-12-04 23:59:59+08:00'
+PARTITION BY tag_station
+INTERVAL(1h);
+
+-- group_by=LINK
+SELECT tag_station AS station_id, tag_link_id AS link_id,
+       _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2026-12-04 00:00:00+08:00'
+  AND ts <= '2026-12-04 23:59:59+08:00'
+PARTITION BY tag_station, tag_link_id
+INTERVAL(1h);
+
+-- group_by=POINT（scope.point_ids 必填且最多 200 个）
+SELECT tag_point_id AS point_id, tag_station AS station_id, tag_link_id AS link_id,
+       _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
+  AND ts >= '2026-12-04 00:00:00+08:00'
+  AND ts <= '2026-12-04 23:59:59+08:00'
+PARTITION BY tag_point_id, tag_station, tag_link_id
+INTERVAL(1h);
+
+-- group_by=DEVICE
+SELECT tag_device_id AS device_id, MAX(device_name) AS device_name,
+       _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2026-12-04 00:00:00+08:00'
+  AND ts <= '2026-12-04 23:59:59+08:00'
+PARTITION BY tag_device_id
+INTERVAL(1h);
+
+-- ---------------------------------------------------------------------------
+-- 6. 聚合级 vs 点位级选择指南
+-- ---------------------------------------------------------------------------
+-- | 维度       | 语法                              | 结果行数                   | 适用场景                       |
+-- |------------|-----------------------------------|----------------------------|--------------------------------|
+-- | 聚合级     | PARTITION BY tag + INTERVAL       | 分组数 * 窗口数            | 站点/线路/设备能耗汇总         |
+-- | 点位级     | PARTITION BY TBNAME + INTERVAL    | 点位数 * 窗口数            | 指定点位集合的独立统计曲线     |
+--
+-- 语法说明：TDengine 3.x 的窗口子句（INTERVAL）不允许与 GROUP BY 一起使用，
+--   分组窗口聚合只能用 PARTITION BY tag（聚合级）或 PARTITION BY TBNAME（点位级）。
+-- 累计量差值无法下推：必须按点位取 FIRST/LAST 再 Go 汇总，聚合级接口
+--   在 Go 侧按 (group, window) 维度循环点位求和；点位级接口直接返回每点位差值。
+--
+-- 接口映射：
+--   - QueryConsumption / QueryAnalogStats：聚合级，支持 NONE/STATION/LINK/DEVICE 分组，
+--     不接受 scope.point_ids。
+--   - QueryPointConsumption / QueryPointAnalogStats：点位级，每点位每窗口一行，
+--     scope.point_ids 必填且最多 200 个。
+--   - QueryCountStats：按 HOUR/DAY/MONTH/YEAR 统计记录条数，支持
+--     NONE/STATION/LINK/POINT/DEVICE 分组，时间桶由 Go 侧补零。

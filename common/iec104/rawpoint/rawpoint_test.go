@@ -64,8 +64,8 @@ func TestSchemasMatchDDL(t *testing.T) {
 		if schema.Columns[0].Name != "ts" {
 			t.Fatalf("%s: first column must be ts, got %q", schema.Stable, schema.Columns[0].Name)
 		}
-		if len(schema.Tags) != 5 {
-			t.Fatalf("%s: got %d tags, want 5", schema.Stable, len(schema.Tags))
+		if len(schema.Tags) != 7 {
+			t.Fatalf("%s: got %d tags, want 7", schema.Stable, len(schema.Tags))
 		}
 	}
 
@@ -84,7 +84,7 @@ func TestSchemasMatchDDL(t *testing.T) {
 	wantSingle := []string{
 		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
 		"point_type", "body_time", "ioa_value", "qds", "ov", "bl", "sb", "nt", "iv",
-		"body_raw", "device_id", "device_name", "ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
+		"body_raw", "device_name", "ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
 	}
 	got := columnNames(schemaByStable(t, StableSinglePoint))
 	if strings.Join(got, ",") != strings.Join(wantSingle, ",") {
@@ -94,12 +94,40 @@ func TestSchemasMatchDDL(t *testing.T) {
 	wantCounter := []string{
 		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
 		"point_type", "body_time", "counter_reading", "seq_number", "has_carry",
-		"is_adjusted", "is_invalid", "body_raw", "device_id", "device_name",
+		"is_adjusted", "is_invalid", "body_raw", "device_name",
 		"ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
 	}
 	got = columnNames(schemaByStable(t, StableCounter))
 	if strings.Join(got, ",") != strings.Join(wantCounter, ",") {
 		t.Fatalf("counter columns:\n got %v\nwant %v", got, wantCounter)
+	}
+}
+
+func TestFromMsgBodyTags(t *testing.T) {
+	m := validMsg()
+	m.Pm = &streamevent.PointMapping{
+		DeviceId:     "device-1",
+		DeviceName:   "1号设备",
+		BusinessType: "telemetry",
+	}
+	point, ok := FromMsgBody(m)
+	if !ok {
+		t.Fatal("expected point")
+	}
+	if len(point.Tags) != 7 {
+		t.Fatalf("got %d tags, want 7", len(point.Tags))
+	}
+	if point.Tags[5] != "device-1" || point.Tags[6] != "telemetry" {
+		t.Fatalf("unexpected device tags: %#v", point.Tags[5:])
+	}
+
+	m.Pm = nil
+	point, ok = FromMsgBody(m)
+	if !ok {
+		t.Fatal("expected point without mapping")
+	}
+	if point.Tags[5] != util.Unassigned || point.Tags[6] != util.Unassigned {
+		t.Fatalf("unmapped tags should be %q, got %#v", util.Unassigned, point.Tags[5:])
 	}
 }
 

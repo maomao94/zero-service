@@ -3,7 +3,6 @@ package logic
 import (
 	"context"
 	"fmt"
-	"sort"
 	"time"
 
 	"zero-service/app/iecscope/iecscope"
@@ -30,25 +29,19 @@ func NewQueryAnalogStatsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 	}
 }
 
-// analogAgg 单个分组单个窗口的模拟量聚合中间结果。
-type analogAgg struct {
-	ts          time.Time
-	stationID   string
-	linkID      string
-	pointID     string
-	avgWeighted float64
-	avgSamples  int64
-	max         float64
-	min         float64
-	hasValue    bool
-	sampleCount int64
-	pointSet    map[string]struct{}
-}
-
 // QueryAnalogStats 按窗口统计模拟量均值/极值/条数。
+//
+// NONE/STATION/LINK/DEVICE 分组直接下推 TDengine（PARTITION BY tag + INTERVAL），
+// 均值/极值/条数均是线性可下推聚合，无需 Go 侧二次聚合；point_count 因
+// TDengine 3.3 不支持 COUNT(DISTINCT TBNAME)，单独用 PARTITION BY TBNAME
+// 统计去重点位数。
 func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsReq) (*iecscope.QueryAnalogStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
+		return nil, err
+	}
+	// 聚合级接口不接受点位子集，点位粒度请使用 QueryPointAnalogStats。
+	if err := rejectPointIDs(filter, "QueryPointAnalogStats"); err != nil {
 		return nil, err
 	}
 	if in.PointType == nil {
@@ -80,10 +73,11 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	if err != nil {
 		return nil, err
 	}
-	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT && len(filter.pointIDs) == 0 {
-		return nil, paramMissing("group_by=POINT 时 scope.point_ids 必填")
+	// 聚合级接口拒绝 POINT 分组，引导调用方使用点位级接口 QueryPointAnalogStats。
+	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT {
+		return nil, paramInvalid("group_by=POINT 不支持，请改用 QueryPointAnalogStats 接口")
 	}
-	if err := validateStatsWindows(start, end, interval, group, len(filter.pointIDs)); err != nil {
+	if err := validateStatsWindows(start, end, interval, group, 0); err != nil {
 		return nil, err
 	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
@@ -95,29 +89,46 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 		return nil, err
 	}
 
-	aggs := map[string]*analogAgg{}
-	if err := l.collect(info, filter, group, start, end, interval, aggs); err != nil {
+	rows, err := l.collect(info, filter, group, start, end, interval)
+	if err != nil {
+		return nil, err
+	}
+	pointCounts, err := l.collectPointCounts(info, filter, group, start, end, interval)
+	if err != nil {
 		return nil, err
 	}
 
-	items := make([]windowItem[*iecscope.AnalogSample], 0, len(aggs))
-	for _, agg := range aggs {
+	items := make([]windowItem[*iecscope.AnalogSample], 0, len(rows))
+	for _, row := range rows {
+		ts := rowTime(row, "ts")
+		stationID := rowString(row, "station_id")
+		linkID := rowString(row, "link_id")
+		pointID := rowString(row, "point_id")
+		deviceID := rowString(row, "device_id")
+		count := rowInt64(row, "sample_count")
+		avg := rowFloat(row, "avg_value")
+		if count == 0 {
+			avg = 0
+		}
 		items = append(items, windowItem[*iecscope.AnalogSample]{
-			key: energyKey(agg.ts, agg.stationID, agg.linkID, agg.pointID),
+			key: energyKey(ts, stationID, linkID, pointID, deviceID),
 			value: &iecscope.AnalogSample{
-				Ts:          formatSecondTime(agg.ts),
-				StationId:   agg.stationID,
-				LinkId:      agg.linkID,
-				PointId:     agg.pointID,
-				Avg:         energyAverage(agg),
-				Max:         agg.max,
-				Min:         agg.min,
-				SampleCount: agg.sampleCount,
-				PointCount:  int64(len(agg.pointSet)),
+				Ts:           formatSecondTime(ts),
+				StationId:    stationID,
+				LinkId:       linkID,
+				PointId:      pointID,
+				Avg:          avg,
+				Max:          rowFloat(row, "max_value"),
+				Min:          rowFloat(row, "min_value"),
+				SampleCount:  count,
+				PointCount:   pointCounts[energyKey(ts, stationID, linkID, pointID, deviceID)],
+				DeviceId:     deviceID,
+				DeviceName:   rowString(row, "device_name"),
+				BusinessType: rowString(row, "business_type"),
 			},
 		})
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].key < items[j].key })
+	sortWindowItems(items)
 	samples, nextPageToken := paginateWindowItems(items, cursor, "a:", pageSize)
 	return &iecscope.QueryAnalogStatsRes{
 		Samples:       samples,
@@ -125,65 +136,89 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	}, nil
 }
 
-// collect 采集每个点位每个窗口的均值/极值/条数，分组汇总在 Go 侧完成。
-func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration, aggs map[string]*analogAgg) error {
-	selects := append(pointTags(),
+// collect 按分组维度下推 PARTITION BY tag + INTERVAL，TDengine 完成均值/极值/条数聚合。
+//
+// TDengine 3.x 的窗口子句不允许与 GROUP BY 组合，分组窗口聚合统一用
+// PARTITION BY tag；整个聚合在数据库侧完成，返回行数 = 分组数 × 窗口数，
+// 消除了点×窗口物化与 Go 内存二次聚合的开销。
+func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration) ([]tsdbx.Row, error) {
+	col := info.valueColumn
+	// 通用聚合列：AVG/MAX/MIN 跳过 NULL，COUNT(值列) 保持口径一致。
+	aggCols := []any{
 		tsdbx.WStart().As("ts"),
-		goqu.L(fmt.Sprintf("AVG(CAST(%s AS DOUBLE))", info.valueColumn)).As("avg_value"),
-		goqu.L(fmt.Sprintf("MAX(CAST(%s AS DOUBLE))", info.valueColumn)).As("max_value"),
-		goqu.L(fmt.Sprintf("MIN(CAST(%s AS DOUBLE))", info.valueColumn)).As("min_value"),
-		// 用 COUNT(值列) 作权重：AVG/MAX/MIN 均跳过 NULL，若用 COUNT(*) 会在值列出现
-		// NULL 时稀释加权均值。当前写入链路必写主值列，此处是口径防御。
-		goqu.L(fmt.Sprintf("COUNT(%s)", info.valueColumn)).As("sample_count"),
-	)
+		goqu.L(fmt.Sprintf("AVG(CAST(%s AS DOUBLE))", col)).As("avg_value"),
+		goqu.L(fmt.Sprintf("MAX(CAST(%s AS DOUBLE))", col)).As("max_value"),
+		goqu.L(fmt.Sprintf("MIN(CAST(%s AS DOUBLE))", col)).As("min_value"),
+		goqu.L(fmt.Sprintf("COUNT(%s)", col)).As("sample_count"),
+	}
+
+	var selects []any
+	var partitionCols []string
+	switch group {
+	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+		selects = append([]any{goqu.C("tag_station").As("station_id")}, aggCols...)
+		partitionCols = []string{"tag_station"}
+	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+		selects = append([]any{
+			goqu.C("tag_station").As("station_id"),
+			goqu.C("tag_link_id").As("link_id"),
+		}, aggCols...)
+		partitionCols = []string{"tag_station", "tag_link_id"}
+	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+		selects = append([]any{
+			goqu.C("tag_device_id").As("device_id"),
+			goqu.L("MAX(device_name)").As("device_name"),
+			goqu.L("MAX(tag_business_type)").As("business_type"),
+		}, aggCols...)
+		partitionCols = []string{"tag_device_id"}
+	default: // NONE：整表汇总，不加分组列。
+		selects = aggCols
+	}
+
+	query := l.svcCtx.DB.From(info.stable).Select(selects...)
+	query = filter.apply(query)
+	query = applyTimeRange(query, start, end)
+	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, partitionClause(partitionCols, energyIntervalClause(interval)))
+	if err != nil {
+		return nil, dbError(err)
+	}
+	return rows, nil
+}
+
+// collectPointCounts 统计每个分组每个窗口的去重点位数。
+//
+// TDengine 3.3 不支持 COUNT(DISTINCT TBNAME)（报 syntax error），因此单独用
+// PARTITION BY TBNAME INTERVAL 取每点位每窗口一行，再在 Go 侧按 (分组, 窗口)
+// 去重计数。窗口查询必须携带至少一个聚合函数（否则报 No valid function in window
+// query），这里附加 COUNT(*)，其值不参与 point_count 计算。
+func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration) (map[string]int64, error) {
+	keyCols := []any{tsdbx.WStart().As("ts")}
+	switch group {
+	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+		keyCols = append([]any{goqu.C("tag_station").As("station_id")}, keyCols...)
+	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+		keyCols = append([]any{goqu.C("tag_station").As("station_id"), goqu.C("tag_link_id").As("link_id")}, keyCols...)
+	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+		keyCols = append([]any{goqu.C("tag_device_id").As("device_id")}, keyCols...)
+	}
+	selects := append(keyCols, goqu.L("COUNT(*)").As("cnt"))
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval)
 	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, suffix)
 	if err != nil {
-		return dbError(err)
+		return nil, dbError(err)
 	}
+	counts := make(map[string]int64, len(rows))
 	for _, row := range rows {
-		count := rowInt64(row, "sample_count")
-		avg := rowFloat(row, "avg_value")
-		maxValue := rowFloat(row, "max_value")
-		minValue := rowFloat(row, "min_value")
-		pointID := pointIDOfRow(row)
-		agg := ensureAnalogAgg(aggs, group, rowTime(row, "ts"), rowString(row, "station_id"), rowString(row, "link_id"), pointID)
-		agg.sampleCount += count
-		agg.pointSet[pointID] = struct{}{}
-		if count > 0 {
-			agg.avgWeighted += avg * float64(count)
-			agg.avgSamples += count
-		}
-		if !agg.hasValue || maxValue > agg.max {
-			agg.max = maxValue
-		}
-		if !agg.hasValue || minValue < agg.min {
-			agg.min = minValue
-		}
-		agg.hasValue = true
+		ts := rowTime(row, "ts")
+		stationID := rowString(row, "station_id")
+		linkID := rowString(row, "link_id")
+		deviceID := rowString(row, "device_id")
+		counts[energyKey(ts, stationID, linkID, "", deviceID)]++
 	}
-	return nil
-}
-
-// ensureAnalogAgg 获取或初始化分组窗口聚合。
-func ensureAnalogAgg(aggs map[string]*analogAgg, group iecscope.EnergyGroup, ts time.Time, stationID, linkID, pointID string) *analogAgg {
-	key, groupedStation, groupedLink, groupedPoint := energyGroupKey(group, stationID, linkID, pointID)
-	fullKey := formatBucketKey(ts) + "|" + key
-	agg, ok := aggs[fullKey]
-	if !ok {
-		agg = &analogAgg{
-			ts:        ts,
-			stationID: groupedStation,
-			linkID:    groupedLink,
-			pointID:   groupedPoint,
-			pointSet:  map[string]struct{}{},
-		}
-		aggs[fullKey] = agg
-	}
-	return agg
+	return counts, nil
 }
 
 // parseAnalogPointType 解析模拟量统计的点位类型，仅允许三种模拟量。
@@ -196,12 +231,4 @@ func parseAnalogPointType(pointType iecscope.PointType) (pointTypeInfo, error) {
 	default:
 		return pointTypeInfo{}, paramInvalid("pointType 仅支持 MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT")
 	}
-}
-
-// energyAverage 返回按样本数加权的平均值。
-func energyAverage(agg *analogAgg) float64 {
-	if agg.avgSamples == 0 {
-		return 0
-	}
-	return agg.avgWeighted / float64(agg.avgSamples)
 }

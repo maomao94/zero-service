@@ -8,6 +8,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/iec104/util"
 )
 
 func TestParseTimeParam(t *testing.T) {
@@ -66,11 +67,39 @@ func TestParseScopeValidation(t *testing.T) {
 	if _, err := parseScope(&iecscope.Scope{StationId: "330-KV 一号站"}); err != nil {
 		t.Fatalf("parseScope(aligned station) error = %v, want nil", err)
 	}
+	filter, err := parseScope(&iecscope.Scope{
+		DeviceId:      " device-1 ",
+		BusinessTypes: []string{"telemetry", " telemetry ", "alarm"},
+	})
+	if err != nil {
+		t.Fatalf("parseScope(device/business) error = %v", err)
+	}
+	if filter.deviceID != "device-1" {
+		t.Fatalf("deviceID = %q", filter.deviceID)
+	}
+	if len(filter.businessTypes) != 2 || filter.businessTypes[0] != "telemetry" || filter.businessTypes[1] != "alarm" {
+		t.Fatalf("businessTypes = %#v", filter.businessTypes)
+	}
+	if _, err := parseScope(&iecscope.Scope{DeviceId: strings.Repeat("d", 65)}); err == nil {
+		t.Fatal("parseScope() error = nil for over-length device id")
+	}
+	if _, err := parseScope(&iecscope.Scope{BusinessTypes: []string{strings.Repeat("b", 65)}}); err == nil {
+		t.Fatal("parseScope() error = nil for over-length business type")
+	}
 	if _, err := parseScope(&iecscope.Scope{StationId: strings.Repeat("a", 65)}); err == nil {
 		t.Fatal("parseScope() error = nil for over-length station")
 	}
 	if _, err := parseScope(&iecscope.Scope{PointIds: []string{"bad point"}}); err == nil {
 		t.Fatal("parseScope() error = nil for invalid point id")
+	}
+	firstPoint := util.PointID("h123", 1, 1)
+	secondPoint := util.PointID("h123", 1, 2)
+	deduped, err := parseScope(&iecscope.Scope{PointIds: []string{firstPoint, " " + firstPoint + " ", secondPoint}})
+	if err != nil {
+		t.Fatalf("parseScope(duplicate point ids) error = %v", err)
+	}
+	if len(deduped.pointIDs) != 2 || deduped.pointIDs[0] != firstPoint || deduped.pointIDs[1] != secondPoint {
+		t.Fatalf("pointIDs = %#v, want deduplicated order", deduped.pointIDs)
 	}
 	if _, err := parseScope(&iecscope.Scope{}); err != nil {
 		t.Fatalf("parseScope(empty) error = %v", err)
@@ -134,6 +163,31 @@ func TestQueryConsumptionRequiresPointIDs(t *testing.T) {
 	}
 }
 
+// TestAggregateStatsRejectPointIDs 校验聚合级统计拒绝 scope.point_ids（无需数据库）。
+func TestAggregateStatsRejectPointIDs(t *testing.T) {
+	pointIDs := []string{util.PointID("h123", 1, 1)}
+	consumption := NewQueryConsumptionLogic(context.Background(), &svc.ServiceContext{})
+	if _, err := consumption.QueryConsumption(&iecscope.QueryConsumptionReq{
+		Scope:     &iecscope.Scope{PointIds: pointIDs},
+		StartTime: "2026-12-03 00:00:00",
+		EndTime:   "2026-12-04 00:00:00",
+		Interval:  "1h",
+	}); err == nil {
+		t.Fatal("QueryConsumption(pointIds) error = nil, want rejected")
+	}
+	analog := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
+	pointType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+	if _, err := analog.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
+		Scope:     &iecscope.Scope{PointIds: pointIDs},
+		PointType: &pointType,
+		StartTime: "2026-12-03 00:00:00",
+		EndTime:   "2026-12-04 00:00:00",
+		Interval:  "1h",
+	}); err == nil {
+		t.Fatal("QueryAnalogStats(pointIds) error = nil, want rejected")
+	}
+}
+
 // TestQueryAnalogStatsRejectsNonAnalog 校验模拟量统计拒绝非模拟量点位类型（无需数据库）。
 func TestQueryAnalogStatsRejectsNonAnalog(t *testing.T) {
 	counter := iecscope.PointType_POINT_TYPE_COUNTER
@@ -169,5 +223,29 @@ func TestApplyRawCursor(t *testing.T) {
 	_, end := applyRawCursor(time.Time{}, time.Time{}, cursor, true)
 	if end.UnixMicro() != cursor-1 {
 		t.Fatalf("desc end = %d, want %d", end.UnixMicro(), cursor-1)
+	}
+}
+
+func TestApplyWindowCursorDescKeepsPreviousWindow(t *testing.T) {
+	cursor := time.Date(2026, 12, 3, 12, 0, 0, 0, time.Local).UnixMicro()
+	// 倒序翻页时上一页最后一个窗口 start=12:00 已完整返回，
+	// 下一页应取 <12:00 的数据，而不是直接跳到 <11:00。
+	_, end := applyWindowCursor(time.Time{}, time.Time{}, cursor, time.Hour, true)
+	want := cursor - 1
+	if end.UnixMicro() != want {
+		t.Fatalf("desc window end = %d, want %d", end.UnixMicro(), want)
+	}
+	start, _ := applyWindowCursor(time.Time{}, time.Time{}, cursor, time.Hour, false)
+	if start.UnixMicro() != cursor+time.Hour.Microseconds() {
+		t.Fatalf("asc window start = %d, want %d", start.UnixMicro(), cursor+time.Hour.Microseconds())
+	}
+}
+
+func TestRejectPointIDs(t *testing.T) {
+	if err := rejectPointIDs(scopeFilter{pointIDs: []string{"p1"}}, "QueryPointConsumption"); err == nil {
+		t.Fatal("rejectPointIDs() error = nil for non-empty point ids")
+	}
+	if err := rejectPointIDs(scopeFilter{}, "QueryPointConsumption"); err != nil {
+		t.Fatalf("rejectPointIDs(empty) error = %v", err)
 	}
 }

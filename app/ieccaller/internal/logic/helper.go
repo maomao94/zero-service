@@ -5,9 +5,9 @@ import (
 	"strconv"
 
 	"zero-service/app/ieccaller/ieccaller"
-	"zero-service/app/ieccaller/internal/model/gormmodel"
 	"zero-service/common/carbonx"
 	"zero-service/common/iec104/util"
+	"zero-service/model"
 )
 
 // resolvePointID 优先使用显式 pointId；未提供时由 linkId 或 host/port 计算。
@@ -38,33 +38,34 @@ func resolvePointID(pointID, linkID, host string, port, coa, ioa int64) (string,
 	return id, nil
 }
 
-func toPbDevicePointMapping(m *gormmodel.GormDevicePointMapping) *ieccaller.PbDevicePointMapping {
+func toPbDevicePointMapping(m *model.IecDevicePointMapping) *ieccaller.PbDevicePointMapping {
 	if m == nil {
 		return nil
 	}
 	id, _ := strconv.ParseInt(m.Id, 10, 64)
 	return &ieccaller.PbDevicePointMapping{
-		Id:          id,
-		CreateTime:  carbonx.FormatDateTimeMicro(m.CreateTime),
-		UpdateTime:  carbonx.FormatDateTimeMicro(m.UpdateTime),
-		CreateUser:  m.CreateUser,
-		UpdateUser:  m.UpdateUser,
-		DeptCode:    m.DeptCode,
-		Station:     m.Station,
-		LinkId:      m.LinkId,
-		Host:        m.Host,
-		Port:        int64(m.Port),
-		PointId:     m.PointId.String,
-		Coa:         int64(m.Coa),
-		Ioa:         int64(m.Ioa),
-		DeviceId:    m.DeviceId,
-		DeviceName:  m.DeviceName,
-		EnablePush:  int32(m.EnablePush),
-		Description: m.Description.String,
-		Ext1:        m.Ext1.String,
-		Ext2:        m.Ext2.String,
-		Ext3:        m.Ext3.String,
-		Ext4:        m.Ext4.String,
-		Ext5:        m.Ext5.String,
+		Id:           id,
+		CreateTime:   carbonx.FormatDateTimeMicro(m.CreateTime),
+		UpdateTime:   carbonx.FormatDateTimeMicro(m.UpdateTime),
+		CreateUser:   m.CreateUser,
+		UpdateUser:   m.UpdateUser,
+		DeptCode:     m.DeptCode,
+		Station:      m.Station,
+		LinkId:       m.LinkId,
+		Host:         m.Host,
+		Port:         int64(m.Port),
+		PointId:      m.PointId.String,
+		Coa:          int64(m.Coa),
+		Ioa:          int64(m.Ioa),
+		DeviceId:     m.DeviceId,
+		DeviceName:   m.DeviceName,
+		BusinessType: m.BusinessType,
+		EnablePush:   int32(m.EnablePush),
+		Description:  m.Description.String,
+		Ext1:         m.Ext1.String,
+		Ext2:         m.Ext2.String,
+		Ext3:         m.Ext3.String,
+		Ext4:         m.Ext4.String,
+		Ext5:         m.Ext5.String,
 	}
 }

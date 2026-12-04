@@ -19,19 +19,24 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IecScope_ListStations_FullMethodName      = "/iecscope.IecScope/ListStations"
-	IecScope_ListLinks_FullMethodName         = "/iecscope.IecScope/ListLinks"
-	IecScope_ListPoints_FullMethodName        = "/iecscope.IecScope/ListPoints"
-	IecScope_QueryLatest_FullMethodName       = "/iecscope.IecScope/QueryLatest"
-	IecScope_QuerySeries_FullMethodName       = "/iecscope.IecScope/QuerySeries"
-	IecScope_QueryRecords_FullMethodName      = "/iecscope.IecScope/QueryRecords"
-	IecScope_QueryTypeStats_FullMethodName    = "/iecscope.IecScope/QueryTypeStats"
-	IecScope_QueryPointStats_FullMethodName   = "/iecscope.IecScope/QueryPointStats"
-	IecScope_QueryConsumption_FullMethodName  = "/iecscope.IecScope/QueryConsumption"
-	IecScope_QueryAnalogStats_FullMethodName  = "/iecscope.IecScope/QueryAnalogStats"
-	IecScope_QueryRaw_FullMethodName          = "/iecscope.IecScope/QueryRaw"
-	IecScope_GetDataDictionary_FullMethodName = "/iecscope.IecScope/GetDataDictionary"
-	IecScope_ListTables_FullMethodName        = "/iecscope.IecScope/ListTables"
+	IecScope_ListStations_FullMethodName          = "/iecscope.IecScope/ListStations"
+	IecScope_ListLinks_FullMethodName             = "/iecscope.IecScope/ListLinks"
+	IecScope_ListPoints_FullMethodName            = "/iecscope.IecScope/ListPoints"
+	IecScope_QueryLatest_FullMethodName           = "/iecscope.IecScope/QueryLatest"
+	IecScope_QuerySeries_FullMethodName           = "/iecscope.IecScope/QuerySeries"
+	IecScope_QueryRecords_FullMethodName          = "/iecscope.IecScope/QueryRecords"
+	IecScope_QueryTypeStats_FullMethodName        = "/iecscope.IecScope/QueryTypeStats"
+	IecScope_QueryPointStats_FullMethodName       = "/iecscope.IecScope/QueryPointStats"
+	IecScope_QueryConsumption_FullMethodName      = "/iecscope.IecScope/QueryConsumption"
+	IecScope_QueryPointConsumption_FullMethodName = "/iecscope.IecScope/QueryPointConsumption"
+	IecScope_QueryAnalogStats_FullMethodName      = "/iecscope.IecScope/QueryAnalogStats"
+	IecScope_QueryPointAnalogStats_FullMethodName = "/iecscope.IecScope/QueryPointAnalogStats"
+	IecScope_QueryCountStats_FullMethodName       = "/iecscope.IecScope/QueryCountStats"
+	IecScope_QueryRaw_FullMethodName              = "/iecscope.IecScope/QueryRaw"
+	IecScope_GetDataDictionary_FullMethodName     = "/iecscope.IecScope/GetDataDictionary"
+	IecScope_ListBusinessTypes_FullMethodName     = "/iecscope.IecScope/ListBusinessTypes"
+	IecScope_ListDevices_FullMethodName           = "/iecscope.IecScope/ListDevices"
+	IecScope_ListTables_FullMethodName            = "/iecscope.IecScope/ListTables"
 )
 
 // IecScopeClient is the client API for IecScope service.
@@ -68,14 +73,28 @@ type IecScopeClient interface {
 	QueryTypeStats(ctx context.Context, in *QueryTypeStatsReq, opts ...grpc.CallOption) (*QueryTypeStatsRes, error)
 	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
 	QueryPointStats(ctx context.Context, in *QueryPointStatsReq, opts ...grpc.CallOption) (*QueryPointStatsRes, error)
-	// 累计量统计：按站点/装置/点位统计窗口内累计量差值（用电量等）。
+	// 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
+	// 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 	QueryConsumption(ctx context.Context, in *QueryConsumptionReq, opts ...grpc.CallOption) (*QueryConsumptionRes, error)
-	// 模拟量统计：按站点/装置/点位统计窗口内模拟量均值/极值/条数。
+	// 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
+	// scope.point_ids 必填（最多 200 个），每点位每窗口一行。
+	QueryPointConsumption(ctx context.Context, in *QueryPointConsumptionReq, opts ...grpc.CallOption) (*QueryPointConsumptionRes, error)
+	// 模拟量统计：按站点/装置/业务设备聚合窗口内模拟量均值/极值/条数；
+	// 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 	QueryAnalogStats(ctx context.Context, in *QueryAnalogStatsReq, opts ...grpc.CallOption) (*QueryAnalogStatsRes, error)
+	// 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，
+	// scope.point_ids 必填（最多 200 个），每点位每窗口一行。
+	QueryPointAnalogStats(ctx context.Context, in *QueryPointAnalogStatsReq, opts ...grpc.CallOption) (*QueryPointAnalogStatsRes, error)
+	// 计数统计：按时间粒度统计窗口内记录条数（告警、事件、报文等）。
+	QueryCountStats(ctx context.Context, in *QueryCountStatsReq, opts ...grpc.CallOption) (*QueryCountStatsRes, error)
 	// 自定义只读 SQL：仅限内部运维/业务自助查询，严禁通过开放网关对外暴露。
 	QueryRaw(ctx context.Context, in *QueryRawReq, opts ...grpc.CallOption) (*QueryRawRes, error)
 	// 业务数据字典：点位类型、ASDU 类型、品质、状态、命令等固定枚举，供前端渲染。
 	GetDataDictionary(ctx context.Context, in *GetDataDictionaryReq, opts ...grpc.CallOption) (*GetDataDictionaryRes, error)
+	// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
+	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
+	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
 	// 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
 	ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error)
 }
@@ -178,10 +197,40 @@ func (c *iecScopeClient) QueryConsumption(ctx context.Context, in *QueryConsumpt
 	return out, nil
 }
 
+func (c *iecScopeClient) QueryPointConsumption(ctx context.Context, in *QueryPointConsumptionReq, opts ...grpc.CallOption) (*QueryPointConsumptionRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryPointConsumptionRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryPointConsumption_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecScopeClient) QueryAnalogStats(ctx context.Context, in *QueryAnalogStatsReq, opts ...grpc.CallOption) (*QueryAnalogStatsRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(QueryAnalogStatsRes)
 	err := c.cc.Invoke(ctx, IecScope_QueryAnalogStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) QueryPointAnalogStats(ctx context.Context, in *QueryPointAnalogStatsReq, opts ...grpc.CallOption) (*QueryPointAnalogStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryPointAnalogStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryPointAnalogStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) QueryCountStats(ctx context.Context, in *QueryCountStatsReq, opts ...grpc.CallOption) (*QueryCountStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryCountStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryCountStats_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -202,6 +251,26 @@ func (c *iecScopeClient) GetDataDictionary(ctx context.Context, in *GetDataDicti
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetDataDictionaryRes)
 	err := c.cc.Invoke(ctx, IecScope_GetDataDictionary_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBusinessTypesRes)
+	err := c.cc.Invoke(ctx, IecScope_ListBusinessTypes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDevicesRes)
+	err := c.cc.Invoke(ctx, IecScope_ListDevices_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -252,14 +321,28 @@ type IecScopeServer interface {
 	QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error)
 	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
 	QueryPointStats(context.Context, *QueryPointStatsReq) (*QueryPointStatsRes, error)
-	// 累计量统计：按站点/装置/点位统计窗口内累计量差值（用电量等）。
+	// 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
+	// 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 	QueryConsumption(context.Context, *QueryConsumptionReq) (*QueryConsumptionRes, error)
-	// 模拟量统计：按站点/装置/点位统计窗口内模拟量均值/极值/条数。
+	// 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
+	// scope.point_ids 必填（最多 200 个），每点位每窗口一行。
+	QueryPointConsumption(context.Context, *QueryPointConsumptionReq) (*QueryPointConsumptionRes, error)
+	// 模拟量统计：按站点/装置/业务设备聚合窗口内模拟量均值/极值/条数；
+	// 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 	QueryAnalogStats(context.Context, *QueryAnalogStatsReq) (*QueryAnalogStatsRes, error)
+	// 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，
+	// scope.point_ids 必填（最多 200 个），每点位每窗口一行。
+	QueryPointAnalogStats(context.Context, *QueryPointAnalogStatsReq) (*QueryPointAnalogStatsRes, error)
+	// 计数统计：按时间粒度统计窗口内记录条数（告警、事件、报文等）。
+	QueryCountStats(context.Context, *QueryCountStatsReq) (*QueryCountStatsRes, error)
 	// 自定义只读 SQL：仅限内部运维/业务自助查询，严禁通过开放网关对外暴露。
 	QueryRaw(context.Context, *QueryRawReq) (*QueryRawRes, error)
 	// 业务数据字典：点位类型、ASDU 类型、品质、状态、命令等固定枚举，供前端渲染。
 	GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error)
+	// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
+	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
+	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
 	// 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
 	ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error)
 	mustEmbedUnimplementedIecScopeServer()
@@ -299,14 +382,29 @@ func (UnimplementedIecScopeServer) QueryPointStats(context.Context, *QueryPointS
 func (UnimplementedIecScopeServer) QueryConsumption(context.Context, *QueryConsumptionReq) (*QueryConsumptionRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryConsumption not implemented")
 }
+func (UnimplementedIecScopeServer) QueryPointConsumption(context.Context, *QueryPointConsumptionReq) (*QueryPointConsumptionRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryPointConsumption not implemented")
+}
 func (UnimplementedIecScopeServer) QueryAnalogStats(context.Context, *QueryAnalogStatsReq) (*QueryAnalogStatsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryAnalogStats not implemented")
+}
+func (UnimplementedIecScopeServer) QueryPointAnalogStats(context.Context, *QueryPointAnalogStatsReq) (*QueryPointAnalogStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryPointAnalogStats not implemented")
+}
+func (UnimplementedIecScopeServer) QueryCountStats(context.Context, *QueryCountStatsReq) (*QueryCountStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryCountStats not implemented")
 }
 func (UnimplementedIecScopeServer) QueryRaw(context.Context, *QueryRawReq) (*QueryRawRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryRaw not implemented")
 }
 func (UnimplementedIecScopeServer) GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetDataDictionary not implemented")
+}
+func (UnimplementedIecScopeServer) ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBusinessTypes not implemented")
+}
+func (UnimplementedIecScopeServer) ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDevices not implemented")
 }
 func (UnimplementedIecScopeServer) ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTables not implemented")
@@ -494,6 +592,24 @@ func _IecScope_QueryConsumption_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_QueryPointConsumption_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryPointConsumptionReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryPointConsumption(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryPointConsumption_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryPointConsumption(ctx, req.(*QueryPointConsumptionReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecScope_QueryAnalogStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(QueryAnalogStatsReq)
 	if err := dec(in); err != nil {
@@ -508,6 +624,42 @@ func _IecScope_QueryAnalogStats_Handler(srv interface{}, ctx context.Context, de
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).QueryAnalogStats(ctx, req.(*QueryAnalogStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_QueryPointAnalogStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryPointAnalogStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryPointAnalogStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryPointAnalogStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryPointAnalogStats(ctx, req.(*QueryPointAnalogStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_QueryCountStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryCountStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryCountStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryCountStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryCountStats(ctx, req.(*QueryCountStatsReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -544,6 +696,42 @@ func _IecScope_GetDataDictionary_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).GetDataDictionary(ctx, req.(*GetDataDictionaryReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListBusinessTypes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBusinessTypesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListBusinessTypes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListBusinessTypes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListBusinessTypes(ctx, req.(*ListBusinessTypesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDevicesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListDevices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListDevices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListDevices(ctx, req.(*ListDevicesReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -610,8 +798,20 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IecScope_QueryConsumption_Handler,
 		},
 		{
+			MethodName: "QueryPointConsumption",
+			Handler:    _IecScope_QueryPointConsumption_Handler,
+		},
+		{
 			MethodName: "QueryAnalogStats",
 			Handler:    _IecScope_QueryAnalogStats_Handler,
+		},
+		{
+			MethodName: "QueryPointAnalogStats",
+			Handler:    _IecScope_QueryPointAnalogStats_Handler,
+		},
+		{
+			MethodName: "QueryCountStats",
+			Handler:    _IecScope_QueryCountStats_Handler,
 		},
 		{
 			MethodName: "QueryRaw",
@@ -620,6 +820,14 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetDataDictionary",
 			Handler:    _IecScope_GetDataDictionary_Handler,
+		},
+		{
+			MethodName: "ListBusinessTypes",
+			Handler:    _IecScope_ListBusinessTypes_Handler,
+		},
+		{
+			MethodName: "ListDevices",
+			Handler:    _IecScope_ListDevices_Handler,
 		},
 		{
 			MethodName: "ListTables",

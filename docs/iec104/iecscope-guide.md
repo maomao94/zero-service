@@ -10,7 +10,8 @@
 站点 Station（tag_station）
   └── 装置 Link（tag_link_id，一条 host + port 采集链路）
         └── 点位 Point（tag_point_id，104 的 coa + ioa）
-              └── 业务设备 Device（device_id，点位映射人工配置，可空）
+              └── 业务设备 Device（tag_device_id，点位映射维护，未配置为 __unassigned__）
+                    └── 业务类型 BusinessType（tag_business_type，点位映射维护，未配置为 __unassigned__）
 ```
 
 | 概念 | 字段 | 是否必有 | 说明 |
@@ -18,7 +19,8 @@
 | 站点 | `station_id` | 是 | 业务站点，例如 `330KV` |
 | 装置 | `link_id` | 是 | 采集链路，一条链路对应一台动环装置/规约设备 |
 | 点位 | `point_id` | 是 | 全局唯一，格式 `<linkId>_<base36(coa + 0x00 + ioa)>` |
-| 业务设备 | `device_id` | 否 | 业务侧手工配置，为空表示该点位未配置设备 |
+| 业务设备 | `device_id` | 是（TAG） | 点位映射维护；未配置时为 `__unassigned__` |
+| 业务类型 | `business_type` | 是（TAG） | 业务类型编码；未配置时为 `__unassigned__` |
 
 所有统计以**点位**为最小单位，装置维度固定用 `link_id`，不要用 `device_id` 当装置数口径。
 
@@ -55,11 +57,14 @@
 - 库名 `iec104`，稳定表 `iec_*`，一次数据查询只查一张表；
 - 点位对应子表：`TBNAME` 是子表名，`tag_point_id` / `tag_station` / `tag_link_id` 是标签；
 - 常用语法：
-  - `GROUP BY TBNAME`：按点位聚合；
+  - `GROUP BY TBNAME`：按点位聚合（不叠加 INTERVAL）；
   - `PARTITION BY TBNAME`：按点位分区；
+  - `PARTITION BY tag_*`：按标签分区做窗口聚合；
   - `LAST_ROW(col)`：每个分区最后一行；
   - `INTERVAL(nu)`：按微秒窗口聚合；
   - `_wstart`：窗口起点；
+- **窗口聚合不能用 `GROUP BY`**：TDengine 3.x 的窗口子句（`INTERVAL`）不允许与 `GROUP BY`
+  一起使用，所有需要分组的窗口聚合只能用 `PARTITION BY tag`（或 `PARTITION BY TBNAME`）；
 - 禁止 `SELECT DISTINCT ... ORDER BY tag_*`，TDengine 3.x 会报 `Executor internal error`。
 
 ## 3. 接口总览
@@ -74,12 +79,20 @@
 | `QueryRecords` | 单个点位的原始记录明细 | 排查、审计、回放 |
 | `QueryTypeStats` | 每种类型多少点位、多少数据、多少活跃 | 运维总览 |
 | `QueryPointStats` | 每个点位多少数据、首末时间、最新值、断流 | 点表体检、TopN |
-| `QueryConsumption` | 累计量窗口差值（用电量），按站/装置/点位汇总 | 能效分析、用电日报 |
-| `QueryAnalogStats` | 模拟量窗口均值/极值/条数，按站/装置/点位汇总 | 能效分析、趋势报表 |
+| `QueryConsumption` | 累计量窗口差值（用电量），按站/装置/设备汇总 | 能效分析、用电日报 |
+| `QueryPointConsumption` | 指定点位集合的累计量窗口差值，每点位每窗口一行 | 分项计量、重点回路 |
+| `QueryAnalogStats` | 模拟量窗口均值/极值/条数，按站/装置/设备汇总 | 能效分析、趋势报表 |
+| `QueryPointAnalogStats` | 指定点位集合的模拟量窗口均值/极值/条数 | 分项趋势、重点回路 |
+| `QueryCountStats` | 按年/月/日/时统计窗口内记录条数（告警/事件计数） | 告警统计、事件报表 |
 | `QueryRaw` | 自定义只读 SQL（仅内部） | 运维排查、临时分析 |
 | `GetDataDictionary` | 点位类型/ASDU/品质/状态/命令等固定枚举 | 前端下拉、指令展示、枚举翻译 |
+| `ListBusinessTypes` | 业务类型字典（来自关系库） | 业务类型下拉 |
+| `ListDevices` | 设备下拉，按点位映射聚合 | 设备筛选、分项计量 |
+| `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
 
-> **单类型规则**：`ListPoints`、`QueryLatest`、`QueryPointStats`、`QueryAnalogStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QueryConsumption` 只查累计量，无需传 `point_type`；`ListStations`、`ListLinks`、`QueryTypeStats` 属于概览/分布接口，允许跨类型聚合。
+> **单类型规则**：`ListPoints`、`QueryLatest`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QueryConsumption` / `QueryPointConsumption` 只查累计量，无需传 `point_type`；`ListStations`、`ListLinks`、`QueryTypeStats` 属于概览/分布接口，允许跨类型聚合。
+>
+> **point_ids 规则**：`ListPoints`、`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 支持 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
 > **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——单点 0 … 成组单点 11、未知 20。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为 optional，漏传返回参数缺失错误，不会静默按单点查询。
 
@@ -184,31 +197,39 @@ GROUP BY tag_station, tag_link_id;
 
 **请求参数**
 
-`Scope`：`station_id`、`link_id`、`point_ids`；`point_type` 必填；`page_size` / `page_token`。
+`Scope`：`station_id`、`link_id`、`point_ids`、`device_id`、`business_types`；`point_type` 必填；`page_size` / `page_token`。
 
 **返回**
 
-`PointItem`：`point_id`、`station_id`、`link_id`、`point_type`、`value_type`。
+`PointItem`：`point_id`、`station_id`、`link_id`、`point_type`、`value_type`、`coa`、`ioa`、`device_id`、`device_name`、`business_type`。
 
 **SQL**
 
 单类型、单表、`point_id` keyset 分页：
 
 ```sql
-SELECT TBNAME,
-       tag_point_id,
-       tag_station,
-       tag_link_id
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_coa           AS coa,
+       tag_ioa           AS ioa,
+       tag_device_id     AS device_id,
+       tag_business_type AS business_type,
+       MAX(device_name)  AS device_name
 FROM iec104.iec_measured_float
-WHERE tag_station = '<station>'           -- 可选
-  AND tag_link_id = '<link_id>'           -- 可选
-  AND tag_point_id > '<cursor>'           -- 首页为空
+WHERE tag_station = '<station>'            -- 可选
+  AND tag_link_id = '<link_id>'            -- 可选
+  AND tag_point_id IN ('<id1>', '<id2>')   -- 可选，scope.point_ids
+  AND tag_device_id = '<device_id>'        -- 可选
+  AND tag_business_type IN ('<type1>')     -- 可选
+  AND tag_point_id > '<cursor>'            -- 首页为空
 GROUP BY TBNAME
 ORDER BY tag_point_id ASC
 LIMIT <page_size + 1>;
 ```
 
-多取一条用于判断 `next_page_token`。
+多取一条用于判断 `next_page_token`；`tag_point_id` 是 keyset 游标列。
 
 ## 5. 实时数据
 
@@ -235,27 +256,34 @@ LIMIT <page_size + 1>;
 先按 `ListPoints` 的 keyset 取一页点位，再取最新一行：
 
 ```sql
-SELECT TBNAME,
-       tag_point_id,
-       tag_station,
-       tag_link_id,
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_coa           AS coa,
+       tag_ioa           AS ioa,
+       tag_device_id     AS device_id,
+       tag_business_type AS business_type,
        LAST_ROW(ts)           AS ts,
-       LAST_ROW(ioa_value)    AS ioa_value,
+       LAST_ROW(asdu)         AS asdu,
+       LAST_ROW(asdu_type_id) AS asdu_type_id,
+       LAST_ROW(ioa_value)    AS ioa_value,   -- 值列按超表不同
        LAST_ROW(qds)          AS qds,
        LAST_ROW(ov)           AS ov,
        LAST_ROW(bl)           AS bl,
        LAST_ROW(sb)           AS sb,
        LAST_ROW(nt)           AS nt,
        LAST_ROW(iv)           AS iv,
-       LAST_ROW(asdu)         AS asdu,
-       LAST_ROW(asdu_type_id) AS asdu_type_id,
-       LAST_ROW(device_id)    AS device_id
+       LAST_ROW(device_name)  AS device_name,
+       LAST_ROW(ext_1)        AS ext_1
+       -- 其余普通列按超表 schema 逐个 LAST_ROW(col)
 FROM iec104.iec_measured_float
 WHERE tag_point_id IN ('<id1>', '<id2>')
 PARTITION BY TBNAME;
 ```
 
-`include_body_raw=false` 时不选择 `body_raw`。`LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。
+`include_body_raw=false` 时不选择 `body_raw`。普通列按超表 schema 全部走 `LAST_ROW(col)`；
+`LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。
 
 ## 6. 历史数据
 
@@ -277,7 +305,7 @@ LIMIT <page_size + 1>;
 
 ```sql
 SELECT _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS agg_value
+       AVG(CAST(ioa_value AS DOUBLE)) AS point_value
 FROM iec104.iec_measured_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '<start_time>'
@@ -289,24 +317,27 @@ LIMIT <page_size + 1>;
 
 - `COUNT` 不做 CAST，其余函数统一 `CAST(... AS DOUBLE)`，兼容 BOOL/整型/浮点；
 - 24h 窗口使用 `INTERVAL(1d, 16h)`，按 Asia/Shanghai 本地零点对齐；
-- 倒序时 `ORDER BY ts DESC`，游标按 `ts` 推进。
+- 原始点正序游标为 `ts + 1µs`，倒序为 `ts - 1µs`；
+- 降采样正序游标为 `窗口起点 + interval`，倒序为 `窗口起点 - 1µs`（先排除已返回窗口，再由 INTERVAL 重新对齐），避免跳过或截断紧邻窗口。
 
 ### 6.2 QueryRecords：原始记录
 
 ```sql
-SELECT TBNAME,
-       tag_point_id,
-       tag_station,
-       tag_link_id,
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_coa           AS coa,
+       tag_ioa           AS ioa,
+       tag_device_id     AS device_id,
+       tag_business_type AS business_type,
        ts,
-       ioa_value,
-       qds,
-       ov, bl, sb, nt, iv,
-       asdu,
-       asdu_type_id,
-       body_time,
-       device_id,
+       msg_id, trace_id, host_v, port_v,
+       asdu, asdu_type_id, point_type, body_time,
+       ioa_value, qds, ov, bl, sb, nt, iv,
+       device_name,
        body_raw
+-- 其余 ext_1 ~ ext_5 等普通列按超表 schema 一并选择
 FROM iec104.iec_measured_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '<start_time>'
@@ -316,6 +347,8 @@ LIMIT <page_size + 1>;
 ```
 
 `body_raw` 只在 `include_body_raw=true` 时选择，避免每页 1000 条 × 8KB 的报文。
+值列与品质列按超表不同：`iec_counter` 使用 `counter_reading`、`is_invalid`，
+保护事件类使用 `event`/`oci`/`scd`，普通遥测/遥信使用 `ioa_value` 与 QDS 列。
 
 ## 7. 运维统计
 
@@ -373,14 +406,17 @@ WHERE ts >= '<start_time>'
 单类型、单表，SQL 直接分页：
 
 ```sql
-SELECT TBNAME,
-       tag_point_id,
-       tag_station,
-       tag_link_id,
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_device_id     AS device_id,
+       tag_business_type AS business_type,
        COUNT(*) AS data_count,
-       SUM(CASE WHEN iv THEN 1 ELSE 0 END) AS invalid_count,
        FIRST(ts) AS first_ts,
-       LAST(ts)  AS last_ts
+       LAST(ts)  AS last_ts,
+       SUM(CASE WHEN iv THEN 1 ELSE 0 END) AS invalid_count
+       -- iec_counter 用 SUM(CASE WHEN is_invalid THEN 1 ELSE 0 END)
 FROM iec104.iec_measured_float
 WHERE tag_station = '<station>'
   AND ts >= '<start_time>'
@@ -388,11 +424,11 @@ WHERE tag_station = '<station>'
 GROUP BY TBNAME
 HAVING LAST(ts) < '<last_ts_before>'      -- 断流过滤，可省略
 ORDER BY data_count DESC, tag_point_id ASC
-LIMIT <offset + page_size + 1>;
+LIMIT <page_size + 1> OFFSET <offset>;
 ```
 
-服务层取回 `offset + page_size + 1` 行后在内存里按同样排序规则切片出当前页；
-`HAVING` 写法与上文的实现一致。
+`LIMIT page_size + 1` 仍用于探测下一页，`OFFSET` 由 TDengine 直接跳过；
+服务层只拿当前页数据并切掉探测行，不会把 offset 之前的数据拉回内存。
 
 > **断流排查不要传 start_time / end_time**：带时间窗查询时，窗口内没有数据的子表
 > 会产出 `COUNT=0、LAST=NULL` 的组，`NULL < last_ts_before` 恒为假，这些组会被
@@ -412,13 +448,17 @@ LIMIT <offset + page_size + 1>;
 当前页最新值：
 
 ```sql
-SELECT TBNAME,
-       tag_point_id,
-       tag_station,
-       tag_link_id,
-       LAST_ROW(ts)        AS last_ts,
-       LAST_ROW(device_id) AS device_id,
-       LAST_ROW(ioa_value) AS last_value
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_coa           AS coa,
+       tag_ioa           AS ioa,
+       tag_device_id     AS device_id,
+       tag_business_type AS business_type,
+       LAST_ROW(ts)          AS last_ts,
+       LAST_ROW(device_name) AS device_name,
+       LAST_ROW(ioa_value)   AS last_value   -- 值列按超表不同
 FROM iec104.iec_measured_float
 WHERE tag_point_id IN ('<id1>', '<id2>')
 PARTITION BY TBNAME;
@@ -428,70 +468,201 @@ PARTITION BY TBNAME;
 
 > 更完整的字段、空值场景和示例见 [能效统计详解](./iecscope-queryenergy.md)。
 
-两个窗口统计接口只提供基础聚合数据，不计算峰谷平、负荷率等业务 KPI，按业务拆成两个入口：
+窗口统计按业务拆成四个入口：
 
-- `QueryConsumption`：累计量窗口差值（用电量等），只查 `iec_counter`，无需传 `point_type`；
-- `QueryAnalogStats`：模拟量窗口均值/极值/条数，`point_type` 必须是三种模拟量之一。
+- `QueryConsumption`：累计量窗口差值（用电量等）聚合级统计，只查 `iec_counter`，无需传 `point_type`；
+- `QueryAnalogStats`：模拟量窗口均值/极值/条数聚合级统计，`point_type` 必须是三种模拟量之一；
+- `QueryPointConsumption`：累计量点位级统计，`scope.point_ids` 必填，每点位每窗口一行；
+- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 必填，每点位每窗口一行。
+
+聚合级接口不接受 `scope.point_ids`，分组维度只支持 `NONE/STATION/LINK/DEVICE`；
+需要按点位粒度统计时使用对应的点位级接口。
 
 ### 8.1 请求参数
 
-两接口除 `point_type` 外参数一致：
+聚合级两接口除 `point_type` 外参数一致：
 
 | 参数 | QueryConsumption | QueryAnalogStats |
 | --- | --- | --- |
-| `scope` | 站点/装置/点位过滤 | 同左 |
+| `scope` | 站点/装置/设备/业务类型过滤；不接受 `point_ids` | 同左 |
 | `point_type` | 无此字段（固定累计量） | 必填：`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT` |
 | `start_time` / `end_time` | 必填，统计窗口 | 必填 |
 | `interval` | 必填，粒度 `1m` ~ `24h`，24h 按本地零点对齐 | 同左 |
-| `group_by` | `NONE/STATION/LINK/POINT`；`POINT` 时 `scope.point_ids` 必填 | 同左 |
+| `group_by` | `NONE/STATION/LINK/DEVICE` | 同左 |
 | `page_size` / `page_token` | 分页，按 `(窗口, 分组键)` keyset | 同左 |
 
-**上限**：统计窗口数（`(end-start)/interval` 向上取整）不能超过 2000；`group_by=POINT` 时窗口数 × 点位数不能超过 20000，超出直接报参数越界，请缩小时间范围或调大 `interval`。
+**上限**：
+- 统计窗口数（`(end-start)/interval` 向上取整）不能超过 2000。
+- `QueryConsumption` 额外受**点位数 ≤ 500** 的上限保护（上限详见 8.2）；`QueryAnalogStats` 分组下推数据库，无此限制。
+- 点位级接口 `scope.point_ids` 最多 200 个（自动去重），窗口数 × 点位数不能超过 20000，超出直接报参数越界。
 
 ### 8.2 QueryConsumption 窗口 SQL
 
+累计量差值（`consumption = LAST - FIRST`）依赖 per-point 窗口首末值与复位检测，
+无法下推 GROUP BY；NONE/STATION/LINK/DEVICE 分组均使用 `PARTITION BY TBNAME`
+取每点位每窗口的首末值，然后在 Go 侧汇总。
+
+物化行数 = 点位数 × 窗口数，受**点位数 ≤ 500**上限保护（先
+`SELECT COUNT(*) FROM (SELECT DISTINCT TBNAME ...)` 校验），防止大站长周期请求把海量行拉回内存导致 OOM。
+
 ```sql
-SELECT TBNAME,
-       tag_station,
-       tag_link_id,
-       tag_point_id,
-       _wstart AS ts,
-       FIRST(counter_reading) AS first_value,
-       LAST(counter_reading)  AS last_value,
-       COUNT(*)               AS sample_count,
-       MAX(CAST(has_carry AS INT))   AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted
+SELECT TBNAME             AS table_name,
+       tag_point_id       AS point_id,
+       tag_station        AS station_id,
+       tag_link_id        AS link_id,
+       tag_coa            AS coa,
+       tag_ioa            AS ioa,
+       tag_device_id      AS device_id,
+       tag_business_type  AS business_type,
+       _wstart            AS ts,
+       FIRST(counter_reading)       AS first_value,
+       LAST(counter_reading)        AS last_value,
+       COUNT(*)                     AS sample_count,
+       MAX(CAST(has_carry AS INT))  AS has_carry,
+       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
+       MAX(device_name)             AS device_name
 FROM iec104.iec_counter
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
 PARTITION BY TBNAME
-INTERVAL(3600000000u);
+INTERVAL(1h);  -- 24h 窗口用 INTERVAL(1d, 16h)，非整小时用 INTERVAL(<微秒>u)
 ```
+
+Go 侧遍历每行，按 `group_by` 维度（通过 `energyGroupKey` 映射）汇总到分组窗口键；
+`delta < 0` / `has_carry` / `is_adjusted` 触发复位标记，该窗口差值丢弃。
 
 ### 8.3 QueryAnalogStats 窗口 SQL
 
+NONE/STATION/LINK/DEVICE 分组已下推为 `PARTITION BY tag + INTERVAL`，数据库侧直接完成聚合，
+返回行数 = 分组数 × 窗口数；点位级 `QueryPointAnalogStats` 使用 `PARTITION BY TBNAME`，
+行数 = 点位数 × 窗口数：
+
 ```sql
-SELECT TBNAME,
-       tag_station,
-       tag_link_id,
-       tag_point_id,
+-- group_by=STATION 示例
+SELECT tag_station AS station_id,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
-       COUNT(*) AS sample_count
+       COUNT(ioa_value) AS sample_count
+FROM iec104.iec_measured_float
+WHERE ts >= '<start_time>'
+  AND ts <= '<end_time>'
+PARTITION BY tag_station
+INTERVAL(1h);
+```
+
+> **为什么是 `PARTITION BY` 而不是 `GROUP BY`**：TDengine 3.x 的窗口子句（`INTERVAL`）
+> 不允许与 `GROUP BY` 一起使用（报 `GROUP BY and WINDOW-clause can't be used together`），
+> 所有需要分组的窗口聚合只能使用 `PARTITION BY tag`。
+
+`avg` 为数据库原生窗口均值（等价于按样本数加权）。`point_count` 因 TDengine 3.3
+不支持 `COUNT(DISTINCT TBNAME)`，由服务端单独用 `PARTITION BY TBNAME INTERVAL` 取
+每点位每窗口一行、再在 Go 侧去重计数，返回每个（分组, 窗口）的去重点位数。
+三种模拟量类型（`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT`）的值列均为
+`ioa_value`，仅稳定表不同（`iec_measured_scaled / iec_measured_normal / iec_measured_float`）。
+
+点位级接口 `QueryPointAnalogStats` 固定按点位分区，每点位每窗口一行，`point_count` 恒为 1：
+
+```sql
+SELECT tag_point_id      AS point_id,
+       tag_station       AS station_id,
+       tag_link_id       AS link_id,
+       tag_device_id     AS device_id,
+       MAX(device_name)  AS device_name,
+       tag_business_type AS business_type,
+       _wstart           AS ts,
+       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
+       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
+       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       COUNT(ioa_value)                AS sample_count,
+       1                               AS point_count
 FROM iec104.iec_measured_float
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
 PARTITION BY TBNAME
-INTERVAL(3600000000u);
+INTERVAL(1h);
 ```
 
 ### 8.4 计算规则
 
-- 累计量：`consumption = last - first`；`last < first`、`has_carry` 或 `is_adjusted` 时丢弃该窗口差值并标记 `counter_reset`；
-- 模拟量：按 `(窗口, 分组键)` 汇总，`avg` 按样本数加权，`max/min` 取极值；
-- 24h 使用 `INTERVAL(1d, 16h)`，按本地零点对齐。
+- 累计量：`consumption = last - first`；`last < first`、`has_carry` 或 `is_adjusted` 时丢弃该窗口差值并标记 `counter_reset`；`QueryConsumption` 受点位数上限 500 保护，先查点位数再执行；
+- 模拟量：聚合级 NONE/STATION/LINK/DEVICE 分组在数据库侧聚合（`PARTITION BY tag + INTERVAL`）；点位级 `QueryPointAnalogStats` 使用 `PARTITION BY TBNAME`；`avg` 为窗口原生均值，`max/min` 取极值；
+- 24h 使用 `INTERVAL(1d, 16h)`，按 Asia/Shanghai 本地零点对齐。
+
+### 8.5 QueryCountStats：计数统计
+
+按时间粒度统计窗口内记录条数，用于告警、事件、报文数量等场景。与累计量/模拟量不同，
+计数是纯 `COUNT(*)`，跨维度分组直接下推 TDengine（`PARTITION BY tag + INTERVAL`），
+设备/站点/链路/点位分组都在数据库侧完成，无内存聚合、无点×窗口物化。
+
+| 参数 | 说明 |
+| --- | --- |
+| `scope` | 站点/装置/点位/设备/业务类型过滤；`group_by=POINT` 时 `scope.point_ids` 必填 |
+| `point_type` | 必填，单种业务模型 |
+| `start_time` / `end_time` | 必填，统计窗口 |
+| `granularity` | `HOUR` / `DAY` / `MONTH` / `YEAR` |
+| `group_by` | `NONE` / `STATION` / `LINK` / `POINT` / `DEVICE` |
+| `page_size` / `page_token` | 分页，按 `(桶, 分组键)` keyset |
+
+**时间桶补零**：返回结果按 `[start_time, end_time]` 完整铺满时间桶——无数据的桶也返回
+`count=0`，前端可直接画连续折线，无需自行补齐空桶。`group_by=NONE/POINT` 全量填充；
+`group_by=STATION/LINK/DEVICE` 分组由数据驱动，仅填充有数据的分组。
+
+**桶标签**：`CountSample.bucket` 按粒度预格式化，前端可直接用于坐标轴——
+`YEAR → "2021"`、`MONTH → "2021-01"`、`DAY → "2021-01-01"`、`HOUR → "2021-01-01 14:00:00"`；
+`ts` 仍为完整时间戳 `yyyy-MM-dd HH:mm:ss`（机器可读，用于排序/区间）。
+
+**典型场景**：告警统计——`scope.business_types = ["alarm"]` + `granularity=DAY` + `group_by=STATION`
+返回每站每天的告警条数；`group_by=NONE` + `scope.station_id` 返回单站随时间变化的告警曲线；
+`scope.device_id` + `granularity=MONTH` 返回该设备告警的月分布。
+
+计数 SQL 按 `group_by` 选择分组列，窗口子句与粒度对应：
+
+```sql
+-- group_by=NONE
+SELECT _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '<start_time>' AND ts <= '<end_time>'
+INTERVAL(1h);
+
+-- group_by=STATION
+SELECT tag_station AS station_id, _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '<start_time>' AND ts <= '<end_time>'
+PARTITION BY tag_station
+INTERVAL(1h);
+
+-- group_by=LINK
+SELECT tag_station AS station_id, tag_link_id AS link_id,
+       _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '<start_time>' AND ts <= '<end_time>'
+PARTITION BY tag_station, tag_link_id
+INTERVAL(1h);
+
+-- group_by=POINT（scope.point_ids 必填）
+SELECT tag_point_id AS point_id, tag_station AS station_id, tag_link_id AS link_id,
+       _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE tag_point_id IN ('<id1>', '<id2>') AND ts >= '<start_time>' AND ts <= '<end_time>'
+PARTITION BY tag_point_id, tag_station, tag_link_id
+INTERVAL(1h);
+
+-- group_by=DEVICE
+SELECT tag_device_id AS device_id, MAX(device_name) AS device_name,
+       _wstart AS ts, COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '<start_time>' AND ts <= '<end_time>'
+PARTITION BY tag_device_id
+INTERVAL(1h);
+```
+
+时间粒度对应窗口子句：`HOUR` → `INTERVAL(1h)`（epoch 对齐，与上海整点一致），
+`DAY` → `INTERVAL(1d, 16h)`（上海本地零点对齐）。`MONTH` / `YEAR` 因 TDengine 的
+`INTERVAL(1n/1y)` 日历边界按服务器时区（默认 UTC）对齐且不支持负 offset 前移 8 小时，
+无法直接对齐上海；服务端改为按天窗口（`INTERVAL(1d, 16h)`）展开后在 Go 侧按上海日历
+归并到月/年桶，保证月/年边界与北京时间一致。无数据桶由 Go 侧补零，不在 SQL 层补齐。
 
 ## 9. 自定义 SQL（仅内部）
 
@@ -547,6 +718,12 @@ INTERVAL(3600000000u);
 
 **与 ieccaller 的对应关系**：ieccaller 侧的 `ListPointTypeCh` 返回同一套 pointType 维度（含 `monitoring` 可查标记与 ASDU 覆盖数），前端类型下拉/多选可直接复用；本服务各查询接口的 `point_type` / `point_types` 接受同一套编号。
 
+### 10.1 业务类型与设备下拉
+
+- `ListBusinessTypes`：返回 `iec_business_type` 全部启用项（`code` / `name` / `sort` / `enabled`），数据量小，不分页。
+- `ListDevices`：设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_token` 做 keyset 分页，游标基于分组内最大主键 `id`（UUID v7，时间有序），不依赖业务 `device_id` 的排序；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_id` / `dept_code` 可选过滤。
+- 设备数据来自点位映射表 `iec_device_point_mapping` 的 `GROUP BY device_id`，不返回全量设备；前端下拉应传 `keyword` 缩小范围，并按 `next_page_token` 继续加载。
+
 ## 11. 典型场景组合
 
 ### 11.1 站点总览页
@@ -577,14 +754,14 @@ INTERVAL(3600000000u);
 ### 11.5 能效日报
 
 1. `QueryConsumption(groupBy=STATION, interval=24h)` 拿各站日用电量；
-2. 需要分项时用 `groupBy=LINK`，或带 `scope.point_ids` 后用 `groupBy=POINT`；
-3. 模拟量均值/极值用 `QueryAnalogStats`；
+2. 需要分项时用 `groupBy=LINK` / `groupBy=DEVICE`；指定点位集合的逐点分项用 `QueryPointConsumption`；
+3. 模拟量均值/极值用 `QueryAnalogStats`，逐点分项用 `QueryPointAnalogStats`；
 4. 峰谷平、负荷率、单位换算由主站业务层计算。
 
 ## 12. 性能与限制
 
 - `ListStations` / `ListLinks` / `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 13 张表；三者整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；
-- `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计），`group_by=POINT` 时窗口数 × 点位数上限 20000，超出报参数越界；
+- `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
 - **`group_by=NONE/STATION/LINK` 的内存行数 = 窗口数 × 范围内点位数**，无参数级上限：大范围 + 细粒度（如 1m × 33 小时）配全部点位时会把海量窗口行拉回服务内存聚合，请按站点/装置过滤或调大 interval，由调用方自律；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
