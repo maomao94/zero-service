@@ -42,9 +42,10 @@
 ### 2.2 分页与整体返回
 
 - **目录与规模统计整体返回**：`ListStations`、`ListLinks`、`QueryTypeStats` 是整体聚合结果，一次性返回全部条目，不做分页——聚合维度规模由部署决定（几十到几百），每页重新全量聚合反而导致跨页数据不一致；
-- 数据/列表类接口（`ListPoints`、`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryConsumption`、`QueryAnalogStats`）使用 `page_size + page_token + next_page_token`；
+- **计数统计整体返回**：`QueryCountStats` 返回按 `[start_time, end_time]` 补零铺满的完整时间轴，行集由服务端构造，不分页；
+- 数据/列表类接口（`ListPoints`、`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryConsumption`、`QueryAnalogStats`、`QueryPointConsumption`、`QueryPointAnalogStats`）使用 `page_size + page_token + next_page_token`；
 - `page_token` 是不透明游标，调用方只负责原样回传；`next_page_token` 为空表示没有更多数据；
-- 点位/时间类接口使用 keyset 游标，`QueryPointStats` 使用有限 offset。
+- 点位/时间类接口使用 keyset 游标；`QueryPointStats` 与四个能效统计接口（`QueryConsumption` / `QueryAnalogStats` / `QueryPointConsumption` / `QueryPointAnalogStats`）使用有限 offset，排序与分页均下推 TDengine（窗口聚合查询带 ORDER BY 时 LIMIT/OFFSET 全局生效，TDengine 3.3.8.8 实测），Go 侧不做内存排序与切片。
 
 ### 2.3 空值与单位
 
@@ -197,7 +198,7 @@ GROUP BY tag_station, tag_link_id;
 
 **请求参数**
 
-`Scope`：`station_id`、`link_id`、`point_ids`、`device_id`、`business_types`；`point_type` 必填；`page_size` / `page_token`。
+`Scope`：`station_id`、`link_id`、`point_ids`、`device_ids`、`business_types`；`point_type` 必填；`page_size` / `page_token`。
 
 **返回**
 
@@ -489,7 +490,7 @@ PARTITION BY TBNAME;
 | `start_time` / `end_time` | 必填，统计窗口 | 必填 |
 | `interval` | 必填，粒度 `1m` ~ `24h`，24h 按本地零点对齐 | 同左 |
 | `group_by` | `NONE/STATION/LINK/DEVICE` | 同左 |
-| `page_size` / `page_token` | 分页，按 `(窗口, 分组键)` keyset | 同左 |
+| `page_size` / `page_token` | 分页，有限 offset（排序下推 TDengine，`ORDER BY _wstart, 分组列 + LIMIT pageSize+1 OFFSET offset`） | 同左 |
 
 **上限**：
 - 统计窗口数（`(end-start)/interval` 向上取整）不能超过 2000。
@@ -498,29 +499,27 @@ PARTITION BY TBNAME;
 
 ### 8.2 QueryConsumption 窗口 SQL
 
-累计量差值（`consumption = LAST - FIRST`）依赖 per-point 窗口首末值与复位检测，
-无法下推 GROUP BY；NONE/STATION/LINK/DEVICE 分组均使用 `PARTITION BY TBNAME`
-取每点位每窗口的首末值，然后在 Go 侧汇总。
+累计量差值（`consumption = LAST - FIRST`）与复位检测通过**两层查询**整体下推 TDengine
+（3.3.8.8 真库验证）：内层 `PARTITION BY TBNAME` 取每点位每窗口的首末值并计算差值与
+复位标记；外层按 `group_by` 分组维度汇总——复位点位差值不计入（`delta * (1 - is_reset)`）、
+任意点位复位则整组标记 `counter_reset`（`MAX(is_reset)`）、去重点位数由 `COUNT(*)`
+直接得出（内层每点位每窗口恰一行）。外层排序与分页用 `ORDER BY + LIMIT pageSize+1
+OFFSET offset` 下推，Go 侧只拿当前页数据，不做内存聚合、排序与切片。
 
-物化行数 = 点位数 × 窗口数，受**点位数 ≤ 500**上限保护（先
-`SELECT COUNT(*) FROM (SELECT DISTINCT TBNAME ...)` 校验），防止大站长周期请求把海量行拉回内存导致 OOM。
+内层仍按点位物化中间行（行数 = 点位数 × 窗口数），受**点位数 ≤ 500**与
+**窗口数 × 点位数 ≤ 20000** 上限保护（先 `SELECT COUNT(*) FROM (SELECT DISTINCT TBNAME ...)`
+校验），防止大站长周期请求在数据库侧产生海量中间行。
 
 ```sql
-SELECT TBNAME             AS table_name,
-       tag_point_id       AS point_id,
-       tag_station        AS station_id,
-       tag_link_id        AS link_id,
-       tag_coa            AS coa,
-       tag_ioa            AS ioa,
-       tag_device_id      AS device_id,
-       tag_business_type  AS business_type,
-       _wstart            AS ts,
-       FIRST(counter_reading)       AS first_value,
-       LAST(counter_reading)        AS last_value,
-       COUNT(*)                     AS sample_count,
-       MAX(CAST(has_carry AS INT))  AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
-       MAX(device_name)             AS device_name
+-- 内层：每点位每窗口的差值与复位标记
+SELECT tag_point_id  AS point_id,
+       tag_station   AS station_id,
+       _wstart       AS ts,
+       LAST(counter_reading) - FIRST(counter_reading) AS delta,
+       COUNT(*)      AS cnt,
+       CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
+              OR MAX(CAST(has_carry AS INT)) > 0
+              OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
 FROM iec104.iec_counter
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
@@ -528,8 +527,21 @@ PARTITION BY TBNAME
 INTERVAL(1h);  -- 24h 窗口用 INTERVAL(1d, 16h)，非整小时用 INTERVAL(<微秒>u)
 ```
 
-Go 侧遍历每行，按 `group_by` 维度（通过 `energyGroupKey` 映射）汇总到分组窗口键；
-`delta < 0` / `has_carry` / `is_adjusted` 触发复位标记，该窗口差值丢弃。
+```sql
+-- 外层：按分组维度汇总 + 排序分页下推（group_by=STATION 示例）
+SELECT tag_station  AS station_id,
+       ts           AS ts,
+       SUM(delta * (1 - is_reset)) AS consumption,
+       MAX(is_reset)               AS has_reset,
+       SUM(cnt)                    AS sample_count,
+       COUNT(*)                    AS point_count
+FROM (
+  -- 内层 SQL 同上
+) 
+GROUP BY tag_station, ts
+ORDER BY ts, tag_station
+LIMIT 501 OFFSET 0;
+```
 
 ### 8.3 QueryAnalogStats 窗口 SQL
 
@@ -557,8 +569,9 @@ INTERVAL(1h);
 > 所有需要分组的窗口聚合只能使用 `PARTITION BY tag`。
 
 `avg` 为数据库原生窗口均值（等价于按样本数加权）。`point_count` 因 TDengine 3.3
-不支持 `COUNT(DISTINCT TBNAME)`，由服务端单独用 `PARTITION BY TBNAME INTERVAL` 取
-每点位每窗口一行、再在 Go 侧去重计数，返回每个（分组, 窗口）的去重点位数。
+不支持 `COUNT(DISTINCT ...)`（TBNAME 与 tag 列均报错），由服务端单独用两层查询计算：
+内层 `PARTITION BY TBNAME INTERVAL` 取每点位每窗口一行，外层按分组维度
+`GROUP BY + COUNT(*)` 即为去重点位数，中间行不出库。
 三种模拟量类型（`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT`）的值列均为
 `ioa_value`，仅稳定表不同（`iec_measured_scaled / iec_measured_normal / iec_measured_float`）。
 
@@ -603,7 +616,7 @@ INTERVAL(1h);
 | `start_time` / `end_time` | 必填，统计窗口 |
 | `granularity` | `HOUR` / `DAY` / `MONTH` / `YEAR` |
 | `group_by` | `NONE` / `STATION` / `LINK` / `POINT` / `DEVICE` |
-| `page_size` / `page_token` | 分页，按 `(桶, 分组键)` keyset |
+| 返回范围 | 整表返回，不分页：结果 = 分组数 × 完整时间桶数，行数受窗口数上限约束 |
 
 **时间桶补零**：返回结果按 `[start_time, end_time]` 完整铺满时间桶——无数据的桶也返回
 `count=0`，前端可直接画连续折线，无需自行补齐空桶。`group_by=NONE/POINT` 全量填充；
@@ -762,7 +775,7 @@ INTERVAL(1h);
 
 - `ListStations` / `ListLinks` / `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 13 张表；三者整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
-- **`group_by=NONE/STATION/LINK` 的内存行数 = 窗口数 × 范围内点位数**，无参数级上限：大范围 + 细粒度（如 1m × 33 小时）配全部点位时会把海量窗口行拉回服务内存聚合，请按站点/装置过滤或调大 interval，由调用方自律；
+- **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/装置过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
 - 曲线默认每页 2000 点、原始记录默认 100 条、统计默认每页 500 条；

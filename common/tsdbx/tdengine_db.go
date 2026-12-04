@@ -11,21 +11,21 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
-	"github.com/zeromicro/go-zero/core/stores/sqlx"
 )
 
-// DB 是 TDengine 只读查询入口。
+// DB 是 TDengine 数据库入口。
 //
-// 查询语句由调用方用 goqu 组织，TDengine 专有子句（TBNAME、_wstart、
+// SQL 由调用方用 goqu 组织，TDengine 专有子句（TBNAME、_wstart、
 // LAST_ROW、INTERVAL、PARTITION BY）通过本文件提供的表达式与后缀拼接；
-// 标识符走白名单校验，值由 goqu 内联转义，不使用字符串拼接用户输入。
+// 标识符走白名单校验，值由 goqu 参数化/转义，不使用字符串拼接用户输入。
+// 直接组合 goqu.Database：typed 结果用 ScanStructsContext 扫描，
+// 动态列用 QueryContext 读取；SQL 日志由 dbx 的 SQLDatabase 装饰器统一输出。
 type DB struct {
-	conn    sqlx.SqlConn
-	querier *goqu.Database
-	dbName  string
+	*goqu.Database
+	dbName string
 }
 
-// NewDB 创建 TDengine 只读查询入口。当前只支持 tdengine。
+// NewDB 创建 TDengine 数据库入口。当前只支持 tdengine。
 func NewDB(cfg Config) (*DB, error) {
 	if cfg.Type == "" {
 		cfg.Type = string(TypeTDengine)
@@ -50,9 +50,8 @@ func NewDB(cfg Config) (*DB, error) {
 	}
 
 	return &DB{
-		conn:    conn,
-		querier: goqu.New(string(dbx.DatabaseTypeTAOS), raw),
-		dbName:  cfg.DBName,
+		Database: dbx.NewGoqu(string(dbx.DatabaseTypeTAOS), raw, dbx.WithGoquTraceSQL(cfg.TraceSQL)),
+		dbName:   cfg.DBName,
 	}, nil
 }
 
@@ -64,49 +63,78 @@ func (d *DB) From(stable string) *goqu.SelectDataset {
 	if !validIdentifier(stable) {
 		panic(fmt.Sprintf("tsdbx: invalid stable %q", stable))
 	}
-	return d.querier.From(goqu.L(fmt.Sprintf("`%s`.`%s`", d.dbName, stable)))
+	return d.Database.From(goqu.L(fmt.Sprintf("`%s`.`%s`", d.dbName, stable)))
 }
 
 // SelectFrom 使用完整表名（如 information_schema.ins_tags）构造查询。
 // 调用方必须传入内部常量表名，禁止拼接外部输入。
 func (d *DB) SelectFrom(table string) *goqu.SelectDataset {
-	return d.querier.From(goqu.L(table))
+	return d.Database.From(goqu.L(table))
 }
 
 // FromSub 以子查询为来源构造查询，用于按子表去重后再聚合。
 func (d *DB) FromSub(query *goqu.SelectDataset, alias string) *goqu.SelectDataset {
-	return d.querier.From(query.As(alias))
+	return d.Database.From(query.As(alias))
 }
 
-// Run 执行 goqu 数据集并返回动态列结果。
-func (d *DB) Run(ctx context.Context, ds *goqu.SelectDataset) ([]Row, error) {
-	statement, _, err := ds.ToSQL()
+// FromLiteral 以原生 SQL 表达式作为查询来源。
+//
+// 用于 goqu 无法建模、需手工拼接 TDengine 专有子句（如 PARTITION BY TBNAME +
+// INTERVAL）的子查询；调用方负责保证子查询内的值已内联转义（goqu 默认
+// 非 Prepared 渲染）或占位符参数可随外层语句透传。
+func (d *DB) FromLiteral(expr exp.LiteralExpression) *goqu.SelectDataset {
+	return d.Database.From(expr)
+}
+
+// QueryRows 执行 goqu 数据集并返回动态列结果。
+func (d *DB) QueryRows(ctx context.Context, ds *goqu.SelectDataset) ([]Row, error) {
+	statement, args, err := ds.ToSQL()
 	if err != nil {
 		return nil, fmt.Errorf("render sql failed: %w", err)
 	}
-	return d.QuerySQL(ctx, statement)
+	return d.QuerySQL(ctx, statement, args...)
 }
 
-// RunSuffix 在数据集 SQL 末尾追加 TDengine 专有子句后执行。
+// QueryRowsSuffix 在数据集 SQL 末尾追加 TDengine 专有子句后执行。
 //
 // 用于 goqu 不建模的语法：INTERVAL(...)、PARTITION BY TBNAME、HAVING
 // LAST_ROW(...)。调用方应先把 ORDER BY / LIMIT 追加到 suffix 中，因为
 // goqu 生成的 SQL 已包含这些子句时无法再插入中间片段。
-func (d *DB) RunSuffix(ctx context.Context, ds *goqu.SelectDataset, suffix string) ([]Row, error) {
-	statement, _, err := ds.ToSQL()
+func (d *DB) QueryRowsSuffix(ctx context.Context, ds *goqu.SelectDataset, suffix string) ([]Row, error) {
+	statement, args, err := ds.ToSQL()
 	if err != nil {
 		return nil, fmt.Errorf("render sql failed: %w", err)
 	}
-	return d.QuerySQL(ctx, statement+" "+suffix)
+	return d.QuerySQL(ctx, statement+" "+suffix, args...)
+}
+
+// ScanStructs 执行 goqu 数据集并把结果扫描到 dest。
+//
+// dest 必须是 []struct 的指针；走 goqu ScanStructsContext，返回列必须在
+// struct 中有对应字段。ToSQL 返回的 args 原样透传，兼容 Prepared(true)。
+// 返回动态列的 QueryRaw 仍使用 QueryContext + []Row。
+func (d *DB) ScanStructs(ctx context.Context, ds *goqu.SelectDataset, dest any) error {
+	statement, args, err := ds.ToSQL()
+	if err != nil {
+		return fmt.Errorf("render sql failed: %w", err)
+	}
+	return d.Database.ScanStructsContext(ctx, dest, statement, args...)
+}
+
+// ScanStructsSuffix 在数据集末尾追加 TDengine 专有子句后扫描到 dest。
+func (d *DB) ScanStructsSuffix(ctx context.Context, ds *goqu.SelectDataset, suffix string, dest any) error {
+	statement, args, err := ds.ToSQL()
+	if err != nil {
+		return fmt.Errorf("render sql failed: %w", err)
+	}
+	return d.Database.ScanStructsContext(ctx, dest, statement+" "+suffix, args...)
 }
 
 // QuerySQL 执行只读 SQL 并按列名返回结果。
-func (d *DB) QuerySQL(ctx context.Context, statement string) ([]Row, error) {
-	raw, err := d.conn.RawDB()
-	if err != nil {
-		return nil, fmt.Errorf("tdengine raw db failed: %w", err)
-	}
-	rows, err := raw.QueryContext(ctx, statement)
+// args 与 statement 中的占位符一一对应；Prepared(true) 时由 database/sql 驱动执行。
+// SQL 日志由 dbx 的 SQLDatabase 装饰器统一输出，这里不重复记录。
+func (d *DB) QuerySQL(ctx context.Context, statement string, args ...any) ([]Row, error) {
+	rows, err := d.Database.QueryContext(ctx, statement, args...)
 	if err != nil {
 		return nil, fmt.Errorf("tdengine query failed: %w", err)
 	}
@@ -141,11 +169,11 @@ func (d *DB) QuerySQL(ctx context.Context, statement string) ([]Row, error) {
 
 // Close 释放底层连接。
 func (d *DB) Close() error {
-	raw, err := d.conn.RawDB()
-	if err != nil {
-		return err
+	closer, ok := d.Database.Db.(interface{ Close() error })
+	if !ok {
+		return nil
 	}
-	return raw.Close()
+	return closer.Close()
 }
 
 // RawColumn 自定义 SQL 结果列元数据。
@@ -168,15 +196,12 @@ type RawResult struct {
 
 // QueryRaw 执行自定义只读 SQL，返回动态列结果。
 // 调用方必须先做 SQL 白名单校验；这里只负责执行和限制返回行数。
+// QueryRaw 自身带审计日志，因此用 WithoutSQLTrace 关闭 SQLDatabase 的重复 info 日志。
 func (d *DB) QueryRaw(ctx context.Context, statement string, maxRows int) (*RawResult, error) {
 	if maxRows <= 0 {
 		maxRows = 1000
 	}
-	raw, err := d.conn.RawDB()
-	if err != nil {
-		return nil, fmt.Errorf("tdengine raw db failed: %w", err)
-	}
-	rows, err := raw.QueryContext(ctx, statement)
+	rows, err := d.Database.Db.QueryContext(dbx.WithoutSQLTrace(ctx), statement)
 	if err != nil {
 		return nil, fmt.Errorf("tdengine query failed: %w", err)
 	}
@@ -255,6 +280,24 @@ func LastRow(column string) exp.LiteralExpression {
 // IntervalClause 生成 TDengine INTERVAL 子句，单位微秒。
 func IntervalClause(interval time.Duration) string {
 	return fmt.Sprintf("INTERVAL(%du)", interval.Microseconds())
+}
+
+// PageSuffix 在窗口查询子句后追加下推排序与分页子句。
+//
+// goqu 渲染的 SQL 已定型，窗口聚合查询的 PARTITION BY / INTERVAL / ORDER BY /
+// LIMIT / OFFSET 都只能以 suffix 形式追加（见 QueryRowsSuffix）。TDengine
+// 3.3.8.8 实测：窗口聚合查询带 ORDER BY 时 LIMIT/OFFSET 全局生效（不带
+// ORDER BY 时按分区生效），因此 ORDER BY 是分页正确性的一部分，不可省略。
+// 排序列固定窗口起点 _wstart 在前、orderCols 在后，与各行 (窗口, 分组) 唯一
+// 键一致，保证跨页定位稳定；orderCols 均为调用方传入的内部列名常量。
+// pageSize/offset 为调用方校验后的整数，offset 为 0 时省略 OFFSET 子句。
+func PageSuffix(windowClause string, orderCols []string, pageSize, offset int) string {
+	order := append([]string{"_wstart"}, orderCols...)
+	page := " ORDER BY " + strings.Join(order, ", ") + fmt.Sprintf(" LIMIT %d", pageSize+1)
+	if offset > 0 {
+		page += fmt.Sprintf(" OFFSET %d", offset)
+	}
+	return windowClause + page
 }
 
 // IntervalClauseAligned 生成按指定时区本地零点对齐的自然日窗口子句。

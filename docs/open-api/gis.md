@@ -55,7 +55,7 @@ GIS 方法统一通过 `POST /v1/gateway` 调用，沿用开放 API 的 Basic �
 }
 ```
 
-`data.meters` 是球面距离，单位为米。距离为零时 protojson 可能省略该字段。
+`data.meters` 是球面距离，单位为米。距离为零时输出 `"meters":"0"`（不会省略）。
 
 ### 查询已保存的围栏
 

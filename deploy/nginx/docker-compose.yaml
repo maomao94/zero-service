@@ -9,7 +9,7 @@
 # 说明:
 #   - 只读挂载 deploy/nginx/dist/<app> 到容器（直接映射真实产物，无需拷贝进镜像）
 #   - HTTP 80（标准端口）；HTTPS 443（证书来自 deploy/tls，Nginx 不做自签）
-#   - socketio 测试工具 8090；workspace 工作台 8091
+#   - socketio 测试工具 8090；workspace 工作台 8091；iecscope 动环数据台 8092
 #   - GitLab 子域名代理（gitlab.localhost）走主站点 80/443，见 gitlab.conf
 #   - GitLab SSH 经 nginx stream 转发（容器 22 -> 10.10.1.100:2224），客户端免 ~/.ssh/config
 #   - GitLab 统一入口：https://gitlab.localhost（不再提供 127.0.0.1:8929 直连）
@@ -26,6 +26,7 @@ services:
       - "${NGINX_SSL_HOST_PORT:-443}:443"    # 统一 HTTPS 入口（标准端口）
       - "${SOCKETIO_HOST_PORT:-8090}:8090"   # SocketIO 测试工具
       - "${WORKSPACE_HOST_PORT:-8091}:8091"  # Zero 工作台
+      - "${IECSCOPE_HOST_PORT:-8092}:8092"   # 动环数据台
       - "${GITLAB_SSH_HOST_PORT:-22}:22"     # GitLab SSH 转发（git@gitlab.localhost，免 ssh config）
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro              # 主配置（http + stream include）
@@ -36,6 +37,7 @@ services:
       - ./dist/socketio:/usr/share/nginx/html/socketio:ro    # SocketIO 测试工具产物
       - ./dist/workspace:/usr/share/nginx/html/workspace:ro  # 工作台产物
       - ./dist/openapi:/usr/share/nginx/html/openapi:ro      # OpenAPI 测试控制台产物
+      - ./dist/iecscope:/usr/share/nginx/html/iecscope:ro    # 动环数据台产物
       - ../livekit/recordings:/usr/share/nginx/html/recordings:ro # 录制文件（只读）
       - ${NGINX_TLS_CERT:-../tls/server.crt}:/etc/nginx/tls/server.crt:ro  # TLS 证书（必须存在）
       - ${NGINX_TLS_KEY:-../tls/server.key}:/etc/nginx/tls/server.key:ro    # TLS 私钥

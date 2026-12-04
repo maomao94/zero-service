@@ -39,6 +39,8 @@ func decode(data string, msg proto.Message) error {
 }
 
 // Encode 将 proto 消息编码为 protojson，保持 int64 为字符串、枚举为名称。
+// EmitUnpopulated 对齐 grpc-gateway 默认行为：零值字段与空数组一律输出，
+// 业务上 0 有意义的字段（count、pointType=单点遥信 等）不会被省略，由调用方自行判断。
 func Encode(msg proto.Message) ([]byte, error) {
-	return protojson.MarshalOptions{}.Marshal(msg)
+	return protojson.MarshalOptions{EmitUnpopulated: true}.Marshal(msg)
 }

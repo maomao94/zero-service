@@ -31,7 +31,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == nil {
+	if in.PointType == 0 {
 		return nil, paramMissing("pointType 不能为空")
 	}
 	info, err := parsePointType(in.GetPointType())

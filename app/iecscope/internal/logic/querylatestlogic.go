@@ -33,7 +33,7 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == nil {
+	if in.PointType == 0 {
 		return nil, paramMissing("pointType 不能为空")
 	}
 	info, err := parsePointType(in.GetPointType())
@@ -65,13 +65,13 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))
-	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause)
-	if err != nil {
+	var rows []pointRecordRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows); err != nil {
 		return nil, dbError(err)
 	}
 	records := make(map[string]*iecscope.PointRecord, len(rows))
 	for _, row := range rows {
-		records[pointIDOfRow(row)] = toPointRecord(row, info, in.GetIncludeBodyRaw())
+		records[row.PointID] = toPointRecord(row, info, in.GetIncludeBodyRaw())
 	}
 
 	items := make([]*iecscope.LatestItem, 0, len(points))

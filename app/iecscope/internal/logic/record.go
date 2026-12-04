@@ -41,82 +41,50 @@ func pointColumns(info pointTypeInfo, lastRow, includeBodyRaw bool) []any {
 	return columns
 }
 
-// toPointItem 把标签行转换为点位元数据。
-func toPointItem(row tsdbx.Row, info pointTypeInfo) *iecscope.PointItem {
-	return &iecscope.PointItem{
-		PointId:      pointIDOfRow(row),
-		StationId:    tagString(row, "station_id", "tag_station"),
-		LinkId:       tagString(row, "link_id", "tag_link_id"),
-		PointType:    info.pointType,
-		ValueType:    info.valueType,
-		Coa:          rowUint32(row, "coa"),
-		Ioa:          rowUint32(row, "ioa"),
-		DeviceId:     rowString(row, "device_id"),
-		DeviceName:   rowString(row, "device_name"),
-		BusinessType: rowString(row, "business_type"),
-	}
-}
-
-// toPointRecord 把一行查询结果转换为点位记录。
-func toPointRecord(row tsdbx.Row, info pointTypeInfo, includeBodyRaw bool) *iecscope.PointRecord {
+// toPointRecord 把一条记录行转换为点位记录。
+func toPointRecord(row pointRecordRow, info pointTypeInfo, includeBodyRaw bool) *iecscope.PointRecord {
 	record := &iecscope.PointRecord{
-		Ts:           formatMicroTime(rowTime(row, "ts")),
-		PointId:      pointIDOfRow(row),
-		StationId:    tagString(row, "station_id", "tag_station"),
-		LinkId:       tagString(row, "link_id", "tag_link_id"),
-		DeviceId:     rowString(row, "device_id"),
-		DeviceName:   rowString(row, "device_name"),
+		Ts:           formatMicroTime(row.Ts),
+		PointId:      row.PointID,
+		StationId:    row.StationID,
+		LinkId:       row.LinkID,
+		DeviceId:     row.DeviceID,
+		DeviceName:   valueString(row.DeviceName),
 		ValueType:    info.valueType,
 		PointType:    info.pointType,
-		Asdu:         rowString(row, "asdu"),
-		AsduTypeId:   rowInt32(row, "asdu_type_id"),
-		BodyTime:     rowString(row, "body_time"),
-		Coa:          rowUint32(row, "coa"),
-		Ioa:          rowUint32(row, "ioa"),
-		BusinessType: rowString(row, "business_type"),
+		Asdu:         valueString(row.Asdu),
+		AsduTypeId:   valueInt32(row.AsduTypeID),
+		BodyTime:     valueString(row.BodyTime),
+		Coa:          valueUint32(row.Coa),
+		Ioa:          valueUint32(row.Ioa),
+		BusinessType: row.BusinessType,
 	}
 	if info.valueColumn != "" {
-		record.Value = rowFloat(row, info.valueColumn)
+		record.Value = valueFloat(row.value(info.valueColumn))
 	}
 	if info.hasColumn("qds") {
-		record.Qds = rowUint32(row, "qds")
+		record.Qds = valueUint32(row.Qds)
 	}
 	if info.hasColumn("ov") {
-		record.Ov = rowBool(row, "ov")
+		record.Ov = valueBool(row.Ov)
 	}
 	if info.hasColumn("bl") {
-		record.Bl = rowBool(row, "bl")
+		record.Bl = valueBool(row.Bl)
 	}
 	if info.hasColumn("sb") {
-		record.Sb = rowBool(row, "sb")
+		record.Sb = valueBool(row.Sb)
 	}
 	if info.hasColumn("nt") {
-		record.Nt = rowBool(row, "nt")
+		record.Nt = valueBool(row.Nt)
 	}
 	switch {
 	case info.hasColumn("iv"):
-		record.Iv = rowBool(row, "iv")
+		record.Iv = valueBool(row.Iv)
 	case info.hasColumn("is_invalid"):
-		record.Iv = rowBool(row, "is_invalid")
+		record.Iv = valueBool(row.IsInvalid)
 	}
 	if includeBodyRaw && info.hasColumn("body_raw") {
-		record.BodyRaw = rowString(row, "body_raw")
+		record.BodyRaw = valueString(row.BodyRaw)
 	}
 	return record
-}
-
-// pointIDOfRow 兼容原始查询的 tag_point_id 与聚合查询的 point_id 别名。
-func pointIDOfRow(row tsdbx.Row) string {
-	if value := rowString(row, "point_id"); value != "" {
-		return value
-	}
-	return rowString(row, "tag_point_id")
-}
-
-// tagString 依次读取别名列与原始标签列。
-func tagString(row tsdbx.Row, alias, column string) string {
-	if value := rowString(row, alias); value != "" {
-		return value
-	}
-	return rowString(row, column)
 }

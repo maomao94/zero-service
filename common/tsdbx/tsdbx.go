@@ -82,6 +82,9 @@ type Config struct {
 	dbx.TaosConf
 	// DBName 业务库名。
 	DBName string `json:",default=default"`
+	// TraceSQL 是否打印 TDengine SQL 日志（语句、参数、耗时），默认 false。
+	// 仅建议测试/排查环境开启，避免高频查询产生大量日志。
+	TraceSQL bool `json:",optional,default=false"`
 	// MaxRowsPerStmt 单条 INSERT 的最大行数，默认 800。
 	MaxRowsPerStmt int `json:",default=800"`
 	// MaxSQLBytes 单条 INSERT 的最大字节数，默认 1MB，需不超过服务端 maxSQLLength。

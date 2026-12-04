@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { hoursAgoGateway, nowGatewayTime, toGatewayTime, formatNumber } from '../lib/format'
+import { todayStartLocal, todayEndLocal, toGatewayTime, formatNumber } from '../lib/format'
 import type { StationItem } from '../types'
 import { Card, DataTable, Empty, ErrorBox, Field, Loading, Stat } from '../components/ui'
 import type { Column } from '../components/ui'
+import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
 
 interface Props {
   settings: Settings
@@ -13,8 +14,8 @@ interface Props {
 }
 
 export function StationsPage(props: Props) {
-  const [startTime, setStartTime] = useState(hoursAgoGateway(24))
-  const [endTime, setEndTime] = useState(nowGatewayTime())
+  const [startTime, setStartTime] = useState(todayStartLocal())
+  const [endTime, setEndTime] = useState(todayEndLocal())
   const [activeWindow, setActiveWindow] = useState('5m')
   const [items, setItems] = useState<StationItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -94,9 +95,7 @@ export function StationsPage(props: Props) {
               onChange={(event) => setEndTime(event.target.value)}
             />
           </Field>
-          <Field label="活跃窗口" hint="Go duration，如 5m、1h">
-            <input className="text-input" value={activeWindow} onChange={(event) => setActiveWindow(event.target.value)} />
-          </Field>
+          <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} />
         </div>
       </Card>
 
