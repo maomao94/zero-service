@@ -219,7 +219,7 @@ func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter sc
 		return nil, dbError(err)
 	}
 	innerExpr := goqu.L("(" + innerSQL + " " +
-		tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval) + ")")
+		tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval) + ") AS inner_query")
 
 	var outerCols []any
 	var groupCols []any
