@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber, hoursAgoGateway, nowGatewayTime, toGatewayTime } from '../lib/format'
+import { formatNumber, todayStartLocal, todayEndLocal, toGatewayTime } from '../lib/format'
 import { POINT_TYPES, pointTypeLabel, PointType } from '../types'
 import type { AnalogSample, ConsumptionSample, CountSample, PointStat, TypeStat } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
@@ -44,8 +44,8 @@ export function StatsPage(props: Props) {
   const [activeWindow, setActiveWindow] = useState('5m')
   const [businessType, setBusinessType] = useState('')
   const [deviceId, setDeviceId] = useState('')
-  const [startTime, setStartTime] = useState(hoursAgoGateway(24))
-  const [endTime, setEndTime] = useState(nowGatewayTime())
+  const [startTime, setStartTime] = useState(todayStartLocal())
+  const [endTime, setEndTime] = useState(todayEndLocal())
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
   const [pointStats, setPointStats] = useState<PointStat[]>([])
   const [consumption, setConsumption] = useState<ConsumptionSample[]>([])

@@ -31,6 +31,20 @@ export function todayEndGateway(): string {
   return formatGatewayTime(now)
 }
 
+// 返回今天 00:00（datetime-local 格式，用于前端 input）
+export function todayStartLocal(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T00:00`
+}
+
+// 返回今天 23:59（datetime-local 格式，用于前端 input）
+export function todayEndLocal(): string {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T23:59`
+}
+
 export function formatNumber(value: number | string | null | undefined): string {
   const num = typeof value === 'number' ? value : Number(value ?? 0)
   if (!Number.isFinite(num)) return '-'

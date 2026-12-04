@@ -1,46 +1,11 @@
 package logic
 
 import (
-	"sort"
 	"time"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/carbonx"
-)
-
-// windowItem 排序分页中间项：key 是稳定的分页键，value 是对外样本。
-type windowItem[T any] struct {
-	key   string
-	value T
-}
-
-// paginateWindowItems 在按 key 升序排好的窗口样本上做 keyset 分页。
-// items 必须已按 key 升序排序；cursor 是上一页最后一个样本的原始 key。
-func paginateWindowItems[T any](items []windowItem[T], cursor, prefix string, pageSize int) ([]T, string) {
-	start := 0
-	if cursor != "" {
-		start = sort.Search(len(items), func(i int) bool { return items[i].key >= cursor })
-		if start < len(items) && items[start].key == cursor {
-			start++
-		}
-	}
-	end := start + pageSize
-	if end > len(items) {
-		end = len(items)
-	}
-	page := items[start:end]
-	samples := make([]T, 0, len(page))
-	for _, item := range page {
-		samples = append(samples, item.value)
-	}
-	nextPageToken := ""
-	if end < len(items) && len(page) > 0 {
-		nextPageToken = encodeToken(prefix + page[len(page)-1].key)
-	}
-	return samples, nextPageToken
-}
-
-// energyGroupKey 按分组维度生成分组键与返回字段。
+)// energyGroupKey 按分组维度生成分组键与返回字段。
 func energyGroupKey(group iecscope.EnergyGroup, stationID, linkID, pointID, deviceID string) (key, groupedStation, groupedLink, groupedPoint, groupedDevice string) {
 	switch group {
 	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
@@ -156,9 +121,4 @@ func formatBucketLabel(ts time.Time, granularity iecscope.TimeGranularity) strin
 	default: // HOUR 与未知粒度按秒级完整时间戳。
 		return lt.Format("2006-01-02 15:04:05")
 	}
-}
-
-// sortWindowItems 按 key 升序排序窗口样本，供 paginateWindowItems 使用。
-func sortWindowItems[T any](items []windowItem[T]) {
-	sort.Slice(items, func(i, j int) bool { return items[i].key < items[j].key })
 }

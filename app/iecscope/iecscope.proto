@@ -358,7 +358,7 @@ message ListPointsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  PointType point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
   int32 page_size = 3 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
@@ -388,7 +388,7 @@ message QueryLatestReq {
   // 业务过滤范围，point_ids 最多 200 个。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  PointType point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
   int32 page_size = 3 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
@@ -527,7 +527,7 @@ message QueryPointStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  PointType point_type = 2 [json_name = "pointType"];
   // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
   string start_time = 3 [json_name = "startTime"];
   // 数据量统计窗口终点，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
@@ -648,7 +648,7 @@ message QueryAnalogStatsReq {
   // 业务过滤范围，scope 缩小统计范围，不允许携带 point_ids。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；仅允许三种模拟量。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
@@ -705,11 +705,12 @@ message QueryAnalogStatsRes {
 // 只统计一种点位类型，业务类型通过 scope.business_types 过滤。
 // 时间桶按 [start_time, end_time] 完整铺满（无数据桶返回 count=0），
 // 年/月/日/时均按 Asia/Shanghai 日历对齐（详见 CountSample.bucket）。
+// 结果集 = 分组数 × 完整时间桶数，行集由补零逻辑构造，不分页。
 message QueryCountStatsReq {
   // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
@@ -718,10 +719,6 @@ message QueryCountStatsReq {
   TimeGranularity granularity = 5 [json_name = "granularity"];
   // 分组维度。
   EnergyGroup group_by = 6 [json_name = "groupBy"];
-  // 每页条数，默认 500，最大 2000。
-  int32 page_size = 7 [json_name = "pageSize"];
-  // 上一页返回的游标，首页为空。
-  string page_token = 8 [json_name = "pageToken"];
 }
 
 // CountSample 单个分组单个时间桶的计数结果。
@@ -751,10 +748,8 @@ message CountSample {
 
 // QueryCountStatsRes 计数统计响应。
 message QueryCountStatsRes {
-  // 当前页统计结果，时间桶完整铺满（无数据桶 count=0）。
+  // 统计结果，时间桶完整铺满（无数据桶 count=0），按时间桶升序排列。
   repeated CountSample samples = 1 [json_name = "samples"];
-  // 下一页游标，为空表示没有更多。
-  string next_page_token = 2 [json_name = "nextPageToken"];
 }
 
 // QueryPointConsumptionReq 点位级累计量统计请求。
@@ -795,7 +790,7 @@ message QueryPointAnalogStatsReq {
   // 业务过滤范围，point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；仅允许三种模拟量。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。

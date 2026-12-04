@@ -6,6 +6,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
 
 	"github.com/doug-martin/goqu/v9"
@@ -45,7 +46,7 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == nil {
+	if in.PointType == 0 {
 		return nil, paramMissing("pointType 不能为空")
 	}
 	info, err := parsePointType(in.GetPointType())
@@ -118,10 +119,7 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 		return nil, dbError(err)
 	}
-	hasMore := len(rows) > pageSize
-	if hasMore {
-		rows = rows[:pageSize]
-	}
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	page := make([]pointStatRow, 0, len(rows))
 	for _, row := range rows {
 		first := valueTime(row.FirstTs)
@@ -153,10 +151,7 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	for _, row := range page {
 		items = append(items, row.stat)
 	}
-	nextPageToken := ""
-	if hasMore {
-		nextPageToken = encodeOffset(offset + pageSize)
-	}
+	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
 	return &iecscope.QueryPointStatsRes{
 		Items:         items,
 		NextPageToken: nextPageToken,

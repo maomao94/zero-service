@@ -3,7 +3,7 @@ import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber, hoursAgoGateway, nowGatewayTime, toGatewayTime } from '../lib/format'
+import { formatNumber, todayStartLocal, todayEndLocal, toGatewayTime } from '../lib/format'
 import type { SeriesPoint } from '../types'
 import { Card, Empty, Field, Loading, Stat } from '../components/ui'
 import { PointSelect } from '../components/PointSelect'
@@ -18,8 +18,8 @@ export function SeriesPage(props: Props) {
   const [pointType, setPointType] = useState(6)
   const [stationId, setStationId] = useState('')
   const [linkId, setLinkId] = useState('')
-  const [startTime, setStartTime] = useState(hoursAgoGateway(24))
-  const [endTime, setEndTime] = useState(nowGatewayTime())
+  const [startTime, setStartTime] = useState(todayStartLocal())
+  const [endTime, setEndTime] = useState(todayEndLocal())
   const [desc, setDesc] = useState(false)
   const [useDownsample, setUseDownsample] = useState(true)
   const [interval, setInterval] = useState('1m')

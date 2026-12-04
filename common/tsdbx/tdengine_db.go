@@ -77,6 +77,15 @@ func (d *DB) FromSub(query *goqu.SelectDataset, alias string) *goqu.SelectDatase
 	return d.Database.From(query.As(alias))
 }
 
+// FromLiteral 以原生 SQL 表达式作为查询来源。
+//
+// 用于 goqu 无法建模、需手工拼接 TDengine 专有子句（如 PARTITION BY TBNAME +
+// INTERVAL）的子查询；调用方负责保证子查询内的值已内联转义（goqu 默认
+// 非 Prepared 渲染）或占位符参数可随外层语句透传。
+func (d *DB) FromLiteral(expr exp.LiteralExpression) *goqu.SelectDataset {
+	return d.Database.From(expr)
+}
+
 // QueryRows 执行 goqu 数据集并返回动态列结果。
 func (d *DB) QueryRows(ctx context.Context, ds *goqu.SelectDataset) ([]Row, error) {
 	statement, args, err := ds.ToSQL()
@@ -271,6 +280,24 @@ func LastRow(column string) exp.LiteralExpression {
 // IntervalClause 生成 TDengine INTERVAL 子句，单位微秒。
 func IntervalClause(interval time.Duration) string {
 	return fmt.Sprintf("INTERVAL(%du)", interval.Microseconds())
+}
+
+// PageSuffix 在窗口查询子句后追加下推排序与分页子句。
+//
+// goqu 渲染的 SQL 已定型，窗口聚合查询的 PARTITION BY / INTERVAL / ORDER BY /
+// LIMIT / OFFSET 都只能以 suffix 形式追加（见 QueryRowsSuffix）。TDengine
+// 3.3.8.8 实测：窗口聚合查询带 ORDER BY 时 LIMIT/OFFSET 全局生效（不带
+// ORDER BY 时按分区生效），因此 ORDER BY 是分页正确性的一部分，不可省略。
+// 排序列固定窗口起点 _wstart 在前、orderCols 在后，与各行 (窗口, 分组) 唯一
+// 键一致，保证跨页定位稳定；orderCols 均为调用方传入的内部列名常量。
+// pageSize/offset 为调用方校验后的整数，offset 为 0 时省略 OFFSET 子句。
+func PageSuffix(windowClause string, orderCols []string, pageSize, offset int) string {
+	order := append([]string{"_wstart"}, orderCols...)
+	page := " ORDER BY " + strings.Join(order, ", ") + fmt.Sprintf(" LIMIT %d", pageSize+1)
+	if offset > 0 {
+		page += fmt.Sprintf(" OFFSET %d", offset)
+	}
+	return windowClause + page
 }
 
 // IntervalClauseAligned 生成按指定时区本地零点对齐的自然日窗口子句。

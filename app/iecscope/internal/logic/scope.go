@@ -55,6 +55,9 @@ const (
 	maxCountDayWindows = 3660
 	// maxEnergySamples group_by=POINT 时窗口数 × 点位数的上限。
 	maxEnergySamples = 20000
+
+	// maxEnergyOffset 能效统计类接口允许的最大页偏移量，与样本总量上限对齐。
+	maxEnergyOffset = maxEnergySamples
 	// maxConsumptionPoints 累计量统计非 POINT 分组允许的最大点位数。
 	// 累计量无法下推 GROUP BY，所有点位的 点×窗口 行都要拉回 Go 聚合；
 	// 500 点 × 2000 窗口 = 100 万行是可接受上限。
@@ -398,34 +401,14 @@ func decodeToken(token string) (string, error) {
 	return raw, nil
 }
 
-// decodePrefixedCursor 解析带前缀的业务游标，空 token 返回空串。
-func decodePrefixedCursor(token, prefix string) (string, error) {
-	raw, err := dbx.DecodePrefixedCursor(token, prefix)
-	if err != nil {
-		return "", errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
-	}
-	return raw, nil
-}
-
-// encodeOffset 把偏移量编码为 pageToken。
-func encodeOffset(offset int) string {
-	return dbx.EncodePrefixedCursor("o:", strconv.Itoa(offset))
-}
-
-// decodeOffset 解析偏移量 pageToken。
+// decodeOffset 解析偏移量 pageToken，空 token 返回 0。
+// 编解码走 dbx 整数游标通用件，解析错误统一映射为 PAGINATION_INVALID。
 func decodeOffset(token string) (int, error) {
-	raw, err := dbx.DecodePrefixedCursor(token, "o:")
+	raw, err := dbx.DecodeIntCursor(token)
 	if err != nil {
 		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
-	if raw == "" {
-		return 0, nil
-	}
-	offset, err := strconv.Atoi(raw)
-	if err != nil || offset < 0 {
-		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
-	}
-	return offset, nil
+	return int(raw), nil
 }
 
 // encodeTimeToken 把 Unix 微秒时间编码为 pageToken。

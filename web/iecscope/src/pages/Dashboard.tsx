@@ -3,11 +3,11 @@ import ReactECharts from 'echarts-for-react'
 import { RefreshCw } from 'lucide-react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { StationItem, TypeStat } from '../types'
-import { pointTypeLabel } from '../types'
+import type { StationItem, TypeStat, CountSample, DeviceItem } from '../types'
+import { pointTypeLabel, POINT_TYPES } from '../types'
 import { Loading } from '../components/ui'
 import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
-import { toGatewayTime } from '../lib/format'
+import { toGatewayTime, todayStartLocal, todayEndLocal } from '../lib/format'
 
 interface Props {
   settings: Settings
@@ -19,17 +19,20 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [activeWindow, setActiveWindow] = useState('5m')
-  const [startTime, setStartTime] = useState('')
-  const [endTime, setEndTime] = useState('')
+  const [startTime, setStartTime] = useState(todayStartLocal())
+  const [endTime, setEndTime] = useState(todayEndLocal())
+  const [trendPointType, setTrendPointType] = useState(6) // MEASURED_FLOAT
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
   const [stations, setStations] = useState<StationItem[]>([])
+  const [countSamples, setCountSamples] = useState<CountSample[]>([])
+  const [devices, setDevices] = useState<DeviceItem[]>([])
   const [loadedAt, setLoadedAt] = useState('')
 
   async function load(manual = false) {
     if (manual) setRefreshing(true)
     else setLoading(true)
     try {
-      const [types, stns] = await Promise.all([
+      const [types, stns, counts, devs] = await Promise.all([
         invoke<{ items: TypeStat[] }>(settings, 'iecscope.queryTypeStats', {
           startTime: startTime ? toGatewayTime(startTime) : '',
           endTime: endTime ? toGatewayTime(endTime) : '',
@@ -40,9 +43,23 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
           endTime: endTime ? toGatewayTime(endTime) : '',
           activeWindow,
         }),
+        invoke<{ samples: CountSample[] }>(settings, 'iecscope.queryCountStats', {
+          pointType: trendPointType,
+          startTime: startTime ? toGatewayTime(startTime) : '',
+          endTime: endTime ? toGatewayTime(endTime) : '',
+          interval: '1h',
+          granularity: 2,
+          groupBy: 1,
+          pageSize: 500,
+        }),
+        invoke<{ items: DeviceItem[] }>(settings, 'iecscope.listDevices', {
+          pageSize: 200,
+        }),
       ])
       setTypeStats(types.items ?? [])
       setStations(stns.items ?? [])
+      setCountSamples(counts.samples ?? [])
+      setDevices(devs.items ?? [])
       setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
       onError('')
     } catch (error) {
@@ -167,6 +184,92 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     ],
   }
 
+  const trendChartOption = {
+    ...chartTheme,
+    title: { text: `${pointTypeLabel(trendPointType)} 数据量趋势`, left: 20, top: 10, ...chartTheme.title },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: '{b}<br/>记录数: {c}',
+      backgroundColor: surfaceBg,
+      borderColor: lineColor,
+      textStyle: { color: textColor },
+    },
+    grid: { left: 60, right: 20, bottom: 50, top: 50, containLabel: false },
+    xAxis: {
+      type: 'category',
+      data: countSamples.map((s) => s.bucket.slice(5, 16)),
+      axisLine: { lineStyle: { color: lineColor } },
+      axisLabel: { rotate: 30, fontSize: 11, color: textColor },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      name: '记录数',
+      nameTextStyle: { color: textColor, fontSize: 11 },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: textColor, fontSize: 11 },
+      splitLine: { lineStyle: { color: lineColor, type: 'dashed' } },
+    },
+    series: [
+      {
+        type: 'bar',
+        data: countSamples.map((s) => Number(s.count) || 0),
+        itemStyle: {
+          color: accent,
+          borderRadius: [4, 4, 0, 0],
+        },
+        barWidth: '50%',
+      },
+    ],
+  }
+
+  const topDevices = [...devices]
+    .sort((a, b) => Number(b.pointCount) - Number(a.pointCount))
+    .slice(0, 10)
+
+  const deviceChartOption = {
+    ...chartTheme,
+    title: { text: '设备点位数 TOP 10', left: 20, top: 10, ...chartTheme.title },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: '{b}<br/>点位数: {c}',
+      backgroundColor: surfaceBg,
+      borderColor: lineColor,
+      textStyle: { color: textColor },
+    },
+    grid: { left: 120, right: 40, bottom: 30, top: 50, containLabel: false },
+    xAxis: {
+      type: 'value',
+      name: '点位数',
+      nameTextStyle: { color: textColor, fontSize: 11 },
+      axisLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: { color: textColor, fontSize: 11 },
+      splitLine: { lineStyle: { color: lineColor, type: 'dashed' } },
+    },
+    yAxis: {
+      type: 'category',
+      data: topDevices.map((d) => d.deviceName || d.deviceId),
+      axisLine: { lineStyle: { color: lineColor } },
+      axisLabel: { fontSize: 11, color: textColor },
+      axisTick: { show: false },
+    },
+    series: [
+      {
+        type: 'bar',
+        data: topDevices.map((d) => Number(d.pointCount) || 0),
+        itemStyle: {
+          color: accent,
+          borderRadius: [0, 4, 4, 0],
+        },
+        barWidth: '50%',
+      },
+    ],
+  }
+
   return (
     <div className="dashboard">
       <header className="dash-header">
@@ -187,10 +290,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
       </header>
 
       <section className="dash-filters card">
-        <div className="dash-filter-item">
-          <span className="field-label">活跃窗口</span>
-          <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} label="" hint="" />
-        </div>
+        <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} />
         <div className="dash-filter-item">
           <span className="field-label">统计开始</span>
           <input className="text-input" type="datetime-local" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
@@ -198,6 +298,16 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
         <div className="dash-filter-item">
           <span className="field-label">统计结束</span>
           <input className="text-input" type="datetime-local" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+        </div>
+        <div className="dash-filter-item">
+          <span className="field-label">趋势类型</span>
+          <select className="text-input" value={trendPointType} onChange={(e) => setTrendPointType(Number(e.target.value))}>
+            {POINT_TYPES.map((pt) => (
+              <option key={pt.value} value={pt.value}>
+                {pt.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="dash-filter-hint">
           统计区间：{timeRangeLabel}
@@ -227,7 +337,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
         </div>
         <div className="metric-box">
           <div className="metric-num">{totalData.toLocaleString()}</div>
-          <div className="metric-lbl">累计数据记录</div>
+          <div className="metric-lbl">窗口数据量</div>
           <div className="metric-hint">统计区间内总记录条数</div>
         </div>
       </section>
@@ -238,6 +348,12 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
         </div>
         <div className="chart-panel">
           <ReactECharts option={stationChartOption} style={{ height: '340px' }} />
+        </div>
+        <div className="chart-panel">
+          <ReactECharts option={trendChartOption} style={{ height: '340px' }} />
+        </div>
+        <div className="chart-panel">
+          <ReactECharts option={deviceChartOption} style={{ height: '340px' }} />
         </div>
       </section>
 

@@ -161,7 +161,6 @@ func TestIntegrationQueries(t *testing.T) {
 		EndTime:     end,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
 		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_STATION,
-		PageSize:    10,
 	})
 	if err != nil {
 		t.Fatalf("QueryCountStats: %v", err)
@@ -175,7 +174,6 @@ func TestIntegrationQueries(t *testing.T) {
 		EndTime:     end,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
 		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
-		PageSize:    10,
 	})
 	if err != nil {
 		t.Fatalf("QueryCountStats none: %v", err)

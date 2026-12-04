@@ -8,6 +8,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
 	"zero-service/common/iec104/util"
 )
 
@@ -55,7 +56,7 @@ func TestTokenRoundTrip(t *testing.T) {
 		t.Fatalf("decodeTimeToken() = %d, %v", micro, err)
 	}
 
-	offsetToken := encodeOffset(42)
+	offsetToken := dbx.EncodeIntCursor(42)
 	offset, err := decodeOffset(offsetToken)
 	if err != nil || offset != 42 {
 		t.Fatalf("decodeOffset() = %d, %v", offset, err)

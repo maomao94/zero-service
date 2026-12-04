@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { hoursAgoGateway, nowGatewayTime, toGatewayTime, formatNumber } from '../lib/format'
+import { todayStartLocal, todayEndLocal, toGatewayTime, formatNumber } from '../lib/format'
 import type { StationItem } from '../types'
 import { Card, DataTable, Empty, ErrorBox, Field, Loading, Stat } from '../components/ui'
 import type { Column } from '../components/ui'
@@ -14,8 +14,8 @@ interface Props {
 }
 
 export function StationsPage(props: Props) {
-  const [startTime, setStartTime] = useState(hoursAgoGateway(24))
-  const [endTime, setEndTime] = useState(nowGatewayTime())
+  const [startTime, setStartTime] = useState(todayStartLocal())
+  const [endTime, setEndTime] = useState(todayEndLocal())
   const [activeWindow, setActiveWindow] = useState('5m')
   const [items, setItems] = useState<StationItem[]>([])
   const [loading, setLoading] = useState(false)

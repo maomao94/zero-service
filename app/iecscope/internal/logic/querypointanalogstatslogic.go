@@ -7,6 +7,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
 
 	"github.com/doug-martin/goqu/v9"
@@ -45,7 +46,7 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	if len(filter.pointIDs) > maxPointIDs {
 		return nil, paramRange("scope.point_ids 最多 %d 个", maxPointIDs)
 	}
-	if in.PointType == nil {
+	if in.PointType == 0 {
 		return nil, paramMissing("pointType 不能为空")
 	}
 	info, err := parseAnalogPointType(in.GetPointType())
@@ -78,48 +79,45 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := decodePrefixedCursor(in.GetPageToken(), "pa:")
+	offset, err := decodeOffset(in.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	if offset > maxEnergyOffset {
+		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
+	}
+
+	rows, err := l.collect(info, filter, start, end, interval, pageSize, offset)
 	if err != nil {
 		return nil, err
 	}
 
-	rows, err := l.collect(info, filter, start, end, interval)
-	if err != nil {
-		return nil, err
-	}
-
-	items := make([]windowItem[*iecscope.AnalogSample], 0, len(rows))
+	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	samples := make([]*iecscope.AnalogSample, 0, len(rows))
 	for _, row := range rows {
 		ts := valueTime(row.Ts)
-		stationID := row.StationID
-		linkID := row.LinkID
-		pointID := row.PointID
-		deviceID := row.DeviceID
 		count := valueInt64(row.SampleCount)
 		avg := valueFloat(row.Avg)
 		if count == 0 {
 			avg = 0
 		}
-		items = append(items, windowItem[*iecscope.AnalogSample]{
-			key: energyKey(ts, stationID, linkID, pointID, deviceID),
-			value: &iecscope.AnalogSample{
-				Ts:           formatSecondTime(ts),
-				StationId:    stationID,
-				LinkId:       linkID,
-				PointId:      pointID,
-				Avg:          avg,
-				Max:          valueFloat(row.Max),
-				Min:          valueFloat(row.Min),
-				SampleCount:  count,
-				PointCount:   1,
-				DeviceId:     deviceID,
-				DeviceName:   valueString(row.DeviceName),
-				BusinessType: row.BusinessType,
-			},
+		samples = append(samples, &iecscope.AnalogSample{
+			Ts:           formatSecondTime(ts),
+			StationId:    row.StationID,
+			LinkId:       row.LinkID,
+			PointId:      row.PointID,
+			Avg:          avg,
+			Max:          valueFloat(row.Max),
+			Min:          valueFloat(row.Min),
+			SampleCount:  count,
+			PointCount:   1,
+			DeviceId:     row.DeviceID,
+			DeviceName:   valueString(row.DeviceName),
+			BusinessType: row.BusinessType,
 		})
 	}
-	sortWindowItems(items)
-	samples, nextPageToken := paginateWindowItems(items, cursor, "pa:", pageSize)
+	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
 	return &iecscope.QueryPointAnalogStatsRes{
 		Samples:       samples,
 		NextPageToken: nextPageToken,
@@ -127,8 +125,11 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 }
 
 // collect 按点位粒度采集每个点位每个窗口的均值/极值/条数。
-// 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行，聚合在数据库侧完成。
-func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration) ([]statRow, error) {
+//
+// 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行，聚合在数据库侧完成；
+// 排序与分页同样下推 TDengine（TDengine 3.3.8.8 实测窗口聚合带 ORDER BY 时
+// LIMIT/OFFSET 全局生效），Go 侧只拿当前页数据，不做内存排序与切片。
+func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
 	col := info.valueColumn
 	selects := []any{
 		goqu.C("tag_point_id").As("point_id"),
@@ -146,7 +147,9 @@ func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFil
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
-	suffix := tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval)
+	suffix := tsdbx.PageSuffix(
+		tsdbx.PartitionByTBNameClause+" "+energyIntervalClause(interval),
+		[]string{"tag_point_id"}, pageSize, offset)
 	var rows []statRow
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)

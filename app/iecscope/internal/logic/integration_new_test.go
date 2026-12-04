@@ -82,7 +82,6 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 			EndTime:     endTime,
 			Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
 			GroupBy:     group,
-			PageSize:    200,
 		})
 		if err != nil {
 			t.Fatalf("QueryCountStats(%v): %v", group, err)
@@ -107,7 +106,6 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 		EndTime:     endTime,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
 		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_POINT,
-		PageSize:    200,
 	})
 	if err != nil {
 		t.Fatalf("QueryCountStats(POINT): %v", err)

@@ -222,6 +222,10 @@ type statRow struct {
 	LastValue any `db:"last_value"`
 	// SampleCount 窗口内参与统计的记录条数。
 	SampleCount any `db:"sample_count"`
+	// Consumption 累计量窗口差值合计（复位窗口不计入）。
+	Consumption any `db:"consumption"`
+	// HasReset 累计量窗口内是否存在复位点位。
+	HasReset any `db:"has_reset"`
 	// HasCarry 累计量窗口内是否进位。
 	HasCarry any `db:"has_carry"`
 	// IsAdjusted 累计量窗口内是否人工调整。

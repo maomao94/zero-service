@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber, hoursAgoGateway, nowGatewayTime, toGatewayTime } from '../lib/format'
+import { formatNumber, todayStartLocal, todayEndLocal, toGatewayTime } from '../lib/format'
 import type { LinkItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
@@ -17,8 +17,8 @@ interface Props {
 }
 
 export function LinksPage(props: Props) {
-  const [startTime, setStartTime] = useState(hoursAgoGateway(24))
-  const [endTime, setEndTime] = useState(nowGatewayTime())
+  const [startTime, setStartTime] = useState(todayStartLocal())
+  const [endTime, setEndTime] = useState(todayEndLocal())
   const [activeWindow, setActiveWindow] = useState('5m')
   const [items, setItems] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)

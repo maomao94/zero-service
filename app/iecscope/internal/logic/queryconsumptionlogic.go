@@ -2,14 +2,15 @@ package logic
 
 import (
 	"context"
-	"sort"
 	"time"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
@@ -29,25 +30,12 @@ func NewQueryConsumptionLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 	}
 }
 
-// consumptionAgg 单个分组单个窗口的累计量聚合中间结果。
-type consumptionAgg struct {
-	ts           time.Time
-	stationID    string
-	linkID       string
-	pointID      string
-	deviceID     string
-	deviceName   string
-	businessType string
-	consumption  float64
-	sampleCount  int64
-	pointSet     map[string]struct{}
-	reset        bool
-}
-
 // QueryConsumption 按窗口统计累计量差值（用电量等）。
 //
 // 窗口差值 = LAST(counter_reading) - FIRST(counter_reading)；
 // 复位（差值为负）、进位或人工调整的窗口差值丢弃并标记 counter_reset。
+// 聚合、排序与分页全部下推 TDengine（两层查询，TDengine 3.3.8.8 真库验证
+// 通过），Go 侧只拿当前页数据，不做内存聚合、排序与切片。
 func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionReq) (*iecscope.QueryConsumptionRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
@@ -91,9 +79,9 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 	if err := validateStatsWindows(start, end, interval, group, 0); err != nil {
 		return nil, err
 	}
-	// 累计量差值必须按点位粒度取 FIRST/LAST 再回 Go 汇总，无法下推 GROUP BY；
-	// 所有点位 × 窗口行都会物化后拉回 Go，这里先数点位数做上限校验，
-	// 防止大范围请求把海量行拉回内存。
+	// 累计量差值按点位粒度取 FIRST/LAST 后在 SQL 内完成分组汇总，但内层
+	// 仍会按点位物化中间行，这里先数点位数做上限校验，防止大范围请求在
+	// 数据库侧产生海量中间行。
 	pointCount, err := l.countPoints(info, filter, start, end)
 	if err != nil {
 		return nil, err
@@ -109,84 +97,129 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := decodePrefixedCursor(in.GetPageToken(), "c:")
+	offset, err := decodeOffset(in.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	if offset > maxEnergyOffset {
+		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
+	}
+
+	rows, err := l.collect(info, filter, group, start, end, interval, pageSize, offset)
 	if err != nil {
 		return nil, err
 	}
 
-	aggs := map[string]*consumptionAgg{}
-	if err := l.collect(info, filter, group, start, end, interval, aggs); err != nil {
-		return nil, err
-	}
-
-	items := make([]windowItem[*iecscope.ConsumptionSample], 0, len(aggs))
-	for _, agg := range aggs {
-		items = append(items, windowItem[*iecscope.ConsumptionSample]{
-			key: energyKey(agg.ts, agg.stationID, agg.linkID, agg.pointID, agg.deviceID),
-			value: &iecscope.ConsumptionSample{
-				Ts:           formatSecondTime(agg.ts),
-				StationId:    agg.stationID,
-				LinkId:       agg.linkID,
-				PointId:      agg.pointID,
-				Consumption:  agg.consumption,
-				SampleCount:  agg.sampleCount,
-				PointCount:   int64(len(agg.pointSet)),
-				CounterReset: agg.reset,
-				DeviceId:     agg.deviceID,
-				DeviceName:   agg.deviceName,
-				BusinessType: agg.businessType,
-			},
+	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	samples := make([]*iecscope.ConsumptionSample, 0, len(rows))
+	for _, row := range rows {
+		samples = append(samples, &iecscope.ConsumptionSample{
+			Ts:           formatSecondTime(valueTime(row.Ts)),
+			StationId:    row.StationID,
+			LinkId:       row.LinkID,
+			Consumption:  valueFloat(row.Consumption),
+			SampleCount:  valueInt64(row.SampleCount),
+			PointCount:   valueInt64(row.PointCount),
+			CounterReset: valueInt64(row.HasReset) > 0,
+			DeviceId:     row.DeviceID,
+			DeviceName:   valueString(row.DeviceName),
+			BusinessType: row.BusinessType,
 		})
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].key < items[j].key })
-	samples, nextPageToken := paginateWindowItems(items, cursor, "c:", pageSize)
+	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
 	return &iecscope.QueryConsumptionRes{
 		Samples:       samples,
 		NextPageToken: nextPageToken,
 	}, nil
 }
 
-// collect 采集每个点位每个窗口的累计量首末值，窗口差值在 Go 侧汇总。
-func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration, aggs map[string]*consumptionAgg) error {
-	selects := append(pointTags(),
+// collect 两层下推采集累计量窗口差值（TDengine 3.3.8.8 真库验证通过）。
+//
+// 内层 PARTITION BY TBNAME + INTERVAL 每点位每窗口一行，计算 LAST-FIRST 差值
+// 与复位标记（差值为负、进位、人工调整）；外层按分组维度 GROUP BY 汇总：
+// 复位点位的差值不计入（delta * (1 - is_reset)），任意点位复位则整组标记
+// counter_reset（MAX(is_reset)），去重点位数由 COUNT(*) 直接得出（内层每点位
+// 每窗口恰一行）。外层排序与分页用 goqu 原生 ORDER BY + LIMIT pageSize+1
+// OFFSET 下推，Go 侧只拿当前页数据。
+// 时间等条件由 goqu 默认渲染内联转义（无占位符），内层 SQL 可安全拼接
+// TDengine 专有子句后作为外层子查询来源。
+func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
+	resetCase := "CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0 " +
+		"OR MAX(CAST(has_carry AS INT)) > 0 OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END"
+	innerCols := []any{goqu.C("tag_point_id")}
+	switch group {
+	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+		innerCols = append(innerCols, goqu.C("tag_station"))
+	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_link_id"))
+	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+		innerCols = append(innerCols, goqu.C("tag_device_id"),
+			goqu.L("MAX(device_name)").As("device_name"), goqu.C("tag_business_type"))
+	}
+	innerCols = append(innerCols,
 		tsdbx.WStart().As("ts"),
-		goqu.L("FIRST(counter_reading)").As("first_value"),
-		goqu.L("LAST(counter_reading)").As("last_value"),
-		goqu.L("COUNT(*)").As("sample_count"),
-		goqu.L("MAX(CAST(has_carry AS INT))").As("has_carry"),
-		goqu.L("MAX(CAST(is_adjusted AS INT))").As("is_adjusted"),
-		goqu.L("MAX(device_name)").As("device_name"),
+		goqu.L("LAST(counter_reading) - FIRST(counter_reading)").As("delta"),
+		goqu.L("COUNT(*)").As("cnt"),
+		goqu.L(resetCase).As("is_reset"),
 	)
-	query := l.svcCtx.DB.From(info.stable).Select(selects...)
-	query = filter.apply(query)
-	query = applyTimeRange(query, start, end)
-	suffix := tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval)
+	inner := l.svcCtx.DB.From(info.stable).Select(innerCols...)
+	inner = filter.apply(inner)
+	inner = applyTimeRange(inner, start, end)
+	innerSQL, _, err := inner.ToSQL()
+	if err != nil {
+		return nil, dbError(err)
+	}
+	innerExpr := goqu.L("(" + innerSQL + " " +
+		tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval) + ")")
+
+	var dimNames []string
+	switch group {
+	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+		dimNames = []string{"tag_station"}
+	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+		dimNames = []string{"tag_station", "tag_link_id"}
+	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+		dimNames = []string{"tag_device_id"}
+	}
+	outerCols := make([]any, 0, len(dimNames)+7)
+	for _, name := range dimNames {
+		outerCols = append(outerCols, goqu.C(name))
+	}
+	outerCols = append(outerCols,
+		goqu.C("ts"),
+		goqu.L("SUM(delta * (1 - is_reset))").As("consumption"),
+		goqu.L("MAX(is_reset)").As("has_reset"),
+		goqu.L("SUM(cnt)").As("sample_count"),
+		goqu.L("COUNT(*)").As("point_count"),
+	)
+	if group == iecscope.EnergyGroup_ENERGY_GROUP_DEVICE {
+		outerCols = append(outerCols,
+			goqu.L("MAX(device_name)").As("device_name"),
+			goqu.L("MAX(tag_business_type)").As("business_type"))
+	}
+	groupCols := make([]any, 0, len(dimNames)+1)
+	order := make([]exp.OrderedExpression, 0, len(dimNames)+1)
+	order = append(order, goqu.C("ts").Asc())
+	for _, name := range dimNames {
+		groupCols = append(groupCols, goqu.C(name))
+		order = append(order, goqu.C(name).Asc())
+	}
+	groupCols = append(groupCols, goqu.C("ts"))
+	outer := l.svcCtx.DB.FromLiteral(innerExpr).Select(outerCols...).GroupBy(groupCols...).
+		Order(order...).Limit(uint(pageSize + 1))
+	if offset > 0 {
+		outer = outer.Offset(uint(offset))
+	}
 	var rows []statRow
-	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
-		return dbError(err)
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
+		return nil, dbError(err)
 	}
-	for _, row := range rows {
-		first := valueFloat(row.FirstValue)
-		last := valueFloat(row.LastValue)
-		delta := last - first
-		reset := delta < 0 || valueInt64(row.HasCarry) > 0 || valueInt64(row.IsAdjusted) > 0
-		pointID := row.PointID
-		agg := ensureConsumptionAgg(aggs, group, valueTime(row.Ts),
-			row.StationID, row.LinkID, pointID,
-			row.DeviceID, valueString(row.DeviceName), row.BusinessType)
-		agg.sampleCount += valueInt64(row.SampleCount)
-		agg.pointSet[pointID] = struct{}{}
-		if reset {
-			agg.reset = true
-		} else {
-			agg.consumption += delta
-		}
-	}
-	return nil
+	return rows, nil
 }
 
 // countPoints 统计满足过滤条件与时间范围内的点位数量（去重 TBNAME）。
-// 用于累计量统计的前置上限检查，避免非 POINT 分组物化海量行。
+// 用于累计量统计的前置上限检查，避免内层点位级物化产生海量中间行。
 func (l *QueryConsumptionLogic) countPoints(info pointTypeInfo, filter scopeFilter, start, end time.Time) (int64, error) {
 	inner := l.svcCtx.DB.From(info.stable).
 		Select(tsdbx.TBName()).
@@ -203,27 +236,4 @@ func (l *QueryConsumptionLogic) countPoints(info pointTypeInfo, filter scopeFilt
 		return 0, nil
 	}
 	return valueInt64(rows[0].PointCount), nil
-}
-
-// ensureConsumptionAgg 获取或初始化分组窗口聚合。
-func ensureConsumptionAgg(aggs map[string]*consumptionAgg, group iecscope.EnergyGroup, ts time.Time, stationID, linkID, pointID, deviceID, deviceName, businessType string) *consumptionAgg {
-	key, groupedStation, groupedLink, groupedPoint, groupedDevice := energyGroupKey(group, stationID, linkID, pointID, deviceID)
-	fullKey := formatBucketKey(ts) + "|" + key
-	agg, ok := aggs[fullKey]
-	if !ok {
-		agg = &consumptionAgg{
-			ts:        ts,
-			stationID: groupedStation,
-			linkID:    groupedLink,
-			pointID:   groupedPoint,
-			deviceID:  groupedDevice,
-			pointSet:  map[string]struct{}{},
-		}
-		if groupedDevice != "" {
-			agg.deviceName = deviceName
-			agg.businessType = businessType
-		}
-		aggs[fullKey] = agg
-	}
-	return agg
 }

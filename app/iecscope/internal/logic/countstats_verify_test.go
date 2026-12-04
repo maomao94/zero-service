@@ -19,7 +19,6 @@ func TestCountStatsBucketsAndZeroFill(t *testing.T) {
 		EndTime:     "2026-12-31 23:59:59",
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_YEAR,
 		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
-		PageSize:    100,
 	})
 	if err != nil {
 		t.Fatalf("year count stats: %v", err)
@@ -48,7 +47,6 @@ func TestCountStatsBucketsAndZeroFill(t *testing.T) {
 		EndTime:     "2026-12-31 23:59:59",
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
 		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
-		PageSize:    100,
 	})
 	if err != nil {
 		t.Fatalf("month count stats: %v", err)

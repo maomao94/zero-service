@@ -38,18 +38,26 @@ type countGroup struct {
 	deviceName string
 }
 
+// sortKey 返回分组维度的稳定排序键，供构造序生成使用。
+func (g countGroup) sortKey() string {
+	return g.stationID + "\x00" + g.linkID + "\x00" + g.pointID + "\x00" + g.deviceID
+}
+
 // QueryCountStats 按时间粒度统计窗口内记录条数。
 //
 // 计数是纯 COUNT(*)，跨维度分组直接下推 TDengine（PARTITION BY tag + INTERVAL）。
 // 结果按 [start_time, end_time] 完整铺满时间桶：无数据的桶补零返回 count=0，
 // 前端可直接画连续折线。group_by=STATION/LINK/DEVICE 的分组由数据驱动，仅填充
 // 有数据的分组；group_by=NONE/POINT 全量填充。
+// 结果集 = 分组数 × 完整时间桶数，由补零逻辑构造，行数受 validateCountWindows
+// 上限约束，因此本接口不分页；输出按时间桶升序、分组按组键升序的构造序生成，
+// 顺序确定且无需对全量样本排序。
 func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) (*iecscope.QueryCountStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == nil {
+	if in.PointType == 0 {
 		return nil, paramMissing("pointType 不能为空")
 	}
 	info, err := parsePointType(in.GetPointType())
@@ -81,14 +89,6 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	if err := validateCountWindows(start, end, granularity, group, len(filter.pointIDs)); err != nil {
 		return nil, err
 	}
-	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
-	if err != nil {
-		return nil, err
-	}
-	cursor, err := decodePrefixedCursor(in.GetPageToken(), "n:")
-	if err != nil {
-		return nil, err
-	}
 
 	rows, err := l.collect(info, filter, group, granularity, start, end)
 	if err != nil {
@@ -117,31 +117,29 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	// 2) 补零：生成完整桶序列 × 分组，无数据桶 count=0。
 	buckets := countBuckets(start, end, granularity)
 	fillGroups := fillCountGroups(group, filter.pointIDs, groups)
-
-	items := make([]windowItem[*iecscope.CountSample], 0, len(buckets)*len(fillGroups))
-	for _, g := range fillGroups {
-		for _, ts := range buckets {
+	// 3) 按构造序生成：外层时间桶升序，内层分组按组键升序，与旧排序键
+	// （时间在前、分组维度在后）语义一致，顺序确定，无需对全量样本排序。
+	sort.Slice(fillGroups, func(i, j int) bool {
+		return fillGroups[i].sortKey() < fillGroups[j].sortKey()
+	})
+	samples := make([]*iecscope.CountSample, 0, len(buckets)*len(fillGroups))
+	for _, ts := range buckets {
+		for _, g := range fillGroups {
 			key := energyKey(ts, g.stationID, g.linkID, g.pointID, g.deviceID)
-			items = append(items, windowItem[*iecscope.CountSample]{
-				key: key,
-				value: &iecscope.CountSample{
-					Ts:         formatSecondTime(ts),
-					Bucket:     formatBucketLabel(ts, granularity),
-					StationId:  g.stationID,
-					LinkId:     g.linkID,
-					PointId:    g.pointID,
-					DeviceId:   g.deviceID,
-					DeviceName: g.deviceName,
-					Count:      data[key],
-				},
+			samples = append(samples, &iecscope.CountSample{
+				Ts:         formatSecondTime(ts),
+				Bucket:     formatBucketLabel(ts, granularity),
+				StationId:  g.stationID,
+				LinkId:     g.linkID,
+				PointId:    g.pointID,
+				DeviceId:   g.deviceID,
+				DeviceName: g.deviceName,
+				Count:      data[key],
 			})
 		}
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].key < items[j].key })
-	samples, nextPageToken := paginateWindowItems(items, cursor, "n:", pageSize)
 	return &iecscope.QueryCountStatsRes{
-		Samples:       samples,
-		NextPageToken: nextPageToken,
+		Samples: samples,
 	}, nil
 }
 

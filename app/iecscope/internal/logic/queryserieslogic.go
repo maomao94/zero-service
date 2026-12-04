@@ -7,6 +7,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
 	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
 
@@ -134,10 +135,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		}
 	}
 
-	hasMore := len(rows) > pageSize
-	if hasMore {
-		rows = rows[:pageSize]
-	}
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	points := make([]*iecscope.SeriesPoint, 0, len(rows))
 	for _, row := range rows {
 		points = append(points, &iecscope.SeriesPoint{

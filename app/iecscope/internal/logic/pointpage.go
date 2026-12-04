@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"zero-service/app/iecscope/iecscope"
+	"zero-service/common/dbx"
 	"zero-service/common/errx"
 	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
@@ -33,10 +34,7 @@ func listPointPage(ctx context.Context, db *tsdbx.DB, filter scopeFilter, info p
 		return nil, "", err
 	}
 
-	hasMore := len(rows) > pageSize
-	if hasMore {
-		rows = rows[:pageSize]
-	}
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	points := make([]*iecscope.PointItem, 0, len(rows))
 	for _, row := range rows {
 		points = append(points, row.toPointItem(info))
