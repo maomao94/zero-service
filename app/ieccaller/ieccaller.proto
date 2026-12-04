@@ -358,16 +358,20 @@ message ListBusinessTypesRes {
   repeated BusinessTypeItem items = 1 [json_name = "items"];
 }
 
+// ListDevicesReq 设备下拉请求。
 message ListDevicesReq {
-  string station_id = 1 [json_name = "stationId"];
-  string link_id = 2 [json_name = "linkId"];
-  string keyword = 3 [json_name = "keyword"];
-  // 每页条数，默认 50，最大 200。
-  int32 page_size = 4 [json_name = "pageSize"];
-  // 上一页返回的游标，首页为空。
-  string page_token = 5 [json_name = "pageToken"];
   // 组织编码过滤，可选。
-  string dept_code = 6 [json_name = "deptCode"];
+  string dept_code = 1 [json_name = "deptCode"];
+  // 业务站点过滤，可选。
+  string station_id = 2 [json_name = "stationId"];
+  // 装置（链路）过滤，可选。
+  string link_id = 3 [json_name = "linkId"];
+  // 设备 ID / 名称关键字，可选。
+  string keyword = 4 [json_name = "keyword"];
+  // 每页条数，默认 50，最大 200。
+  int32 page_size = 5 [json_name = "pageSize"];
+  // 上一页返回的游标，首页为空。
+  string page_token = 6 [json_name = "pageToken"];
 }
 
 message DeviceItem {

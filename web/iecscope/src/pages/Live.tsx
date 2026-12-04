@@ -7,7 +7,7 @@ import type { LatestItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
 import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
-import { LinkSelect, StationSelect } from '../components/selects'
+import { LinkSelect, StationSelect, DeviceSelect } from '../components/selects'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -35,6 +35,7 @@ function flags(row: LatestItem): string {
 export function LivePage(props: Props) {
   const [pointType, setPointType] = useState(6)
   const [businessType, setBusinessType] = useState('')
+  const [deviceId, setDeviceId] = useState('')
   const [pageSize, setPageSize] = useState(200)
   const [items, setItems] = useState<LatestItem[]>([])
   const [nextToken, setNextToken] = useState('')
@@ -49,6 +50,7 @@ export function LivePage(props: Props) {
         scope: {
           stationId: props.stationId || undefined,
           linkId: props.linkId || undefined,
+          deviceIds: deviceId ? [deviceId] : undefined,
           businessTypes: businessType ? [businessType] : undefined,
         },
         pointType,
@@ -110,6 +112,16 @@ export function LivePage(props: Props) {
             <LinkSelect settings={props.settings} stationId={props.stationId} value={props.linkId} onChange={props.onLinkChange} onError={props.onError} />
           </Field>
           <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
+          <Field label="设备" hint="支持关键词搜索">
+            <DeviceSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              linkId={props.linkId}
+              value={deviceId}
+              onChange={setDeviceId}
+              onError={props.onError}
+            />
+          </Field>
           <Field label="点位类型">
             <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
               {POINT_TYPES.map((item: { value: PointType; label: string }) => (

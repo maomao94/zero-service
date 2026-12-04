@@ -91,7 +91,7 @@ export interface Scope {
   stationId?: string
   linkId?: string
   pointIds?: string[]
-  deviceId?: string
+  deviceIds?: string[]
   businessTypes?: string[]
 }
 

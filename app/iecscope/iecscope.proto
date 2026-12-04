@@ -406,10 +406,14 @@ message QueryLatestRes {
 }
 
 // Downsample 窗口降采样参数。
+// Downsample 降采样参数。
+//
+// 用于将密集时序数据按窗口聚合，减少前端渲染压力。
+// 例如：1小时内有3600个原始点，降采样为 interval="5m" func=AVG 后只返回12个点。
 message Downsample {
-  // 聚合窗口宽度，Go duration 文本，例如 "1m"。
+  // 聚合窗口宽度，Go duration 文本，例如 "1m"、"5m"、"1h"。
   string interval = 1 [json_name = "interval"];
-  // 聚合函数。
+  // 聚合函数，决定每个窗口如何计算代表值。
   AggregateFunc func = 2 [json_name = "func"];
 }
 
@@ -437,7 +441,12 @@ message QuerySeriesReq {
   string page_token = 5 [json_name = "pageToken"];
   // 是否按时间倒序。
   bool desc = 6 [json_name = "desc"];
-  // 降采样参数，为空时返回原始点。
+  // 降采样参数。
+  //
+  // - 为空（null）或 interval 为空时：返回原始时序点，不聚合，适合数据点较少或需要精确值的场景；
+  // - 指定 interval 和 func 时：按窗口聚合返回，大幅减少数据点数量，适合长时间范围曲线展示。
+  //
+  // 示例：interval="5m" func=AVG 表示每5分钟窗口取平均值。
   Downsample downsample = 7 [json_name = "downsample"];
 }
 
@@ -957,18 +966,18 @@ message ListBusinessTypesRes {
 
 // ListDevicesReq 设备下拉请求。
 message ListDevicesReq {
-  // 业务站点过滤，可选。
-  string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）过滤，可选。
-  string link_id = 2 [json_name = "linkId"];
-  // 设备 ID / 名称关键字，可选。
-  string keyword = 3 [json_name = "keyword"];
-  // 每页条数，默认 50，最大 200。
-  int32 page_size = 4 [json_name = "pageSize"];
-  // 上一页返回的游标，首页为空。
-  string page_token = 5 [json_name = "pageToken"];
   // 组织编码过滤，可选。
-  string dept_code = 6 [json_name = "deptCode"];
+  string dept_code = 1 [json_name = "deptCode"];
+  // 业务站点过滤，可选。
+  string station_id = 2 [json_name = "stationId"];
+  // 装置（链路）过滤，可选。
+  string link_id = 3 [json_name = "linkId"];
+  // 设备 ID / 名称关键字，可选。
+  string keyword = 4 [json_name = "keyword"];
+  // 每页条数，默认 50，最大 200。
+  int32 page_size = 5 [json_name = "pageSize"];
+  // 上一页返回的游标，首页为空。
+  string page_token = 6 [json_name = "pageToken"];
 }
 
 // DeviceItem 设备下拉项。

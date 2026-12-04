@@ -1810,11 +1810,15 @@ func (x *QueryLatestRes) GetNextPageToken() string {
 }
 
 // Downsample 窗口降采样参数。
+// Downsample 降采样参数。
+//
+// 用于将密集时序数据按窗口聚合，减少前端渲染压力。
+// 例如：1小时内有3600个原始点，降采样为 interval="5m" func=AVG 后只返回12个点。
 type Downsample struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 聚合窗口宽度，Go duration 文本，例如 "1m"。
+	// 聚合窗口宽度，Go duration 文本，例如 "1m"、"5m"、"1h"。
 	Interval string `protobuf:"bytes,1,opt,name=interval,proto3" json:"interval,omitempty"`
-	// 聚合函数。
+	// 聚合函数，决定每个窗口如何计算代表值。
 	Func          AggregateFunc `protobuf:"varint,2,opt,name=func,proto3,enum=iecscope.AggregateFunc" json:"func,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1943,7 +1947,12 @@ type QuerySeriesReq struct {
 	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// 是否按时间倒序。
 	Desc bool `protobuf:"varint,6,opt,name=desc,proto3" json:"desc,omitempty"`
-	// 降采样参数，为空时返回原始点。
+	// 降采样参数。
+	//
+	// - 为空（null）或 interval 为空时：返回原始时序点，不聚合，适合数据点较少或需要精确值的场景；
+	// - 指定 interval 和 func 时：按窗口聚合返回，大幅减少数据点数量，适合长时间范围曲线展示。
+	//
+	// 示例：interval="5m" func=AVG 表示每5分钟窗口取平均值。
 	Downsample    *Downsample `protobuf:"bytes,7,opt,name=downsample,proto3" json:"downsample,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
