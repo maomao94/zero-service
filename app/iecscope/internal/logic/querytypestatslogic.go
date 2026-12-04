@@ -73,8 +73,8 @@ func (l *QueryTypeStatsLogic) QueryTypeStats(in *iecscope.QueryTypeStatsReq) (*i
 			)
 		query = filter.apply(query)
 		query = applyTimeRange(query, start, end)
-		rows, err := l.svcCtx.DB.Run(l.ctx, query)
-		if err != nil {
+		var rows []statRow
+		if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 			return nil, dbError(err)
 		}
 
@@ -84,9 +84,10 @@ func (l *QueryTypeStatsLogic) QueryTypeStats(in *iecscope.QueryTypeStatsReq) (*i
 			ActivePointCount: activeCount,
 		}
 		if len(rows) > 0 {
-			item.DataCount = rowInt64(rows[0], "data_count")
-			item.FirstTs = formatSecondTime(rowTime(rows[0], "first_ts"))
-			item.LastTs = formatSecondTime(rowTime(rows[0], "last_ts"))
+			row := rows[0]
+			item.DataCount = valueInt64(row.DataCount)
+			item.FirstTs = formatSecondTime(valueTime(row.FirstTs))
+			item.LastTs = formatSecondTime(valueTime(row.LastTs))
 		}
 		items = append(items, item)
 	}
@@ -104,12 +105,12 @@ func (l *QueryTypeStatsLogic) countPoints(info pointTypeInfo, filter scopeFilter
 	}
 	query := l.svcCtx.DB.FromSub(inner, "t").
 		Select(goqu.L("COUNT(*)").As("point_count"))
-	rows, err := l.svcCtx.DB.Run(l.ctx, query)
-	if err != nil {
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 		return 0, dbError(err)
 	}
 	if len(rows) == 0 {
 		return 0, nil
 	}
-	return rowInt64(rows[0], "point_count"), nil
+	return valueInt64(rows[0].PointCount), nil
 }

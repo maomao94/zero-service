@@ -111,8 +111,15 @@ message QueryAnalogStatsReq {
 ### 3.6 page_size / page_token
 
 - `page_size` 默认 500，最大 2000；
-- `page_token` 是上一页返回的不透明游标，首页为空；
-- 结果先按 `ts` 升序，再按站点/装置/点位排序，然后分页。
+- `page_token` 是上一页返回的不透明游标（编码后的偏移量），首页为空；
+- 排序与分页完全下推 TDengine：`ORDER BY _wstart, 分组列 + LIMIT page_size+1 OFFSET offset`，
+  多取的 1 条仅用于判断是否还有下一页，Go 侧不做内存排序与切片；
+- 结果按 `ts` 升序、分组维度升序排列。
+
+### 3.7 QueryCountStats 不分页
+
+`QueryCountStats` 无 `page_size` / `page_token` 字段：返回结果按 `[start_time, end_time]`
+补零铺满完整时间轴（行集由服务端构造），整体返回，行数受时间粒度窗口数上限约束。
 
 ## 4. 返回字段逐个说明
 
@@ -330,34 +337,50 @@ min = MIN(value)
 
 ### 9.1 累计量（QueryConsumption / QueryPointConsumption）
 
+聚合级 `QueryConsumption` 使用**两层查询**整体下推（TDengine 3.3.8.8 真库验证）：
+内层每点位每窗口算差值与复位标记，外层按分组维度汇总并下推排序分页：
+
 ```sql
-SELECT TBNAME            AS table_name,
-       tag_point_id      AS point_id,
-       tag_station       AS station_id,
-       tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
-       tag_device_id     AS device_id,
-       tag_business_type AS business_type,
+-- 内层：每点位每窗口的差值与复位标记
+SELECT tag_point_id AS point_id,
+       tag_station  AS station_id,
        _wstart AS ts,
-       FIRST(counter_reading)        AS first_value,
-       LAST(counter_reading)         AS last_value,
-       COUNT(*)                      AS sample_count,
-       MAX(CAST(has_carry AS INT))   AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
-       MAX(device_name)              AS device_name
+       LAST(counter_reading) - FIRST(counter_reading) AS delta,
+       COUNT(*) AS cnt,
+       CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
+              OR MAX(CAST(has_carry AS INT)) > 0
+              OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
 FROM iec104.iec_counter
-WHERE ts >= '2026-12-01 00:00:00+08:00'
-  AND ts <= '2026-12-04 00:00:00+08:00'
+WHERE ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
 PARTITION BY TBNAME
 INTERVAL(1h);   -- 24h 用 INTERVAL(1d, 16h)
 ```
 
-- `PARTITION BY TBNAME`：每个点位单独算窗口，累计量差值无法下推 GROUP BY；
+```sql
+-- 外层：按分组维度汇总 + 排序分页下推（group_by=STATION 示例）
+SELECT tag_station AS station_id,
+       ts,
+       SUM(delta * (1 - is_reset)) AS consumption,
+       MAX(is_reset)               AS has_reset,
+       SUM(cnt)                    AS sample_count,
+       COUNT(*)                    AS point_count
+FROM ( /* 内层 SQL */ )
+GROUP BY tag_station, ts
+ORDER BY ts, tag_station
+LIMIT 501 OFFSET 0;
+```
+
+- 复位点位差值不计入（`delta * (1 - is_reset)`），任意点位复位则整组 `counter_reset`（`MAX(is_reset)`）；
+- 去重点位数由 `COUNT(*)` 直接得出（内层每点位每窗口恰一行）；
 - `INTERVAL(1d, 16h)`：按 Asia/Shanghai 本地零点切天；
 - 小于 `24h` 的粒度用 `INTERVAL(<微秒>u)`；
-- `QueryPointConsumption` 额外追加 `tag_point_id IN (...)`；
-  `QueryConsumption` 不接受 `point_ids`，在 Go 侧按站点/装置/设备汇总。
+- 时间边界统一输出上海墙钟文本（`yyyy-MM-dd HH:mm:ss.xxxxxx`），不带时区偏移，
+  由连接 DSN 的 `timezone=Asia%2FShanghai` 决定会话时区；
+- `QueryPointConsumption` 保持单层：`PARTITION BY TBNAME + INTERVAL` 取每点位每窗口的
+  首末值，差值与复位标记在 Go 侧按当前页行计算；排序分页同样下推
+  （`ORDER BY _wstart, tag_point_id + LIMIT pageSize+1 OFFSET offset`），
+  并额外追加 `tag_point_id IN (...)`；`QueryConsumption` 不接受 `point_ids`。
 
 ### 9.2 聚合级模拟量（QueryAnalogStats）
 
@@ -370,8 +393,8 @@ SELECT tag_station AS station_id,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value)               AS sample_count
 FROM iec104.iec_measured_float
-WHERE ts >= '2026-12-01 00:00:00+08:00'
-  AND ts <= '2026-12-04 00:00:00+08:00'
+WHERE ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
 PARTITION BY tag_station
 INTERVAL(1h);
 ```
@@ -379,20 +402,23 @@ INTERVAL(1h);
 `group_by=DEVICE` 时追加 `tag_device_id AS device_id`、`MAX(device_name) AS device_name`、
 `MAX(tag_business_type) AS business_type`，并 `PARTITION BY tag_device_id`。
 
-`point_count` 因 TDengine 3.3 不支持 `COUNT(DISTINCT TBNAME)`，单独执行：
+`point_count` 因 TDengine 3.3 不支持 `COUNT(DISTINCT ...)`，单独用两层查询计算：
+内层 `PARTITION BY TBNAME INTERVAL` 取每点位每窗口一行，外层按分组维度
+`GROUP BY + COUNT(*)` 即为去重点位数，中间行不出库：
 
 ```sql
 SELECT tag_station AS station_id,
-       _wstart AS ts,
-       COUNT(*) AS cnt
-FROM iec104.iec_measured_float
-WHERE ts >= '2026-12-01 00:00:00+08:00'
-  AND ts <= '2026-12-04 00:00:00+08:00'
-PARTITION BY TBNAME
-INTERVAL(1h);
+       ts,
+       COUNT(*) AS point_count
+FROM (
+  SELECT tag_point_id, tag_station, _wstart AS ts, COUNT(*) AS cnt
+  FROM iec104.iec_measured_float
+  WHERE ts >= '2026-12-01 00:00:00'
+    AND ts <= '2026-12-04 00:00:00'
+  PARTITION BY TBNAME
+  INTERVAL(1h)
+) GROUP BY tag_station, ts;
 ```
-
-Go 侧按 `(分组, 窗口)` 对返回行去重计数。
 
 ### 9.3 点位级模拟量（QueryPointAnalogStats）
 
@@ -411,8 +437,8 @@ SELECT tag_point_id      AS point_id,
        1                              AS point_count
 FROM iec104.iec_measured_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
-  AND ts >= '2026-12-01 00:00:00+08:00'
-  AND ts <= '2026-12-04 00:00:00+08:00'
+  AND ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
 PARTITION BY TBNAME
 INTERVAL(1h);
 ```

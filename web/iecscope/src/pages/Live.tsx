@@ -2,10 +2,13 @@ import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatNumber } from '../lib/format'
-import { POINT_TYPES, pointTypeLabel } from '../types'
+import { POINT_TYPES, pointTypeLabel, PointType } from '../types'
 import type { LatestItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
+import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
+import { LinkSelect, StationSelect, DeviceSelect } from '../components/selects'
+import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
   settings: Settings
@@ -31,17 +34,25 @@ function flags(row: LatestItem): string {
 
 export function LivePage(props: Props) {
   const [pointType, setPointType] = useState(6)
+  const [businessType, setBusinessType] = useState('')
+  const [deviceId, setDeviceId] = useState('')
   const [pageSize, setPageSize] = useState(200)
   const [items, setItems] = useState<LatestItem[]>([])
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   async function query(token = '') {
     setLoading(true)
     try {
       const res = await invoke<{ items: LatestItem[]; nextPageToken: string }>(props.settings, 'iecscope.queryLatest', {
-        scope: { stationId: props.stationId, linkId: props.linkId },
+        scope: {
+          stationId: props.stationId || undefined,
+          linkId: props.linkId || undefined,
+          deviceIds: deviceId ? [deviceId] : undefined,
+          businessTypes: businessType ? [businessType] : undefined,
+        },
         pointType,
         pageSize,
         pageToken: token,
@@ -59,7 +70,11 @@ export function LivePage(props: Props) {
 
   const columns: Column<LatestItem>[] = [
     { key: 'point', title: 'pointId', render: (row) => <code className="mono">{row.point.pointId}</code> },
-    { key: 'station', title: '站点', render: (row) => row.point.stationId || '-' },
+    { key: 'station', title: '场站', render: (row) => row.point.stationId || '-' },
+    { key: 'link', title: '装置', render: (row) => row.point.linkId || '-' },
+    { key: 'device', title: '设备ID', render: (row) => row.point.deviceId || '-' },
+    { key: 'deviceName', title: '设备名称', render: (row) => row.point.deviceName || '-' },
+    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.point.businessType) },
     {
       key: 'value',
       title: '最新值',
@@ -76,8 +91,7 @@ export function LivePage(props: Props) {
       },
     },
     { key: 'ts', title: '时间', render: (row) => row.record?.ts ?? '-' },
-    { key: 'asdu', title: 'ASDU', render: (row) => row.record?.asdu || '-' },
-    { key: 'type', title: '类型', render: (row) => pointTypeLabel(row.point.pointType) },
+    { key: 'type', title: '类型', render: (row) => <span className="tag">{pointTypeLabel(row.point.pointType)}</span> },
   ]
 
   return (
@@ -91,22 +105,33 @@ export function LivePage(props: Props) {
         }
       >
         <div className="filters">
-          <Field label="站点">
-            <input className="text-input" value={props.stationId} onChange={(event) => props.onStationChange(event.target.value)} />
+          <Field label="场站" hint="自动加载场站列表">
+            <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
           </Field>
-          <Field label="装置">
-            <input className="text-input" value={props.linkId} onChange={(event) => props.onLinkChange(event.target.value)} />
+          <Field label="装置" hint="随场站自动刷新">
+            <LinkSelect settings={props.settings} stationId={props.stationId} value={props.linkId} onChange={props.onLinkChange} onError={props.onError} />
+          </Field>
+          <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
+          <Field label="设备" hint="支持关键词搜索">
+            <DeviceSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              linkId={props.linkId}
+              value={deviceId}
+              onChange={setDeviceId}
+              onError={props.onError}
+            />
           </Field>
           <Field label="点位类型">
             <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
-              {POINT_TYPES.map((item) => (
+              {POINT_TYPES.map((item: { value: PointType; label: string }) => (
                 <option key={item.value} value={item.value}>
                   {item.label}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="每页条数">
+          <Field label="每页条数" hint="默认 200，最大 1000">
             <input className="text-input" type="number" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} />
           </Field>
         </div>
@@ -124,7 +149,7 @@ export function LivePage(props: Props) {
         {loading && items.length === 0 ? (
           <Loading />
         ) : items.length === 0 ? (
-          <Empty text={loaded ? '没有匹配的数据' : '点击「刷新快照」加载最新值'} />
+          <Empty text={loaded ? '没有匹配的快照' : '点击「刷新快照」加载数据'} />
         ) : (
           <DataTable columns={columns} rows={items} rowKey={(row) => row.point.pointId} />
         )}

@@ -5,6 +5,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
 	"zero-service/common/iec104/util"
 
 	"github.com/doug-martin/goqu/v9"
@@ -74,21 +75,18 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 	query = applyTimeRange(query, start, end)
 
-	rows, err := l.svcCtx.DB.Run(l.ctx, query)
-	if err != nil {
+	var rows []pointRecordRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 		return nil, dbError(err)
 	}
-	hasMore := len(rows) > pageSize
-	if hasMore {
-		rows = rows[:pageSize]
-	}
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	records := make([]*iecscope.PointRecord, 0, len(rows))
 	for _, row := range rows {
 		records = append(records, toPointRecord(row, info, in.GetIncludeBodyRaw()))
 	}
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {
-		nextPageToken = encodeTimeToken(rowTime(rows[len(rows)-1], "ts").UnixMicro())
+		nextPageToken = encodeTimeToken(rows[len(rows)-1].Ts.UnixMicro())
 	}
 	return &iecscope.QueryRecordsRes{
 		Records:       records,

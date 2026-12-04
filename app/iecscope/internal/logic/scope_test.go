@@ -8,6 +8,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
 	"zero-service/common/iec104/util"
 )
 
@@ -55,7 +56,7 @@ func TestTokenRoundTrip(t *testing.T) {
 		t.Fatalf("decodeTimeToken() = %d, %v", micro, err)
 	}
 
-	offsetToken := encodeOffset(42)
+	offsetToken := dbx.EncodeIntCursor(42)
 	offset, err := decodeOffset(offsetToken)
 	if err != nil || offset != 42 {
 		t.Fatalf("decodeOffset() = %d, %v", offset, err)
@@ -68,19 +69,19 @@ func TestParseScopeValidation(t *testing.T) {
 		t.Fatalf("parseScope(aligned station) error = %v, want nil", err)
 	}
 	filter, err := parseScope(&iecscope.Scope{
-		DeviceId:      " device-1 ",
+		DeviceIds:     []string{" device-1 ", "device-1", "device-2"},
 		BusinessTypes: []string{"telemetry", " telemetry ", "alarm"},
 	})
 	if err != nil {
 		t.Fatalf("parseScope(device/business) error = %v", err)
 	}
-	if filter.deviceID != "device-1" {
-		t.Fatalf("deviceID = %q", filter.deviceID)
+	if len(filter.deviceIDs) != 2 || filter.deviceIDs[0] != "device-1" || filter.deviceIDs[1] != "device-2" {
+		t.Fatalf("deviceIDs = %#v (期望去空格并去重)", filter.deviceIDs)
 	}
 	if len(filter.businessTypes) != 2 || filter.businessTypes[0] != "telemetry" || filter.businessTypes[1] != "alarm" {
 		t.Fatalf("businessTypes = %#v", filter.businessTypes)
 	}
-	if _, err := parseScope(&iecscope.Scope{DeviceId: strings.Repeat("d", 65)}); err == nil {
+	if _, err := parseScope(&iecscope.Scope{DeviceIds: []string{strings.Repeat("d", 65)}}); err == nil {
 		t.Fatal("parseScope() error = nil for over-length device id")
 	}
 	if _, err := parseScope(&iecscope.Scope{BusinessTypes: []string{strings.Repeat("b", 65)}}); err == nil {
@@ -179,7 +180,7 @@ func TestAggregateStatsRejectPointIDs(t *testing.T) {
 	pointType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
 	if _, err := analog.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{PointIds: pointIDs},
-		PointType: &pointType,
+		PointType: pointType,
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",
@@ -193,7 +194,7 @@ func TestQueryAnalogStatsRejectsNonAnalog(t *testing.T) {
 	counter := iecscope.PointType_POINT_TYPE_COUNTER
 	logic := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
 	if _, err := logic.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
-		PointType: &counter,
+		PointType: counter,
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",

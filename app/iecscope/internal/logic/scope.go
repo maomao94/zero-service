@@ -20,11 +20,14 @@ import (
 	"zero-service/third_party/extproto"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/duke-git/lancet/v2/convertor"
 )
 
 const (
 	// maxPointIDs 单次请求允许指定的点位上限。
 	maxPointIDs = 200
+	// maxDeviceIDs 单次请求允许指定的设备上限。
+	maxDeviceIDs = 100
 	// maxBusinessTypes 单次请求允许指定的业务类型上限。
 	maxBusinessTypes = 50
 	// defaultPageSize / maxPageSize 目录与统计类接口分页默认值与上限。
@@ -52,6 +55,9 @@ const (
 	maxCountDayWindows = 3660
 	// maxEnergySamples group_by=POINT 时窗口数 × 点位数的上限。
 	maxEnergySamples = 20000
+
+	// maxEnergyOffset 能效统计类接口允许的最大页偏移量，与样本总量上限对齐。
+	maxEnergyOffset = maxEnergySamples
 	// maxConsumptionPoints 累计量统计非 POINT 分组允许的最大点位数。
 	// 累计量无法下推 GROUP BY，所有点位的 点×窗口 行都要拉回 Go 聚合；
 	// 500 点 × 2000 窗口 = 100 万行是可接受上限。
@@ -160,8 +166,8 @@ type scopeFilter struct {
 	linkID string
 	// pointIDs 点位集合。
 	pointIDs []string
-	// deviceID 业务设备标识。
-	deviceID string
+	// deviceIDs 业务设备标识集合。
+	deviceIDs []string
 	// businessTypes 业务类型编码多选。
 	businessTypes []string
 }
@@ -209,12 +215,23 @@ func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
 		filter.pointIDs = append(filter.pointIDs, pointID)
 	}
 
-	deviceID := strings.TrimSpace(scope.GetDeviceId())
-	if deviceID != "" {
-		if len(deviceID) > util.DeviceIDMaxBytes {
-			return filter, paramInvalid("deviceId 长度不能超过 %d", util.DeviceIDMaxBytes)
+	if len(scope.GetDeviceIds()) > maxDeviceIDs {
+		return filter, paramRange("deviceIds 最多 %d 个", maxDeviceIDs)
+	}
+	seenDeviceIDs := make(map[string]struct{}, len(scope.GetDeviceIds()))
+	for _, deviceID := range scope.GetDeviceIds() {
+		deviceID = strings.TrimSpace(deviceID)
+		if deviceID == "" {
+			continue
 		}
-		filter.deviceID = deviceID
+		if len(deviceID) > util.DeviceIDMaxBytes {
+			return filter, paramInvalid("deviceIds 单项长度不能超过 %d", util.DeviceIDMaxBytes)
+		}
+		if _, ok := seenDeviceIDs[deviceID]; ok {
+			continue
+		}
+		seenDeviceIDs[deviceID] = struct{}{}
+		filter.deviceIDs = append(filter.deviceIDs, deviceID)
 	}
 
 	if len(scope.GetBusinessTypes()) > maxBusinessTypes {
@@ -291,8 +308,8 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 	if len(f.pointIDs) > 0 {
 		ds = ds.Where(goqu.C("tag_point_id").In(f.pointIDs))
 	}
-	if f.deviceID != "" {
-		ds = ds.Where(goqu.C("tag_device_id").Eq(f.deviceID))
+	if len(f.deviceIDs) > 0 {
+		ds = ds.Where(goqu.C("tag_device_id").In(f.deviceIDs))
 	}
 	if len(f.businessTypes) > 0 {
 		ds = ds.Where(goqu.C("tag_business_type").In(f.businessTypes))
@@ -303,19 +320,12 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 // applyTimeRange 把时间范围追加到 goqu 数据集，零值表示不限。
 func applyTimeRange(ds *goqu.SelectDataset, start, end time.Time) *goqu.SelectDataset {
 	if !start.IsZero() {
-		ds = ds.Where(goqu.C("ts").Gte(formatTimeBound(start)))
+		ds = ds.Where(goqu.C("ts").Gte(formatMicroTime(start)))
 	}
 	if !end.IsZero() {
-		ds = ds.Where(goqu.C("ts").Lte(formatTimeBound(end)))
+		ds = ds.Where(goqu.C("ts").Lte(formatMicroTime(end)))
 	}
 	return ds
-}
-
-// formatTimeBound 把时间边界格式化为带显式时区偏移的 TDengine 时间字面量，
-// 例如 "2026-12-03 00:00:00.000000+08:00"。显式偏移让边界解释不依赖 DSN 的
-// timezone 参数与会话时区，避免漏配时边界整体平移 8 小时。
-func formatTimeBound(value time.Time) string {
-	return value.In(shanghaiLoc).Format("2006-01-02 15:04:05.000000-07:00")
 }
 
 // dateTimePattern 请求时间必须严格为 yyyy-MM-dd HH:mm:ss。
@@ -364,7 +374,10 @@ func normalizePageSize(size int32, defaultValue, maxValue int) (int, error) {
 	return int(size), nil
 }
 
-// formatMicroTime 以微秒精度格式化时间，零值返回空串。
+// formatMicroTime 以微秒精度格式化时间字面量，零值返回空串。
+// 输出为业务时区（carbonx 默认 Asia/Shanghai）墙钟文本，不带时区偏移；
+// 与 TDengine 连接 DSN 的 timezone=Asia%2FShanghai 会话时区对齐。
+// 入参必须是业务时区时间（carbonx 产出或驱动返回值），否则字面量会整体平移。
 func formatMicroTime(value time.Time) string {
 	return carbonx.FormatDateTimeMicroOrEmpty(value)
 }
@@ -388,34 +401,14 @@ func decodeToken(token string) (string, error) {
 	return raw, nil
 }
 
-// decodePrefixedCursor 解析带前缀的业务游标，空 token 返回空串。
-func decodePrefixedCursor(token, prefix string) (string, error) {
-	raw, err := dbx.DecodePrefixedCursor(token, prefix)
-	if err != nil {
-		return "", errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
-	}
-	return raw, nil
-}
-
-// encodeOffset 把偏移量编码为 pageToken。
-func encodeOffset(offset int) string {
-	return dbx.EncodePrefixedCursor("o:", strconv.Itoa(offset))
-}
-
-// decodeOffset 解析偏移量 pageToken。
+// decodeOffset 解析偏移量 pageToken，空 token 返回 0。
+// 编解码走 dbx 整数游标通用件，解析错误统一映射为 PAGINATION_INVALID。
 func decodeOffset(token string) (int, error) {
-	raw, err := dbx.DecodePrefixedCursor(token, "o:")
+	raw, err := dbx.DecodeIntCursor(token)
 	if err != nil {
 		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
-	if raw == "" {
-		return 0, nil
-	}
-	offset, err := strconv.Atoi(raw)
-	if err != nil || offset < 0 {
-		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
-	}
-	return offset, nil
+	return int(raw), nil
 }
 
 // encodeTimeToken 把 Unix 微秒时间编码为 pageToken。
@@ -632,141 +625,77 @@ func validStation(value string) bool {
 	return value != "" && len(value) <= util.StationMaxBytes
 }
 
-// rowValue 返回列值，缺失返回 nil。
-func rowValue(row tsdbx.Row, key string) any {
-	return row[key]
+// valueString 读取任意列值并转为字符串，NULL 返回空串。
+func valueString(value any) string {
+	return convertor.ToString(value)
 }
 
-// rowString 读取字符串列。
-func rowString(row tsdbx.Row, key string) string {
-	switch value := rowValue(row, key).(type) {
-	case nil:
-		return ""
-	case string:
-		return value
-	case []byte:
-		return string(value)
-	default:
-		return fmt.Sprint(value)
-	}
-}
-
-// rowInt64 读取整型列。
-func rowInt64(row tsdbx.Row, key string) int64 {
-	switch value := rowValue(row, key).(type) {
-	case int64:
-		return value
-	case int32:
-		return int64(value)
-	case int:
-		return int64(value)
-	case uint64:
-		return int64(value)
-	case uint32:
-		return int64(value)
-	case uint16:
-		return int64(value)
-	case uint8:
-		return int64(value)
-	case float64:
-		return int64(value)
-	case float32:
-		return int64(value)
-	case bool:
-		if value {
+// valueInt64 读取任意列值并转为 int64，NULL 返回 0。
+func valueInt64(value any) int64 {
+	if v, ok := value.(bool); ok {
+		if v {
 			return 1
 		}
 		return 0
-	case string:
-		parsed, _ := strconv.ParseInt(value, 10, 64)
-		return parsed
-	case []byte:
-		parsed, _ := strconv.ParseInt(string(value), 10, 64)
-		return parsed
-	default:
-		return 0
 	}
+	n, _ := convertor.ToInt(value)
+	return n
 }
 
-// rowBool 读取布尔列。
-func rowBool(row tsdbx.Row, key string) bool {
-	switch value := rowValue(row, key).(type) {
-	case bool:
-		return value
-	case string:
-		parsed, _ := strconv.ParseBool(value)
-		return parsed
-	default:
-		return rowInt64(row, key) != 0
-	}
-}
-
-// rowFloat 读取浮点列。
-func rowFloat(row tsdbx.Row, key string) float64 {
-	switch value := rowValue(row, key).(type) {
-	case float64:
-		return value
-	case float32:
-		return float64(value)
-	case int64:
-		return float64(value)
-	case int32:
-		return float64(value)
-	case int:
-		return float64(value)
-	case uint32:
-		return float64(value)
-	case uint64:
-		return float64(value)
-	case bool:
-		if value {
+// valueFloat 读取任意列值并转为 float64，NULL 返回 0。
+func valueFloat(value any) float64 {
+	if v, ok := value.(bool); ok {
+		if v {
 			return 1
 		}
 		return 0
-	case string:
-		parsed, _ := strconv.ParseFloat(value, 64)
-		return parsed
-	case []byte:
-		parsed, _ := strconv.ParseFloat(string(value), 64)
-		return parsed
-	default:
-		return 0
 	}
+	n, _ := convertor.ToFloat(value)
+	return n
 }
 
-// rowUint32 读取整型列并钳制到 uint32 范围。
-func rowUint32(row tsdbx.Row, key string) uint32 {
-	value := rowInt64(row, key)
-	if value <= 0 {
+// valueBool 读取任意列值并转为 bool，NULL 返回 false。
+func valueBool(value any) bool {
+	if v, ok := value.(bool); ok {
+		return v
+	}
+	v, _ := convertor.ToBool(convertor.ToString(value))
+	return v
+}
+
+// valueUint32 读取任意列值并钳制到 uint32 范围。
+func valueUint32(value any) uint32 {
+	n := valueInt64(value)
+	if n <= 0 {
 		return 0
 	}
-	if value > math.MaxUint32 {
+	if n > math.MaxUint32 {
 		return math.MaxUint32
 	}
-	return uint32(value)
+	return uint32(n)
 }
 
-// rowInt32 读取整型列并钳制到 int32 范围。
-func rowInt32(row tsdbx.Row, key string) int32 {
-	value := rowInt64(row, key)
-	if value > math.MaxInt32 {
+// valueInt32 读取任意列值并钳制到 int32 范围。
+func valueInt32(value any) int32 {
+	n := valueInt64(value)
+	if n > math.MaxInt32 {
 		return math.MaxInt32
 	}
-	if value < math.MinInt32 {
+	if n < math.MinInt32 {
 		return math.MinInt32
 	}
-	return int32(value)
+	return int32(n)
 }
 
-// rowTime 读取时间列。
-func rowTime(row tsdbx.Row, key string) time.Time {
-	switch value := rowValue(row, key).(type) {
+// valueTime 读取任意列值并转为时间，NULL 返回零值。
+func valueTime(value any) time.Time {
+	switch v := value.(type) {
 	case time.Time:
-		return value
+		return v
 	case string:
-		return parseDBTime(value)
+		return parseDBTime(v)
 	case []byte:
-		return parseDBTime(string(value))
+		return parseDBTime(string(v))
 	default:
 		return time.Time{}
 	}

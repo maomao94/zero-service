@@ -14,12 +14,11 @@ func TestCountStatsBucketsAndZeroFill(t *testing.T) {
 	// 年粒度：跨 2024~2026，验证桶标签格式化 + 无数据桶补零。
 	res, err := l.QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{StationId: "330KV"},
-		PointType:   pointTypePtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime:   "2024-01-01 00:00:00",
 		EndTime:     "2026-12-31 23:59:59",
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_YEAR,
 		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
-		PageSize:    100,
 	})
 	if err != nil {
 		t.Fatalf("year count stats: %v", err)
@@ -43,12 +42,11 @@ func TestCountStatsBucketsAndZeroFill(t *testing.T) {
 	// 月粒度：跨 2026-11 ~ 2026-12，验证月标签。
 	resMonth, err := l.QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{StationId: "330KV"},
-		PointType:   pointTypePtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime:   "2026-11-01 00:00:00",
 		EndTime:     "2026-12-31 23:59:59",
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
 		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
-		PageSize:    100,
 	})
 	if err != nil {
 		t.Fatalf("month count stats: %v", err)

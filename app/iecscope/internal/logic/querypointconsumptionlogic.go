@@ -2,11 +2,11 @@ package logic
 
 import (
 	"context"
-	"sort"
 	"time"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
 
 	"github.com/doug-martin/goqu/v9"
@@ -77,50 +77,46 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := decodePrefixedCursor(in.GetPageToken(), "pc:")
+	offset, err := decodeOffset(in.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	if offset > maxEnergyOffset {
+		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
+	}
+
+	rows, err := l.collect(info, filter, start, end, interval, pageSize, offset)
 	if err != nil {
 		return nil, err
 	}
 
-	rows, err := l.collect(info, filter, start, end, interval)
-	if err != nil {
-		return nil, err
-	}
-
-	items := make([]windowItem[*iecscope.ConsumptionSample], 0, len(rows))
+	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	samples := make([]*iecscope.ConsumptionSample, 0, len(rows))
 	for _, row := range rows {
-		first := rowFloat(row, "first_value")
-		last := rowFloat(row, "last_value")
+		first := valueFloat(row.FirstValue)
+		last := valueFloat(row.LastValue)
 		delta := last - first
-		reset := delta < 0 || rowInt64(row, "has_carry") > 0 || rowInt64(row, "is_adjusted") > 0
+		reset := delta < 0 || valueInt64(row.HasCarry) > 0 || valueInt64(row.IsAdjusted) > 0
 		consumption := 0.0
 		if !reset {
 			consumption = delta
 		}
-		ts := rowTime(row, "ts")
-		stationID := rowString(row, "station_id")
-		linkID := rowString(row, "link_id")
-		pointID := rowString(row, "point_id")
-		deviceID := rowString(row, "device_id")
-		items = append(items, windowItem[*iecscope.ConsumptionSample]{
-			key: energyKey(ts, stationID, linkID, pointID, deviceID),
-			value: &iecscope.ConsumptionSample{
-				Ts:           formatSecondTime(ts),
-				StationId:    stationID,
-				LinkId:       linkID,
-				PointId:      pointID,
-				Consumption:  consumption,
-				SampleCount:  rowInt64(row, "sample_count"),
-				PointCount:   1,
-				CounterReset: reset,
-				DeviceId:     deviceID,
-				DeviceName:   rowString(row, "device_name"),
-				BusinessType: rowString(row, "business_type"),
-			},
+		samples = append(samples, &iecscope.ConsumptionSample{
+			Ts:           formatSecondTime(valueTime(row.Ts)),
+			StationId:    row.StationID,
+			LinkId:       row.LinkID,
+			PointId:      row.PointID,
+			Consumption:  consumption,
+			SampleCount:  valueInt64(row.SampleCount),
+			PointCount:   1,
+			CounterReset: reset,
+			DeviceId:     row.DeviceID,
+			DeviceName:   valueString(row.DeviceName),
+			BusinessType: row.BusinessType,
 		})
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].key < items[j].key })
-	samples, nextPageToken := paginateWindowItems(items, cursor, "pc:", pageSize)
+	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
 	return &iecscope.QueryPointConsumptionRes{
 		Samples:       samples,
 		NextPageToken: nextPageToken,
@@ -128,8 +124,11 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 }
 
 // collect 按点位粒度采集每个点位每个窗口的累计量首末值。
-// 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行。
-func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration) ([]tsdbx.Row, error) {
+//
+// 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行，聚合在数据库侧完成；
+// 排序与分页同样下推 TDengine（TDengine 3.3.8.8 实测窗口聚合带 ORDER BY 时
+// LIMIT/OFFSET 全局生效），Go 侧只拿当前页数据，不做内存排序与切片。
+func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
 	selects := append(pointTags(),
 		tsdbx.WStart().As("ts"),
 		goqu.L("FIRST(counter_reading)").As("first_value"),
@@ -142,9 +141,11 @@ func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFil
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
-	suffix := tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval)
-	rows, err := l.svcCtx.DB.RunSuffix(l.ctx, query, suffix)
-	if err != nil {
+	suffix := tsdbx.PageSuffix(
+		tsdbx.PartitionByTBNameClause+" "+energyIntervalClause(interval),
+		[]string{"point_id"}, pageSize, offset)
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)
 	}
 	return rows, nil

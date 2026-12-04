@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber, hoursAgoGateway, nowGatewayTime, toGatewayTime } from '../lib/format'
+import { formatNumber, todayStartLocal, todayEndLocal, toGatewayTime } from '../lib/format'
 import type { PointRecord } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
@@ -17,8 +17,8 @@ export function RecordsPage(props: Props) {
   const [pointType, setPointType] = useState(6)
   const [stationId, setStationId] = useState('')
   const [linkId, setLinkId] = useState('')
-  const [startTime, setStartTime] = useState(hoursAgoGateway(1))
-  const [endTime, setEndTime] = useState(nowGatewayTime())
+  const [startTime, setStartTime] = useState(todayStartLocal())
+  const [endTime, setEndTime] = useState(todayEndLocal())
   const [desc, setDesc] = useState(true)
   const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
   const [records, setRecords] = useState<PointRecord[]>([])

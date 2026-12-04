@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"zero-service/app/iecscope/iecscope"
+	"zero-service/common/dbx"
 	"zero-service/common/errx"
 	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
@@ -28,18 +29,15 @@ func listPointPage(ctx context.Context, db *tsdbx.DB, filter scopeFilter, info p
 		}
 		query = query.Where(goqu.C("tag_point_id").Gt(cursor))
 	}
-	rows, err := db.Run(ctx, query)
-	if err != nil {
+	var rows []pointRow
+	if err := db.ScanStructs(ctx, query, &rows); err != nil {
 		return nil, "", err
 	}
 
-	hasMore := len(rows) > pageSize
-	if hasMore {
-		rows = rows[:pageSize]
-	}
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	points := make([]*iecscope.PointItem, 0, len(rows))
 	for _, row := range rows {
-		points = append(points, toPointItem(row, info))
+		points = append(points, row.toPointItem(info))
 	}
 	nextPageToken := ""
 	if hasMore && len(points) > 0 {
@@ -61,8 +59,8 @@ func resolvePointInfo(ctx context.Context, db *tsdbx.DB, pointID string) (pointT
 			goqu.C("tag_value").Eq(pointID),
 		).
 		Limit(2)
-	rows, err := db.Run(ctx, query)
-	if err != nil {
+	var rows []stableRow
+	if err := db.ScanStructs(ctx, query, &rows); err != nil {
 		return pointTypeInfo{}, false, err
 	}
 	if len(rows) == 0 {
@@ -73,7 +71,6 @@ func resolvePointInfo(ctx context.Context, db *tsdbx.DB, pointID string) (pointT
 		// tag_point_id；静默取首行会导致曲线在两张表间翻转，显式报错优于静默错数据。
 		return pointTypeInfo{}, false, fmt.Errorf("pointId %s 命中多张超表，点位类型存在歧义，请检查点位配置", pointID)
 	}
-	stable := rowString(rows[0], "stable_name")
-	info, ok := pointTypeInfoByStable[stable]
+	info, ok := pointTypeInfoByStable[rows[0].StableName]
 	return info, ok, nil
 }
