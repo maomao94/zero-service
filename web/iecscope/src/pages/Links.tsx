@@ -5,6 +5,7 @@ import { formatNumber, hoursAgoGateway, nowGatewayTime, toGatewayTime } from '..
 import type { LinkItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
+import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
 
 interface Props {
   settings: Settings
@@ -83,9 +84,7 @@ export function LinksPage(props: Props) {
           <Field label="结束时间">
             <input className="text-input" type="datetime-local" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
           </Field>
-          <Field label="活跃窗口">
-            <input className="text-input" value={activeWindow} onChange={(event) => setActiveWindow(event.target.value)} />
-          </Field>
+          <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} />
         </div>
       </Card>
       <Card title="装置目录">

@@ -347,8 +347,8 @@ SELECT TBNAME            AS table_name,
        MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
        MAX(device_name)              AS device_name
 FROM iec104.iec_counter
-WHERE ts >= '2026-12-01 00:00:00+08:00'
-  AND ts <= '2026-12-04 00:00:00+08:00'
+WHERE ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
 PARTITION BY TBNAME
 INTERVAL(1h);   -- 24h 用 INTERVAL(1d, 16h)
 ```
@@ -356,6 +356,8 @@ INTERVAL(1h);   -- 24h 用 INTERVAL(1d, 16h)
 - `PARTITION BY TBNAME`：每个点位单独算窗口，累计量差值无法下推 GROUP BY；
 - `INTERVAL(1d, 16h)`：按 Asia/Shanghai 本地零点切天；
 - 小于 `24h` 的粒度用 `INTERVAL(<微秒>u)`；
+- 时间边界统一输出上海墙钟文本（`yyyy-MM-dd HH:mm:ss.xxxxxx`），不带时区偏移，
+  由连接 DSN 的 `timezone=Asia%2FShanghai` 决定会话时区；
 - `QueryPointConsumption` 额外追加 `tag_point_id IN (...)`；
   `QueryConsumption` 不接受 `point_ids`，在 Go 侧按站点/装置/设备汇总。
 
@@ -370,8 +372,8 @@ SELECT tag_station AS station_id,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value)               AS sample_count
 FROM iec104.iec_measured_float
-WHERE ts >= '2026-12-01 00:00:00+08:00'
-  AND ts <= '2026-12-04 00:00:00+08:00'
+WHERE ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
 PARTITION BY tag_station
 INTERVAL(1h);
 ```
@@ -386,8 +388,8 @@ SELECT tag_station AS station_id,
        _wstart AS ts,
        COUNT(*) AS cnt
 FROM iec104.iec_measured_float
-WHERE ts >= '2026-12-01 00:00:00+08:00'
-  AND ts <= '2026-12-04 00:00:00+08:00'
+WHERE ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
 PARTITION BY TBNAME
 INTERVAL(1h);
 ```
@@ -411,8 +413,8 @@ SELECT tag_point_id      AS point_id,
        1                              AS point_count
 FROM iec104.iec_measured_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
-  AND ts >= '2026-12-01 00:00:00+08:00'
-  AND ts <= '2026-12-04 00:00:00+08:00'
+  AND ts >= '2026-12-01 00:00:00'
+  AND ts <= '2026-12-04 00:00:00'
 PARTITION BY TBNAME
 INTERVAL(1h);
 ```

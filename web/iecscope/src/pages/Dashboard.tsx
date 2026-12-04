@@ -5,6 +5,7 @@ import type { Settings } from '../lib/api'
 import type { StationItem, TypeStat } from '../types'
 import { pointTypeLabel } from '../types'
 import { Loading } from '../components/ui'
+import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
 
 interface Props {
   settings: Settings
@@ -14,6 +15,7 @@ interface Props {
 
 export function Dashboard({ settings, onNavigate, onError }: Props) {
   const [loading, setLoading] = useState(true)
+  const [activeWindow, setActiveWindow] = useState('5m')
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
   const [stations, setStations] = useState<StationItem[]>([])
 
@@ -25,7 +27,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
           invoke<{ items: TypeStat[] }>(settings, 'iecscope.queryTypeStats', {
             startTime: '',
             endTime: '',
-            activeWindow: '5m',
+            activeWindow,
           }),
           invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {}),
         ])
@@ -39,7 +41,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
       }
     }
     void load()
-  }, [settings, onError])
+  }, [settings, activeWindow, onError])
 
   if (loading) return <Loading />
 
@@ -149,8 +151,13 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   return (
     <div className="dashboard">
       <header className="dash-header">
-        <h1>动环状态概览</h1>
-        <p>IEC 104 场站装置实时监控</p>
+        <div>
+          <h1>动环状态概览</h1>
+          <p>IEC 104 场站装置实时监控</p>
+        </div>
+        <div style={{ width: '200px' }}>
+          <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} label="" hint="活跃窗口" />
+        </div>
       </header>
 
       <section className="dash-metrics">

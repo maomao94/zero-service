@@ -1,4 +1,4 @@
-import { Braces, Github, GitBranch, Video, Wifi } from 'lucide-react'
+import { Activity, Braces, Github, GitBranch, Video, Wifi } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 /** 自动检测周期（毫秒），状态条与文案共用 */
@@ -108,6 +108,19 @@ export const modules: ModuleDefinition[] = [
     group: 'service',
   },
   {
+    id: 'iecscope',
+    name: 'IEC 104 动环数据台',
+    description: 'IEC 60870-5-104 电力动环监控平台，提供场站装置点位查询、实时快照与统计分析。',
+    source: 'web/iecscope',
+    endpoint: '/iecscope/',
+    accent: '#0d9488',
+    icon: Activity,
+    url: pathUrl(import.meta.env.VITE_IECSCOPE_URL, '/iecscope/'),
+    healthUrl: '/health/iecscope',
+    features: ['场站概览', '点位目录', '实时快照', '曲线分析', '统计报表'],
+    group: 'service',
+  },
+  {
     id: 'gitlab',
     name: 'GitLab 代码仓库',
     description: '公司代码仓库入口，托管 Zero Service 全部仓库、合并请求与流水线。',
@@ -167,5 +180,11 @@ export const endpoints: EndpointDefinition[] = [
     title: '开放 API 测试控制台',
     upstream: '静态站点',
     note: '调试 method 与应用凭据',
+  },
+  {
+    path: '/iecscope/',
+    title: 'IEC 104 动环数据台',
+    upstream: '静态站点',
+    note: '场站装置监控与时序统计',
   },
 ]

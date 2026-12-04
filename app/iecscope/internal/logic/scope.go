@@ -304,19 +304,12 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 // applyTimeRange 把时间范围追加到 goqu 数据集，零值表示不限。
 func applyTimeRange(ds *goqu.SelectDataset, start, end time.Time) *goqu.SelectDataset {
 	if !start.IsZero() {
-		ds = ds.Where(goqu.C("ts").Gte(formatTimeBound(start)))
+		ds = ds.Where(goqu.C("ts").Gte(formatMicroTime(start)))
 	}
 	if !end.IsZero() {
-		ds = ds.Where(goqu.C("ts").Lte(formatTimeBound(end)))
+		ds = ds.Where(goqu.C("ts").Lte(formatMicroTime(end)))
 	}
 	return ds
-}
-
-// formatTimeBound 把时间边界格式化为带显式时区偏移的 TDengine 时间字面量，
-// 例如 "2026-12-03 00:00:00.000000+08:00"。显式偏移让边界解释不依赖 DSN 的
-// timezone 参数与会话时区，避免漏配时边界整体平移 8 小时。
-func formatTimeBound(value time.Time) string {
-	return value.In(shanghaiLoc).Format("2006-01-02 15:04:05.000000-07:00")
 }
 
 // dateTimePattern 请求时间必须严格为 yyyy-MM-dd HH:mm:ss。
@@ -365,7 +358,10 @@ func normalizePageSize(size int32, defaultValue, maxValue int) (int, error) {
 	return int(size), nil
 }
 
-// formatMicroTime 以微秒精度格式化时间，零值返回空串。
+// formatMicroTime 以微秒精度格式化时间字面量，零值返回空串。
+// 输出为业务时区（carbonx 默认 Asia/Shanghai）墙钟文本，不带时区偏移；
+// 与 TDengine 连接 DSN 的 timezone=Asia%2FShanghai 会话时区对齐。
+// 入参必须是业务时区时间（carbonx 产出或驱动返回值），否则字面量会整体平移。
 func formatMicroTime(value time.Time) string {
 	return carbonx.FormatDateTimeMicroOrEmpty(value)
 }

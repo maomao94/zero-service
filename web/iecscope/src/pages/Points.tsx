@@ -6,6 +6,7 @@ import { POINT_TYPES } from '../types'
 import type { PointItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
+import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
 
 interface Props {
   settings: Settings
@@ -18,6 +19,7 @@ interface Props {
 
 export function PointsPage(props: Props) {
   const [pointType, setPointType] = useState(0)
+  const [businessType, setBusinessType] = useState('')
   const [points, setPoints] = useState<PointItem[]>([])
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
@@ -27,7 +29,11 @@ export function PointsPage(props: Props) {
     setLoading(true)
     try {
       const res = await invoke<{ points: PointItem[]; nextPageToken: string }>(props.settings, 'iecscope.listPoints', {
-        scope: { stationId: props.stationId, linkId: props.linkId },
+        scope: {
+          stationId: props.stationId || undefined,
+          linkId: props.linkId || undefined,
+          businessTypes: businessType ? [businessType] : undefined,
+        },
         pointType,
         pageSize: 200,
         pageToken: token,
@@ -45,10 +51,14 @@ export function PointsPage(props: Props) {
 
   const columns: Column<PointItem>[] = [
     { key: 'point', title: 'pointId', render: (row) => <code className="mono">{row.pointId}</code> },
-    { key: 'station', title: '站点', render: (row) => row.stationId || '-' },
+    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
     { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
-    { key: 'type', title: '类型', render: (row) => <span className="tag">{pointTypeLabel(row.pointType)}</span> },
-    { key: 'valueType', title: '值类型', align: 'right', render: (row) => row.valueType },
+    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
+    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
+    { key: 'businessType', title: '业务类型', render: (row) => (row.businessType === '__unassigned__' ? '-' : row.businessType) },
+    { key: 'type', title: '点位类型', render: (row) => <span className="tag">{pointTypeLabel(row.pointType)}</span> },
+    { key: 'coa', title: 'COA', align: 'right', render: (row) => row.coa },
+    { key: 'ioa', title: 'IOA', align: 'right', render: (row) => row.ioa },
   ]
 
   return (
@@ -62,12 +72,13 @@ export function PointsPage(props: Props) {
         }
       >
         <div className="filters">
-          <Field label="站点">
+          <Field label="场站 ID" hint="可选，留空查全部">
             <input className="text-input" value={props.stationId} onChange={(event) => props.onStationChange(event.target.value)} />
           </Field>
-          <Field label="装置">
+          <Field label="装置 ID" hint="可选，留空查全部">
             <input className="text-input" value={props.linkId} onChange={(event) => props.onLinkChange(event.target.value)} />
           </Field>
+          <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
           <Field label="点位类型" hint="一次只查一种业务模型">
             <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
               {POINT_TYPES.map((item: { value: PointType; label: string }) => (

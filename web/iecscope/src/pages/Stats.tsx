@@ -6,6 +6,10 @@ import { POINT_TYPES, pointTypeLabel, PointType } from '../types'
 import type { AnalogSample, ConsumptionSample, CountSample, PointStat, TypeStat } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
+import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
+import { IntervalSelect } from '../components/IntervalSelect'
+import { GroupBySelect } from '../components/GroupBySelect'
+import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
 
 interface Props {
   settings: Settings
@@ -32,9 +36,11 @@ export function StatsPage(props: Props) {
   const [tab, setTab] = useState<Tab>('type')
   const [pointType, setPointType] = useState(0)
   const [order, setOrder] = useState(0)
-  const [groupBy, setGroupBy] = useState(2)
+  const [groupBy, setGroupBy] = useState(1)  // NONE
   const [interval, setInterval] = useState('1h')
   const [granularity, setGranularity] = useState(2)
+  const [activeWindow, setActiveWindow] = useState('5m')
+  const [businessType, setBusinessType] = useState('')
   const [startTime, setStartTime] = useState(hoursAgoGateway(24))
   const [endTime, setEndTime] = useState(nowGatewayTime())
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
@@ -48,14 +54,19 @@ export function StatsPage(props: Props) {
   async function query() {
     setLoading(true)
     try {
-      const scope = { stationId: props.stationId, linkId: props.linkId }
+      const scope = {
+        stationId: props.stationId || undefined,
+        linkId: props.linkId || undefined,
+        businessTypes: businessType ? [businessType] : undefined,
+      }
       const window = { startTime: toGatewayTime(startTime), endTime: toGatewayTime(endTime) }
+
       if (tab === 'type') {
         const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
           scope,
           startTime: window.startTime,
           endTime: window.endTime,
-          activeWindow: '5m',
+          activeWindow,
         })
         setTypeStats(res.items ?? [])
       } else if (tab === 'point') {
@@ -117,19 +128,26 @@ export function StatsPage(props: Props) {
 
   const pointColumns: Column<PointStat>[] = [
     { key: 'point', title: 'pointId', render: (row) => <code className="mono">{row.pointId}</code> },
+    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
+    { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
+    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
+    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
+    { key: 'businessType', title: '业务类型', render: (row) => row.businessType === '__unassigned__' ? '-' : row.businessType },
     { key: 'data', title: '数据量', align: 'right', render: (row) => formatNumber(row.dataCount) },
     { key: 'invalid', title: '无效', align: 'right', render: (row) => formatNumber(row.invalidCount) },
     { key: 'value', title: '最新值', align: 'right', render: (row) => (row.found ? formatNumber(row.lastValue) : '-') },
     { key: 'last', title: '最新时间', render: (row) => row.lastTs || '-' },
-    { key: 'first', title: '最早时间', render: (row) => row.firstTs || '-' },
   ]
 
   const consumptionColumns: Column<ConsumptionSample>[] = [
     { key: 'ts', title: '窗口', render: (row) => row.ts },
-    { key: 'station', title: '站点', render: (row) => row.stationId || '-' },
+    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
     { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
-    { key: 'point', title: '点位', render: (row) => row.pointId || '-' },
-    { key: 'value', title: '差值', align: 'right', render: (row) => formatNumber(row.consumption) },
+    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
+    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
+    { key: 'businessType', title: '业务类型', render: (row) => row.businessType === '__unassigned__' ? '-' : row.businessType },
+    { key: 'value', title: '差值', align: 'right', render: (row) => <b className="value">{formatNumber(row.consumption)}</b> },
+    { key: 'points', title: '点位数', align: 'right', render: (row) => formatNumber(row.pointCount) },
     { key: 'samples', title: '样本', align: 'right', render: (row) => formatNumber(row.sampleCount) },
     {
       key: 'reset',
@@ -140,21 +158,24 @@ export function StatsPage(props: Props) {
 
   const analogColumns: Column<AnalogSample>[] = [
     { key: 'ts', title: '窗口', render: (row) => row.ts },
-    { key: 'station', title: '站点', render: (row) => row.stationId || '-' },
+    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
     { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
-    { key: 'point', title: '点位', render: (row) => row.pointId || '-' },
-    { key: 'avg', title: '均值', align: 'right', render: (row) => formatNumber(row.avg) },
+    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
+    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
+    { key: 'businessType', title: '业务类型', render: (row) => row.businessType === '__unassigned__' ? '-' : row.businessType },
+    { key: 'avg', title: '均值', align: 'right', render: (row) => <b className="value">{formatNumber(row.avg)}</b> },
     { key: 'max', title: '最大', align: 'right', render: (row) => formatNumber(row.max) },
     { key: 'min', title: '最小', align: 'right', render: (row) => formatNumber(row.min) },
+    { key: 'points', title: '点位数', align: 'right', render: (row) => formatNumber(row.pointCount) },
     { key: 'samples', title: '样本', align: 'right', render: (row) => formatNumber(row.sampleCount) },
   ]
 
   const countColumns: Column<CountSample>[] = [
     { key: 'bucket', title: '时间桶', render: (row) => row.bucket },
-    { key: 'station', title: '站点', render: (row) => row.stationId || '-' },
+    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
     { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
-    { key: 'point', title: '点位', render: (row) => row.pointId || '-' },
-    { key: 'device', title: '设备', render: (row) => row.deviceId || '-' },
+    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
+    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
     { key: 'count', title: '记录数', align: 'right', render: (row) => <b className="value">{formatNumber(row.count)}</b> },
   ]
 
@@ -176,18 +197,25 @@ export function StatsPage(props: Props) {
         }
       >
         <div className="filters">
-          <Field label="站点">
+          {/* 通用筛选 */}
+          <Field label="场站 ID" hint="可选，留空查全部">
             <input className="text-input" value={props.stationId} onChange={(event) => props.onStationChange(event.target.value)} />
           </Field>
-          <Field label="装置">
+          <Field label="装置 ID" hint="可选，留空查全部">
             <input className="text-input" value={props.linkId} onChange={(event) => props.onLinkChange(event.target.value)} />
           </Field>
+          <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
           <Field label="开始时间">
             <input className="text-input" type="datetime-local" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
           </Field>
           <Field label="结束时间">
             <input className="text-input" type="datetime-local" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
           </Field>
+
+          {/* 类型统计特有参数 */}
+          {tab === 'type' && <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} />}
+
+          {/* 点位统计特有参数 */}
           {tab === 'point' && (
             <>
               <Field label="点位类型">
@@ -209,6 +237,8 @@ export function StatsPage(props: Props) {
               </Field>
             </>
           )}
+
+          {/* 累计量 & 模拟量统计特有参数 */}
           {(tab === 'consumption' || tab === 'analog') && (
             <>
               {tab === 'analog' && (
@@ -220,19 +250,12 @@ export function StatsPage(props: Props) {
                   </select>
                 </Field>
               )}
-              <Field label="窗口">
-                <input className="text-input" value={interval} onChange={(event) => setInterval(event.target.value)} />
-              </Field>
-              <Field label="分组">
-                <select className="text-input" value={groupBy} onChange={(event) => setGroupBy(Number(event.target.value))}>
-                  <option value={1}>汇总</option>
-                  <option value={2}>按站点</option>
-                  <option value={3}>按装置</option>
-                  <option value={4}>按点位</option>
-                </select>
-              </Field>
+              <IntervalSelect value={interval} onChange={setInterval} label="统计粒度" hint="时间窗口大小（1m-24h）" />
+              <GroupBySelect value={groupBy} onChange={setGroupBy} />
             </>
           )}
+
+          {/* 计数统计特有参数 */}
           {tab === 'count' && (
             <>
               <Field label="点位类型">
@@ -252,27 +275,20 @@ export function StatsPage(props: Props) {
                   <option value={4}>年</option>
                 </select>
               </Field>
-              <Field label="分组">
-                <select className="text-input" value={groupBy} onChange={(event) => setGroupBy(Number(event.target.value))}>
-                  <option value={1}>汇总</option>
-                  <option value={2}>按站点</option>
-                  <option value={3}>按装置</option>
-                  <option value={4}>按点位</option>
-                  <option value={5}>按设备</option>
-                </select>
-              </Field>
+              <GroupBySelect value={groupBy} onChange={setGroupBy} />
             </>
           )}
         </div>
       </Card>
+
       {loading ? (
         <Loading />
       ) : (
         <Card title={TABS.find((item) => item.key === tab)?.label}>
           {tab === 'type' && (typeStats.length ? <DataTable columns={typeColumns} rows={typeStats} rowKey={(row) => String(row.pointType)} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
           {tab === 'point' && (pointStats.length ? <DataTable columns={pointColumns} rows={pointStats} rowKey={(row) => row.pointId} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
-          {tab === 'consumption' && (consumption.length ? <DataTable columns={consumptionColumns} rows={consumption} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
-          {tab === 'analog' && (analog.length ? <DataTable columns={analogColumns} rows={analog} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
+          {tab === 'consumption' && (consumption.length ? <DataTable columns={consumptionColumns} rows={consumption} rowKey={(row, index) => `${row.ts}-${row.deviceId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
+          {tab === 'analog' && (analog.length ? <DataTable columns={analogColumns} rows={analog} rowKey={(row, index) => `${row.ts}-${row.deviceId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
           {tab === 'count' && (countStats.length ? <DataTable columns={countColumns} rows={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
         </Card>
       )}

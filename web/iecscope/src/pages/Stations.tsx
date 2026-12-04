@@ -5,6 +5,7 @@ import { hoursAgoGateway, nowGatewayTime, toGatewayTime, formatNumber } from '..
 import type { StationItem } from '../types'
 import { Card, DataTable, Empty, ErrorBox, Field, Loading, Stat } from '../components/ui'
 import type { Column } from '../components/ui'
+import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
 
 interface Props {
   settings: Settings
@@ -94,9 +95,7 @@ export function StationsPage(props: Props) {
               onChange={(event) => setEndTime(event.target.value)}
             />
           </Field>
-          <Field label="活跃窗口" hint="Go duration，如 5m、1h">
-            <input className="text-input" value={activeWindow} onChange={(event) => setActiveWindow(event.target.value)} />
-          </Field>
+          <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} />
         </div>
       </Card>
 

@@ -940,6 +940,10 @@ code, .mono {
 }
 
 .dash-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
   margin-bottom: 32px;
   border-bottom: 1px solid var(--border);
   padding-bottom: 16px;
