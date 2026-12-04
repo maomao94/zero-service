@@ -10,6 +10,8 @@ import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
 import { IntervalSelect } from '../components/IntervalSelect'
 import { GroupBySelect } from '../components/GroupBySelect'
 import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
+import { LinkSelect, StationSelect } from '../components/selects'
+import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
   settings: Settings
@@ -50,6 +52,7 @@ export function StatsPage(props: Props) {
   const [countStats, setCountStats] = useState<CountSample[]>([])
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   async function query() {
     setLoading(true)
@@ -132,7 +135,7 @@ export function StatsPage(props: Props) {
     { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
     { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
     { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => row.businessType === '__unassigned__' ? '-' : row.businessType },
+    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.businessType) },
     { key: 'data', title: '数据量', align: 'right', render: (row) => formatNumber(row.dataCount) },
     { key: 'invalid', title: '无效', align: 'right', render: (row) => formatNumber(row.invalidCount) },
     { key: 'value', title: '最新值', align: 'right', render: (row) => (row.found ? formatNumber(row.lastValue) : '-') },
@@ -145,7 +148,7 @@ export function StatsPage(props: Props) {
     { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
     { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
     { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => row.businessType === '__unassigned__' ? '-' : row.businessType },
+    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.businessType) },
     { key: 'value', title: '差值', align: 'right', render: (row) => <b className="value">{formatNumber(row.consumption)}</b> },
     { key: 'points', title: '点位数', align: 'right', render: (row) => formatNumber(row.pointCount) },
     { key: 'samples', title: '样本', align: 'right', render: (row) => formatNumber(row.sampleCount) },
@@ -162,7 +165,7 @@ export function StatsPage(props: Props) {
     { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
     { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
     { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => row.businessType === '__unassigned__' ? '-' : row.businessType },
+    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.businessType) },
     { key: 'avg', title: '均值', align: 'right', render: (row) => <b className="value">{formatNumber(row.avg)}</b> },
     { key: 'max', title: '最大', align: 'right', render: (row) => formatNumber(row.max) },
     { key: 'min', title: '最小', align: 'right', render: (row) => formatNumber(row.min) },
@@ -198,11 +201,11 @@ export function StatsPage(props: Props) {
       >
         <div className="filters">
           {/* 通用筛选 */}
-          <Field label="场站 ID" hint="可选，留空查全部">
-            <input className="text-input" value={props.stationId} onChange={(event) => props.onStationChange(event.target.value)} />
+          <Field label="场站 ID" hint="自动加载场站列表">
+            <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
           </Field>
-          <Field label="装置 ID" hint="可选，留空查全部">
-            <input className="text-input" value={props.linkId} onChange={(event) => props.onLinkChange(event.target.value)} />
+          <Field label="装置 ID" hint="随场站自动刷新">
+            <LinkSelect settings={props.settings} stationId={props.stationId} value={props.linkId} onChange={props.onLinkChange} onError={props.onError} />
           </Field>
           <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
           <Field label="开始时间">

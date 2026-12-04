@@ -7,6 +7,8 @@ import type { LatestItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
 import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
+import { LinkSelect, StationSelect } from '../components/selects'
+import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
   settings: Settings
@@ -38,6 +40,7 @@ export function LivePage(props: Props) {
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   async function query(token = '') {
     setLoading(true)
@@ -69,7 +72,7 @@ export function LivePage(props: Props) {
     { key: 'link', title: '装置', render: (row) => row.point.linkId || '-' },
     { key: 'device', title: '设备ID', render: (row) => row.point.deviceId || '-' },
     { key: 'deviceName', title: '设备名称', render: (row) => row.point.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => (row.point.businessType === '__unassigned__' ? '-' : row.point.businessType) },
+    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.point.businessType) },
     {
       key: 'value',
       title: '最新值',
@@ -100,11 +103,11 @@ export function LivePage(props: Props) {
         }
       >
         <div className="filters">
-          <Field label="场站" hint="可选，留空查全部">
-            <input className="text-input" value={props.stationId} onChange={(event) => props.onStationChange(event.target.value)} />
+          <Field label="场站" hint="自动加载场站列表">
+            <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
           </Field>
-          <Field label="装置" hint="可选，留空查全部">
-            <input className="text-input" value={props.linkId} onChange={(event) => props.onLinkChange(event.target.value)} />
+          <Field label="装置" hint="随场站自动刷新">
+            <LinkSelect settings={props.settings} stationId={props.stationId} value={props.linkId} onChange={props.onLinkChange} onError={props.onError} />
           </Field>
           <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
           <Field label="点位类型">

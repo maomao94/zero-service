@@ -9,12 +9,14 @@ interface Props {
   onSave: (settings: Settings) => void
 }
 
-// 网关地址默认跟随当前访问地址（同源），例如通过 http://10.10.1.213:8092 打开时
-// 网关就是 http://10.10.1.213:11005。
+// 网关地址默认跟随当前访问地址：
+//   - 同源部署（如 1.213 通过 nginx :8000 提供 /iecscope/ 且代理 /v1/）直接用 origin；
+//   - 本地工作台/动环在 8091/8092 独立端口，但 /v1/ 由 80 端口 nginx 代理，回落 80。
 function defaultGateway(): string {
   if (typeof window === 'undefined') return ''
-  const { protocol, hostname } = window.location
-  return `${protocol}//${hostname}:11005`
+  const { protocol, hostname, port } = window.location
+  if (port === '8091' || port === '8092') return `${protocol}//${hostname}`
+  return `${protocol}//${hostname}${port ? `:${port}` : ''}`
 }
 
 export function ConnectScreen({ settings, onSave }: Props) {

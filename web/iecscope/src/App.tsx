@@ -53,6 +53,25 @@ export function App() {
     setShowSettings(false)
   }
 
+  // 增强的错误处理：检测认证错误并自动跳转登录页
+  function handleError(message: string) {
+    // 认证相关错误码：100401(未认证)、130101(应用已停用)
+    const authErrorCodes = [100401, 130101]
+    const hasAuthError = authErrorCodes.some(code => message.includes(`[${code}]`))
+    
+    if (hasAuthError) {
+      // 认证失败，清除设置并返回登录页
+      const emptySettings: Settings = { baseUrl: '', appId: '', secret: '' }
+      saveSettings(emptySettings)
+      setSettings(emptySettings)
+      setErrorMessage('认证失败或凭据已失效，请重新登录')
+      setShowSettings(false) // 确保显示登录页而不是设置面板
+    } else {
+      // 其他业务错误，正常显示
+      setErrorMessage(message)
+    }
+  }
+
   if (!configured || showSettings) {
     return <ConnectScreen settings={settings} onSave={handleSaveSettings} />
   }
@@ -93,12 +112,12 @@ export function App() {
         {errorMessage && <ErrorAlert message={errorMessage} onDismiss={() => setErrorMessage('')} />}
 
         {page === 'dashboard' && (
-          <Dashboard settings={settings} onNavigate={(p) => setPage(p as Page)} onError={setErrorMessage} />
+          <Dashboard settings={settings} onNavigate={(p) => setPage(p as Page)} onError={handleError} />
         )}
         {page === 'stations' && (
           <StationsPage
             settings={settings}
-            onError={setErrorMessage}
+            onError={handleError}
             onOpenLinks={(id) => {
               setStationId(id)
               setPage('links')
@@ -110,7 +129,7 @@ export function App() {
             settings={settings}
             stationId={stationId}
             onStationChange={setStationId}
-            onError={setErrorMessage}
+            onError={handleError}
             onOpenPoints={(station, link) => {
               setStationId(station)
               setLinkId(link)
@@ -125,10 +144,10 @@ export function App() {
             linkId={linkId}
             onStationChange={setStationId}
             onLinkChange={setLinkId}
-            onError={setErrorMessage}
+            onError={handleError}
           />
         )}
-        {page === 'devices' && <DevicesPage settings={settings} onError={setErrorMessage} />}
+        {page === 'devices' && <DevicesPage settings={settings} onError={handleError} />}
         {page === 'live' && (
           <LivePage
             settings={settings}
@@ -136,11 +155,11 @@ export function App() {
             linkId={linkId}
             onStationChange={setStationId}
             onLinkChange={setLinkId}
-            onError={setErrorMessage}
+            onError={handleError}
           />
         )}
-        {page === 'series' && <SeriesPage settings={settings} onError={setErrorMessage} />}
-        {page === 'records' && <RecordsPage settings={settings} onError={setErrorMessage} />}
+        {page === 'series' && <SeriesPage settings={settings} onError={handleError} />}
+        {page === 'records' && <RecordsPage settings={settings} onError={handleError} />}
         {page === 'stats' && (
           <StatsPage
             settings={settings}
@@ -148,11 +167,11 @@ export function App() {
             linkId={linkId}
             onStationChange={setStationId}
             onLinkChange={setLinkId}
-            onError={setErrorMessage}
+            onError={handleError}
           />
         )}
-        {page === 'sql' && <SqlConsolePage settings={settings} onError={setErrorMessage} />}
-        {page === 'dict' && <DictionaryPage settings={settings} onError={setErrorMessage} />}
+        {page === 'sql' && <SqlConsolePage settings={settings} onError={handleError} />}
+        {page === 'dict' && <DictionaryPage settings={settings} onError={handleError} />}
       </main>
     </div>
   )

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
+import { RefreshCw } from 'lucide-react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { StationItem, TypeStat } from '../types'
 import { pointTypeLabel } from '../types'
 import { Loading } from '../components/ui'
 import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
+import { toGatewayTime } from '../lib/format'
 
 interface Props {
   settings: Settings
@@ -15,40 +17,58 @@ interface Props {
 
 export function Dashboard({ settings, onNavigate, onError }: Props) {
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
   const [activeWindow, setActiveWindow] = useState('5m')
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
   const [stations, setStations] = useState<StationItem[]>([])
+  const [loadedAt, setLoadedAt] = useState('')
+
+  async function load(manual = false) {
+    if (manual) setRefreshing(true)
+    else setLoading(true)
+    try {
+      const [types, stns] = await Promise.all([
+        invoke<{ items: TypeStat[] }>(settings, 'iecscope.queryTypeStats', {
+          startTime: startTime ? toGatewayTime(startTime) : '',
+          endTime: endTime ? toGatewayTime(endTime) : '',
+          activeWindow,
+        }),
+        invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {
+          startTime: startTime ? toGatewayTime(startTime) : '',
+          endTime: endTime ? toGatewayTime(endTime) : '',
+          activeWindow,
+        }),
+      ])
+      setTypeStats(types.items ?? [])
+      setStations(stns.items ?? [])
+      setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
+      onError('')
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }
 
   useEffect(() => {
-    async function load() {
-      setLoading(true)
-      try {
-        const [types, stns] = await Promise.all([
-          invoke<{ items: TypeStat[] }>(settings, 'iecscope.queryTypeStats', {
-            startTime: '',
-            endTime: '',
-            activeWindow,
-          }),
-          invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {}),
-        ])
-        setTypeStats(types.items ?? [])
-        setStations(stns.items ?? [])
-        onError('')
-      } catch (error) {
-        onError(error instanceof Error ? error.message : String(error))
-      } finally {
-        setLoading(false)
-      }
-    }
     void load()
-  }, [settings, activeWindow, onError])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings])
 
   if (loading) return <Loading />
 
   const totalStations = stations.length
   const totalLinks = stations.reduce((sum, s) => sum + (Number(s.linkCount) || 0), 0)
   const totalPoints = stations.reduce((sum, s) => sum + (Number(s.pointCount) || 0), 0)
+  const totalActive = typeStats.reduce((sum, t) => sum + (Number(t.activePointCount) || 0), 0)
   const totalData = typeStats.reduce((sum, t) => sum + (Number(t.dataCount) || 0), 0)
+
+  const timeRangeLabel = startTime || endTime
+    ? `${startTime ? startTime.replace('T', ' ') : '不限'} ~ ${endTime ? endTime.replace('T', ' ') : '当前'}`
+    : '不限（累计全部）'
 
   // 工作台配色：统一青色系
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#0b7c7b'
@@ -71,7 +91,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
       formatter: '{b}: {c} ({d}%)',
       backgroundColor: surfaceBg,
       borderColor: lineColor,
-      textStyle: { color: textColor }
+      textStyle: { color: textColor },
     },
     legend: {
       orient: 'vertical',
@@ -99,7 +119,6 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
             value: Number(t.pointCount) || 0,
             name: pointTypeLabel(t.pointType),
             itemStyle: {
-              // 青色系渐变：从深青色到浅青色
               color: `hsl(${178 + i * 12}, ${60 - i * 5}%, ${45 + i * 6}%)`,
             },
           })),
@@ -116,7 +135,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
       axisPointer: { type: 'shadow' },
       backgroundColor: surfaceBg,
       borderColor: lineColor,
-      textStyle: { color: textColor }
+      textStyle: { color: textColor },
     },
     grid: { left: 56, right: 20, bottom: 50, top: 56, containLabel: false },
     xAxis: {
@@ -153,29 +172,63 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
       <header className="dash-header">
         <div>
           <h1>动环状态概览</h1>
-          <p>IEC 104 场站装置实时监控</p>
+          <p>IEC 104 场站装置实时监控{loadedAt ? ` · 更新于 ${loadedAt}` : ''}</p>
         </div>
-        <div style={{ width: '200px' }}>
-          <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} label="" hint="活跃窗口" />
-        </div>
+        <button
+          type="button"
+          className="button primary"
+          onClick={() => void load(true)}
+          disabled={refreshing}
+          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+        >
+          <RefreshCw size={15} className={refreshing ? 'spin' : undefined} />
+          {refreshing ? '刷新中…' : '刷新'}
+        </button>
       </header>
+
+      <section className="dash-filters card">
+        <div className="dash-filter-item">
+          <span className="field-label">活跃窗口</span>
+          <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} label="" hint="" />
+        </div>
+        <div className="dash-filter-item">
+          <span className="field-label">统计开始</span>
+          <input className="text-input" type="datetime-local" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+        </div>
+        <div className="dash-filter-item">
+          <span className="field-label">统计结束</span>
+          <input className="text-input" type="datetime-local" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+        </div>
+        <div className="dash-filter-hint">
+          统计区间：{timeRangeLabel}
+        </div>
+      </section>
 
       <section className="dash-metrics">
         <div className="metric-box">
           <div className="metric-num">{totalStations}</div>
           <div className="metric-lbl">场站</div>
+          <div className="metric-hint">有数据的场站数</div>
         </div>
         <div className="metric-box">
           <div className="metric-num">{totalLinks}</div>
           <div className="metric-lbl">装置</div>
+          <div className="metric-hint">采集链路总数</div>
         </div>
         <div className="metric-box">
           <div className="metric-num">{totalPoints.toLocaleString()}</div>
           <div className="metric-lbl">点位</div>
+          <div className="metric-hint">时序点位（时间序列）总数</div>
+        </div>
+        <div className="metric-box">
+          <div className="metric-num">{totalActive.toLocaleString()}</div>
+          <div className="metric-lbl">活跃点位</div>
+          <div className="metric-hint">最近 {activeWindow} 内有上报的点位</div>
         </div>
         <div className="metric-box">
           <div className="metric-num">{totalData.toLocaleString()}</div>
-          <div className="metric-lbl">数据记录</div>
+          <div className="metric-lbl">累计数据记录</div>
+          <div className="metric-hint">统计区间内总记录条数</div>
         </div>
       </section>
 

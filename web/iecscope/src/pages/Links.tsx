@@ -6,6 +6,7 @@ import type { LinkItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
 import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
+import { StationSelect } from '../components/selects'
 
 interface Props {
   settings: Settings
@@ -75,8 +76,8 @@ export function LinksPage(props: Props) {
         }
       >
         <div className="filters">
-          <Field label="站点" hint="留空表示全部站点">
-            <input className="text-input" value={props.stationId} onChange={(event) => props.onStationChange(event.target.value)} />
+          <Field label="站点" hint="自动加载场站列表">
+            <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
           </Field>
           <Field label="开始时间">
             <input className="text-input" type="datetime-local" value={startTime} onChange={(event) => setStartTime(event.target.value)} />

@@ -5,6 +5,7 @@ import { formatNumber } from '../lib/format'
 import type { DeviceItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading, Stat } from '../components/ui'
 import type { Column } from '../components/ui'
+import { LinkSelect, StationSelect } from '../components/selects'
 
 interface Props {
   settings: Settings
@@ -77,21 +78,11 @@ export function DevicesPage(props: Props) {
         }
       >
         <div className="filters">
-          <Field label="站点 ID" hint="可选，留空查全部">
-            <input
-              className="text-input"
-              placeholder="stationId"
-              value={stationId}
-              onChange={(event) => setStationId(event.target.value)}
-            />
+          <Field label="站点 ID" hint="自动加载场站列表">
+            <StationSelect settings={props.settings} value={stationId} onChange={setStationId} onError={props.onError} />
           </Field>
-          <Field label="装置 ID" hint="可选，留空查全部">
-            <input
-              className="text-input"
-              placeholder="linkId"
-              value={linkId}
-              onChange={(event) => setLinkId(event.target.value)}
-            />
+          <Field label="装置 ID" hint="随场站自动刷新">
+            <LinkSelect settings={props.settings} stationId={stationId} value={linkId} onChange={setLinkId} onError={props.onError} />
           </Field>
           <Field label="关键词" hint="匹配设备 ID 或名称">
             <input

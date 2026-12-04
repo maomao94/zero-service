@@ -686,6 +686,125 @@ code, .mono {
   gap: 10px;
 }
 
+/* 点位组合下拉 + 悬停详情 */
+.point-combo {
+  position: relative;
+}
+
+.point-combo-input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--bg-surface);
+  cursor: pointer;
+  min-height: 36px;
+}
+
+.point-combo-input:hover {
+  border-color: var(--accent);
+}
+
+.point-combo-input .caret {
+  color: var(--text-3);
+}
+
+.point-combo-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(15, 32, 41, 0.18);
+  padding: 8px;
+}
+
+.point-combo-list {
+  max-height: 300px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.point-combo-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.point-combo-item:hover,
+.point-combo-item.active {
+  background: var(--accent-soft);
+}
+
+.point-combo-item small {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.point-combo-item.muted {
+  color: var(--text-3);
+  cursor: default;
+}
+
+.point-combo-item.muted:hover {
+  background: transparent;
+}
+
+.point-detail-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-hover);
+  padding: 12px 14px;
+}
+
+.point-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+
+.point-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px 16px;
+}
+
+.point-detail-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.point-detail-grid span {
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.point-detail-grid b {
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.point-detail-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
 /* ============ Misc ============ */
 
 .json-block {
@@ -965,7 +1084,7 @@ code, .mono {
 
 .dash-metrics {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 16px;
   margin-bottom: 24px;
 }
@@ -1009,6 +1128,45 @@ code, .mono {
   color: var(--text-2);
   text-transform: uppercase;
   letter-spacing: 0.05em;
+}
+
+.metric-hint {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* ============ Dashboard 筛选栏 ============ */
+
+.dash-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 14px 16px;
+}
+
+.dash-filter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 160px;
+}
+
+.dash-filter-item .text-input {
+  min-width: 160px;
+}
+
+.dash-filter-hint {
+  margin-left: auto;
+  align-self: center;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.spin {
+  animation: spin 0.8s linear infinite;
 }
 
 .dash-charts {
