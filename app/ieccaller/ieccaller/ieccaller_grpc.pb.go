@@ -39,6 +39,8 @@ const (
 	IecCaller_ListTypeCh_FullMethodName                  = "/ieccaller.IecCaller/ListTypeCh"
 	IecCaller_ListPointTypeCh_FullMethodName             = "/ieccaller.IecCaller/ListPointTypeCh"
 	IecCaller_ListCotCh_FullMethodName                   = "/ieccaller.IecCaller/ListCotCh"
+	IecCaller_ListBusinessTypes_FullMethodName           = "/ieccaller.IecCaller/ListBusinessTypes"
+	IecCaller_ListDevices_FullMethodName                 = "/ieccaller.IecCaller/ListDevices"
 )
 
 // IecCallerClient is the client API for IecCaller service.
@@ -84,6 +86,10 @@ type IecCallerClient interface {
 	ListPointTypeCh(ctx context.Context, in *ListPointTypeChReq, opts ...grpc.CallOption) (*ListPointTypeChRes, error)
 	// 获取全部 104 传送原因（COT）中文映射，业务系统启动时拉取一次并缓存即可
 	ListCotCh(ctx context.Context, in *ListCotChReq, opts ...grpc.CallOption) (*ListCotChRes, error)
+	// 业务类型字典：供前端下拉
+	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
+	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
+	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
 }
 
 type iecCallerClient struct {
@@ -294,6 +300,26 @@ func (c *iecCallerClient) ListCotCh(ctx context.Context, in *ListCotChReq, opts 
 	return out, nil
 }
 
+func (c *iecCallerClient) ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBusinessTypesRes)
+	err := c.cc.Invoke(ctx, IecCaller_ListBusinessTypes_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDevicesRes)
+	err := c.cc.Invoke(ctx, IecCaller_ListDevices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IecCallerServer is the server API for IecCaller service.
 // All implementations must embed UnimplementedIecCallerServer
 // for forward compatibility.
@@ -337,6 +363,10 @@ type IecCallerServer interface {
 	ListPointTypeCh(context.Context, *ListPointTypeChReq) (*ListPointTypeChRes, error)
 	// 获取全部 104 传送原因（COT）中文映射，业务系统启动时拉取一次并缓存即可
 	ListCotCh(context.Context, *ListCotChReq) (*ListCotChRes, error)
+	// 业务类型字典：供前端下拉
+	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
+	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
+	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
 	mustEmbedUnimplementedIecCallerServer()
 }
 
@@ -406,6 +436,12 @@ func (UnimplementedIecCallerServer) ListPointTypeCh(context.Context, *ListPointT
 }
 func (UnimplementedIecCallerServer) ListCotCh(context.Context, *ListCotChReq) (*ListCotChRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListCotCh not implemented")
+}
+func (UnimplementedIecCallerServer) ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBusinessTypes not implemented")
+}
+func (UnimplementedIecCallerServer) ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDevices not implemented")
 }
 func (UnimplementedIecCallerServer) mustEmbedUnimplementedIecCallerServer() {}
 func (UnimplementedIecCallerServer) testEmbeddedByValue()                   {}
@@ -788,6 +824,42 @@ func _IecCaller_ListCotCh_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecCaller_ListBusinessTypes_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBusinessTypesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).ListBusinessTypes(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_ListBusinessTypes_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).ListBusinessTypes(ctx, req.(*ListBusinessTypesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_ListDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDevicesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).ListDevices(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_ListDevices_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).ListDevices(ctx, req.(*ListDevicesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IecCaller_ServiceDesc is the grpc.ServiceDesc for IecCaller service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -874,6 +946,14 @@ var IecCaller_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListCotCh",
 			Handler:    _IecCaller_ListCotCh_Handler,
+		},
+		{
+			MethodName: "ListBusinessTypes",
+			Handler:    _IecCaller_ListBusinessTypes_Handler,
+		},
+		{
+			MethodName: "ListDevices",
+			Handler:    _IecCaller_ListDevices_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

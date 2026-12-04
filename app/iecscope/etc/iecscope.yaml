@@ -29,4 +29,12 @@ Tsdb:
   ConnMaxIdleTime: 5m
 # 自定义只读 SQL 开关，默认 false。开启后仅限内部使用，禁止通过开放网关暴露。
 RawQueryEnabled: false
+# 关系库配置（可选），用于业务类型字典与设备下拉。
+# 与 ieccaller 指向同一个库即可。
+#DB:
+#  DataSource: zxhc:password@tcp(127.0.0.1:3306)/allcore_cp_ng?charset=utf8mb4&parseTime=true&loc=Asia%2FShanghai
+#  MaxIdleConns: 10
+#  MaxOpenConns: 20
+#  SlowThreshold: 200ms
+#  LogLevel: error
 GracePeriod: 10s

@@ -5,10 +5,10 @@ import (
 	"fmt"
 
 	"zero-service/app/ieccaller/ieccaller"
-	"zero-service/app/ieccaller/internal/model/gormmodel"
 	"zero-service/common/iec104/client"
 	"zero-service/common/iec104/util"
 	"zero-service/common/mqttx/broadcast"
+	"zero-service/model"
 
 	"github.com/duke-git/lancet/v2/convertor"
 	"github.com/wendy512/go-iecp5/asdu"
@@ -22,10 +22,10 @@ import (
 // 依赖只注入最小集（ClientManager / 点位映射存储），不注入 ServiceContext。
 type Broadcast struct {
 	clientMgr *client.ClientManager
-	store     *gormmodel.DevicePointMappingStore
+	store     *model.DevicePointMappingStore
 }
 
-func NewBroadcast(clientMgr *client.ClientManager, store *gormmodel.DevicePointMappingStore) *Broadcast {
+func NewBroadcast(clientMgr *client.ClientManager, store *model.DevicePointMappingStore) *Broadcast {
 	return &Broadcast{
 		clientMgr: clientMgr,
 		store:     store,

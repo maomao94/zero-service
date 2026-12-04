@@ -24,6 +24,7 @@
 --   7. 控制方向（45~64、100~107）不推送、不落库，本文件不建对应表。
 --   8. 通用值列统一命名 ioa_value，不使用 value：VALUE 是 TDengine 保留字，
 --      直接作为列名会报 syntax error。
+--   9. 设备与业务类型是 TAG，不是列；建子表前必须确定值，未匹配写 __unassigned__。
 --
 -- 表与 typeId / pointType 对应关系：
 --   iec_single_point            1、2、30            pointType 0
@@ -91,9 +92,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   iv           BOOL,
   -- 原始 body JSON（MsgBody.body）
   body_raw     VARCHAR(8192),
-  -- 点位映射设备编号/ID（device_point_mapping.device_id）
-  device_id    VARCHAR(64),
-  -- 点位映射设备名称（device_point_mapping.device_name）
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   -- 点位映射扩展字段1，如：alarm, normal, control等
   ext_1        VARCHAR(64),
@@ -115,7 +114,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -140,7 +143,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -157,7 +160,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -184,8 +191,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   nt            BOOL,
   iv            BOOL,
   body_raw      VARCHAR(8192),
-  device_id     VARCHAR(64),
-  device_name   VARCHAR(128),
+  -- 点位映射设备名称（冗余快照）
+  device_name  VARCHAR(128),
   ext_1         VARCHAR(64),
   ext_2         VARCHAR(64),
   ext_3         VARCHAR(64),
@@ -201,7 +208,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -226,7 +237,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -243,7 +254,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -269,7 +284,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -286,7 +301,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -311,7 +330,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -328,7 +347,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -353,7 +376,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -370,7 +393,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -398,8 +425,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
   -- true 表示累计量无效（body.value.isInvalid）
   is_invalid       BOOL,
   body_raw         VARCHAR(8192),
-  device_id        VARCHAR(64),
-  device_name      VARCHAR(128),
+  -- 点位映射设备名称（冗余快照）
+  device_name  VARCHAR(128),
   ext_1            VARCHAR(64),
   ext_2            VARCHAR(64),
   ext_3            VARCHAR(64),
@@ -415,7 +442,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -444,7 +475,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   -- 事件经过时间，单位毫秒（body.msec），不能当绝对时间使用
   msec         INT,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -461,7 +492,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -488,7 +523,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
   iv           BOOL,
   msec         INT,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -505,7 +540,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -532,7 +571,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
   iv           BOOL,
   msec         INT,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -549,7 +588,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -575,7 +618,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -592,7 +635,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- ---------------------------------------------------------------------------
@@ -610,7 +657,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
   point_type   INT,
   body_time    VARCHAR(32),
   body_raw     VARCHAR(8192),
-  device_id    VARCHAR(64),
+  -- 点位映射设备名称（冗余快照）
   device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
@@ -627,7 +674,11 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
-  tag_point_id VARCHAR(80)
+  tag_point_id VARCHAR(80),
+  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
+  tag_device_id     VARCHAR(64),
+  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
+  tag_business_type VARCHAR(64)
 );
 
 -- 本版本不兼容旧表结构：

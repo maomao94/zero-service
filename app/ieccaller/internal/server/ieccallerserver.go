@@ -141,3 +141,15 @@ func (s *IecCallerServer) ListCotCh(ctx context.Context, in *ieccaller.ListCotCh
 	l := logic.NewListCotChLogic(ctx, s.svcCtx)
 	return l.ListCotCh(in)
 }
+
+// 业务类型字典：供前端下拉
+func (s *IecCallerServer) ListBusinessTypes(ctx context.Context, in *ieccaller.ListBusinessTypesReq) (*ieccaller.ListBusinessTypesRes, error) {
+	l := logic.NewListBusinessTypesLogic(ctx, s.svcCtx)
+	return l.ListBusinessTypes(in)
+}
+
+// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
+func (s *IecCallerServer) ListDevices(ctx context.Context, in *ieccaller.ListDevicesReq) (*ieccaller.ListDevicesRes, error) {
+	l := logic.NewListDevicesLogic(ctx, s.svcCtx)
+	return l.ListDevices(in)
+}

@@ -8,7 +8,7 @@ WITH RECURSIVE generate_series(n) AS (
     UNION ALL
     SELECT n + 1 FROM generate_series WHERE n < 100000
 )
-INSERT INTO device_point_mapping (station, link_id, host, port, coa, ioa, device_id, device_name, enable_push, ext_1, ext_2, ext_3, ext_4, ext_5, description)
+INSERT INTO iec_device_point_mapping (station, link_id, host, port, coa, ioa, device_id, device_name, enable_push, ext_1, ext_2, ext_3, ext_4, ext_5, description)
 SELECT
     '330KV',                     -- station（业务站点）
     'h7gzcl69m2xgqadtno',     -- link_id
@@ -29,7 +29,7 @@ FROM generate_series;
 
 -- 方法2：如果WITH RECURSIVE不可用，可以使用此方法
 -- 注意：此方法需要手动调整循环次数，每次插入10000条，共10次
--- INSERT INTO device_point_mapping (station, link_id, host, port, coa, ioa, device_id, device_name, enable_push, ext_1, ext_2, ext_3, ext_4, ext_5, description)
+-- INSERT INTO iec_device_point_mapping (station, link_id, host, port, coa, ioa, device_id, device_name, enable_push, ext_1, ext_2, ext_3, ext_4, ext_5, description)
 -- SELECT
 --     'station_test',
 --     'h7gzcl69m2xgqadtno',
@@ -47,13 +47,13 @@ FROM generate_series;
 --     '',
 --     '测试点位_' || seq
 -- FROM (
---     SELECT (SELECT COUNT(*) FROM device_point_mapping) + rowid AS seq
+--     SELECT (SELECT COUNT(*) FROM iec_device_point_mapping) + rowid AS seq
 --     FROM sqlite_sequence LIMIT 10000
 -- );
 
 -- 验证插入结果
-SELECT COUNT(*) FROM device_point_mapping WHERE station = '330KV';
--- SELECT * FROM device_point_mapping WHERE station = '330KV' LIMIT 10;
+SELECT COUNT(*) FROM iec_device_point_mapping WHERE station = '330KV';
+-- SELECT * FROM iec_device_point_mapping WHERE station = '330KV' LIMIT 10;
 
 -- 删除测试数据（如果需要）
--- DELETE FROM device_point_mapping WHERE station = '330KV';
+-- DELETE FROM iec_device_point_mapping WHERE station = '330KV';

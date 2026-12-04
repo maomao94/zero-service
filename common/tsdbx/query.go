@@ -257,6 +257,57 @@ func IntervalClause(interval time.Duration) string {
 	return fmt.Sprintf("INTERVAL(%du)", interval.Microseconds())
 }
 
+// IntervalClauseAligned 生成按指定时区本地零点对齐的自然日窗口子句。
+//
+// TDengine 的 INTERVAL 窗口对齐基准固定是 Unix epoch (UTC)，服务端/客户端
+// 的 timezone 参数只作用于时间值的解析和显示，不参与窗口边界计算；offset
+// 是唯一能挪动对齐点的手段。本函数把「按业务时区自然日对齐」封装为一处：
+//
+//	interval == 24h → INTERVAL(1d, <24h - zoneOffset mod 24h>)
+//	例如 Asia/Shanghai (UTC+8) → INTERVAL(1d, 16h)，窗口起点为本地 00:00:00。
+//	UTC (offset=0) → INTERVAL(1d, 0u)，窗口无需偏移。
+//
+// 非 24h 的自然单位粒度（月/年）TDengine 无法用固定偏移表达，返回错误，
+// 由调用方决定是否使用 INTERVAL(1n) / INTERVAL(1y) 自然历法窗口。
+// loc 为 nil 时按 UTC 处理（offset = 0）。
+func IntervalClauseAligned(interval time.Duration, loc *time.Location) (string, error) {
+	if interval != 24*time.Hour {
+		return "", fmt.Errorf("tsdbx: only 24h natural-day alignment is supported, got %s", interval)
+	}
+	_, zoneOffset := time.Date(2024, 1, 1, 0, 0, 0, 0, locOrUTC(loc)).Zone()
+	// zoneOffset 单位秒；正表示 UTC+ (东区)。
+	// 对齐本地零点所需 TDengine offset = (24*3600 - zoneOffset) % (24*3600)
+	// UTC+8 → (86400-28800)%86400 = 57600s = 16h
+	// UTC+0 → (86400-0)%86400 = 0s
+	// UTC-5 → (86400-(-18000))%86400 = 104400%86400 = 18000s = 5h
+	offsetSec := (24*3600 - zoneOffset) % (24 * 3600)
+	if offsetSec < 0 {
+		offsetSec += 24 * 3600
+	}
+	offset := time.Duration(offsetSec) * time.Second
+	return fmt.Sprintf("INTERVAL(1d, %du)", offset.Microseconds()), nil
+}
+
+// DayIntervalClause 生成按 Asia/Shanghai 本地零点对齐的 24 小时窗口子句。
+//
+// 项目统一使用 Asia/Shanghai 业务时区，东八区 UTC+8 对齐本地零点需要 16h 偏移：
+//
+//	INTERVAL(1d, 16h) → 窗口起点为东八区的 00:00:00
+//
+// 此函数封装该规则，避免各业务层散落硬编码 16h 魔法数字；
+// 需要其他时区对齐时使用 IntervalClauseAligned。
+func DayIntervalClause() string {
+	return "INTERVAL(1d, 16h)"
+}
+
+// locOrUTC 空时区按 UTC 处理。
+func locOrUTC(loc *time.Location) *time.Location {
+	if loc == nil {
+		return time.UTC
+	}
+	return loc
+}
+
 // PartitionByTBNameClause 按子表分区，用于 LAST_ROW 逐点位聚合。
 const PartitionByTBNameClause = "PARTITION BY TBNAME"
 

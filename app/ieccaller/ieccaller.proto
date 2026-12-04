@@ -47,6 +47,10 @@ service IecCaller {
   rpc ListPointTypeCh(ListPointTypeChReq) returns (ListPointTypeChRes);
   // 获取全部 104 传送原因（COT）中文映射，业务系统启动时拉取一次并缓存即可
   rpc ListCotCh(ListCotChReq) returns (ListCotChRes);
+  // 业务类型字典：供前端下拉
+  rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
+  // 设备下拉：按点位映射聚合 device_id / device_name / 点位数
+  rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
 }
 
 message Req {
@@ -232,6 +236,8 @@ message PbDevicePointMapping {
   string ext3 = 20 [json_name = "ext3"];
   string ext4 = 21 [json_name = "ext4"];
   string ext5 = 22 [json_name = "ext5"];
+  // 业务类型编码，来自 iec_business_type.code。
+  string business_type = 23 [json_name = "businessType"];
 }
 
 message QueryPointMappingByIdReq {
@@ -266,6 +272,9 @@ message PageListPointMappingReq {
   string point_id = 7 [json_name = "pointId"];
   int64 coa = 8 [json_name = "coa"];
   string device_id = 9 [json_name = "deviceId"];
+  string business_type = 10 [json_name = "businessType"];
+  // 组织编码过滤，可选。
+  string dept_code = 11 [json_name = "deptCode"];
 }
 
 message PageListPointMappingRes {
@@ -331,4 +340,44 @@ message CotChItem {
 
 message ListCotChRes {
   repeated CotChItem items = 1 [json_name = "items"];
+}
+
+message ListBusinessTypesReq {
+  // 是否包含停用项，默认 false。
+  bool include_disabled = 1 [json_name = "includeDisabled"];
+}
+
+message BusinessTypeItem {
+  string code = 1 [json_name = "code"];
+  string name = 2 [json_name = "name"];
+  int32 sort = 3 [json_name = "sort"];
+  bool enabled = 4 [json_name = "enabled"];
+}
+
+message ListBusinessTypesRes {
+  repeated BusinessTypeItem items = 1 [json_name = "items"];
+}
+
+message ListDevicesReq {
+  string station_id = 1 [json_name = "stationId"];
+  string link_id = 2 [json_name = "linkId"];
+  string keyword = 3 [json_name = "keyword"];
+  // 每页条数，默认 50，最大 200。
+  int32 page_size = 4 [json_name = "pageSize"];
+  // 上一页返回的游标，首页为空。
+  string page_token = 5 [json_name = "pageToken"];
+  // 组织编码过滤，可选。
+  string dept_code = 6 [json_name = "deptCode"];
+}
+
+message DeviceItem {
+  string device_id = 1 [json_name = "deviceId"];
+  string device_name = 2 [json_name = "deviceName"];
+  int64 point_count = 3 [json_name = "pointCount"];
+}
+
+message ListDevicesRes {
+  repeated DeviceItem items = 1 [json_name = "items"];
+  // 下一页游标，为空表示没有更多。
+  string next_page_token = 2 [json_name = "nextPageToken"];
 }

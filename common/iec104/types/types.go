@@ -27,13 +27,14 @@ type MsgBody struct {
 }
 
 type PointMapping struct {
-	DeviceId   string `json:"deviceId"`   // 设备编号/ID
-	DeviceName string `json:"deviceName"` // 设备名称
-	Ext1       string `json:"ext1"`       // 扩展字段1，如：alarm, normal, control等，用于主题拆分
-	Ext2       string `json:"ext2"`       // 扩展字段2
-	Ext3       string `json:"ext3"`       // 扩展字段3
-	Ext4       string `json:"ext4"`       // 扩展字段4
-	Ext5       string `json:"ext5"`       // 扩展字段5
+	DeviceId     string `json:"deviceId"`     // 设备编号/ID
+	DeviceName   string `json:"deviceName"`   // 设备名称
+	BusinessType string `json:"businessType"` // 业务类型编码
+	Ext1         string `json:"ext1"`         // 扩展字段1，如：alarm, normal, control等，用于主题拆分
+	Ext2         string `json:"ext2"`         // 扩展字段2
+	Ext3         string `json:"ext3"`         // 扩展字段3
+	Ext4         string `json:"ext4"`         // 扩展字段4
+	Ext5         string `json:"ext5"`         // 扩展字段5
 }
 
 func (m *MsgBody) GetKey() (string, error) {

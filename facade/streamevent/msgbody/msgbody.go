@@ -37,13 +37,14 @@ func FromJSON(raw string) *streamevent.MsgBody {
 	}
 	if pm := result.Get("pm"); pm.Exists() {
 		item.Pm = &streamevent.PointMapping{
-			DeviceId:   pm.Get("deviceId").String(),
-			DeviceName: pm.Get("deviceName").String(),
-			Ext1:       pm.Get("ext1").String(),
-			Ext2:       pm.Get("ext2").String(),
-			Ext3:       pm.Get("ext3").String(),
-			Ext4:       pm.Get("ext4").String(),
-			Ext5:       pm.Get("ext5").String(),
+			DeviceId:     pm.Get("deviceId").String(),
+			DeviceName:   pm.Get("deviceName").String(),
+			BusinessType: pm.Get("businessType").String(),
+			Ext1:         pm.Get("ext1").String(),
+			Ext2:         pm.Get("ext2").String(),
+			Ext3:         pm.Get("ext3").String(),
+			Ext4:         pm.Get("ext4").String(),
+			Ext5:         pm.Get("ext5").String(),
 		}
 	}
 	return item

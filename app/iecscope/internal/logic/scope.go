@@ -25,6 +25,8 @@ import (
 const (
 	// maxPointIDs 单次请求允许指定的点位上限。
 	maxPointIDs = 200
+	// maxBusinessTypes 单次请求允许指定的业务类型上限。
+	maxBusinessTypes = 50
 	// defaultPageSize / maxPageSize 目录与统计类接口分页默认值与上限。
 	defaultPageSize = 200
 	maxPageSize     = 1000
@@ -44,8 +46,16 @@ const (
 	// maxEnergyWindows 统计接口允许的最大窗口数，防止大范围细粒度请求
 	// 让 TDengine 一次算出海量窗口并把结果整体拉回内存。
 	maxEnergyWindows = 2000
+	// maxCountDayWindows 计数统计月/年粒度允许的最大天窗口数。
+	// 月/年粒度在 SQL 侧按天窗口（INTERVAL(1d,16h)）展开再于 Go 侧归并，
+	// 实际物化行数由天数决定；3660 天约覆盖 10 年，满足电力场景年/月报表需求。
+	maxCountDayWindows = 3660
 	// maxEnergySamples group_by=POINT 时窗口数 × 点位数的上限。
 	maxEnergySamples = 20000
+	// maxConsumptionPoints 累计量统计非 POINT 分组允许的最大点位数。
+	// 累计量无法下推 GROUP BY，所有点位的 点×窗口 行都要拉回 Go 聚合；
+	// 500 点 × 2000 窗口 = 100 万行是可接受上限。
+	maxConsumptionPoints = 500
 	// minDownsampleInterval 曲线降采样允许的最小窗口宽度。
 	minDownsampleInterval = time.Second
 	// maxDownsampleWindows 曲线降采样允许的最大窗口数。
@@ -150,6 +160,10 @@ type scopeFilter struct {
 	linkID string
 	// pointIDs 点位集合。
 	pointIDs []string
+	// deviceID 业务设备标识。
+	deviceID string
+	// businessTypes 业务类型编码多选。
+	businessTypes []string
 }
 
 // parseScope 校验并解析业务过滤范围。
@@ -181,15 +195,58 @@ func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
 	if len(scope.GetPointIds()) > maxPointIDs {
 		return filter, paramRange("pointIds 最多 %d 个", maxPointIDs)
 	}
+	seenPointIDs := make(map[string]struct{}, len(scope.GetPointIds()))
 	for _, pointID := range scope.GetPointIds() {
 		pointID = strings.TrimSpace(pointID)
 		if !util.ValidPointID(pointID) {
 			return filter, paramInvalid("pointIds 包含非法 pointId")
 		}
+		// 重复 pointId 在 group_by=POINT 补零时会生成重复时间轴，这里统一去重。
+		if _, ok := seenPointIDs[pointID]; ok {
+			continue
+		}
+		seenPointIDs[pointID] = struct{}{}
 		filter.pointIDs = append(filter.pointIDs, pointID)
 	}
 
+	deviceID := strings.TrimSpace(scope.GetDeviceId())
+	if deviceID != "" {
+		if len(deviceID) > util.DeviceIDMaxBytes {
+			return filter, paramInvalid("deviceId 长度不能超过 %d", util.DeviceIDMaxBytes)
+		}
+		filter.deviceID = deviceID
+	}
+
+	if len(scope.GetBusinessTypes()) > maxBusinessTypes {
+		return filter, paramRange("businessTypes 最多 %d 个", maxBusinessTypes)
+	}
+	seenBusinessTypes := make(map[string]struct{}, len(scope.GetBusinessTypes()))
+	for _, businessType := range scope.GetBusinessTypes() {
+		businessType = strings.TrimSpace(businessType)
+		if businessType == "" {
+			continue
+		}
+		if len(businessType) > util.BusinessTypeMaxBytes {
+			return filter, paramInvalid("businessTypes 单项长度不能超过 %d", util.BusinessTypeMaxBytes)
+		}
+		if _, ok := seenBusinessTypes[businessType]; ok {
+			continue
+		}
+		seenBusinessTypes[businessType] = struct{}{}
+		filter.businessTypes = append(filter.businessTypes, businessType)
+	}
+
 	return filter, nil
+}
+
+// rejectPointIDs 拒绝聚合级接口携带 point_ids。
+// 聚合接口在 Go 侧按分组汇总，允许点位子集会破坏「分组维度由 scope 决定」的语义；
+// 点位粒度统计应使用对应的点位级接口。
+func rejectPointIDs(filter scopeFilter, pointLevelAPI string) error {
+	if len(filter.pointIDs) > 0 {
+		return paramInvalid("该接口不支持 scope.point_ids，点位粒度统计请使用 %s", pointLevelAPI)
+	}
+	return nil
 }
 
 // parsePointType 解析点位类型，数据类查询一次只允许一种业务模型。
@@ -234,18 +291,31 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 	if len(f.pointIDs) > 0 {
 		ds = ds.Where(goqu.C("tag_point_id").In(f.pointIDs))
 	}
+	if f.deviceID != "" {
+		ds = ds.Where(goqu.C("tag_device_id").Eq(f.deviceID))
+	}
+	if len(f.businessTypes) > 0 {
+		ds = ds.Where(goqu.C("tag_business_type").In(f.businessTypes))
+	}
 	return ds
 }
 
 // applyTimeRange 把时间范围追加到 goqu 数据集，零值表示不限。
 func applyTimeRange(ds *goqu.SelectDataset, start, end time.Time) *goqu.SelectDataset {
 	if !start.IsZero() {
-		ds = ds.Where(goqu.C("ts").Gte(carbonx.FormatDateTimeMicro(start)))
+		ds = ds.Where(goqu.C("ts").Gte(formatTimeBound(start)))
 	}
 	if !end.IsZero() {
-		ds = ds.Where(goqu.C("ts").Lte(carbonx.FormatDateTimeMicro(end)))
+		ds = ds.Where(goqu.C("ts").Lte(formatTimeBound(end)))
 	}
 	return ds
+}
+
+// formatTimeBound 把时间边界格式化为带显式时区偏移的 TDengine 时间字面量，
+// 例如 "2026-12-03 00:00:00.000000+08:00"。显式偏移让边界解释不依赖 DSN 的
+// timezone 参数与会话时区，避免漏配时边界整体平移 8 小时。
+func formatTimeBound(value time.Time) string {
+	return value.In(shanghaiLoc).Format("2006-01-02 15:04:05.000000-07:00")
 }
 
 // dateTimePattern 请求时间必须严格为 yyyy-MM-dd HH:mm:ss。
@@ -392,12 +462,43 @@ func aggFuncSQL(fn iecscope.AggregateFunc) (string, error) {
 }
 
 // energyIntervalClause 生成能效窗口子句。
-// 24h 使用 16h 偏移，让窗口按 Asia/Shanghai 本地零点对齐。
+// 24h 使用 Asia/Shanghai 本地零点对齐子句；其他粒度使用标准微秒 INTERVAL。
 func energyIntervalClause(interval time.Duration) string {
 	if interval == 24*time.Hour {
-		return "INTERVAL(1d, 16h)"
+		return tsdbx.DayIntervalClause()
 	}
 	return tsdbx.IntervalClause(interval)
+}
+
+// partitionClause 生成 TDengine 数据切分子句 + 窗口子句。
+//
+// TDengine 3.x 的窗口子句（INTERVAL）不允许与 GROUP BY 一起使用（报
+// "GROUP BY and WINDOW-clause can't be used together"），分组窗口聚合必须用
+// PARTITION BY tag；partitionCols 为空时只返回窗口子句（整表汇总）。
+// partitionCols 均为内部常量标签列名，不拼接用户输入。
+func partitionClause(partitionCols []string, windowClause string) string {
+	if len(partitionCols) == 0 {
+		return windowClause
+	}
+	return "PARTITION BY " + strings.Join(partitionCols, ", ") + " " + windowClause
+}
+
+// countIntervalClause 生成计数统计窗口子句。
+// 小时使用标准 INTERVAL（epoch 对齐，与上海整点一致）；天使用 Asia/Shanghai
+// 本地零点对齐子句；月/年也按天窗口展开（INTERVAL(1d,16h)）后由 Go 侧归并——
+// TDengine 的 INTERVAL(1n)/INTERVAL(1y) 日历边界按服务器时区（默认 UTC）对齐，
+// 且不支持负 offset 前移 8 小时，直接使用会令月/年边界相对上海错位 8 小时。
+func countIntervalClause(granularity iecscope.TimeGranularity) string {
+	switch granularity {
+	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR:
+		return "INTERVAL(1h)"
+	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+		iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+		return tsdbx.DayIntervalClause()
+	default:
+		return ""
+	}
 }
 
 // parseEnergyGroup 归一化统计分组维度，未指定按 NONE 处理。
@@ -407,10 +508,24 @@ func parseEnergyGroup(group iecscope.EnergyGroup) (iecscope.EnergyGroup, error) 
 		return iecscope.EnergyGroup_ENERGY_GROUP_NONE, nil
 	case iecscope.EnergyGroup_ENERGY_GROUP_STATION,
 		iecscope.EnergyGroup_ENERGY_GROUP_LINK,
-		iecscope.EnergyGroup_ENERGY_GROUP_POINT:
+		iecscope.EnergyGroup_ENERGY_GROUP_POINT,
+		iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
 		return group, nil
 	default:
 		return 0, paramInvalid("groupBy 不合法")
+	}
+}
+
+// parseTimeGranularity 归一化计数统计时间粒度，未指定视为非法。
+func parseTimeGranularity(granularity iecscope.TimeGranularity) (iecscope.TimeGranularity, error) {
+	switch granularity {
+	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
+		iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+		iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+		return granularity, nil
+	default:
+		return 0, paramInvalid("granularity 仅支持 HOUR / DAY / MONTH / YEAR")
 	}
 }
 
@@ -446,6 +561,43 @@ func countWindows(start, end time.Time, interval time.Duration) int {
 		return 0
 	}
 	return int(span/interval) + 1
+}
+
+// validateCountWindows 校验计数统计窗口数量与 POINT 分组样本总量上限。
+func validateCountWindows(start, end time.Time, granularity iecscope.TimeGranularity, group iecscope.EnergyGroup, pointCount int) error {
+	windows := countWindowsForGranularity(start, end, granularity)
+	maxWindows := maxEnergyWindows
+	if granularity == iecscope.TimeGranularity_TIME_GRANULARITY_MONTH ||
+		granularity == iecscope.TimeGranularity_TIME_GRANULARITY_YEAR {
+		// 月/年粒度 SQL 侧按天窗口展开，物化行数由天数决定，上限放宽到 10 年。
+		maxWindows = maxCountDayWindows
+	}
+	if windows > maxWindows {
+		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大粒度", maxWindows)
+	}
+	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
+		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大粒度", maxEnergySamples)
+	}
+	return nil
+}
+
+// countWindowsForGranularity 估算时间范围内的窗口数。
+// 小时/天按时长折算；月/年粒度 SQL 侧按天窗口展开，因此也按天数折算，
+// 作为上限校验的保守口径。
+func countWindowsForGranularity(start, end time.Time, granularity iecscope.TimeGranularity) int {
+	if !end.After(start) {
+		return 0
+	}
+	switch granularity {
+	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR:
+		return int(end.Sub(start)/time.Hour) + 1
+	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+		iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+		return int(end.Sub(start)/(24*time.Hour)) + 1
+	default:
+		return 0
+	}
 }
 
 // itoa 转换整数为字符串。
@@ -592,6 +744,18 @@ func rowUint32(row tsdbx.Row, key string) uint32 {
 		return math.MaxUint32
 	}
 	return uint32(value)
+}
+
+// rowInt32 读取整型列并钳制到 int32 范围。
+func rowInt32(row tsdbx.Row, key string) int32 {
+	value := rowInt64(row, key)
+	if value > math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if value < math.MinInt32 {
+		return math.MinInt32
+	}
+	return int32(value)
 }
 
 // rowTime 读取时间列。

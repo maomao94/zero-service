@@ -7,13 +7,17 @@ import (
 	"github.com/doug-martin/goqu/v9"
 )
 
-// pointTags 返回点位标签选择列，lastRow 为 true 时用于逐子表最新值查询。
+// pointTags 返回点位标签选择列。
 func pointTags() []any {
 	return []any{
 		tsdbx.TBName().As("table_name"),
 		goqu.C("tag_point_id").As("point_id"),
 		goqu.C("tag_station").As("station_id"),
 		goqu.C("tag_link_id").As("link_id"),
+		goqu.C("tag_coa").As("coa"),
+		goqu.C("tag_ioa").As("ioa"),
+		goqu.C("tag_device_id").As("device_id"),
+		goqu.C("tag_business_type").As("business_type"),
 	}
 }
 
@@ -38,29 +42,38 @@ func pointColumns(info pointTypeInfo, lastRow, includeBodyRaw bool) []any {
 }
 
 // toPointItem 把标签行转换为点位元数据。
-func toPointItem(pointID, stationID, linkID string, info pointTypeInfo) *iecscope.PointItem {
+func toPointItem(row tsdbx.Row, info pointTypeInfo) *iecscope.PointItem {
 	return &iecscope.PointItem{
-		PointId:   pointID,
-		StationId: stationID,
-		LinkId:    linkID,
-		PointType: info.pointType,
-		ValueType: info.valueType,
+		PointId:      pointIDOfRow(row),
+		StationId:    tagString(row, "station_id", "tag_station"),
+		LinkId:       tagString(row, "link_id", "tag_link_id"),
+		PointType:    info.pointType,
+		ValueType:    info.valueType,
+		Coa:          rowUint32(row, "coa"),
+		Ioa:          rowUint32(row, "ioa"),
+		DeviceId:     rowString(row, "device_id"),
+		DeviceName:   rowString(row, "device_name"),
+		BusinessType: rowString(row, "business_type"),
 	}
 }
 
 // toPointRecord 把一行查询结果转换为点位记录。
 func toPointRecord(row tsdbx.Row, info pointTypeInfo, includeBodyRaw bool) *iecscope.PointRecord {
 	record := &iecscope.PointRecord{
-		Ts:         formatMicroTime(rowTime(row, "ts")),
-		PointId:    pointIDOfRow(row),
-		StationId:  tagString(row, "station_id", "tag_station"),
-		LinkId:     tagString(row, "link_id", "tag_link_id"),
-		DeviceId:   rowString(row, "device_id"),
-		ValueType:  info.valueType,
-		PointType:  info.pointType,
-		Asdu:       rowString(row, "asdu"),
-		AsduTypeId: int32(rowInt64(row, "asdu_type_id")),
-		BodyTime:   rowString(row, "body_time"),
+		Ts:           formatMicroTime(rowTime(row, "ts")),
+		PointId:      pointIDOfRow(row),
+		StationId:    tagString(row, "station_id", "tag_station"),
+		LinkId:       tagString(row, "link_id", "tag_link_id"),
+		DeviceId:     rowString(row, "device_id"),
+		DeviceName:   rowString(row, "device_name"),
+		ValueType:    info.valueType,
+		PointType:    info.pointType,
+		Asdu:         rowString(row, "asdu"),
+		AsduTypeId:   rowInt32(row, "asdu_type_id"),
+		BodyTime:     rowString(row, "body_time"),
+		Coa:          rowUint32(row, "coa"),
+		Ioa:          rowUint32(row, "ioa"),
+		BusinessType: rowString(row, "business_type"),
 	}
 	if info.valueColumn != "" {
 		record.Value = rowFloat(row, info.valueColumn)

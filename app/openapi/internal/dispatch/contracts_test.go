@@ -8,6 +8,7 @@ import (
 
 	"zero-service/app/bridgemodbus/bridgemodbus"
 	"zero-service/app/gis/gis"
+	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/errx"
 	"zero-service/third_party/extproto"
 
@@ -33,13 +34,14 @@ func (c *recordingConn) NewStream(context.Context, *grpc.StreamDesc, string, ...
 func TestRegistryCoversRPCContracts(t *testing.T) {
 	conn := &recordingConn{}
 	modbus := bridgemodbus.NewBridgeModbusClient(conn)
-	registry := NewRegistry(nil, modbus, gis.NewGisClient(conn), nil)
+	registry := NewRegistry(nil, modbus, gis.NewGisClient(conn), iecscope.NewIecScopeClient(conn))
 	for _, service := range []struct {
 		prefix string
 		desc   protoreflect.ServiceDescriptor
 	}{
 		{"modbus", bridgemodbus.File_bridgemodbus_proto.Services().ByName("BridgeModbus")},
 		{"gis", gis.File_gis_proto.Services().ByName("Gis")},
+		{"iecscope", iecscope.File_iecscope_proto.Services().ByName("IecScope")},
 	} {
 		for i := 0; i < service.desc.Methods().Len(); i++ {
 			rpc := service.desc.Methods().Get(i)

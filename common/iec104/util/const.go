@@ -10,6 +10,12 @@ const (
 	LinkIDMaxBytes = 64
 	// PointIDMaxBytes 点位标识最大字节数，需与 TDengine tag_point_id 的 DDL 对齐。
 	PointIDMaxBytes = 64
+	// DeviceIDMaxBytes 业务设备标识最大字节数，与 tag_device_id 的 DDL 对齐。
+	DeviceIDMaxBytes = 64
+	// BusinessTypeMaxBytes 业务类型编码最大字节数，与 tag_business_type 的 DDL 对齐。
+	BusinessTypeMaxBytes = 64
+	// Unassigned 表示设备或业务类型未匹配到映射。
+	Unassigned = "__unassigned__"
 	// PointIDSeparator 点位标识分段分隔符；最后一段是 coa + 0x00 + ioa 的二进制编码。
 	PointIDSeparator = "_"
 	// HostIDMaxBytes host 参与 linkId 编码的最大字节数，超长直接拒绝。

@@ -6,7 +6,6 @@ import (
 	"math"
 	"time"
 	"zero-service/app/ieccaller/internal/config"
-	"zero-service/app/ieccaller/internal/model/gormmodel"
 	iecmqtt "zero-service/app/ieccaller/mqtt"
 	"zero-service/common/carbonx"
 	"zero-service/common/executorx"
@@ -21,6 +20,7 @@ import (
 	"zero-service/common/mqttx/broadcast"
 	"zero-service/common/tool"
 	"zero-service/facade/streamevent/streamevent"
+	"zero-service/model"
 
 	"github.com/zeromicro/go-queue/kq"
 	"github.com/zeromicro/go-zero/core/jsonx"
@@ -54,7 +54,8 @@ type ServiceContext struct {
 	mqttTopicTemplates []util.TopicTemplate
 
 	DB                      *gormx.DB
-	DevicePointMappingStore *gormmodel.DevicePointMappingStore
+	DevicePointMappingStore *model.DevicePointMappingStore
+	BusinessTypeStore       *model.BusinessTypeStore
 }
 
 func NewServiceContext(c config.Config) *ServiceContext {
@@ -129,10 +130,11 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if len(c.DB.DataSource) > 0 {
 		db := gormx.MustOpenWithConf(c.DB)
 		if c.Mode == service.DevMode || c.Mode == service.TestMode {
-			db.MustAutoMigrate(&gormmodel.GormDevicePointMapping{})
+			db.MustAutoMigrate(&model.IecDevicePointMapping{}, &model.IecBusinessType{})
 		}
 		svcCtx.DB = db
-		svcCtx.DevicePointMappingStore = gormmodel.NewDevicePointMappingStore(db)
+		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
+		svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(db)
 	}
 	return svcCtx
 }
@@ -154,9 +156,22 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			// 继续推送
 		} else {
 			if !exist {
-				logx.WithContext(ctx).Debugf("no point mapping found, continue pushing | 未找到点位映射，继续推送, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
-				// 继续推送
-			} else {
+				// 首次遇到该点位：补建映射后入缓存，后续推送不再查库。
+				query, cacheErr = svc.DevicePointMappingStore.EnsureByAddr(ctx, model.PointMappingSeed{
+					Station: data.Station,
+					LinkId:  data.LinkId,
+					Host:    data.Host,
+					Port:    data.Port,
+					Coa:     int(data.Coa),
+					Ioa:     int(ioa),
+					PointId: data.PointId,
+				})
+				if cacheErr != nil {
+					logx.WithContext(ctx).Errorf("point mapping ensure failed | 点位映射补建失败, error: %v, pointId: %s", cacheErr, data.PointId)
+					// 继续推送
+				}
+			}
+			if query != nil {
 				if query.EnablePush != 1 {
 					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
 					return nil

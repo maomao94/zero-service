@@ -847,6 +847,8 @@ type PointMapping struct {
 	DeviceId string `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 设备名称
 	DeviceName string `protobuf:"bytes,2,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 业务类型编码，来自 iec_device_point_mapping.business_type；未配置为空。
+	BusinessType string `protobuf:"bytes,3,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// 扩展字段1，如：alarm, normal, control等，用于主题拆分
 	Ext1 string `protobuf:"bytes,4,opt,name=ext1,proto3" json:"ext1,omitempty"`
 	// 扩展字段2
@@ -901,6 +903,13 @@ func (x *PointMapping) GetDeviceId() string {
 func (x *PointMapping) GetDeviceName() string {
 	if x != nil {
 		return x.DeviceName
+	}
+	return ""
+}
+
+func (x *PointMapping) GetBusinessType() string {
+	if x != nil {
+		return x.BusinessType
 	}
 	return ""
 }
@@ -3687,11 +3696,12 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x04time\x18\f \x01(\tR\x04time\x12\"\n" +
 	"\rmeta_data_raw\x18\r \x01(\tR\vmetaDataRaw\x12)\n" +
 	"\x02pm\x18\x0e \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
-	"\btrace_id\x18\x0f \x01(\tR\atraceId\"\xb0\x01\n" +
+	"\btrace_id\x18\x0f \x01(\tR\atraceId\"\xd5\x01\n" +
 	"\fPointMapping\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
-	"deviceName\x12\x12\n" +
+	"deviceName\x12#\n" +
+	"\rbusiness_type\x18\x03 \x01(\tR\fbusinessType\x12\x12\n" +
 	"\x04ext1\x18\x04 \x01(\tR\x04ext1\x12\x12\n" +
 	"\x04ext2\x18\x05 \x01(\tR\x04ext2\x12\x12\n" +
 	"\x04ext3\x18\x06 \x01(\tR\x04ext3\x12\x12\n" +

@@ -154,6 +154,34 @@ func TestIntegrationQueries(t *testing.T) {
 	}
 	t.Logf("analog samples=%d", len(analog.GetSamples()))
 
+	countStats, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
+		Scope:       &iecscope.Scope{StationId: station.GetStationId()},
+		PointType:   pointTypePtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		StartTime:   start,
+		EndTime:     end,
+		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_STATION,
+		PageSize:    10,
+	})
+	if err != nil {
+		t.Fatalf("QueryCountStats: %v", err)
+	}
+	t.Logf("count stats samples=%d", len(countStats.GetSamples()))
+
+	countNone, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
+		Scope:       &iecscope.Scope{StationId: station.GetStationId()},
+		PointType:   pointTypePtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		StartTime:   start,
+		EndTime:     end,
+		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
+		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+		PageSize:    10,
+	})
+	if err != nil {
+		t.Fatalf("QueryCountStats none: %v", err)
+	}
+	t.Logf("count stats none samples=%d", len(countNone.GetSamples()))
+
 	// 单点（BOOL 主值）降采样：验证 BOOL 会 CAST 成数值聚合
 	singlePoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},

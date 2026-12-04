@@ -2,7 +2,6 @@ package logic
 
 import (
 	"context"
-	"sort"
 	"time"
 
 	"zero-service/app/iecscope/iecscope"
@@ -38,6 +37,9 @@ type pointStatRow struct {
 }
 
 // QueryPointStats 在单一点位类型下统计每个点位的数据量、首末时间、无效条数与最新值。
+//
+// 排序与分页完全下推 TDengine：ORDER BY + LIMIT pageSize+1 OFFSET offset，
+// Go 侧不再重复排序，也不拉回 offset 之前的数据。
 func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) (*iecscope.QueryPointStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
@@ -74,12 +76,13 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 		return nil, paramRange("pageToken 偏移不能超过 %d", maxPointStatsOffset)
 	}
 
-	limit := offset + pageSize + 1
 	selects := []any{
 		tsdbx.TBName().As("table_name"),
 		goqu.C("tag_point_id").As("point_id"),
 		goqu.C("tag_station").As("station_id"),
 		goqu.C("tag_link_id").As("link_id"),
+		goqu.C("tag_device_id").As("device_id"),
+		goqu.C("tag_business_type").As("business_type"),
 		goqu.L("COUNT(*)").As("data_count"),
 		goqu.L("FIRST(ts)").As("first_ts"),
 		goqu.L("LAST(ts)").As("last_ts"),
@@ -107,17 +110,23 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	default:
 		query = query.Order(goqu.C("tag_point_id").Asc())
 	}
-	query = query.Limit(uint(limit))
+	// LIMIT pageSize+1 用于探测是否还有下一页；OFFSET 由 TDengine 跳过，
+	// Go 侧只拿到当前页数据。
+	query = query.Limit(uint(pageSize + 1)).Offset(uint(offset))
 
 	rows, err := l.svcCtx.DB.Run(l.ctx, query)
 	if err != nil {
 		return nil, dbError(err)
 	}
-	collected := make([]pointStatRow, 0, len(rows))
+	hasMore := len(rows) > pageSize
+	if hasMore {
+		rows = rows[:pageSize]
+	}
+	page := make([]pointStatRow, 0, len(rows))
 	for _, row := range rows {
 		first := rowTime(row, "first_ts")
 		last := rowTime(row, "last_ts")
-		collected = append(collected, pointStatRow{
+		page = append(page, pointStatRow{
 			info:  info,
 			first: first,
 			last:  last,
@@ -125,6 +134,8 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 				PointId:      pointIDOfRow(row),
 				StationId:    tagString(row, "station_id", "tag_station"),
 				LinkId:       tagString(row, "link_id", "tag_link_id"),
+				DeviceId:     rowString(row, "device_id"),
+				BusinessType: rowString(row, "business_type"),
 				PointType:    info.pointType,
 				DataCount:    rowInt64(row, "data_count"),
 				InvalidCount: rowInt64(row, "invalid_count"),
@@ -135,15 +146,6 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 		})
 	}
 
-	sortPointStats(collected, in.GetOrder())
-	if offset > len(collected) {
-		offset = len(collected)
-	}
-	endIndex := offset + pageSize
-	if endIndex > len(collected) {
-		endIndex = len(collected)
-	}
-	page := collected[offset:endIndex]
 	fillLastValues(l.ctx, l.svcCtx.DB, page)
 
 	items := make([]*iecscope.PointStat, 0, len(page))
@@ -151,34 +153,13 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 		items = append(items, row.stat)
 	}
 	nextPageToken := ""
-	if endIndex < len(collected) {
-		nextPageToken = encodeOffset(endIndex)
+	if hasMore {
+		nextPageToken = encodeOffset(offset + pageSize)
 	}
 	return &iecscope.QueryPointStatsRes{
 		Items:         items,
 		NextPageToken: nextPageToken,
 	}, nil
-}
-
-// sortPointStats 按请求的排序方式排序点位统计结果。
-func sortPointStats(rows []pointStatRow, order iecscope.PointStatsOrder) {
-	sort.Slice(rows, func(i, j int) bool {
-		switch order {
-		case iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
-			if rows[i].stat.GetDataCount() != rows[j].stat.GetDataCount() {
-				return rows[i].stat.GetDataCount() > rows[j].stat.GetDataCount()
-			}
-		case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
-			if !rows[i].last.Equal(rows[j].last) {
-				return rows[i].last.Before(rows[j].last)
-			}
-		case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
-			if !rows[i].last.Equal(rows[j].last) {
-				return rows[i].last.After(rows[j].last)
-			}
-		}
-		return rows[i].stat.GetPointId() < rows[j].stat.GetPointId()
-	})
 }
 
 // fillLastValues 为当前页点位补充最新值与设备标识。
@@ -193,7 +174,7 @@ func fillLastValues(ctx context.Context, db *tsdbx.DB, rows []pointStatRow) {
 	}
 	selects := append(pointTags(),
 		tsdbx.LastRow("ts").As("last_ts"),
-		tsdbx.LastRow("device_id").As("device_id"),
+		tsdbx.LastRow("device_name").As("device_name"),
 	)
 	if info.valueColumn != "" {
 		selects = append(selects, tsdbx.LastRow(info.valueColumn).As("last_value"))
@@ -217,6 +198,8 @@ func fillLastValues(ctx context.Context, db *tsdbx.DB, rows []pointStatRow) {
 		}
 		item.stat.Found = true
 		item.stat.DeviceId = rowString(row, "device_id")
+		item.stat.DeviceName = rowString(row, "device_name")
+		item.stat.BusinessType = rowString(row, "business_type")
 		if info.valueColumn != "" {
 			item.stat.LastValue = rowFloat(row, "last_value")
 		}
