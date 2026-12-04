@@ -171,7 +171,7 @@ func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, 
 		return nil, dbError(err)
 	}
 	innerExpr := goqu.L("(" + innerSQL + " " +
-		tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval) + ")")
+		tsdbx.PartitionByTBNameClause + " " + energyIntervalClause(interval) + ") AS inner_query")
 
 	var dimNames []string
 	switch group {
