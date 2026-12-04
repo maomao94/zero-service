@@ -157,36 +157,32 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 
 	var selects []any
 	var partitionCols []string
-	var orderCols []string // ORDER BY 中使用的列名（使用 SELECT 别名）
 	switch group {
 	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
-		selects = append([]any{goqu.C("tag_station").As("station_id")}, aggCols...)
+		selects = append([]any{goqu.C("tag_station")}, aggCols...)
 		partitionCols = []string{"tag_station"}
-		orderCols = []string{"station_id"}
 	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
 		selects = append([]any{
-			goqu.C("tag_station").As("station_id"),
-			goqu.C("tag_link_id").As("link_id"),
+			goqu.C("tag_station"),
+			goqu.C("tag_link_id"),
 		}, aggCols...)
 		partitionCols = []string{"tag_station", "tag_link_id"}
-		orderCols = []string{"station_id", "link_id"}
 	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
 		selects = append([]any{
-			goqu.C("tag_device_id").As("device_id"),
+			goqu.C("tag_device_id"),
 			goqu.L("MAX(device_name)").As("device_name"),
 			goqu.L("MAX(tag_business_type)").As("business_type"),
 		}, aggCols...)
 		partitionCols = []string{"tag_device_id"}
-		orderCols = []string{"device_id"}
 	default: // NONE：整表汇总，不加分组列。
 		selects = aggCols
-		orderCols = nil
 	}
 
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
-	suffix := tsdbx.PageSuffix(partitionClause(partitionCols, energyIntervalClause(interval)), orderCols, pageSize, offset)
+	suffix := tsdbx.PageSuffix(partitionClause(partitionCols, energyIntervalClause(interval)), partitionCols, pageSize, offset)
+	
 	var rows []statRow
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)
