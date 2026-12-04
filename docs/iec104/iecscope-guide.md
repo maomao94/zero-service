@@ -198,7 +198,7 @@ GROUP BY tag_station, tag_link_id;
 
 **请求参数**
 
-`Scope`：`station_id`、`link_id`、`point_ids`、`device_id`、`business_types`；`point_type` 必填；`page_size` / `page_token`。
+`Scope`：`station_id`、`link_id`、`point_ids`、`device_ids`、`business_types`；`point_type` 必填；`page_size` / `page_token`。
 
 **返回**
 
@@ -775,7 +775,7 @@ INTERVAL(1h);
 
 - `ListStations` / `ListLinks` / `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 13 张表；三者整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
-- **`group_by=NONE/STATION/LINK` 的内存行数 = 窗口数 × 范围内点位数**，无参数级上限：大范围 + 细粒度（如 1m × 33 小时）配全部点位时会把海量窗口行拉回服务内存聚合，请按站点/装置过滤或调大 interval，由调用方自律；
+- **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/装置过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
 - 曲线默认每页 2000 点、原始记录默认 100 条、统计默认每页 500 条；
