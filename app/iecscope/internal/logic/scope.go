@@ -26,6 +26,8 @@ import (
 const (
 	// maxPointIDs 单次请求允许指定的点位上限。
 	maxPointIDs = 200
+	// maxDeviceIDs 单次请求允许指定的设备上限。
+	maxDeviceIDs = 100
 	// maxBusinessTypes 单次请求允许指定的业务类型上限。
 	maxBusinessTypes = 50
 	// defaultPageSize / maxPageSize 目录与统计类接口分页默认值与上限。
@@ -161,8 +163,8 @@ type scopeFilter struct {
 	linkID string
 	// pointIDs 点位集合。
 	pointIDs []string
-	// deviceID 业务设备标识。
-	deviceID string
+	// deviceIDs 业务设备标识集合。
+	deviceIDs []string
 	// businessTypes 业务类型编码多选。
 	businessTypes []string
 }
@@ -210,12 +212,23 @@ func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
 		filter.pointIDs = append(filter.pointIDs, pointID)
 	}
 
-	deviceID := strings.TrimSpace(scope.GetDeviceId())
-	if deviceID != "" {
-		if len(deviceID) > util.DeviceIDMaxBytes {
-			return filter, paramInvalid("deviceId 长度不能超过 %d", util.DeviceIDMaxBytes)
+	if len(scope.GetDeviceIds()) > maxDeviceIDs {
+		return filter, paramRange("deviceIds 最多 %d 个", maxDeviceIDs)
+	}
+	seenDeviceIDs := make(map[string]struct{}, len(scope.GetDeviceIds()))
+	for _, deviceID := range scope.GetDeviceIds() {
+		deviceID = strings.TrimSpace(deviceID)
+		if deviceID == "" {
+			continue
 		}
-		filter.deviceID = deviceID
+		if len(deviceID) > util.DeviceIDMaxBytes {
+			return filter, paramInvalid("deviceIds 单项长度不能超过 %d", util.DeviceIDMaxBytes)
+		}
+		if _, ok := seenDeviceIDs[deviceID]; ok {
+			continue
+		}
+		seenDeviceIDs[deviceID] = struct{}{}
+		filter.deviceIDs = append(filter.deviceIDs, deviceID)
 	}
 
 	if len(scope.GetBusinessTypes()) > maxBusinessTypes {
@@ -292,8 +305,8 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 	if len(f.pointIDs) > 0 {
 		ds = ds.Where(goqu.C("tag_point_id").In(f.pointIDs))
 	}
-	if f.deviceID != "" {
-		ds = ds.Where(goqu.C("tag_device_id").Eq(f.deviceID))
+	if len(f.deviceIDs) > 0 {
+		ds = ds.Where(goqu.C("tag_device_id").In(f.deviceIDs))
 	}
 	if len(f.businessTypes) > 0 {
 		ds = ds.Where(goqu.C("tag_business_type").In(f.businessTypes))
