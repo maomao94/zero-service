@@ -182,7 +182,7 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PageSuffix(partitionClause(partitionCols, energyIntervalClause(interval)), partitionCols, pageSize, offset)
-	
+
 	var rows []statRow
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)
