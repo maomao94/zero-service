@@ -7,7 +7,7 @@ import type { PointItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
 import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
-import { LinkSelect, StationSelect } from '../components/selects'
+import { LinkSelect, StationSelect, DeviceSelect } from '../components/selects'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -22,6 +22,7 @@ interface Props {
 export function PointsPage(props: Props) {
   const [pointType, setPointType] = useState(0)
   const [businessType, setBusinessType] = useState('')
+  const [deviceId, setDeviceId] = useState('')
   const [points, setPoints] = useState<PointItem[]>([])
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
@@ -35,6 +36,7 @@ export function PointsPage(props: Props) {
         scope: {
           stationId: props.stationId || undefined,
           linkId: props.linkId || undefined,
+          deviceIds: deviceId ? [deviceId] : undefined,
           businessTypes: businessType ? [businessType] : undefined,
         },
         pointType,

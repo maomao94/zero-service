@@ -4671,18 +4671,18 @@ func (x *ListBusinessTypesRes) GetItems() []*BusinessTypeItem {
 // ListDevicesReq 设备下拉请求。
 type ListDevicesReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 业务站点过滤，可选。
-	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）过滤，可选。
-	LinkId string `protobuf:"bytes,2,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	// 设备 ID / 名称关键字，可选。
-	Keyword string `protobuf:"bytes,3,opt,name=keyword,proto3" json:"keyword,omitempty"`
-	// 每页条数，默认 50，最大 200。
-	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	// 上一页返回的游标，首页为空。
-	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// 组织编码过滤，可选。
-	DeptCode      string `protobuf:"bytes,6,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	DeptCode string `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	// 业务站点过滤，可选。
+	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	// 装置（链路）过滤，可选。
+	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	// 设备 ID / 名称关键字，可选。
+	Keyword string `protobuf:"bytes,4,opt,name=keyword,proto3" json:"keyword,omitempty"`
+	// 每页条数，默认 50，最大 200。
+	PageSize int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// 上一页返回的游标，首页为空。
+	PageToken     string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4717,6 +4717,13 @@ func (*ListDevicesReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{50}
 }
 
+func (x *ListDevicesReq) GetDeptCode() string {
+	if x != nil {
+		return x.DeptCode
+	}
+	return ""
+}
+
 func (x *ListDevicesReq) GetStationId() string {
 	if x != nil {
 		return x.StationId
@@ -4748,13 +4755,6 @@ func (x *ListDevicesReq) GetPageSize() int32 {
 func (x *ListDevicesReq) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
-	}
-	return ""
-}
-
-func (x *ListDevicesReq) GetDeptCode() string {
-	if x != nil {
-		return x.DeptCode
 	}
 	return ""
 }
@@ -5475,15 +5475,15 @@ const file_iecscope_proto_rawDesc = "" +
 	"\aenabled\x18\x04 \x01(\bR\aenabled\"H\n" +
 	"\x14ListBusinessTypesRes\x120\n" +
 	"\x05items\x18\x01 \x03(\v2\x1a.iecscope.BusinessTypeItemR\x05items\"\xbb\x01\n" +
-	"\x0eListDevicesReq\x12\x1d\n" +
+	"\x0eListDevicesReq\x12\x1b\n" +
+	"\tdept_code\x18\x01 \x01(\tR\bdeptCode\x12\x1d\n" +
 	"\n" +
-	"station_id\x18\x01 \x01(\tR\tstationId\x12\x17\n" +
-	"\alink_id\x18\x02 \x01(\tR\x06linkId\x12\x18\n" +
-	"\akeyword\x18\x03 \x01(\tR\akeyword\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
+	"station_id\x18\x02 \x01(\tR\tstationId\x12\x17\n" +
+	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x18\n" +
+	"\akeyword\x18\x04 \x01(\tR\akeyword\x12\x1b\n" +
+	"\tpage_size\x18\x05 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x1b\n" +
-	"\tdept_code\x18\x06 \x01(\tR\bdeptCode\"k\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\"k\n" +
 	"\n" +
 	"DeviceItem\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
