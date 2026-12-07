@@ -23,8 +23,8 @@
 
 - 进入一轮 Ask/Resume 时，服务会把会话置为 `RUNNING`，并写入 `run_owner`（实例标识）与 `run_lease_until`（默认 `SessionRun.leaseTTL`，见 `aisolo.yaml`）。
 - **`run_owner` 默认值**：未配置 `sessionRun.instanceID` 时为 **`主机名` + `:` + 根 yaml 里 `ListenOn` 的 RPC 端口**（与当前 aisolo 进程监听一致，不另读环境变量）。Docker 下每实例一份配置、`ListenOn` 互不冲突即可；极少数同主机名且同端口时再显式设 `sessionRun.instanceID`。
-- **启动恢复**（`RecoverRunningSessions`）：  
-  - **memory**：仍将所有 `RUNNING` 清为 `IDLE`（单进程开发）。  
+- **启动恢复**（`RecoverRunningSessions`）：
+  - **memory**：仍将所有 `RUNNING` 清为 `IDLE`（单进程开发）。
   - **gormx / jsonl**：仅当租约已过期，或「无租约且 `updated_at` 早于 `nullLeaseRecoverGrace`」时才清理，避免误伤其它 Pod 上仍在进行的 SSE。
 
 可调配置见根配置 `SessionRun` 与 `SessionStore.nullLeaseRecoverGrace`。
