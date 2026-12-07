@@ -537,7 +537,7 @@ SELECT tag_station  AS station_id,
        COUNT(*)                    AS point_count
 FROM (
   -- 内层 SQL 同上
-) 
+)
 GROUP BY tag_station, ts
 ORDER BY ts, tag_station
 LIMIT 501 OFFSET 0;

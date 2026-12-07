@@ -58,7 +58,7 @@ export function App() {
     // 认证相关错误码：100401(未认证)、130101(应用已停用)
     const authErrorCodes = [100401, 130101]
     const hasAuthError = authErrorCodes.some(code => message.includes(`[${code}]`))
-    
+
     if (hasAuthError) {
       // 认证失败，清除设置并返回登录页
       const emptySettings: Settings = { baseUrl: '', appId: '', secret: '' }
