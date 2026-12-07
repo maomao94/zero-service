@@ -361,14 +361,14 @@ func parseDurationParam(name, value string, defaultValue time.Duration) (time.Du
 }
 
 // normalizePageSize 归一化分页大小。
-func normalizePageSize(size int32, defaultValue, maxValue int) (int, error) {
+func normalizePageSize(size int64, defaultValue, maxValue int) (int, error) {
 	if size < 0 {
 		return 0, paramRange("pageSize 不能为负数")
 	}
 	if size == 0 {
 		return defaultValue, nil
 	}
-	if int(size) > maxValue {
+	if size > int64(maxValue) {
 		return 0, paramRange("pageSize 最大为 %d", maxValue)
 	}
 	return int(size), nil

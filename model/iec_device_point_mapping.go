@@ -92,6 +92,7 @@ type PointMappingSeed struct {
 // DevicePointMappingFilter 分页筛选条件。
 type DevicePointMappingFilter struct {
 	Station      string
+	LinkKey      string
 	LinkId       string
 	Host         string
 	Port         int64
@@ -100,6 +101,8 @@ type DevicePointMappingFilter struct {
 	DeviceId     string
 	BusinessType string
 	DeptCode     string
+	// Keyword 点位 ID / 设备 ID / 设备名称模糊匹配。
+	Keyword string
 }
 
 // DeviceOption 前端设备下拉项。
@@ -157,6 +160,9 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	if filter.Station != "" {
 		db = db.Where("station = ?", filter.Station)
 	}
+	if filter.LinkKey != "" {
+		db = db.Where("link_key = ?", filter.LinkKey)
+	}
 	if filter.LinkId != "" {
 		db = db.Where("link_id = ?", filter.LinkId)
 	}
@@ -180,6 +186,10 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	}
 	if filter.DeptCode != "" {
 		db = db.Where("dept_code = ?", filter.DeptCode)
+	}
+	if filter.Keyword != "" {
+		like := "%" + strings.TrimSpace(filter.Keyword) + "%"
+		db = db.Where("point_id LIKE ? OR device_id LIKE ? OR device_name LIKE ?", like, like, like)
 	}
 
 	var mappings []IecDevicePointMapping
