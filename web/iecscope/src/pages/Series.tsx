@@ -18,13 +18,18 @@ export function SeriesPage(props: Props) {
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [points, setPoints] = useState<SeriesPoint[]>([])
+  const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
   const [desc, setDesc] = useState(false)
   const [useDownsample, setUseDownsample] = useState(false)
   const [interval, setInterval] = useState('1m')
   const [aggFunc, setAggFunc] = useState(1)
 
-  async function query(token = '') {
+  async function query() {
+    if (!pointId) {
+      message.warning('请输入点位 ID')
+      return
+    }
     setLoading(true)
     try {
       const res = await invoke<{ pointId: string; points: SeriesPoint[]; nextPageToken: string }>(
@@ -35,34 +40,21 @@ export function SeriesPage(props: Props) {
           startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
           endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
           pageSize: 5000,
-          pageToken: token || undefined,
+          pageToken: nextToken || undefined,
           desc,
           downsample: useDownsample ? { interval, func: aggFunc } : undefined,
         }
       )
-      setPoints((prev) => (token ? [...prev, ...(res.points ?? [])] : res.points ?? []))
-      if (!token) message.success(`加载了 ${res.points?.length ?? 0} 个数据点`)
+      setPoints((prev) => (nextToken ? [...prev, ...(res.points ?? [])] : res.points ?? []))
+      setNextToken(res.nextPageToken ?? '')
+      if (!nextToken) message.success(`加载了 ${res.points?.length ?? 0} 个数据点`)
       props.onError('')
-      return res.nextPageToken ?? ''
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       props.onError(msg)
       message.error(msg)
-      return ''
     } finally {
       setLoading(false)
-    }
-  }
-
-  async function loadAll() {
-    if (!pointId) {
-      message.warning('请输入点位 ID')
-      return
-    }
-    setPoints([])
-    let token = await query()
-    while (token) {
-      token = await query(token)
     }
   }
 
@@ -168,9 +160,21 @@ export function SeriesPage(props: Props) {
               </>
             )}
           </Space>
-          <Button type="primary" icon={<LineChartOutlined />} onClick={() => void loadAll()} loading={loading}>
-            查询曲线
-          </Button>
+          <Space>
+            <Button 
+              type="primary" 
+              icon={<LineChartOutlined />} 
+              onClick={() => { setPoints([]); setNextToken(''); void query(); }} 
+              loading={loading}
+            >
+              查询曲线
+            </Button>
+            {nextToken && (
+              <Button onClick={() => void query()} loading={loading}>
+                加载更多
+              </Button>
+            )}
+          </Space>
         </Space>
       </Card>
 

@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"errors"
 
 	"zero-service/common/gormx"
 )
@@ -62,7 +63,7 @@ func (s *BusinessTypeStore) Exists(ctx context.Context, code string) (bool, erro
 // 一旦创建，不允许修改或删除，通过 enabled=0 软禁用。
 func (s *BusinessTypeStore) Create(ctx context.Context, bt *IecBusinessType) (*IecBusinessType, error) {
 	if bt == nil {
-		return nil, gormx.ErrInvalidInput
+		return nil, errors.New("iec_business_type: business type 不能为空")
 	}
 	// 默认启用
 	if bt.Enabled == 0 {

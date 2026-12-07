@@ -18,13 +18,18 @@ export function RecordsPage(props: Props) {
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [records, setRecords] = useState<PointRecord[]>([])
+  const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
   const [desc, setDesc] = useState(true)
   const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
   const [selected, setSelected] = useState<PointRecord | null>(null)
   const { cotLabel } = useCotDict(props.settings, props.onError)
 
-  async function query(token = '') {
+  async function query() {
+    if (!pointId) {
+      message.warning('请输入点位 ID')
+      return
+    }
     setLoading(true)
     try {
       const res = await invoke<{ records: PointRecord[]; nextPageToken: string }>(
@@ -35,34 +40,21 @@ export function RecordsPage(props: Props) {
           startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
           endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
           pageSize: 200,
-          pageToken: token || undefined,
+          pageToken: nextToken || undefined,
           desc,
           includeBodyRaw,
         }
       )
-      setRecords((prev) => (token ? [...prev, ...(res.records ?? [])] : res.records ?? []))
-      if (!token) message.success(`加载了 ${res.records?.length ?? 0} 条记录`)
+      setRecords((prev) => (nextToken ? [...prev, ...(res.records ?? [])] : res.records ?? []))
+      setNextToken(res.nextPageToken ?? '')
+      if (!nextToken) message.success(`加载了 ${res.records?.length ?? 0} 条记录`)
       props.onError('')
-      return res.nextPageToken ?? ''
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       props.onError(msg)
       message.error(msg)
-      return ''
     } finally {
       setLoading(false)
-    }
-  }
-
-  async function loadAll() {
-    if (!pointId) {
-      message.warning('请输入点位 ID')
-      return
-    }
-    setRecords([])
-    let token = await query()
-    while (token) {
-      token = await query(token)
     }
   }
 
@@ -180,9 +172,19 @@ export function RecordsPage(props: Props) {
               checked={includeBodyRaw}
               onChange={setIncludeBodyRaw}
             />
-            <Button type="primary" icon={<FileTextOutlined />} onClick={() => void loadAll()} loading={loading}>
+            <Button 
+              type="primary" 
+              icon={<FileTextOutlined />} 
+              onClick={() => { setRecords([]); setNextToken(''); void query(); }} 
+              loading={loading}
+            >
               查询记录
             </Button>
+            {nextToken && (
+              <Button onClick={() => void query()} loading={loading}>
+                加载更多
+              </Button>
+            )}
           </Space>
         </Space>
       </Card>
@@ -193,13 +195,7 @@ export function RecordsPage(props: Props) {
           dataSource={records}
           rowKey={(row, index) => `${row.ts}-${index}`}
           loading={loading}
-          pagination={{
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total) => `共 ${total} 条`,
-            defaultPageSize: 50,
-            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
-          }}
+          pagination={false}
           locale={{ emptyText: '选择点位后查询原始记录' }}
           scroll={{ x: 800 }}
         />

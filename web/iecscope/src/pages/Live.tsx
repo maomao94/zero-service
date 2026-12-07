@@ -234,13 +234,7 @@ export function LivePage(props: Props) {
           dataSource={items}
           rowKey={(row) => row.point.pointId}
           loading={loading}
-          pagination={{
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total) => `共 ${total} 条`,
-            defaultPageSize: 50,
-            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
-          }}
+          pagination={false}
           locale={{ emptyText: '点击「刷新快照」加载数据' }}
           scroll={{ x: 1200 }}
         />

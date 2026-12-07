@@ -502,11 +502,12 @@ func (s *DevicePointMappingStore) Create(ctx context.Context, mapping *IecDevice
 // Update 更新点位映射；只允许更新 device_id/business_type/enable_push/description/ext*。
 // station/link_id/coa/ioa 是业务唯一键，不允许修改。
 func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates map[string]interface{}) (*IecDevicePointMapping, error) {
-	mapping, err := s.FindOne(ctx, id)
+	var mapping IecDevicePointMapping
+	err := s.db.WithContext(ctx).Preload("Device").Where("id = ?", id).First(&mapping).Error
 	if err != nil {
 		return nil, err
 	}
-	
+
 	// 只允许更新指定字段
 	allowedFields := map[string]bool{
 		"device_id": true, "business_type": true, "enable_push": true, "description": true,
@@ -518,20 +519,24 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 			filtered[k] = v
 		}
 	}
-	
+
 	if len(filtered) == 0 {
 		return mapping, nil // 无可更新字段
 	}
-	
+
 	if err := s.db.WithContext(ctx).Model(mapping).Updates(filtered).Error; err != nil {
 		return nil, err
 	}
-	
+
 	// 更新后清除缓存
 	if mapping.PointId.Valid && mapping.PointId.String != "" {
 		s.RemoveCache(ctx, mapping.PointId.String)
 	}
-	
+
 	// 重新查询返回最新数据
-	return s.FindOne(ctx, id)
+	var updated IecDevicePointMapping
+	if err := s.db.WithContext(ctx).Preload("Device").Where("id = ?", id).First(&updated).Error; err != nil {
+		return nil, err
+	}
+	return &updated, nil
 }
