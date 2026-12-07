@@ -328,7 +328,7 @@ message ListPointsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  PointType point_type = 2 [json_name = "pointType"];
+  optional PointType point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
   int32 page_size = 3 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
@@ -358,7 +358,7 @@ message QueryLatestReq {
   // 业务过滤范围，point_ids 最多 200 个。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  PointType point_type = 2 [json_name = "pointType"];
+  optional PointType point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
   int32 page_size = 3 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
@@ -497,7 +497,7 @@ message QueryPointStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  PointType point_type = 2 [json_name = "pointType"];
+  optional PointType point_type = 2 [json_name = "pointType"];
   // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
   string start_time = 3 [json_name = "startTime"];
   // 数据量统计窗口终点，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
@@ -618,7 +618,7 @@ message QueryAnalogStatsReq {
   // 业务过滤范围，scope 缩小统计范围，不允许携带 point_ids。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；仅允许三种模拟量。
-  PointType point_type = 2 [json_name = "pointType"];
+  optional PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
@@ -680,7 +680,7 @@ message QueryCountStatsReq {
   // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  PointType point_type = 2 [json_name = "pointType"];
+  optional PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
@@ -760,7 +760,7 @@ message QueryPointAnalogStatsReq {
   // 业务过滤范围，point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；仅允许三种模拟量。
-  PointType point_type = 2 [json_name = "pointType"];
+  optional PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
