@@ -1130,8 +1130,8 @@ github.com/puzpuzpuz/xsync/v4 v4.5.0 h1:vOSWu6b57/emh+L/Cw0BeQfvxa/cogFywXHeGUxQ
 github.com/puzpuzpuz/xsync/v4 v4.5.0/go.mod h1:VJDmTCJMBt8igNxnkQd86r+8KUeN1quSfNKu5bLYFQo=
 github.com/qichengzx/coordtransform v0.0.0-20261113085823-53d036063e78 h1:1TYaG0Jlugbh5sCoU5jx0pDTouN1jKcpiCEdG5jGmj0=
 github.com/qichengzx/coordtransform v0.0.0-20261113085823-53d036063e78/go.mod h1:hrRiFtqNSi8E6C+3JsbPGjtCfyS9QFz90IORo3H6mts=
-github.com/qiniu/go-sdk/v7 v7.32.0 h1:0RJB1ht6SpkBqxRFjB2FliEmLlH6rDj+8ri+sxu3X0Q=
-github.com/qiniu/go-sdk/v7 v7.32.0/go.mod h1:pTwVR1B+8SXcPLhDzBUasiKFTD9F7jRglRDR553BW3k=
+github.com/qiniu/go-sdk/v7 v7.33.0 h1:x00Cx6t+x6YJCdZTzM8QHqFYI4l7LG+ccPtSRMgbqaw=
+github.com/qiniu/go-sdk/v7 v7.33.0/go.mod h1:pTwVR1B+8SXcPLhDzBUasiKFTD9F7jRglRDR553BW3k=
 github.com/rcrowley/go-metrics v0.0.0-20181016184325-3113b8401b8a/go.mod h1:bCqnVzQkZxMG4s8nGwiZ5l3QUCyqpo9Y+/ZMZ9VjZe4=
 github.com/rcrowley/go-metrics v0.0.0-20201227073835-cf1acfcdf475/go.mod h1:bCqnVzQkZxMG4s8nGwiZ5l3QUCyqpo9Y+/ZMZ9VjZe4=
 github.com/redis/go-redis/v9 v9.24.1 h1:WZ9a1QO2mkLFLYyQ1IPFvS4xBuCuZy9eXtIxppdj/Z0=
