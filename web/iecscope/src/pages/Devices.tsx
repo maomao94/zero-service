@@ -1,11 +1,10 @@
 import { useState } from 'react'
+import { Card, Table, Button, Input, Space, Select, Statistic, Row, Col, message } from 'antd'
+import { SearchOutlined, ReloadOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber } from '../lib/format'
-import type { DeviceItem } from '../types'
-import { Card, DataTable, Empty, Field, Loading, Stat } from '../components/ui'
-import type { Column } from '../components/ui'
-import { LinkSelect, StationSelect } from '../components/selects'
+import type { DeviceItem, StationItem, LinkItem } from '../types'
 
 interface Props {
   settings: Settings
@@ -19,107 +18,195 @@ export function DevicesPage(props: Props) {
   const [items, setItems] = useState<DeviceItem[]>([])
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState(false)
+  const [stations, setStations] = useState<StationItem[]>([])
+  const [links, setLinks] = useState<LinkItem[]>([])
 
-  async function query(token = '') {
+  async function loadStations() {
+    try {
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      setStations(res.items ?? [])
+    } catch (error) {
+      message.error('加载场站失败')
+    }
+  }
+
+  async function loadLinks(station: string) {
+    if (!station) {
+      setLinks([])
+      return
+    }
+    try {
+      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
+        stationId: station,
+      })
+      setLinks(res.items ?? [])
+    } catch (error) {
+      message.error('加载装置失败')
+    }
+  }
+
+  React.useEffect(() => {
+    if (stations.length === 0) void loadStations()
+  }, [])
+
+  React.useEffect(() => {
+    void loadLinks(stationId)
+  }, [stationId])
+
+  async function query() {
     setLoading(true)
     try {
       const res = await invoke<{ items: DeviceItem[]; nextPageToken: string }>(
         props.settings,
         'iecscope.listDevices',
         {
-          stationId: stationId.trim() || undefined,
-          linkId: linkId.trim() || undefined,
-          keyword: keyword.trim() || undefined,
+          stationId: stationId || undefined,
+          linkId: linkId || undefined,
+          keyword: keyword || undefined,
           pageSize: 200,
-          pageToken: token,
+          pageToken: nextToken || undefined,
         }
       )
-      setItems((prev) => (token ? [...prev, ...(res.items ?? [])] : res.items ?? []))
+      setItems((prev) => (nextToken ? [...prev, ...(res.items ?? [])] : res.items ?? []))
       setNextToken(res.nextPageToken ?? '')
-      setLoaded(true)
+      if (!nextToken) message.success(`加载了 ${res.items?.length ?? 0} 个设备`)
       props.onError('')
     } catch (error) {
-      props.onError(error instanceof Error ? error.message : String(error))
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(msg)
     } finally {
       setLoading(false)
     }
   }
 
-  const totalPoints = items.reduce((sum, item) => sum + Number(item.pointCount), 0)
+  const totalPoints = items.reduce((sum, row) => sum + (Number(row.pointCount) || 0), 0)
 
-  const columns: Column<DeviceItem>[] = [
+  const columns: ColumnsType<DeviceItem> = [
     {
+      title: '设备ID',
+      dataIndex: 'deviceId',
       key: 'deviceId',
-      title: '设备 ID',
-      render: (row) => <code className="mono">{row.deviceId}</code>,
+      width: 200,
+      fixed: 'left',
+      render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
     },
     {
-      key: 'deviceName',
       title: '设备名称',
-      render: (row) => row.deviceName || <span className="tag muted">无名称</span>,
+      dataIndex: 'deviceName',
+      key: 'deviceName',
+      width: 200,
+      render: (text) => text || '-',
     },
     {
+      title: '所属场站',
+      dataIndex: 'stationId',
+      key: 'stationId',
+      width: 120,
+    },
+    {
+      title: '关联点位数',
+      dataIndex: 'pointCount',
       key: 'pointCount',
-      title: '关联点位',
+      width: 120,
       align: 'right',
-      render: (row) => <b className="value">{formatNumber(row.pointCount)}</b>,
+      render: (val) => Number(val).toLocaleString(),
+      sorter: (a, b) => Number(a.pointCount) - Number(b.pointCount),
     },
   ]
 
   return (
-    <div className="page">
-      <Card
-        title="设备筛选"
-        actions={
-          <button type="button" className="button primary" onClick={() => void query()} disabled={loading}>
-            {loading ? '查询中…' : '查询设备'}
-          </button>
-        }
-      >
-        <div className="filters">
-          <Field label="站点 ID" hint="自动加载场站列表">
-            <StationSelect settings={props.settings} value={stationId} onChange={setStationId} onError={props.onError} />
-          </Field>
-          <Field label="装置 ID" hint="随场站自动刷新">
-            <LinkSelect settings={props.settings} stationId={stationId} value={linkId} onChange={setLinkId} onError={props.onError} />
-          </Field>
-          <Field label="关键词" hint="匹配设备 ID 或名称">
-            <input
-              className="text-input"
-              placeholder="搜索设备"
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>设备管理</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          按设备聚合点位，支持关键词搜索和分页查询
+        </p>
+      </div>
+
+      <Card style={{ marginBottom: 16 }}>
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space wrap>
+            <Select
+              placeholder="选择场站"
+              value={stationId || undefined}
+              onChange={setStationId}
+              style={{ width: 200 }}
+              allowClear
+              showSearch
+              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
             />
-          </Field>
-        </div>
+            <Select
+              placeholder="选择装置"
+              value={linkId || undefined}
+              onChange={setLinkId}
+              style={{ width: 200 }}
+              allowClear
+              showSearch
+              disabled={!stationId}
+              options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+            />
+            <Input
+              placeholder="设备ID/名称关键词"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              style={{ width: 250 }}
+              allowClear
+              onPressEnter={() => { setItems([]); setNextToken(''); void query(); }}
+            />
+          </Space>
+          <Space>
+            <Button type="primary" icon={<SearchOutlined />} onClick={() => { setItems([]); setNextToken(''); void query(); }} loading={loading}>
+              查询设备
+            </Button>
+            <Button icon={<ReloadOutlined />} onClick={() => { setItems([]); setNextToken(''); void query(); }} loading={loading}>
+              刷新
+            </Button>
+          </Space>
+        </Space>
       </Card>
 
-      {!loading && items.length > 0 && (
-        <div className="stat-row">
-          <Stat label="设备数量" value={formatNumber(items.length)} />
-          <Stat label="关联点位总数" value={formatNumber(totalPoints)} tone="ok" />
-        </div>
+      {items.length > 0 && (
+        <Row gutter={16} style={{ marginBottom: 16 }}>
+          <Col xs={24} sm={12}>
+            <Card>
+              <Statistic title="设备数量" value={items.length} suffix="个" />
+            </Card>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Card>
+              <Statistic title="关联点位总数" value={totalPoints} valueStyle={{ color: '#faad14' }} />
+            </Card>
+          </Col>
+        </Row>
       )}
 
-      <Card
+      <Card 
         title={`设备列表（${items.length}）`}
-        actions={
-          nextToken ? (
-            <button type="button" className="button ghost" onClick={() => void query(nextToken)} disabled={loading}>
-              加载更多
-            </button>
-          ) : null
-        }
-      >
-        {loading && items.length === 0 ? (
-          <Loading text="正在查询设备…" />
-        ) : items.length === 0 ? (
-          <Empty text={loaded ? '没有匹配的设备' : '点击「查询设备」开始检索'} />
-        ) : (
-          <DataTable columns={columns} rows={items} rowKey={(row) => row.deviceId} />
+        extra={nextToken && (
+          <Button onClick={() => void query()} loading={loading}>
+            加载更多
+          </Button>
         )}
+      >
+        <Table
+          columns={columns}
+          dataSource={items}
+          rowKey="deviceId"
+          loading={loading}
+          pagination={{
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (total) => `共 ${total} 条`,
+            defaultPageSize: 50,
+            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
+          }}
+          locale={{ emptyText: '点击「查询设备」开始检索' }}
+          scroll={{ x: 600 }}
+        />
       </Card>
     </div>
   )
 }
+
+import React from 'react'

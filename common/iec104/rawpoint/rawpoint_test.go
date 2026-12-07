@@ -30,6 +30,7 @@ func validMsg() *streamevent.MsgBody {
 		AsduTypeId:  1,
 		PointType:   0,
 		Coa:         1,
+		Cot:         3,
 		BodyRaw:     `{"ioa":100,"value":true,"time":""}`,
 		Time:        "2026-12-01 10:00:00.123456",
 		MetaDataRaw: `{"stationId":"S1"}`,
@@ -89,7 +90,7 @@ func TestSchemasMatchDDL(t *testing.T) {
 
 	wantSingle := []string{
 		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
-		"point_type", "body_time", "ioa_value", "qds", "ov", "bl", "sb", "nt", "iv",
+		"point_type", "cot", "body_time", "ioa_value", "qds", "ov", "bl", "sb", "nt", "iv",
 		"body_raw", "device_name", "ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
 	}
 	got := columnNames(schemaByStable(t, StableSinglePoint))
@@ -99,7 +100,7 @@ func TestSchemasMatchDDL(t *testing.T) {
 
 	wantCounter := []string{
 		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
-		"point_type", "body_time", "counter_reading", "seq_number", "has_carry",
+		"point_type", "cot", "body_time", "counter_reading", "seq_number", "has_carry",
 		"is_adjusted", "is_invalid", "body_raw", "device_name",
 		"ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
 	}
@@ -123,6 +124,7 @@ func TestFromMsgBodyTags(t *testing.T) {
 	if len(point.Tags) != 7 {
 		t.Fatalf("got %d tags, want 7", len(point.Tags))
 	}
+	// COT 现在是数据列，不再是 tag，检查 device/business_type tags
 	if point.Tags[5] != "device-1" || point.Tags[6] != "telemetry" {
 		t.Fatalf("unexpected device tags: %#v", point.Tags[5:])
 	}
@@ -153,11 +155,12 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"value":true,"qds":160,"ov":false,"bl":false,"sb":true,"nt":false,"iv":true,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StableSinglePoint, prefix: PrefixSinglePoint,
 			check: func(t *testing.T, v []any) {
-				if v[9] != true || v[10] != int64(160) || v[13] != true || v[15] != true {
-					t.Fatalf("unexpected single values %#v", v[9:16])
+				// 现在列顺序：[0-7: commonHead前8个], [8: cot], [9: body_time], [10+: 类型特定字段]
+				if v[10] != true || v[11] != int64(160) || v[14] != true || v[16] != true {
+					t.Fatalf("unexpected single values %#v", v[10:17])
 				}
-				if v[8] != "2026-12-01 09:59:59.000000" {
-					t.Fatalf("unexpected body_time %#v", v[8])
+				if v[9] != "2026-12-01 09:59:59.000000" {
+					t.Fatalf("unexpected body_time %#v", v[9])
 				}
 			},
 		},
@@ -166,8 +169,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"value":2,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableDoublePoint, prefix: PrefixDoublePoint,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(2) {
-					t.Fatalf("unexpected double value %#v", v[9])
+				if v[10] != int64(2) {
+					t.Fatalf("unexpected double value %#v", v[10])
 				}
 			},
 		},
@@ -176,8 +179,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"value":500,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableMeasuredScaled, prefix: PrefixMeasuredScaled,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(500) {
-					t.Fatalf("unexpected scaled value %#v", v[9])
+				if v[10] != int64(500) {
+					t.Fatalf("unexpected scaled value %#v", v[10])
 				}
 			},
 		},
@@ -186,8 +189,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"value":16384,"nva":0.5,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableMeasuredNormal, prefix: PrefixMeasuredNormal,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(16384) {
-					t.Fatalf("unexpected normal value %#v", v[9])
+				if v[10] != int64(16384) {
+					t.Fatalf("unexpected normal value %#v", v[10])
 				}
 			},
 		},
@@ -196,8 +199,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"value":{"val":63,"hasTransient":true},"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableStepPosition, prefix: PrefixStepPosition,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(63) || v[10] != true {
-					t.Fatalf("unexpected step values %#v", v[9:11])
+				if v[10] != int64(63) || v[11] != true {
+					t.Fatalf("unexpected step values %#v", v[10:12])
 				}
 			},
 		},
@@ -206,8 +209,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"value":4294967295,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableBitString32, prefix: PrefixBitString32,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(4294967295) {
-					t.Fatalf("unexpected bitstring value %#v", v[9])
+				if v[10] != int64(4294967295) {
+					t.Fatalf("unexpected bitstring value %#v", v[10])
 				}
 			},
 		},
@@ -216,8 +219,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"value":220.5,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableMeasuredFloat, prefix: PrefixMeasuredFloat,
 			check: func(t *testing.T, v []any) {
-				if v[9] != 220.5 {
-					t.Fatalf("unexpected float value %#v", v[9])
+				if v[10] != 220.5 {
+					t.Fatalf("unexpected float value %#v", v[10])
 				}
 			},
 		},
@@ -226,8 +229,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"value":{"counterReading":1000,"seqNumber":5,"hasCarry":true,"isAdjusted":false,"isInvalid":false},"time":""}`,
 			stable: StableCounter, prefix: PrefixCounter,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(1000) || v[10] != int64(5) || v[11] != true || v[12] != false || v[13] != false {
-					t.Fatalf("unexpected counter values %#v", v[9:14])
+				if v[10] != int64(1000) || v[11] != int64(5) || v[12] != true || v[13] != false || v[14] != false {
+					t.Fatalf("unexpected counter values %#v", v[10:15])
 				}
 			},
 		},
@@ -236,8 +239,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"event":1,"qdp":145,"ei":false,"bl":true,"sb":false,"nt":false,"iv":true,"msec":500,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StableProtectionEvent, prefix: PrefixProtectionEvent,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(1) || v[10] != int64(145) || v[12] != true || v[15] != true || v[16] != int64(500) {
-					t.Fatalf("unexpected event values %#v", v[9:17])
+				if v[10] != int64(1) || v[11] != int64(145) || v[13] != true || v[16] != true || v[17] != int64(500) {
+					t.Fatalf("unexpected event values %#v", v[10:18])
 				}
 			},
 		},
@@ -246,8 +249,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"event":5,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StablePackedStartEvent, prefix: PrefixPackedStartEvent,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(5) || v[16] != int64(120) {
-					t.Fatalf("unexpected packed start values %#v", v[9:17])
+				if v[10] != int64(5) || v[17] != int64(120) {
+					t.Fatalf("unexpected packed start values %#v", v[10:18])
 				}
 			},
 		},
@@ -256,8 +259,8 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"oci":10,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StablePackedOutputCircuit, prefix: PrefixPackedOutputCircuit,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(10) || v[16] != int64(120) {
-					t.Fatalf("unexpected output circuit values %#v", v[9:17])
+				if v[10] != int64(10) || v[17] != int64(120) {
+					t.Fatalf("unexpected output circuit values %#v", v[10:18])
 				}
 			},
 		},
@@ -266,11 +269,11 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			body:   `{"ioa":100,"scd":65295,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false}`,
 			stable: StablePackedSinglePoint, prefix: PrefixPackedSinglePoint,
 			check: func(t *testing.T, v []any) {
-				if v[9] != int64(65295) {
-					t.Fatalf("unexpected scd value %#v", v[9])
+				if v[10] != int64(65295) {
+					t.Fatalf("unexpected scd value %#v", v[10])
 				}
-				if v[8] != "" {
-					t.Fatalf("packed single point should have empty body_time, got %#v", v[8])
+				if v[9] != "" {
+					t.Fatalf("packed single point should have empty body_time, got %#v", v[9])
 				}
 			},
 		},
@@ -314,8 +317,11 @@ func TestFromMsgBodyUnknownFallsBackToUnknownStable(t *testing.T) {
 	if want := PrefixUnknown + "_" + testLinkID + "_1_100"; point.Table != want {
 		t.Fatalf("table: got %q, want %q", point.Table, want)
 	}
-	if point.Values[9] != m.BodyRaw {
-		t.Fatalf("body_raw should be kept, got %#v", point.Values[9])
+	if len(point.Values) < 11 {
+		t.Fatalf("expected at least 11 values, got %d: %#v", len(point.Values), point.Values)
+	}
+	if point.Values[10] != m.BodyRaw {
+		t.Fatalf("body_raw should be kept, got %#v at index 10, full values: %#v", point.Values[10], point.Values)
 	}
 }
 
@@ -445,14 +451,14 @@ func TestValueExtractionHandlesStringNumbers(t *testing.T) {
 	if !ok {
 		t.Fatal("expected point")
 	}
-	if point.Values[9] != 220.5 {
-		t.Fatalf("string float value: got %#v", point.Values[9])
+	if point.Values[10] != 220.5 {
+		t.Fatalf("string float value: got %#v", point.Values[10])
 	}
-	if point.Values[10] != int64(0) {
-		t.Fatalf("string qds: got %#v", point.Values[10])
+	if point.Values[11] != int64(0) {
+		t.Fatalf("string qds: got %#v", point.Values[11])
 	}
-	if point.Values[15] != false {
-		t.Fatalf("string bool: got %#v", point.Values[15])
+	if point.Values[16] != false {
+		t.Fatalf("string bool: got %#v", point.Values[16])
 	}
 }
 
@@ -466,7 +472,7 @@ func TestMissingFieldsBecomeNil(t *testing.T) {
 		t.Fatal("expected point")
 	}
 	// qds/ov/bl/sb/nt/iv 缺失时应为 nil，落库渲染为 NULL，而不是 0/false。
-	for i := 10; i <= 15; i++ {
+	for i := 11; i <= 16; i++ {
 		if point.Values[i] != nil {
 			t.Fatalf("value[%d]: got %#v, want nil", i, point.Values[i])
 		}

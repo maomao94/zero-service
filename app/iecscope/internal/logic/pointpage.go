@@ -17,7 +17,7 @@ import (
 // listPointPage 按 point_id 游标在单张稳定表中查询一页点位。
 func listPointPage(ctx context.Context, db *tsdbx.DB, filter scopeFilter, info pointTypeInfo, pageSize int, cursor string) ([]*iecscope.PointItem, string, error) {
 	query := db.From(info.stable).
-		Select(append(pointTags(), goqu.L("MAX(device_name)").As("device_name"))...).
+		Select(pointTags()...).
 		GroupBy(tsdbx.TBName()).
 		Order(goqu.C("tag_point_id").Asc()).
 		Limit(uint(pageSize + 1))

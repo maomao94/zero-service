@@ -1,0 +1,84 @@
+package dispatch
+
+import "zero-service/app/ieccaller/ieccaller"
+
+// IecCaller 方法常量。
+const (
+	// IEC 104 控制指令
+	MethodIecCallerSendTestCmd                 = "ieccaller.sendTestCmd"
+	MethodIecCallerSendReadCmd                 = "ieccaller.sendReadCmd"
+	MethodIecCallerSendInterrogationCmd        = "ieccaller.sendInterrogationCmd"
+	MethodIecCallerSendCounterInterrogationCmd = "ieccaller.sendCounterInterrogationCmd"
+	MethodIecCallerSendCommand                 = "ieccaller.sendCommand"
+	MethodIecCallerSendSingleCommand           = "ieccaller.sendSingleCommand"
+	MethodIecCallerSendDoubleCommand           = "ieccaller.sendDoubleCommand"
+	MethodIecCallerSendStepCommand             = "ieccaller.sendStepCommand"
+	MethodIecCallerSendSetpointNormalized      = "ieccaller.sendSetpointNormalized"
+	MethodIecCallerSendSetpointScaled          = "ieccaller.sendSetpointScaled"
+	MethodIecCallerSendSetpointFloat           = "ieccaller.sendSetpointFloat"
+	MethodIecCallerSendBitstringCommand        = "ieccaller.sendBitstringCommand"
+
+	// 点位映射维护
+	MethodIecCallerCreatePointMapping     = "ieccaller.createPointMapping"
+	MethodIecCallerUpdatePointMapping     = "ieccaller.updatePointMapping"
+	MethodIecCallerQueryPointMappingById  = "ieccaller.queryPointMappingById"
+	MethodIecCallerQueryPointMappingByKey = "ieccaller.queryPointMappingByKey"
+	MethodIecCallerPageListPointMapping   = "ieccaller.pageListPointMapping"
+	MethodIecCallerClearPointMappingCache = "ieccaller.clearPointMappingCache"
+
+	// 设备维护
+	MethodIecCallerCreateDevice    = "ieccaller.createDevice"
+	MethodIecCallerUpdateDevice    = "ieccaller.updateDevice"
+	MethodIecCallerDeleteDevice    = "ieccaller.deleteDevice"
+	MethodIecCallerQueryDeviceById = "ieccaller.queryDeviceById"
+	MethodIecCallerListDevices     = "ieccaller.listDevices"
+	MethodIecCallerPageListDevice  = "ieccaller.pageListDevice"
+
+	// 字典查询
+	MethodIecCallerListTypeCh         = "ieccaller.listTypeCh"
+	MethodIecCallerListPointTypeCh    = "ieccaller.listPointTypeCh"
+	MethodIecCallerListCotCh          = "ieccaller.listCotCh"
+	MethodIecCallerListBusinessTypes  = "ieccaller.listBusinessTypes"
+	MethodIecCallerCreateBusinessType = "ieccaller.createBusinessType"
+)
+
+func ieccallerRoutes(client ieccaller.IecCallerClient) map[string]Handler {
+	return map[string]Handler{
+		// IEC 104 控制指令
+		MethodIecCallerSendTestCmd:                 relay(client.SendTestCmd),
+		MethodIecCallerSendReadCmd:                 relay(client.SendReadCmd),
+		MethodIecCallerSendInterrogationCmd:        relay(client.SendInterrogationCmd),
+		MethodIecCallerSendCounterInterrogationCmd: relay(client.SendCounterInterrogationCmd),
+		MethodIecCallerSendCommand:                 relay(client.SendCommand),
+		MethodIecCallerSendSingleCommand:           relay(client.SendSingleCommand),
+		MethodIecCallerSendDoubleCommand:           relay(client.SendDoubleCommand),
+		MethodIecCallerSendStepCommand:             relay(client.SendStepCommand),
+		MethodIecCallerSendSetpointNormalized:      relay(client.SendSetpointNormalized),
+		MethodIecCallerSendSetpointScaled:          relay(client.SendSetpointScaled),
+		MethodIecCallerSendSetpointFloat:           relay(client.SendSetpointFloat),
+		MethodIecCallerSendBitstringCommand:        relay(client.SendBitstringCommand),
+
+		// 点位映射维护
+		MethodIecCallerCreatePointMapping:     relay(client.CreatePointMapping),
+		MethodIecCallerUpdatePointMapping:     relay(client.UpdatePointMapping),
+		MethodIecCallerQueryPointMappingById:  relay(client.QueryPointMappingById),
+		MethodIecCallerQueryPointMappingByKey: relay(client.QueryPointMappingByKey),
+		MethodIecCallerPageListPointMapping:   relay(client.PageListPointMapping),
+		MethodIecCallerClearPointMappingCache: relay(client.ClearPointMappingCache),
+
+		// 设备维护
+		MethodIecCallerCreateDevice:    relay(client.CreateDevice),
+		MethodIecCallerUpdateDevice:    relay(client.UpdateDevice),
+		MethodIecCallerDeleteDevice:    relay(client.DeleteDevice),
+		MethodIecCallerQueryDeviceById: relay(client.QueryDeviceById),
+		MethodIecCallerListDevices:     relay(client.ListDevices),
+		MethodIecCallerPageListDevice:  relay(client.PageListDevice),
+
+		// 字典查询
+		MethodIecCallerListTypeCh:         relay(client.ListTypeCh),
+		MethodIecCallerListPointTypeCh:    relay(client.ListPointTypeCh),
+		MethodIecCallerListCotCh:          relay(client.ListCotCh),
+		MethodIecCallerListBusinessTypes:  relay(client.ListBusinessTypes),
+		MethodIecCallerCreateBusinessType: relay(client.CreateBusinessType),
+	}
+}

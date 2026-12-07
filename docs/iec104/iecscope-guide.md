@@ -49,7 +49,7 @@
 
 ### 2.3 空值与单位
 
-- `device_id` 为空表示未配置业务设备，不是脏数据；
+- `device_id` / `business_type` 未配置时统一为 `__unassigned__`（关系库映射与 TDengine 标签同一口径），不是脏数据；
 - 主值单位由业务点位映射维护，接口只返回原始数值；
 - 累计量的 `value` 是 `counter_reading`，不是已经换算的 kWh。
 
@@ -244,6 +244,7 @@ SELECT TBNAME            AS table_name,
        LAST_ROW(ts)           AS ts,
        LAST_ROW(asdu)         AS asdu,
        LAST_ROW(asdu_type_id) AS asdu_type_id,
+       LAST_ROW(cot)          AS cot,
        LAST_ROW(ioa_value)    AS ioa_value,   -- 值列按超表不同
        LAST_ROW(qds)          AS qds,
        LAST_ROW(ov)           AS ov,
@@ -310,7 +311,7 @@ SELECT TBNAME            AS table_name,
        tag_business_type AS business_type,
        ts,
        msg_id, trace_id, host_v, port_v,
-       asdu, asdu_type_id, point_type, body_time,
+       asdu, asdu_type_id, point_type, cot, body_time,
        ioa_value, qds, ov, bl, sb, nt, iv,
        device_name,
        body_raw
@@ -696,15 +697,16 @@ INTERVAL(1h);
 - 点位类型（单点、双点、标度化、归一化、累计量等）；
 - 命令类型（单点命令、双点命令、设点命令等）；
 - ASDU 类型（typeId、中英文名、所属点位类型）；
+- 传送原因（COT，cause 编码与中英文名）；
 - QDS/QDP 品质位；
 - 单点/双点/步位置状态；
 - OCI 位、SCD 位。
 
 请求可按 `category_codes` 过滤。字典是固定常量，不提供版本号；前端无需为“字典更新”做额外缓存失效设计。
 
-**value 编号**：`point_type` 与 `command_type` 分类的 `value` 是业务汇总分类编号（0 基），与消息体 `pointType`、`ListTypeCh` 的 `point_type` 是**同一套编号**，可直接作为本服务查询参数；`asdu_type` 分类的 `value` 是 104 类型标识符（`asdu_type_id`）。
+**value 编号**：`point_type` 与 `command_type` 分类的 `value` 是业务汇总分类编号（0 基），与消息体 `pointType`、`ListTypeCh` 的 `point_type` 是**同一套编号**，可直接作为本服务查询参数；`asdu_type` 分类的 `value` 是 104 类型标识符（`asdu_type_id`），`cot` 分类的 `value` 是 104 传送原因编码（cause）。
 
-**与 ieccaller 的对应关系**：ieccaller 侧的 `ListPointTypeCh` 返回同一套 pointType 维度（含 `monitoring` 可查标记与 ASDU 覆盖数），前端类型下拉/多选可直接复用；本服务各查询接口的 `point_type` / `point_types` 接受同一套编号。
+**与 ieccaller 的对应关系**：`ListTypeCh` / `ListPointTypeCh` / `ListCotCh` 与本字典的 `asdu_type` / `point_type` / `cot` 分类同源于 `common/iec104/dictionary`，前端按需选用即可；ieccaller 侧额外提供 `monitoring` 可查标记与 ASDU 覆盖数，本服务各查询接口的 `point_type` / `point_types` 接受同一套编号。
 
 ### 10.1 业务类型与设备下拉
 

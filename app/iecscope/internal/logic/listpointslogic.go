@@ -70,6 +70,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 	items := make([]*iecscope.PointMappingItem, 0, len(rows))
 	for i := range rows {
 		m := &rows[i]
+		pm := m.ToPointMapping()
 		items = append(items, &iecscope.PointMappingItem{
 			PointId:      m.PointId.String,
 			StationId:    m.Station,
@@ -77,9 +78,9 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 			LinkId:       m.LinkId,
 			Coa:          int32(m.Coa),
 			Ioa:          int32(m.Ioa),
-			DeviceId:     m.DeviceId,
-			DeviceName:   m.DeviceName,
-			BusinessType: m.BusinessType,
+			DeviceId:     pm.DeviceId,
+			DeviceName:   pm.DeviceName,
+			BusinessType: pm.BusinessType,
 			EnablePush:   int32(m.EnablePush),
 			Description:  m.Description.String,
 		})

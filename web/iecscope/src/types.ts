@@ -155,6 +155,9 @@ export interface PointRecord {
   stationId: string
   linkId: string
   deviceId: string
+  coa: number
+  ioa: number
+  cot: number
   value: number
   valueType: PointValueType
   qds: number
@@ -168,15 +171,12 @@ export interface PointRecord {
   bodyTime: string
   bodyRaw?: string
   pointType: PointType
-  coa: number
-  ioa: number
   deviceName: string
   businessType: string
 }
 
 export interface LatestItem {
   point: PointItem
-  found: boolean
   record?: PointRecord
 }
 
@@ -311,6 +311,7 @@ export interface DeviceItem {
   deviceId: string
   deviceName: string
   pointCount: number
+  stationId: string
 }
 
 export interface TableColumn {

@@ -26,8 +26,6 @@ type pointRow struct {
 	DeviceID string `db:"device_id"`
 	// 业务类型编码，未配置时落 __unassigned__。
 	BusinessType string `db:"business_type"`
-	// 设备名称，由点位映射冗余写入，可能为 NULL。
-	DeviceName any `db:"device_name"`
 }
 
 // toPointItem 把点位目录行转换为点位元数据。
@@ -41,7 +39,6 @@ func (r pointRow) toPointItem(info pointTypeInfo) *iecscope.PointItem {
 		Coa:          valueUint32(r.Coa),
 		Ioa:          valueUint32(r.Ioa),
 		DeviceId:     r.DeviceID,
-		DeviceName:   valueString(r.DeviceName),
 		BusinessType: r.BusinessType,
 	}
 }
@@ -75,7 +72,7 @@ type pointRecordRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
-	// DeviceName 设备名称，可能为 NULL。
+	// DeviceName 设备名称快照，可能为 NULL；查询侧会用关系库当前名称覆盖。
 	DeviceName any `db:"device_name"`
 
 	// Ts 记录时间；QueryLatest 为 LAST_ROW(ts)。
@@ -94,6 +91,8 @@ type pointRecordRow struct {
 	AsduTypeID any `db:"asdu_type_id"`
 	// PointType 消息体业务分类编号。
 	PointType any `db:"point_type"`
+	// Cot 传送原因 (Cause of Transmission)，取值 1~47。
+	Cot any `db:"cot"`
 	// BodyTime 信息体时标原文。
 	BodyTime any `db:"body_time"`
 
@@ -182,17 +181,15 @@ type statRow struct {
 	// TableName 子表名，GROUP BY TBNAME 后的点位唯一表标识。
 	TableName string `db:"table_name"`
 	// StationID 业务站点标识。
-	StationID string `db:"tag_station"`
+	StationID string `db:"station_id"`
 	// LinkID 装置（采集链路）标识。
-	LinkID string `db:"tag_link_id"`
+	LinkID string `db:"link_id"`
 	// PointID 点位全局唯一标识。
-	PointID string `db:"tag_point_id"`
+	PointID string `db:"point_id"`
 	// DeviceID 业务设备标识，未配置时为 __unassigned__。
-	DeviceID string `db:"tag_device_id"`
+	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
-	// DeviceName 设备名称，可能为 NULL。
-	DeviceName any `db:"device_name"`
 	// Coa 104 公共地址。
 	Coa any `db:"coa"`
 	// Ioa 104 信息对象地址。

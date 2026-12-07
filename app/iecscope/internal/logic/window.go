@@ -15,7 +15,8 @@ func energyGroupKey(group iecscope.EnergyGroup, stationID, linkID, pointID, devi
 	case iecscope.EnergyGroup_ENERGY_GROUP_POINT:
 		return "p:" + pointID, stationID, linkID, pointID, ""
 	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
-		return "d:" + deviceID, stationID, linkID, "", deviceID
+		// 设备在站点内唯一，跨站同名设备必须分开分组。
+		return "d:" + stationID + "\x00" + deviceID, stationID, linkID, "", deviceID
 	default:
 		return "all", "", "", "", ""
 	}
@@ -120,5 +121,22 @@ func formatBucketLabel(ts time.Time, granularity iecscope.TimeGranularity) strin
 		return lt.Format("2006-01-02")
 	default: // HOUR 与未知粒度按秒级完整时间戳。
 		return lt.Format("2006-01-02 15:04:05")
+	}
+}
+
+// statColumnAlias 把 TDengine tag 列名映射为结果结构体字段别名。
+// 统一使用 station_id / link_id / point_id / device_id，避免各处扫描错位。
+func statColumnAlias(name string) string {
+	switch name {
+	case "tag_station":
+		return "station_id"
+	case "tag_link_id":
+		return "link_id"
+	case "tag_point_id":
+		return "point_id"
+	case "tag_device_id":
+		return "device_id"
+	default:
+		return name
 	}
 }

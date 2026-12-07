@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon } from 'lucide-react'
+import { Home, Building2, Link2, MapPin, Activity, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
 import { useTheme } from './hooks/useTheme'
@@ -9,6 +9,7 @@ import { Dashboard } from './pages/Dashboard'
 import { StationsPage } from './pages/Stations'
 import { LinksPage } from './pages/Links'
 import { PointsPage } from './pages/Points'
+import { TimeSeriesPointsPage } from './pages/TimeSeriesPoints'
 import { DevicesPage } from './pages/Devices'
 import { LivePage } from './pages/Live'
 import { SeriesPage } from './pages/Series'
@@ -18,13 +19,14 @@ import { SqlConsolePage } from './pages/SqlConsole'
 import { DictionaryPage } from './pages/Dictionary'
 import { ErrorAlert } from './components/ErrorAlert'
 
-type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'sql' | 'dict'
+type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'tspoints' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'sql' | 'dict'
 
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
   { key: 'stations' as const, label: '场站概览', icon: Building2 },
   { key: 'links' as const, label: '装置目录', icon: Link2 },
-  { key: 'points' as const, label: '时序点位查询', icon: MapPin },
+  { key: 'points' as const, label: '点位映射', icon: MapPin },
+  { key: 'tspoints' as const, label: '时序点位', icon: Activity },
   { key: 'devices' as const, label: '设备管理', icon: MonitorSmartphone },
   { key: 'live' as const, label: '实时快照', icon: Zap },
   { key: 'series' as const, label: '曲线分析', icon: TrendingUp },
@@ -139,6 +141,16 @@ export function App() {
         )}
         {page === 'points' && (
           <PointsPage
+            settings={settings}
+            stationId={stationId}
+            linkId={linkId}
+            onStationChange={setStationId}
+            onLinkChange={setLinkId}
+            onError={handleError}
+          />
+        )}
+        {page === 'tspoints' && (
+          <TimeSeriesPointsPage
             settings={settings}
             stationId={stationId}
             linkId={linkId}

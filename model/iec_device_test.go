@@ -1,0 +1,160 @@
+package model
+
+import (
+	"context"
+	"database/sql"
+	"testing"
+
+	"zero-service/common/gormx"
+	"zero-service/common/iec104/util"
+)
+
+func newIecDeviceTestDB(t *testing.T) *gormx.DB {
+	t.Helper()
+	dsn := "file:" + t.TempDir() + "/device.db?_loc=auto&parseTime=true"
+	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
+	db.MustAutoMigrate(&IecDevice{}, &IecDevicePointMapping{})
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	return db
+}
+
+func TestIecDeviceAssociation(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	ctx := context.Background()
+
+	if err := db.WithContext(ctx).Create(&IecDevice{
+		Station:    "S1",
+		DeviceId:   "D1",
+		DeviceName: "设备1",
+		DeptCode:   "dept-1",
+	}).Error; err != nil {
+		t.Fatalf("create device: %v", err)
+	}
+
+	pointID := util.PointID("h7gzcl69m2xgqadtno", 1, 1)
+	if err := db.WithContext(ctx).Create(&IecDevicePointMapping{
+		Station:  "S1",
+		LinkKey:  "link-1",
+		LinkId:   "h7gzcl69m2xgqadtno",
+		Coa:      1,
+		Ioa:      1,
+		PointId:  sql.NullString{String: pointID, Valid: true},
+		DeviceId: "D1",
+	}).Error; err != nil {
+		t.Fatalf("create mapping: %v", err)
+	}
+
+	mapping, err := NewDevicePointMappingStore(db).FindOneByPointID(ctx, pointID)
+	if err != nil {
+		t.Fatalf("FindOneByPointID: %v", err)
+	}
+	if mapping.Device == nil || mapping.Device.DeviceName != "设备1" {
+		t.Fatalf("Device = %+v, want 设备1", mapping.Device)
+	}
+	if pm := mapping.ToPointMapping(); pm.DeviceName != "设备1" {
+		t.Fatalf("ToPointMapping.DeviceName = %q, want 设备1", pm.DeviceName)
+	}
+}
+
+func TestIecDeviceListDevices(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	ctx := context.Background()
+
+	devices := []IecDevice{
+		{Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeptCode: "dept-1"},
+		{Station: "S1", DeviceId: "D2", DeviceName: "设备2", DeptCode: "dept-2"},
+	}
+	if err := db.WithContext(ctx).Create(&devices).Error; err != nil {
+		t.Fatalf("create devices: %v", err)
+	}
+	mappings := []IecDevicePointMapping{
+		{Station: "S1", LinkId: "link-1", Coa: 1, Ioa: 1, PointId: sql.NullString{String: "p1", Valid: true}, DeviceId: "D1"},
+		{Station: "S1", LinkId: "link-1", Coa: 1, Ioa: 2, PointId: sql.NullString{String: "p2", Valid: true}, DeviceId: "D1"},
+		{Station: "S1", LinkId: "link-2", Coa: 1, Ioa: 3, PointId: sql.NullString{String: "p3", Valid: true}, DeviceId: "D2"},
+	}
+	if err := db.WithContext(ctx).Create(&mappings).Error; err != nil {
+		t.Fatalf("create mappings: %v", err)
+	}
+
+	store := NewIecDeviceStore(db)
+	options, _, err := store.ListDevices(ctx, "", "S1", nil, nil, "", 10, "")
+	if err != nil {
+		t.Fatalf("ListDevices: %v", err)
+	}
+	if len(options) != 2 {
+		t.Fatalf("options = %d, want 2", len(options))
+	}
+	byID := make(map[string]DeviceOption, len(options))
+	for _, option := range options {
+		byID[option.DeviceId] = option
+	}
+	if byID["D1"].DeviceName != "设备1" || byID["D1"].PointCount != 2 || byID["D1"].Station != "S1" {
+		t.Fatalf("D1 = %+v, want 设备1/2/S1", byID["D1"])
+	}
+	if byID["D2"].PointCount != 1 {
+		t.Fatalf("D2 point_count = %d, want 1", byID["D2"].PointCount)
+	}
+
+	// 点位过滤：只返回包含该点位的设备。
+	options, _, err = store.ListDevices(ctx, "", "S1", nil, []string{"p1"}, "", 10, "")
+	if err != nil {
+		t.Fatalf("ListDevices by point: %v", err)
+	}
+	if len(options) != 1 || options[0].DeviceId != "D1" {
+		t.Fatalf("ListDevices by point = %+v, want D1", options)
+	}
+
+	// 链路过滤：多选链路。
+	options, _, err = store.ListDevices(ctx, "", "S1", []string{"link-2"}, nil, "", 10, "")
+	if err != nil {
+		t.Fatalf("ListDevices by link: %v", err)
+	}
+	if len(options) != 1 || options[0].DeviceId != "D2" {
+		t.Fatalf("ListDevices by link = %+v, want D2", options)
+	}
+}
+
+func TestIecDeviceMaintenance(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	ctx := context.Background()
+	store := NewIecDeviceStore(db)
+
+	device, err := store.Create(ctx, &IecDevice{
+		Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeptCode: "dept-1",
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if _, err := store.Create(ctx, &IecDevice{Station: "S1", DeviceId: "D1"}); err == nil {
+		t.Fatal("duplicate create should fail")
+	}
+
+	updated, err := store.Update(ctx, device.Id, "设备1-改", "dept-2")
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if updated.DeviceName != "设备1-改" || updated.DeptCode != "dept-2" {
+		t.Fatalf("updated = %+v", updated)
+	}
+
+	if err := db.WithContext(ctx).Create(&IecDevicePointMapping{
+		Station: "S1", LinkId: "link-1", Coa: 1, Ioa: 1, DeviceId: "D1",
+	}).Error; err != nil {
+		t.Fatalf("create mapping: %v", err)
+	}
+	if _, err := store.Delete(ctx, device.Id); err == nil {
+		t.Fatal("delete with points should fail")
+	}
+
+	records, total, err := store.PageList(ctx, DeviceListFilter{Station: "S1"}, 1, 10)
+	if err != nil {
+		t.Fatalf("PageList: %v", err)
+	}
+	if total != 1 || len(records) != 1 || records[0].PointCount != 1 {
+		t.Fatalf("PageList total=%d records=%+v", total, records)
+	}
+}

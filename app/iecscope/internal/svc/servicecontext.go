@@ -20,6 +20,7 @@ type ServiceContext struct {
 	RelationDB              *gormx.DB
 	BusinessTypeStore       *model.BusinessTypeStore
 	DevicePointMappingStore *model.DevicePointMappingStore
+	IecDeviceStore          *model.IecDeviceStore
 }
 
 // NewServiceContext 创建服务上下文。
@@ -35,6 +36,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		svcCtx.RelationDB = relationDB
 		svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(relationDB)
 		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(relationDB)
+		svcCtx.IecDeviceStore = model.NewIecDeviceStore(relationDB)
 	}
 	return svcCtx
 }

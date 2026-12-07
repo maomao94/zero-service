@@ -61,8 +61,8 @@ type IecScopeClient interface {
 	ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error)
-	// 时序点位目录：按站点/装置/类型从时序库列出点位元数据，游标分页；
-	// 关系库口径的「点位管理」（COUNT+OFFSET 表单分页）由后续独立接口提供。
+	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
+	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(ctx context.Context, in *ListPointsReq, opts ...grpc.CallOption) (*ListPointsRes, error)
 	// 实时快照：按点位集合或站点/装置范围取最新记录。
 	QueryLatest(ctx context.Context, in *QueryLatestReq, opts ...grpc.CallOption) (*QueryLatestRes, error)
@@ -310,8 +310,8 @@ type IecScopeServer interface {
 	ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error)
-	// 时序点位目录：按站点/装置/类型从时序库列出点位元数据，游标分页；
-	// 关系库口径的「点位管理」（COUNT+OFFSET 表单分页）由后续独立接口提供。
+	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
+	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error)
 	// 实时快照：按点位集合或站点/装置范围取最新记录。
 	QueryLatest(context.Context, *QueryLatestReq) (*QueryLatestRes, error)

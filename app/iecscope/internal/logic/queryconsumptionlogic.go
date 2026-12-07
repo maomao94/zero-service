@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
@@ -112,6 +113,11 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	deviceKeys := make([]model.DeviceKey, 0, len(rows))
+	for _, row := range rows {
+		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
+	}
+	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
 	samples := make([]*iecscope.ConsumptionSample, 0, len(rows))
 	for _, row := range rows {
 		samples = append(samples, &iecscope.ConsumptionSample{
@@ -123,7 +129,7 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 			PointCount:   valueInt64(row.PointCount),
 			CounterReset: valueInt64(row.HasReset) > 0,
 			DeviceId:     row.DeviceID,
-			DeviceName:   valueString(row.DeviceName),
+			DeviceName:   names[deviceKeyOf(row.StationID, row.DeviceID)],
 			BusinessType: row.BusinessType,
 		})
 	}
@@ -154,8 +160,7 @@ func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, 
 	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
 		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_link_id"))
 	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
-		innerCols = append(innerCols, goqu.C("tag_device_id"),
-			goqu.L("MAX(device_name)").As("device_name"), goqu.C("tag_business_type"))
+		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_device_id"), goqu.C("tag_business_type"))
 	}
 	innerCols = append(innerCols,
 		tsdbx.WStart().As("ts"),
@@ -180,11 +185,11 @@ func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, 
 	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
 		dimNames = []string{"tag_station", "tag_link_id"}
 	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
-		dimNames = []string{"tag_device_id"}
+		dimNames = []string{"tag_station", "tag_device_id"}
 	}
 	outerCols := make([]any, 0, len(dimNames)+7)
 	for _, name := range dimNames {
-		outerCols = append(outerCols, goqu.C(name))
+		outerCols = append(outerCols, goqu.C(name).As(statColumnAlias(name)))
 	}
 	outerCols = append(outerCols,
 		goqu.C("ts"),
@@ -194,9 +199,7 @@ func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, 
 		goqu.L("COUNT(*)").As("point_count"),
 	)
 	if group == iecscope.EnergyGroup_ENERGY_GROUP_DEVICE {
-		outerCols = append(outerCols,
-			goqu.L("MAX(device_name)").As("device_name"),
-			goqu.L("MAX(tag_business_type)").As("business_type"))
+		outerCols = append(outerCols, goqu.L("MAX(tag_business_type)").As("business_type"))
 	}
 	groupCols := make([]any, 0, len(dimNames)+1)
 	order := make([]exp.OrderedExpression, 0, len(dimNames)+1)

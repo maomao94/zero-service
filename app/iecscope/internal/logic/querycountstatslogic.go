@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -105,13 +106,28 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 		linkID := row.LinkID
 		pointID := row.PointID
 		deviceID := row.DeviceID
-		deviceName := valueString(row.DeviceName)
 		fullKey := energyKey(ts, stationID, linkID, pointID, deviceID)
 		data[fullKey] += valueInt64(row.Cnt)
 		gk, gs, gl, gp, gd := energyGroupKey(group, stationID, linkID, pointID, deviceID)
 		if _, ok := groups[gk]; !ok {
-			groups[gk] = countGroup{stationID: gs, linkID: gl, pointID: gp, deviceID: gd, deviceName: deviceName}
+			groups[gk] = countGroup{stationID: gs, linkID: gl, pointID: gp, deviceID: gd}
 		}
+	}
+
+	// 设备名称来自关系库；按分组去重后批量查询。
+	deviceKeys := make([]model.DeviceKey, 0, len(groups))
+	for _, g := range groups {
+		if g.deviceID != "" {
+			deviceKeys = append(deviceKeys, deviceKeyOf(g.stationID, g.deviceID))
+		}
+	}
+	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
+	for key, g := range groups {
+		if g.deviceID == "" {
+			continue
+		}
+		g.deviceName = names[deviceKeyOf(g.stationID, g.deviceID)]
+		groups[key] = g
 	}
 
 	// 2) 补零：生成完整桶序列 × 分组，无数据桶 count=0。
@@ -195,10 +211,10 @@ func (l *QueryCountStatsLogic) collect(info pointTypeInfo, filter scopeFilter, g
 		partitionCols = []string{"tag_point_id", "tag_station", "tag_link_id"}
 	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
 		selects = append([]any{
+			goqu.C("tag_station").As("station_id"),
 			goqu.C("tag_device_id").As("device_id"),
-			goqu.L("MAX(device_name)").As("device_name"),
 		}, selects...)
-		partitionCols = []string{"tag_device_id"}
+		partitionCols = []string{"tag_station", "tag_device_id"}
 	}
 
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)

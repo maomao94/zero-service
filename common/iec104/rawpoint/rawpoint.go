@@ -80,6 +80,7 @@ var (
 		{Name: "asdu", Kind: tsdbx.KindString},
 		{Name: "asdu_type_id", Kind: tsdbx.KindInt},
 		{Name: "point_type", Kind: tsdbx.KindInt},
+		{Name: "cot", Kind: tsdbx.KindInt},
 		{Name: "body_time", Kind: tsdbx.KindString},
 	}
 	// 公共尾列：原始 JSON、设备名称与扩展字段。
@@ -534,6 +535,7 @@ func commonValues(m *streamevent.MsgBody, body map[string]any) []any {
 		m.Asdu,
 		m.AsduTypeId,
 		m.PointType,
+		m.Cot,
 		bodyTime,
 	}
 }

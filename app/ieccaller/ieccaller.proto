@@ -41,6 +41,13 @@ service IecCaller {
   rpc PageListPointMapping(PageListPointMappingReq) returns (PageListPointMappingRes);
   // 清除点位绑定缓存（支持批量）
   rpc ClearPointMappingCache(ClearPointMappingCacheReq) returns (ClearPointMappingCacheRes);
+  // 点位映射维护：创建（station + link_key + coa + ioa 唯一，link_id 由 link_key 自动推导）
+  // 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
+  // 前端需做好配置引导：表单验证、默认值设置、重复创建检查
+  rpc CreatePointMapping(CreatePointMappingReq) returns (CreatePointMappingRes);
+  // 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
+  // 注意：不提供删除功能，通过 enable_push=0 来禁用推送
+  rpc UpdatePointMapping(UpdatePointMappingReq) returns (UpdatePointMappingRes);
   // 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
   rpc ListTypeCh(ListTypeChReq) returns (ListTypeChRes);
   // 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -49,8 +56,20 @@ service IecCaller {
   rpc ListCotCh(ListCotChReq) returns (ListCotChRes);
   // 业务类型字典：供前端下拉
   rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
+  // 业务类型维护：创建（code 唯一，一旦创建不允许修改或删除）
+  rpc CreateBusinessType(CreateBusinessTypeReq) returns (CreateBusinessTypeRes);
   // 设备下拉：按点位映射聚合 device_id / device_name / 点位数
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
+  // 设备维护：创建（station + device_id 站点内唯一）
+  rpc CreateDevice(CreateDeviceReq) returns (CreateDeviceRes);
+  // 设备维护：更新名称/机构（station、device_id 为业务键，不允许修改）
+  rpc UpdateDevice(UpdateDeviceReq) returns (UpdateDeviceRes);
+  // 设备维护：删除（存在关联点位时拒绝）
+  rpc DeleteDevice(DeleteDeviceReq) returns (DeleteDeviceRes);
+  // 设备详情
+  rpc QueryDeviceById(QueryDeviceByIdReq) returns (QueryDeviceByIdRes);
+  // 设备维护分页
+  rpc PageListDevice(PageListDeviceReq) returns (PageListDeviceRes);
 }
 
 message Req {
@@ -283,18 +302,15 @@ message PageListPointMappingRes {
 }
 
 message ClearPointMappingCacheReq {
+  // 按点位清除：point_id 列表
   repeated string keys = 1 [json_name = "keys"];
-  repeated CacheKeyInfo key_infos = 2 [json_name = "keyInfos"];
+  // 按设备清除：清除该设备下所有点位的缓存
+  repeated DeviceInfo device_infos = 2 [json_name = "deviceInfos"];
 }
 
-message CacheKeyInfo {
-  string point_id = 1 [json_name = "pointId"];
-  string link_id = 2 [json_name = "linkId"];
-  string host = 3 [json_name = "host"];
-  int64 port = 4 [json_name = "port"];
-  int64 coa = 5 [json_name = "coa"];
-  int64 ioa = 6 [json_name = "ioa"];
-  string station = 7 [json_name = "station"];
+message DeviceInfo {
+  string station = 1 [json_name = "station"];
+  string device_id = 2 [json_name = "deviceId"];
 }
 
 message ClearPointMappingCacheRes {
@@ -358,30 +374,184 @@ message ListBusinessTypesRes {
   repeated BusinessTypeItem items = 1 [json_name = "items"];
 }
 
+// 创建业务类型请求。
+message CreateBusinessTypeReq {
+  // 业务类型编码，必填，唯一键。
+  string code = 1 [json_name = "code"];
+  // 业务类型名称，必填。
+  string name = 2 [json_name = "name"];
+  // 排序值，可选，默认 0。
+  int32 sort = 3 [json_name = "sort"];
+}
+
+// 创建业务类型响应。
+message CreateBusinessTypeRes {
+  BusinessTypeItem item = 1 [json_name = "item"];
+}
+
 // ListDevicesReq 设备下拉请求。
 message ListDevicesReq {
   // 组织编码过滤，可选。
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选。
-  string link_id = 3 [json_name = "linkId"];
+  // 装置（链路）过滤，可选，支持多选。
+  repeated string link_ids = 3 [json_name = "linkIds"];
   // 设备 ID / 名称关键字，可选。
   string keyword = 4 [json_name = "keyword"];
   // 每页条数，默认 50，最大 200。
-  int32 page_size = 5 [json_name = "pageSize"];
+  int64 page_size = 5 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
   string page_token = 6 [json_name = "pageToken"];
+  // 点位过滤，可选：只返回包含这些点位的设备。
+  repeated string point_ids = 7 [json_name = "pointIds"];
 }
 
 message DeviceItem {
   string device_id = 1 [json_name = "deviceId"];
   string device_name = 2 [json_name = "deviceName"];
   int64 point_count = 3 [json_name = "pointCount"];
+  // 设备所属站点；(stationId, deviceId) 才是设备唯一键。
+  string station_id = 4 [json_name = "stationId"];
 }
 
 message ListDevicesRes {
   repeated DeviceItem items = 1 [json_name = "items"];
   // 下一页游标，为空表示没有更多。
   string next_page_token = 2 [json_name = "nextPageToken"];
+}
+
+// PbDevice 业务设备实体。(station, device_id) 站点内唯一。
+message PbDevice {
+  string id = 1 [json_name = "id"];
+  string create_time = 2 [json_name = "createTime"];
+  string update_time = 3 [json_name = "updateTime"];
+  string create_user = 4 [json_name = "createUser"];
+  string update_user = 5 [json_name = "updateUser"];
+  string dept_code = 6 [json_name = "deptCode"];
+  string station = 7 [json_name = "station"];
+  string device_id = 8 [json_name = "deviceId"];
+  string device_name = 9 [json_name = "deviceName"];
+  // 关联点位数，列表/详情返回时填充。
+  int64 point_count = 10 [json_name = "pointCount"];
+}
+
+message CreateDeviceReq {
+  string dept_code = 1 [json_name = "deptCode"];
+  string station = 2 [json_name = "station"];
+  string device_id = 3 [json_name = "deviceId"];
+  string device_name = 4 [json_name = "deviceName"];
+}
+
+message CreateDeviceRes {
+  PbDevice device = 1 [json_name = "device"];
+}
+
+message UpdateDeviceReq {
+  string id = 1 [json_name = "id"];
+  string dept_code = 2 [json_name = "deptCode"];
+  string device_name = 3 [json_name = "deviceName"];
+}
+
+message UpdateDeviceRes {
+  PbDevice device = 1 [json_name = "device"];
+}
+
+message DeleteDeviceReq {
+  string id = 1 [json_name = "id"];
+}
+
+message DeleteDeviceRes {
+  bool deleted = 1 [json_name = "deleted"];
+}
+
+message QueryDeviceByIdReq {
+  string id = 1 [json_name = "id"];
+}
+
+message QueryDeviceByIdRes {
+  PbDevice device = 1 [json_name = "device"];
+}
+
+message PageListDeviceReq {
+  int64 page = 1 [json_name = "page"];
+  int64 page_size = 2 [json_name = "pageSize"];
+  // 站点过滤，可选。
+  string station = 3 [json_name = "station"];
+  // 机构过滤，可选。
+  string dept_code = 4 [json_name = "deptCode"];
+  // 设备 ID 精确过滤，可选。
+  string device_id = 5 [json_name = "deviceId"];
+  // 设备 ID / 名称关键字，可选。
+  string keyword = 6 [json_name = "keyword"];
+}
+
+message PageListDeviceRes {
+  int64 total = 1 [json_name = "total"];
+  repeated PbDevice devices = 2 [json_name = "devices"];
+}
+
+// ========================================
+// 点位映射维护
+// ========================================
+
+message CreatePointMappingReq {
+  // 业务站点标识，必填。
+  string station = 1 [json_name = "station"];
+  // 装置业务键（link_key），必填；link_id 由系统自动推导。
+  string link_key = 2 [json_name = "linkKey"];
+  // 从站地址，可选（首次 ASDU 到达时自动回填）。
+  string host = 3 [json_name = "host"];
+  int64 port = 4 [json_name = "port"];
+  // 104 公共地址（COA），必填。
+  int64 coa = 5 [json_name = "coa"];
+  // 104 信息对象地址（IOA），必填。
+  int64 ioa = 6 [json_name = "ioa"];
+  // 业务设备标识，可选（为空时自动设置为 __unassigned__）。
+  string device_id = 7 [json_name = "deviceId"];
+  // 业务类型编码，可选（为空时自动设置为 __unassigned__）。
+  string business_type = 8 [json_name = "businessType"];
+  // 是否允许推送：0=不允许，1=允许（前端必传）。
+  int32 enable_push = 9 [json_name = "enablePush"];
+  // 备注，可选。
+  string description = 10 [json_name = "description"];
+  // 机构代码，可选。
+  string dept_code = 11 [json_name = "deptCode"];
+  // 扩展字段 1-5，可选。
+  string ext1 = 12 [json_name = "ext1"];
+  string ext2 = 13 [json_name = "ext2"];
+  string ext3 = 14 [json_name = "ext3"];
+  string ext4 = 15 [json_name = "ext4"];
+  string ext5 = 16 [json_name = "ext5"];
+  // 创建人：暂不开放，后续从 context 自动获取 user_id。
+  // string create_user = 17 [json_name = "createUser"];
+}
+
+message CreatePointMappingRes {
+  PbDevicePointMapping mapping = 1 [json_name = "mapping"];
+}
+
+message UpdatePointMappingReq {
+  // 主键 ID，必填。
+  string id = 1 [json_name = "id"];
+  // 业务设备标识，可选（为空时保持原值）。
+  string device_id = 2 [json_name = "deviceId"];
+  // 业务类型编码，可选（为空时保持原值）。
+  string business_type = 3 [json_name = "businessType"];
+  // 是否允许推送：0=不允许，1=允许（为空时保持原值）。
+  optional int32 enable_push = 4 [json_name = "enablePush"];
+  // 备注，可选（为空时保持原值）。
+  string description = 5 [json_name = "description"];
+  // 扩展字段 1-5，可选（为空时保持原值）。
+  string ext1 = 6 [json_name = "ext1"];
+  string ext2 = 7 [json_name = "ext2"];
+  string ext3 = 8 [json_name = "ext3"];
+  string ext4 = 9 [json_name = "ext4"];
+  string ext5 = 10 [json_name = "ext5"];
+  // 更新人，可选（审计）。
+  string update_user = 11 [json_name = "updateUser"];
+}
+
+message UpdatePointMappingRes {
+  PbDevicePointMapping mapping = 1 [json_name = "mapping"];
 }

@@ -39,9 +39,8 @@ type IecDevicePointMapping struct {
 	PointId      sql.NullString `gorm:"column:point_id;size:80;uniqueIndex:uk_iec_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
 	Coa          int            `gorm:"column:coa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:2;comment:与 TDengine coa 对应" json:"coa"`
 	Ioa          int            `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
-	DeviceId     string         `gorm:"column:device_id;size:64;not null;default:'';index:idx_iec_device_point_mapping_device_id;comment:设备编号/ID" json:"device_id"`
-	DeviceName   string         `gorm:"column:device_name;size:128;not null;default:'';comment:设备名称" json:"device_name"`
-	BusinessType string         `gorm:"column:business_type;size:64;not null;default:'';index:idx_iec_device_point_mapping_business_type;comment:业务类型编码，关联 iec_business_type.code" json:"business_type"`
+	DeviceId     string         `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
+	BusinessType string         `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
 	EnablePush   int            `gorm:"column:enable_push;not null;default:1;comment:是否允许caller服务推送数据：0-不允许，1-允许" json:"enable_push"`
 	Description  sql.NullString `gorm:"column:description;size:256;default:'';comment:备注信息" json:"description"`
 	Ext1         sql.NullString `gorm:"column:ext_1;size:64;default:'';comment:扩展字段1，如：alarm, normal, control等，用于主题拆分" json:"ext_1"`
@@ -49,13 +48,28 @@ type IecDevicePointMapping struct {
 	Ext3         sql.NullString `gorm:"column:ext_3;size:64;default:'';comment:扩展字段3" json:"ext_3"`
 	Ext4         sql.NullString `gorm:"column:ext_4;size:64;default:'';comment:扩展字段4" json:"ext_4"`
 	Ext5         sql.NullString `gorm:"column:ext_5;size:64;default:'';comment:扩展字段5" json:"ext_5"`
+
+	// Device 所属设备；(station, device_id) 联合关联。
+	// 设备名称、机构等属性统一从设备表读取，映射表不再冗余存储。
+	Device *IecDevice `gorm:"foreignKey:Station,DeviceId;references:Station,DeviceId" json:"-"`
 }
 
-func (IecDevicePointMapping) TableName() string { return "iec_device_point_mapping" }
+func (m *IecDevicePointMapping) TableName() string { return "iec_device_point_mapping" }
 
-// BeforeSave 统一推导 link_id 与 point_id，业务侧维护 link_key（或直接给 link_id）+ coa/ioa。
+// HasDeviceConfigured 判断点位是否已绑定业务设备。
+// device_id 为空或 __unassigned__ 表示未配置设备，允许直接推送。
+func (m *IecDevicePointMapping) HasDeviceConfigured() bool {
+	if m == nil {
+		return false
+	}
+	deviceID := strings.TrimSpace(m.DeviceId)
+	return deviceID != "" && deviceID != util.Unassigned
+}
+
+// BeforeSave 统一推导 link_id 与 point_id，并补齐未配置的设备/业务类型默认值。
 func (m *IecDevicePointMapping) BeforeSave(tx *gorm.DB) error {
 	m.normalizeAddr()
+	m.applyAssignmentDefaults()
 	return nil
 }
 
@@ -74,6 +88,20 @@ func (m *IecDevicePointMapping) normalizeAddr() {
 		if pointID := util.PointID(m.LinkId, uint32(m.Coa), int64(m.Ioa)); pointID != "" {
 			m.PointId = sql.NullString{String: pointID, Valid: true}
 		}
+	}
+}
+
+// applyAssignmentDefaults 将未配置的设备/业务类型补齐为 __unassigned__，
+// 与 TDengine tag_device_id / tag_business_type 的口径保持一致。
+func (m *IecDevicePointMapping) applyAssignmentDefaults() {
+	if m == nil {
+		return
+	}
+	if strings.TrimSpace(m.DeviceId) == "" {
+		m.DeviceId = util.Unassigned
+	}
+	if strings.TrimSpace(m.BusinessType) == "" {
+		m.BusinessType = util.Unassigned
 	}
 }
 
@@ -105,15 +133,6 @@ type DevicePointMappingFilter struct {
 	Keyword string
 }
 
-// DeviceOption 前端设备下拉项。
-type DeviceOption struct {
-	DeviceId   string `gorm:"column:device_id" json:"device_id"`
-	DeviceName string `gorm:"column:device_name" json:"device_name"`
-	PointCount int64  `gorm:"column:point_count" json:"point_count"`
-	// MaxId 分组内最大主键（UUID v7），仅用于 keyset 游标，不对外返回。
-	MaxId string `gorm:"column:max_id" json:"-"`
-}
-
 type DevicePointMappingStore struct {
 	db    *gormx.DB
 	cache *collection.Cache
@@ -126,7 +145,7 @@ func NewDevicePointMappingStore(db *gormx.DB) *DevicePointMappingStore {
 
 func (s *DevicePointMappingStore) FindOne(ctx context.Context, id int64) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
-	err := s.db.WithContext(ctx).Where("id = ?", id).First(&mapping).Error
+	err := s.db.WithContext(ctx).Preload("Device").Where("id = ?", id).First(&mapping).Error
 	if err != nil {
 		return nil, err
 	}
@@ -136,6 +155,7 @@ func (s *DevicePointMappingStore) FindOne(ctx context.Context, id int64) (*IecDe
 func (s *DevicePointMappingStore) FindOneByPointID(ctx context.Context, pointID string) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
 	err := s.db.WithContext(ctx).
+		Preload("Device").
 		Where("point_id = ?", pointID).
 		First(&mapping).Error
 	if err != nil {
@@ -189,52 +209,17 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	}
 	if filter.Keyword != "" {
 		like := "%" + strings.TrimSpace(filter.Keyword) + "%"
-		db = db.Where("point_id LIKE ? OR device_id LIKE ? OR device_name LIKE ?", like, like, like)
+		db = db.Where("point_id LIKE ? OR device_id LIKE ? OR EXISTS ("+
+			"SELECT 1 FROM iec_device AS d WHERE d.station = iec_device_point_mapping.station "+
+			"AND d.device_id = iec_device_point_mapping.device_id AND d.device_name LIKE ?)", like, like, like)
 	}
 
 	var mappings []IecDevicePointMapping
-	result, err := gormx.QueryPage(db.Order("id DESC"), page, pageSize, &mappings)
+	result, err := gormx.QueryPage(db.Preload("Device").Order("id DESC"), page, pageSize, &mappings)
 	if err != nil {
 		return nil, 0, err
 	}
 	return mappings, result.Total, nil
-}
-
-// ListDevices 分页汇总设备下拉项，只返回 device_id 非空的映射。
-// 以分组内最大主键 id（UUID v7，时间有序）做 keyset 游标，不依赖业务 device_id 的排序。
-func (s *DevicePointMappingStore) ListDevices(ctx context.Context, deptCode, station, linkID, keyword string, pageSize int, cursor string) ([]DeviceOption, string, error) {
-	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
-		Select("device_id, MAX(device_name) AS device_name, COUNT(*) AS point_count, MAX(id) AS max_id").
-		Where("device_id <> ''")
-	if deptCode != "" {
-		db = db.Where("dept_code = ?", deptCode)
-	}
-	if station != "" {
-		db = db.Where("station = ?", station)
-	}
-	if linkID != "" {
-		db = db.Where("link_id = ?", linkID)
-	}
-	if keyword != "" {
-		like := "%" + strings.TrimSpace(keyword) + "%"
-		db = db.Where("device_id LIKE ? OR device_name LIKE ?", like, like)
-	}
-	if cursor != "" {
-		db = db.Having("MAX(id) > ?", cursor)
-	}
-	options := make([]DeviceOption, 0, pageSize+1)
-	if err := db.Group("device_id").Order("max_id ASC").Limit(pageSize + 1).Scan(&options).Error; err != nil {
-		return nil, "", err
-	}
-	hasMore := len(options) > pageSize
-	if hasMore {
-		options = options[:pageSize]
-	}
-	next := ""
-	if hasMore && len(options) > 0 {
-		next = options[len(options)-1].MaxId
-	}
-	return options, next, nil
 }
 
 // StationStat 站点目录聚合：链路数与点位数（关系库口径）。
@@ -289,7 +274,7 @@ func (s *DevicePointMappingStore) ListLinkStats(ctx context.Context, stationID, 
 //
 // 语义：
 //   - 已存在：只补空字段（point_id/host/port/station），绝不覆盖 device_id/business_type/enable_push；
-//   - 不存在：创建 enable_push=1 的空映射；
+//   - 不存在：创建 enable_push=1、device_id/business_type=__unassigned__ 的映射；
 //   - 并发：依赖 (link_id, coa, ioa) 唯一键，重复创建后回查。
 func (s *DevicePointMappingStore) EnsureByAddr(ctx context.Context, seed PointMappingSeed) (*IecDevicePointMapping, error) {
 	linkID := strings.TrimSpace(seed.LinkId)
@@ -314,6 +299,7 @@ func (s *DevicePointMappingStore) EnsureByAddr(ctx context.Context, seed PointMa
 	existing, err := s.FindOneByAddr(queryCtx, linkID, seed.Coa, seed.Ioa)
 	if err == nil {
 		s.patchEmpty(ctx, existing, seed, linkID, pointID)
+		existing.Device = s.loadDevice(ctx, existing)
 		s.cacheSet(existing)
 		return existing, nil
 	}
@@ -330,22 +316,33 @@ func (s *DevicePointMappingStore) EnsureByAddr(ctx context.Context, seed PointMa
 		PointId:      sql.NullString{String: pointID, Valid: true},
 		Coa:          seed.Coa,
 		Ioa:          seed.Ioa,
-		DeviceId:     "",
-		DeviceName:   "",
-		BusinessType: "",
+		DeviceId:     util.Unassigned,
+		BusinessType: util.Unassigned,
 		EnablePush:   1,
 	}
 	if err := s.db.WithContext(ctx).Create(mapping).Error; err != nil {
-		// 并发下另一个协程可能已经插入，回查后按已存在处理。
-		if again, findErr := s.FindOneByAddr(queryCtx, linkID, seed.Coa, seed.Ioa); findErr == nil {
-			s.patchEmpty(ctx, again, seed, linkID, pointID)
-			s.cacheSet(again)
-			return again, nil
-		}
 		return nil, err
 	}
+	mapping.Device = s.loadDevice(ctx, mapping)
 	s.cacheSet(mapping)
 	return mapping, nil
+}
+
+// loadDevice 按 (station, device_id) 读取设备实体，未配置设备时返回 nil。
+// 点位首次落库属于冷路径，这里多一次索引查询可以接受。
+func (s *DevicePointMappingStore) loadDevice(ctx context.Context, mapping *IecDevicePointMapping) *IecDevice {
+	if mapping == nil || mapping.Station == "" || mapping.DeviceId == "" ||
+		mapping.DeviceId == util.Unassigned {
+		return nil
+	}
+	var device IecDevice
+	err := s.db.WithContext(gormx.WithoutSQLTrace(gormx.WithoutRecordNotFound(ctx))).
+		Where("station = ? AND device_id = ?", mapping.Station, mapping.DeviceId).
+		First(&device).Error
+	if err != nil {
+		return nil
+	}
+	return &device
 }
 
 func (s *DevicePointMappingStore) patchEmpty(ctx context.Context, mapping *IecDevicePointMapping, seed PointMappingSeed, linkID, pointID string) {
@@ -389,6 +386,29 @@ func (s *DevicePointMappingStore) patchEmpty(ctx context.Context, mapping *IecDe
 func (s *DevicePointMappingStore) RemoveCache(ctx context.Context, keys ...string) error {
 	for _, key := range keys {
 		s.cache.Del(key)
+	}
+	return nil
+}
+
+// RemoveCacheByDevice 清除某设备下所有点位的映射缓存。
+// 设备新增/改名/删除后调用，保证推送链路立即读取到最新设备信息。
+func (s *DevicePointMappingStore) RemoveCacheByDevice(ctx context.Context, station, deviceID string) error {
+	station = strings.TrimSpace(station)
+	deviceID = strings.TrimSpace(deviceID)
+	if station == "" || deviceID == "" {
+		return nil
+	}
+	var pointIDs []string
+	if err := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Where("station = ? AND device_id = ?", station, deviceID).
+		Pluck("point_id", &pointIDs).Error; err != nil {
+		return err
+	}
+	for _, pointID := range pointIDs {
+		if pointID == "" {
+			continue
+		}
+		s.cache.Del(s.GenerateCacheKey(pointID))
 	}
 	return nil
 }
@@ -443,14 +463,75 @@ func (m *IecDevicePointMapping) ToPointMapping() *types.PointMapping {
 	if m == nil {
 		return nil
 	}
-	return &types.PointMapping{
-		DeviceId:     m.DeviceId,
-		DeviceName:   m.DeviceName,
-		BusinessType: m.BusinessType,
-		Ext1:         m.Ext1.String,
-		Ext2:         m.Ext2.String,
-		Ext3:         m.Ext3.String,
-		Ext4:         m.Ext4.String,
-		Ext5:         m.Ext5.String,
+	// 保证下游 pm.deviceId / pm.businessType 始终有值，空值统一按 __unassigned__ 输出。
+	mapping := *m
+	mapping.applyAssignmentDefaults()
+	deviceName := ""
+	if mapping.Device != nil {
+		deviceName = mapping.Device.DeviceName
 	}
+	return &types.PointMapping{
+		DeviceId:     mapping.DeviceId,
+		DeviceName:   deviceName,
+		BusinessType: mapping.BusinessType,
+		Ext1:         mapping.Ext1.String,
+		Ext2:         mapping.Ext2.String,
+		Ext3:         mapping.Ext3.String,
+		Ext4:         mapping.Ext4.String,
+		Ext5:         mapping.Ext5.String,
+	}
+}
+
+// Create 创建点位映射；(station, link_id, coa, ioa) 冲突由唯一索引兜底。
+func (s *DevicePointMappingStore) Create(ctx context.Context, mapping *IecDevicePointMapping) (*IecDevicePointMapping, error) {
+	if mapping == nil {
+		return nil, fmt.Errorf("iec_device_point_mapping: mapping 不能为空")
+	}
+	// BeforeSave hook 会自动推导 link_id 和 point_id，补齐 device_id/business_type 默认值
+	// enable_push 由调用方设置，不在此处设置默认值
+	if err := s.db.WithContext(ctx).Create(mapping).Error; err != nil {
+		return nil, err
+	}
+	// 创建后清除缓存，确保查询能拿到最新数据
+	if mapping.PointId.Valid && mapping.PointId.String != "" {
+		s.RemoveCache(ctx, mapping.PointId.String)
+	}
+	return mapping, nil
+}
+
+// Update 更新点位映射；只允许更新 device_id/business_type/enable_push/description/ext*。
+// station/link_id/coa/ioa 是业务唯一键，不允许修改。
+func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates map[string]interface{}) (*IecDevicePointMapping, error) {
+	mapping, err := s.FindOne(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	
+	// 只允许更新指定字段
+	allowedFields := map[string]bool{
+		"device_id": true, "business_type": true, "enable_push": true, "description": true,
+		"ext1": true, "ext2": true, "ext3": true, "ext4": true, "ext5": true, "update_user": true,
+	}
+	filtered := make(map[string]interface{})
+	for k, v := range updates {
+		if allowedFields[k] {
+			filtered[k] = v
+		}
+	}
+	
+	if len(filtered) == 0 {
+		return mapping, nil // 无可更新字段
+	}
+	
+	if err := s.db.WithContext(ctx).Model(mapping).Updates(filtered).Error; err != nil {
+		return nil, err
+	}
+	
+	// 更新后清除缓存
+	if mapping.PointId.Valid && mapping.PointId.String != "" {
+		s.RemoveCache(ctx, mapping.PointId.String)
+	}
+	
+	// 重新查询返回最新数据
+	return s.FindOne(ctx, id)
 }

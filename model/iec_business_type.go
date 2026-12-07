@@ -57,3 +57,19 @@ func (s *BusinessTypeStore) Exists(ctx context.Context, code string) (bool, erro
 	}
 	return count > 0, nil
 }
+
+// Create 创建业务类型；code 冲突由唯一索引兜底。
+// 一旦创建，不允许修改或删除，通过 enabled=0 软禁用。
+func (s *BusinessTypeStore) Create(ctx context.Context, bt *IecBusinessType) (*IecBusinessType, error) {
+	if bt == nil {
+		return nil, gormx.ErrInvalidInput
+	}
+	// 默认启用
+	if bt.Enabled == 0 {
+		bt.Enabled = 1
+	}
+	if err := s.db.WithContext(ctx).Create(bt).Error; err != nil {
+		return nil, err
+	}
+	return bt, nil
+}

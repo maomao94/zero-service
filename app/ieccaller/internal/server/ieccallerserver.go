@@ -124,6 +124,18 @@ func (s *IecCallerServer) ClearPointMappingCache(ctx context.Context, in *ieccal
 	return l.ClearPointMappingCache(in)
 }
 
+// 点位映射维护：创建（station + link_key + coa + ioa 唯一，link_id 由 link_key 自动推导）
+func (s *IecCallerServer) CreatePointMapping(ctx context.Context, in *ieccaller.CreatePointMappingReq) (*ieccaller.CreatePointMappingRes, error) {
+	l := logic.NewCreatePointMappingLogic(ctx, s.svcCtx)
+	return l.CreatePointMapping(in)
+}
+
+// 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
+func (s *IecCallerServer) UpdatePointMapping(ctx context.Context, in *ieccaller.UpdatePointMappingReq) (*ieccaller.UpdatePointMappingRes, error) {
+	l := logic.NewUpdatePointMappingLogic(ctx, s.svcCtx)
+	return l.UpdatePointMapping(in)
+}
+
 // 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 func (s *IecCallerServer) ListTypeCh(ctx context.Context, in *ieccaller.ListTypeChReq) (*ieccaller.ListTypeChRes, error) {
 	l := logic.NewListTypeChLogic(ctx, s.svcCtx)
@@ -148,8 +160,44 @@ func (s *IecCallerServer) ListBusinessTypes(ctx context.Context, in *ieccaller.L
 	return l.ListBusinessTypes(in)
 }
 
+// 业务类型维护：创建（code 唯一，一旦创建不允许修改或删除）
+func (s *IecCallerServer) CreateBusinessType(ctx context.Context, in *ieccaller.CreateBusinessTypeReq) (*ieccaller.CreateBusinessTypeRes, error) {
+	l := logic.NewCreateBusinessTypeLogic(ctx, s.svcCtx)
+	return l.CreateBusinessType(in)
+}
+
 // 设备下拉：按点位映射聚合 device_id / device_name / 点位数
 func (s *IecCallerServer) ListDevices(ctx context.Context, in *ieccaller.ListDevicesReq) (*ieccaller.ListDevicesRes, error) {
 	l := logic.NewListDevicesLogic(ctx, s.svcCtx)
 	return l.ListDevices(in)
+}
+
+// 设备维护：创建（station + device_id 站点内唯一）
+func (s *IecCallerServer) CreateDevice(ctx context.Context, in *ieccaller.CreateDeviceReq) (*ieccaller.CreateDeviceRes, error) {
+	l := logic.NewCreateDeviceLogic(ctx, s.svcCtx)
+	return l.CreateDevice(in)
+}
+
+// 设备维护：更新名称/机构（station、device_id 为业务键，不允许修改）
+func (s *IecCallerServer) UpdateDevice(ctx context.Context, in *ieccaller.UpdateDeviceReq) (*ieccaller.UpdateDeviceRes, error) {
+	l := logic.NewUpdateDeviceLogic(ctx, s.svcCtx)
+	return l.UpdateDevice(in)
+}
+
+// 设备维护：删除（存在关联点位时拒绝）
+func (s *IecCallerServer) DeleteDevice(ctx context.Context, in *ieccaller.DeleteDeviceReq) (*ieccaller.DeleteDeviceRes, error) {
+	l := logic.NewDeleteDeviceLogic(ctx, s.svcCtx)
+	return l.DeleteDevice(in)
+}
+
+// 设备详情
+func (s *IecCallerServer) QueryDeviceById(ctx context.Context, in *ieccaller.QueryDeviceByIdReq) (*ieccaller.QueryDeviceByIdRes, error) {
+	l := logic.NewQueryDeviceByIdLogic(ctx, s.svcCtx)
+	return l.QueryDeviceById(in)
+}
+
+// 设备维护分页
+func (s *IecCallerServer) PageListDevice(ctx context.Context, in *ieccaller.PageListDeviceReq) (*ieccaller.PageListDeviceRes, error) {
+	l := logic.NewPageListDeviceLogic(ctx, s.svcCtx)
+	return l.PageListDevice(in)
 }

@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -145,7 +146,7 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 		})
 	}
 
-	fillLastValues(l.ctx, l.svcCtx.DB, page)
+	fillLastValues(l.ctx, l.svcCtx, page)
 
 	items := make([]*iecscope.PointStat, 0, len(page))
 	for _, row := range page {
@@ -158,8 +159,8 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	}, nil
 }
 
-// fillLastValues 为当前页点位补充最新值与设备标识。
-func fillLastValues(ctx context.Context, db *tsdbx.DB, rows []pointStatRow) {
+// fillLastValues 为当前页点位补充最新值与设备名称。
+func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []pointStatRow) {
 	if len(rows) == 0 {
 		return
 	}
@@ -170,23 +171,25 @@ func fillLastValues(ctx context.Context, db *tsdbx.DB, rows []pointStatRow) {
 	}
 	selects := append(pointTags(),
 		tsdbx.LastRow("ts").As("last_ts"),
-		tsdbx.LastRow("device_name").As("device_name"),
 	)
 	if info.valueColumn != "" {
 		selects = append(selects, tsdbx.LastRow(info.valueColumn).As("last_value"))
 	}
-	query := db.From(info.stable).
+	query := svcCtx.DB.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))
 	var result []statRow
-	if err := db.ScanStructsSuffix(ctx, query, tsdbx.PartitionByTBNameClause, &result); err != nil {
+	if err := svcCtx.DB.ScanStructsSuffix(ctx, query, tsdbx.PartitionByTBNameClause, &result); err != nil {
 		logx.WithContext(ctx).Errorf("fill last values | 最新值补齐查询失败, reason: %s", err.Error())
 		return
 	}
 	byID := make(map[string]statRow, len(result))
+	deviceKeys := make([]model.DeviceKey, 0, len(result))
 	for _, row := range result {
 		byID[row.PointID] = row
+		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
 	}
+	names := deviceNameMap(ctx, svcCtx, deviceKeys)
 	for _, item := range rows {
 		row, ok := byID[item.stat.GetPointId()]
 		if !ok {
@@ -194,7 +197,7 @@ func fillLastValues(ctx context.Context, db *tsdbx.DB, rows []pointStatRow) {
 		}
 		item.stat.Found = true
 		item.stat.DeviceId = row.DeviceID
-		item.stat.DeviceName = valueString(row.DeviceName)
+		item.stat.DeviceName = names[deviceKeyOf(row.StationID, row.DeviceID)]
 		item.stat.BusinessType = row.BusinessType
 		if info.valueColumn != "" {
 			item.stat.LastValue = valueFloat(row.LastValue)
