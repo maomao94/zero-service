@@ -21,9 +21,9 @@ option java_outer_classname = "IecScopeProto";
 //   - 时长（active_window、downsample.interval、energy.interval）：
 //     Go duration 文本，如 "5m"、"1h"、"24h"。
 service IecScope {
-  // 站点目录：点位/装置规模、活跃点位、数据量与首末上报时间。
+  // 站点目录：站点下的装置数与点位数（关系库元数据口径）。
   rpc ListStations(ListStationsReq) returns (ListStationsRes);
-  // 装置目录：按站点列出链路（装置）及其点位规模、活跃点位与首末上报时间。
+  // 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
   rpc ListLinks(ListLinksReq) returns (ListLinksRes);
   // 点位目录：按站点/装置/类型列出点位元数据。
   rpc ListPoints(ListPointsReq) returns (ListPointsRes);
@@ -179,7 +179,7 @@ enum TimeGranularity {
 message Scope {
   // 业务站点标识，可选。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（采集链路）标识，可选。
+  // 装置（采集链路）技术标识，由 link_key 派生（h + base36(link_key)），可选。
   string link_id = 2 [json_name = "linkId"];
   // 指定点位集合，最多 200 个，自动去重。
   // 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
@@ -198,7 +198,7 @@ message PointItem {
   string point_id = 1 [json_name = "pointId"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（采集链路）标识。
+  // 装置（采集链路）技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
   // 点位业务分类。
   PointType point_type = 4 [json_name = "pointType"];
@@ -229,7 +229,7 @@ message PointRecord {
   string point_id = 2 [json_name = "pointId"];
   // 业务站点标识。
   string station_id = 3 [json_name = "stationId"];
-  // 装置（采集链路）标识。
+  // 装置（采集链路）技术标识，由 link_key 派生。
   string link_id = 4 [json_name = "linkId"];
   // 业务设备标识，未配置时为空。
   string device_id = 5 [json_name = "deviceId"];
@@ -518,7 +518,7 @@ message PointStat {
   string point_id = 1 [json_name = "pointId"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（采集链路）标识。
+  // 装置（采集链路）技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
   // 业务设备标识，未配置时为空。
   string device_id = 4 [json_name = "deviceId"];
@@ -581,7 +581,7 @@ message ConsumptionSample {
   string ts = 1 [json_name = "ts"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（采集链路）标识。
+  // 装置（采集链路）技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
   // 点位全局唯一标识，group_by=POINT 时有值。
   string point_id = 4 [json_name = "pointId"];
@@ -639,7 +639,7 @@ message AnalogSample {
   string ts = 1 [json_name = "ts"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（采集链路）标识。
+  // 装置（采集链路）技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
   // 点位全局唯一标识，group_by=POINT 时有值。
   string point_id = 4 [json_name = "pointId"];
@@ -701,7 +701,7 @@ message CountSample {
   string ts = 1 [json_name = "ts"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（采集链路）标识。
+  // 装置（采集链路）技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
   // 点位全局唯一标识，group_by=POINT 时有值。
   string point_id = 4 [json_name = "pointId"];

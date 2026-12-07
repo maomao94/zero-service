@@ -23,13 +23,13 @@ func NewIecScopeServer(svcCtx *svc.ServiceContext) *IecScopeServer {
 	}
 }
 
-// 站点目录：点位/装置规模、活跃点位、数据量与首末上报时间。
+// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
 func (s *IecScopeServer) ListStations(ctx context.Context, in *iecscope.ListStationsReq) (*iecscope.ListStationsRes, error) {
 	l := logic.NewListStationsLogic(ctx, s.svcCtx)
 	return l.ListStations(in)
 }
 
-// 装置目录：按站点列出链路（装置）及其点位规模、活跃点位与首末上报时间。
+// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 func (s *IecScopeServer) ListLinks(ctx context.Context, in *iecscope.ListLinksReq) (*iecscope.ListLinksRes, error) {
 	l := logic.NewListLinksLogic(ctx, s.svcCtx)
 	return l.ListLinks(in)
