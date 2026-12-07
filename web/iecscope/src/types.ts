@@ -134,6 +134,21 @@ export interface PointItem {
   businessType: string
 }
 
+// PointMappingItem 点位管理行（关系库映射，不含时序最新值）。
+export interface PointMappingItem {
+  pointId: string
+  stationId: string
+  linkKey: string
+  linkId: string
+  coa: number
+  ioa: number
+  deviceId: string
+  deviceName: string
+  businessType: string
+  enablePush: number
+  description: string
+}
+
 export interface PointRecord {
   ts: string
   pointId: string
@@ -323,10 +338,13 @@ export interface ListLinksReq {
 }
 
 export interface ListPointsReq {
-  scope?: Scope
-  pointType?: PointType
+  stationId?: string
+  linkKey?: string
+  deviceId?: string
+  businessType?: string
+  keyword?: string
   pageSize?: number
-  pageToken?: string
+  pageNum?: number
 }
 
 export interface QueryLatestReq {
@@ -467,8 +485,10 @@ export interface ListLinksRes {
 }
 
 export interface ListPointsRes {
-  points: PointItem[]
-  nextPageToken: string
+  items: PointMappingItem[]
+  total: number
+  pageNum: number
+  pageSize: number
 }
 
 export interface QueryLatestRes {

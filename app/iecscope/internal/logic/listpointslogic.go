@@ -87,7 +87,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 	return &iecscope.ListPointsRes{
 		Items:    items,
 		Total:    total,
-		PageNum:  int32(pageNum),
-		PageSize: int32(pageSize),
+		PageNum:  int64(pageNum),
+		PageSize: int64(pageSize),
 	}, nil
 }

@@ -82,24 +82,24 @@ func TestIntegrationQueries(t *testing.T) {
 	t.Logf("link=%s points=%d", link.GetLinkKey(), link.GetPointCount())
 
 	points, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		StationId: station.GetStationId(),
 		PageSize:  20,
 	})
 	if err != nil {
 		t.Fatalf("ListPoints: %v", err)
 	}
-	if len(points.GetPoints()) == 0 {
+	if len(points.GetItems()) == 0 {
 		t.Skip("站点下没有点位")
 	}
-	first := points.GetPoints()[0]
-	t.Logf("point=%s type=%s", first.GetPointId(), first.GetPointType())
+	first := points.GetItems()[0]
+	floatPt := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+	t.Logf("point=%s", first.GetPointId())
 
 	latest, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 		Scope: &iecscope.Scope{
 			PointIds: []string{first.GetPointId()},
 		},
-		PointType: ptPtr(first.GetPointType()),
+		PointType: ptPtr(floatPt),
 	})
 	if err != nil {
 		t.Fatalf("QueryLatest: %v", err)
@@ -147,7 +147,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	pointStats, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(first.GetPointType()),
+		PointType: ptPtr(floatPt),
 		StartTime: start,
 		EndTime:   end,
 		PageSize:  5,
@@ -199,16 +199,15 @@ func TestIntegrationQueries(t *testing.T) {
 
 	// 单点（BOOL 主值）降采样：验证 BOOL 会 CAST 成数值聚合
 	singlePoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(iecscope.PointType_POINT_TYPE_SINGLE_POINT),
+		StationId: station.GetStationId(),
 		PageSize:  1,
 	})
 	if err != nil {
 		t.Fatalf("ListPoints single: %v", err)
 	}
-	if len(singlePoints.GetPoints()) > 0 {
+	if len(singlePoints.GetItems()) > 0 {
 		singleDownsample, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
-			PointId:   singlePoints.GetPoints()[0].GetPointId(),
+			PointId:   singlePoints.GetItems()[0].GetPointId(),
 			StartTime: start,
 			EndTime:   end,
 			PageSize:  10,
@@ -223,30 +222,29 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Logf("single downsample points=%d", len(singleDownsample.GetPoints()))
 	}
 
-	// 第二页点位目录
-	if points.GetNextPageToken() != "" {
+	// 第二页点位管理（常规分页）
+	if points.GetTotal() > 20 {
 		secondPage, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-			Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-			PointType: ptPtr(first.GetPointType()),
+			StationId: station.GetStationId(),
 			PageSize:  20,
-			PageToken: points.GetNextPageToken(),
+			PageNum:   2,
 		})
 		if err != nil {
 			t.Fatalf("ListPoints page2: %v", err)
 		}
-		if len(secondPage.GetPoints()) == 0 {
+		if len(secondPage.GetItems()) == 0 {
 			t.Fatal("ListPoints page2 empty")
 		}
-		if secondPage.GetPoints()[0].GetPointId() == first.GetPointId() {
+		if secondPage.GetItems()[0].GetPointId() == first.GetPointId() {
 			t.Fatal("ListPoints page2 repeated first page point")
 		}
-		t.Logf("points page2=%d", len(secondPage.GetPoints()))
+		t.Logf("points page2=%d", len(secondPage.GetItems()))
 	}
 
 	// 按装置取最新快照
 	latestByLink, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 		Scope:     &iecscope.Scope{LinkId: util.LinkIDFromKey(link.GetLinkKey())},
-		PointType: ptPtr(first.GetPointType()),
+		PointType: ptPtr(floatPt),
 		PageSize:  5,
 	})
 	if err != nil {
@@ -256,15 +254,14 @@ func TestIntegrationQueries(t *testing.T) {
 
 	// 短浮点点位：降采样曲线 + 按数据量排序 + 断流排序 + 按装置能效
 	floatPoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		StationId: station.GetStationId(),
 		PageSize:  1,
 	})
 	if err != nil {
 		t.Fatalf("ListPoints float: %v", err)
 	}
-	if len(floatPoints.GetPoints()) > 0 {
-		floatPoint := floatPoints.GetPoints()[0]
+	if len(floatPoints.GetItems()) > 0 {
+		floatPoint := floatPoints.GetItems()[0]
 		downsampled, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
 			PointId:   floatPoint.GetPointId(),
 			StartTime: start,
@@ -283,7 +280,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	top, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(first.GetPointType()),
+		PointType: ptPtr(floatPt),
 		StartTime: start,
 		EndTime:   end,
 		Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
@@ -296,7 +293,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	stale, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:        &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:    ptPtr(first.GetPointType()),
+		PointType:    ptPtr(floatPt),
 		StartTime:    start,
 		EndTime:      end,
 		LastTsBefore: end,

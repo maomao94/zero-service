@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointItem, PointType } from '../types'
-import { POINT_TYPES, pointTypeLabel, valueTypeLabel } from '../types'
-import { LinkSelect, StationSelect } from './selects'
+import type { PointMappingItem } from '../types'
+import { StationSelect } from './selects'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface PointSelectProps {
@@ -25,42 +24,31 @@ function display(value?: string): string {
 }
 
 export function PointSelect(props: PointSelectProps) {
-  const {
-    settings,
-    pointType,
-    onPointTypeChange,
-    value,
-    onChange,
-    stationId,
-    linkId,
-    onStationChange,
-    onLinkChange,
-    onError,
-  } = props
-  const [points, setPoints] = useState<PointItem[]>([])
+  const { settings, value, onChange, stationId, onStationChange, onError } = props
+  const [points, setPoints] = useState<PointMappingItem[]>([])
   const [loading, setLoading] = useState(false)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [hovered, setHovered] = useState<PointItem | null>(null)
+  const [hovered, setHovered] = useState<PointMappingItem | null>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const { businessTypeLabel } = useBusinessTypes(settings, onError)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await invoke<{ points: PointItem[] }>(settings, 'iecscope.listPoints', {
-        scope: { stationId: stationId ?? '', linkId: linkId ?? '' },
-        pointType,
+      const res = await invoke<{ items: PointMappingItem[] }>(settings, 'iecscope.listPoints', {
+        stationId: stationId ?? undefined,
         pageSize: 500,
+        pageNum: 1,
       })
-      setPoints(res.points ?? [])
+      setPoints(res.items ?? [])
       onError('')
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error))
     } finally {
       setLoading(false)
     }
-  }, [settings, stationId, linkId, pointType, onError])
+  }, [settings, stationId, onError])
 
   useEffect(() => {
     void load()
@@ -79,14 +67,7 @@ export function PointSelect(props: PointSelectProps) {
     const kw = search.trim().toLowerCase()
     if (!kw) return points
     return points.filter((p) => {
-      const hay = [
-        p.pointId,
-        p.stationId,
-        p.linkId,
-        p.deviceId,
-        p.deviceName,
-        businessTypeLabel(p.businessType),
-      ]
+      const hay = [p.pointId, p.stationId, p.linkKey, p.deviceId, p.deviceName, businessTypeLabel(p.businessType)]
         .join(' ')
         .toLowerCase()
       return hay.includes(kw)
@@ -105,24 +86,6 @@ export function PointSelect(props: PointSelectProps) {
           onChange={(v) => onStationChange?.(v)}
           onError={onError}
         />
-        <LinkSelect
-          settings={settings}
-          stationId={stationId ?? ''}
-          value={linkId ?? ''}
-          onChange={(v) => onLinkChange?.(v)}
-          onError={onError}
-        />
-        <select
-          className="text-input"
-          value={pointType}
-          onChange={(event) => onPointTypeChange(Number(event.target.value))}
-        >
-          {POINT_TYPES.map((item: { value: PointType; label: string }) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-        </select>
         <button type="button" className="button ghost" onClick={() => void load()} disabled={loading}>
           {loading ? '加载中…' : '刷新点位'}
         </button>
@@ -165,9 +128,7 @@ export function PointSelect(props: PointSelectProps) {
                   }}
                 >
                   <span className="mono">{point.pointId}</span>
-                  <small>
-                    {businessTypeLabel(point.businessType)} · {pointTypeLabel(point.pointType)}
-                  </small>
+                  <small>{businessTypeLabel(point.businessType)}</small>
                 </div>
               ))}
             </div>
@@ -179,7 +140,6 @@ export function PointSelect(props: PointSelectProps) {
         <div className="point-detail-card">
           <div className="point-detail-head">
             <span className="mono">{detail.pointId}</span>
-            <span className="tag">{pointTypeLabel(detail.pointType)}</span>
           </div>
           <div className="point-detail-grid">
             <div>
@@ -188,7 +148,7 @@ export function PointSelect(props: PointSelectProps) {
             </div>
             <div>
               <span>装置链路</span>
-              <b className="mono">{display(detail.linkId)}</b>
+              <b className="mono">{display(detail.linkKey)}</b>
             </div>
             <div>
               <span>业务类型</span>
@@ -203,10 +163,6 @@ export function PointSelect(props: PointSelectProps) {
               <b>{detail.ioa}</b>
             </div>
             <div>
-              <span>值类型</span>
-              <b>{valueTypeLabel(detail.valueType)}</b>
-            </div>
-            <div>
               <span>设备 ID</span>
               <b className="mono">{display(detail.deviceId)}</b>
             </div>
@@ -215,7 +171,6 @@ export function PointSelect(props: PointSelectProps) {
               <b>{display(detail.deviceName)}</b>
             </div>
           </div>
-          <p className="point-detail-note">host / port 编码在装置链路 linkId 中，可据此反查采集主机。</p>
         </div>
       )}
     </div>
