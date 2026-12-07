@@ -24,6 +24,8 @@ func TestFromJSONFullMessage(t *testing.T) {
 	}
 	data := &types.MsgBody{
 		MsgId:      "msg-1",
+		Station:    "station-001",
+		LinkKey:    "station-a-link-1",
 		Host:       "127.0.0.1",
 		Port:       2404,
 		Asdu:       "M_SP_NA_1",
@@ -68,6 +70,8 @@ func TestFromJSONFullMessage(t *testing.T) {
 		got  any
 	}{
 		{"msgId", data.MsgId, got.MsgId},
+		{"station", data.Station, got.Station},
+		{"linkKey", data.LinkKey, got.LinkKey},
 		{"host", data.Host, got.Host},
 		{"port", int32(data.Port), got.Port},
 		{"asdu", data.Asdu, got.Asdu},

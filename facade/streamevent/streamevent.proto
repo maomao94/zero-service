@@ -107,13 +107,13 @@ message MsgBody {
   string msg_id = 1 [json_name = "msgId"];
   // 业务站点标识，来自采集配置，必填
   string station = 2 [json_name = "station"];
-  // 链路标识，来自采集配置；缺省由 host/port 生成
+  // 链路技术标识，= h + base36(link_key)，由采集侧根据 link_key 计算
   string link_id = 3 [json_name = "linkId"];
   // 采集设备地址
   string host = 4 [json_name = "host"];
   // 采集设备端口号
   int32 port = 5 [json_name = "port"];
-  // 点位全局唯一标识，格式 <linkId>_<base36(coa + 0x00 + ioa)>
+  // 点位全局唯一标识，格式 <linkId>_<coa>_<ioa>（明文十进制）
   string point_id = 6 [json_name = "pointId"];
   // 104 类型英文名
   string asdu = 7 [json_name = "asdu"];
@@ -135,6 +135,9 @@ message MsgBody {
   PointMapping pm = 14 [json_name = "pm"];
   // IEC104 帧关联ID（同一帧拆分出来的多条消息共享）
   string trace_id = 15 [json_name = "traceId"];
+  // 链路业务键，来自采集配置，用户手动维护的稳定身份锚点；
+  // link_id 由它可逆编码生成，host/port 变更时保持不变。
+  string link_key = 16 [json_name = "linkKey"];
 }
 
 message PointMapping {

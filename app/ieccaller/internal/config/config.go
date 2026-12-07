@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"time"
 	"zero-service/common/gormx"
 	"zero-service/common/iec104/client"
@@ -9,6 +10,23 @@ import (
 	"github.com/zeromicro/go-zero/zrpc"
 	"zero-service/common/nacosx"
 )
+
+// ValidateLinkKeys 校验 IecServerConfig 内 link_key 必填且唯一。
+// link_key 是链路身份锚点，重复会导致 link_id 碰撞、不同链路落到同一子表、数据互相覆盖。
+func (c Config) ValidateLinkKeys() error {
+	seen := make(map[string]struct{}, len(c.IecServerConfig))
+	for i, server := range c.IecServerConfig {
+		key := server.LinkKey
+		if key == "" {
+			return fmt.Errorf("IecServerConfig[%d] linkKey is required", i)
+		}
+		if _, ok := seen[key]; ok {
+			return fmt.Errorf("duplicate linkKey %q in IecServerConfig (index %d)", key, i)
+		}
+		seen[key] = struct{}{}
+	}
+	return nil
+}
 
 type IecServerConfig struct {
 	client.ClientConfig

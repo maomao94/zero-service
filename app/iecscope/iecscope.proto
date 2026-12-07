@@ -273,17 +273,9 @@ message PointRecord {
 message ListStationsReq {
   // 可选精确站点过滤。
   string station_id = 1 [json_name = "stationId"];
-  // 点位类型过滤；为空表示全部类型，仅概览接口允许跨类型聚合。
-  repeated PointType point_types = 2 [json_name = "pointTypes"];
-  // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
-  string start_time = 3 [json_name = "startTime"];
-  // 数据量统计窗口终点，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
-  string end_time = 4 [json_name = "endTime"];
-  // 活跃判定窗口，Go duration 文本，默认 5m。
-  string active_window = 5 [json_name = "activeWindow"];
 }
 
-// StationItem 站点目录项。
+// StationItem 站点目录项。点位数/链路数来自关系库点位映射表，不含时序指标。
 message StationItem {
   // 业务站点标识。
   string station_id = 1 [json_name = "stationId"];
@@ -291,19 +283,11 @@ message StationItem {
   int64 link_count = 2 [json_name = "linkCount"];
   // 点位数量。
   int64 point_count = 3 [json_name = "pointCount"];
-  // 活跃点位数量。
-  int64 active_point_count = 4 [json_name = "activePointCount"];
-  // 统计窗口内数据条数。
-  int64 data_count = 5 [json_name = "dataCount"];
-  // 统计窗口内最早记录时间，yyyy-MM-dd HH:mm:ss。
-  string first_ts = 6 [json_name = "firstTs"];
-  // 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
-  string last_ts = 7 [json_name = "lastTs"];
 }
 
 // ListStationsRes 站点目录响应。
 //
-// 站点目录是整体聚合结果，一次性返回全部站点，不分页：
+// 站点目录是关系库元数据聚合结果，一次性返回全部站点，不分页：
 // 站点维度规模由部署决定（通常几十到几百），分页反而导致跨页数据不一致。
 message ListStationsRes {
   // 全部站点。
@@ -314,40 +298,24 @@ message ListStationsRes {
 message ListLinksReq {
   // 业务站点标识，可选。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（采集链路）标识，可选。
-  string link_id = 2 [json_name = "linkId"];
-  // 点位类型过滤；为空表示全部类型，仅概览接口允许跨类型聚合。
-  repeated PointType point_types = 3 [json_name = "pointTypes"];
-  // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
-  string start_time = 4 [json_name = "startTime"];
-  // 数据量统计窗口终点，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
-  string end_time = 5 [json_name = "endTime"];
-  // 活跃判定窗口，Go duration 文本，默认 5m。
-  string active_window = 6 [json_name = "activeWindow"];
+  // 装置（链路）业务键，可选。
+  string link_key = 2 [json_name = "linkKey"];
 }
 
-// LinkItem 装置目录项。
+// LinkItem 装置目录项。点位数来自关系库点位映射表，不含时序指标。
 message LinkItem {
-  // 装置（链路）标识。
-  string link_id = 1 [json_name = "linkId"];
+  // 装置（链路）业务键，用户手动维护的稳定身份锚点。
+  string link_key = 1 [json_name = "linkKey"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
   // 点位数量。
   int64 point_count = 3 [json_name = "pointCount"];
-  // 活跃点位数量。
-  int64 active_point_count = 4 [json_name = "activePointCount"];
-  // 统计窗口内数据条数。
-  int64 data_count = 5 [json_name = "dataCount"];
-  // 统计窗口内最早记录时间，yyyy-MM-dd HH:mm:ss。
-  string first_ts = 6 [json_name = "firstTs"];
-  // 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
-  string last_ts = 7 [json_name = "lastTs"];
 }
 
 // ListLinksRes 装置目录响应。
 //
-// 装置目录是整体聚合结果，一次性返回全部装置，不分页；
-// 需要缩小范围时用 station_id / link_id 过滤。
+// 装置目录是关系库元数据聚合结果，一次性返回全部装置，不分页；
+// 需要缩小范围时用 station_id / link_key 过滤。
 message ListLinksRes {
   // 全部装置。
   repeated LinkItem items = 1 [json_name = "items"];

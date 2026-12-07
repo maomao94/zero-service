@@ -8,7 +8,7 @@
 
 ```text
 站点 Station（tag_station）
-  └── 装置 Link（tag_link_id，一条 host + port 采集链路）
+  └── 装置 Link（tag_link_id，由 link_key 标识的采集链路）
         └── 点位 Point（tag_point_id，104 的 coa + ioa）
               └── 业务设备 Device（tag_device_id，点位映射维护，未配置为 __unassigned__）
                     └── 业务类型 BusinessType（tag_business_type，点位映射维护，未配置为 __unassigned__）
@@ -18,7 +18,7 @@
 | --- | --- | --- | --- |
 | 站点 | `station_id` | 是 | 业务站点，例如 `330KV` |
 | 装置 | `link_id` | 是 | 采集链路，一条链路对应一台动环装置/规约设备 |
-| 点位 | `point_id` | 是 | 全局唯一，格式 `<linkId>_<base36(coa + 0x00 + ioa)>` |
+| 点位 | `point_id` | 是 | 全局唯一，格式 `<linkId>_<coa>_<ioa>`（明文十进制） |
 | 业务设备 | `device_id` | 是（TAG） | 点位映射维护；未配置时为 `__unassigned__` |
 | 业务类型 | `business_type` | 是（TAG） | 业务类型编码；未配置时为 `__unassigned__` |
 
@@ -72,8 +72,8 @@
 
 | 接口 | 解决的问题 | 典型使用者 |
 | --- | --- | --- |
-| `ListStations` | 有哪些站、每站装置数/点位数/活跃点位/数据量 | 首页、站点选择器 |
-| `ListLinks` | 某个站有哪些装置、每台装置点位数与最后上报 | 装置列表、装置详情 |
+| `ListStations` | 有哪些站、每站装置数/点位数 | 首页、站点选择器 |
+| `ListLinks` | 某个站有哪些装置、每台装置点位数 | 装置列表、装置详情 |
 | `ListPoints` | 某个站/装置/类型下有哪些点位 | 点位选择、组态 |
 | `QueryLatest` | 一批点位或一个装置当前最新值 | 实时监视、装置快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
@@ -91,7 +91,7 @@
 | `ListDevices` | 设备下拉，按点位映射聚合 | 设备筛选、分项计量 |
 | `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
 
-> **单类型规则**：`ListPoints`、`QueryLatest`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QueryConsumption` / `QueryPointConsumption` 只查累计量，无需传 `point_type`；`ListStations`、`ListLinks`、`QueryTypeStats` 属于概览/分布接口，允许跨类型聚合。
+> **单类型规则**：`ListPoints`、`QueryLatest`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QueryConsumption` / `QueryPointConsumption` 只查累计量，无需传 `point_type`；`ListStations`、`ListLinks`、`QueryTypeStats` 属于概览/分布接口；其中 `ListStations`/`ListLinks` 已改为关系库元数据口径，不接受 `point_type` 过滤。
 >
 > **point_ids 规则**：`ListPoints`、`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 支持 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
@@ -99,94 +99,70 @@
 
 ## 4. 目录类接口
 
+> 目录类接口已改为**关系库元数据口径**，只返回站点/装置的点位数与链路数，不再查询 TDengine，也不再返回活跃点位/数据量/首末时间（这些指标依赖时序库全表扫描，在大量子表场景下开销不可控）。
+
 ### 4.1 ListStations：站点目录
 
 **能做什么**
 
 - 站点下拉框；
-- 首页卡片：每站装置数、点位数、活跃点位数、统计窗口内数据条数、最后上报时间；
-- 快速判断某个站是否整体断流。
+- 每站装置数、点位数；
+- 快速了解站点规模。
 
 **请求参数**
 
 | 参数 | 说明 |
 | --- | --- |
 | `station_id` | 可选，精确过滤某个站 |
-| `point_types` | 可选；为空表示全部类型（概览接口允许跨类型聚合），可多选 |
-| `start_time` / `end_time` | 数据量统计窗口 |
-| `active_window` | 活跃判定窗口，默认 `5m` |
 
 **返回**
 
-`StationItem`：`station_id`、`link_count`、`point_count`、`active_point_count`、`data_count`、`first_ts`、`last_ts`。
+`StationItem`：`station_id`、`link_count`、`point_count`。
 
 > 站点目录是整体聚合结果，一次性返回全部站点，不分页。
 
-**SQL**
-
-每个点位类型执行同样三组 SQL，服务层按站点累加。
+**SQL（关系库）**
 
 ```sql
--- 装置数 + 点位数
-SELECT tag_station AS station_id,
-       tag_link_id  AS link_id,
-       COUNT(*)     AS point_count
-FROM (
-  SELECT DISTINCT TBNAME, tag_station, tag_link_id
-  FROM iec104.iec_measured_float
-  WHERE tag_station = '<station>'          -- 可选
-) t
-GROUP BY tag_station, tag_link_id;
-
--- 数据量 + 首末时间
-SELECT tag_station AS station_id,
-       COUNT(*)    AS data_count,
-       FIRST(ts)   AS first_ts,
-       LAST(ts)    AS last_ts
-FROM iec104.iec_measured_float
-WHERE ts >= '<start_time>'
-  AND ts <= '<end_time>'
-GROUP BY tag_station;
-
--- 活跃点位数
-SELECT tag_station AS station_id,
-       COUNT(*)    AS active_point_count
-FROM (
-  SELECT DISTINCT TBNAME, tag_station
-  FROM iec104.iec_measured_float
-  WHERE ts >= '<now - active_window>'
-) t
-GROUP BY tag_station;
+SELECT station AS station_id,
+       COUNT(DISTINCT link_key) AS link_count,
+       COUNT(*)                 AS point_count
+FROM iec_device_point_mapping
+WHERE station <> ''
+GROUP BY station
+ORDER BY station;
 ```
-
-服务层：`link_count = count(distinct link_id)`，`point_count = sum(point_count)`，再按 `station_id` 排序后整体返回。
 
 ### 4.2 ListLinks：装置目录
 
 **能做什么**
 
 - 某个站下的装置列表；
-- 每台装置的点位数、活跃点位、数据量、最后上报时间；
-- 定位“哪个装置断了”。
+- 每台装置的点位数。
+
+**请求参数**
+
+| 参数 | 说明 |
+| --- | --- |
+| `station_id` | 可选，精确过滤某个站 |
+| `link_key` | 可选，精确过滤某条链路业务键 |
 
 **关键字段**
 
-`link_id`、`station_id`、`point_count`、`active_point_count`、`data_count`、`first_ts`、`last_ts`。
+`link_key`、`station_id`、`point_count`。
 
-**SQL**
-
-与 `ListStations` 同构，分组键改为 `tag_station + tag_link_id`；同为整体返回，不分页。
+**SQL（关系库）**
 
 ```sql
-SELECT tag_station AS station_id,
-       tag_link_id  AS link_id,
-       COUNT(*)     AS point_count
-FROM (
-  SELECT DISTINCT TBNAME, tag_station, tag_link_id
-  FROM iec104.iec_measured_float
-) t
-GROUP BY tag_station, tag_link_id;
+SELECT station  AS station_id,
+       link_key,
+       COUNT(*) AS point_count
+FROM iec_device_point_mapping
+WHERE station <> '' AND link_key <> ''
+GROUP BY station, link_key
+ORDER BY station, link_key;
 ```
+
 
 ### 4.3 ListPoints：点位目录
 
@@ -434,8 +410,7 @@ LIMIT <page_size + 1> OFFSET <offset>;
 > **断流排查不要传 start_time / end_time**：带时间窗查询时，窗口内没有数据的子表
 > 会产出 `COUNT=0、LAST=NULL` 的组，`NULL < last_ts_before` 恒为假，这些组会被
 > HAVING 直接剔除——**断流时间早于窗口起点的点位恰恰是最需要排查的对象，却不会
-> 出现在结果里**。断流排查请使用全历史 `LAST(ts)` 口径（不传时间窗），或用
-> `ListLinks` 的 `last_ts` 先粗筛后再单独查点位明细。
+> 出现在结果里**。断流排查请使用全历史 `LAST(ts)` 口径（不传时间窗），或先看 `QueryTypeStats` 的活跃点位，再单独查点位明细。
 
 排序规则：
 
@@ -741,7 +716,7 @@ INTERVAL(1h);
 
 ### 11.1 站点总览页
 
-1. `ListStations` 拿站点卡片：装置数、点位数、活跃点位、最后上报；
+1. `ListStations` 拿站点卡片：装置数、点位数；
 2. 点击站点 → `ListLinks` 拿装置列表；
 3. 点击装置 → `ListPoints` + `QueryLatest` 拿点位与实时值（按类型分别调用）。
 
@@ -773,7 +748,7 @@ INTERVAL(1h);
 
 ## 12. 性能与限制
 
-- `ListStations` / `ListLinks` / `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 13 张表；三者整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；
+- `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 13 张表，整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；`ListStations` / `ListLinks` 已改为关系库元数据口径，不再查询时序库；
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
 - **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/装置过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；

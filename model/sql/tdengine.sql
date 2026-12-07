@@ -12,8 +12,8 @@
 --   2. 不按 asduTypeId 建表：NA/TA/TB 只是时标变体，body 结构相同，
 --      同一点位必须落在同一张表，用 asdu_type_id 列区分。
 --   3. 子表按点位维度生成：<prefix>_<linkId>_<coa>_<ioa>。
---      linkId = h + base36(host + 0x00 + port)，只用于子表名；
---      station 是业务标签，不参与唯一键，同一站点可以有多条从站链路。
+--      linkId = h + base36(link_key)，由用户手动配置的 link_key 派生；link_key 是链路稳定身份锚点，
+--      host/port 变更不影响 linkId。station 是业务标签，不参与唯一键，同一站点可以有多条从站链路。
 --      TDengine 表名是库级唯一，不同超表下不能重名，因此每张表有独立前缀。
 --   4. 只落协议层字段，不做业务归类；派生字段不落库：
 --      qdsDesc、qdpDesc、nva、stn、cdn、gc、cl1、cl2、cl3 均可由原始字段派生，
@@ -46,10 +46,10 @@
 --
 -- 标签：
 --   tag_station  业务站点标识，来自 IecServerConfig[].Station，可重复
---   tag_link_id  链路标识，由 NewClient 根据 host/port 计算，动环设备维度
+--   tag_link_id  链路技术标识，由 NewClient 根据 link_key 计算：h + base36(link_key)
 --   tag_coa      104 公共地址
 --   tag_ioa      104 信息对象地址
---   tag_point_id 点位全局唯一标识，格式：<linkId>_<base36(coa + 0x00 + ioa)>
+--   tag_point_id 点位全局唯一标识，格式：<linkId>_<coa>_<ioa>（明文十进制）
 --
 -- 列名与 facade/streamevent/rawpoint 包的 Schema 定义保持一致
 -- （INSERT 已显式列出列名），新增或调整列时两处需同步。
@@ -107,13 +107,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -153,13 +153,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -201,13 +201,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -247,13 +247,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -294,13 +294,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -340,13 +340,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -386,13 +386,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -435,13 +435,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -485,13 +485,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -533,13 +533,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -581,13 +581,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -628,13 +628,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
@@ -667,13 +667,13 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
  ) TAGS (
   -- 业务站点标识，来自 IecServerConfig[].Station
   tag_station  VARCHAR(64),
-  -- 链路标识，动环设备维度：h + base36(host + 0x00 + port)
+  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
   -- 104 信息对象地址
   tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<base36(coa + 0x00 + ioa)>
+  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),

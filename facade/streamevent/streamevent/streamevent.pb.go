@@ -674,13 +674,13 @@ type MsgBody struct {
 	MsgId string `protobuf:"bytes,1,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`
 	// 业务站点标识，来自采集配置，必填
 	Station string `protobuf:"bytes,2,opt,name=station,proto3" json:"station,omitempty"`
-	// 链路标识，来自采集配置；缺省由 host/port 生成
+	// 链路技术标识，= h + base36(link_key)，由采集侧根据 link_key 计算
 	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 采集设备地址
 	Host string `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
 	// 采集设备端口号
 	Port int32 `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
-	// 点位全局唯一标识，格式 <linkId>_<base36(coa + 0x00 + ioa)>
+	// 点位全局唯一标识，格式 <linkId>_<coa>_<ioa>（明文十进制）
 	PointId string `protobuf:"bytes,6,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 104 类型英文名
 	Asdu string `protobuf:"bytes,7,opt,name=asdu,proto3" json:"asdu,omitempty"`
@@ -701,7 +701,10 @@ type MsgBody struct {
 	MetaDataRaw string        `protobuf:"bytes,13,opt,name=meta_data_raw,json=metaDataRaw,proto3" json:"meta_data_raw,omitempty"`
 	Pm          *PointMapping `protobuf:"bytes,14,opt,name=pm,proto3" json:"pm,omitempty"`
 	// IEC104 帧关联ID（同一帧拆分出来的多条消息共享）
-	TraceId       string `protobuf:"bytes,15,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	TraceId string `protobuf:"bytes,15,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	// 链路业务键，来自采集配置，用户手动维护的稳定身份锚点；
+	// link_id 由它可逆编码生成，host/port 变更时保持不变。
+	LinkKey       string `protobuf:"bytes,16,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -837,6 +840,13 @@ func (x *MsgBody) GetPm() *PointMapping {
 func (x *MsgBody) GetTraceId() string {
 	if x != nil {
 		return x.TraceId
+	}
+	return ""
+}
+
+func (x *MsgBody) GetLinkKey() string {
+	if x != nil {
+		return x.LinkKey
 	}
 	return ""
 }
@@ -3677,7 +3687,7 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x10PushChunkAsduReq\x12\x11\n" +
 	"\x04t_id\x18\x01 \x01(\tR\x03tId\x12/\n" +
 	"\bmsg_body\x18\x02 \x03(\v2\x14.streamevent.MsgBodyR\amsgBody\"\x12\n" +
-	"\x10PushChunkAsduRes\"\x96\x03\n" +
+	"\x10PushChunkAsduRes\"\xb1\x03\n" +
 	"\aMsgBody\x12\x15\n" +
 	"\x06msg_id\x18\x01 \x01(\tR\x05msgId\x12\x18\n" +
 	"\astation\x18\x02 \x01(\tR\astation\x12\x17\n" +
@@ -3696,7 +3706,8 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x04time\x18\f \x01(\tR\x04time\x12\"\n" +
 	"\rmeta_data_raw\x18\r \x01(\tR\vmetaDataRaw\x12)\n" +
 	"\x02pm\x18\x0e \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
-	"\btrace_id\x18\x0f \x01(\tR\atraceId\"\xd5\x01\n" +
+	"\btrace_id\x18\x0f \x01(\tR\atraceId\x12\x19\n" +
+	"\blink_key\x18\x10 \x01(\tR\alinkKey\"\xd5\x01\n" +
 	"\fPointMapping\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +

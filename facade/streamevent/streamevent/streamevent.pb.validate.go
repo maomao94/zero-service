@@ -1259,6 +1259,8 @@ func (m *MsgBody) validate(all bool) error {
 
 	// no validation rules for TraceId
 
+	// no validation rules for LinkKey
+
 	if len(errors) > 0 {
 		return MsgBodyMultiError(errors)
 	}

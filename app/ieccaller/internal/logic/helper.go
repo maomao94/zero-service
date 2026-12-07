@@ -10,9 +10,10 @@ import (
 	"zero-service/model"
 )
 
-// resolvePointID 优先使用显式 pointId；未提供时由 linkId 或 host/port 计算。
+// resolvePointID 优先使用显式 pointId；未提供时由 linkId + coa/ioa 计算。
+// link_id 由 link_key 派生，不再支持由 host/port 兜底计算。
 // 查询和清缓存共用同一规则，避免两处生成的 key 不一致。
-func resolvePointID(pointID, linkID, host string, port, coa, ioa int64) (string, error) {
+func resolvePointID(pointID, linkID string, coa, ioa int64) (string, error) {
 	if pointID != "" {
 		if !util.ValidPointID(pointID) {
 			return "", errors.New("pointId 格式不合法")
@@ -23,10 +24,7 @@ func resolvePointID(pointID, linkID, host string, port, coa, ioa int64) (string,
 		return "", errors.New("coa 与 ioa 不能为负数")
 	}
 	if linkID == "" {
-		if host == "" || port <= 0 || port > 65535 {
-			return "", errors.New("linkId 或 host/port 必填")
-		}
-		linkID = util.LinkID(host, int(port))
+		return "", errors.New("linkId 必填（link_id 由 link_key 派生，不再支持 host/port 计算）")
 	}
 	if !util.ValidLinkID(linkID) {
 		return "", errors.New("linkId 格式不合法")

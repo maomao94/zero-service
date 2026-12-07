@@ -322,11 +322,8 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 			for _, info := range in.KeyInfos {
 				pointID := info.PointId
 				if pointID == "" {
-					linkID := info.LinkId
-					if linkID == "" && info.Host != "" && info.Port > 0 {
-						linkID = util.LinkID(info.Host, int(info.Port))
-					}
-					pointID = util.PointID(linkID, uint32(info.Coa), info.Ioa)
+					// link_id 由 link_key 派生，广播请求必须携带 linkId，不再由 host/port 计算。
+					pointID = util.PointID(info.LinkId, uint32(info.Coa), info.Ioa)
 				}
 				key := b.store.GenerateCacheKey(pointID)
 				if _, exists := b.store.GetCache(ctx, key); exists {

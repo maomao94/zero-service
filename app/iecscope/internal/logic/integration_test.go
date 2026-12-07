@@ -11,11 +11,15 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/carbonx"
 	"zero-service/common/dbx"
+	"zero-service/common/gormx"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 )
 
 // newIntegrationContext 创建连接真实 TDengine 的测试上下文。
 // 通过 IEC_SCOPE_TEST_DSN 开启，CI 默认跳过。
+// 目录接口已改关系库，需额外设置 IEC_SCOPE_TEST_RELATION_DSN 才能跑目录相关断言。
 func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 	t.Helper()
 	dsn := os.Getenv("IEC_SCOPE_TEST_DSN")
@@ -31,13 +35,30 @@ func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 		t.Fatalf("new db: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return &svc.ServiceContext{Config: config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true}, DB: db}
+
+	svcCtx := &svc.ServiceContext{Config: config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true}, DB: db}
+	if relationDSN := os.Getenv("IEC_SCOPE_TEST_RELATION_DSN"); relationDSN != "" {
+		relationDB := gormx.MustOpenWithConf(gormx.Config{DataSource: relationDSN})
+		relationDB.MustAutoMigrate(&model.IecDevicePointMapping{})
+		t.Cleanup(func() {
+			if sqlDB, err := relationDB.DB.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		})
+		svcCtx.RelationDB = relationDB
+		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(relationDB)
+	}
+	return svcCtx
 }
 
 // TestIntegrationQueries 对真实 TDengine 跑一遍全部查询接口。
 func TestIntegrationQueries(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()
+
+	if svcCtx.DevicePointMappingStore == nil {
+		t.Skip("IEC_SCOPE_TEST_RELATION_DSN 未设置，目录接口依赖关系库，跳过集成测试")
+	}
 
 	stations, err := NewListStationsLogic(ctx, svcCtx).ListStations(&iecscope.ListStationsReq{})
 	if err != nil {
@@ -47,9 +68,8 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Skip("时序库没有站点数据")
 	}
 	station := stations.GetItems()[0]
-	t.Logf("station=%s links=%d points=%d active=%d data=%d",
-		station.GetStationId(), station.GetLinkCount(), station.GetPointCount(),
-		station.GetActivePointCount(), station.GetDataCount())
+	t.Logf("station=%s links=%d points=%d",
+		station.GetStationId(), station.GetLinkCount(), station.GetPointCount())
 
 	links, err := NewListLinksLogic(ctx, svcCtx).ListLinks(&iecscope.ListLinksReq{StationId: station.GetStationId()})
 	if err != nil {
@@ -59,7 +79,7 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Skip("站点下没有装置")
 	}
 	link := links.GetItems()[0]
-	t.Logf("link=%s points=%d data=%d last=%s", link.GetLinkId(), link.GetPointCount(), link.GetDataCount(), link.GetLastTs())
+	t.Logf("link=%s points=%d", link.GetLinkKey(), link.GetPointCount())
 
 	points, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
@@ -225,7 +245,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	// 按装置取最新快照
 	latestByLink, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
-		Scope:     &iecscope.Scope{LinkId: link.GetLinkId()},
+		Scope:     &iecscope.Scope{LinkId: util.LinkIDFromKey(link.GetLinkKey())},
 		PointType: first.GetPointType(),
 		PageSize:  5,
 	})
@@ -316,18 +336,7 @@ func TestIntegrationQueries(t *testing.T) {
 	}
 	t.Logf("consumption samples=%d", len(consumption.GetSamples()))
 
-	// 活跃点位：把窗口放大到覆盖测试数据
-	activeStations, err := NewListStationsLogic(ctx, svcCtx).ListStations(&iecscope.ListStationsReq{
-		StationId:    station.GetStationId(),
-		ActiveWindow: "10000h",
-	})
-	if err != nil {
-		t.Fatalf("ListStations active: %v", err)
-	}
-	if len(activeStations.GetItems()) != 1 || activeStations.GetItems()[0].GetActivePointCount() == 0 {
-		t.Fatalf("ListStations active = %+v", activeStations.GetItems())
-	}
-	t.Logf("active points=%d", activeStations.GetItems()[0].GetActivePointCount())
+	// 活跃点位/数据量/首末时间已从目录接口移除（依赖 TDengine 全表扫描），不再断言。
 
 	raw, err := NewQueryRawLogic(ctx, svcCtx).QueryRaw(&iecscope.QueryRawReq{
 		Sql:     "SELECT COUNT(*) AS point_count FROM iec104.iec_single_point",
