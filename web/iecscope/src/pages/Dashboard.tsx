@@ -314,17 +314,17 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
         <div className="metric-box">
           <div className="metric-num">{totalStations}</div>
           <div className="metric-lbl">场站</div>
-          <div className="metric-hint">有数据的场站数</div>
+          <div className="metric-hint">已映射场站数</div>
         </div>
         <div className="metric-box">
           <div className="metric-num">{totalLinks}</div>
           <div className="metric-lbl">装置</div>
-          <div className="metric-hint">采集链路总数</div>
+          <div className="metric-hint">已映射链路总数</div>
         </div>
         <div className="metric-box">
           <div className="metric-num">{totalPoints.toLocaleString()}</div>
           <div className="metric-lbl">点位</div>
-          <div className="metric-hint">时序点位（时间序列）总数</div>
+          <div className="metric-hint">已映射点位总数</div>
         </div>
         <div className="metric-box">
           <div className="metric-num">{totalActive.toLocaleString()}</div>

@@ -3,7 +3,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatNumber } from '../lib/format'
 import type { LinkItem } from '../types'
-import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
+import { Card, DataTable, Empty, Field, Loading, Stat } from '../components/ui'
 import type { Column } from '../components/ui'
 import { StationSelect } from '../components/selects'
 
@@ -66,6 +66,12 @@ export function LinksPage(props: Props) {
           </Field>
         </div>
       </Card>
+      {items.length > 0 && (
+        <div className="stat-row">
+          <Stat label="装置数" value={formatNumber(items.length)} />
+          <Stat label="点位总数" value={formatNumber(items.reduce((sum, row) => sum + Number(row.pointCount), 0))} />
+        </div>
+      )}
       <Card title="装置目录">
         {loading ? <Loading /> : items.length === 0 ? <Empty text="点击「查询装置」加载目录" /> : <DataTable columns={columns} rows={items} rowKey={(row) => row.linkId} />}
       </Card>

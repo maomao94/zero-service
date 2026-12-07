@@ -106,7 +106,7 @@ export function PointsPage(props: Props) {
         </div>
       </Card>
       <Card
-        title={`点位目录（${points.length}）`}
+        title={`时序点位目录（${points.length}）`}
         actions={
           nextToken ? (
             <button type="button" className="button ghost" onClick={() => void query(nextToken)} disabled={loading}>

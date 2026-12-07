@@ -79,6 +79,7 @@ export function StationsPage(props: Props) {
       {!loading && items.length > 0 && (
         <div className="stat-row">
           <Stat label="站点数" value={formatNumber(items.length)} />
+          <Stat label="装置总数" value={formatNumber(items.reduce((sum, row) => sum + Number(row.linkCount), 0))} />
           <Stat label="点位总数" value={formatNumber(items.reduce((sum, row) => sum + Number(row.pointCount), 0))} />
         </div>
       )}

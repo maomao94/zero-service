@@ -24,7 +24,7 @@ const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
   { key: 'stations' as const, label: '场站概览', icon: Building2 },
   { key: 'links' as const, label: '装置目录', icon: Link2 },
-  { key: 'points' as const, label: '点位目录', icon: MapPin },
+  { key: 'points' as const, label: '时序点位目录', icon: MapPin },
   { key: 'devices' as const, label: '设备管理', icon: MonitorSmartphone },
   { key: 'live' as const, label: '实时快照', icon: Zap },
   { key: 'series' as const, label: '曲线分析', icon: TrendingUp },

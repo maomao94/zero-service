@@ -1345,7 +1345,7 @@ func (x *ListLinksRes) GetItems() []*LinkItem {
 	return nil
 }
 
-// ListPointsReq 点位目录请求。
+// ListPointsReq 时序点位目录请求（游标分页，单类型单超表）。
 type ListPointsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围。

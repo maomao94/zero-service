@@ -35,7 +35,7 @@ func (s *IecScopeServer) ListLinks(ctx context.Context, in *iecscope.ListLinksRe
 	return l.ListLinks(in)
 }
 
-// 点位目录：按站点/装置/类型列出点位元数据。
+// 时序点位目录：按站点/装置/类型从时序库列出点位元数据，游标分页；
 func (s *IecScopeServer) ListPoints(ctx context.Context, in *iecscope.ListPointsReq) (*iecscope.ListPointsRes, error) {
 	l := logic.NewListPointsLogic(ctx, s.svcCtx)
 	return l.ListPoints(in)
