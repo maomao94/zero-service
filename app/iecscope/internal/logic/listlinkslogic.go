@@ -2,17 +2,14 @@ package logic
 
 import (
 	"context"
-	"sort"
 	"strings"
-	"time"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
-	"zero-service/common/carbonx"
+	"zero-service/common/errx"
 	"zero-service/common/iec104/util"
-	"zero-service/common/tsdbx"
+	"zero-service/third_party/extproto"
 
-	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
@@ -32,148 +29,35 @@ func NewListLinksLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListLin
 	}
 }
 
-// linkAgg 装置聚合中间结果。
-type linkAgg struct {
-	stationID   string
-	linkID      string
-	pointCount  int64
-	activeCount int64
-	dataCount   int64
-	first       time.Time
-	last        time.Time
-}
-
-// ListLinks 统计装置（链路）下的点位数、活跃点位、数据量与首末上报时间。
+// ListLinks 从关系库点位映射表聚合装置（链路）下的点位数。
+//
+// 目录是元数据口径，不再查询时序库，也不返回活跃点位/数据量/首末时间：
+// 这些指标依赖 TDengine 全表扫描，在大量子表场景下开销不可控，已从目录接口移除。
 func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLinksRes, error) {
+	if l.svcCtx.DevicePointMappingStore == nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "关系库未配置，装置目录不可用")
+	}
 	station := strings.TrimSpace(in.GetStationId())
 	if station != "" && !validStation(station) {
 		return nil, paramInvalid("stationId 不合法")
 	}
-	linkID := strings.TrimSpace(in.GetLinkId())
-	if linkID != "" && !util.ValidLinkID(linkID) {
-		return nil, paramInvalid("linkId 格式不合法")
+	linkKey := strings.TrimSpace(in.GetLinkKey())
+	if linkKey != "" && !util.ValidLinkKey(linkKey) {
+		return nil, paramInvalid("linkKey 不合法")
 	}
-	types, err := typesFromList(in.GetPointTypes())
+	stats, err := l.svcCtx.DevicePointMappingStore.ListLinkStats(l.ctx, station, linkKey)
 	if err != nil {
-		return nil, err
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询装置目录失败")
 	}
-	start, err := parseTimeParam("startTime", in.GetStartTime())
-	if err != nil {
-		return nil, err
-	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
-	if err != nil {
-		return nil, err
-	}
-	activeWindow, err := parseDurationParam("activeWindow", in.GetActiveWindow(), defaultActiveWindow)
-	if err != nil {
-		return nil, err
-	}
-
-	filter := scopeFilter{stationID: station, linkID: linkID}
-	// 活跃窗口边界必须用业务时区当前时间，裸 time.Now() 在 UTC 容器里会把边界平移 8 小时。
-	activeSince := carbonx.NowAdd(-activeWindow)
-	aggs := map[string]*linkAgg{}
-
-	for _, info := range types {
-		inner := l.svcCtx.DB.From(info.stable).
-			Select(tsdbx.TBName(), goqu.C("tag_station"), goqu.C("tag_link_id")).
-			Distinct()
-		inner = filter.apply(inner)
-		outer := l.svcCtx.DB.FromSub(inner, "t").
-			Select(
-				goqu.C("tag_station").As("station_id"),
-				goqu.C("tag_link_id").As("link_id"),
-				goqu.L("COUNT(*)").As("point_count"),
-			).
-			GroupBy(goqu.C("tag_station"), goqu.C("tag_link_id"))
-		var rows []statRow
-		if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
-			return nil, dbError(err)
-		}
-		for _, item := range rows {
-			agg := ensureLinkAgg(aggs, item.StationID, item.LinkID)
-			agg.pointCount += valueInt64(item.PointCount)
-		}
-
-		dataQuery := l.svcCtx.DB.From(info.stable).
-			Select(
-				goqu.C("tag_station").As("station_id"),
-				goqu.C("tag_link_id").As("link_id"),
-				goqu.L("COUNT(*)").As("data_count"),
-				goqu.L("FIRST(ts)").As("first_ts"),
-				goqu.L("LAST(ts)").As("last_ts"),
-			).
-			GroupBy(goqu.C("tag_station"), goqu.C("tag_link_id"))
-		dataQuery = filter.apply(dataQuery)
-		dataQuery = applyTimeRange(dataQuery, start, end)
-		if err := l.svcCtx.DB.ScanStructs(l.ctx, dataQuery, &rows); err != nil {
-			return nil, dbError(err)
-		}
-		for _, item := range rows {
-			agg := ensureLinkAgg(aggs, item.StationID, item.LinkID)
-			agg.dataCount += valueInt64(item.DataCount)
-			agg.first = minTime(agg.first, valueTime(item.FirstTs))
-			agg.last = maxTime(agg.last, valueTime(item.LastTs))
-		}
-
-		activeInner := l.svcCtx.DB.From(info.stable).
-			Select(tsdbx.TBName(), goqu.C("tag_station"), goqu.C("tag_link_id")).
-			Where(goqu.C("ts").Gte(formatMicroTime(activeSince))).
-			Distinct()
-		activeInner = filter.apply(activeInner)
-		activeQuery := l.svcCtx.DB.FromSub(activeInner, "t").
-			Select(
-				goqu.C("tag_station").As("station_id"),
-				goqu.C("tag_link_id").As("link_id"),
-				goqu.L("COUNT(*)").As("active_point_count"),
-			).
-			GroupBy(goqu.C("tag_station"), goqu.C("tag_link_id"))
-		if err := l.svcCtx.DB.ScanStructs(l.ctx, activeQuery, &rows); err != nil {
-			return nil, dbError(err)
-		}
-		for _, item := range rows {
-			agg := ensureLinkAgg(aggs, item.StationID, item.LinkID)
-			agg.activeCount += valueInt64(item.ActivePointCount)
-		}
-	}
-
-	keys := make([]string, 0, len(aggs))
-	for key := range aggs {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool {
-		left, right := aggs[keys[i]], aggs[keys[j]]
-		if left.stationID != right.stationID {
-			return left.stationID < right.stationID
-		}
-		return left.linkID < right.linkID
-	})
-
-	// 装置目录是整体聚合结果，一次性返回全部装置，不做分页。
-	items := make([]*iecscope.LinkItem, 0, len(keys))
-	for _, key := range keys {
-		agg := aggs[key]
+	items := make([]*iecscope.LinkItem, 0, len(stats))
+	for _, s := range stats {
 		items = append(items, &iecscope.LinkItem{
-			LinkId:           agg.linkID,
-			StationId:        agg.stationID,
-			PointCount:       agg.pointCount,
-			ActivePointCount: agg.activeCount,
-			DataCount:        agg.dataCount,
-			FirstTs:          formatSecondTime(agg.first),
-			LastTs:           formatSecondTime(agg.last),
+			LinkKey:    s.LinkKey,
+			StationId:  s.StationId,
+			PointCount: s.PointCount,
+			LinkId:     s.LinkId,
 		})
 	}
+	// 装置目录是整体聚合结果，一次性返回全部装置，不做分页。
 	return &iecscope.ListLinksRes{Items: items}, nil
-}
-
-// ensureLinkAgg 获取或初始化装置聚合。
-func ensureLinkAgg(aggs map[string]*linkAgg, stationID, linkID string) *linkAgg {
-	key := stationID + "\x00" + linkID
-	agg, ok := aggs[key]
-	if !ok {
-		agg = &linkAgg{stationID: stationID, linkID: linkID}
-		aggs[key] = agg
-	}
-	return agg
 }

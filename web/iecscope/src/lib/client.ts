@@ -63,7 +63,7 @@ export class IecScopeClient {
   }
 
   /**
-   * 点位目录：按站点/装置/类型列出点位元数据
+   * 时序点位目录：按站点/装置/类型列出点位元数据
    */
   async listPoints(req: ListPointsReq): Promise<ListPointsRes> {
     return invoke<ListPointsRes>(this.settings, 'iecscope.listPoints', req)

@@ -57,11 +57,12 @@ const (
 //   - 时长（active_window、downsample.interval、energy.interval）：
 //     Go duration 文本，如 "5m"、"1h"、"24h"。
 type IecScopeClient interface {
-	// 站点目录：点位/装置规模、活跃点位、数据量与首末上报时间。
+	// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
 	ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error)
-	// 装置目录：按站点列出链路（装置）及其点位规模、活跃点位与首末上报时间。
+	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error)
-	// 点位目录：按站点/装置/类型列出点位元数据。
+	// 时序点位目录：按站点/装置/类型从时序库列出点位元数据，游标分页；
+	// 关系库口径的「点位管理」（COUNT+OFFSET 表单分页）由后续独立接口提供。
 	ListPoints(ctx context.Context, in *ListPointsReq, opts ...grpc.CallOption) (*ListPointsRes, error)
 	// 实时快照：按点位集合或站点/装置范围取最新记录。
 	QueryLatest(ctx context.Context, in *QueryLatestReq, opts ...grpc.CallOption) (*QueryLatestRes, error)
@@ -305,11 +306,12 @@ func (c *iecScopeClient) ListTables(ctx context.Context, in *ListTablesReq, opts
 //   - 时长（active_window、downsample.interval、energy.interval）：
 //     Go duration 文本，如 "5m"、"1h"、"24h"。
 type IecScopeServer interface {
-	// 站点目录：点位/装置规模、活跃点位、数据量与首末上报时间。
+	// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
 	ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error)
-	// 装置目录：按站点列出链路（装置）及其点位规模、活跃点位与首末上报时间。
+	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error)
-	// 点位目录：按站点/装置/类型列出点位元数据。
+	// 时序点位目录：按站点/装置/类型从时序库列出点位元数据，游标分页；
+	// 关系库口径的「点位管理」（COUNT+OFFSET 表单分页）由后续独立接口提供。
 	ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error)
 	// 实时快照：按点位集合或站点/装置范围取最新记录。
 	QueryLatest(context.Context, *QueryLatestReq) (*QueryLatestRes, error)

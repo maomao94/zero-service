@@ -95,8 +95,8 @@ var (
 		{Name: "ext_5", Kind: tsdbx.KindString},
 	}
 	// 标签列：点位维度 + 设备/业务维度，所有超表一致。
-	// tag_station 是业务站点分组；tag_link_id 是链路标识（动环设备维度）；
-	// tag_point_id 是 <linkId>_<base36(coa + 0x00 + ioa)> 的编码点位标识；
+	// tag_station 是业务站点分组；tag_link_id 是链路技术标识（由 link_key 派生）；
+	// tag_point_id 是 <linkId>_<coa>_<ioa> 的明文点位标识；
 	// tag_device_id / tag_business_type 未匹配时统一写 __unassigned__。
 	stableTags = []tsdbx.Column{
 		{Name: "tag_station", Kind: tsdbx.KindString},
@@ -285,9 +285,12 @@ func Schemas() []tsdbx.Schema {
 	return schemas
 }
 
-// TableName 生成子表名：<prefix>_<linkId>_<coa>_<ioa>。
-// 链路维度使用 host+port，station 不再参与子表名，避免同一站点多链路时撞表。
+// TableName 生成子表名：<prefix>_<linkId>_<coa>_<ioa>（明文十进制）。
+// 链路维度使用 link_id（由 link_key 派生），station 不参与子表名，避免同一站点多链路时撞表。
 func TableName(prefix, linkID string, coa uint32, ioa int64) string {
+	if !util.ValidLinkID(linkID) {
+		return ""
+	}
 	return fmt.Sprintf("%s_%s_%d_%d", prefix, linkID, coa, ioa)
 }
 
@@ -316,7 +319,9 @@ func resolveStation(m *streamevent.MsgBody) (string, error) {
 	return station, nil
 }
 
-// resolveLinkID 始终由 host/port 重新计算，消息里的 linkId 只做一致性校验。
+// resolveLinkID 使用消息携带的 link_id 并校验格式；若同时携带 link_key，
+// 再校验 link_id 与 link_key 的派生关系一致。
+// link_id 由 link_key 派生，不再由 host/port 计算；host/port 仅校验合法性并用于连接与落库。
 func resolveLinkID(m *streamevent.MsgBody) (string, error) {
 	if err := util.CheckHost(m.Host); err != nil {
 		return "", err
@@ -324,14 +329,17 @@ func resolveLinkID(m *streamevent.MsgBody) (string, error) {
 	if m.Port <= 0 || m.Port > 65535 {
 		return "", fmt.Errorf("invalid port %d (host=%q)", m.Port, m.Host)
 	}
-	expected := util.LinkID(m.Host, int(m.Port))
-	if !util.ValidLinkID(expected) {
-		return "", fmt.Errorf("invalid linkId %q (host=%q port=%d)", expected, m.Host, m.Port)
+	linkID := strings.TrimSpace(m.LinkId)
+	if !util.ValidLinkID(linkID) {
+		return "", fmt.Errorf("invalid linkId %q (host=%q port=%d)", linkID, m.Host, m.Port)
 	}
-	if m.LinkId != "" && strings.TrimSpace(m.LinkId) != expected {
-		return "", fmt.Errorf("linkId mismatch: carried %q, computed %q (host=%q port=%d)", m.LinkId, expected, m.Host, m.Port)
+	if key := strings.TrimSpace(m.LinkKey); key != "" {
+		if expected := util.LinkIDFromKey(key); expected != linkID {
+			return "", fmt.Errorf("linkId mismatch: carried %q, derived from linkKey %q is %q (host=%q port=%d)",
+				linkID, key, expected, m.Host, m.Port)
+		}
 	}
-	return expected, nil
+	return linkID, nil
 }
 
 // resolvePointID 计算并校验点位全局唯一标识。
@@ -393,9 +401,13 @@ func fromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, error) {
 	values = append(values, spec.buildValues(bodyMap)...)
 	values = append(values, tailValues(m)...)
 
+	table := TableName(spec.prefix, linkID, m.Coa, ioa)
+	if table == "" {
+		return tsdbx.Point{}, fmt.Errorf("build table name failed (linkId=%q coa=%d ioa=%d)", linkID, m.Coa, ioa)
+	}
 	return tsdbx.Point{
 		Stable: spec.stable,
-		Table:  TableName(spec.prefix, linkID, m.Coa, ioa),
+		Table:  table,
 		Tags:   []any{station, linkID, m.Coa, ioa, pointID, resolveDeviceID(m), resolveBusinessType(m)},
 		Values: values,
 	}, nil

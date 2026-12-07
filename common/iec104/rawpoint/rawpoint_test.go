@@ -14,10 +14,16 @@ import (
 // testMsgID 测试用 msgId。
 const testMsgID = "0123456789abcdef0123456789abcdef"
 
+const testLinkKey = "link-a"
+
+var testLinkID = util.LinkIDFromKey(testLinkKey)
+
 func validMsg() *streamevent.MsgBody {
 	return &streamevent.MsgBody{
 		MsgId:       testMsgID,
 		Station:     "S1",
+		LinkKey:     testLinkKey,
+		LinkId:      testLinkID,
 		Host:        "10.0.0.1",
 		Port:        2404,
 		Asdu:        "M_SP_NA_1",
@@ -281,7 +287,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			if point.Stable != c.stable {
 				t.Fatalf("stable: got %q, want %q", point.Stable, c.stable)
 			}
-			if want := c.prefix + "_" + util.LinkID("10.0.0.1", 2404) + "_1_100"; point.Table != want {
+			if want := c.prefix + "_" + testLinkID + "_1_100"; point.Table != want {
 				t.Fatalf("table: got %q, want %q", point.Table, want)
 			}
 			schema := schemaByStable(t, c.stable)
@@ -305,7 +311,7 @@ func TestFromMsgBodyUnknownFallsBackToUnknownStable(t *testing.T) {
 	if point.Stable != StableUnknown {
 		t.Fatalf("stable: got %q, want %q", point.Stable, StableUnknown)
 	}
-	if want := PrefixUnknown + "_" + util.LinkID("10.0.0.1", 2404) + "_1_100"; point.Table != want {
+	if want := PrefixUnknown + "_" + testLinkID + "_1_100"; point.Table != want {
 		t.Fatalf("table: got %q, want %q", point.Table, want)
 	}
 	if point.Values[9] != m.BodyRaw {
@@ -404,7 +410,7 @@ func TestStationTagNotRestricted(t *testing.T) {
 
 func TestFromMsgBodyRejectsPointIDMismatch(t *testing.T) {
 	m := validMsg()
-	m.PointId = util.PointID(util.LinkID("10.0.0.1", 2404), 1, 999)
+	m.PointId = util.PointID(testLinkID, 1, 999)
 	if _, ok := FromMsgBody(m); ok {
 		t.Fatal("mismatched pointId should be rejected")
 	}
@@ -412,9 +418,21 @@ func TestFromMsgBodyRejectsPointIDMismatch(t *testing.T) {
 
 func TestFromMsgBodyAcceptsComputedPointID(t *testing.T) {
 	m := validMsg()
-	m.PointId = util.PointID(util.LinkID("10.0.0.1", 2404), 1, 100)
+	m.PointId = util.PointID(testLinkID, 1, 100)
 	if _, ok := FromMsgBody(m); !ok {
 		t.Fatal("computed pointId should be accepted")
+	}
+}
+
+func TestTableNameRejectsInvalidLinkID(t *testing.T) {
+	if got := TableName(PrefixSinglePoint, "", 1, 100); got != "" {
+		t.Fatalf("TableName with empty linkID = %q, want empty", got)
+	}
+	if got := TableName(PrefixSinglePoint, "not-valid", 1, 100); got != "" {
+		t.Fatalf("TableName with invalid linkID = %q, want empty", got)
+	}
+	if got, want := TableName(PrefixSinglePoint, testLinkID, 1, 100), PrefixSinglePoint+"_"+testLinkID+"_1_100"; got != want {
+		t.Fatalf("TableName = %q, want %q", got, want)
 	}
 }
 

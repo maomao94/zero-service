@@ -25,22 +25,21 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 
 	floatType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
 	floatPoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-		Scope:     &iecscope.Scope{StationId: station},
-		PointType: floatType,
+		StationId: station,
 		PageSize:  5,
 	})
-	if err != nil || len(floatPoints.GetPoints()) == 0 {
-		t.Fatalf("ListPoints(float): %v, points=%d", err, len(floatPoints.GetPoints()))
+	if err != nil || len(floatPoints.GetItems()) == 0 {
+		t.Fatalf("ListPoints(float): %v, points=%d", err, len(floatPoints.GetItems()))
 	}
-	floatIDs := make([]string, 0, len(floatPoints.GetPoints()))
-	for _, point := range floatPoints.GetPoints() {
+	floatIDs := make([]string, 0, len(floatPoints.GetItems()))
+	for _, point := range floatPoints.GetItems() {
 		floatIDs = append(floatIDs, point.GetPointId())
 	}
 
 	// 1) 点位级模拟量：每点位每窗口一行，point_count 恒为 1。
 	analog, err := NewQueryPointAnalogStatsLogic(ctx, svcCtx).QueryPointAnalogStats(&iecscope.QueryPointAnalogStatsReq{
 		Scope:     &iecscope.Scope{PointIds: floatIDs, StationId: station},
-		PointType: floatType,
+		PointType: ptPtr(floatType),
 		StartTime: startTime,
 		EndTime:   endTime,
 		Interval:  "1h",
@@ -77,7 +76,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	} {
 		res, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 			Scope:       &iecscope.Scope{StationId: station},
-			PointType:   floatType,
+			PointType:   ptPtr(floatType),
 			StartTime:   startTime,
 			EndTime:     endTime,
 			Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
@@ -101,7 +100,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 
 	pointCount, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{PointIds: floatIDs},
-		PointType:   floatType,
+		PointType:   ptPtr(floatType),
 		StartTime:   startTime,
 		EndTime:     endTime,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
@@ -117,7 +116,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	// 3) 设备过滤：两类设备都存在，按 device_id 过滤后只能返回该设备。
 	deviceStats, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{DeviceIds: []string{"device-analog-1"}},
-		PointType: floatType,
+		PointType: ptPtr(floatType),
 		StartTime: startTime,
 		EndTime:   endTime,
 		Interval:  "1h",
@@ -137,17 +136,15 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	}
 
 	// 4) 点位级累计量 + 聚合级设备分组。
-	counterType := iecscope.PointType_POINT_TYPE_COUNTER
 	counterPoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-		Scope:     &iecscope.Scope{StationId: station},
-		PointType: counterType,
+		StationId: station,
 		PageSize:  3,
 	})
-	if err != nil || len(counterPoints.GetPoints()) == 0 {
-		t.Fatalf("ListPoints(counter): %v, points=%d", err, len(counterPoints.GetPoints()))
+	if err != nil || len(counterPoints.GetItems()) == 0 {
+		t.Fatalf("ListPoints(counter): %v, points=%d", err, len(counterPoints.GetItems()))
 	}
-	counterIDs := make([]string, 0, len(counterPoints.GetPoints()))
-	for _, point := range counterPoints.GetPoints() {
+	counterIDs := make([]string, 0, len(counterPoints.GetItems()))
+	for _, point := range counterPoints.GetItems() {
 		counterIDs = append(counterIDs, point.GetPointId())
 	}
 	consumption, err := NewQueryPointConsumptionLogic(ctx, svcCtx).QueryPointConsumption(&iecscope.QueryPointConsumptionReq{

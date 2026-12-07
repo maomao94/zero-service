@@ -11,11 +11,15 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/carbonx"
 	"zero-service/common/dbx"
+	"zero-service/common/gormx"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 )
 
 // newIntegrationContext 创建连接真实 TDengine 的测试上下文。
 // 通过 IEC_SCOPE_TEST_DSN 开启，CI 默认跳过。
+// 目录接口已改关系库，需额外设置 IEC_SCOPE_TEST_RELATION_DSN 才能跑目录相关断言。
 func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 	t.Helper()
 	dsn := os.Getenv("IEC_SCOPE_TEST_DSN")
@@ -31,13 +35,30 @@ func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 		t.Fatalf("new db: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return &svc.ServiceContext{Config: config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true}, DB: db}
+
+	svcCtx := &svc.ServiceContext{Config: config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true}, DB: db}
+	if relationDSN := os.Getenv("IEC_SCOPE_TEST_RELATION_DSN"); relationDSN != "" {
+		relationDB := gormx.MustOpenWithConf(gormx.Config{DataSource: relationDSN})
+		relationDB.MustAutoMigrate(&model.IecDevicePointMapping{})
+		t.Cleanup(func() {
+			if sqlDB, err := relationDB.DB.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		})
+		svcCtx.RelationDB = relationDB
+		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(relationDB)
+	}
+	return svcCtx
 }
 
 // TestIntegrationQueries 对真实 TDengine 跑一遍全部查询接口。
 func TestIntegrationQueries(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()
+
+	if svcCtx.DevicePointMappingStore == nil {
+		t.Skip("IEC_SCOPE_TEST_RELATION_DSN 未设置，目录接口依赖关系库，跳过集成测试")
+	}
 
 	stations, err := NewListStationsLogic(ctx, svcCtx).ListStations(&iecscope.ListStationsReq{})
 	if err != nil {
@@ -47,9 +68,8 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Skip("时序库没有站点数据")
 	}
 	station := stations.GetItems()[0]
-	t.Logf("station=%s links=%d points=%d active=%d data=%d",
-		station.GetStationId(), station.GetLinkCount(), station.GetPointCount(),
-		station.GetActivePointCount(), station.GetDataCount())
+	t.Logf("station=%s links=%d points=%d",
+		station.GetStationId(), station.GetLinkCount(), station.GetPointCount())
 
 	links, err := NewListLinksLogic(ctx, svcCtx).ListLinks(&iecscope.ListLinksReq{StationId: station.GetStationId()})
 	if err != nil {
@@ -59,27 +79,27 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Skip("站点下没有装置")
 	}
 	link := links.GetItems()[0]
-	t.Logf("link=%s points=%d data=%d last=%s", link.GetLinkId(), link.GetPointCount(), link.GetDataCount(), link.GetLastTs())
+	t.Logf("link=%s points=%d", link.GetLinkKey(), link.GetPointCount())
 
 	points, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		StationId: station.GetStationId(),
 		PageSize:  20,
 	})
 	if err != nil {
 		t.Fatalf("ListPoints: %v", err)
 	}
-	if len(points.GetPoints()) == 0 {
+	if len(points.GetItems()) == 0 {
 		t.Skip("站点下没有点位")
 	}
-	first := points.GetPoints()[0]
-	t.Logf("point=%s type=%s", first.GetPointId(), first.GetPointType())
+	first := points.GetItems()[0]
+	floatPt := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+	t.Logf("point=%s", first.GetPointId())
 
 	latest, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 		Scope: &iecscope.Scope{
 			PointIds: []string{first.GetPointId()},
 		},
-		PointType: first.GetPointType(),
+		PointType: ptPtr(floatPt),
 	})
 	if err != nil {
 		t.Fatalf("QueryLatest: %v", err)
@@ -127,7 +147,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	pointStats, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: first.GetPointType(),
+		PointType: ptPtr(floatPt),
 		StartTime: start,
 		EndTime:   end,
 		PageSize:  5,
@@ -139,7 +159,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	analog, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType: ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
 		StartTime: start,
 		EndTime:   end,
 		Interval:  "1h",
@@ -153,7 +173,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	countStats, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType:   ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
 		StartTime:   start,
 		EndTime:     end,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
@@ -166,7 +186,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	countNone, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType:   ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
 		StartTime:   start,
 		EndTime:     end,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
@@ -179,16 +199,15 @@ func TestIntegrationQueries(t *testing.T) {
 
 	// 单点（BOOL 主值）降采样：验证 BOOL 会 CAST 成数值聚合
 	singlePoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: iecscope.PointType_POINT_TYPE_SINGLE_POINT,
+		StationId: station.GetStationId(),
 		PageSize:  1,
 	})
 	if err != nil {
 		t.Fatalf("ListPoints single: %v", err)
 	}
-	if len(singlePoints.GetPoints()) > 0 {
+	if len(singlePoints.GetItems()) > 0 {
 		singleDownsample, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
-			PointId:   singlePoints.GetPoints()[0].GetPointId(),
+			PointId:   singlePoints.GetItems()[0].GetPointId(),
 			StartTime: start,
 			EndTime:   end,
 			PageSize:  10,
@@ -203,30 +222,29 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Logf("single downsample points=%d", len(singleDownsample.GetPoints()))
 	}
 
-	// 第二页点位目录
-	if points.GetNextPageToken() != "" {
+	// 第二页点位管理（常规分页）
+	if points.GetTotal() > 20 {
 		secondPage, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-			Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-			PointType: first.GetPointType(),
+			StationId: station.GetStationId(),
 			PageSize:  20,
-			PageToken: points.GetNextPageToken(),
+			PageNum:   2,
 		})
 		if err != nil {
 			t.Fatalf("ListPoints page2: %v", err)
 		}
-		if len(secondPage.GetPoints()) == 0 {
+		if len(secondPage.GetItems()) == 0 {
 			t.Fatal("ListPoints page2 empty")
 		}
-		if secondPage.GetPoints()[0].GetPointId() == first.GetPointId() {
+		if secondPage.GetItems()[0].GetPointId() == first.GetPointId() {
 			t.Fatal("ListPoints page2 repeated first page point")
 		}
-		t.Logf("points page2=%d", len(secondPage.GetPoints()))
+		t.Logf("points page2=%d", len(secondPage.GetItems()))
 	}
 
 	// 按装置取最新快照
 	latestByLink, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
-		Scope:     &iecscope.Scope{LinkId: link.GetLinkId()},
-		PointType: first.GetPointType(),
+		Scope:     &iecscope.Scope{LinkId: util.LinkIDFromKey(link.GetLinkKey())},
+		PointType: ptPtr(floatPt),
 		PageSize:  5,
 	})
 	if err != nil {
@@ -236,15 +254,14 @@ func TestIntegrationQueries(t *testing.T) {
 
 	// 短浮点点位：降采样曲线 + 按数据量排序 + 断流排序 + 按装置能效
 	floatPoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
-		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		StationId: station.GetStationId(),
 		PageSize:  1,
 	})
 	if err != nil {
 		t.Fatalf("ListPoints float: %v", err)
 	}
-	if len(floatPoints.GetPoints()) > 0 {
-		floatPoint := floatPoints.GetPoints()[0]
+	if len(floatPoints.GetItems()) > 0 {
+		floatPoint := floatPoints.GetItems()[0]
 		downsampled, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
 			PointId:   floatPoint.GetPointId(),
 			StartTime: start,
@@ -263,7 +280,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	top, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: first.GetPointType(),
+		PointType: ptPtr(floatPt),
 		StartTime: start,
 		EndTime:   end,
 		Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
@@ -276,7 +293,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	stale, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:        &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:    first.GetPointType(),
+		PointType:    ptPtr(floatPt),
 		StartTime:    start,
 		EndTime:      end,
 		LastTsBefore: end,
@@ -290,7 +307,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	analogByLink, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType: ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
 		StartTime: start,
 		EndTime:   end,
 		Interval:  "24h",
@@ -316,18 +333,7 @@ func TestIntegrationQueries(t *testing.T) {
 	}
 	t.Logf("consumption samples=%d", len(consumption.GetSamples()))
 
-	// 活跃点位：把窗口放大到覆盖测试数据
-	activeStations, err := NewListStationsLogic(ctx, svcCtx).ListStations(&iecscope.ListStationsReq{
-		StationId:    station.GetStationId(),
-		ActiveWindow: "10000h",
-	})
-	if err != nil {
-		t.Fatalf("ListStations active: %v", err)
-	}
-	if len(activeStations.GetItems()) != 1 || activeStations.GetItems()[0].GetActivePointCount() == 0 {
-		t.Fatalf("ListStations active = %+v", activeStations.GetItems())
-	}
-	t.Logf("active points=%d", activeStations.GetItems()[0].GetActivePointCount())
+	// 活跃点位/数据量/首末时间已从目录接口移除（依赖 TDengine 全表扫描），不再断言。
 
 	raw, err := NewQueryRawLogic(ctx, svcCtx).QueryRaw(&iecscope.QueryRawReq{
 		Sql:     "SELECT COUNT(*) AS point_count FROM iec104.iec_single_point",

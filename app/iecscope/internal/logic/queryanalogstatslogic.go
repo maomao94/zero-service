@@ -45,7 +45,7 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	if err := rejectPointIDs(filter, "QueryPointAnalogStats"); err != nil {
 		return nil, err
 	}
-	if in.PointType == 0 {
+	if in.PointType == nil {
 		return nil, paramMissing("pointType 不能为空")
 	}
 	info, err := parseAnalogPointType(in.GetPointType())

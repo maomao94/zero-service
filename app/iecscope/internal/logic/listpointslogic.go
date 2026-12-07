@@ -2,21 +2,26 @@ package logic
 
 import (
 	"context"
+	"strings"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/errx"
+	"zero-service/common/iec104/util"
+	"zero-service/model"
+	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
-// ListPointsLogic 点位目录查询。
+// ListPointsLogic 点位管理查询（关系库映射表，常规分页）。
 type ListPointsLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
-// NewListPointsLogic 创建点位目录查询。
+// NewListPointsLogic 创建点位管理查询。
 func NewListPointsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListPointsLogic {
 	return &ListPointsLogic{
 		ctx:    ctx,
@@ -25,34 +30,64 @@ func NewListPointsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListPo
 	}
 }
 
-// ListPoints 按站点/装置在单一点位类型下列出点位元数据。
+// ListPoints 关系库点位映射表常规分页（COUNT + OFFSET），只返回映射元数据。
+//
+// 数据来自关系库 iec_device_point_mapping，支持页码分页；与时序库解耦。
+// 时序最新值依赖 point_type 定位超表，属于后续独立能力，这里不返回。
 func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.ListPointsRes, error) {
-	filter, err := parseScope(in.GetScope())
+	if l.svcCtx.DevicePointMappingStore == nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "关系库未配置，点位管理不可用")
+	}
+	pageSize, err := normalizePageSize(in.GetPageSize(), 50, 200)
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == 0 {
-		return nil, paramMissing("pointType 不能为空")
+	pageNum := int(in.GetPageNum())
+	if pageNum <= 0 {
+		pageNum = 1
 	}
-	info, err := parsePointType(in.GetPointType())
-	if err != nil {
-		return nil, err
+	station := strings.TrimSpace(in.GetStationId())
+	if station != "" && !validStation(station) {
+		return nil, paramInvalid("stationId 不合法")
 	}
-	pageSize, err := normalizePageSize(in.GetPageSize(), defaultPageSize, maxPageSize)
-	if err != nil {
-		return nil, err
-	}
-	cursor, err := decodeToken(in.GetPageToken())
-	if err != nil {
-		return nil, err
+	linkKey := strings.TrimSpace(in.GetLinkKey())
+	if linkKey != "" && !util.ValidLinkKey(linkKey) {
+		return nil, paramInvalid("linkKey 不合法")
 	}
 
-	points, nextPageToken, err := listPointPage(l.ctx, l.svcCtx.DB, filter, info, pageSize, cursor)
+	filter := model.DevicePointMappingFilter{
+		Station:      station,
+		LinkKey:      linkKey,
+		DeviceId:     strings.TrimSpace(in.GetDeviceId()),
+		BusinessType: strings.TrimSpace(in.GetBusinessType()),
+		Keyword:      strings.TrimSpace(in.GetKeyword()),
+	}
+	rows, total, err := l.svcCtx.DevicePointMappingStore.FindPage(l.ctx, filter, int64(pageNum), int64(pageSize))
 	if err != nil {
-		return nil, dbError(err)
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询点位映射失败")
+	}
+
+	items := make([]*iecscope.PointMappingItem, 0, len(rows))
+	for i := range rows {
+		m := &rows[i]
+		items = append(items, &iecscope.PointMappingItem{
+			PointId:      m.PointId.String,
+			StationId:    m.Station,
+			LinkKey:      m.LinkKey,
+			LinkId:       m.LinkId,
+			Coa:          int32(m.Coa),
+			Ioa:          int32(m.Ioa),
+			DeviceId:     m.DeviceId,
+			DeviceName:   m.DeviceName,
+			BusinessType: m.BusinessType,
+			EnablePush:   int32(m.EnablePush),
+			Description:  m.Description.String,
+		})
 	}
 	return &iecscope.ListPointsRes{
-		Points:        points,
-		NextPageToken: nextPageToken,
+		Items:    items,
+		Total:    total,
+		PageNum:  int64(pageNum),
+		PageSize: int64(pageSize),
 	}, nil
 }

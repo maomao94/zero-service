@@ -22,6 +22,7 @@ func FromJSON(raw string) *streamevent.MsgBody {
 	item := &streamevent.MsgBody{
 		MsgId:       result.Get("msgId").String(),
 		Station:     result.Get("station").String(),
+		LinkKey:     result.Get("linkKey").String(),
 		LinkId:      result.Get("linkId").String(),
 		Host:        result.Get("host").String(),
 		Port:        int32(result.Get("port").Int()),

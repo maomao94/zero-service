@@ -8,7 +8,12 @@ const (
 	HostMaxBytes = 64
 	// LinkIDMaxBytes 链路标识最大字节数，link_id 会拼进子表名。
 	LinkIDMaxBytes = 64
-	// PointIDMaxBytes 点位标识最大字节数，需与 TDengine tag_point_id 的 DDL 对齐。
+	// LinkKeyMaxBytes link_key 最大字节数。link_id = h + base36(link_key)，
+	// base36 膨胀约 1.55 倍：30 字节 → link_id ≤ 48 字符，
+	// 使明文 point_id = <linkId>_<coa>_<ioa> ≤ 48 + 1 + 5 + 1 + 8 = 63，控制在 PointIDMaxBytes(64) 内。
+	LinkKeyMaxBytes = 30
+	// PointIDMaxBytes 点位标识最大字节数。明文格式 <linkId>_<coa>_<ioa> 最长 63
+	// （link_key ≤ 30 → link_id ≤ 48）；tag_point_id 仍放宽到 VARCHAR(80) 避免边界卡死。
 	PointIDMaxBytes = 64
 	// DeviceIDMaxBytes 业务设备标识最大字节数，与 tag_device_id 的 DDL 对齐。
 	DeviceIDMaxBytes = 64
@@ -16,12 +21,11 @@ const (
 	BusinessTypeMaxBytes = 64
 	// Unassigned 表示设备或业务类型未匹配到映射。
 	Unassigned = "__unassigned__"
-	// PointIDSeparator 点位标识分段分隔符；最后一段是 coa + 0x00 + ioa 的二进制编码。
+	// PointIDSeparator 点位标识分段分隔符：<linkId>_<coa>_<ioa>，明文十进制。
 	PointIDSeparator = "_"
-	// HostIDMaxBytes host 参与 linkId 编码的最大字节数，超长直接拒绝。
+	// HostIDMaxBytes host 参与校验的最大字节数；link_id 已改由 link_key 派生，
+	// 此上限保留为 host 校验的保守值，与历史配置兼容。
 	HostIDMaxBytes = 30
-	// PointSuffixBytes coa(2 字节) + 分隔符(1 字节) + ioa(3 字节)。
-	PointSuffixBytes = 6
-	// linkKeyPrefix 自动生成 link_id 时的前缀，便于以后扩展编码类型。
+	// linkKeyPrefix 生成 link_id 时的前缀，便于以后扩展编码类型。
 	linkKeyPrefix = "h"
 )

@@ -33,7 +33,7 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == 0 {
+	if in.PointType == nil {
 		return nil, paramMissing("pointType 不能为空")
 	}
 	info, err := parsePointType(in.GetPointType())

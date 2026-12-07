@@ -175,6 +175,7 @@ func (c *ClientCall) newMsgBody(ctx context.Context, packet *asdu.ASDU, msgId st
 	return &types.MsgBody{
 		MsgId:      msgId,
 		Station:    c.cfg.Station,
+		LinkKey:    c.cfg.LinkKey,
 		LinkId:     c.cfg.LinkID,
 		Host:       c.cfg.Host,
 		Port:       c.cfg.Port,

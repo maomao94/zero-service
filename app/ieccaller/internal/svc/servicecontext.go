@@ -140,10 +140,11 @@ func NewServiceContext(c config.Config) *ServiceContext {
 }
 
 func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa uint) error {
+	// link_id 由 link_key 派生，不再用 host/port 计算，避免采集地址变更导致点位标识漂移。
+	if data.LinkId == "" && data.LinkKey != "" {
+		data.LinkId = util.LinkIDFromKey(data.LinkKey)
+	}
 	if data.PointId == "" {
-		if data.LinkId == "" {
-			data.LinkId = util.LinkID(data.Host, data.Port)
-		}
 		data.PointId = util.PointID(data.LinkId, uint32(data.Coa), int64(ioa))
 	}
 	key, _ := data.GetKey()
@@ -159,6 +160,7 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 				// 首次遇到该点位：补建映射后入缓存，后续推送不再查库。
 				query, cacheErr = svc.DevicePointMappingStore.EnsureByAddr(ctx, model.PointMappingSeed{
 					Station: data.Station,
+					LinkKey: data.LinkKey,
 					LinkId:  data.LinkId,
 					Host:    data.Host,
 					Port:    data.Port,

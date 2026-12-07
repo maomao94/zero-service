@@ -9,11 +9,14 @@ type MsgBody struct {
 	MsgId string `json:"msgId"`
 	// Station 业务站点标识，来自 IecServerConfig[].Station，必填。
 	Station string `json:"station"`
-	// LinkId 链路标识，来自 IecServerConfig[].LinkId，缺省由 host/port 生成。
+	// LinkKey 链路业务键，来自 IecServerConfig[].LinkKey；link_id 由它可逆编码生成，
+	// host/port 变更时保持不变。
+	LinkKey string `json:"linkKey"`
+	// LinkId 链路技术标识，= h + base36(linkKey)，由 NewClient 计算。
 	LinkId string `json:"linkId"`
 	Host   string `json:"host"`
 	Port   int    `json:"port"`
-	// PointId 点位全局唯一标识，格式 <linkId>_<base36(coa + 0x00 + ioa)>。
+	// PointId 点位全局唯一标识，格式 <linkId>_<coa>_<ioa>（明文十进制）。
 	PointId    string         `json:"pointId"`
 	Asdu       string         `json:"asdu"`
 	AsduTypeId int            `json:"asduTypeId"` // 104 类型标识符

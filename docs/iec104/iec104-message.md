@@ -63,8 +63,9 @@
 | --- | --- | --- |
 | `msgId` | string | 消息 ID，由 ieccaller 为每条信息体生成。 |
 | `station` | string | 业务站点标识，必填，来自 `IecServerConfig[].Station`。 |
-| `linkId` | string | 链路标识，由 `NewClient` 根据 host/port 计算，每个动环链路一个。 |
-| `pointId` | string | 点位全局唯一标识，格式 `<linkId>_<base36(coa + 0x00 + ioa)>`。 |
+| `linkKey` | string | 链路业务键，来自 `IecServerConfig[].LinkKey`；稳定身份锚点，host/port 变更时保持不变。 |
+| `linkId` | string | 链路技术标识，`h + base36(link_key)`，由采集侧根据 link_key 计算。 |
+| `pointId` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`（明文十进制）。 |
 | `host` | string | IEC 104 从站 IP 或域名。 |
 | `port` | int | IEC 104 从站端口。 |
 | `asdu` | string | 104 类型英文名，例如 `M_SP_NA_1`。 |
@@ -89,7 +90,7 @@
 > - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 0、`M_ME_NC_1` 为 6）。
 > - `station` 必填，最大 64 字节；只作为 `tag_station`，不参与唯一键。
 > - `host` 必填，最大 64 字节；`port` 必须在 1~65535。
-> - `linkId` 由 `NewClient` 根据 host/port 统一计算，消息里的值只做一致性校验。
+> - `linkId` 由 `link_key` 派生；消息若同时携带 `linkKey`，会校验 `linkId == h + base36(linkKey)`，不一致时整条丢弃。
 > - `pointId` 由 `linkId + coa + ioa` 重新计算校验；消息携带值与计算值不一致时整条丢弃。
 >
 > 闸门位于每批每条的写入热路径上，因此不做 `msgId` 格式、字段宽度、时间格式等逐字节校验；
@@ -186,10 +187,11 @@ device_123/alarm/M_SP_NA_1
 | `delete_time` / `is_deleted` | timestamp / int | 旧系统兼容软删除字段，查询只返回 `is_deleted=0` 的记录。 |
 | `create_user` / `update_user` / `dept_code` | string | 旧系统审计与机构字段。 |
 | `station` | string | 业务站点标识，仅用于筛选/展示，不参与唯一键。 |
-| `link_id` | string | 链路标识，动环设备维度；由 `NewClient` 根据 host/port 计算。 |
+| `link_key` | string | 链路业务键，用户手动维护的稳定身份锚点；由 `EnsureByAddr` 从首条 ASDU 的 `linkKey` 回填。 |
+| `link_id` | string | 链路技术标识，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
 | `host` | string | 从站 IP 或域名。 |
 | `port` | int | 从站端口。 |
-| `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<base36(coa + 0x00 + ioa)>`；由地址自动推导，允许 NULL 等待首个 ASDU 回填。 |
+| `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`；由地址自动推导，允许 NULL 等待首个 ASDU 回填。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`。 |
@@ -202,7 +204,7 @@ device_123/alarm/M_SP_NA_1
 唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
-业务侧只需维护 `host` / `port` / `coa` / `ioa` / `device_id` / `device_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的空映射；已存在行不会被覆盖。
+业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `device_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的空映射；已存在行不会被覆盖。
 
 当前不单独建设设备主数据表：`device_id` 使用业务侧唯一 ID，`device_name` 作为点位映射快照，并随每条数据冗余写入 TDengine，查询侧直接读时序库，不回查关系库。
 

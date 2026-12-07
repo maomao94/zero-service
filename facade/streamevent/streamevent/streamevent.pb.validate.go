@@ -1206,6 +1206,8 @@ func (m *MsgBody) validate(all bool) error {
 
 	// no validation rules for Station
 
+	// no validation rules for LinkKey
+
 	// no validation rules for LinkId
 
 	// no validation rules for Host
