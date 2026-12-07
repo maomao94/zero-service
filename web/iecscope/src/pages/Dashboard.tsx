@@ -38,11 +38,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
           endTime: endTime ? toGatewayTime(endTime) : '',
           activeWindow,
         }),
-        invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {
-          startTime: startTime ? toGatewayTime(startTime) : '',
-          endTime: endTime ? toGatewayTime(endTime) : '',
-          activeWindow,
-        }),
+        invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {}),
         invoke<{ samples: CountSample[] }>(settings, 'iecscope.queryCountStats', {
           pointType: trendPointType,
           startTime: startTime ? toGatewayTime(startTime) : '',

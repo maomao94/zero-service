@@ -55,6 +55,7 @@ func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLin
 			LinkKey:    s.LinkKey,
 			StationId:  s.StationId,
 			PointCount: s.PointCount,
+			LinkId:     s.LinkId,
 		})
 	}
 	// 装置目录是整体聚合结果，一次性返回全部装置，不做分页。

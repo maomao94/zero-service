@@ -1231,7 +1231,9 @@ type LinkItem struct {
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// 点位数量。
-	PointCount    int64 `protobuf:"varint,3,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	PointCount int64 `protobuf:"varint,3,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	// 装置（链路）技术标识，用于按链路查询时序数据。
+	LinkId        string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1285,6 +1287,13 @@ func (x *LinkItem) GetPointCount() int64 {
 		return x.PointCount
 	}
 	return 0
+}
+
+func (x *LinkItem) GetLinkId() string {
+	if x != nil {
+		return x.LinkId
+	}
+	return ""
 }
 
 // ListLinksRes 装置目录响应。
@@ -4992,13 +5001,14 @@ const file_iecscope_proto_rawDesc = "" +
 	"\fListLinksReq\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x01 \x01(\tR\tstationId\x12\x19\n" +
-	"\blink_key\x18\x02 \x01(\tR\alinkKey\"e\n" +
+	"\blink_key\x18\x02 \x01(\tR\alinkKey\"~\n" +
 	"\bLinkItem\x12\x19\n" +
 	"\blink_key\x18\x01 \x01(\tR\alinkKey\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x02 \x01(\tR\tstationId\x12\x1f\n" +
 	"\vpoint_count\x18\x03 \x01(\x03R\n" +
-	"pointCount\"8\n" +
+	"pointCount\x12\x17\n" +
+	"\alink_id\x18\x04 \x01(\tR\x06linkId\"8\n" +
 	"\fListLinksRes\x12(\n" +
 	"\x05items\x18\x01 \x03(\v2\x12.iecscope.LinkItemR\x05items\"\xa6\x01\n" +
 	"\rListPointsReq\x12%\n" +

@@ -310,6 +310,8 @@ message LinkItem {
   string station_id = 2 [json_name = "stationId"];
   // 点位数量。
   int64 point_count = 3 [json_name = "pointCount"];
+  // 装置（链路）技术标识，用于按链路查询时序数据。
+  string link_id = 4 [json_name = "linkId"];
 }
 
 // ListLinksRes 装置目录响应。

@@ -234,10 +234,11 @@ type StationStat struct {
 	PointCount int64  `gorm:"column:point_count" json:"point_count"`
 }
 
-// LinkStat 装置目录聚合：链路业务键与点位数（关系库口径）。
+// LinkStat 装置目录聚合：链路业务键与技术标识、点位数（关系库口径）。
 type LinkStat struct {
 	StationId  string `gorm:"column:station_id" json:"station_id"`
 	LinkKey    string `gorm:"column:link_key" json:"link_key"`
+	LinkId     string `gorm:"column:link_id" json:"link_id"`
 	PointCount int64  `gorm:"column:point_count" json:"point_count"`
 }
 
@@ -256,10 +257,10 @@ func (s *DevicePointMappingStore) ListStationStats(ctx context.Context, stationI
 	return stats, nil
 }
 
-// ListLinkStats 按站点 + link_key 聚合点位数，仅统计已配置 station 与 link_key 的映射。
+// ListLinkStats 按站点 + link_key + link_id 聚合点位数，仅统计已配置 station 与 link_key 的映射。
 func (s *DevicePointMappingStore) ListLinkStats(ctx context.Context, stationID, linkKey string) ([]LinkStat, error) {
 	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
-		Select("station AS station_id, link_key, COUNT(*) AS point_count").
+		Select("station AS station_id, link_key, link_id, COUNT(*) AS point_count").
 		Where("station <> ''").Where("link_key <> ''")
 	if stationID != "" {
 		db = db.Where("station = ?", stationID)
@@ -268,7 +269,7 @@ func (s *DevicePointMappingStore) ListLinkStats(ctx context.Context, stationID, 
 		db = db.Where("link_key = ?", linkKey)
 	}
 	var stats []LinkStat
-	if err := db.Group("station").Group("link_key").Order("station").Order("link_key").Scan(&stats).Error; err != nil {
+	if err := db.Group("station").Group("link_key").Group("link_id").Order("station").Order("link_key").Scan(&stats).Error; err != nil {
 		return nil, err
 	}
 	return stats, nil

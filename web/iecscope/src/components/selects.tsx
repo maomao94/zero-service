@@ -131,7 +131,7 @@ export function LinkSelect({
       {allowAll && <option value="">全部装置</option>}
       {links.map((l) => (
         <option key={l.linkId} value={l.linkId}>
-          {l.linkId}（{l.pointCount} 点位）
+          {l.linkKey || l.linkId}（{l.pointCount} 点位）
         </option>
       ))}
       {loading && <option disabled>加载中…</option>}

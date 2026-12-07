@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber, todayStartLocal, todayEndLocal, toGatewayTime } from '../lib/format'
+import { formatNumber } from '../lib/format'
 import type { LinkItem } from '../types'
 import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
 import type { Column } from '../components/ui'
-import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
 import { StationSelect } from '../components/selects'
 
 interface Props {
@@ -17,9 +16,6 @@ interface Props {
 }
 
 export function LinksPage(props: Props) {
-  const [startTime, setStartTime] = useState(todayStartLocal())
-  const [endTime, setEndTime] = useState(todayEndLocal())
-  const [activeWindow, setActiveWindow] = useState('5m')
   const [items, setItems] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)
 
@@ -27,10 +23,7 @@ export function LinksPage(props: Props) {
     setLoading(true)
     try {
       const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
-        stationId: props.stationId,
-        startTime: toGatewayTime(startTime),
-        endTime: toGatewayTime(endTime),
-        activeWindow,
+        stationId: props.stationId || undefined,
       })
       setItems(res.items ?? [])
       props.onError('')
@@ -42,17 +35,9 @@ export function LinksPage(props: Props) {
   }
 
   const columns: Column<LinkItem>[] = [
-    { key: 'link', title: '装置链路', render: (row) => <code className="mono">{row.linkId}</code> },
+    { key: 'link', title: '装置链路', render: (row) => <code className="mono">{row.linkKey}</code> },
     { key: 'station', title: '站点', render: (row) => row.stationId || '-' },
     { key: 'points', title: '点位', align: 'right', render: (row) => formatNumber(row.pointCount) },
-    {
-      key: 'active',
-      title: '活跃',
-      align: 'right',
-      render: (row) => <span className={row.activePointCount > 0 ? 'tag ok' : 'tag muted'}>{formatNumber(row.activePointCount)}</span>,
-    },
-    { key: 'data', title: '数据量', align: 'right', render: (row) => formatNumber(row.dataCount) },
-    { key: 'last', title: '最新上报', render: (row) => row.lastTs || '-' },
     {
       key: 'op',
       title: '',
@@ -79,13 +64,6 @@ export function LinksPage(props: Props) {
           <Field label="站点" hint="自动加载场站列表">
             <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
           </Field>
-          <Field label="开始时间">
-            <input className="text-input" type="datetime-local" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
-          </Field>
-          <Field label="结束时间">
-            <input className="text-input" type="datetime-local" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
-          </Field>
-          <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} />
         </div>
       </Card>
       <Card title="装置目录">

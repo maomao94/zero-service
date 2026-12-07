@@ -108,20 +108,13 @@ export interface StationItem {
   stationId: string
   linkCount: number
   pointCount: number
-  activePointCount: number
-  dataCount: number
-  firstTs: string
-  lastTs: string
 }
 
 export interface LinkItem {
-  linkId: string
+  linkKey: string
   stationId: string
   pointCount: number
-  activePointCount: number
-  dataCount: number
-  firstTs: string
-  lastTs: string
+  linkId: string
 }
 
 // ========================================
@@ -322,19 +315,11 @@ export interface TableSchema {
 
 export interface ListStationsReq {
   stationId?: string
-  pointTypes?: PointType[]
-  startTime?: string
-  endTime?: string
-  activeWindow?: string
 }
 
 export interface ListLinksReq {
   stationId?: string
-  linkId?: string
-  pointTypes?: PointType[]
-  startTime?: string
-  endTime?: string
-  activeWindow?: string
+  linkKey?: string
 }
 
 export interface ListPointsReq {
