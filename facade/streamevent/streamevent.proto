@@ -107,37 +107,37 @@ message MsgBody {
   string msg_id = 1 [json_name = "msgId"];
   // 业务站点标识，来自采集配置，必填
   string station = 2 [json_name = "station"];
+  // 链路业务键，来自采集配置，用户手动维护的稳定身份锚点；
+  // link_id 由它可逆编码生成，host/port 变更时保持不变。
+  string link_key = 3 [json_name = "linkKey"];
   // 链路技术标识，= h + base36(link_key)，由采集侧根据 link_key 计算
-  string link_id = 3 [json_name = "linkId"];
+  string link_id = 4 [json_name = "linkId"];
   // 采集设备地址
-  string host = 4 [json_name = "host"];
+  string host = 5 [json_name = "host"];
   // 采集设备端口号
-  int32 port = 5 [json_name = "port"];
+  int32 port = 6 [json_name = "port"];
   // 点位全局唯一标识，格式 <linkId>_<coa>_<ioa>（明文十进制）
-  string point_id = 6 [json_name = "pointId"];
+  string point_id = 7 [json_name = "pointId"];
   // 104 类型英文名
-  string asdu = 7 [json_name = "asdu"];
+  string asdu = 8 [json_name = "asdu"];
   // 104 类型标识符
-  int32 asdu_type_id = 8 [json_name = "asduTypeId"];
+  int32 asdu_type_id = 9 [json_name = "asduTypeId"];
   // 业务汇总分类
-  int32 point_type = 9 [json_name = "pointType"];
+  int32 point_type = 10 [json_name = "pointType"];
   // 公共地址（范围：1-65534,全局地址65535保留）
-  uint32 coa = 10 [json_name = "coa"];
+  uint32 coa = 11 [json_name = "coa"];
   // 信息体对象（结构随 asduTypeId 变化）
   // JSON 文本，内容等价于 Kafka、MQTT 通道 payload 的 body 子对象；
   // 按 typeId 解析为本文件对应的信息体 message，或直接转 map。
-  string body_raw = 11 [json_name = "bodyRaw"];
+  string body_raw = 12 [json_name = "bodyRaw"];
   // 消息推送时间戳（格式：`YYYY-MM-DD HH:mm:ss.SSSSSS`,UTC+8时区）
-  string time = 12 [json_name = "time"];
+  string time = 13 [json_name = "time"];
   // 应用级元数据（如：应用ID、用户信息、场站信息等）
   // JSON 文本，键由采集配置决定、无固定结构，只能转 map。
-  string meta_data_raw = 13 [json_name = "metaDataRaw"];
-  PointMapping pm = 14 [json_name = "pm"];
+  string meta_data_raw = 14 [json_name = "metaDataRaw"];
+  PointMapping pm = 15 [json_name = "pm"];
   // IEC104 帧关联ID（同一帧拆分出来的多条消息共享）
-  string trace_id = 15 [json_name = "traceId"];
-  // 链路业务键，来自采集配置，用户手动维护的稳定身份锚点；
-  // link_id 由它可逆编码生成，host/port 变更时保持不变。
-  string link_key = 16 [json_name = "linkKey"];
+  string trace_id = 16 [json_name = "traceId"];
 }
 
 message PointMapping {

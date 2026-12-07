@@ -674,37 +674,37 @@ type MsgBody struct {
 	MsgId string `protobuf:"bytes,1,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`
 	// 业务站点标识，来自采集配置，必填
 	Station string `protobuf:"bytes,2,opt,name=station,proto3" json:"station,omitempty"`
+	// 链路业务键，来自采集配置，用户手动维护的稳定身份锚点；
+	// link_id 由它可逆编码生成，host/port 变更时保持不变。
+	LinkKey string `protobuf:"bytes,3,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	// 链路技术标识，= h + base36(link_key)，由采集侧根据 link_key 计算
-	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 采集设备地址
-	Host string `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
+	Host string `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`
 	// 采集设备端口号
-	Port int32 `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
+	Port int32 `protobuf:"varint,6,opt,name=port,proto3" json:"port,omitempty"`
 	// 点位全局唯一标识，格式 <linkId>_<coa>_<ioa>（明文十进制）
-	PointId string `protobuf:"bytes,6,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	PointId string `protobuf:"bytes,7,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 104 类型英文名
-	Asdu string `protobuf:"bytes,7,opt,name=asdu,proto3" json:"asdu,omitempty"`
+	Asdu string `protobuf:"bytes,8,opt,name=asdu,proto3" json:"asdu,omitempty"`
 	// 104 类型标识符
-	AsduTypeId int32 `protobuf:"varint,8,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
+	AsduTypeId int32 `protobuf:"varint,9,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
 	// 业务汇总分类
-	PointType int32 `protobuf:"varint,9,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
+	PointType int32 `protobuf:"varint,10,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	// 公共地址（范围：1-65534,全局地址65535保留）
-	Coa uint32 `protobuf:"varint,10,opt,name=coa,proto3" json:"coa,omitempty"`
+	Coa uint32 `protobuf:"varint,11,opt,name=coa,proto3" json:"coa,omitempty"`
 	// 信息体对象（结构随 asduTypeId 变化）
 	// JSON 文本，内容等价于 Kafka、MQTT 通道 payload 的 body 子对象；
 	// 按 typeId 解析为本文件对应的信息体 message，或直接转 map。
-	BodyRaw string `protobuf:"bytes,11,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
+	BodyRaw string `protobuf:"bytes,12,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
 	// 消息推送时间戳（格式：`YYYY-MM-DD HH:mm:ss.SSSSSS`,UTC+8时区）
-	Time string `protobuf:"bytes,12,opt,name=time,proto3" json:"time,omitempty"`
+	Time string `protobuf:"bytes,13,opt,name=time,proto3" json:"time,omitempty"`
 	// 应用级元数据（如：应用ID、用户信息、场站信息等）
 	// JSON 文本，键由采集配置决定、无固定结构，只能转 map。
-	MetaDataRaw string        `protobuf:"bytes,13,opt,name=meta_data_raw,json=metaDataRaw,proto3" json:"meta_data_raw,omitempty"`
-	Pm          *PointMapping `protobuf:"bytes,14,opt,name=pm,proto3" json:"pm,omitempty"`
+	MetaDataRaw string        `protobuf:"bytes,14,opt,name=meta_data_raw,json=metaDataRaw,proto3" json:"meta_data_raw,omitempty"`
+	Pm          *PointMapping `protobuf:"bytes,15,opt,name=pm,proto3" json:"pm,omitempty"`
 	// IEC104 帧关联ID（同一帧拆分出来的多条消息共享）
-	TraceId string `protobuf:"bytes,15,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
-	// 链路业务键，来自采集配置，用户手动维护的稳定身份锚点；
-	// link_id 由它可逆编码生成，host/port 变更时保持不变。
-	LinkKey       string `protobuf:"bytes,16,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
+	TraceId       string `protobuf:"bytes,16,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -749,6 +749,13 @@ func (x *MsgBody) GetMsgId() string {
 func (x *MsgBody) GetStation() string {
 	if x != nil {
 		return x.Station
+	}
+	return ""
+}
+
+func (x *MsgBody) GetLinkKey() string {
+	if x != nil {
+		return x.LinkKey
 	}
 	return ""
 }
@@ -840,13 +847,6 @@ func (x *MsgBody) GetPm() *PointMapping {
 func (x *MsgBody) GetTraceId() string {
 	if x != nil {
 		return x.TraceId
-	}
-	return ""
-}
-
-func (x *MsgBody) GetLinkKey() string {
-	if x != nil {
-		return x.LinkKey
 	}
 	return ""
 }
@@ -3690,24 +3690,24 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x10PushChunkAsduRes\"\xb1\x03\n" +
 	"\aMsgBody\x12\x15\n" +
 	"\x06msg_id\x18\x01 \x01(\tR\x05msgId\x12\x18\n" +
-	"\astation\x18\x02 \x01(\tR\astation\x12\x17\n" +
-	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x12\n" +
-	"\x04host\x18\x04 \x01(\tR\x04host\x12\x12\n" +
-	"\x04port\x18\x05 \x01(\x05R\x04port\x12\x19\n" +
-	"\bpoint_id\x18\x06 \x01(\tR\apointId\x12\x12\n" +
-	"\x04asdu\x18\a \x01(\tR\x04asdu\x12 \n" +
-	"\fasdu_type_id\x18\b \x01(\x05R\n" +
+	"\astation\x18\x02 \x01(\tR\astation\x12\x19\n" +
+	"\blink_key\x18\x03 \x01(\tR\alinkKey\x12\x17\n" +
+	"\alink_id\x18\x04 \x01(\tR\x06linkId\x12\x12\n" +
+	"\x04host\x18\x05 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x06 \x01(\x05R\x04port\x12\x19\n" +
+	"\bpoint_id\x18\a \x01(\tR\apointId\x12\x12\n" +
+	"\x04asdu\x18\b \x01(\tR\x04asdu\x12 \n" +
+	"\fasdu_type_id\x18\t \x01(\x05R\n" +
 	"asduTypeId\x12\x1d\n" +
 	"\n" +
-	"point_type\x18\t \x01(\x05R\tpointType\x12\x10\n" +
-	"\x03coa\x18\n" +
-	" \x01(\rR\x03coa\x12\x19\n" +
-	"\bbody_raw\x18\v \x01(\tR\abodyRaw\x12\x12\n" +
-	"\x04time\x18\f \x01(\tR\x04time\x12\"\n" +
-	"\rmeta_data_raw\x18\r \x01(\tR\vmetaDataRaw\x12)\n" +
-	"\x02pm\x18\x0e \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
-	"\btrace_id\x18\x0f \x01(\tR\atraceId\x12\x19\n" +
-	"\blink_key\x18\x10 \x01(\tR\alinkKey\"\xd5\x01\n" +
+	"point_type\x18\n" +
+	" \x01(\x05R\tpointType\x12\x10\n" +
+	"\x03coa\x18\v \x01(\rR\x03coa\x12\x19\n" +
+	"\bbody_raw\x18\f \x01(\tR\abodyRaw\x12\x12\n" +
+	"\x04time\x18\r \x01(\tR\x04time\x12\"\n" +
+	"\rmeta_data_raw\x18\x0e \x01(\tR\vmetaDataRaw\x12)\n" +
+	"\x02pm\x18\x0f \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
+	"\btrace_id\x18\x10 \x01(\tR\atraceId\"\xd5\x01\n" +
 	"\fPointMapping\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
