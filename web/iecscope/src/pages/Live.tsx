@@ -1,14 +1,12 @@
 import { useState } from 'react'
+import { Card, Table, Button, Space, Select, Tag, Switch, message } from 'antd'
+import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber } from '../lib/format'
-import { POINT_TYPES, pointTypeLabel, PointType } from '../types'
-import type { LatestItem } from '../types'
-import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
-import type { Column } from '../components/ui'
-import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
-import { LinkSelect, StationSelect, DeviceSelect } from '../components/selects'
-import { useBusinessTypes } from '../hooks/useBusinessTypes'
+import { POINT_TYPES, pointTypeLabel } from '../types'
+import type { LatestItem, StationItem, LinkItem } from '../types'
+import { useCotDict } from '../hooks/useCotDict'
 
 interface Props {
   settings: Settings
@@ -19,141 +17,230 @@ interface Props {
   onError: (message: string) => void
 }
 
-function flags(row: LatestItem): string {
-  const record = row.record
-  if (!record) return '-'
-  const active = [
-    record.ov ? 'OV' : '',
-    record.bl ? 'BL' : '',
-    record.sb ? 'SB' : '',
-    record.nt ? 'NT' : '',
-    record.iv ? 'IV' : '',
-  ].filter(Boolean)
-  return active.length > 0 ? active.join(' ') : '正常'
+function formatQuality(row: { iv: boolean; nt: boolean; sb: boolean; bl: boolean; ov: boolean }): string {
+  const flags: string[] = []
+  if (row.iv) flags.push('无效')
+  if (row.nt) flags.push('非当前')
+  if (row.sb) flags.push('取代')
+  if (row.bl) flags.push('闭锁')
+  if (row.ov) flags.push('溢出')
+  return flags.length === 0 ? '正常' : flags.join('·')
 }
 
 export function LivePage(props: Props) {
   const [pointType, setPointType] = useState(6)
-  const [businessType, setBusinessType] = useState('')
-  const [deviceId, setDeviceId] = useState('')
-  const [pageSize, setPageSize] = useState(200)
   const [items, setItems] = useState<LatestItem[]>([])
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
+  const [stations, setStations] = useState<StationItem[]>([])
+  const [links, setLinks] = useState<LinkItem[]>([])
+  const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
+  const { cotLabel } = useCotDict(props.settings, props.onError)
 
-  async function query(token = '') {
+  async function loadStations() {
+    try {
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      setStations(res.items ?? [])
+    } catch (error) {
+      message.error('加载场站失败')
+    }
+  }
+
+  async function loadLinks(station: string) {
+    if (!station) {
+      setLinks([])
+      return
+    }
+    try {
+      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
+        stationId: station,
+      })
+      setLinks(res.items ?? [])
+    } catch (error) {
+      message.error('加载装置失败')
+    }
+  }
+
+  React.useEffect(() => {
+    if (stations.length === 0) void loadStations()
+  }, [])
+
+  React.useEffect(() => {
+    void loadLinks(props.stationId)
+  }, [props.stationId])
+
+  async function query() {
     setLoading(true)
     try {
-      const res = await invoke<{ items: LatestItem[]; nextPageToken: string }>(props.settings, 'iecscope.queryLatest', {
-        scope: {
-          stationId: props.stationId || undefined,
-          linkId: props.linkId || undefined,
-          deviceIds: deviceId ? [deviceId] : undefined,
-          businessTypes: businessType ? [businessType] : undefined,
-        },
-        pointType,
-        pageSize,
-        pageToken: token,
-      })
-      setItems((prev) => (token ? [...prev, ...(res.items ?? [])] : res.items ?? []))
+      const res = await invoke<{ items: LatestItem[]; nextPageToken: string }>(
+        props.settings,
+        'iecscope.queryLatest',
+        {
+          scope: {
+            stationId: props.stationId || undefined,
+            linkId: props.linkId || undefined,
+          },
+          pointType,
+          pageSize: 200,
+          pageToken: nextToken || undefined,
+          includeBodyRaw,
+        }
+      )
+      setItems((prev) => (nextToken ? [...prev, ...(res.items ?? [])] : res.items ?? []))
       setNextToken(res.nextPageToken ?? '')
-      setLoaded(true)
+      if (!nextToken) message.success(`加载了 ${res.items?.length ?? 0} 个快照`)
       props.onError('')
     } catch (error) {
-      props.onError(error instanceof Error ? error.message : String(error))
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(msg)
     } finally {
       setLoading(false)
     }
   }
 
-  const columns: Column<LatestItem>[] = [
-    { key: 'point', title: 'pointId', render: (row) => <code className="mono">{row.point.pointId}</code> },
-    { key: 'station', title: '场站', render: (row) => row.point.stationId || '-' },
-    { key: 'link', title: '装置', render: (row) => row.point.linkId || '-' },
-    { key: 'device', title: '设备ID', render: (row) => row.point.deviceId || '-' },
-    { key: 'deviceName', title: '设备名称', render: (row) => row.point.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.point.businessType) },
+  const columns: ColumnsType<LatestItem> = [
     {
-      key: 'value',
-      title: '最新值',
-      align: 'right',
-      render: (row) =>
-        row.found && row.record ? <b className="value">{formatNumber(row.record.value)}</b> : <span className="tag muted">无数据</span>,
+      title: '点位ID',
+      key: 'pointId',
+      width: 200,
+      fixed: 'left',
+      render: (_, row) => <code style={{ fontSize: '12px', color: '#1890ff' }}>{row.point.pointId}</code>,
     },
     {
-      key: 'flags',
+      title: '场站',
+      key: 'stationId',
+      width: 100,
+      render: (_, row) => row.point.stationId,
+    },
+    {
+      title: '装置',
+      key: 'linkId',
+      width: 120,
+      render: (_, row) => <code style={{ fontSize: '11px' }}>{row.point.linkId}</code>,
+    },
+    {
+      title: '类型',
+      key: 'pointType',
+      width: 120,
+      render: (_, row) => <Tag color="blue">{pointTypeLabel(row.point.pointType)}</Tag>,
+    },
+    {
+      title: '最新值',
+      key: 'value',
+      width: 100,
+      align: 'right',
+      render: (_, row) => (row.record ? Number(row.record.value).toFixed(2) : '-'),
+    },
+    {
       title: '品质',
-      render: (row) => {
-        const text = flags(row)
-        return <span className={text === '正常' ? 'tag ok' : text === '-' ? 'tag muted' : 'tag warn'}>{text}</span>
+      key: 'quality',
+      width: 100,
+      render: (_, row) => {
+        if (!row.record) return '-'
+        const quality = formatQuality(row.record)
+        return <Tag color={quality === '正常' ? 'success' : 'warning'}>{quality}</Tag>
       },
     },
-    { key: 'ts', title: '时间', render: (row) => row.record?.ts ?? '-' },
-    { key: 'type', title: '类型', render: (row) => <span className="tag">{pointTypeLabel(row.point.pointType)}</span> },
+    {
+      title: '时间',
+      key: 'ts',
+      width: 180,
+      render: (_, row) => (row.record ? row.record.ts : '-'),
+    },
+    {
+      title: 'COT',
+      key: 'cot',
+      width: 140,
+      render: (_, row) => {
+        if (!row.record) return '-'
+        return `${row.record.cot} ${cotLabel(row.record.cot)}`
+      },
+    },
+    {
+      title: '设备',
+      key: 'deviceName',
+      width: 150,
+      render: (_, row) => row.point.deviceName || row.point.deviceId || '-',
+    },
   ]
 
   return (
-    <div className="page">
-      <Card
-        title="实时快照"
-        actions={
-          <button type="button" className="button primary" onClick={() => void query()} disabled={loading}>
-            {loading ? '查询中…' : '刷新快照'}
-          </button>
-        }
-      >
-        <div className="filters">
-          <Field label="场站" hint="自动加载场站列表">
-            <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
-          </Field>
-          <Field label="装置" hint="随场站自动刷新">
-            <LinkSelect settings={props.settings} stationId={props.stationId} value={props.linkId} onChange={props.onLinkChange} onError={props.onError} />
-          </Field>
-          <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
-          <Field label="设备" hint="支持关键词搜索">
-            <DeviceSelect
-              settings={props.settings}
-              stationId={props.stationId}
-              linkId={props.linkId}
-              value={deviceId}
-              onChange={setDeviceId}
-              onError={props.onError}
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>实时快照</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          查询点位最新值与时序状态
+        </p>
+      </div>
+
+      <Card style={{ marginBottom: 16 }}>
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space wrap>
+            <Select
+              placeholder="选择场站"
+              value={props.stationId || undefined}
+              onChange={props.onStationChange}
+              style={{ width: 200 }}
+              allowClear
+              showSearch
+              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
             />
-          </Field>
-          <Field label="点位类型">
-            <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
-              {POINT_TYPES.map((item: { value: PointType; label: string }) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="每页条数" hint="默认 200，最大 1000">
-            <input className="text-input" type="number" value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} />
-          </Field>
-        </div>
+            <Select
+              placeholder="选择装置"
+              value={props.linkId || undefined}
+              onChange={props.onLinkChange}
+              style={{ width: 200 }}
+              allowClear
+              showSearch
+              disabled={!props.stationId}
+              options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+            />
+            <Select
+              placeholder="点位类型"
+              value={pointType}
+              onChange={setPointType}
+              style={{ width: 200 }}
+              options={POINT_TYPES.map((pt) => ({ label: pt.label, value: pt.value }))}
+            />
+            <Switch
+              checkedChildren="完整 Body"
+              unCheckedChildren="精简"
+              checked={includeBodyRaw}
+              onChange={setIncludeBodyRaw}
+            />
+          </Space>
+          <Space>
+            <Button type="primary" icon={<ThunderboltOutlined />} onClick={() => { setItems([]); setNextToken(''); void query(); }} loading={loading}>
+              刷新快照
+            </Button>
+            <Button icon={<ReloadOutlined />} onClick={() => { setItems([]); setNextToken(''); void query(); }} loading={loading}>
+              重新加载
+            </Button>
+          </Space>
+        </Space>
       </Card>
+
       <Card
         title={`快照结果（${items.length}）`}
-        actions={
-          nextToken ? (
-            <button type="button" className="button ghost" onClick={() => void query(nextToken)} disabled={loading}>
-              加载更多
-            </button>
-          ) : null
-        }
-      >
-        {loading && items.length === 0 ? (
-          <Loading />
-        ) : items.length === 0 ? (
-          <Empty text={loaded ? '没有匹配的快照' : '点击「刷新快照」加载数据'} />
-        ) : (
-          <DataTable columns={columns} rows={items} rowKey={(row) => row.point.pointId} />
+        extra={nextToken && (
+          <Button onClick={() => void query()} loading={loading}>
+            加载更多
+          </Button>
         )}
+      >
+        <Table
+          columns={columns}
+          dataSource={items}
+          rowKey={(row) => row.point.pointId}
+          loading={loading}
+          pagination={false}
+          locale={{ emptyText: '点击「刷新快照」加载数据' }}
+          scroll={{ x: 1200 }}
+        />
       </Card>
     </div>
   )
 }
+
+import React from 'react'

@@ -1,11 +1,10 @@
 import { useState } from 'react'
+import { Card, Table, Button, Space, Statistic, Row, Col, Select, message } from 'antd'
+import { SearchOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber } from '../lib/format'
-import type { LinkItem } from '../types'
-import { Card, DataTable, Empty, Field, Loading, Stat } from '../components/ui'
-import type { Column } from '../components/ui'
-import { StationSelect } from '../components/selects'
+import type { LinkItem, StationItem } from '../types'
 
 interface Props {
   settings: Settings
@@ -17,7 +16,22 @@ interface Props {
 
 export function LinksPage(props: Props) {
   const [items, setItems] = useState<LinkItem[]>([])
+  const [stations, setStations] = useState<StationItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [stationLoading, setStationLoading] = useState(false)
+
+  async function loadStations() {
+    setStationLoading(true)
+    try {
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      setStations(res.items ?? [])
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error('加载场站失败: ' + msg)
+    } finally {
+      setStationLoading(false)
+    }
+  }
 
   async function query() {
     setLoading(true)
@@ -26,55 +40,141 @@ export function LinksPage(props: Props) {
         stationId: props.stationId || undefined,
       })
       setItems(res.items ?? [])
+      message.success(`加载了 ${res.items?.length ?? 0} 个装置`)
       props.onError('')
     } catch (error) {
-      props.onError(error instanceof Error ? error.message : String(error))
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(msg)
     } finally {
       setLoading(false)
     }
   }
 
-  const columns: Column<LinkItem>[] = [
-    { key: 'link', title: '装置链路', render: (row) => <code className="mono">{row.linkKey}</code> },
-    { key: 'station', title: '站点', render: (row) => row.stationId || '-' },
-    { key: 'points', title: '点位', align: 'right', render: (row) => formatNumber(row.pointCount) },
+  React.useEffect(() => {
+    if (stations.length === 0) {
+      void loadStations()
+    }
+  }, [])
+
+  const totalPoints = items.reduce((sum, row) => sum + (Number(row.pointCount) || 0), 0)
+
+  const columns: ColumnsType<LinkItem> = [
     {
-      key: 'op',
-      title: '',
+      title: '装置业务键',
+      dataIndex: 'linkKey',
+      key: 'linkKey',
+      width: 200,
+      fixed: 'left',
+      render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+    },
+    {
+      title: '技术标识',
+      dataIndex: 'linkId',
+      key: 'linkId',
+      width: 200,
+      render: (text) => <code style={{ fontSize: '12px' }}>{text}</code>,
+    },
+    {
+      title: '场站',
+      dataIndex: 'stationId',
+      key: 'stationId',
+      width: 150,
+    },
+    {
+      title: '点位数',
+      dataIndex: 'pointCount',
+      key: 'pointCount',
+      width: 120,
       align: 'right',
-      render: (row) => (
-        <button type="button" className="button ghost small" onClick={() => props.onOpenPoints(row.stationId, row.linkId)}>
-          点位
-        </button>
+      render: (val) => Number(val).toLocaleString(),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 120,
+      fixed: 'right',
+      render: (_, record) => (
+        <Button
+          type="link"
+          size="small"
+          icon={<LinkOutlined />}
+          onClick={() => props.onOpenPoints(record.stationId, record.linkId)}
+        >
+          查看点位
+        </Button>
       ),
     },
   ]
 
   return (
-    <div className="page">
-      <Card
-        title="装置筛选"
-        actions={
-          <button type="button" className="button primary" onClick={() => void query()} disabled={loading}>
-            {loading ? '查询中…' : '查询装置'}
-          </button>
-        }
-      >
-        <div className="filters">
-          <Field label="站点" hint="自动加载场站列表">
-            <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
-          </Field>
-        </div>
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>装置目录</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          按场站查询装置（采集链路）及其点位统计
+        </p>
+      </div>
+
+      <Card style={{ marginBottom: 16 }}>
+        <Space size="middle">
+          <Select
+            placeholder="选择场站"
+            value={props.stationId || undefined}
+            onChange={props.onStationChange}
+            style={{ width: 300 }}
+            allowClear
+            loading={stationLoading}
+            showSearch
+            filterOption={(input, option) =>
+              (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+            }
+            options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
+          />
+          <Button type="primary" icon={<SearchOutlined />} onClick={() => void query()} loading={loading}>
+            查询装置
+          </Button>
+          <Button icon={<ReloadOutlined />} onClick={() => void query()} loading={loading}>
+            刷新
+          </Button>
+        </Space>
       </Card>
+
       {items.length > 0 && (
-        <div className="stat-row">
-          <Stat label="装置数" value={formatNumber(items.length)} />
-          <Stat label="点位总数" value={formatNumber(items.reduce((sum, row) => sum + Number(row.pointCount), 0))} />
-        </div>
+        <Row gutter={16} style={{ marginBottom: 16 }}>
+          <Col xs={24} sm={12}>
+            <Card>
+              <Statistic title="装置数" value={items.length} suffix="个" />
+            </Card>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Card>
+              <Statistic title="点位总数" value={totalPoints} valueStyle={{ color: '#faad14' }} />
+            </Card>
+          </Col>
+        </Row>
       )}
-      <Card title="装置目录">
-        {loading ? <Loading /> : items.length === 0 ? <Empty text="点击「查询装置」加载目录" /> : <DataTable columns={columns} rows={items} rowKey={(row) => row.linkId} />}
+
+      <Card title={`装置目录（${items.length}）`}>
+        <Table
+          columns={columns}
+          dataSource={items}
+          rowKey="linkId"
+          loading={loading}
+          pagination={{
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (total) => `共 ${total} 条`,
+            defaultPageSize: 20,
+            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
+          }}
+          locale={{ emptyText: '点击「查询装置」加载目录' }}
+          scroll={{ x: 800 }}
+        />
       </Card>
     </div>
   )
 }
+
+// Add React import for useEffect
+import React from 'react'

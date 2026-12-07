@@ -42,3 +42,11 @@ IecScopeConf:
     - 127.0.0.1:21019
   NonBlock: true
   Timeout: 120000
+# 下游 ieccaller（IEC104 控制与设备维护）
+IecCallerConf:
+  # 使用 Nacos 发现时，注释 Endpoints 并启用 Target：
+  # Target: nacos://127.0.0.1:8848/iec-caller?namespaceid=public
+  Endpoints:
+    - 10.10.1.213:21004
+  NonBlock: true
+  Timeout: 120000

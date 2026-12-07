@@ -99,10 +99,10 @@ func (c *ClientCall) OnASDU(ctx context.Context, packet *asdu.ASDU) error {
 	ctx, cancel := c.newTaskContext(ctx)
 	defer cancel()
 	typeCh := client.GetTypeCh(packet.Type)
-	logx.WithContext(ctx).Debugf("received asdu | 收到 ASDU, asdu: %s(%d/%s), pointType: %s(%d/%s), cause: %s(%s), coa: %d",
+	logx.WithContext(ctx).Debugf("received asdu | 收到 ASDU, asdu: %s(%d/%s), pointType: %s(%d/%s), cot: %d(%s/%s), coa: %d",
 		typeCh.AsduTypeCh, typeCh.AsduTypeId, typeCh.Asdu,
 		typeCh.PointTypeCh, typeCh.PointType, typeCh.PointTypeName,
-		client.GenCOTName(packet.Coa.Cause), client.GenCOTNameZh(packet.Coa.Cause), packet.CommonAddr)
+		int(packet.Coa.Cause), client.GenCOTName(packet.Coa.Cause), client.GenCOTNameZh(packet.Coa.Cause), packet.CommonAddr)
 	c.handleASDU(ctx, packet)
 	return nil
 }
@@ -163,6 +163,7 @@ func (c *ClientCall) pushASDU(ctx context.Context, data *types.MsgBody, ioa uint
 			logx.Field("asduTypeId", data.AsduTypeId),
 			logx.Field("pointType", data.PointType),
 			logx.Field("coa", data.Coa),
+			logx.Field("cot", data.Cot),
 			logx.Field("ioa", ioa),
 		)
 		logx.WithContext(pushCtx).Errorf("push asdu failed | ASDU 推送失败, error: %v", err)
@@ -184,6 +185,7 @@ func (c *ClientCall) newMsgBody(ctx context.Context, packet *asdu.ASDU, msgId st
 		AsduTypeId: int(packet.Type),
 		PointType:  int(client.GetDataType(packet.Type)),
 		Coa:        uint(coa),
+		Cot:        int(packet.Coa.Cause),
 		Body:       body,
 		MetaData:   copyMetaData(c.cfg.MetaData),
 	}

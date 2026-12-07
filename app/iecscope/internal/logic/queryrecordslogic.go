@@ -7,6 +7,7 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/dbx"
 	"zero-service/common/iec104/util"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -83,6 +84,18 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	records := make([]*iecscope.PointRecord, 0, len(rows))
 	for _, row := range rows {
 		records = append(records, toPointRecord(row, info, in.GetIncludeBodyRaw()))
+	}
+	if len(records) > 0 {
+		keys := make([]model.DeviceKey, 0, len(records))
+		for _, record := range records {
+			keys = append(keys, deviceKeyOf(record.GetStationId(), record.GetDeviceId()))
+		}
+		names := deviceNameMap(l.ctx, l.svcCtx, keys)
+		for _, record := range records {
+			if name, ok := names[deviceKeyOf(record.GetStationId(), record.GetDeviceId())]; ok {
+				record.DeviceName = name
+			}
+		}
 	}
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {

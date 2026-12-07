@@ -136,10 +136,18 @@ export interface PointItem {
 
 // PointMappingItem 点位管理行（关系库映射，不含时序最新值）。
 export interface PointMappingItem {
-  pointId: string
+  id: string
+  createTime: string
+  updateTime: string
+  createUser: string
+  updateUser: string
+  deptCode: string
   stationId: string
   linkKey: string
   linkId: string
+  host: string
+  port: number
+  pointId: string
   coa: number
   ioa: number
   deviceId: string
@@ -155,6 +163,9 @@ export interface PointRecord {
   stationId: string
   linkId: string
   deviceId: string
+  coa: number
+  ioa: number
+  cot: number
   value: number
   valueType: PointValueType
   qds: number
@@ -168,15 +179,12 @@ export interface PointRecord {
   bodyTime: string
   bodyRaw?: string
   pointType: PointType
-  coa: number
-  ioa: number
   deviceName: string
   businessType: string
 }
 
 export interface LatestItem {
   point: PointItem
-  found: boolean
   record?: PointRecord
 }
 
@@ -308,9 +316,15 @@ export interface BusinessTypeItem {
 }
 
 export interface DeviceItem {
+  id: string
+  createTime: string
+  updateTime: string
+  deptCode: string
+  stationId: string
   deviceId: string
   deviceName: string
   pointCount: number
+  stationId: string
 }
 
 export interface TableColumn {
@@ -461,11 +475,12 @@ export interface ListBusinessTypesReq {
 
 export interface ListDevicesReq {
   stationId?: string
-  linkId?: string
+  linkIds?: string[]
   keyword?: string
   pageSize?: number
-  pageToken?: string
+  pageNum?: number
   deptCode?: string
+  pointIds?: string[]
 }
 
 export interface ListTablesReq {
@@ -541,7 +556,9 @@ export interface ListBusinessTypesRes {
 
 export interface ListDevicesRes {
   items: DeviceItem[]
-  nextPageToken: string
+  total: number
+  pageNum: number
+  pageSize: number
 }
 
 export interface ListTablesRes {

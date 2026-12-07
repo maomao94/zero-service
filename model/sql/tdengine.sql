@@ -53,6 +53,8 @@
 --
 -- 列名与 facade/streamevent/rawpoint 包的 Schema 定义保持一致
 -- （INSERT 已显式列出列名），新增或调整列时两处需同步。
+-- 公共头列含 cot（104 传送原因，直接取自报文：3=突发/自发，20=响应站召唤），
+-- 它是每条消息的独立属性（同一点位不同报文 cot 可能不同），故作为数据列而非 TAG。
 
 -- ---------------------------------------------------------------------------
 -- 1. 单点信息 SinglePointInfo：M_SP_NA_1、M_SP_TA_1、M_SP_TB_1
@@ -74,6 +76,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   asdu_type_id INT,
   -- 数据模型分类（MsgBody.pointType）
   point_type   INT,
+  cot   INT,
   -- 信息体时标原文（body.time），无时标 ASDU 为空字符串
   body_time    VARCHAR(32),
   -- 单点状态：true=合/动作，false=分/未动作
@@ -111,6 +114,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -133,6 +137,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- 双点状态：0=中间/不确定，1=开，2=合，3=不确定
   ioa_value    TINYINT,
@@ -157,6 +163,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -179,6 +186,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   asdu          VARCHAR(32),
   asdu_type_id  INT,
   point_type    INT,
+  cot    INT,
+
   body_time     VARCHAR(32),
   -- 步位置值，范围 -64 ~ 63（body.value.val）
   ioa_value    TINYINT,
@@ -205,6 +214,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -227,6 +237,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- 32 位比特串，每个比特位表示一个状态；uint32 全量落入 BIGINT
   ioa_value    BIGINT,
@@ -251,6 +263,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -274,6 +287,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- 原始归一化值，范围 -32768 ~ 32767
   ioa_value    SMALLINT,
@@ -298,6 +313,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -320,6 +336,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- 标度化值，int16
   ioa_value    SMALLINT,
@@ -344,6 +362,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -366,6 +385,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- IEEE 754 单精度浮点数，通常直接表示工程值
   ioa_value    FLOAT,
@@ -390,6 +411,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -413,6 +435,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
   asdu             VARCHAR(32),
   asdu_type_id     INT,
   point_type       INT,
+  cot       INT,
+
   body_time        VARCHAR(32),
   -- 计数器读数（body.value.counterReading）
   counter_reading  BIGINT,
@@ -439,6 +463,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -461,6 +486,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- 事件状态（body.event）
   event        SMALLINT,
@@ -489,6 +516,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -512,6 +540,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- 成组启动事件位串（body.event），按设备点表解释
   event        SMALLINT,
@@ -537,6 +567,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -560,6 +591,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- 输出电路信息位串（body.oci）
   oci          SMALLINT,
@@ -585,6 +618,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -608,6 +642,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   -- 状态和状态变位检出（body.scd）：低 16 位当前状态，高 16 位变位检出
   scd          BIGINT,
@@ -632,6 +668,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
@@ -655,6 +692,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
   asdu         VARCHAR(32),
   asdu_type_id INT,
   point_type   INT,
+  cot   INT,
+
   body_time    VARCHAR(32),
   body_raw     VARCHAR(8192),
   -- 点位映射设备名称（冗余快照）
@@ -671,6 +710,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
   tag_link_id  VARCHAR(64),
   -- 104 公共地址
   tag_coa      INT,
+
   -- 104 信息对象地址
   tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）

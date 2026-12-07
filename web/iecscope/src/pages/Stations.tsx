@@ -1,10 +1,10 @@
 import { useState } from 'react'
+import { Card, Table, Button, Input, Space, Statistic, Row, Col, message } from 'antd'
+import { SearchOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber } from '../lib/format'
 import type { StationItem } from '../types'
-import { Card, DataTable, Empty, ErrorBox, Field, Loading, Stat } from '../components/ui'
-import type { Column } from '../components/ui'
 
 interface Props {
   settings: Settings
@@ -21,72 +21,131 @@ export function StationsPage(props: Props) {
     setLoading(true)
     try {
       const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {
-        stationId: stationId.trim() || undefined,
+        stationId: stationId || undefined,
       })
       setItems(res.items ?? [])
+      message.success(`加载了 ${res.items?.length ?? 0} 个场站`)
       props.onError('')
     } catch (error) {
-      props.onError(error instanceof Error ? error.message : String(error))
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(msg)
     } finally {
       setLoading(false)
     }
   }
 
-  const columns: Column<StationItem>[] = [
+  const totalLinks = items.reduce((sum, row) => sum + (Number(row.linkCount) || 0), 0)
+  const totalPoints = items.reduce((sum, row) => sum + (Number(row.pointCount) || 0), 0)
+
+  const columns: ColumnsType<StationItem> = [
     {
-      key: 'station',
-      title: '站点',
-      render: (row) => <code className="mono">{row.stationId || '-'}</code>,
+      title: '场站标识',
+      dataIndex: 'stationId',
+      key: 'stationId',
+      width: 200,
+      fixed: 'left',
+      render: (text) => <strong style={{ color: '#1890ff' }}>{text}</strong>,
     },
-    { key: 'links', title: '装置', align: 'right', render: (row) => formatNumber(row.linkCount) },
-    { key: 'points', title: '点位', align: 'right', render: (row) => formatNumber(row.pointCount) },
     {
-      key: 'op',
-      title: '',
+      title: '装置数',
+      dataIndex: 'linkCount',
+      key: 'linkCount',
+      width: 120,
       align: 'right',
-      render: (row) => (
-        <button type="button" className="button ghost small" onClick={() => props.onOpenLinks(row.stationId)}>
-          装置
-        </button>
+      render: (val) => Number(val).toLocaleString(),
+    },
+    {
+      title: '点位数',
+      dataIndex: 'pointCount',
+      key: 'pointCount',
+      width: 120,
+      align: 'right',
+      render: (val) => Number(val).toLocaleString(),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 120,
+      fixed: 'right',
+      render: (_, record) => (
+        <Button
+          type="link"
+          size="small"
+          icon={<LinkOutlined />}
+          onClick={() => props.onOpenLinks(record.stationId)}
+        >
+          查看装置
+        </Button>
       ),
     },
   ]
 
   return (
-    <div className="page">
-      <Card
-        title="站点目录"
-        actions={
-          <button type="button" className="button primary" onClick={() => void query()} disabled={loading}>
-            {loading ? '查询中…' : '查询站点'}
-          </button>
-        }
-      >
-        <div className="filters">
-          <Field label="站点标识（可选）">
-            <input
-              className="text-input"
-              type="text"
-              value={stationId}
-              placeholder="精确过滤某个站点"
-              onChange={(event) => setStationId(event.target.value)}
-            />
-          </Field>
-        </div>
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>场站概览</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          查询已映射的场站及其装置、点位统计
+        </p>
+      </div>
+
+      <Card style={{ marginBottom: 16 }}>
+        <Space size="middle">
+          <Input
+            placeholder="精确过滤某个场站"
+            value={stationId}
+            onChange={(e) => setStationId(e.target.value)}
+            style={{ width: 300 }}
+            allowClear
+            onPressEnter={() => void query()}
+          />
+          <Button type="primary" icon={<SearchOutlined />} onClick={() => void query()} loading={loading}>
+            查询场站
+          </Button>
+          <Button icon={<ReloadOutlined />} onClick={() => void query()} loading={loading}>
+            刷新
+          </Button>
+        </Space>
       </Card>
 
-      {loading && <Loading />}
-      {!loading && items.length > 0 && (
-        <div className="stat-row">
-          <Stat label="站点数" value={formatNumber(items.length)} />
-          <Stat label="装置总数" value={formatNumber(items.reduce((sum, row) => sum + Number(row.linkCount), 0))} />
-          <Stat label="点位总数" value={formatNumber(items.reduce((sum, row) => sum + Number(row.pointCount), 0))} />
-        </div>
+      {items.length > 0 && (
+        <Row gutter={16} style={{ marginBottom: 16 }}>
+          <Col xs={24} sm={8}>
+            <Card>
+              <Statistic title="场站数" value={items.length} suffix="个" />
+            </Card>
+          </Col>
+          <Col xs={24} sm={8}>
+            <Card>
+              <Statistic title="装置总数" value={totalLinks} valueStyle={{ color: '#52c41a' }} />
+            </Card>
+          </Col>
+          <Col xs={24} sm={8}>
+            <Card>
+              <Statistic title="点位总数" value={totalPoints} valueStyle={{ color: '#faad14' }} />
+            </Card>
+          </Col>
+        </Row>
       )}
-      <Card title="站点目录">
-        {loading ? <Loading /> : items.length === 0 ? <Empty text="点击「查询站点」加载目录" /> : <DataTable columns={columns} rows={items} rowKey={(row) => row.stationId} />}
+
+      <Card title={`场站目录（${items.length}）`}>
+        <Table
+          columns={columns}
+          dataSource={items}
+          rowKey="stationId"
+          loading={loading}
+          pagination={{
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (total) => `共 ${total} 条`,
+            defaultPageSize: 20,
+            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
+          }}
+          locale={{ emptyText: '点击「查询场站」加载目录' }}
+          scroll={{ x: 600 }}
+        />
       </Card>
-      <ErrorBox message={null} />
     </div>
   )
 }

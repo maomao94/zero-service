@@ -693,18 +693,21 @@ type MsgBody struct {
 	PointType int32 `protobuf:"varint,10,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	// 公共地址（范围：1-65534,全局地址65535保留）
 	Coa uint32 `protobuf:"varint,11,opt,name=coa,proto3" json:"coa,omitempty"`
+	// 传送原因（COT），直接取自 ASDU 报文，不做名称映射：
+	// 3=突发/自发（真实变化），20=响应站召唤（总召唤快照）。
+	Cot int32 `protobuf:"varint,12,opt,name=cot,proto3" json:"cot,omitempty"`
 	// 信息体对象（结构随 asduTypeId 变化）
 	// JSON 文本，内容等价于 Kafka、MQTT 通道 payload 的 body 子对象；
 	// 按 typeId 解析为本文件对应的信息体 message，或直接转 map。
-	BodyRaw string `protobuf:"bytes,12,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
+	BodyRaw string `protobuf:"bytes,13,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
 	// 消息推送时间戳（格式：`YYYY-MM-DD HH:mm:ss.SSSSSS`,UTC+8时区）
-	Time string `protobuf:"bytes,13,opt,name=time,proto3" json:"time,omitempty"`
+	Time string `protobuf:"bytes,14,opt,name=time,proto3" json:"time,omitempty"`
 	// 应用级元数据（如：应用ID、用户信息、场站信息等）
 	// JSON 文本，键由采集配置决定、无固定结构，只能转 map。
-	MetaDataRaw string        `protobuf:"bytes,14,opt,name=meta_data_raw,json=metaDataRaw,proto3" json:"meta_data_raw,omitempty"`
-	Pm          *PointMapping `protobuf:"bytes,15,opt,name=pm,proto3" json:"pm,omitempty"`
+	MetaDataRaw string        `protobuf:"bytes,15,opt,name=meta_data_raw,json=metaDataRaw,proto3" json:"meta_data_raw,omitempty"`
+	Pm          *PointMapping `protobuf:"bytes,16,opt,name=pm,proto3" json:"pm,omitempty"`
 	// IEC104 帧关联ID（同一帧拆分出来的多条消息共享）
-	TraceId       string `protobuf:"bytes,16,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	TraceId       string `protobuf:"bytes,17,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -812,6 +815,13 @@ func (x *MsgBody) GetPointType() int32 {
 func (x *MsgBody) GetCoa() uint32 {
 	if x != nil {
 		return x.Coa
+	}
+	return 0
+}
+
+func (x *MsgBody) GetCot() int32 {
+	if x != nil {
+		return x.Cot
 	}
 	return 0
 }
@@ -3687,7 +3697,7 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x10PushChunkAsduReq\x12\x11\n" +
 	"\x04t_id\x18\x01 \x01(\tR\x03tId\x12/\n" +
 	"\bmsg_body\x18\x02 \x03(\v2\x14.streamevent.MsgBodyR\amsgBody\"\x12\n" +
-	"\x10PushChunkAsduRes\"\xb1\x03\n" +
+	"\x10PushChunkAsduRes\"\xc3\x03\n" +
 	"\aMsgBody\x12\x15\n" +
 	"\x06msg_id\x18\x01 \x01(\tR\x05msgId\x12\x18\n" +
 	"\astation\x18\x02 \x01(\tR\astation\x12\x19\n" +
@@ -3702,12 +3712,13 @@ const file_streamevent_proto_rawDesc = "" +
 	"\n" +
 	"point_type\x18\n" +
 	" \x01(\x05R\tpointType\x12\x10\n" +
-	"\x03coa\x18\v \x01(\rR\x03coa\x12\x19\n" +
-	"\bbody_raw\x18\f \x01(\tR\abodyRaw\x12\x12\n" +
-	"\x04time\x18\r \x01(\tR\x04time\x12\"\n" +
-	"\rmeta_data_raw\x18\x0e \x01(\tR\vmetaDataRaw\x12)\n" +
-	"\x02pm\x18\x0f \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
-	"\btrace_id\x18\x10 \x01(\tR\atraceId\"\xd5\x01\n" +
+	"\x03coa\x18\v \x01(\rR\x03coa\x12\x10\n" +
+	"\x03cot\x18\f \x01(\x05R\x03cot\x12\x19\n" +
+	"\bbody_raw\x18\r \x01(\tR\abodyRaw\x12\x12\n" +
+	"\x04time\x18\x0e \x01(\tR\x04time\x12\"\n" +
+	"\rmeta_data_raw\x18\x0f \x01(\tR\vmetaDataRaw\x12)\n" +
+	"\x02pm\x18\x10 \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
+	"\btrace_id\x18\x11 \x01(\tR\atraceId\"\xd5\x01\n" +
 	"\fPointMapping\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +

@@ -6,6 +6,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/carbonx"
 	"zero-service/common/errx"
 	"zero-service/common/iec104/util"
 	"zero-service/model"
@@ -70,16 +71,25 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 	items := make([]*iecscope.PointMappingItem, 0, len(rows))
 	for i := range rows {
 		m := &rows[i]
+		pm := m.ToPointMapping()
 		items = append(items, &iecscope.PointMappingItem{
-			PointId:      m.PointId.String,
+			Id:           m.Id,
+			CreateTime:   carbonx.FormatDateTimeMicro(m.CreateTime),
+			UpdateTime:   carbonx.FormatDateTimeMicro(m.UpdateTime),
+			CreateUser:   m.CreateUser,
+			UpdateUser:   m.UpdateUser,
+			DeptCode:     m.DeptCode,
 			StationId:    m.Station,
 			LinkKey:      m.LinkKey,
 			LinkId:       m.LinkId,
+			Host:         m.Host,
+			Port:         int32(m.Port),
+			PointId:      m.PointId.String,
 			Coa:          int32(m.Coa),
 			Ioa:          int32(m.Ioa),
-			DeviceId:     m.DeviceId,
-			DeviceName:   m.DeviceName,
-			BusinessType: m.BusinessType,
+			DeviceId:     pm.DeviceId,
+			DeviceName:   pm.DeviceName,
+			BusinessType: pm.BusinessType,
 			EnablePush:   int32(m.EnablePush),
 			Description:  m.Description.String,
 		})

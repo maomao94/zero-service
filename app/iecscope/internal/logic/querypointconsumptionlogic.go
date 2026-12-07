@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -92,6 +93,11 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	deviceKeys := make([]model.DeviceKey, 0, len(rows))
+	for _, row := range rows {
+		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
+	}
+	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
 	samples := make([]*iecscope.ConsumptionSample, 0, len(rows))
 	for _, row := range rows {
 		first := valueFloat(row.FirstValue)
@@ -112,7 +118,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 			PointCount:   1,
 			CounterReset: reset,
 			DeviceId:     row.DeviceID,
-			DeviceName:   valueString(row.DeviceName),
+			DeviceName:   names[deviceKeyOf(row.StationID, row.DeviceID)],
 			BusinessType: row.BusinessType,
 		})
 	}
@@ -136,7 +142,6 @@ func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFil
 		goqu.L("COUNT(*)").As("sample_count"),
 		goqu.L("MAX(CAST(has_carry AS INT))").As("has_carry"),
 		goqu.L("MAX(CAST(is_adjusted AS INT))").As("is_adjusted"),
-		goqu.L("MAX(device_name)").As("device_name"),
 	)
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)

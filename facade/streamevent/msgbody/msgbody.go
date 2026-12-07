@@ -31,6 +31,7 @@ func FromJSON(raw string) *streamevent.MsgBody {
 		AsduTypeId:  int32(result.Get("asduTypeId").Int()),
 		PointType:   int32(result.Get("pointType").Int()),
 		Coa:         uint32(result.Get("coa").Int()),
+		Cot:         int32(result.Get("cot").Int()),
 		BodyRaw:     result.Get("body").Raw,
 		Time:        result.Get("time").String(),
 		MetaDataRaw: result.Get("metaData").String(),

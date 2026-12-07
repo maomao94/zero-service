@@ -6,7 +6,6 @@ import (
 
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/common/iec104/client"
-	"zero-service/common/iec104/util"
 	"zero-service/common/mqttx/broadcast"
 	"zero-service/model"
 
@@ -318,29 +317,19 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 				}
 			}
 		}
-		if len(in.KeyInfos) > 0 {
-			for _, info := range in.KeyInfos {
-				pointID := info.PointId
-				if pointID == "" {
-					// link_id 由 link_key 派生，广播请求必须携带 linkId，不再由 host/port 计算。
-					pointID = util.PointID(info.LinkId, uint32(info.Coa), info.Ioa)
+		if len(in.DeviceInfos) > 0 {
+			for _, info := range in.DeviceInfos {
+				if info == nil || info.Station == "" || info.DeviceId == "" {
+					continue
 				}
-				key := b.store.GenerateCacheKey(pointID)
-				if _, exists := b.store.GetCache(ctx, key); exists {
-					if err := b.store.RemoveCache(ctx, key); err != nil {
-						logx.WithContext(ctx).WithFields(
-							logx.Field("component", "broadcast"),
-							logx.Field("channel", "mqtt"),
-							logx.Field("pointId", pointID),
-							logx.Field("host", info.Host),
-							logx.Field("port", info.Port),
-							logx.Field("coa", info.Coa),
-							logx.Field("ioa", info.Ioa),
-							logx.Field("error", err),
-						).Errorw("remove mqtt broadcast cache failed | 移除 MQTT 广播缓存失败")
-						continue
-					}
-					clearedCount++
+				if err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId); err != nil {
+					logx.WithContext(ctx).WithFields(
+						logx.Field("component", "broadcast"),
+						logx.Field("channel", "mqtt"),
+						logx.Field("station", info.Station),
+						logx.Field("deviceId", info.DeviceId),
+						logx.Field("error", err),
+					).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
 				}
 			}
 		}

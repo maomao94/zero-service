@@ -17,16 +17,19 @@ type MsgBody struct {
 	Host   string `json:"host"`
 	Port   int    `json:"port"`
 	// PointId 点位全局唯一标识，格式 <linkId>_<coa>_<ioa>（明文十进制）。
-	PointId    string         `json:"pointId"`
-	Asdu       string         `json:"asdu"`
-	AsduTypeId int            `json:"asduTypeId"` // 104 类型标识符
-	PointType  int            `json:"pointType"`  // 业务汇总分类
-	Coa        uint           `json:"coa"`        // 公共地址
-	Body       IoaGetter      `json:"body"`
-	Time       string         `json:"time"`
-	MetaData   map[string]any `json:"metaData,omitempty"`
-	Pm         *PointMapping  `json:"pm,omitempty"`
-	TraceId    string         `json:"traceId,omitempty"`
+	PointId    string `json:"pointId"`
+	Asdu       string `json:"asdu"`
+	AsduTypeId int    `json:"asduTypeId"` // 104 类型标识符
+	PointType  int    `json:"pointType"`  // 业务汇总分类
+	Coa        uint   `json:"coa"`        // 公共地址
+	// Cot 传送原因（COT），直接取自 ASDU 报文，不做名称映射：
+	// 3=突发/自发（真实变化），20=响应站召唤（总召唤快照）。
+	Cot      int            `json:"cot"`
+	Body     IoaGetter      `json:"body"`
+	Time     string         `json:"time"`
+	MetaData map[string]any `json:"metaData,omitempty"`
+	Pm       *PointMapping  `json:"pm,omitempty"`
+	TraceId  string         `json:"traceId,omitempty"`
 }
 
 type PointMapping struct {

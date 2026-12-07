@@ -374,6 +374,23 @@ func normalizePageSize(size int64, defaultValue, maxValue int) (int, error) {
 	return int(size), nil
 }
 
+// normalizePage 归一化页码和页大小，返回 (pageNum, pageSize, error)。
+func normalizePage(page, size int64, defaultSize, maxSize int) (int64, int64, error) {
+	if page <= 0 {
+		page = 1
+	}
+	if size < 0 {
+		return 0, 0, paramRange("pageSize 不能为负数")
+	}
+	if size == 0 {
+		size = int64(defaultSize)
+	}
+	if size > int64(maxSize) {
+		return 0, 0, paramRange("pageSize 最大为 %d", maxSize)
+	}
+	return page, size, nil
+}
+
 // formatMicroTime 以微秒精度格式化时间字面量，零值返回空串。
 // 输出为业务时区（carbonx 默认 Asia/Shanghai）墙钟文本，不带时区偏移；
 // 与 TDengine 连接 DSN 的 timezone=Asia%2FShanghai 会话时区对齐。
