@@ -38,7 +38,7 @@ export function PointSelect(props: PointSelectProps) {
     try {
       const res = await invoke<{ items: PointMappingItem[] }>(settings, 'iecscope.listPoints', {
         stationId: stationId ?? undefined,
-        pageSize: 500,
+        pageSize: 200,
         pageNum: 1,
       })
       setPoints(res.items ?? [])

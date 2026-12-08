@@ -153,7 +153,7 @@ export function StatsPage(props: Props) {
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
         interval,
         groupBy,
-        pageSize: 500,
+        pageSize: 200,
       })
       setConsumption(res.samples ?? [])
       message.success(`加载了 ${res.samples?.length ?? 0} 条累计量统计`)
@@ -177,7 +177,7 @@ export function StatsPage(props: Props) {
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
         interval,
         groupBy,
-        pageSize: 500,
+        pageSize: 200,
       })
       setAnalog(res.samples ?? [])
       message.success(`加载了 ${res.samples?.length ?? 0} 条模拟量统计`)

@@ -39,7 +39,7 @@ export function SeriesPage(props: Props) {
           pointId,
           startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
           endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
-          pageSize: 5000,
+          pageSize: 200,
           pageToken: nextToken || undefined,
           desc,
           downsample: useDownsample ? { interval, func: aggFunc } : undefined,
@@ -101,15 +101,12 @@ export function SeriesPage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Select
-              showSearch
-              placeholder="输入点位 ID"
-              value={pointId || undefined}
-              onChange={setPointId}
-              style={{ width: 300 }}
+            <Input
+              placeholder="输入点位 ID（例如：330KV.h1jaznsxoz9hrdxfpc8i.1.1001）"
+              value={pointId}
+              onChange={(e) => setPointId(e.target.value)}
+              style={{ width: 400 }}
               allowClear
-              options={[]}
-              notFoundContent="请输入完整点位 ID"
             />
             <DatePicker
               showTime
