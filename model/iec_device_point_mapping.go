@@ -534,7 +534,7 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 		return &mapping, nil // 无可更新字段
 	}
 
-	if err := s.db.WithContext(ctx).Model(mapping).Updates(filtered).Error; err != nil {
+	if err := s.db.WithContext(ctx).Model(&mapping).Updates(filtered).Error; err != nil {
 		return nil, err
 	}
 
