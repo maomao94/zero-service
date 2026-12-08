@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Card, Table, Button, Space, Select, Tag, Switch, message, Tooltip } from 'antd'
+import { Card, Table, Button, Space, Switch, message, Tag } from 'antd'
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { POINT_TYPES, pointTypeLabel } from '../types'
-import type { LatestItem, StationItem, LinkItem, DeviceItem, BusinessTypeItem, PointMappingItem } from '../types'
+import { pointTypeLabel } from '../types'
+import type { LatestItem, LinkItem } from '../types'
 import { useCotDict } from '../hooks/useCotDict'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -32,25 +33,12 @@ export function LivePage(props: Props) {
   const [items, setItems] = useState<LatestItem[]>([])
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
-  const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
   const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
   const [pointIds, setPointIds] = useState<string[]>([])
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessTypes, setBusinessTypes] = useState<string[]>([])
-  const [devices, setDevices] = useState<DeviceItem[]>([])
-  const [bizTypes, setBizTypes] = useState<BusinessTypeItem[]>([])
-  const [availablePoints, setAvailablePoints] = useState<PointMappingItem[]>([])
   const { cotLabel } = useCotDict(props.settings, props.onError)
-
-  async function loadStations() {
-    try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
-      setStations(res.items ?? [])
-    } catch (error) {
-      message.error('加载场站失败')
-    }
-  }
 
   async function loadLinks(station: string) {
     if (!station) {
@@ -67,60 +55,9 @@ export function LivePage(props: Props) {
     }
   }
 
-  async function loadDevices() {
-    try {
-      const res = await invoke<{ items: DeviceItem[] }>(props.settings, 'iecscope.listDevices', {
-        stationId: props.stationId || undefined,
-        linkIds: props.linkId ? [props.linkId] : undefined,
-        pageSize: 200,
-      })
-      setDevices(res.items ?? [])
-    } catch (error) {
-      message.error('加载设备失败')
-    }
-  }
-
-  async function loadBusinessTypes() {
-    try {
-      const res = await invoke<{ items: BusinessTypeItem[] }>(props.settings, 'iecscope.listBusinessTypes', {
-        includeDisabled: false,
-      })
-      setBizTypes((res.items ?? []).sort((a, b) => a.sort - b.sort))
-    } catch (error) {
-      message.error('加载业务类型失败')
-    }
-  }
-
-  async function loadAvailablePoints() {
-    try {
-      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
-      const targetLink = links.find((l) => l.linkId === props.linkId)
-      const res = await invoke<{ items: PointMappingItem[] }>(props.settings, 'iecscope.listPoints', {
-        stationId: props.stationId || undefined,
-        linkKey: targetLink?.linkKey || undefined,
-        pageSize: 200,
-      })
-      setAvailablePoints(res.items ?? [])
-    } catch (error) {
-      message.error('加载点位失败')
-    }
-  }
-
-  React.useEffect(() => {
-    if (stations.length === 0) void loadStations()
-    if (bizTypes.length === 0) void loadBusinessTypes()
-  }, [])
-
-  // 加载links（依赖stationId）
   React.useEffect(() => {
     void loadLinks(props.stationId)
   }, [props.stationId])
-
-  // 加载devices和points（依赖stationId、linkId和links，因为loadAvailablePoints内部使用links.find反查linkKey）
-  React.useEffect(() => {
-    void loadDevices()
-    void loadAvailablePoints()
-  }, [props.stationId, props.linkId, links])
 
   async function query() {
     setLoading(true)
@@ -233,135 +170,53 @@ export function LivePage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Select
-              placeholder="选择场站"
-              value={props.stationId || undefined}
-              onChange={props.onStationChange}
-              style={{ width: 200 }}
-              allowClear
-              showSearch
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
+            <StationSelect
+              settings={props.settings}
+              value={props.stationId}
+              onChange={(val) => {
+                const stationId = Array.isArray(val) ? (val[0] || '') : (val || '');
+                props.onStationChange(stationId);
+              }}
             />
-            <Select
-              placeholder="选择装置"
-              value={props.linkId || undefined}
-              onChange={props.onLinkChange}
-              style={{ width: 250 }}
-              allowClear
-              showSearch
-              disabled={!props.stationId}
-              options={links.map((l) => ({ 
-                label: (
-                  <Tooltip 
-                    title={
-                      <div>
-                        <div><strong>装置业务键：</strong>{l.linkKey}</div>
-                        <div><strong>装置ID：</strong>{l.linkId}</div>
-                        <div><strong>所属站点：</strong>{l.stationId}</div>
-                        <div><strong>关联点位：</strong>{l.pointCount}个</div>
-                      </div>
-                    }
-                    placement="right"
-                    mouseEnterDelay={0.3}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div>{l.linkKey}</div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          站点：{l.stationId}
-                        </Tag>
-                        <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          {l.pointCount}个点位
-                        </Tag>
-                      </div>
-                    </div>
-                  </Tooltip>
-                ),
-                value: l.linkId 
-              }))}
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
+            <LinkSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              value={props.linkId}
+              onChange={(val) => {
+                const linkId = Array.isArray(val) ? (val[0] || '') : (val || '');
+                props.onLinkChange(linkId);
+              }}
             />
-            <Select
-              placeholder="点位类型"
+            <PointTypeSelect
               value={pointType}
               onChange={setPointType}
-              style={{ width: 200 }}
-              options={POINT_TYPES.map((pt) => ({ label: pt.label, value: pt.value }))}
             />
-            <Select
+            <PointSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              linkId={props.linkId}
+              links={links}
+              value={pointIds}
+              onChange={(value) => setPointIds(Array.isArray(value) ? value : (value ? [value] : []))}
               mode="multiple"
               placeholder="选择点位（最多200个）"
-              value={pointIds}
-              onChange={setPointIds}
               style={{ width: 300 }}
-              allowClear
-              showSearch
-              maxTagCount="responsive"
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              options={availablePoints.map((p) => ({ label: p.pointId, value: p.pointId }))}
             />
-            <Select
+            <DeviceSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              value={deviceIds}
+              onChange={(value) => setDeviceIds(Array.isArray(value) ? value : (value ? [value] : []))}
               mode="multiple"
               placeholder="选择设备"
-              value={deviceIds}
-              onChange={setDeviceIds}
               style={{ width: 300 }}
-              allowClear
-              showSearch
-              maxTagCount="responsive"
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              options={devices.map((d) => ({
-                label: (
-                  <Tooltip 
-                    title={
-                      <div>
-                        <div><strong>设备ID：</strong>{d.deviceId}</div>
-                        <div><strong>设备名称：</strong>{d.deviceName || '-'}</div>
-                        <div><strong>所属站点：</strong>{d.stationId}</div>
-                        <div><strong>关联点位：</strong>{d.pointCount}个</div>
-                      </div>
-                    }
-                    placement="right"
-                    mouseEnterDelay={0.3}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div>{d.deviceId} {d.deviceName && `(${d.deviceName})`}</div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          站点：{d.stationId}
-                        </Tag>
-                        <Tag color="green" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          {d.pointCount}个点位
-                        </Tag>
-                      </div>
-                    </div>
-                  </Tooltip>
-                ),
-                value: d.deviceId
-              }))}
             />
-            <Select
-              mode="multiple"
-              placeholder="选择业务类型"
+            <BusinessTypeSelect
+              settings={props.settings}
               value={businessTypes}
-              onChange={setBusinessTypes}
+              onChange={(value) => setBusinessTypes(Array.isArray(value) ? value : (value ? [value] : []))}
+              mode="multiple"
               style={{ width: 200 }}
-              allowClear
-              showSearch
-              maxTagCount="responsive"
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              options={bizTypes.map((bt) => ({ label: bt.name, value: bt.code }))}
             />
             <Switch
               checkedChildren="完整 Body"

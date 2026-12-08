@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
-import { Card, Button, Space, DatePicker, Select, Switch, Statistic, Row, Col, message, Tag, Tooltip } from 'antd'
+import { Card, Button, Space, DatePicker, Select, Switch, Statistic, Row, Col, message } from 'antd'
 import { LineChartOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { SeriesPoint, StationItem, LinkItem, PointMappingItem } from '../types'
+import type { SeriesPoint, LinkItem } from '../types'
+import { StationSelect, LinkSelect, PointSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -26,18 +27,7 @@ export function SeriesPage(props: Props) {
   const [useDownsample, setUseDownsample] = useState(false)
   const [interval, setInterval] = useState('1m')
   const [aggFunc, setAggFunc] = useState(1)
-  const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
-  const [availablePoints, setAvailablePoints] = useState<PointMappingItem[]>([])
-
-  async function loadStations() {
-    try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
-      setStations(res.items ?? [])
-    } catch (error) {
-      message.error('加载场站失败')
-    }
-  }
 
   async function loadLinks(station: string) {
     if (!station) {
@@ -54,38 +44,9 @@ export function SeriesPage(props: Props) {
     }
   }
 
-  async function loadAvailablePoints() {
-    if (!stationId) {
-      setAvailablePoints([])
-      return
-    }
-    try {
-      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
-      const targetLink = links.find((l) => l.linkId === linkId)
-      const res = await invoke<{ items: PointMappingItem[] }>(props.settings, 'iecscope.listPoints', {
-        stationId: stationId || undefined,
-        linkKey: targetLink?.linkKey || undefined,
-        pageSize: 200,
-      })
-      setAvailablePoints(res.items ?? [])
-    } catch (error) {
-      message.error('加载点位失败')
-    }
-  }
-
-  React.useEffect(() => {
-    if (stations.length === 0) void loadStations()
-  }, [])
-
-  // 加载links（依赖stationId）
   React.useEffect(() => {
     void loadLinks(stationId)
   }, [stationId])
-
-  // 加载points（依赖stationId、linkId和links，因为loadAvailablePoints内部使用links.find反查linkKey）
-  React.useEffect(() => {
-    void loadAvailablePoints()
-  }, [stationId, linkId, links])
 
   async function query() {
     if (pointIds.length === 0) {
@@ -164,71 +125,37 @@ export function SeriesPage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Select
-              placeholder="选择场站"
-              value={stationId || undefined}
-              onChange={(val) => { setStationId(val || ''); setLinkId(''); setPointIds([]); }}
-              style={{ width: 200 }}
-              allowClear
-              showSearch
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
+            <StationSelect
+              settings={props.settings}
+              value={stationId}
+              onChange={(val) => { 
+                setStationId(val || ''); 
+                setLinkId(''); 
+                setPointIds([]); 
+              }}
             />
-            <Select
-              placeholder="选择装置"
-              value={linkId || undefined}
-              onChange={(val) => { setLinkId(val || ''); setPointIds([]); }}
-              style={{ width: 250 }}
-              allowClear
-              showSearch
-              disabled={!stationId}
-              options={links.map((l) => ({ 
-                label: (
-                  <Tooltip 
-                    title={
-                      <div>
-                        <div><strong>装置业务键：</strong>{l.linkKey}</div>
-                        <div><strong>装置ID：</strong>{l.linkId}</div>
-                        <div><strong>所属站点：</strong>{l.stationId}</div>
-                        <div><strong>关联点位：</strong>{l.pointCount}个</div>
-                      </div>
-                    }
-                    placement="right"
-                    mouseEnterDelay={0.3}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div>{l.linkKey}</div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          站点：{l.stationId}
-                        </Tag>
-                        <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          {l.pointCount}个点位
-                        </Tag>
-                      </div>
-                    </div>
-                  </Tooltip>
-                ),
-                value: l.linkId 
-              }))}
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
+            <LinkSelect
+              settings={props.settings}
+              stationId={stationId}
+              value={linkId}
+              onChange={(val) => { 
+                const newLinkId = Array.isArray(val) ? (val[0] || '') : (val || '');
+                setLinkId(newLinkId); 
+                setPointIds([]); 
+              }}
             />
-            <Select
+            <PointSelect
+              settings={props.settings}
+              stationId={stationId}
+              linkId={linkId}
+              links={links}
+              value={pointIds[0]}
+              onChange={(value) => {
+                const pointId = Array.isArray(value) ? (value[0] || '') : (value || '');
+                setPointIds(pointId ? [pointId] : []);
+              }}
               placeholder="选择点位"
-              value={pointIds[0] || undefined}
-              onChange={(value) => setPointIds(value ? [value] : [])}
               style={{ width: 350 }}
-              allowClear
-              showSearch
-              disabled={!stationId}
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              options={availablePoints.map((p) => ({ label: p.pointId, value: p.pointId }))}
             />
             <DatePicker
               showTime
