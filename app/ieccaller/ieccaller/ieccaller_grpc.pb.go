@@ -43,6 +43,7 @@ const (
 	IecCaller_ListCotCh_FullMethodName                   = "/ieccaller.IecCaller/ListCotCh"
 	IecCaller_ListBusinessTypes_FullMethodName           = "/ieccaller.IecCaller/ListBusinessTypes"
 	IecCaller_CreateBusinessType_FullMethodName          = "/ieccaller.IecCaller/CreateBusinessType"
+	IecCaller_UpdateBusinessTypeStatus_FullMethodName    = "/ieccaller.IecCaller/UpdateBusinessTypeStatus"
 	IecCaller_ListDevices_FullMethodName                 = "/ieccaller.IecCaller/ListDevices"
 	IecCaller_CreateDevice_FullMethodName                = "/ieccaller.IecCaller/CreateDevice"
 	IecCaller_UpdateDevice_FullMethodName                = "/ieccaller.IecCaller/UpdateDevice"
@@ -104,6 +105,8 @@ type IecCallerClient interface {
 	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
 	// 业务类型维护：创建（code 唯一，一旦创建不允许修改或删除）
 	CreateBusinessType(ctx context.Context, in *CreateBusinessTypeReq, opts ...grpc.CallOption) (*CreateBusinessTypeRes, error)
+	// 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
+	UpdateBusinessTypeStatus(ctx context.Context, in *UpdateBusinessTypeStatusReq, opts ...grpc.CallOption) (*UpdateBusinessTypeStatusRes, error)
 	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
 	// 设备维护：创建（station + device_id 站点内唯一）
@@ -364,6 +367,16 @@ func (c *iecCallerClient) CreateBusinessType(ctx context.Context, in *CreateBusi
 	return out, nil
 }
 
+func (c *iecCallerClient) UpdateBusinessTypeStatus(ctx context.Context, in *UpdateBusinessTypeStatusReq, opts ...grpc.CallOption) (*UpdateBusinessTypeStatusRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateBusinessTypeStatusRes)
+	err := c.cc.Invoke(ctx, IecCaller_UpdateBusinessTypeStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecCallerClient) ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListDevicesRes)
@@ -468,6 +481,8 @@ type IecCallerServer interface {
 	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
 	// 业务类型维护：创建（code 唯一，一旦创建不允许修改或删除）
 	CreateBusinessType(context.Context, *CreateBusinessTypeReq) (*CreateBusinessTypeRes, error)
+	// 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
+	UpdateBusinessTypeStatus(context.Context, *UpdateBusinessTypeStatusReq) (*UpdateBusinessTypeStatusRes, error)
 	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
 	// 设备维护：创建（station + device_id 站点内唯一）
@@ -559,6 +574,9 @@ func (UnimplementedIecCallerServer) ListBusinessTypes(context.Context, *ListBusi
 }
 func (UnimplementedIecCallerServer) CreateBusinessType(context.Context, *CreateBusinessTypeReq) (*CreateBusinessTypeRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateBusinessType not implemented")
+}
+func (UnimplementedIecCallerServer) UpdateBusinessTypeStatus(context.Context, *UpdateBusinessTypeStatusReq) (*UpdateBusinessTypeStatusRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateBusinessTypeStatus not implemented")
 }
 func (UnimplementedIecCallerServer) ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDevices not implemented")
@@ -1028,6 +1046,24 @@ func _IecCaller_CreateBusinessType_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecCaller_UpdateBusinessTypeStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateBusinessTypeStatusReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).UpdateBusinessTypeStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_UpdateBusinessTypeStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).UpdateBusinessTypeStatus(ctx, req.(*UpdateBusinessTypeStatusReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecCaller_ListDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListDevicesReq)
 	if err := dec(in); err != nil {
@@ -1220,6 +1256,10 @@ var IecCaller_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CreateBusinessType",
 			Handler:    _IecCaller_CreateBusinessType_Handler,
+		},
+		{
+			MethodName: "UpdateBusinessTypeStatus",
+			Handler:    _IecCaller_UpdateBusinessTypeStatus_Handler,
 		},
 		{
 			MethodName: "ListDevices",
