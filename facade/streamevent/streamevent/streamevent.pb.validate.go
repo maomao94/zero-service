@@ -1224,6 +1224,8 @@ func (m *MsgBody) validate(all bool) error {
 
 	// no validation rules for Coa
 
+	// no validation rules for Cot
+
 	// no validation rules for BodyRaw
 
 	// no validation rules for Time

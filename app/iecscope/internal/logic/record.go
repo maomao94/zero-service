@@ -54,6 +54,7 @@ func toPointRecord(row pointRecordRow, info pointTypeInfo, includeBodyRaw bool) 
 		PointType:    info.pointType,
 		Asdu:         valueString(row.Asdu),
 		AsduTypeId:   valueInt32(row.AsduTypeID),
+		Cot:          valueInt32(row.Cot),
 		BodyTime:     valueString(row.BodyTime),
 		Coa:          valueUint32(row.Coa),
 		Ioa:          valueUint32(row.Ioa),

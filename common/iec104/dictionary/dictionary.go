@@ -281,12 +281,91 @@ func AllPointTypeCh() []PointTypeCh {
 	return items
 }
 
+// COT 一条 104 传送原因（Cause Of Transmission）的中英文映射。
+// 仅用于日志、接口展示和业务缓存，不进入 Kafka/MQTT/gRPC 消息体。
+type COT struct {
+	// Cause 传送原因编码。
+	Cause int
+	// Name 英文名称，例如 Spontaneous。
+	Name string
+	// NameZh 中文名称，例如 突发/自发。
+	NameZh string
+}
+
+// AllCOT 返回全部已定义传送原因，按协议编码顺序排列。
+// 返回的是副本，调用方可安全修改。
+func AllCOT() []COT {
+	items := make([]COT, len(allCOTs))
+	copy(items, allCOTs)
+	return items
+}
+
+// LookupCOT 返回指定传送原因；未定义的值回退为 Unknown，
+// 保持与历史日志一致的默认输出。
+func LookupCOT(cause int) COT {
+	for _, item := range allCOTs {
+		if item.Cause == cause {
+			return item
+		}
+	}
+	return COT{Cause: cause, Name: "Unknown", NameZh: "未知传送原因(Unknown)"}
+}
+
+// allCOTs 覆盖 go-iecp5 已定义的 104 传送原因。
+// 17~19、42~43 为协议保留位，48~63 为专用范围，均不对外暴露。
+var allCOTs = []COT{
+	{Cause: int(asdu.Unused), Name: "Unused", NameZh: "未使用"},
+	{Cause: int(asdu.Periodic), Name: "Periodic", NameZh: "周期/循环"},
+	{Cause: int(asdu.Background), Name: "Background", NameZh: "背景扫描"},
+	{Cause: int(asdu.Spontaneous), Name: "Spontaneous", NameZh: "突发/自发"},
+	{Cause: int(asdu.Initialized), Name: "Initialized", NameZh: "初始化"},
+	{Cause: int(asdu.Request), Name: "Request", NameZh: "请求"},
+	{Cause: int(asdu.Activation), Name: "Activation", NameZh: "激活"},
+	{Cause: int(asdu.ActivationCon), Name: "ActivationCon", NameZh: "激活确认"},
+	{Cause: int(asdu.Deactivation), Name: "Deactivation", NameZh: "停止激活"},
+	{Cause: int(asdu.DeactivationCon), Name: "DeactivationCon", NameZh: "停止激活确认"},
+	{Cause: int(asdu.ActivationTerm), Name: "ActivationTerm", NameZh: "激活终止"},
+	{Cause: int(asdu.ReturnInfoRemote), Name: "ReturnInfoRemote", NameZh: "远程命令引起的返送信息"},
+	{Cause: int(asdu.ReturnInfoLocal), Name: "ReturnInfoLocal", NameZh: "本地命令引起的返送信息"},
+	{Cause: int(asdu.FileTransfer), Name: "FileTransfer", NameZh: "文件传输"},
+	{Cause: int(asdu.Authentication), Name: "Authentication", NameZh: "认证"},
+	{Cause: int(asdu.SessionKey), Name: "SessionKey", NameZh: "认证会话密钥维护"},
+	{Cause: int(asdu.UserRoleAndUpdateKey), Name: "UserRoleAndUpdateKey", NameZh: "用户角色与更新密钥维护"},
+	{Cause: int(asdu.InterrogatedByStation), Name: "InterrogatedByStation", NameZh: "响应站召唤"},
+	{Cause: int(asdu.InterrogatedByGroup1), Name: "InterrogatedByGroup1", NameZh: "响应第1组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup2), Name: "InterrogatedByGroup2", NameZh: "响应第2组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup3), Name: "InterrogatedByGroup3", NameZh: "响应第3组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup4), Name: "InterrogatedByGroup4", NameZh: "响应第4组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup5), Name: "InterrogatedByGroup5", NameZh: "响应第5组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup6), Name: "InterrogatedByGroup6", NameZh: "响应第6组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup7), Name: "InterrogatedByGroup7", NameZh: "响应第7组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup8), Name: "InterrogatedByGroup8", NameZh: "响应第8组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup9), Name: "InterrogatedByGroup9", NameZh: "响应第9组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup10), Name: "InterrogatedByGroup10", NameZh: "响应第10组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup11), Name: "InterrogatedByGroup11", NameZh: "响应第11组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup12), Name: "InterrogatedByGroup12", NameZh: "响应第12组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup13), Name: "InterrogatedByGroup13", NameZh: "响应第13组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup14), Name: "InterrogatedByGroup14", NameZh: "响应第14组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup15), Name: "InterrogatedByGroup15", NameZh: "响应第15组召唤"},
+	{Cause: int(asdu.InterrogatedByGroup16), Name: "InterrogatedByGroup16", NameZh: "响应第16组召唤"},
+	{Cause: int(asdu.RequestByGeneralCounter), Name: "RequestByGeneralCounter", NameZh: "响应总计数器召唤"},
+	{Cause: int(asdu.RequestByGroup1Counter), Name: "RequestByGroup1Counter", NameZh: "响应第1组计数器召唤"},
+	{Cause: int(asdu.RequestByGroup2Counter), Name: "RequestByGroup2Counter", NameZh: "响应第2组计数器召唤"},
+	{Cause: int(asdu.RequestByGroup3Counter), Name: "RequestByGroup3Counter", NameZh: "响应第3组计数器召唤"},
+	{Cause: int(asdu.RequestByGroup4Counter), Name: "RequestByGroup4Counter", NameZh: "响应第4组计数器召唤"},
+	{Cause: int(asdu.UnknownTypeID), Name: "UnknownTypeID", NameZh: "未知类型标识"},
+	{Cause: int(asdu.UnknownCOT), Name: "UnknownCOT", NameZh: "未知传送原因"},
+	{Cause: int(asdu.UnknownCA), Name: "UnknownCA", NameZh: "未知公共地址"},
+	{Cause: int(asdu.UnknownIOA), Name: "UnknownIOA", NameZh: "未知信息对象地址"},
+}
+
 // Categories 返回完整业务数据字典。
 func Categories() []Category {
 	return []Category{
 		pointTypeCategory(),
 		commandTypeCategory(),
 		asduTypeCategory(),
+		cotCategory(),
 		qdsCategory(),
 		qdpCategory(),
 		singlePointStateCategory(),
@@ -295,6 +374,30 @@ func Categories() []Category {
 		ociCategory(),
 		scdCategory(),
 	}
+}
+
+// cotCategory 104 传送原因（COT）字典。
+// value 为协议传送原因编码，code 沿用英文名称，与 ListCotCh 返回同一份数据。
+func cotCategory() Category {
+	items := make([]Item, 0, len(allCOTs))
+	for _, cot := range allCOTs {
+		items = append(items, Item{
+			Category:    "cot",
+			Code:        cot.Name,
+			Name:        cot.Name,
+			NameZh:      cot.NameZh,
+			Description: cot.NameZh,
+			Value:       cot.Cause,
+		})
+	}
+	return Category{Code: "cot", Name: "传送原因", Items: items}
+}
+
+// AllTypeIDs 返回平台支持的 104 类型集合，返回副本，调用方可安全修改。
+func AllTypeIDs() []asdu.TypeID {
+	ids := make([]asdu.TypeID, len(allTypeIDs))
+	copy(ids, allTypeIDs)
+	return ids
 }
 
 // pointTypeCategory 监视方向业务分类。

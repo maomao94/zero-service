@@ -55,6 +55,7 @@ type ServiceContext struct {
 
 	DB                      *gormx.DB
 	DevicePointMappingStore *model.DevicePointMappingStore
+	IecDeviceStore          *model.IecDeviceStore
 	BusinessTypeStore       *model.BusinessTypeStore
 }
 
@@ -130,10 +131,11 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if len(c.DB.DataSource) > 0 {
 		db := gormx.MustOpenWithConf(c.DB)
 		if c.Mode == service.DevMode || c.Mode == service.TestMode {
-			db.MustAutoMigrate(&model.IecDevicePointMapping{}, &model.IecBusinessType{})
+			db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
 		}
 		svcCtx.DB = db
 		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
+		svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
 		svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(db)
 	}
 	return svcCtx
@@ -169,13 +171,19 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 					PointId: data.PointId,
 				})
 				if cacheErr != nil {
-					logx.WithContext(ctx).Errorf("point mapping ensure failed | 点位映射补建失败, error: %v, pointId: %s", cacheErr, data.PointId)
-					// 继续推送
+					logx.WithContext(ctx).Errorf("point mapping ensure failed, skip push | 点位映射补建失败，跳过推送, error: %v, pointId: %s, msgId: %s", cacheErr, data.PointId, data.MsgId)
+					return nil
 				}
 			}
 			if query != nil {
 				if query.EnablePush != 1 {
 					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
+					return nil
+				}
+				// 未配置设备：直接推送，Pm 里设备信息为空。
+				// 已配置设备但设备表查不到：视为配置错误，跳过推送并打印 error。
+				if query.HasDeviceConfigured() && query.Device == nil {
+					logx.WithContext(ctx).Errorf("device not found for configured point, skip push | 点位已配置设备但设备不存在，跳过推送, pointId: %s, station: %s, deviceId: %s, msgId: %s", data.PointId, query.Station, query.DeviceId, data.MsgId)
 					return nil
 				}
 				data.Pm = query.ToPointMapping()

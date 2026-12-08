@@ -1,0 +1,110 @@
+package svc
+
+import (
+	"context"
+	"testing"
+
+	"zero-service/common/gormx"
+	"zero-service/common/iec104/types"
+	"zero-service/common/iec104/util"
+	"zero-service/model"
+)
+
+func newDevicePushServiceContext(t *testing.T) (ServiceContext, *fakeMqttClient, *gormx.DB) {
+	t.Helper()
+	dsn := "file:" + t.TempDir() + "/push.db?_loc=auto&parseTime=true"
+	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+
+	fake := &fakeMqttClient{}
+	svcCtx := newTestServiceContext([]string{"iec/asdu/{{.Host}}"}, true, fake)
+	svcCtx.DB = db
+	svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
+	svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
+	return svcCtx, fake, db
+}
+
+func createTestMapping(t *testing.T, db *gormx.DB, deviceID string) {
+	t.Helper()
+	mapping := &model.IecDevicePointMapping{
+		Station:  testStationID,
+		LinkKey:  "link-1",
+		Coa:      1,
+		Ioa:      int(testIoa),
+		DeviceId: deviceID,
+	}
+	if err := db.WithContext(context.Background()).Create(mapping).Error; err != nil {
+		t.Fatalf("create mapping: %v", err)
+	}
+}
+
+func newDeviceTestMsgBody() *types.MsgBody {
+	data := newTestMsgBody()
+	data.LinkKey = "link-1"
+	return data
+}
+
+// 未配置设备（__unassigned__）时直接推送。
+func TestPushASDUUnassignedDevicePushes(t *testing.T) {
+	svcCtx, fake, db := newDevicePushServiceContext(t)
+	createTestMapping(t, db, util.Unassigned)
+
+	data := newDeviceTestMsgBody()
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost})
+	if data.Pm == nil || data.Pm.DeviceName != "" {
+		t.Fatalf("Pm = %+v, want empty device name", data.Pm)
+	}
+}
+
+// 已配置设备但设备表查不到：跳过推送，不报错。
+func TestPushASDUSkipsWhenConfiguredDeviceMissing(t *testing.T) {
+	svcCtx, fake, db := newDevicePushServiceContext(t)
+	createTestMapping(t, db, "device-1")
+
+	data := newDeviceTestMsgBody()
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	if topics := fake.topics(); len(topics) != 0 {
+		t.Fatalf("topics = %v, want none", topics)
+	}
+	if data.Pm != nil {
+		t.Fatalf("Pm = %+v, want nil", data.Pm)
+	}
+}
+
+// 设备存在时按设备表补齐名称后推送。
+func TestPushASDUConfiguredDevicePushes(t *testing.T) {
+	svcCtx, fake, db := newDevicePushServiceContext(t)
+	if err := db.WithContext(context.Background()).Create(&model.IecDevice{
+		Station:    testStationID,
+		DeviceId:   "device-1",
+		DeviceName: "设备1",
+	}).Error; err != nil {
+		t.Fatalf("create device: %v", err)
+	}
+	createTestMapping(t, db, "device-1")
+
+	data := newDeviceTestMsgBody()
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost})
+	if data.Pm == nil || data.Pm.DeviceId != "device-1" || data.Pm.DeviceName != "设备1" {
+		t.Fatalf("Pm = %+v, want device-1/设备1", data.Pm)
+	}
+}

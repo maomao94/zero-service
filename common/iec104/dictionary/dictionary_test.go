@@ -17,7 +17,7 @@ func TestCategories(t *testing.T) {
 		}
 		seen[category.Code] = true
 	}
-	for _, code := range []string{"point_type", "command_type", "asdu_type", "quality_qds", "quality_qdp", "single_point_state", "double_point_state", "oci_bit", "scd"} {
+	for _, code := range []string{"point_type", "command_type", "asdu_type", "cot", "quality_qds", "quality_qdp", "single_point_state", "double_point_state", "oci_bit", "scd"} {
 		if !seen[code] {
 			t.Fatalf("missing category %s", code)
 		}
@@ -87,5 +87,65 @@ func TestAllPointTypeCh(t *testing.T) {
 	// 命令与未知兜底不可查询。
 	if byType[12].Monitoring || byType[19].Monitoring || byType[20].Monitoring {
 		t.Fatal("command/system/unknown pointType should not be monitoring")
+	}
+}
+
+func TestAllCOT(t *testing.T) {
+	items := AllCOT()
+	if len(items) == 0 {
+		t.Fatal("AllCOT() is empty")
+	}
+	seen := make(map[int]bool, len(items))
+	for _, item := range items {
+		if item.Name == "" || item.NameZh == "" {
+			t.Fatalf("empty COT: %+v", item)
+		}
+		if seen[item.Cause] {
+			t.Fatalf("duplicate COT cause %d", item.Cause)
+		}
+		seen[item.Cause] = true
+	}
+	if got := LookupCOT(3); got.Cause != 3 || got.Name != "Spontaneous" || got.NameZh != "突发/自发" {
+		t.Fatalf("LookupCOT(3) = %+v, want Spontaneous", got)
+	}
+	if got := LookupCOT(9999); got.Cause != 9999 || got.Name != "Unknown" || got.NameZh != "未知传送原因(Unknown)" {
+		t.Fatalf("LookupCOT(9999) = %+v, want Unknown fallback", got)
+	}
+}
+
+func TestCOTCategory(t *testing.T) {
+	var cot *Category
+	for _, category := range Categories() {
+		if category.Code == "cot" {
+			item := category
+			cot = &item
+			break
+		}
+	}
+	if cot == nil {
+		t.Fatal("cot category missing")
+	}
+	all := AllCOT()
+	if len(cot.Items) != len(all) {
+		t.Fatalf("cot category items = %d, want %d", len(cot.Items), len(all))
+	}
+	for _, item := range cot.Items {
+		if item.Category != "cot" {
+			t.Fatalf("item %s category = %q", item.Code, item.Category)
+		}
+		if item.Code == "" || item.NameZh == "" {
+			t.Fatalf("incomplete cot item: %+v", item)
+		}
+	}
+}
+
+func TestAllTypeIDsCopy(t *testing.T) {
+	ids := AllTypeIDs()
+	if len(ids) == 0 {
+		t.Fatal("AllTypeIDs() is empty")
+	}
+	ids[0] = 0
+	if AllTypeIDs()[0] == 0 {
+		t.Fatal("AllTypeIDs() returned shared backing array")
 	}
 }

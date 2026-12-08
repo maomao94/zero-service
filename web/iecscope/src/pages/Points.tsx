@@ -1,12 +1,10 @@
-import { useState } from 'react'
+import React, { useState } from 'react'
+import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio } from 'antd'
+import { SearchOutlined, ReloadOutlined, PlusOutlined, EditOutlined, ClearOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointMappingItem } from '../types'
-import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
-import type { Column } from '../components/ui'
-import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
-import { StationSelect } from '../components/selects'
-import { formatNumber } from '../lib/format'
+import type { PointMappingItem, StationItem, LinkItem } from '../types'
 
 interface Props {
   settings: Settings
@@ -21,120 +19,535 @@ const PAGE_SIZE = 50
 
 export function PointsPage(props: Props) {
   const [linkKey, setLinkKey] = useState('')
-  const [businessType, setBusinessType] = useState('')
+  const [deviceId, setDeviceId] = useState('')
   const [keyword, setKeyword] = useState('')
   const [items, setItems] = useState<PointMappingItem[]>([])
   const [total, setTotal] = useState(0)
   const [pageNum, setPageNum] = useState(1)
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState(false)
+  const [stations, setStations] = useState<StationItem[]>([])
+  const [links, setLinks] = useState<LinkItem[]>([])
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const [modalVisible, setModalVisible] = useState(false)
+  const [editMode, setEditMode] = useState(false)
+  const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
+  const [form] = Form.useForm()
+
+  async function loadStations() {
+    try {
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      setStations(res.items ?? [])
+    } catch (error) {
+      message.error('加载场站失败')
+    }
+  }
+
+  async function loadLinks(stationId: string) {
+    if (!stationId) {
+      setLinks([])
+      return
+    }
+    try {
+      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
+        stationId,
+      })
+      setLinks(res.items ?? [])
+    } catch (error) {
+      message.error('加载装置失败')
+    }
+  }
+
+  React.useEffect(() => {
+    if (stations.length === 0) void loadStations()
+  }, [])
+
+  React.useEffect(() => {
+    void loadLinks(props.stationId)
+  }, [props.stationId])
 
   async function query(page = 1) {
     setLoading(true)
+    setPageNum(page)
     try {
       const res = await invoke<{ items: PointMappingItem[]; total: number; pageNum: number; pageSize: number }>(
         props.settings,
         'iecscope.listPoints',
         {
           stationId: props.stationId || undefined,
-          linkKey: linkKey.trim() || undefined,
-          businessType: businessType || undefined,
-          keyword: keyword.trim() || undefined,
+          linkKey: linkKey || undefined,
+          deviceId: deviceId || undefined,
+          keyword: keyword || undefined,
           pageSize: PAGE_SIZE,
           pageNum: page,
-        },
+        }
       )
       setItems(res.items ?? [])
-      setTotal(Number(res.total) || 0)
-      setPageNum(Number(res.pageNum) || page)
-      setLoaded(true)
+      setTotal(res.total ?? 0)
+      message.success(`加载了 ${res.items?.length ?? 0} 条点位映射`)
       props.onError('')
     } catch (error) {
-      props.onError(error instanceof Error ? error.message : String(error))
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(msg)
     } finally {
       setLoading(false)
     }
   }
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  // 新增点位映射
+  async function createPointMapping(values: any) {
+    try {
+      await invoke(props.settings, 'ieccaller.createPointMapping', {
+        station: values.station,
+        linkKey: values.linkKey,
+        host: values.host || undefined,
+        port: values.port || undefined,
+        coa: values.coa,
+        ioa: values.ioa,
+        deviceId: values.deviceId || undefined,
+        businessType: values.businessType || undefined,
+        enablePush: values.enablePush,
+        description: values.description || undefined,
+        deptCode: values.deptCode || undefined,
+      })
+      message.success('新增成功')
+      setModalVisible(false)
+      form.resetFields()
+      void query(pageNum)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`新增失败: ${msg}`)
+    }
+  }
 
-  const columns: Column<PointMappingItem>[] = [
-    { key: 'point', title: 'pointId', render: (row) => <code className="mono">{row.pointId || '-'}</code> },
-    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
-    { key: 'linkKey', title: '装置链路', render: (row) => <code className="mono">{row.linkKey || '-'}</code> },
-    { key: 'coa', title: 'COA', align: 'right', render: (row) => row.coa },
-    { key: 'ioa', title: 'IOA', align: 'right', render: (row) => row.ioa },
-    { key: 'deviceId', title: '设备ID', render: (row) => row.deviceId || '-' },
-    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => row.businessType || '-' },
+  // 编辑点位映射
+  async function updatePointMapping(values: any) {
+    if (!currentRecord?.id) return
+    try {
+      await invoke(props.settings, 'ieccaller.updatePointMapping', {
+        id: String(currentRecord.id),
+        deviceId: values.deviceId || undefined,
+        businessType: values.businessType || undefined,
+        enablePush: values.enablePush,
+        description: values.description || undefined,
+      })
+      message.success('更新成功')
+      setModalVisible(false)
+      form.resetFields()
+      setCurrentRecord(null)
+      void query(pageNum)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`更新失败: ${msg}`)
+    }
+  }
+
+  // 批量清空缓存
+  async function clearCache() {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请先选择要清空缓存的点位')
+      return
+    }
+    Modal.confirm({
+      title: '确认清空缓存',
+      content: `确定要清空 ${selectedRowKeys.length} 个点位的缓存吗？`,
+      onOk: async () => {
+        try {
+          const res = await invoke<{ clearedCount: number }>(
+            props.settings,
+            'ieccaller.clearPointMappingCache',
+            {
+              keys: selectedRowKeys.map(String),
+            }
+          )
+          message.success(`成功清空 ${res.clearedCount} 个点位的缓存`)
+          setSelectedRowKeys([])
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          message.error(`清空缓存失败: ${msg}`)
+        }
+      },
+    })
+  }
+
+  async function handleSubmit() {
+    try {
+      const values = await form.validateFields()
+      if (editMode) {
+        await updatePointMapping(values)
+      } else {
+        await createPointMapping(values)
+      }
+    } catch (error) {
+      console.error('表单验证失败', error)
+    }
+  }
+
+  function openCreateModal() {
+    setEditMode(false)
+    setCurrentRecord(null)
+    form.resetFields()
+    setModalVisible(true)
+  }
+
+  function openEditModal(record: PointMappingItem) {
+    setEditMode(true)
+    setCurrentRecord(record)
+    form.setFieldsValue({
+      deviceId: record.deviceId,
+      businessType: record.businessType,
+      enablePush: record.enablePush,
+      description: record.description,
+    })
+    setModalVisible(true)
+  }
+
+  const columns: ColumnsType<PointMappingItem> = [
     {
-      key: 'push',
-      title: '推送',
+      title: '点位ID',
+      dataIndex: 'pointId',
+      key: 'pointId',
+      width: 200,
+      fixed: 'left',
+      render: (text) => <code style={{ fontSize: '12px', color: '#1890ff' }}>{text}</code>,
+    },
+    {
+      title: '场站',
+      dataIndex: 'stationId',
+      key: 'stationId',
+      width: 120,
+    },
+    {
+      title: '机构编码',
+      dataIndex: 'deptCode',
+      key: 'deptCode',
+      width: 120,
+      render: (text) => text || '-',
+    },
+    {
+      title: '装置业务键',
+      dataIndex: 'linkKey',
+      key: 'linkKey',
+      width: 150,
+      render: (text) => <code style={{ fontSize: '12px' }}>{text}</code>,
+    },
+    {
+      title: '从站地址',
+      dataIndex: 'host',
+      key: 'host',
+      width: 150,
+    },
+    {
+      title: '端口',
+      dataIndex: 'port',
+      key: 'port',
+      width: 80,
       align: 'right',
-      render: (row) => <span className={row.enablePush === 1 ? 'tag ok' : 'tag muted'}>{row.enablePush === 1 ? '允许' : '关闭'}</span>,
+    },
+    {
+      title: 'COA',
+      dataIndex: 'coa',
+      key: 'coa',
+      width: 80,
+      align: 'right',
+    },
+    {
+      title: 'IOA',
+      dataIndex: 'ioa',
+      key: 'ioa',
+      width: 80,
+      align: 'right',
+    },
+    {
+      title: '设备ID',
+      dataIndex: 'deviceId',
+      key: 'deviceId',
+      width: 150,
+      render: (text) => text || '-',
+    },
+    {
+      title: '设备名称',
+      dataIndex: 'deviceName',
+      key: 'deviceName',
+      width: 150,
+      render: (text) => text || '-',
+    },
+    {
+      title: '业务类型',
+      dataIndex: 'businessType',
+      key: 'businessType',
+      width: 120,
+    },
+    {
+      title: '允许推送',
+      dataIndex: 'enablePush',
+      key: 'enablePush',
+      width: 100,
+      render: (val) => (
+        <span style={{ color: Number(val) === 1 ? '#52c41a' : '#d9d9d9' }}>
+          {Number(val) === 1 ? '是' : '否'}
+        </span>
+      ),
+    },
+    {
+      title: '备注',
+      dataIndex: 'description',
+      key: 'description',
+      width: 200,
+      render: (text) => text || '-',
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'createTime',
+      key: 'createTime',
+      width: 160,
+      render: (text) => text || '-',
+    },
+    {
+      title: '更新时间',
+      dataIndex: 'updateTime',
+      key: 'updateTime',
+      width: 160,
+      render: (text) => text || '-',
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 100,
+      fixed: 'right',
+      render: (_, record) => (
+        <Button
+          type="link"
+          size="small"
+          icon={<EditOutlined />}
+          onClick={() => openEditModal(record)}
+        >
+          编辑
+        </Button>
+      ),
     },
   ]
 
+  const rowSelection = {
+    selectedRowKeys,
+    onChange: setSelectedRowKeys,
+  }
+
   return (
-    <div className="page">
-      <Card
-        title="点位管理"
-        actions={
-          <button type="button" className="button primary" onClick={() => void query(1)} disabled={loading}>
-            {loading ? '查询中…' : '查询点位'}
-          </button>
-        }
-      >
-        <div className="filters">
-          <Field label="场站" hint="自动加载场站列表">
-            <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
-          </Field>
-          <Field label="装置链路 key" hint="如 330kv-link-2">
-            <input className="text-input" type="text" value={linkKey} onChange={(event) => setLinkKey(event.target.value)} />
-          </Field>
-          <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
-          <Field label="关键字" hint="pointId / 设备 ID / 名称">
-            <input className="text-input" type="text" value={keyword} onChange={(event) => setKeyword(event.target.value)} />
-          </Field>
-        </div>
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>点位映射</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          查询关系库点位配置信息（映射关系、业务归属），支持新增、编辑、批量清空缓存
+        </p>
+      </div>
+
+      <Card style={{ marginBottom: 16 }}>
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space wrap>
+            <Select
+              placeholder="选择场站"
+              value={props.stationId || undefined}
+              onChange={props.onStationChange}
+              style={{ width: 200 }}
+              allowClear
+              showSearch
+              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
+            />
+            <Select
+              placeholder="选择装置"
+              value={props.linkId || undefined}
+              onChange={props.onLinkChange}
+              style={{ width: 200 }}
+              allowClear
+              showSearch
+              disabled={!props.stationId}
+              options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+            />
+            <Input
+              placeholder="装置业务键"
+              value={linkKey}
+              onChange={(e) => setLinkKey(e.target.value)}
+              style={{ width: 150 }}
+              allowClear
+            />
+            <Input
+              placeholder="设备ID"
+              value={deviceId}
+              onChange={(e) => setDeviceId(e.target.value)}
+              style={{ width: 150 }}
+              allowClear
+            />
+            <Input
+              placeholder="关键词"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              style={{ width: 200 }}
+              allowClear
+              onPressEnter={() => void query(1)}
+            />
+          </Space>
+          <Space>
+            <Button type="primary" icon={<SearchOutlined />} onClick={() => void query(1)} loading={loading}>
+              查询点位
+            </Button>
+            <Button icon={<ReloadOutlined />} onClick={() => void query(pageNum)} loading={loading}>
+              刷新
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
+              新增点位映射
+            </Button>
+            <Button
+              icon={<ClearOutlined />}
+              onClick={clearCache}
+              disabled={selectedRowKeys.length === 0}
+            >
+              批量清空缓存 ({selectedRowKeys.length})
+            </Button>
+          </Space>
+        </Space>
       </Card>
 
-      {!loading && loaded && (
-        <div className="stat-row">
-          <span className="stat">
-            <span className="stat-label">总条数</span>
-            <span className="stat-value">{formatNumber(total)}</span>
-          </span>
-          <span className="stat">
-            <span className="stat-label">页码</span>
-            <span className="stat-value">
-              {pageNum} / {totalPages}
-            </span>
-          </span>
-        </div>
-      )}
-
-      <Card
-        title={`点位管理（${items.length}）`}
-        actions={
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button type="button" className="button ghost" onClick={() => void query(pageNum - 1)} disabled={loading || pageNum <= 1}>
-              上一页
-            </button>
-            <button type="button" className="button ghost" onClick={() => void query(pageNum + 1)} disabled={loading || pageNum >= totalPages}>
-              下一页
-            </button>
-          </div>
-        }
-      >
-        {loading && items.length === 0 ? (
-          <Loading />
-        ) : items.length === 0 ? (
-          <Empty text={loaded ? '没有匹配的点位映射' : '点击「查询点位」加载'} />
-        ) : (
-          <DataTable columns={columns} rows={items} rowKey={(row) => row.pointId || `${row.linkId}_${row.coa}_${row.ioa}`} />
-        )}
+      <Card title={`点位映射（${items.length} / ${total}）`}>
+        <Table
+          columns={columns}
+          dataSource={items}
+          rowKey="pointId"
+          loading={loading}
+          rowSelection={rowSelection}
+          pagination={{
+            current: pageNum,
+            pageSize: PAGE_SIZE,
+            total,
+            showSizeChanger: false,
+            showQuickJumper: true,
+            showTotal: (t) => `共 ${t} 条`,
+            onChange: (page) => void query(page),
+          }}
+          locale={{ emptyText: '点击「查询点位」加载映射' }}
+          scroll={{ x: 1400 }}
+        />
       </Card>
+
+      {/* 新增/编辑对话框 */}
+      <Modal
+        title={editMode ? '编辑点位映射' : '新增点位映射'}
+        open={modalVisible}
+        onOk={handleSubmit}
+        onCancel={() => {
+          setModalVisible(false)
+          form.resetFields()
+          setCurrentRecord(null)
+        }}
+        okText="确定"
+        cancelText="取消"
+        width={700}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          autoComplete="off"
+        >
+          {!editMode && (
+            <>
+              <Form.Item
+                label="场站标识"
+                name="station"
+                rules={[{ required: true, message: '请输入场站标识' }]}
+              >
+                <Input placeholder="例如: ST001" />
+              </Form.Item>
+              <Form.Item
+                label="装置业务键"
+                name="linkKey"
+                rules={[{ required: true, message: '请输入装置业务键' }]}
+                extra="link_id 将由系统自动推导"
+              >
+                <Input placeholder="例如: LINK_KEY_001" />
+              </Form.Item>
+              <Space style={{ width: '100%' }} size="large">
+                <Form.Item
+                  label="从站地址（可选）"
+                  name="host"
+                  style={{ marginBottom: 0 }}
+                >
+                  <Input placeholder="例如: 192.168.1.100" style={{ width: 200 }} />
+                </Form.Item>
+                <Form.Item
+                  label="端口（可选）"
+                  name="port"
+                  style={{ marginBottom: 0 }}
+                >
+                  <InputNumber placeholder="2404" min={1} max={65535} style={{ width: 120 }} />
+                </Form.Item>
+              </Space>
+              <Space style={{ width: '100%' }} size="large">
+                <Form.Item
+                  label="公共地址 (COA)"
+                  name="coa"
+                  rules={[{ required: true, message: '请输入 COA' }]}
+                  style={{ marginBottom: 0 }}
+                >
+                  <InputNumber placeholder="1" min={0} max={65535} style={{ width: 150 }} />
+                </Form.Item>
+                <Form.Item
+                  label="信息对象地址 (IOA)"
+                  name="ioa"
+                  rules={[{ required: true, message: '请输入 IOA' }]}
+                  style={{ marginBottom: 0 }}
+                >
+                  <InputNumber placeholder="1" min={0} max={16777215} style={{ width: 150 }} />
+                </Form.Item>
+              </Space>
+            </>
+          )}
+          {editMode && (
+            <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px', marginBottom: 16 }}>
+              <div><strong>点位ID:</strong> {currentRecord?.pointId}</div>
+              <div><strong>场站:</strong> {currentRecord?.stationId}</div>
+              <div><strong>装置业务键:</strong> {currentRecord?.linkKey}</div>
+              <div><strong>COA:</strong> {currentRecord?.coa} / <strong>IOA:</strong> {currentRecord?.ioa}</div>
+            </div>
+          )}
+          <Form.Item
+            label="设备ID（可选）"
+            name="deviceId"
+          >
+            <Input placeholder="为空时自动设置为 __unassigned__" />
+          </Form.Item>
+          <Form.Item
+            label="业务类型（可选）"
+            name="businessType"
+          >
+            <Input placeholder="为空时自动设置为 __unassigned__" />
+          </Form.Item>
+          <Form.Item
+            label="是否允许推送"
+            name="enablePush"
+            rules={[{ required: true, message: '请选择是否允许推送' }]}
+            initialValue={1}
+          >
+            <Radio.Group>
+              <Radio value={1}>允许</Radio>
+              <Radio value={0}>不允许</Radio>
+            </Radio.Group>
+          </Form.Item>
+          <Form.Item
+            label="备注"
+            name="description"
+          >
+            <Input.TextArea rows={3} placeholder="可选" />
+          </Form.Item>
+          {!editMode && (
+            <Form.Item
+              label="机构代码（可选）"
+              name="deptCode"
+            >
+              <Input placeholder="可选" />
+            </Form.Item>
+          )}
+        </Form>
+      </Modal>
     </div>
   )
 }

@@ -1,17 +1,12 @@
 import { useState } from 'react'
+import { Card, Table, Tabs, Button, Space, DatePicker, Select, Input, Row, Col, message } from 'antd'
+import { BarChartOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber, todayStartLocal, todayEndLocal, toGatewayTime } from '../lib/format'
-import { POINT_TYPES, pointTypeLabel, PointType } from '../types'
-import type { AnalogSample, ConsumptionSample, CountSample, PointStat, TypeStat } from '../types'
-import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
-import type { Column } from '../components/ui'
-import { ActiveWindowSelect } from '../components/ActiveWindowSelect'
-import { IntervalSelect } from '../components/IntervalSelect'
-import { GroupBySelect } from '../components/GroupBySelect'
-import { BusinessTypeSelect } from '../components/BusinessTypeSelect'
-import { LinkSelect, StationSelect, DeviceSelect } from '../components/selects'
-import { useBusinessTypes } from '../hooks/useBusinessTypes'
+import { POINT_TYPES, pointTypeLabel } from '../types'
+import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample, StationItem, LinkItem } from '../types'
 
 interface Props {
   settings: Settings
@@ -22,291 +17,583 @@ interface Props {
   onError: (message: string) => void
 }
 
-type Tab = 'type' | 'point' | 'consumption' | 'analog' | 'count'
-
-const TABS: Array<{ key: Tab; label: string }> = [
-  { key: 'type', label: '类型统计' },
-  { key: 'point', label: '点位统计' },
-  { key: 'consumption', label: '累计量' },
-  { key: 'analog', label: '模拟量' },
-  { key: 'count', label: '计数统计' },
-]
-
-const ANALOG_TYPES = [2, 3, 6]
-
 export function StatsPage(props: Props) {
-  const [tab, setTab] = useState<Tab>('type')
+  const [tab, setTab] = useState('type')
   const [pointType, setPointType] = useState(0)
-  const [order, setOrder] = useState(0)
-  const [groupBy, setGroupBy] = useState(1)  // NONE
-  const [interval, setInterval] = useState('1h')
-  const [granularity, setGranularity] = useState(2)
+  const [startTime, setStartTime] = useState(dayjs().startOf('day'))
+  const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [activeWindow, setActiveWindow] = useState('5m')
-  const [businessType, setBusinessType] = useState('')
-  const [deviceId, setDeviceId] = useState('')
-  const [startTime, setStartTime] = useState(todayStartLocal())
-  const [endTime, setEndTime] = useState(todayEndLocal())
+  const [interval, setInterval] = useState('1h')
+  const [groupBy, setGroupBy] = useState(1)
+  const [pointIds, setPointIds] = useState('')
+
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
   const [pointStats, setPointStats] = useState<PointStat[]>([])
   const [consumption, setConsumption] = useState<ConsumptionSample[]>([])
   const [analog, setAnalog] = useState<AnalogSample[]>([])
   const [countStats, setCountStats] = useState<CountSample[]>([])
+  const [granularity, setGranularity] = useState(1) // 1=小时, 2=天, 3=月, 4=年
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
+  const [stations, setStations] = useState<StationItem[]>([])
+  const [links, setLinks] = useState<LinkItem[]>([])
 
-  async function query() {
+  async function loadStations() {
+    try {
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      setStations(res.items ?? [])
+    } catch (error) {
+      message.error('加载场站失败')
+    }
+  }
+
+  async function loadLinks(station: string) {
+    if (!station) {
+      setLinks([])
+      return
+    }
+    try {
+      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
+        stationId: station,
+      })
+      setLinks(res.items ?? [])
+    } catch (error) {
+      message.error('加载装置失败')
+    }
+  }
+
+  React.useEffect(() => {
+    if (stations.length === 0) void loadStations()
+  }, [])
+
+  React.useEffect(() => {
+    void loadLinks(props.stationId)
+  }, [props.stationId])
+
+  async function queryTypeStats() {
     setLoading(true)
     try {
-      const scope = {
-        stationId: props.stationId || undefined,
-        linkId: props.linkId || undefined,
-        deviceIds: deviceId ? [deviceId] : undefined,
-        businessTypes: businessType ? [businessType] : undefined,
-      }
-      const window = { startTime: toGatewayTime(startTime), endTime: toGatewayTime(endTime) }
-
-      if (tab === 'type') {
-        const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
-          scope,
-          startTime: window.startTime,
-          endTime: window.endTime,
-          activeWindow,
-        })
-        setTypeStats(res.items ?? [])
-      } else if (tab === 'point') {
-        const res = await invoke<{ items: PointStat[] }>(props.settings, 'iecscope.queryPointStats', {
-          scope,
-          pointType,
-          ...window,
-          order,
-          pageSize: 200,
-        })
-        setPointStats(res.items ?? [])
-      } else if (tab === 'consumption') {
-        const res = await invoke<{ samples: ConsumptionSample[] }>(props.settings, 'iecscope.queryConsumption', {
-          scope,
-          ...window,
-          interval,
-          groupBy,
-          pageSize: 500,
-        })
-        setConsumption(res.samples ?? [])
-      } else if (tab === 'analog') {
-        const res = await invoke<{ samples: AnalogSample[] }>(props.settings, 'iecscope.queryAnalogStats', {
-          scope,
-          pointType: ANALOG_TYPES.includes(pointType) ? pointType : 6,
-          ...window,
-          interval,
-          groupBy,
-          pageSize: 500,
-        })
-        setAnalog(res.samples ?? [])
-      } else if (tab === 'count') {
-        const res = await invoke<{ samples: CountSample[] }>(props.settings, 'iecscope.queryCountStats', {
-          scope,
-          pointType,
-          ...window,
-          granularity,
-          groupBy,
-          pageSize: 500,
-        })
-        setCountStats(res.samples ?? [])
-      }
-      setLoaded(true)
+      const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
+        scope: {
+          stationId: props.stationId || undefined,
+          linkId: props.linkId || undefined,
+        },
+        startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
+        endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
+        activeWindow,
+      })
+      setTypeStats(res.items ?? [])
+      message.success(`加载了 ${res.items?.length ?? 0} 条类型统计`)
       props.onError('')
     } catch (error) {
-      props.onError(error instanceof Error ? error.message : String(error))
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(msg)
     } finally {
       setLoading(false)
     }
   }
 
-  const typeColumns: Column<TypeStat>[] = [
-    { key: 'type', title: '点位类型', render: (row) => pointTypeLabel(row.pointType) },
-    { key: 'points', title: '点位', align: 'right', render: (row) => formatNumber(row.pointCount) },
-    { key: 'active', title: '活跃', align: 'right', render: (row) => formatNumber(row.activePointCount) },
-    { key: 'data', title: '数据量', align: 'right', render: (row) => formatNumber(row.dataCount) },
-    { key: 'first', title: '最早', render: (row) => row.firstTs || '-' },
-    { key: 'last', title: '最新', render: (row) => row.lastTs || '-' },
+  async function queryPointStats() {
+    setLoading(true)
+    try {
+      const res = await invoke<{ items: PointStat[] }>(props.settings, 'iecscope.queryPointStats', {
+        scope: {
+          stationId: props.stationId || undefined,
+          linkId: props.linkId || undefined,
+        },
+        pointType: pointType || undefined,
+        startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
+        endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
+        order: 1,
+        pageSize: 200,
+      })
+      setPointStats(res.items ?? [])
+      message.success(`加载了 ${res.items?.length ?? 0} 条点位统计`)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function queryConsumption() {
+    setLoading(true)
+    try {
+      const res = await invoke<{ samples: ConsumptionSample[] }>(props.settings, 'iecscope.queryConsumption', {
+        scope: {
+          stationId: props.stationId || undefined,
+          linkId: props.linkId || undefined,
+        },
+        startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
+        endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
+        interval,
+        groupBy,
+        pageSize: 500,
+      })
+      setConsumption(res.samples ?? [])
+      message.success(`加载了 ${res.samples?.length ?? 0} 条累计量统计`)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function queryAnalogStats() {
+    setLoading(true)
+    try {
+      const res = await invoke<{ samples: AnalogSample[] }>(props.settings, 'iecscope.queryAnalogStats', {
+        scope: {
+          stationId: props.stationId || undefined,
+          linkId: props.linkId || undefined,
+        },
+        pointType: pointType || 6,
+        startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
+        endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
+        interval,
+        groupBy,
+        pageSize: 500,
+      })
+      setAnalog(res.samples ?? [])
+      message.success(`加载了 ${res.samples?.length ?? 0} 条模拟量统计`)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function queryPointConsumption() {
+    if (!pointIds.trim()) {
+      message.warning('请输入点位 ID 列表（逗号分隔，最多 200 个）')
+      return
+    }
+    setLoading(true)
+    try {
+      const ids = pointIds.split(',').map(s => s.trim()).filter(Boolean)
+      if (ids.length > 200) {
+        message.error('点位数量不能超过 200 个')
+        return
+      }
+      const res = await invoke<{ samples: ConsumptionSample[] }>(props.settings, 'iecscope.queryPointConsumption', {
+        scope: { pointIds: ids },
+        startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
+        endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
+        interval,
+      })
+      setConsumption(res.samples ?? [])
+      message.success(`加载了 ${res.samples?.length ?? 0} 条点位级累计量统计`)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function queryPointAnalogStats() {
+    if (!pointIds.trim()) {
+      message.warning('请输入点位 ID 列表（逗号分隔，最多 200 个）')
+      return
+    }
+    setLoading(true)
+    try {
+      const ids = pointIds.split(',').map(s => s.trim()).filter(Boolean)
+      if (ids.length > 200) {
+        message.error('点位数量不能超过 200 个')
+        return
+      }
+      const res = await invoke<{ samples: AnalogSample[] }>(props.settings, 'iecscope.queryPointAnalogStats', {
+        scope: { pointIds: ids },
+        startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
+        endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
+        interval,
+      })
+      setAnalog(res.samples ?? [])
+      message.success(`加载了 ${res.samples?.length ?? 0} 条点位级模拟量统计`)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function queryCountStats() {
+    if (tab !== 'count') return
+    if (!pointType) {
+      message.warning('请选择点位类型')
+      return
+    }
+    if (groupBy === 4 && !pointIds.trim()) {
+      message.warning('点位级分组需要输入点位 ID 列表')
+      return
+    }
+    setLoading(true)
+    try {
+      const scope: Record<string, unknown> = {}
+      if (props.stationId) scope.stationId = props.stationId
+      if (props.linkId) scope.linkId = props.linkId
+      if (groupBy === 4) scope.pointIds = pointIds.trim().split(/\s+/)
+
+      const res = await invoke<{ samples: CountSample[] }>(props.settings, 'iecscope.queryCountStats', {
+        scope,
+        pointType,
+        startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
+        endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
+        granularity,
+        groupBy,
+      })
+      setCountStats(res.samples ?? [])
+      message.success(`统计完成，共 ${res.samples?.length ?? 0} 条记录`)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const typeColumns: ColumnsType<TypeStat> = [
+    { title: '点位类型', key: 'pointType', render: (_, row) => pointTypeLabel(row.pointType) },
+    { title: '点位总数', dataIndex: 'pointCount', align: 'right', render: (val) => Number(val).toLocaleString() },
+    { title: '活跃点位', dataIndex: 'activePointCount', align: 'right', render: (val) => Number(val).toLocaleString() },
+    { title: '数据量', dataIndex: 'dataCount', align: 'right', render: (val) => Number(val).toLocaleString() },
+    { title: '首次上报', dataIndex: 'firstTs', render: (val) => val || '-' },
+    { title: '最近上报', dataIndex: 'lastTs', render: (val) => val || '-' },
   ]
 
-  const pointColumns: Column<PointStat>[] = [
-    { key: 'point', title: 'pointId', render: (row) => <code className="mono">{row.pointId}</code> },
-    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
-    { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
-    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
-    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.businessType) },
-    { key: 'data', title: '数据量', align: 'right', render: (row) => formatNumber(row.dataCount) },
-    { key: 'invalid', title: '无效', align: 'right', render: (row) => formatNumber(row.invalidCount) },
-    { key: 'value', title: '最新值', align: 'right', render: (row) => (row.found ? formatNumber(row.lastValue) : '-') },
-    { key: 'last', title: '最新时间', render: (row) => row.lastTs || '-' },
+  const pointColumns: ColumnsType<PointStat> = [
+    { title: '点位ID', dataIndex: 'pointId', fixed: 'left', width: 200, render: (text) => <code style={{ fontSize: '12px' }}>{text}</code> },
+    { title: '数据量', dataIndex: 'dataCount', align: 'right', sorter: (a, b) => Number(a.dataCount) - Number(b.dataCount), render: (val) => Number(val).toLocaleString() },
+    { title: '最近上报', dataIndex: 'lastTs', render: (val) => val || '-' },
   ]
 
-  const consumptionColumns: Column<ConsumptionSample>[] = [
-    { key: 'ts', title: '窗口', render: (row) => row.ts },
-    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
-    { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
-    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
-    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.businessType) },
-    { key: 'value', title: '差值', align: 'right', render: (row) => <b className="value">{formatNumber(row.consumption)}</b> },
-    { key: 'points', title: '点位数', align: 'right', render: (row) => formatNumber(row.pointCount) },
-    { key: 'samples', title: '样本', align: 'right', render: (row) => formatNumber(row.sampleCount) },
-    {
-      key: 'reset',
-      title: '复位',
-      render: (row) => <span className={row.counterReset ? 'tag warn' : 'tag ok'}>{row.counterReset ? '复位' : '正常'}</span>,
-    },
+  const consumptionColumns: ColumnsType<ConsumptionSample> = [
+    { title: '时间窗口', dataIndex: 'ts', width: 180 },
+    { title: '场站', dataIndex: 'stationId', width: 120 },
+    { title: '装置', dataIndex: 'linkId', width: 120, render: (val) => val || '-' },
+    { title: '设备', dataIndex: 'deviceId', width: 150, render: (val) => val || '-' },
+    { title: '点位ID', dataIndex: 'pointId', width: 200, render: (val) => val ? <code style={{ fontSize: '12px' }}>{val}</code> : '-' },
+    { title: '累计量差值', dataIndex: 'consumption', align: 'right', render: (val) => Number(val).toFixed(2) },
+    { title: '初值', dataIndex: 'firstValue', align: 'right', render: (val) => Number(val).toFixed(2) },
+    { title: '末值', dataIndex: 'lastValue', align: 'right', render: (val) => Number(val).toFixed(2) },
   ]
 
-  const analogColumns: Column<AnalogSample>[] = [
-    { key: 'ts', title: '窗口', render: (row) => row.ts },
-    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
-    { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
-    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
-    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
-    { key: 'businessType', title: '业务类型', render: (row) => businessTypeLabel(row.businessType) },
-    { key: 'avg', title: '均值', align: 'right', render: (row) => <b className="value">{formatNumber(row.avg)}</b> },
-    { key: 'max', title: '最大', align: 'right', render: (row) => formatNumber(row.max) },
-    { key: 'min', title: '最小', align: 'right', render: (row) => formatNumber(row.min) },
-    { key: 'points', title: '点位数', align: 'right', render: (row) => formatNumber(row.pointCount) },
-    { key: 'samples', title: '样本', align: 'right', render: (row) => formatNumber(row.sampleCount) },
+  const analogColumns: ColumnsType<AnalogSample> = [
+    { title: '时间窗口', dataIndex: 'ts', width: 180 },
+    { title: '场站', dataIndex: 'stationId', width: 120 },
+    { title: '装置', dataIndex: 'linkId', width: 120, render: (val) => val || '-' },
+    { title: '设备', dataIndex: 'deviceId', width: 150, render: (val) => val || '-' },
+    { title: '点位ID', dataIndex: 'pointId', width: 200, render: (val) => val ? <code style={{ fontSize: '12px' }}>{val}</code> : '-' },
+    { title: '均值', dataIndex: 'avg', align: 'right', render: (val) => Number(val).toFixed(2) },
+    { title: '最大值', dataIndex: 'max', align: 'right', render: (val) => Number(val).toFixed(2) },
+    { title: '最小值', dataIndex: 'min', align: 'right', render: (val) => Number(val).toFixed(2) },
+    { title: '条数', dataIndex: 'count', align: 'right', render: (val) => Number(val).toLocaleString() },
   ]
 
-  const countColumns: Column<CountSample>[] = [
-    { key: 'bucket', title: '时间桶', render: (row) => row.bucket },
-    { key: 'station', title: '场站', render: (row) => row.stationId || '-' },
-    { key: 'link', title: '装置', render: (row) => row.linkId || '-' },
-    { key: 'device', title: '设备ID', render: (row) => row.deviceId || '-' },
-    { key: 'deviceName', title: '设备名称', render: (row) => row.deviceName || '-' },
-    { key: 'count', title: '记录数', align: 'right', render: (row) => <b className="value">{formatNumber(row.count)}</b> },
+  const countColumns: ColumnsType<CountSample> = [
+    { title: '时间桶', dataIndex: 'bucket', width: 180 },
+    { title: '场站', dataIndex: 'stationId', width: 120 },
+    { title: '装置', dataIndex: 'linkId', width: 120, render: (val) => val || '-' },
+    { title: '设备', dataIndex: 'deviceId', width: 150, render: (val) => val || '-' },
+    { title: '点位ID', dataIndex: 'pointId', width: 200, render: (val) => val ? <code style={{ fontSize: '12px' }}>{val}</code> : '-' },
+    { title: '记录条数', dataIndex: 'count', align: 'right', render: (val) => Number(val).toLocaleString() },
   ]
 
   return (
-    <div className="page">
-      <div className="tabs">
-        {TABS.map((item) => (
-          <button key={item.key} type="button" className={tab === item.key ? 'tab active' : 'tab'} onClick={() => setTab(item.key)}>
-            {item.label}
-          </button>
-        ))}
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>统计分析</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>多维度统计与分析</p>
       </div>
-      <Card
-        title="统计条件"
-        actions={
-          <button type="button" className="button primary" onClick={() => void query()} disabled={loading}>
-            {loading ? '统计中…' : '开始统计'}
-          </button>
-        }
-      >
-        <div className="filters">
-          {/* 通用筛选 */}
-          <Field label="场站 ID" hint="自动加载场站列表">
-            <StationSelect settings={props.settings} value={props.stationId} onChange={props.onStationChange} onError={props.onError} />
-          </Field>
-          <Field label="装置 ID" hint="随场站自动刷新">
-            <LinkSelect settings={props.settings} stationId={props.stationId} value={props.linkId} onChange={props.onLinkChange} onError={props.onError} />
-          </Field>
-          <BusinessTypeSelect value={businessType} onChange={setBusinessType} settings={props.settings} />
-          <Field label="设备" hint="支持关键词搜索">
-            <DeviceSelect
-              settings={props.settings}
-              stationId={props.stationId}
-              linkId={props.linkId}
-              value={deviceId}
-              onChange={setDeviceId}
-              onError={props.onError}
-            />
-          </Field>
-          <Field label="开始时间">
-            <input className="text-input" type="datetime-local" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
-          </Field>
-          <Field label="结束时间">
-            <input className="text-input" type="datetime-local" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
-          </Field>
 
-          {/* 类型统计特有参数 */}
-          {tab === 'type' && <ActiveWindowSelect value={activeWindow} onChange={setActiveWindow} />}
-
-          {/* 点位统计特有参数 */}
-          {tab === 'point' && (
+      <Card title="筛选条件" style={{ marginBottom: 16 }}>
+        <Space direction="vertical" size="large" style={{ width: '100%' }}>
+          {/* 通用筛选条件 */}
+          {(tab === 'type' || tab === 'point' || tab === 'consumption' || tab === 'analog') && (
             <>
-              <Field label="点位类型">
-                <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
-                  {POINT_TYPES.map((item: { value: PointType; label: string }) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="排序">
-                <select className="text-input" value={order} onChange={(event) => setOrder(Number(event.target.value))}>
-                  <option value={0}>按 pointId</option>
-                  <option value={1}>数据量倒序</option>
-                  <option value={2}>最新时间升序（断流）</option>
-                  <option value={3}>最新时间倒序</option>
-                </select>
-              </Field>
+              <Row gutter={[16, 16]}>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>场站</div>
+                  <Select
+                    placeholder="选择场站"
+                    value={props.stationId || undefined}
+                    onChange={props.onStationChange}
+                    style={{ width: '100%' }}
+                    allowClear
+                    showSearch
+                    options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
+                  />
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>装置</div>
+                  <Select
+                    placeholder="选择装置"
+                    value={props.linkId || undefined}
+                    onChange={props.onLinkChange}
+                    style={{ width: '100%' }}
+                    allowClear
+                    showSearch
+                    disabled={!props.stationId}
+                    options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+                  />
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计开始</div>
+                  <DatePicker
+                    showTime
+                    value={startTime}
+                    onChange={(val) => val && setStartTime(val)}
+                    format="YYYY-MM-DD HH:mm:ss"
+                    style={{ width: '100%' }}
+                  />
+                </Col>
+              </Row>
+              <Row gutter={[16, 16]}>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计结束</div>
+                  <DatePicker
+                    showTime
+                    value={endTime}
+                    onChange={(val) => val && setEndTime(val)}
+                    format="YYYY-MM-DD HH:mm:ss"
+                    style={{ width: '100%' }}
+                  />
+                </Col>
+                {tab === 'point' && (
+                  <Col xs={24} sm={12} md={8}>
+                    <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位类型</div>
+                    <Select
+                      placeholder="点位类型"
+                      value={pointType || undefined}
+                      onChange={setPointType}
+                      style={{ width: '100%' }}
+                      allowClear
+                      options={POINT_TYPES.map((pt) => ({ label: pt.label, value: pt.value }))}
+                    />
+                  </Col>
+                )}
+                {tab === 'type' && (
+                  <Col xs={24} sm={12} md={8}>
+                    <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>活跃窗口</div>
+                    <Select
+                      value={activeWindow}
+                      onChange={setActiveWindow}
+                      style={{ width: '100%' }}
+                      options={[{ label: '1分钟', value: '1m' }, { label: '5分钟', value: '5m' }, { label: '15分钟', value: '15m' }, { label: '1小时', value: '1h' }]}
+                    />
+                  </Col>
+                )}
+                {(tab === 'consumption' || tab === 'analog') && (
+                  <>
+                    <Col xs={24} sm={12} md={8}>
+                      <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>时间间隔</div>
+                      <Select
+                        value={interval}
+                        onChange={setInterval}
+                        style={{ width: '100%' }}
+                        options={[{ label: '15分钟', value: '15m' }, { label: '1小时', value: '1h' }, { label: '1天', value: '1d' }]}
+                      />
+                    </Col>
+                    <Col xs={24} sm={12} md={8}>
+                      <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>聚合维度</div>
+                      <Select
+                        value={groupBy}
+                        onChange={setGroupBy}
+                        style={{ width: '100%' }}
+                        options={[{ label: '按场站', value: 1 }, { label: '按装置', value: 2 }, { label: '按设备', value: 3 }]}
+                      />
+                    </Col>
+                  </>
+                )}
+              </Row>
             </>
           )}
 
-          {/* 累计量 & 模拟量统计特有参数 */}
-          {(tab === 'consumption' || tab === 'analog') && (
+          {/* 点位级筛选条件 */}
+          {(tab === 'pointConsumption' || tab === 'pointAnalog') && (
             <>
-              {tab === 'analog' && (
-                <Field label="模拟量类型">
-                  <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
-                    <option value={2}>标度化遥测</option>
-                    <option value={3}>归一化遥测</option>
-                    <option value={6}>短浮点遥测</option>
-                  </select>
-                </Field>
-              )}
-              <IntervalSelect value={interval} onChange={setInterval} label="统计粒度" hint="时间窗口大小（1m-24h）" />
-              <GroupBySelect value={groupBy} onChange={setGroupBy} />
+              <Row gutter={[16, 16]}>
+                <Col xs={24} md={12}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID 列表（逗号分隔，最多 200 个）</div>
+                  <Input.TextArea
+                    placeholder="点位 ID 列表（逗号分隔，最多 200 个）"
+                    value={pointIds}
+                    onChange={(e) => setPointIds(e.target.value)}
+                    style={{ width: '100%' }}
+                    rows={3}
+                  />
+                </Col>
+                <Col xs={24} md={12}>
+                  <Row gutter={[16, 16]}>
+                    <Col span={12}>
+                      <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计开始</div>
+                      <DatePicker
+                        showTime
+                        value={startTime}
+                        onChange={(val) => val && setStartTime(val)}
+                        format="YYYY-MM-DD HH:mm:ss"
+                        style={{ width: '100%' }}
+                      />
+                    </Col>
+                    <Col span={12}>
+                      <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计结束</div>
+                      <DatePicker
+                        showTime
+                        value={endTime}
+                        onChange={(val) => val && setEndTime(val)}
+                        format="YYYY-MM-DD HH:mm:ss"
+                        style={{ width: '100%' }}
+                      />
+                    </Col>
+                    <Col span={12}>
+                      <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>时间间隔</div>
+                      <Select
+                        value={interval}
+                        onChange={setInterval}
+                        style={{ width: '100%' }}
+                        options={[{ label: '15分钟', value: '15m' }, { label: '1小时', value: '1h' }, { label: '1天', value: '1d' }]}
+                      />
+                    </Col>
+                  </Row>
+                </Col>
+              </Row>
             </>
           )}
 
-          {/* 计数统计特有参数 */}
+          {/* 计数统计筛选条件 */}
           {tab === 'count' && (
             <>
-              <Field label="点位类型">
-                <select className="text-input" value={pointType} onChange={(event) => setPointType(Number(event.target.value))}>
-                  {POINT_TYPES.map((item: { value: PointType; label: string }) => (
-                    <option key={item.value} value={item.value}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="时间粒度">
-                <select className="text-input" value={granularity} onChange={(event) => setGranularity(Number(event.target.value))}>
-                  <option value={1}>小时</option>
-                  <option value={2}>天</option>
-                  <option value={3}>月</option>
-                  <option value={4}>年</option>
-                </select>
-              </Field>
-              <GroupBySelect value={groupBy} onChange={setGroupBy} />
+              <Row gutter={[16, 16]}>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位类型</div>
+                  <Select
+                    value={pointType}
+                    onChange={setPointType}
+                    style={{ width: '100%' }}
+                    options={POINT_TYPES}
+                  />
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计开始</div>
+                  <DatePicker
+                    showTime
+                    value={startTime}
+                    onChange={(val) => val && setStartTime(val)}
+                    format="YYYY-MM-DD HH:mm:ss"
+                    style={{ width: '100%' }}
+                  />
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计结束</div>
+                  <DatePicker
+                    showTime
+                    value={endTime}
+                    onChange={(val) => val && setEndTime(val)}
+                    format="YYYY-MM-DD HH:mm:ss"
+                    style={{ width: '100%' }}
+                  />
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>时间粒度</div>
+                  <Select
+                    value={granularity}
+                    onChange={setGranularity}
+                    style={{ width: '100%' }}
+                    options={[
+                      { label: '小时', value: 1 },
+                      { label: '天', value: 2 },
+                      { label: '月', value: 3 },
+                      { label: '年', value: 4 },
+                    ]}
+                  />
+                </Col>
+                <Col xs={24} sm={12} md={8}>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>分组维度</div>
+                  <Select
+                    value={groupBy}
+                    onChange={setGroupBy}
+                    style={{ width: '100%' }}
+                    options={[
+                      { label: '汇总', value: 1 },
+                      { label: '按场站', value: 2 },
+                      { label: '按装置', value: 3 },
+                      { label: '按点位', value: 4 },
+                      { label: '按设备', value: 5 },
+                    ]}
+                  />
+                </Col>
+                {groupBy === 4 && (
+                  <Col xs={24}>
+                    <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID 列表（空格分隔，最多 200 个）</div>
+                    <Input.TextArea
+                      placeholder="输入点位 ID 列表，用空格分隔"
+                      value={pointIds}
+                      onChange={(e) => setPointIds(e.target.value)}
+                      style={{ width: '100%' }}
+                      rows={3}
+                    />
+                  </Col>
+                )}
+              </Row>
             </>
           )}
-        </div>
+
+          {/* 操作按钮 */}
+          <div style={{ paddingTop: 8 }}>
+            {tab === 'type' && (
+              <Button type="primary" icon={<BarChartOutlined />} onClick={() => void queryTypeStats()} loading={loading} size="large">
+                开始统计
+              </Button>
+            )}
+            {tab === 'point' && (
+              <Button type="primary" icon={<BarChartOutlined />} onClick={() => void queryPointStats()} loading={loading} size="large">
+                开始统计
+              </Button>
+            )}
+            {tab === 'consumption' && (
+              <Button type="primary" icon={<BarChartOutlined />} onClick={() => void queryConsumption()} loading={loading} size="large">
+                开始统计
+              </Button>
+            )}
+            {tab === 'analog' && (
+              <Button type="primary" icon={<BarChartOutlined />} onClick={() => void queryAnalogStats()} loading={loading} size="large">
+                开始统计
+              </Button>
+            )}
+            {tab === 'pointConsumption' && (
+              <Button type="primary" icon={<BarChartOutlined />} onClick={() => void queryPointConsumption()} loading={loading} size="large">
+                开始统计
+              </Button>
+            )}
+            {tab === 'pointAnalog' && (
+              <Button type="primary" icon={<BarChartOutlined />} onClick={() => void queryPointAnalogStats()} loading={loading} size="large">
+                开始统计
+              </Button>
+            )}
+            {tab === 'count' && (
+              <Button type="primary" icon={<BarChartOutlined />} onClick={() => void queryCountStats()} loading={loading} size="large">
+                开始统计
+              </Button>
+            )}
+          </div>
+        </Space>
       </Card>
 
-      {loading ? (
-        <Loading />
-      ) : (
-        <Card title={TABS.find((item) => item.key === tab)?.label}>
-          {tab === 'type' && (typeStats.length ? <DataTable columns={typeColumns} rows={typeStats} rowKey={(row) => String(row.pointType)} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
-          {tab === 'point' && (pointStats.length ? <DataTable columns={pointColumns} rows={pointStats} rowKey={(row) => row.pointId} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
-          {tab === 'consumption' && (consumption.length ? <DataTable columns={consumptionColumns} rows={consumption} rowKey={(row, index) => `${row.ts}-${row.deviceId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
-          {tab === 'analog' && (analog.length ? <DataTable columns={analogColumns} rows={analog} rowKey={(row, index) => `${row.ts}-${row.deviceId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
-          {tab === 'count' && (countStats.length ? <DataTable columns={countColumns} rows={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${index}`} /> : <Empty text={loaded ? '没有统计结果' : '选择条件后开始统计'} />)}
-        </Card>
-      )}
+      <Card>
+        <Tabs
+          activeKey={tab}
+          onChange={setTab}
+          items={[
+            { key: 'type', label: '类型统计', children: <Table columns={typeColumns} dataSource={typeStats} rowKey={(row) => row.pointType} loading={loading} pagination={false} locale={{ emptyText: '选择条件后开始统计' }} /> },
+            { key: 'point', label: '点位统计', children: <Table columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={loading} pagination={{ showSizeChanger: true, showTotal: (total) => `共 ${total} 条`, defaultPageSize: 50 }} locale={{ emptyText: '选择条件后开始统计' }} scroll={{ x: 800 }} /> },
+            { key: 'consumption', label: '累计量统计（聚合）', children: <Table columns={consumptionColumns} dataSource={consumption} rowKey={(row, index) => `${row.ts}-${index}`} loading={loading} pagination={{ showSizeChanger: true, defaultPageSize: 50 }} locale={{ emptyText: '选择条件后开始统计' }} scroll={{ x: 1200 }} /> },
+            { key: 'pointConsumption', label: '累计量统计（点位级）', children: <Table columns={consumptionColumns} dataSource={consumption} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loading} pagination={{ showSizeChanger: true, defaultPageSize: 50 }} locale={{ emptyText: '输入点位 ID 列表后开始统计' }} scroll={{ x: 1200 }} /> },
+            { key: 'analog', label: '模拟量统计（聚合）', children: <Table columns={analogColumns} dataSource={analog} rowKey={(row, index) => `${row.ts}-${index}`} loading={loading} pagination={{ showSizeChanger: true, defaultPageSize: 50 }} locale={{ emptyText: '选择条件后开始统计' }} scroll={{ x: 1200 }} /> },
+            { key: 'pointAnalog', label: '模拟量统计（点位级）', children: <Table columns={analogColumns} dataSource={analog} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loading} pagination={{ showSizeChanger: true, defaultPageSize: 50 }} locale={{ emptyText: '输入点位 ID 列表后开始统计' }} scroll={{ x: 1200 }} /> },
+            { key: 'count', label: '计数统计', children: <Table columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.pointId || ''}-${index}`} loading={loading} pagination={{ showSizeChanger: true, defaultPageSize: 50 }} locale={{ emptyText: '选择条件后开始统计' }} scroll={{ x: 1000 }} /> },
+          ]}
+        />
+      </Card>
     </div>
   )
 }
+
+import React from 'react'

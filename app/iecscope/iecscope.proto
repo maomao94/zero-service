@@ -25,8 +25,8 @@ service IecScope {
   rpc ListStations(ListStationsReq) returns (ListStationsRes);
   // 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
   rpc ListLinks(ListLinksReq) returns (ListLinksRes);
-  // 时序点位目录：按站点/装置/类型从时序库列出点位元数据，游标分页；
-  // 关系库口径的「点位管理」（COUNT+OFFSET 表单分页）由后续独立接口提供。
+  // 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
+  // 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
   rpc ListPoints(ListPointsReq) returns (ListPointsRes);
   // 实时快照：按点位集合或站点/装置范围取最新记录。
   rpc QueryLatest(QueryLatestReq) returns (QueryLatestRes);
@@ -234,40 +234,42 @@ message PointRecord {
   string link_id = 4 [json_name = "linkId"];
   // 业务设备标识，未配置时为空。
   string device_id = 5 [json_name = "deviceId"];
-  // 主值，具体含义由 point_type 与 value_type 决定。
-  double value = 6 [json_name = "value"];
-  // 主值类型。
-  PointValueType value_type = 7 [json_name = "valueType"];
-  // 品质描述字原始值。
-  uint32 qds = 8 [json_name = "qds"];
-  // 溢出标志。
-  bool ov = 9 [json_name = "ov"];
-  // 闭锁标志。
-  bool bl = 10 [json_name = "bl"];
-  // 取代标志。
-  bool sb = 11 [json_name = "sb"];
-  // 非当前值标志。
-  bool nt = 12 [json_name = "nt"];
-  // 无效标志。
-  bool iv = 13 [json_name = "iv"];
-  // IEC 104 类型英文名。
-  string asdu = 14 [json_name = "asdu"];
-  // IEC 104 类型标识符。
-  int32 asdu_type_id = 15 [json_name = "asduTypeId"];
-  // 信息体时标原文，无时标 ASDU 为空。
-  string body_time = 16 [json_name = "bodyTime"];
-  // 完整协议 body JSON；默认不返回，按请求开关开启。
-  string body_raw = 17 [json_name = "bodyRaw"];
-  // 点位业务分类。
-  PointType point_type = 18 [json_name = "pointType"];
   // 104 公共地址。
-  uint32 coa = 19 [json_name = "coa"];
+  uint32 coa = 6 [json_name = "coa"];
   // 104 信息对象地址。
-  uint32 ioa = 20 [json_name = "ioa"];
+  uint32 ioa = 7 [json_name = "ioa"];
+  // 传送原因 (Cause of Transmission)，取值 1~47。
+  int32 cot = 8 [json_name = "cot"];
+  // 主值，具体含义由 point_type 与 value_type 决定。
+  double value = 9 [json_name = "value"];
+  // 主值类型。
+  PointValueType value_type = 10 [json_name = "valueType"];
+  // 品质描述字原始值。
+  uint32 qds = 11 [json_name = "qds"];
+  // 溢出标志。
+  bool ov = 12 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 13 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 14 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 15 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 16 [json_name = "iv"];
+  // IEC 104 类型英文名。
+  string asdu = 17 [json_name = "asdu"];
+  // IEC 104 类型标识符。
+  int32 asdu_type_id = 18 [json_name = "asduTypeId"];
+  // 信息体时标原文，无时标 ASDU 为空。
+  string body_time = 19 [json_name = "bodyTime"];
+  // 完整协议 body JSON；默认不返回，按请求开关开启。
+  string body_raw = 20 [json_name = "bodyRaw"];
+  // 点位业务分类。
+  PointType point_type = 21 [json_name = "pointType"];
   // 业务设备名称，未配置为空。
-  string device_name = 21 [json_name = "deviceName"];
+  string device_name = 22 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
-  string business_type = 22 [json_name = "businessType"];
+  string business_type = 23 [json_name = "businessType"];
 }
 
 // ListStationsReq 站点目录请求。
@@ -358,10 +360,8 @@ message ListPointsRes {
 message LatestItem {
   // 点位元数据。
   PointItem point = 1 [json_name = "point"];
-  // 是否已有数据。
-  bool found = 2 [json_name = "found"];
-  // 最新一条记录，found=false 时为空。
-  PointRecord record = 3 [json_name = "record"];
+  // 最新一条记录。
+  PointRecord record = 2 [json_name = "record"];
 }
 
 // QueryLatestReq 最新快照请求。
@@ -946,58 +946,89 @@ message ListDevicesReq {
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选。
-  string link_id = 3 [json_name = "linkId"];
+  // 装置（链路）过滤，可选，支持多选。
+  repeated string link_ids = 3 [json_name = "linkIds"];
   // 设备 ID / 名称关键字，可选。
   string keyword = 4 [json_name = "keyword"];
   // 每页条数，默认 50，最大 200。
   int64 page_size = 5 [json_name = "pageSize"];
-  // 上一页返回的游标，首页为空。
-  string page_token = 6 [json_name = "pageToken"];
+  // 页码，从 1 开始。
+  int64 page_num = 6 [json_name = "pageNum"];
+  // 点位过滤，可选：只返回包含这些点位的设备。
+  repeated string point_ids = 7 [json_name = "pointIds"];
 }
 
-// DeviceItem 设备下拉项。
 message DeviceItem {
-  // 业务设备标识。
-  string device_id = 1 [json_name = "deviceId"];
-  // 业务设备名称。
-  string device_name = 2 [json_name = "deviceName"];
+  // 设备主键。
+  string id = 1 [json_name = "id"];
+  // 创建时间。
+  string create_time = 2 [json_name = "createTime"];
+  // 更新时间。
+  string update_time = 3 [json_name = "updateTime"];
+  // 机构编码。
+  string dept_code = 4 [json_name = "deptCode"];
+  // 设备所属站点；(stationId, deviceId) 才是设备唯一键。
+  string station_id = 5 [json_name = "stationId"];
+  // 设备编号，站点内唯一。
+  string device_id = 6 [json_name = "deviceId"];
+  // 设备名称，来自关系库 iec_device。
+  string device_name = 7 [json_name = "deviceName"];
   // 关联点位数。
-  int64 point_count = 3 [json_name = "pointCount"];
+  int64 point_count = 8 [json_name = "pointCount"];
 }
 
 // ListDevicesRes 设备下拉响应。
 message ListDevicesRes {
   // 设备项集合。
   repeated DeviceItem items = 1 [json_name = "items"];
-  // 下一页游标，为空表示没有更多。
-  string next_page_token = 2 [json_name = "nextPageToken"];
+  // 满足条件的总条数。
+  int64 total = 2 [json_name = "total"];
+  // 当前页码。
+  int64 page_num = 3 [json_name = "pageNum"];
+  // 每页条数。
+  int64 page_size = 4 [json_name = "pageSize"];
 }
 
 // PointMappingItem 点位映射行（关系库口径，不含时序最新值）。
 message PointMappingItem {
-  // 点位全局唯一标识，<linkId>_<coa>_<ioa>。
-  string point_id = 1 [json_name = "pointId"];
+  // 映射记录主键。
+  string id = 1 [json_name = "id"];
+  // 创建时间。
+  string create_time = 2 [json_name = "createTime"];
+  // 更新时间。
+  string update_time = 3 [json_name = "updateTime"];
+  // 创建人。
+  string create_user = 4 [json_name = "createUser"];
+  // 更新人。
+  string update_user = 5 [json_name = "updateUser"];
+  // 机构编码。
+  string dept_code = 6 [json_name = "deptCode"];
   // 业务站点标识。
-  string station_id = 2 [json_name = "stationId"];
+  string station_id = 7 [json_name = "stationId"];
   // 装置（链路）业务键。
-  string link_key = 3 [json_name = "linkKey"];
+  string link_key = 8 [json_name = "linkKey"];
   // 装置（链路）技术标识。
-  string link_id = 4 [json_name = "linkId"];
+  string link_id = 9 [json_name = "linkId"];
+  // 从站 IP 或域名。
+  string host = 10 [json_name = "host"];
+  // 从站端口。
+  int32 port = 11 [json_name = "port"];
+  // 点位全局唯一标识，<linkId>_<coa>_<ioa>。
+  string point_id = 12 [json_name = "pointId"];
   // 104 公共地址。
-  int32 coa = 5 [json_name = "coa"];
+  int32 coa = 13 [json_name = "coa"];
   // 104 信息对象地址。
-  int32 ioa = 6 [json_name = "ioa"];
+  int32 ioa = 14 [json_name = "ioa"];
   // 业务设备标识。
-  string device_id = 7 [json_name = "deviceId"];
+  string device_id = 15 [json_name = "deviceId"];
   // 业务设备名称。
-  string device_name = 8 [json_name = "deviceName"];
+  string device_name = 16 [json_name = "deviceName"];
   // 业务类型编码。
-  string business_type = 9 [json_name = "businessType"];
+  string business_type = 17 [json_name = "businessType"];
   // 是否允许推送：0-不允许，1-允许。
-  int32 enable_push = 10 [json_name = "enablePush"];
+  int32 enable_push = 18 [json_name = "enablePush"];
   // 备注。
-  string description = 11 [json_name = "description"];
+  string description = 19 [json_name = "description"];
 }
 
 // ListTablesReq 超表目录请求。

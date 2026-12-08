@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +30,11 @@ type tdengineWriter struct {
 	maxRows     int
 	maxSQLBytes int
 	concurrency int
+
+	// created 记录已成功写入过（子表已建好）的子表名。
+	// 首次写入用 USING ... TAGS 建表，成功后打标；后续写入省略 USING/TAGS，
+	// 不再重复发送标签。只依赖本地成功写入，不回查数据库。
+	created sync.Map
 }
 
 func newTDengineWriter(cfg Config, schemas map[string]Schema, conn sqlx.SqlConn) *tdengineWriter {
@@ -71,6 +77,8 @@ func (w *tdengineWriter) Write(ctx context.Context, points []Point) (int, error)
 				if _, err := w.conn.ExecCtx(gctx, stmt.sql); err != nil {
 					return fmt.Errorf("tdengine insert into %s failed: %w", grp.table, err)
 				}
+				// 首条语句成功后子表已存在，后续批次可省略 USING/TAGS。
+				w.markCreated(grp.table)
 				inserted.Add(int64(stmt.rows))
 			}
 			return nil
@@ -222,6 +230,16 @@ func (w *tdengineWriter) insertPrefix(g *pointGroup) (string, error) {
 		columns = append(columns, col.Name)
 	}
 
+	// 子表已建好时直接用普通 INSERT，省掉每批重复的 USING/TAGS。
+	if w.tableCreated(g.table) {
+		return fmt.Sprintf(
+			"INSERT INTO %s.%s (%s) VALUES ",
+			w.dbName,
+			g.table,
+			strings.Join(columns, ", "),
+		), nil
+	}
+
 	tags, err := renderValues(g.schema.Tags, g.tags)
 	if err != nil {
 		return "", fmt.Errorf("render tags: %w", err)
@@ -236,6 +254,17 @@ func (w *tdengineWriter) insertPrefix(g *pointGroup) (string, error) {
 		g.schema.Stable,
 		tags,
 	), nil
+}
+
+// tableCreated 判断子表是否已成功写入过。
+func (w *tdengineWriter) tableCreated(table string) bool {
+	_, ok := w.created.Load(table)
+	return ok
+}
+
+// markCreated 记录子表已建好；只在 INSERT 成功后调用，失败批次会继续带 TAGS 重试。
+func (w *tdengineWriter) markCreated(table string) {
+	w.created.Store(table, struct{}{})
 }
 
 // renderValues 按列定义依次渲染 SQL 字面量，返回逗号分隔的文本。

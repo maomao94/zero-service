@@ -6,6 +6,7 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -74,12 +75,26 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 		records[row.PointID] = toPointRecord(row, info, in.GetIncludeBodyRaw())
 	}
 
+	// 设备名称统一取关系库当前名称，时序库只提供 device_id。
+	keys := make([]model.DeviceKey, 0, len(records))
+	for _, record := range records {
+		keys = append(keys, deviceKeyOf(record.GetStationId(), record.GetDeviceId()))
+	}
+	names := deviceNameMap(l.ctx, l.svcCtx, keys)
+
 	items := make([]*iecscope.LatestItem, 0, len(points))
 	for _, point := range points {
 		record, found := records[point.GetPointId()]
+		if !found {
+			continue // 跳过时序库中无数据的点位
+		}
+		key := deviceKeyOf(record.GetStationId(), record.GetDeviceId())
+		if name, ok := names[key]; ok {
+			point.DeviceName = name
+			record.DeviceName = name
+		}
 		items = append(items, &iecscope.LatestItem{
 			Point:  point,
-			Found:  found,
 			Record: record,
 		})
 	}

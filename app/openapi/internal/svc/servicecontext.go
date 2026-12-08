@@ -3,6 +3,7 @@ package svc
 import (
 	"zero-service/app/bridgemodbus/bridgemodbus"
 	"zero-service/app/gis/gis"
+	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/openapi/internal/config"
 	"zero-service/app/openapi/internal/dispatch"
@@ -32,8 +33,13 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		iecScopeClient = iecscope.NewIecScopeClient(zrpc.MustNewClient(*c.IecScopeConf,
 			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn())
 	}
+	var iecCallerClient ieccaller.IecCallerClient
+	if c.IecCallerConf != nil {
+		iecCallerClient = ieccaller.NewIecCallerClient(zrpc.MustNewClient(*c.IecCallerConf,
+			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn())
+	}
 	return &ServiceContext{
 		Config:   c,
-		Registry: dispatch.NewRegistry(client, modbusClient, gisClient, iecScopeClient),
+		Registry: dispatch.NewRegistry(client, modbusClient, gisClient, iecScopeClient, iecCallerClient),
 	}
 }

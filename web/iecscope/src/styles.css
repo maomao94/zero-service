@@ -124,11 +124,6 @@
   --sidebar-to: #0f1c23;
 }
 
-[data-theme="light"] {
-  /* 浅色主题与默认一致 */
-  color-scheme: light;
-}
-
 * {
   box-sizing: border-box;
 }

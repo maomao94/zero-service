@@ -9,6 +9,7 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -104,6 +105,11 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	deviceKeys := make([]model.DeviceKey, 0, len(rows))
+	for _, row := range rows {
+		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
+	}
+	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
 	samples := make([]*iecscope.AnalogSample, 0, len(rows))
 	for _, row := range rows {
 		ts := valueTime(row.Ts)
@@ -127,7 +133,7 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 			SampleCount:  count,
 			PointCount:   pointCounts[energyKey(ts, stationID, linkID, pointID, deviceID)],
 			DeviceId:     deviceID,
-			DeviceName:   valueString(row.DeviceName),
+			DeviceName:   names[deviceKeyOf(stationID, deviceID)],
 			BusinessType: row.BusinessType,
 		})
 	}
@@ -159,21 +165,21 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 	var partitionCols []string
 	switch group {
 	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
-		selects = append([]any{goqu.C("tag_station")}, aggCols...)
+		selects = append([]any{goqu.C("tag_station").As("station_id")}, aggCols...)
 		partitionCols = []string{"tag_station"}
 	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
 		selects = append([]any{
-			goqu.C("tag_station"),
-			goqu.C("tag_link_id"),
+			goqu.C("tag_station").As("station_id"),
+			goqu.C("tag_link_id").As("link_id"),
 		}, aggCols...)
 		partitionCols = []string{"tag_station", "tag_link_id"}
 	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
 		selects = append([]any{
-			goqu.C("tag_device_id"),
-			goqu.L("MAX(device_name)").As("device_name"),
+			goqu.C("tag_station").As("station_id"),
+			goqu.C("tag_device_id").As("device_id"),
 			goqu.L("MAX(tag_business_type)").As("business_type"),
 		}, aggCols...)
-		partitionCols = []string{"tag_device_id"}
+		partitionCols = []string{"tag_station", "tag_device_id"}
 	default: // NONE：整表汇总，不加分组列。
 		selects = aggCols
 	}
@@ -207,7 +213,7 @@ func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter sc
 	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
 		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_link_id"))
 	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
-		innerCols = append(innerCols, goqu.C("tag_device_id"))
+		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_device_id"))
 	}
 	innerCols = append(innerCols, tsdbx.WStart().As("ts"), goqu.L("COUNT(*)").As("cnt"))
 	inner := l.svcCtx.DB.From(info.stable).Select(innerCols...)
@@ -226,14 +232,14 @@ func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter sc
 	var groupCols []any
 	switch group {
 	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
-		outerCols = append(outerCols, goqu.C("tag_station"))
+		outerCols = append(outerCols, goqu.C("tag_station").As("station_id"))
 		groupCols = []any{goqu.C("tag_station")}
 	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
-		outerCols = append(outerCols, goqu.C("tag_station"), goqu.C("tag_link_id"))
+		outerCols = append(outerCols, goqu.C("tag_station").As("station_id"), goqu.C("tag_link_id").As("link_id"))
 		groupCols = []any{goqu.C("tag_station"), goqu.C("tag_link_id")}
 	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
-		outerCols = append(outerCols, goqu.C("tag_device_id"))
-		groupCols = []any{goqu.C("tag_device_id")}
+		outerCols = append(outerCols, goqu.C("tag_station").As("station_id"), goqu.C("tag_device_id").As("device_id"))
+		groupCols = []any{goqu.C("tag_station"), goqu.C("tag_device_id")}
 	}
 	outerCols = append(outerCols, goqu.C("ts"), goqu.L("COUNT(*)").As("point_count"))
 	groupCols = append(groupCols, goqu.C("ts"))

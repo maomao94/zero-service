@@ -30,6 +30,7 @@
   "asduTypeId": 1,
   "pointType": 0,
   "coa": 1001,
+  "cot": 3,
   "body": {
     "ioa": 2001,
     "value": true,
@@ -72,12 +73,13 @@
 | `asduTypeId` | int | 104 类型标识符，例如 `1`。完整映射见[第 2 节](#2-asdu-类型映射表)。 |
 | `pointType` | int | 业务汇总分类编号，例如 `0`。 |
 | `coa` | uint | 公共地址，范围通常为 1 至 65534，65535 为全局地址。 |
+| `cot` | int | 传送原因（COT），直接取自 ASDU 报文，不做名称映射；`3`=突发/自发（真实变化），`20`=响应站召唤（总召唤快照）。 |
 | `body` | object | 信息体对象，结构随 `asduTypeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
 | `time` | string | ieccaller 推送时间，由服务端写入。 |
 | `metaData` | object | 应用级元数据，键名由 `IecServerConfig[].MetaData` 自定义（示例 `deptCode`）；仅透传，不参与点位唯一键。 |
 | `pm` | object | 点位映射信息。未配置映射或映射禁用时可能缺省。 |
 
-> 业务侧如需中文类型名，调用 `IecCaller.ListTypeCh` 一次拉取全量 `asduTypeId/asdu/asduTypeCh/pointType/pointTypeName/pointTypeCh` 并缓存；消息体本身不携带中文名，避免每条报文增加 20~40 字节。需要 pointType 维度本身的下拉/多选枚举时，调用 `IecCaller.ListPointTypeCh`，其 `pointType` 编号与消息体、iecscope 查询参数同一套，可直接回传。
+> 业务侧如需中文类型名，调用 `IecCaller.ListTypeCh` 一次拉取全量 `asduTypeId/asdu/asduTypeCh/pointType/pointTypeName/pointTypeCh` 并缓存；消息体本身不携带中文名，避免每条报文增加 20~40 字节。需要 pointType 维度本身的下拉/多选枚举时，调用 `IecCaller.ListPointTypeCh`，其 `pointType` 编号与消息体、iecscope 查询参数同一套，可直接回传。需要 COT 中英文名时调用 `IecCaller.ListCotCh`，按消息体 `cot` 编码翻译。
 
 `body.time` 与 `time` 含义不同：
 
@@ -89,6 +91,7 @@
 > - `asduTypeId` 必须是监视方向类型（1~21、30~41）；控制方向（45~64、100~107）不落库。
 > - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 0、`M_ME_NC_1` 为 6）。
 > - `station` 必填，最大 64 字节；只作为 `tag_station`，不参与唯一键。
+> - `cot` 直接取自报文并落 TDengine `cot` 普通列，不做名称映射；告警侧通常只处理 `cot=3`（突发/自发），忽略 `cot=20`（响应站召唤）的总召唤快照。
 > - `host` 必填，最大 64 字节；`port` 必须在 1~65535。
 > - `linkId` 由 `link_key` 派生；消息若同时携带 `linkKey`，会校验 `linkId == h + base36(linkKey)`，不一致时整条丢弃。
 > - `pointId` 由 `linkId + coa + ioa` 重新计算校验；消息携带值与计算值不一致时整条丢弃。
@@ -116,6 +119,7 @@
   "asduTypeId": 1,
   "pointType": 0,
   "coa": 1001,
+  "cot": 3,
   "body": { "ioa": 2001, "value": true },
   "time": "2026-06-05 14:30:00.000000",
   "metaData": {},
@@ -194,9 +198,9 @@ device_123/alarm/M_SP_NA_1
 | `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`；由地址自动推导，允许 NULL 等待首个 ASDU 回填。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
-| `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`。 |
+| `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。 |
 | `device_name` | string | 映射到 `pm.deviceName`。 |
-| `business_type` | string | 业务类型编码，关联 `iec_business_type.code`，映射到 `pm.businessType` 与 TDengine `tag_business_type`。 |
+| `business_type` | string | 业务类型编码，关联 `iec_business_type.code`，映射到 `pm.businessType` 与 TDengine `tag_business_type`；未配置时统一补为 `__unassigned__`。 |
 | `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送；推送出去的数据统一由 streamevent 写入 TDengine。 |
 | `description` | string | 点位描述信息。 |
 | `ext_1` 至 `ext_5` | string | 映射到 `pm.ext1` 至 `pm.ext5`。 |
@@ -204,7 +208,7 @@ device_123/alarm/M_SP_NA_1
 唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
-业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `device_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的空映射；已存在行不会被覆盖。
+业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `device_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`；已存在行不会被覆盖。
 
 当前不单独建设设备主数据表：`device_id` 使用业务侧唯一 ID，`device_name` 作为点位映射快照，并随每条数据冗余写入 TDengine，查询侧直接读时序库，不回查关系库。
 

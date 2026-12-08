@@ -35,5 +35,7 @@ OpenApiConf:
 | `PodEngineConf` | `nacos://127.0.0.1:8848/pod-engine?namespaceid=public` |
 | `BridgeModbusConf` | `nacos://127.0.0.1:8848/bridge-modbus?namespaceid=public` |
 | `GisConf` | `nacos://127.0.0.1:8848/gis?namespaceid=public` |
+| `IecScopeConf` | `nacos://127.0.0.1:8848/iec-scope?namespaceid=public` |
+| `IecCallerConf` | `nacos://127.0.0.1:8848/iec-caller?namespaceid=public` |
 
 每个客户端只保留一种寻址方式。go-zero 在同时配置 `Endpoints` 和 `Target` 时优先使用 `Endpoints`。服务名和命名空间要与实际注册值一致。鉴权环境的 `Target` 可使用 `nacos://<user>:<password>@<host>:<port>/<service>`，实际凭据由部署环境提供。

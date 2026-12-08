@@ -36,11 +36,18 @@ const (
 	IecCaller_QueryPointMappingByKey_FullMethodName      = "/ieccaller.IecCaller/QueryPointMappingByKey"
 	IecCaller_PageListPointMapping_FullMethodName        = "/ieccaller.IecCaller/PageListPointMapping"
 	IecCaller_ClearPointMappingCache_FullMethodName      = "/ieccaller.IecCaller/ClearPointMappingCache"
+	IecCaller_CreatePointMapping_FullMethodName          = "/ieccaller.IecCaller/CreatePointMapping"
+	IecCaller_UpdatePointMapping_FullMethodName          = "/ieccaller.IecCaller/UpdatePointMapping"
 	IecCaller_ListTypeCh_FullMethodName                  = "/ieccaller.IecCaller/ListTypeCh"
 	IecCaller_ListPointTypeCh_FullMethodName             = "/ieccaller.IecCaller/ListPointTypeCh"
 	IecCaller_ListCotCh_FullMethodName                   = "/ieccaller.IecCaller/ListCotCh"
 	IecCaller_ListBusinessTypes_FullMethodName           = "/ieccaller.IecCaller/ListBusinessTypes"
+	IecCaller_CreateBusinessType_FullMethodName          = "/ieccaller.IecCaller/CreateBusinessType"
 	IecCaller_ListDevices_FullMethodName                 = "/ieccaller.IecCaller/ListDevices"
+	IecCaller_CreateDevice_FullMethodName                = "/ieccaller.IecCaller/CreateDevice"
+	IecCaller_UpdateDevice_FullMethodName                = "/ieccaller.IecCaller/UpdateDevice"
+	IecCaller_DeleteDevice_FullMethodName                = "/ieccaller.IecCaller/DeleteDevice"
+	IecCaller_QueryDeviceById_FullMethodName             = "/ieccaller.IecCaller/QueryDeviceById"
 )
 
 // IecCallerClient is the client API for IecCaller service.
@@ -80,6 +87,13 @@ type IecCallerClient interface {
 	PageListPointMapping(ctx context.Context, in *PageListPointMappingReq, opts ...grpc.CallOption) (*PageListPointMappingRes, error)
 	// 清除点位绑定缓存（支持批量）
 	ClearPointMappingCache(ctx context.Context, in *ClearPointMappingCacheReq, opts ...grpc.CallOption) (*ClearPointMappingCacheRes, error)
+	// 点位映射维护：创建（station + link_key + coa + ioa 唯一，link_id 由 link_key 自动推导）
+	// 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
+	// 前端需做好配置引导：表单验证、默认值设置、重复创建检查
+	CreatePointMapping(ctx context.Context, in *CreatePointMappingReq, opts ...grpc.CallOption) (*CreatePointMappingRes, error)
+	// 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
+	// 注意：不提供删除功能，通过 enable_push=0 来禁用推送
+	UpdatePointMapping(ctx context.Context, in *UpdatePointMappingReq, opts ...grpc.CallOption) (*UpdatePointMappingRes, error)
 	// 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 	ListTypeCh(ctx context.Context, in *ListTypeChReq, opts ...grpc.CallOption) (*ListTypeChRes, error)
 	// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -88,8 +102,18 @@ type IecCallerClient interface {
 	ListCotCh(ctx context.Context, in *ListCotChReq, opts ...grpc.CallOption) (*ListCotChRes, error)
 	// 业务类型字典：供前端下拉
 	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
+	// 业务类型维护：创建（code 唯一，一旦创建不允许修改或删除）
+	CreateBusinessType(ctx context.Context, in *CreateBusinessTypeReq, opts ...grpc.CallOption) (*CreateBusinessTypeRes, error)
 	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
+	// 设备维护：创建（station + device_id 站点内唯一）
+	CreateDevice(ctx context.Context, in *CreateDeviceReq, opts ...grpc.CallOption) (*CreateDeviceRes, error)
+	// 设备维护：更新名称/机构（station、device_id 为业务键，不允许修改）
+	UpdateDevice(ctx context.Context, in *UpdateDeviceReq, opts ...grpc.CallOption) (*UpdateDeviceRes, error)
+	// 设备维护：删除（存在关联点位时拒绝）
+	DeleteDevice(ctx context.Context, in *DeleteDeviceReq, opts ...grpc.CallOption) (*DeleteDeviceRes, error)
+	// 设备详情
+	QueryDeviceById(ctx context.Context, in *QueryDeviceByIdReq, opts ...grpc.CallOption) (*QueryDeviceByIdRes, error)
 }
 
 type iecCallerClient struct {
@@ -270,6 +294,26 @@ func (c *iecCallerClient) ClearPointMappingCache(ctx context.Context, in *ClearP
 	return out, nil
 }
 
+func (c *iecCallerClient) CreatePointMapping(ctx context.Context, in *CreatePointMappingReq, opts ...grpc.CallOption) (*CreatePointMappingRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreatePointMappingRes)
+	err := c.cc.Invoke(ctx, IecCaller_CreatePointMapping_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) UpdatePointMapping(ctx context.Context, in *UpdatePointMappingReq, opts ...grpc.CallOption) (*UpdatePointMappingRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdatePointMappingRes)
+	err := c.cc.Invoke(ctx, IecCaller_UpdatePointMapping_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecCallerClient) ListTypeCh(ctx context.Context, in *ListTypeChReq, opts ...grpc.CallOption) (*ListTypeChRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListTypeChRes)
@@ -310,10 +354,60 @@ func (c *iecCallerClient) ListBusinessTypes(ctx context.Context, in *ListBusines
 	return out, nil
 }
 
+func (c *iecCallerClient) CreateBusinessType(ctx context.Context, in *CreateBusinessTypeReq, opts ...grpc.CallOption) (*CreateBusinessTypeRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateBusinessTypeRes)
+	err := c.cc.Invoke(ctx, IecCaller_CreateBusinessType_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecCallerClient) ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListDevicesRes)
 	err := c.cc.Invoke(ctx, IecCaller_ListDevices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) CreateDevice(ctx context.Context, in *CreateDeviceReq, opts ...grpc.CallOption) (*CreateDeviceRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateDeviceRes)
+	err := c.cc.Invoke(ctx, IecCaller_CreateDevice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) UpdateDevice(ctx context.Context, in *UpdateDeviceReq, opts ...grpc.CallOption) (*UpdateDeviceRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateDeviceRes)
+	err := c.cc.Invoke(ctx, IecCaller_UpdateDevice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) DeleteDevice(ctx context.Context, in *DeleteDeviceReq, opts ...grpc.CallOption) (*DeleteDeviceRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteDeviceRes)
+	err := c.cc.Invoke(ctx, IecCaller_DeleteDevice_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) QueryDeviceById(ctx context.Context, in *QueryDeviceByIdReq, opts ...grpc.CallOption) (*QueryDeviceByIdRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryDeviceByIdRes)
+	err := c.cc.Invoke(ctx, IecCaller_QueryDeviceById_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -357,6 +451,13 @@ type IecCallerServer interface {
 	PageListPointMapping(context.Context, *PageListPointMappingReq) (*PageListPointMappingRes, error)
 	// 清除点位绑定缓存（支持批量）
 	ClearPointMappingCache(context.Context, *ClearPointMappingCacheReq) (*ClearPointMappingCacheRes, error)
+	// 点位映射维护：创建（station + link_key + coa + ioa 唯一，link_id 由 link_key 自动推导）
+	// 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
+	// 前端需做好配置引导：表单验证、默认值设置、重复创建检查
+	CreatePointMapping(context.Context, *CreatePointMappingReq) (*CreatePointMappingRes, error)
+	// 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
+	// 注意：不提供删除功能，通过 enable_push=0 来禁用推送
+	UpdatePointMapping(context.Context, *UpdatePointMappingReq) (*UpdatePointMappingRes, error)
 	// 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 	ListTypeCh(context.Context, *ListTypeChReq) (*ListTypeChRes, error)
 	// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -365,8 +466,18 @@ type IecCallerServer interface {
 	ListCotCh(context.Context, *ListCotChReq) (*ListCotChRes, error)
 	// 业务类型字典：供前端下拉
 	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
+	// 业务类型维护：创建（code 唯一，一旦创建不允许修改或删除）
+	CreateBusinessType(context.Context, *CreateBusinessTypeReq) (*CreateBusinessTypeRes, error)
 	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
+	// 设备维护：创建（station + device_id 站点内唯一）
+	CreateDevice(context.Context, *CreateDeviceReq) (*CreateDeviceRes, error)
+	// 设备维护：更新名称/机构（station、device_id 为业务键，不允许修改）
+	UpdateDevice(context.Context, *UpdateDeviceReq) (*UpdateDeviceRes, error)
+	// 设备维护：删除（存在关联点位时拒绝）
+	DeleteDevice(context.Context, *DeleteDeviceReq) (*DeleteDeviceRes, error)
+	// 设备详情
+	QueryDeviceById(context.Context, *QueryDeviceByIdReq) (*QueryDeviceByIdRes, error)
 	mustEmbedUnimplementedIecCallerServer()
 }
 
@@ -428,6 +539,12 @@ func (UnimplementedIecCallerServer) PageListPointMapping(context.Context, *PageL
 func (UnimplementedIecCallerServer) ClearPointMappingCache(context.Context, *ClearPointMappingCacheReq) (*ClearPointMappingCacheRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClearPointMappingCache not implemented")
 }
+func (UnimplementedIecCallerServer) CreatePointMapping(context.Context, *CreatePointMappingReq) (*CreatePointMappingRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreatePointMapping not implemented")
+}
+func (UnimplementedIecCallerServer) UpdatePointMapping(context.Context, *UpdatePointMappingReq) (*UpdatePointMappingRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdatePointMapping not implemented")
+}
 func (UnimplementedIecCallerServer) ListTypeCh(context.Context, *ListTypeChReq) (*ListTypeChRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTypeCh not implemented")
 }
@@ -440,8 +557,23 @@ func (UnimplementedIecCallerServer) ListCotCh(context.Context, *ListCotChReq) (*
 func (UnimplementedIecCallerServer) ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListBusinessTypes not implemented")
 }
+func (UnimplementedIecCallerServer) CreateBusinessType(context.Context, *CreateBusinessTypeReq) (*CreateBusinessTypeRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateBusinessType not implemented")
+}
 func (UnimplementedIecCallerServer) ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDevices not implemented")
+}
+func (UnimplementedIecCallerServer) CreateDevice(context.Context, *CreateDeviceReq) (*CreateDeviceRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateDevice not implemented")
+}
+func (UnimplementedIecCallerServer) UpdateDevice(context.Context, *UpdateDeviceReq) (*UpdateDeviceRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateDevice not implemented")
+}
+func (UnimplementedIecCallerServer) DeleteDevice(context.Context, *DeleteDeviceReq) (*DeleteDeviceRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteDevice not implemented")
+}
+func (UnimplementedIecCallerServer) QueryDeviceById(context.Context, *QueryDeviceByIdReq) (*QueryDeviceByIdRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryDeviceById not implemented")
 }
 func (UnimplementedIecCallerServer) mustEmbedUnimplementedIecCallerServer() {}
 func (UnimplementedIecCallerServer) testEmbeddedByValue()                   {}
@@ -770,6 +902,42 @@ func _IecCaller_ClearPointMappingCache_Handler(srv interface{}, ctx context.Cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecCaller_CreatePointMapping_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreatePointMappingReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).CreatePointMapping(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_CreatePointMapping_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).CreatePointMapping(ctx, req.(*CreatePointMappingReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_UpdatePointMapping_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdatePointMappingReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).UpdatePointMapping(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_UpdatePointMapping_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).UpdatePointMapping(ctx, req.(*UpdatePointMappingReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecCaller_ListTypeCh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListTypeChReq)
 	if err := dec(in); err != nil {
@@ -842,6 +1010,24 @@ func _IecCaller_ListBusinessTypes_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecCaller_CreateBusinessType_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateBusinessTypeReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).CreateBusinessType(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_CreateBusinessType_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).CreateBusinessType(ctx, req.(*CreateBusinessTypeReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecCaller_ListDevices_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListDevicesReq)
 	if err := dec(in); err != nil {
@@ -856,6 +1042,78 @@ func _IecCaller_ListDevices_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecCallerServer).ListDevices(ctx, req.(*ListDevicesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_CreateDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateDeviceReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).CreateDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_CreateDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).CreateDevice(ctx, req.(*CreateDeviceReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_UpdateDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateDeviceReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).UpdateDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_UpdateDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).UpdateDevice(ctx, req.(*UpdateDeviceReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_DeleteDevice_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteDeviceReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).DeleteDevice(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_DeleteDevice_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).DeleteDevice(ctx, req.(*DeleteDeviceReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_QueryDeviceById_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryDeviceByIdReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).QueryDeviceById(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_QueryDeviceById_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).QueryDeviceById(ctx, req.(*QueryDeviceByIdReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -936,6 +1194,14 @@ var IecCaller_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IecCaller_ClearPointMappingCache_Handler,
 		},
 		{
+			MethodName: "CreatePointMapping",
+			Handler:    _IecCaller_CreatePointMapping_Handler,
+		},
+		{
+			MethodName: "UpdatePointMapping",
+			Handler:    _IecCaller_UpdatePointMapping_Handler,
+		},
+		{
 			MethodName: "ListTypeCh",
 			Handler:    _IecCaller_ListTypeCh_Handler,
 		},
@@ -952,8 +1218,28 @@ var IecCaller_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IecCaller_ListBusinessTypes_Handler,
 		},
 		{
+			MethodName: "CreateBusinessType",
+			Handler:    _IecCaller_CreateBusinessType_Handler,
+		},
+		{
 			MethodName: "ListDevices",
 			Handler:    _IecCaller_ListDevices_Handler,
+		},
+		{
+			MethodName: "CreateDevice",
+			Handler:    _IecCaller_CreateDevice_Handler,
+		},
+		{
+			MethodName: "UpdateDevice",
+			Handler:    _IecCaller_UpdateDevice_Handler,
+		},
+		{
+			MethodName: "DeleteDevice",
+			Handler:    _IecCaller_DeleteDevice_Handler,
+		},
+		{
+			MethodName: "QueryDeviceById",
+			Handler:    _IecCaller_QueryDeviceById_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

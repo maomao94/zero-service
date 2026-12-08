@@ -31,6 +31,8 @@ func (l *ClearPointMappingCacheLogic) ClearPointMappingCache(in *ieccaller.Clear
 	if l.svcCtx.DevicePointMappingStore == nil {
 		return &ieccaller.ClearPointMappingCacheRes{}, nil
 	}
+
+	// 按点位清除
 	if len(in.Keys) > 0 {
 		for _, key := range in.Keys {
 			if _, exists := l.svcCtx.DevicePointMappingStore.GetCache(l.ctx, key); exists {
@@ -41,22 +43,20 @@ func (l *ClearPointMappingCacheLogic) ClearPointMappingCache(in *ieccaller.Clear
 			}
 		}
 	}
-	if len(in.KeyInfos) > 0 {
-		for _, info := range in.KeyInfos {
-			pointID, err := resolvePointID(info.PointId, info.LinkId, info.Coa, info.Ioa)
-			if err != nil {
-				l.Errorf("resolve point id failed | 解析点位标识失败, pointId: %s, linkId: %s, host: %s, port: %d, coa: %d, ioa: %d, error: %v", info.PointId, info.LinkId, info.Host, info.Port, info.Coa, info.Ioa, err)
+
+	// 按设备清除
+	if len(in.DeviceInfos) > 0 {
+		for _, info := range in.DeviceInfos {
+			if info.Station == "" || info.DeviceId == "" {
 				continue
 			}
-			key := l.svcCtx.DevicePointMappingStore.GenerateCacheKey(pointID)
-			if _, exists := l.svcCtx.DevicePointMappingStore.GetCache(l.ctx, key); exists {
-				if err := l.svcCtx.DevicePointMappingStore.RemoveCache(l.ctx, key); err != nil {
-					return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_CACHE, err, "清除缓存失败(keyInfo)")
-				}
-				clearedCount++
+			if err := l.svcCtx.DevicePointMappingStore.RemoveCacheByDevice(l.ctx, info.Station, info.DeviceId); err != nil {
+				l.Errorf("clear device mapping cache failed | 清理设备点位缓存失败, station: %s, deviceId: %s, error: %v", info.Station, info.DeviceId, err)
 			}
+			// RemoveCacheByDevice 不返回清除数量，这里不统计
 		}
 	}
+
 	if err := l.svcCtx.PushPbBroadcast(l.ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, in); err != nil {
 		l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, error: %v", err)
 	}

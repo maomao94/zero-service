@@ -39,7 +39,7 @@ func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 	svcCtx := &svc.ServiceContext{Config: config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true}, DB: db}
 	if relationDSN := os.Getenv("IEC_SCOPE_TEST_RELATION_DSN"); relationDSN != "" {
 		relationDB := gormx.MustOpenWithConf(gormx.Config{DataSource: relationDSN})
-		relationDB.MustAutoMigrate(&model.IecDevicePointMapping{})
+		relationDB.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
 		t.Cleanup(func() {
 			if sqlDB, err := relationDB.DB.DB(); err == nil {
 				_ = sqlDB.Close()
@@ -47,6 +47,7 @@ func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 		})
 		svcCtx.RelationDB = relationDB
 		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(relationDB)
+		svcCtx.IecDeviceStore = model.NewIecDeviceStore(relationDB)
 	}
 	return svcCtx
 }
@@ -107,7 +108,7 @@ func TestIntegrationQueries(t *testing.T) {
 	if len(latest.GetItems()) != 1 {
 		t.Fatalf("QueryLatest items=%d, want 1", len(latest.GetItems()))
 	}
-	t.Logf("latest found=%v ts=%s value=%v", latest.GetItems()[0].GetFound(), latest.GetItems()[0].GetRecord().GetTs(), latest.GetItems()[0].GetRecord().GetValue())
+	t.Logf("latest found=%v ts=%s value=%v", latest.GetItems()[0].GetRecord() != nil, latest.GetItems()[0].GetRecord().GetTs(), latest.GetItems()[0].GetRecord().GetValue())
 
 	now := time.Now()
 	start := carbonx.FormatDateTime(now.Add(-24 * time.Hour))

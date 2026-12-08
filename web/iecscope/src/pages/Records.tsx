@@ -1,11 +1,12 @@
 import { useState } from 'react'
+import { Card, Table, Button, Space, DatePicker, Select, Switch, Modal, message } from 'antd'
+import { FileTextOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatNumber, todayStartLocal, todayEndLocal, toGatewayTime } from '../lib/format'
 import type { PointRecord } from '../types'
-import { Card, DataTable, Empty, Field, Loading } from '../components/ui'
-import type { Column } from '../components/ui'
-import { PointSelect } from '../components/PointSelect'
+import { useCotDict } from '../hooks/useCotDict'
 
 interface Props {
   settings: Settings
@@ -14,134 +15,205 @@ interface Props {
 
 export function RecordsPage(props: Props) {
   const [pointId, setPointId] = useState('')
-  const [pointType, setPointType] = useState(6)
-  const [stationId, setStationId] = useState('')
-  const [linkId, setLinkId] = useState('')
-  const [startTime, setStartTime] = useState(todayStartLocal())
-  const [endTime, setEndTime] = useState(todayEndLocal())
-  const [desc, setDesc] = useState(true)
-  const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
+  const [startTime, setStartTime] = useState(dayjs().startOf('day'))
+  const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [records, setRecords] = useState<PointRecord[]>([])
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState(false)
+  const [desc, setDesc] = useState(true)
+  const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
   const [selected, setSelected] = useState<PointRecord | null>(null)
+  const { cotLabel } = useCotDict(props.settings, props.onError)
 
-  async function query(token = '') {
+  async function query() {
     if (!pointId) {
-      props.onError('请先选择点位')
+      message.warning('请输入点位 ID')
       return
     }
     setLoading(true)
     try {
-      const res = await invoke<{ records: PointRecord[]; nextPageToken: string }>(props.settings, 'iecscope.queryRecords', {
-        pointId,
-        startTime: toGatewayTime(startTime),
-        endTime: toGatewayTime(endTime),
-        pageSize: 200,
-        pageToken: token,
-        desc,
-        includeBodyRaw,
-      })
-      setRecords((prev) => (token ? [...prev, ...(res.records ?? [])] : res.records ?? []))
+      const res = await invoke<{ records: PointRecord[]; nextPageToken: string }>(
+        props.settings,
+        'iecscope.queryRecords',
+        {
+          pointId,
+          startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
+          endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
+          pageSize: 200,
+          pageToken: nextToken || undefined,
+          desc,
+          includeBodyRaw,
+        }
+      )
+      setRecords((prev) => (nextToken ? [...prev, ...(res.records ?? [])] : res.records ?? []))
       setNextToken(res.nextPageToken ?? '')
-      setLoaded(true)
+      if (!nextToken) message.success(`加载了 ${res.records?.length ?? 0} 条记录`)
       props.onError('')
     } catch (error) {
-      props.onError(error instanceof Error ? error.message : String(error))
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(msg)
     } finally {
       setLoading(false)
     }
   }
 
-  const columns: Column<PointRecord>[] = [
-    { key: 'ts', title: '时间', render: (row) => row.ts },
-    { key: 'value', title: '值', align: 'right', render: (row) => <b className="value">{formatNumber(row.value)}</b> },
+  const columns: ColumnsType<PointRecord> = [
     {
-      key: 'flags',
-      title: '品质',
-      render: (row) => {
-        const flags = [row.ov ? 'OV' : '', row.bl ? 'BL' : '', row.sb ? 'SB' : '', row.nt ? 'NT' : '', row.iv ? 'IV' : '']
-          .filter(Boolean)
-          .join(' ')
-        return <span className={flags ? 'tag warn' : 'tag ok'}>{flags || '正常'}</span>
-      },
+      title: '时间',
+      dataIndex: 'ts',
+      key: 'ts',
+      width: 180,
+      fixed: 'left',
     },
-    { key: 'qds', title: 'QDS', align: 'right', render: (row) => row.qds },
-    { key: 'asdu', title: 'ASDU', render: (row) => row.asdu || '-' },
-    { key: 'bodyTime', title: '时标', render: (row) => row.bodyTime || '-' },
     {
-      key: 'op',
-      title: '',
+      title: '值',
+      dataIndex: 'value',
+      key: 'value',
+      width: 100,
       align: 'right',
-      render: (row) => (
-        <button type="button" className="button ghost small" onClick={() => setSelected(row)}>
+      render: (val) => Number(val).toFixed(2),
+    },
+    {
+      title: 'COT',
+      dataIndex: 'cot',
+      key: 'cot',
+      width: 140,
+      render: (val) => `${val} ${cotLabel(val)}`,
+    },
+    {
+      title: 'IV',
+      dataIndex: 'iv',
+      key: 'iv',
+      width: 60,
+      render: (val) => (val ? '✓' : ''),
+    },
+    {
+      title: 'NT',
+      dataIndex: 'nt',
+      key: 'nt',
+      width: 60,
+      render: (val) => (val ? '✓' : ''),
+    },
+    {
+      title: 'SB',
+      dataIndex: 'sb',
+      key: 'sb',
+      width: 60,
+      render: (val) => (val ? '✓' : ''),
+    },
+    {
+      title: 'BL',
+      dataIndex: 'bl',
+      key: 'bl',
+      width: 60,
+      render: (val) => (val ? '✓' : ''),
+    },
+    {
+      title: 'OV',
+      dataIndex: 'ov',
+      key: 'ov',
+      width: 60,
+      render: (val) => (val ? '✓' : ''),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 100,
+      fixed: 'right',
+      render: (_, record) => (
+        <Button type="link" size="small" onClick={() => setSelected(record)}>
           详情
-        </button>
+        </Button>
       ),
     },
   ]
 
   return (
-    <div className="page">
-      <Card title="原始记录">
-        <PointSelect
-          settings={props.settings}
-          pointType={pointType}
-          onPointTypeChange={setPointType}
-          value={pointId}
-          onChange={setPointId}
-          stationId={stationId}
-          linkId={linkId}
-          onStationChange={setStationId}
-          onLinkChange={setLinkId}
-          onError={props.onError}
-        />
-        <div className="filters">
-          <Field label="开始时间">
-            <input className="text-input" type="datetime-local" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
-          </Field>
-          <Field label="结束时间">
-            <input className="text-input" type="datetime-local" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
-          </Field>
-          <Field label="排序">
-            <select className="text-input" value={desc ? 'desc' : 'asc'} onChange={(event) => setDesc(event.target.value === 'desc')}>
-              <option value="desc">时间倒序</option>
-              <option value="asc">时间正序</option>
-            </select>
-          </Field>
-          <Field label="协议 body">
-            <select className="text-input" value={includeBodyRaw ? 'on' : 'off'} onChange={(event) => setIncludeBodyRaw(event.target.value === 'on')}>
-              <option value="off">不返回</option>
-              <option value="on">返回 bodyRaw</option>
-            </select>
-          </Field>
-        </div>
-        <div className="form-actions">
-          <button type="button" className="button primary" onClick={() => void query()} disabled={loading}>
-            {loading ? '查询中…' : '查询记录'}
-          </button>
-          {nextToken && (
-            <button type="button" className="button ghost" onClick={() => void query(nextToken)} disabled={loading}>
-              加载更多
-            </button>
-          )}
-        </div>
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          查询点位的时序原始记录
+        </p>
+      </div>
+
+      <Card style={{ marginBottom: 16 }}>
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space wrap>
+            <Select
+              showSearch
+              placeholder="输入点位 ID"
+              value={pointId || undefined}
+              onChange={setPointId}
+              style={{ width: 300 }}
+              allowClear
+              options={[]}
+              notFoundContent="请输入完整点位 ID"
+            />
+            <DatePicker
+              showTime
+              value={startTime}
+              onChange={(val) => val && setStartTime(val)}
+              format="YYYY-MM-DD HH:mm:ss"
+            />
+            <DatePicker
+              showTime
+              value={endTime}
+              onChange={(val) => val && setEndTime(val)}
+              format="YYYY-MM-DD HH:mm:ss"
+            />
+          </Space>
+          <Space>
+            <Switch checkedChildren="降序" unCheckedChildren="升序" checked={desc} onChange={setDesc} />
+            <Switch
+              checkedChildren="完整 Body"
+              unCheckedChildren="精简"
+              checked={includeBodyRaw}
+              onChange={setIncludeBodyRaw}
+            />
+            <Button
+              type="primary"
+              icon={<FileTextOutlined />}
+              onClick={() => { setRecords([]); setNextToken(''); void query(); }}
+              loading={loading}
+            >
+              查询记录
+            </Button>
+            {nextToken && (
+              <Button onClick={() => void query()} loading={loading}>
+                加载更多
+              </Button>
+            )}
+          </Space>
+        </Space>
       </Card>
+
       <Card title={`记录（${records.length}）`}>
-        {loading && records.length === 0 ? (
-          <Loading />
-        ) : records.length === 0 ? (
-          <Empty text={loaded ? '该时间范围内没有记录' : '选择点位后查询原始记录'} />
-        ) : (
-          <DataTable columns={columns} rows={records} rowKey={(row, index) => `${row.ts}-${index}`} />
-        )}
+        <Table
+          columns={columns}
+          dataSource={records}
+          rowKey={(row, index) => `${row.ts}-${index}`}
+          loading={loading}
+          pagination={false}
+          locale={{ emptyText: '选择点位后查询原始记录' }}
+          scroll={{ x: 800 }}
+        />
       </Card>
-      {selected && (
-        <Card title="记录详情" actions={<button type="button" className="button ghost small" onClick={() => setSelected(null)}>关闭</button>}>
-          <pre className="json-block">{JSON.stringify(selected, null, 2)}</pre>
-        </Card>
-      )}
+
+      <Modal
+        title="记录详情"
+        open={!!selected}
+        onCancel={() => setSelected(null)}
+        footer={null}
+        width={800}
+      >
+        {selected && (
+          <pre style={{ background: '#f5f5f5', padding: '16px', borderRadius: '4px', overflow: 'auto', maxHeight: '500px' }}>
+            {JSON.stringify(selected, null, 2)}
+          </pre>
+        )}
+      </Modal>
     </div>
   )
 }

@@ -343,6 +343,41 @@ func testSchemaWith(stable, valueColumn string) Schema {
 	}
 }
 
+// TestWriteSkipsTagsAfterTableCreated 验证子表首次写入带 USING/TAGS 建表，
+// 成功后再写入同一子表时省略该前缀，减少每批重复的标签开销。
+func TestWriteSkipsTagsAfterTableCreated(t *testing.T) {
+	conn := &recordingConn{
+		active:   map[string]int{},
+		executed: map[string]int{},
+	}
+	w := &tdengineWriter{
+		conn:        conn,
+		dbName:      "iec104",
+		schemas:     map[string]Schema{"raw_point_data": testSchema()},
+		maxRows:     10,
+		maxSQLBytes: 1 << 20,
+		concurrency: 1,
+	}
+	ts := time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)
+
+	if _, err := w.Write(context.Background(), []Point{testPoint("raw_S1_1_3", 3, ts)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write(context.Background(), []Point{testPoint("raw_S1_1_3", 3, ts.Add(time.Second))}); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(conn.queries) != 2 {
+		t.Fatalf("got %d queries, want 2", len(conn.queries))
+	}
+	if !strings.Contains(conn.queries[0], "USING iec104.raw_point_data TAGS") {
+		t.Fatalf("first insert should create subtable with tags: %s", conn.queries[0])
+	}
+	if strings.Contains(conn.queries[1], "USING") || strings.Contains(conn.queries[1], "TAGS") {
+		t.Fatalf("second insert should omit USING/TAGS: %s", conn.queries[1])
+	}
+}
+
 func TestWriteRoutesMultipleStables(t *testing.T) {
 	conn := &recordingConn{
 		active:   map[string]int{},
