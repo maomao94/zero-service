@@ -397,9 +397,9 @@ export function DevicesPage(props: Props) {
               allowClear
               showSearch
               disabled={!stationId}
-              options={links.map((l) => ({ 
+              options={links.map((l) => ({
                 label: (
-                  <Tooltip 
+                  <Tooltip
                     title={
                       <div>
                         <div><strong>装置业务键：</strong>{l.linkKey}</div>
@@ -424,7 +424,7 @@ export function DevicesPage(props: Props) {
                     </div>
                   </Tooltip>
                 ),
-                value: l.linkId 
+                value: l.linkId
               }))}
               filterOption={(input, option) =>
                 (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
@@ -587,7 +587,7 @@ export function DevicesPage(props: Props) {
             </Space>
           </div>
         )}
-        
+
         <Table
           columns={[
             {

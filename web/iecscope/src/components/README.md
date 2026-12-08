@@ -186,14 +186,14 @@ export function MyPage(props: { settings: Settings }) {
         value={stationId}
         onChange={setStationId}
       />
-      
+
       <LinkSelect
         settings={props.settings}
         stationId={stationId}
         value={linkId}
         onChange={setLinkId}
       />
-      
+
       <DeviceSelect
         settings={props.settings}
         stationId={stationId}
@@ -201,7 +201,7 @@ export function MyPage(props: { settings: Settings }) {
         onChange={setDeviceIds}
         mode="multiple"
       />
-      
+
       <PointSelect
         settings={props.settings}
         stationId={stationId}

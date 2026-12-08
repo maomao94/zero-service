@@ -36,13 +36,13 @@ export function PointsPage(props: Props) {
   const [editMode, setEditMode] = useState(false)
   const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
   const [form] = Form.useForm()
-  
+
   // 点位搜索状态
   const [pointSearchKeyword, setPointSearchKeyword] = useState('')
   const [pointPageNum, setPointPageNum] = useState(1)
   const [pointLoading, setPointLoading] = useState(false)
   const [pointHasMore, setPointHasMore] = useState(false)
-  
+
   // 设备搜索状态
   const [deviceSearchKeyword, setDeviceSearchKeyword] = useState('')
   const [devicePageNum, setDevicePageNum] = useState(1)
@@ -118,8 +118,8 @@ export function PointsPage(props: Props) {
       const res = await invoke<{ items: PointMappingItem[]; total: number }>(
         props.settings,
         'iecscope.listPoints',
-        { 
-          stationId, 
+        {
+          stationId,
           linkKey: targetLink?.linkKey || undefined,
           pageSize: 200,
           pageNum: 1
@@ -561,9 +561,9 @@ export function PointsPage(props: Props) {
               allowClear
               showSearch
               disabled={!props.stationId}
-              options={links.map((l) => ({ 
+              options={links.map((l) => ({
                 label: (
-                  <Tooltip 
+                  <Tooltip
                     title={
                       <div>
                         <div><strong>装置业务键：</strong>{l.linkKey}</div>
@@ -588,7 +588,7 @@ export function PointsPage(props: Props) {
                     </div>
                   </Tooltip>
                 ),
-                value: l.linkId 
+                value: l.linkId
               }))}
               filterOption={(input, option) =>
                 String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
@@ -633,9 +633,9 @@ export function PointsPage(props: Props) {
                 }
               }}
               onPopupScroll={handleDeviceScroll}
-              options={devices.map((d) => ({ 
+              options={devices.map((d) => ({
                 label: (
-                  <Tooltip 
+                  <Tooltip
                     title={
                       <div>
                         <div><strong>设备ID：</strong>{d.deviceId}</div>
@@ -660,7 +660,7 @@ export function PointsPage(props: Props) {
                     </div>
                   </Tooltip>
                 ),
-                value: d.deviceId 
+                value: d.deviceId
               }))}
               filterOption={false}
               maxTagCount="responsive"
@@ -696,7 +696,7 @@ export function PointsPage(props: Props) {
               maxCount={200}
               options={pointOptions.map((p) => ({
                 label: (
-                  <Tooltip 
+                  <Tooltip
                     title={
                       <div>
                         <div><strong>点位ID：</strong>{p.pointId}</div>
@@ -804,11 +804,11 @@ export function PointsPage(props: Props) {
         >
           {!editMode && (
             <>
-              <Alert 
-                message="建议通过主站自动初始化点位" 
+              <Alert
+                message="建议通过主站自动初始化点位"
                 description="手动创建点位映射较为繁琐，建议使用主站的自动初始化功能批量创建点位配置"
-                type="info" 
-                showIcon 
+                type="info"
+                showIcon
                 style={{ marginBottom: 16 }}
                 closable
               />
@@ -906,7 +906,7 @@ export function PointsPage(props: Props) {
               }
               options={devices.map((d) => ({
                 label: (
-                  <Tooltip 
+                  <Tooltip
                     title={
                       <div>
                         <div><strong>设备ID：</strong>{d.deviceId}</div>

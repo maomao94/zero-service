@@ -33,13 +33,13 @@ export function BusinessTypesPage(props: Props) {
         'ieccaller.listBusinessTypes',
         { includeDisabled: filterStatus !== 'enabled' }
       )
-      
+
       // 前端再做一次过滤，支持"仅停用"视图
       let filteredItems = res.items ?? []
       if (filterStatus === 'disabled') {
         filteredItems = filteredItems.filter(item => !item.enabled)
       }
-      
+
       setItems(filteredItems)
       props.onError('')
     } catch (error) {
@@ -58,13 +58,13 @@ export function BusinessTypesPage(props: Props) {
   // 停用时增加确认对话框
   function confirmToggleEnabled(record: BusinessTypeItem) {
     const willEnable = !record.enabled
-    
+
     if (willEnable) {
       // 启用不需要确认
       void toggleEnabled(record.code, true)
       return
     }
-    
+
     // 停用需要确认
     Modal.confirm({
       title: '确认停用业务类型',
@@ -91,7 +91,7 @@ export function BusinessTypesPage(props: Props) {
         code,
         enabled,
       })
-      
+
       // 更明确的成功反馈
       if (enabled) {
         message.success('已启用')
@@ -102,7 +102,7 @@ export function BusinessTypesPage(props: Props) {
           setFilterStatus('all')
         }
       }
-      
+
       void loadList()
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -199,7 +199,7 @@ export function BusinessTypesPage(props: Props) {
             {record.enabled ? '停用' : '启用'}
           </Button>
         )
-        
+
         return isReserved ? (
           <Tooltip title="保留业务类型，不可修改状态">
             {button}
@@ -246,7 +246,7 @@ export function BusinessTypesPage(props: Props) {
               </Radio.Button>
             </Radio.Group>
           </div>
-          
+
           <Button
             icon={<ReloadOutlined />}
             onClick={() => void loadList()}
@@ -264,7 +264,7 @@ export function BusinessTypesPage(props: Props) {
         </Space>
       </Card>
 
-      <Card 
+      <Card
         title={
           <span>
             业务类型列表

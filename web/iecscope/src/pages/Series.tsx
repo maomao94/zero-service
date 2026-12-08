@@ -128,20 +128,20 @@ export function SeriesPage(props: Props) {
             <StationSelect
               settings={props.settings}
               value={stationId}
-              onChange={(val) => { 
-                setStationId(val || ''); 
-                setLinkId(''); 
-                setPointIds([]); 
+              onChange={(val) => {
+                setStationId(val || '');
+                setLinkId('');
+                setPointIds([]);
               }}
             />
             <LinkSelect
               settings={props.settings}
               stationId={stationId}
               value={linkId}
-              onChange={(val) => { 
+              onChange={(val) => {
                 const newLinkId = Array.isArray(val) ? (val[0] || '') : (val || '');
-                setLinkId(newLinkId); 
-                setPointIds([]); 
+                setLinkId(newLinkId);
+                setPointIds([]);
               }}
             />
             <PointSelect
