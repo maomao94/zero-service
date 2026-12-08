@@ -1591,6 +1591,7 @@ type QueryLatestReq struct {
 	// 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
 	PointType *PointType `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType,oneof" json:"point_type,omitempty"`
 	// 每页条数，默认 200，最大 1000。
+	// 注意：如果 scope.point_ids 不为空，实际返回条数 ≤ min(page_size, len(point_ids))。
 	PageSize int64 `protobuf:"varint,3,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// 上一页返回的游标，首页为空。
 	PageToken string `protobuf:"bytes,4,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
@@ -2719,7 +2720,8 @@ func (x *QueryPointStatsRes) GetNextPageToken() string {
 // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 type QueryConsumptionReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 业务过滤范围，scope 缩小统计范围，不允许携带 point_ids。
+	// 业务过滤范围，缩小统计范围。
+	// 注意：不允许携带 point_ids（点位级统计请用 QueryPointConsumption）。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
 	StartTime string `protobuf:"bytes,2,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
@@ -2825,7 +2827,8 @@ type ConsumptionSample struct {
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// 装置（采集链路）技术标识，由 link_key 派生。
 	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	// 点位全局唯一标识，group_by=POINT 时有值。
+	// 点位全局唯一标识。QueryPointConsumption 中恒有值（每点位每窗口一行）；
+	// QueryConsumption 中恒为空（不支持 group_by=POINT）。
 	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 窗口内累计量差值；复位窗口不参与合计。
 	Consumption float64 `protobuf:"fixed64,5,opt,name=consumption,proto3" json:"consumption,omitempty"`
@@ -3014,7 +3017,8 @@ func (x *QueryConsumptionRes) GetNextPageToken() string {
 // 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 type QueryAnalogStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 业务过滤范围，scope 缩小统计范围，不允许携带 point_ids。
+	// 业务过滤范围，缩小统计范围。
+	// 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// 点位类型，必填（漏传报参数缺失）；仅允许三种模拟量。
 	PointType *PointType `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType,oneof" json:"point_type,omitempty"`
@@ -3129,7 +3133,8 @@ type AnalogSample struct {
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// 装置（采集链路）技术标识，由 link_key 派生。
 	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	// 点位全局唯一标识，group_by=POINT 时有值。
+	// 点位全局唯一标识。QueryPointAnalogStats 中恒有值（每点位每窗口一行）；
+	// QueryAnalogStats 中恒为空（不支持 group_by=POINT）。
 	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 窗口平均值（按样本数加权）。
 	Avg float64 `protobuf:"fixed64,5,opt,name=avg,proto3" json:"avg,omitempty"`
@@ -3327,6 +3332,9 @@ func (x *QueryAnalogStatsRes) GetNextPageToken() string {
 // 时间桶按 [start_time, end_time] 完整铺满（无数据桶返回 count=0），
 // 年/月/日/时均按 Asia/Shanghai 日历对齐（详见 CountSample.bucket）。
 // 结果集 = 分组数 × 完整时间桶数，行集由补零逻辑构造，不分页。
+//
+// 注意：合理控制时间范围与分组数，避免结果集过大（建议 < 10000 行）。
+// 示例：200 个点位（group_by=POINT）× HOUR 粒度 × 30 天 = 144000 行。
 type QueryCountStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
