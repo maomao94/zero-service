@@ -15,8 +15,6 @@ interface Props {
   onError: (message: string) => void
 }
 
-const PAGE_SIZE = 50
-
 export function PointsPage(props: Props) {
   const [linkKey, setLinkKey] = useState('')
   const [deviceId, setDeviceId] = useState('')
@@ -25,6 +23,7 @@ export function PointsPage(props: Props) {
   const [items, setItems] = useState<PointMappingItem[]>([])
   const [total, setTotal] = useState(0)
   const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
   const [loading, setLoading] = useState(false)
   const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
@@ -99,9 +98,13 @@ export function PointsPage(props: Props) {
     void loadLinks(props.stationId)
   }, [props.stationId])
 
-  async function query(page = 1) {
+  async function query(page: number, size?: number) {
+    const actualSize = size ?? pageSize
     setLoading(true)
     setPageNum(page)
+    if (size !== undefined) {
+      setPageSize(size)
+    }
     try {
       const res = await invoke<{ items: PointMappingItem[]; total: number; pageNum: number; pageSize: number }>(
         props.settings,
@@ -112,7 +115,7 @@ export function PointsPage(props: Props) {
           deviceId: deviceId || undefined,
           businessType: businessType || undefined,
           keyword: keyword || undefined,
-          pageSize: PAGE_SIZE,
+          pageSize: actualSize,
           pageNum: page,
         }
       )
@@ -489,12 +492,17 @@ export function PointsPage(props: Props) {
           rowSelection={rowSelection}
           pagination={{
             current: pageNum,
-            pageSize: PAGE_SIZE,
+            pageSize: pageSize,
             total,
-            showSizeChanger: false,
+            showSizeChanger: true,
             showQuickJumper: true,
             showTotal: (t) => `共 ${t} 条`,
-            onChange: (page) => void query(page),
+            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
+            onChange: (page, size) => {
+              setPageNum(page)
+              setPageSize(size || pageSize)
+              void query(page, size || pageSize)
+            },
           }}
           locale={{ emptyText: '点击「查询点位」加载映射' }}
           scroll={{ x: 1400 }}
