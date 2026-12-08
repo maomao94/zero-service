@@ -72,11 +72,24 @@ export function StatsPage(props: Props) {
   async function queryTypeStats() {
     setLoading(true)
     try {
+      const scope: Record<string, unknown> = {}
+      
+      // 优先使用 pointIds，否则使用范围过滤
+      if (pointIds.trim()) {
+        const ids = pointIds.split(',').map(s => s.trim()).filter(Boolean)
+        if (ids.length > 200) {
+          message.error('点位数量不能超过 200 个')
+          setLoading(false)
+          return
+        }
+        scope.pointIds = ids
+      } else {
+        if (props.stationId) scope.stationId = props.stationId
+        if (props.linkId) scope.linkId = props.linkId
+      }
+      
       const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
-        scope: {
-          stationId: props.stationId || undefined,
-          linkId: props.linkId || undefined,
-        },
+        scope,
         startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
         activeWindow,
@@ -95,11 +108,24 @@ export function StatsPage(props: Props) {
   async function queryPointStats() {
     setLoading(true)
     try {
+      const scope: Record<string, unknown> = {}
+      
+      // 优先使用 pointIds，否则使用范围过滤
+      if (pointIds.trim()) {
+        const ids = pointIds.split(',').map(s => s.trim()).filter(Boolean)
+        if (ids.length > 200) {
+          message.error('点位数量不能超过 200 个')
+          setLoading(false)
+          return
+        }
+        scope.pointIds = ids
+      } else {
+        if (props.stationId) scope.stationId = props.stationId
+        if (props.linkId) scope.linkId = props.linkId
+      }
+      
       const res = await invoke<{ items: PointStat[] }>(props.settings, 'iecscope.queryPointStats', {
-        scope: {
-          stationId: props.stationId || undefined,
-          linkId: props.linkId || undefined,
-        },
+        scope,
         pointType: pointType || undefined,
         startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
@@ -404,6 +430,23 @@ export function StatsPage(props: Props) {
                   </>
                 )}
               </Row>
+              {/* 点位 ID 列表输入（TypeStats 和 PointStats）*/}
+              {(tab === 'type' || tab === 'point') && (
+                <Row gutter={[16, 16]}>
+                  <Col span={24}>
+                    <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
+                      点位 ID 列表（可选，逗号分隔，最多 200 个；留空则按站点/装置范围统计）
+                    </div>
+                    <Input.TextArea
+                      placeholder="例如：h1_1_100, h1_1_101, h1_1_102（可选）"
+                      value={pointIds}
+                      onChange={(e) => setPointIds(e.target.value)}
+                      style={{ width: '100%' }}
+                      rows={2}
+                    />
+                  </Col>
+                </Row>
+              )}
             </>
           )}
 
