@@ -335,16 +335,20 @@ message ListPointsReq {
   string station_id = 1 [json_name = "stationId"];
   // 装置（链路）业务键过滤，可选。
   string link_key = 2 [json_name = "linkKey"];
-  // 业务设备标识过滤，可选。
-  string device_id = 3 [json_name = "deviceId"];
+  // 业务设备标识多选，最多 100 个；优先级高于 device_id。
+  repeated string device_ids = 3 [json_name = "deviceIds"];
+  // 点位 ID 多选，最多 200 个；优先级高于 keyword。
+  repeated string point_ids = 4 [json_name = "pointIds"];
+  // 业务设备标识过滤，可选（单个），优先级低于 device_ids。
+  string device_id = 5 [json_name = "deviceId"];
   // 业务类型编码过滤，可选。
-  string business_type = 4 [json_name = "businessType"];
-  // 关键字：点位 ID / 设备 ID / 设备名称模糊匹配，可选。
-  string keyword = 5 [json_name = "keyword"];
+  string business_type = 6 [json_name = "businessType"];
+  // 关键字：点位 ID / 设备 ID / 设备名称模糊匹配，可选，优先级低于 point_ids。
+  string keyword = 7 [json_name = "keyword"];
   // 每页条数，默认 50，最大 200。
-  int64 page_size = 6 [json_name = "pageSize"];
+  int64 page_size = 100 [json_name = "pageSize"];
   // 页码，从 1 开始。
-  int64 page_num = 7 [json_name = "pageNum"];
+  int64 page_num = 101 [json_name = "pageNum"];
 }
 
 // ListPointsRes 点位管理响应。

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Card, Table, Button, Input, Space, Select, Modal, Form, message } from 'antd'
+import { Card, Table, Button, Input, Space, Select, Modal, Form, message, Tag, Tooltip } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ReloadOutlined, ClearOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
@@ -15,7 +15,6 @@ export function DevicesPage(props: Props) {
   // 筛选条件
   const [stationId, setStationId] = useState('')
   const [linkIds, setLinkIds] = useState<string[]>([])
-  const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
 
   // 分页数据
@@ -91,7 +90,6 @@ export function DevicesPage(props: Props) {
         {
           stationId: stationId || undefined,
           linkIds: linkIds.length > 0 ? linkIds : undefined,
-          deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
           keyword: keyword || undefined,
           pageSize: size,
           pageNum: page,
@@ -386,6 +384,9 @@ export function DevicesPage(props: Props) {
               style={{ width: 200 }}
               allowClear
               showSearch
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
               options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
             />
             <Select
@@ -393,31 +394,41 @@ export function DevicesPage(props: Props) {
               placeholder="选择装置（可多选）"
               value={linkIds}
               onChange={(val) => { setLinkIds(val); setPageNum(1); }}
-              style={{ width: 250 }}
+              style={{ width: 300 }}
               allowClear
               showSearch
               disabled={!stationId}
-              options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
-              filterOption={(input, option) =>
-                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              maxTagCount="responsive"
-            />
-            <Select
-              mode="tags"
-              placeholder="设备ID（可多选或输入）"
-              value={deviceIds}
-              onChange={(val) => { setDeviceIds(val); setPageNum(1); }}
-              style={{ width: 250 }}
-              allowClear
-              showSearch
-              disabled={!stationId}
-              options={items.map((d) => ({ 
-                label: d.deviceName ? `${d.deviceId} (${d.deviceName})` : d.deviceId, 
-                value: d.deviceId 
+              options={links.map((l) => ({ 
+                label: (
+                  <Tooltip 
+                    title={
+                      <div>
+                        <div><strong>装置业务键：</strong>{l.linkKey}</div>
+                        <div><strong>装置ID：</strong>{l.linkId}</div>
+                        <div><strong>所属站点：</strong>{l.stationId}</div>
+                        <div><strong>关联点位：</strong>{l.pointCount}个</div>
+                      </div>
+                    }
+                    placement="right"
+                    mouseEnterDelay={0.3}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <div>{l.linkKey}</div>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                          站点：{l.stationId}
+                        </Tag>
+                        <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                          {l.pointCount}个点位
+                        </Tag>
+                      </div>
+                    </div>
+                  </Tooltip>
+                ),
+                value: l.linkId 
               }))}
               filterOption={(input, option) =>
-                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }
               maxTagCount="responsive"
             />

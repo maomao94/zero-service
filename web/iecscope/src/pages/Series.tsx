@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
-import { Card, Button, Space, DatePicker, Input, Select, Switch, Statistic, Row, Col, message } from 'antd'
+import { Card, Button, Space, DatePicker, Select, Switch, Statistic, Row, Col, message, Tag, Tooltip } from 'antd'
 import { LineChartOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { SeriesPoint } from '../types'
+import type { SeriesPoint, StationItem, LinkItem, PointMappingItem } from '../types'
 
 interface Props {
   settings: Settings
@@ -14,7 +14,9 @@ interface Props {
 }
 
 export function SeriesPage(props: Props) {
-  const [pointId, setPointId] = useState('')
+  const [stationId, setStationId] = useState('')
+  const [linkId, setLinkId] = useState('')
+  const [pointIds, setPointIds] = useState<string[]>([])
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [points, setPoints] = useState<SeriesPoint[]>([])
@@ -24,12 +26,75 @@ export function SeriesPage(props: Props) {
   const [useDownsample, setUseDownsample] = useState(false)
   const [interval, setInterval] = useState('1m')
   const [aggFunc, setAggFunc] = useState(1)
+  const [stations, setStations] = useState<StationItem[]>([])
+  const [links, setLinks] = useState<LinkItem[]>([])
+  const [availablePoints, setAvailablePoints] = useState<PointMappingItem[]>([])
 
-  async function query() {
-    if (!pointId) {
-      message.warning('请输入点位 ID')
+  async function loadStations() {
+    try {
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      setStations(res.items ?? [])
+    } catch (error) {
+      message.error('加载场站失败')
+    }
+  }
+
+  async function loadLinks(station: string) {
+    if (!station) {
+      setLinks([])
       return
     }
+    try {
+      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
+        stationId: station,
+      })
+      setLinks(res.items ?? [])
+    } catch (error) {
+      message.error('加载装置失败')
+    }
+  }
+
+  async function loadAvailablePoints() {
+    if (!stationId) {
+      setAvailablePoints([])
+      return
+    }
+    try {
+      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
+      const targetLink = links.find((l) => l.linkId === linkId)
+      const res = await invoke<{ items: PointMappingItem[] }>(props.settings, 'iecscope.listPoints', {
+        stationId: stationId || undefined,
+        linkKey: targetLink?.linkKey || undefined,
+        pageSize: 200,
+      })
+      setAvailablePoints(res.items ?? [])
+    } catch (error) {
+      message.error('加载点位失败')
+    }
+  }
+
+  React.useEffect(() => {
+    if (stations.length === 0) void loadStations()
+  }, [])
+
+  React.useEffect(() => {
+    void loadLinks(stationId)
+    void loadAvailablePoints()
+  }, [stationId])
+
+  React.useEffect(() => {
+    void loadAvailablePoints()
+  }, [linkId])
+
+  async function query() {
+    if (pointIds.length === 0) {
+      message.warning('请选择至少一个点位')
+      return
+    }
+    if (pointIds.length > 1) {
+      message.warning('曲线分析暂只支持单点位查询，已自动选择第一个点位')
+    }
+    const pointId = pointIds[0]
     setLoading(true)
     try {
       const res = await invoke<{ pointId: string; points: SeriesPoint[]; nextPageToken: string }>(
@@ -66,7 +131,7 @@ export function SeriesPage(props: Props) {
   } : null
 
   const option: EChartsOption = {
-    title: { text: `点位曲线 ${pointId}`, left: 'center', top: 10, textStyle: { fontSize: 14 } },
+    title: { text: `点位曲线 ${pointIds[0] || ''}`, left: 'center', top: 10, textStyle: { fontSize: 14 } },
     tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
     grid: { left: 60, right: 20, bottom: 60, top: 50 },
     xAxis: {
@@ -101,12 +166,74 @@ export function SeriesPage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Input
-              placeholder="输入点位 ID（例如：330KV.h1jaznsxoz9hrdxfpc8i.1.1001）"
-              value={pointId}
-              onChange={(e) => setPointId(e.target.value)}
-              style={{ width: 400 }}
+            <Select
+              placeholder="选择场站"
+              value={stationId || undefined}
+              onChange={(val) => { setStationId(val || ''); setLinkId(''); setPointIds([]); }}
+              style={{ width: 200 }}
               allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
+            />
+            <Select
+              placeholder="选择装置"
+              value={linkId || undefined}
+              onChange={(val) => { setLinkId(val || ''); setPointIds([]); }}
+              style={{ width: 250 }}
+              allowClear
+              showSearch
+              disabled={!stationId}
+              options={links.map((l) => ({ 
+                label: (
+                  <Tooltip 
+                    title={
+                      <div>
+                        <div><strong>装置业务键：</strong>{l.linkKey}</div>
+                        <div><strong>装置ID：</strong>{l.linkId}</div>
+                        <div><strong>所属站点：</strong>{l.stationId}</div>
+                        <div><strong>关联点位：</strong>{l.pointCount}个</div>
+                      </div>
+                    }
+                    placement="right"
+                    mouseEnterDelay={0.3}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <div>{l.linkKey}</div>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                          站点：{l.stationId}
+                        </Tag>
+                        <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                          {l.pointCount}个点位
+                        </Tag>
+                      </div>
+                    </div>
+                  </Tooltip>
+                ),
+                value: l.linkId 
+              }))}
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+            />
+            <Select
+              mode="tags"
+              placeholder="选择点位（暂支持单点位）"
+              value={pointIds}
+              onChange={setPointIds}
+              style={{ width: 350 }}
+              allowClear
+              showSearch
+              disabled={!stationId}
+              maxTagCount="responsive"
+              maxCount={1}
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              options={availablePoints.map((p) => ({ label: p.pointId, value: p.pointId }))}
             />
             <DatePicker
               showTime
@@ -205,10 +332,12 @@ export function SeriesPage(props: Props) {
           <ReactECharts option={option} style={{ height: '400px' }} />
         ) : (
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#999' }}>
-            选择点位后查询曲线
+            选择场站、点位后查询曲线
           </div>
         )}
       </Card>
     </div>
   )
 }
+
+import React from 'react'

@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Card, Table, Button, Space, DatePicker, Select, Switch, Modal, message } from 'antd'
 import { FileTextOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointRecord } from '../types'
+import type { PointRecord, StationItem, LinkItem, PointMappingItem } from '../types'
 import { useCotDict } from '../hooks/useCotDict'
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
 }
 
 export function RecordsPage(props: Props) {
+  const [stationId, setStationId] = useState('')
+  const [linkId, setLinkId] = useState('')
   const [pointId, setPointId] = useState('')
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
@@ -23,7 +25,75 @@ export function RecordsPage(props: Props) {
   const [desc, setDesc] = useState(true)
   const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
   const [selected, setSelected] = useState<PointRecord | null>(null)
+  const [stations, setStations] = useState<StationItem[]>([])
+  const [links, setLinks] = useState<LinkItem[]>([])
+  const [pointOptions, setPointOptions] = useState<PointMappingItem[]>([])
   const { cotLabel } = useCotDict(props.settings, props.onError)
+
+  async function loadStations() {
+    try {
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      setStations(res.items ?? [])
+    } catch (error) {
+      message.error('加载场站列表失败')
+    }
+  }
+
+  async function loadLinks(station: string) {
+    if (!station) {
+      setLinks([])
+      return
+    }
+    try {
+      const res = await invoke<{ items: LinkItem[] }>(
+        props.settings,
+        'iecscope.listLinks',
+        { stationId: station, pageSize: 200 }
+      )
+      setLinks(res.items ?? [])
+    } catch (error) {
+      message.error('加载装置列表失败')
+    }
+  }
+
+  async function loadPoints(station: string, link?: string) {
+    if (!station) {
+      setPointOptions([])
+      return
+    }
+    try {
+      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
+      const targetLink = links.find((l) => l.linkId === link)
+      const res = await invoke<{ items: PointMappingItem[]; total: number }>(
+        props.settings,
+        'iecscope.listPoints',
+        {
+          stationId: station,
+          linkKey: targetLink?.linkKey || undefined,
+          pageSize: 200,
+          pageNum: 1
+        }
+      )
+      setPointOptions(res.items ?? [])
+    } catch (error) {
+      message.error('加载点位列表失败')
+    }
+  }
+
+  useEffect(() => {
+    void loadStations()
+  }, [])
+
+  useEffect(() => {
+    void loadLinks(stationId)
+    setLinkId('')
+    setPointId('')
+  }, [stationId])
+
+  useEffect(() => {
+    void loadPoints(stationId, linkId)
+    setPointId('')
+  }, [stationId, linkId])
 
   async function query() {
     if (!pointId) {
@@ -143,13 +213,42 @@ export function RecordsPage(props: Props) {
           <Space wrap>
             <Select
               showSearch
-              placeholder="输入点位 ID"
+              placeholder="选择场站"
+              value={stationId || undefined}
+              onChange={setStationId}
+              style={{ width: 180 }}
+              allowClear
+              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+            />
+            <Select
+              showSearch
+              placeholder="选择装置（可选）"
+              value={linkId || undefined}
+              onChange={setLinkId}
+              style={{ width: 200 }}
+              allowClear
+              disabled={!stationId}
+              options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+            />
+            <Select
+              showSearch
+              placeholder="选择点位"
               value={pointId || undefined}
               onChange={setPointId}
               style={{ width: 300 }}
               allowClear
-              options={[]}
-              notFoundContent="请输入完整点位 ID"
+              disabled={!stationId}
+              options={pointOptions.map((p) => ({ label: p.pointId, value: p.pointId }))}
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              notFoundContent={!stationId ? '请先选择场站' : '暂无点位数据'}
             />
             <DatePicker
               showTime

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Table, Tabs, Button, Space, DatePicker, Select, Row, Col, message } from 'antd'
+import { Card, Table, Tabs, Button, Space, DatePicker, Select, Row, Col, message, Tag, Tooltip } from 'antd'
 import { BarChartOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
@@ -76,9 +76,11 @@ export function StatsPage(props: Props) {
       return
     }
     try {
+      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
+      const targetLink = links.find((l) => l.linkId === props.linkId)
       const res = await invoke<{ items: PointMappingItem[] }>(props.settings, 'iecscope.listPoints', {
         stationId: props.stationId,
-        linkKey: props.linkId || undefined,
+        linkKey: targetLink?.linkKey || undefined,
         pageSize: 200,
       })
       setAvailablePoints(res.items ?? [])
@@ -363,6 +365,9 @@ export function StatsPage(props: Props) {
                     style={{ width: '100%' }}
                     allowClear
                     showSearch
+                    filterOption={(input, option) =>
+                      (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+                    }
                     options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
                   />
                 </Col>
@@ -376,7 +381,38 @@ export function StatsPage(props: Props) {
                     allowClear
                     showSearch
                     disabled={!props.stationId}
-                    options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+                    options={links.map((l) => ({ 
+                      label: (
+                        <Tooltip 
+                          title={
+                            <div>
+                              <div><strong>装置业务键：</strong>{l.linkKey}</div>
+                              <div><strong>装置ID：</strong>{l.linkId}</div>
+                              <div><strong>所属站点：</strong>{l.stationId}</div>
+                              <div><strong>关联点位：</strong>{l.pointCount}个</div>
+                            </div>
+                          }
+                          placement="right"
+                          mouseEnterDelay={0.3}
+                        >
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                            <div>{l.linkKey}</div>
+                            <div style={{ display: 'flex', gap: '4px' }}>
+                              <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                                站点：{l.stationId}
+                              </Tag>
+                              <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                                {l.pointCount}个点位
+                              </Tag>
+                            </div>
+                          </div>
+                        </Tooltip>
+                      ),
+                      value: l.linkId 
+                    }))}
+                    filterOption={(input, option) =>
+                      (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+                    }
                   />
                 </Col>
                 <Col xs={24} sm={12} md={8}>
@@ -467,7 +503,7 @@ export function StatsPage(props: Props) {
                       }))}
                       showSearch
                       filterOption={(input, option) =>
-                        (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+                        (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
                       }
                       maxTagCount="responsive"
                     />
@@ -614,7 +650,7 @@ export function StatsPage(props: Props) {
                       }))}
                       showSearch
                       filterOption={(input, option) =>
-                        (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+                        (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
                       }
                       maxTagCount="responsive"
                     />
