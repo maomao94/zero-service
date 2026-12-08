@@ -111,16 +111,16 @@ export function LivePage(props: Props) {
     if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
 
+  // 加载links（依赖stationId）
   React.useEffect(() => {
     void loadLinks(props.stationId)
-    void loadDevices()
-    void loadAvailablePoints()
   }, [props.stationId])
 
+  // 加载devices和points（依赖stationId、linkId和links，因为loadAvailablePoints内部使用links.find反查linkKey）
   React.useEffect(() => {
     void loadDevices()
     void loadAvailablePoints()
-  }, [props.linkId])
+  }, [props.stationId, props.linkId, links])
 
   async function query() {
     setLoading(true)

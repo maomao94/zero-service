@@ -91,7 +91,7 @@ export function StatsPage(props: Props) {
 
   React.useEffect(() => {
     void loadAvailablePoints()
-  }, [props.stationId, props.linkId])
+  }, [props.stationId, props.linkId, links])  // 添加links依赖，因为loadAvailablePoints内部使用links.find反查linkKey
 
   async function queryTypeStats() {
     setLoading(true)
