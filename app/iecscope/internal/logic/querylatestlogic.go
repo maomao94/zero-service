@@ -62,7 +62,7 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	for _, point := range points {
 		ids = append(ids, point.GetPointId())
 	}
-	selects := append(pointTags(), pointColumns(info, true, in.GetIncludeBodyRaw())...)
+	selects := append(pointTags(), pointColumnsForLatest(info, in.GetIncludeBodyRaw())...)
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))

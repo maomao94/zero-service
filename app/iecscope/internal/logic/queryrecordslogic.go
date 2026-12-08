@@ -61,7 +61,7 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 
 	start, end = applyRawCursor(start, end, cursor, in.GetDesc())
-	selects := append(pointTags(), pointColumns(info, false, in.GetIncludeBodyRaw())...)
+	selects := append(pointTags(), pointColumnsForRecords(info, in.GetIncludeBodyRaw())...)
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").Eq(pointID)).
