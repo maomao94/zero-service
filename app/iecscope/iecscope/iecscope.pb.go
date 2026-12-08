@@ -565,7 +565,8 @@ type Scope struct {
 	LinkId string `protobuf:"bytes,2,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 指定点位集合，最多 200 个，自动去重。
 	// 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
-	// 点位级统计使用 QueryPointConsumption / QueryPointAnalogStats，
+	// QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
+	// 点位级窗口统计（QueryPointConsumption / QueryPointAnalogStats）必填；
 	// QueryCountStats 仅在 group_by=POINT 时必填。
 	PointIds []string `protobuf:"bytes,3,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
 	// 业务设备标识多选；空表示不按设备过滤。
