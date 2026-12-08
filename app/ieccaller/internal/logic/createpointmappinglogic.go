@@ -37,6 +37,7 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	}
 
 	// 参数验证
+	// 验证必填参数
 	station := strings.TrimSpace(in.GetStation())
 	linkKey := strings.TrimSpace(in.GetLinkKey())
 	coa := in.GetCoa()
@@ -55,10 +56,16 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "ioa 不能为负数")
 	}
 
-	// 验证 device_id 不能是保留值
+	// 处理 device_id：为空时自动设置为 __unassigned__，支持显式传入 __unassigned__
 	deviceID := strings.TrimSpace(in.GetDeviceId())
-	if deviceID == util.Unassigned {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "deviceId 不能使用保留值 %s", util.Unassigned)
+	if deviceID == "" {
+		deviceID = util.Unassigned
+	}
+
+	// 处理 business_type：为空时自动设置为 __unassigned__
+	businessType := strings.TrimSpace(in.GetBusinessType())
+	if businessType == "" {
+		businessType = util.Unassigned
 	}
 
 	// 构造点位映射对象
@@ -70,7 +77,7 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		Coa:          int(coa),
 		Ioa:          int(ioa),
 		DeviceId:     deviceID,
-		BusinessType: strings.TrimSpace(in.GetBusinessType()),
+		BusinessType: businessType,
 		EnablePush:   int(in.GetEnablePush()), // 直接使用用户传入的值，前端必传
 		Description:  sql.NullString{String: strings.TrimSpace(in.GetDescription()), Valid: in.GetDescription() != ""},
 		Ext1:         sql.NullString{String: strings.TrimSpace(in.GetExt1()), Valid: in.GetExt1() != ""},
