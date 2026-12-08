@@ -166,6 +166,12 @@ func (s *IecCallerServer) CreateBusinessType(ctx context.Context, in *ieccaller.
 	return l.CreateBusinessType(in)
 }
 
+// 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
+func (s *IecCallerServer) UpdateBusinessTypeStatus(ctx context.Context, in *ieccaller.UpdateBusinessTypeStatusReq) (*ieccaller.UpdateBusinessTypeStatusRes, error) {
+	l := logic.NewUpdateBusinessTypeStatusLogic(ctx, s.svcCtx)
+	return l.UpdateBusinessTypeStatus(in)
+}
+
 // 设备下拉：按点位映射聚合 device_id / device_name / 点位数
 func (s *IecCallerServer) ListDevices(ctx context.Context, in *ieccaller.ListDevicesReq) (*ieccaller.ListDevicesRes, error) {
 	l := logic.NewListDevicesLogic(ctx, s.svcCtx)

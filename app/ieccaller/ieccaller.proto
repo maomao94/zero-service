@@ -58,6 +58,8 @@ service IecCaller {
   rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
   // 业务类型维护：创建（code 唯一，一旦创建不允许修改或删除）
   rpc CreateBusinessType(CreateBusinessTypeReq) returns (CreateBusinessTypeRes);
+  // 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
+  rpc UpdateBusinessTypeStatus(UpdateBusinessTypeStatusReq) returns (UpdateBusinessTypeStatusRes);
   // 设备下拉：按点位映射聚合 device_id / device_name / 点位数
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
   // 设备维护：创建（station + device_id 站点内唯一）
@@ -258,7 +260,7 @@ message PbDevicePointMapping {
 }
 
 message QueryPointMappingByIdReq {
-  int64 id = 1 [json_name = "id"];
+  string id = 1 [json_name = "id"];
 }
 
 message QueryPointMappingByIdRes {
@@ -280,18 +282,24 @@ message QueryPointMappingByKeyRes {
 }
 
 message PageListPointMappingReq {
-  int64 page_num = 1 [json_name = "pageNum"];
-  int64 page_size = 2 [json_name = "pageSize"];
-  string station = 3 [json_name = "station"];
-  string link_id = 4 [json_name = "linkId"];
-  string host = 5 [json_name = "host"];
-  int64 port = 6 [json_name = "port"];
-  string point_id = 7 [json_name = "pointId"];
-  int64 coa = 8 [json_name = "coa"];
-  string device_id = 9 [json_name = "deviceId"];
-  string business_type = 10 [json_name = "businessType"];
+  string station = 1 [json_name = "station"];
+  string link_id = 2 [json_name = "linkId"];
+  string host = 3 [json_name = "host"];
+  int64 port = 4 [json_name = "port"];
+  string point_id = 5 [json_name = "pointId"];
+  int64 coa = 6 [json_name = "coa"];
+  string device_id = 7 [json_name = "deviceId"];
+  string business_type = 8 [json_name = "businessType"];
   // 组织编码过滤，可选。
-  string dept_code = 11 [json_name = "deptCode"];
+  string dept_code = 9 [json_name = "deptCode"];
+  // 业务设备标识多选，最多 100 个；优先级高于 device_id。
+  repeated string device_ids = 10 [json_name = "deviceIds"];
+  // 点位 ID 多选，最多 200 个；优先级高于 point_id。
+  repeated string point_ids = 11 [json_name = "pointIds"];
+  // 页码，从 1 开始。
+  int64 page_num = 100 [json_name = "pageNum"];
+  // 每页条数。
+  int64 page_size = 101 [json_name = "pageSize"];
 }
 
 message PageListPointMappingRes {
@@ -386,6 +394,19 @@ message CreateBusinessTypeReq {
 
 // 创建业务类型响应。
 message CreateBusinessTypeRes {
+  BusinessTypeItem item = 1 [json_name = "item"];
+}
+
+// 更新业务类型启用状态请求。
+message UpdateBusinessTypeStatusReq {
+  // 业务类型编码，必填。
+  string code = 1 [json_name = "code"];
+  // 是否启用。
+  bool enabled = 2 [json_name = "enabled"];
+}
+
+// 更新业务类型启用状态响应。
+message UpdateBusinessTypeStatusRes {
   BusinessTypeItem item = 1 [json_name = "item"];
 }
 

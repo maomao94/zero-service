@@ -7,8 +7,10 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/dbx"
+	"zero-service/common/errx"
 	"zero-service/common/tsdbx"
 	"zero-service/model"
+	"zero-service/third_party/extproto"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -40,8 +42,10 @@ type pointStatRow struct {
 
 // QueryPointStats 在单一点位类型下统计每个点位的数据量、首末时间、无效条数与最新值。
 //
-// 排序与分页完全下推 TDengine：ORDER BY + LIMIT pageSize+1 OFFSET offset，
-// Go 侧不再重复排序，也不拉回 offset 之前的数据。
+// 使用 keyset pagination（游标分页）实现稳定、高效的分页：
+//   - ORDER BY + LIMIT pageSize+1 下推 TDengine（无 OFFSET）
+//   - 游标携带上一页最后一条的排序键值（data_count/last_ts）+ point_id
+//   - WHERE 条件基于游标过滤，性能不受翻页深度影响
 func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) (*iecscope.QueryPointStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
@@ -70,12 +74,13 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	if err != nil {
 		return nil, err
 	}
-	offset, err := decodeOffset(in.GetPageToken())
+	cursor, err := decodePointStatsCursor(in.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
-	if offset > maxPointStatsOffset {
-		return nil, paramRange("pageToken 偏移不能超过 %d", maxPointStatsOffset)
+	// 校验游标类型必须与当前排序一致（防止用户混用不同排序的游标）
+	if cursor.PointID != "" && cursor.Order != in.GetOrder() {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 与当前排序方式不匹配")
 	}
 
 	selects := []any{
@@ -98,11 +103,31 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
-	if !lastBefore.IsZero() {
-		query = query.Having(goqu.L("LAST(ts) < ?", formatMicroTime(lastBefore)))
+
+	// 应用 keyset WHERE 条件（仅默认 point_id 排序）
+	order := in.GetOrder()
+	if order == iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED {
+		if whereExpr := buildPointStatsKeysetWhere(cursor); whereExpr != nil {
+			query = query.Where(whereExpr)
+		}
 	}
+
 	query = query.GroupBy(tsdbx.TBName())
-	switch in.GetOrder() {
+
+	// 合并 HAVING 条件：keyset 条件（非默认排序） + 断流过滤
+	var havingExprs []goqu.Expression
+	if keysetHaving := buildPointStatsKeysetHaving(cursor, order); keysetHaving != nil {
+		havingExprs = append(havingExprs, keysetHaving)
+	}
+	if !lastBefore.IsZero() {
+		// 断流过滤：筛选最后上报早于指定时间的点位
+		havingExprs = append(havingExprs, goqu.L("LAST(ts) < ?", formatMicroTime(lastBefore)))
+	}
+	if len(havingExprs) > 0 {
+		query = query.Having(havingExprs...)
+	}
+
+	switch order {
 	case iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
 		query = query.Order(goqu.C("data_count").Desc(), goqu.C("tag_point_id").Asc())
 	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
@@ -112,9 +137,8 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	default:
 		query = query.Order(goqu.C("tag_point_id").Asc())
 	}
-	// LIMIT pageSize+1 用于探测是否还有下一页；OFFSET 由 TDengine 跳过，
-	// Go 侧只拿到当前页数据。
-	query = query.Limit(uint(pageSize + 1)).Offset(uint(offset))
+	// LIMIT pageSize+1 用于探测是否还有下一页；使用 keyset pagination，无需 OFFSET。
+	query = query.Limit(uint(pageSize + 1))
 
 	var rows []statRow
 	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
@@ -141,7 +165,6 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 				InvalidCount: valueInt64(row.InvalidCount),
 				FirstTs:      formatSecondTime(first),
 				LastTs:       formatSecondTime(last),
-				Found:        dataCount > 0,
 			},
 		})
 	}
@@ -152,7 +175,25 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	for _, row := range page {
 		items = append(items, row.stat)
 	}
-	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
+
+	// 生成下一页游标（keyset pagination）
+	var nextPageToken string
+	if hasMore {
+		lastRow := page[len(page)-1]
+		nextCursor := pointStatsCursor{
+			Order:     order,
+			DataCount: lastRow.stat.DataCount,
+			LastTs:    lastRow.last.UnixMicro(),
+			PointID:   lastRow.stat.PointId,
+		}
+		var err error
+		nextPageToken, err = encodePointStatsCursor(nextCursor)
+		if err != nil {
+			// 编码失败不应该影响当前页返回，记录日志即可
+			l.Logger.Errorf("encode next page cursor failed: %v", err)
+		}
+	}
+
 	return &iecscope.QueryPointStatsRes{
 		Items:         items,
 		NextPageToken: nextPageToken,
@@ -195,7 +236,6 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 		if !ok {
 			continue
 		}
-		item.stat.Found = true
 		item.stat.DeviceId = row.DeviceID
 		item.stat.DeviceName = names[deviceKeyOf(row.StationID, row.DeviceID)]
 		item.stat.BusinessType = row.BusinessType

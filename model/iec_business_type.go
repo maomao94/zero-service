@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"zero-service/common/gormx"
+
+	"github.com/zeromicro/go-zero/core/logx"
 )
 
 // IecBusinessType 业务类型字典，供前端下拉和点位映射引用。
@@ -31,14 +33,27 @@ func NewBusinessTypeStore(db *gormx.DB) *BusinessTypeStore {
 }
 
 func (s *BusinessTypeStore) List(ctx context.Context, includeDisabled bool) ([]IecBusinessType, error) {
+	logx.Infof("[BusinessTypeStore.List] 收到请求: includeDisabled=%v", includeDisabled)
+
 	db := s.db.WithContext(ctx).Model(&IecBusinessType{})
 	if !includeDisabled {
 		db = db.Where("enabled = ?", 1)
+		logx.Info("[BusinessTypeStore.List] 添加过滤条件: enabled = 1")
+	} else {
+		logx.Info("[BusinessTypeStore.List] 不添加过滤条件，返回全部记录（包括停用项）")
 	}
+
 	var items []IecBusinessType
 	if err := db.Order("sort ASC, code ASC").Find(&items).Error; err != nil {
+		logx.Errorf("[BusinessTypeStore.List] 查询失败: %v", err)
 		return nil, err
 	}
+
+	logx.Infof("[BusinessTypeStore.List] 查询成功，返回 %d 条记录", len(items))
+	for i := range items {
+		logx.Debugf("  - [%d] code=%s, name=%s, enabled=%d", i, items[i].Code, items[i].Name, items[i].Enabled)
+	}
+
 	return items, nil
 }
 
@@ -73,4 +88,38 @@ func (s *BusinessTypeStore) Create(ctx context.Context, bt *IecBusinessType) (*I
 		return nil, err
 	}
 	return bt, nil
+}
+
+// UpdateEnabled 更新业务类型启用状态；仅允许修改 enabled 字段。
+func (s *BusinessTypeStore) UpdateEnabled(ctx context.Context, code string, enabled bool) (*IecBusinessType, error) {
+	logx.Infof("[BusinessTypeStore.UpdateEnabled] code=%s, enabled=%v", code, enabled)
+
+	enabledInt := 0
+	if enabled {
+		enabledInt = 1
+	}
+
+	result := s.db.WithContext(ctx).
+		Model(&IecBusinessType{}).
+		Where("code = ?", code).
+		Update("enabled", enabledInt)
+
+	if result.Error != nil {
+		logx.Errorf("[BusinessTypeStore.UpdateEnabled] 更新失败: %v", result.Error)
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		logx.Infof("[BusinessTypeStore.UpdateEnabled] 业务类型不存在: code=%s", code)
+		return nil, errors.New("业务类型不存在")
+	}
+
+	// 查询更新后的记录
+	var item IecBusinessType
+	if err := s.db.WithContext(ctx).Where("code = ?", code).First(&item).Error; err != nil {
+		logx.Errorf("[BusinessTypeStore.UpdateEnabled] 查询更新后的记录失败: %v", err)
+		return nil, err
+	}
+
+	logx.Infof("[BusinessTypeStore.UpdateEnabled] 更新成功: code=%s, enabled=%d", code, item.Enabled)
+	return &item, nil
 }

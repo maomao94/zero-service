@@ -40,16 +40,30 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "id 不能为空")
 	}
 
-	// 验证 device_id 不能是保留值
-	deviceID := strings.TrimSpace(in.GetDeviceId())
-	if deviceID == util.Unassigned {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "deviceId 不能使用保留值 %s", util.Unassigned)
-	}
-
 	// 构造更新字段 map（只包含非空字段）
 	updates := make(map[string]interface{})
 
-	if deviceID != "" {
+	// 允许显式设置为 __unassigned__（取消设备绑定），支持未配置点位直接推送
+	// 如果更新了 device_id，验证设备是否属于对应场站（禁止跨站绑定）
+	if deviceID := strings.TrimSpace(in.GetDeviceId()); deviceID != "" {
+		// 先查询出原有记录，获取其 station
+		existing, err := store.FindOne(l.ctx, id)
+		if err != nil {
+			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询点位映射失败")
+		}
+
+		// 如果不是 __unassigned__，验证设备属于该场站
+		if deviceID != util.Unassigned && l.svcCtx.IecDeviceStore != nil {
+			devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, existing.Station, []string{deviceID})
+			if err != nil {
+				return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询设备失败")
+			}
+			if _, exists := devices[deviceID]; !exists {
+				return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID,
+					"设备 "+deviceID+" 在场站 "+existing.Station+" 中不存在，不允许跨站绑定设备")
+			}
+		}
+
 		updates["device_id"] = deviceID
 	}
 	if businessType := strings.TrimSpace(in.GetBusinessType()); businessType != "" {
@@ -83,6 +97,7 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	// 调用 model 层更新
 	updated, err := store.Update(l.ctx, id, updates)
 	if err != nil {
+		l.Errorf("更新点位映射失败 | Update point mapping failed, id: %s, updates: %+v, error: %v", id, updates, err)
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_BIZ, err, "更新点位映射失败")
 	}
 

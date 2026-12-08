@@ -56,12 +56,25 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 		return nil, paramInvalid("linkKey 不合法")
 	}
 
+	// 设备 ID 数组验证（最多 100 个）
+	deviceIds := in.GetDeviceIds()
+	if len(deviceIds) > 100 {
+		return nil, paramInvalid("deviceIds 最多 100 个")
+	}
+	// 点位 ID 数组验证（最多 200 个）
+	pointIds := in.GetPointIds()
+	if len(pointIds) > 200 {
+		return nil, paramInvalid("pointIds 最多 200 个")
+	}
+
 	filter := model.DevicePointMappingFilter{
 		Station:      station,
 		LinkKey:      linkKey,
 		DeviceId:     strings.TrimSpace(in.GetDeviceId()),
 		BusinessType: strings.TrimSpace(in.GetBusinessType()),
 		Keyword:      strings.TrimSpace(in.GetKeyword()),
+		DeviceIds:    deviceIds,
+		PointIds:     pointIds,
 	}
 	rows, total, err := l.svcCtx.DevicePointMappingStore.FindPage(l.ctx, filter, int64(pageNum), int64(pageSize))
 	if err != nil {

@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Card, Table, Button, Space, Select, Tag, Switch, message } from 'antd'
+import { Card, Table, Button, Space, Switch, message, Tag } from 'antd'
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { POINT_TYPES, pointTypeLabel } from '../types'
-import type { LatestItem, StationItem, LinkItem } from '../types'
+import { pointTypeLabel } from '../types'
+import type { LatestItem, LinkItem } from '../types'
 import { useCotDict } from '../hooks/useCotDict'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -32,19 +33,12 @@ export function LivePage(props: Props) {
   const [items, setItems] = useState<LatestItem[]>([])
   const [nextToken, setNextToken] = useState('')
   const [loading, setLoading] = useState(false)
-  const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
   const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
+  const [pointIds, setPointIds] = useState<string[]>([])
+  const [deviceIds, setDeviceIds] = useState<string[]>([])
+  const [businessTypes, setBusinessTypes] = useState<string[]>([])
   const { cotLabel } = useCotDict(props.settings, props.onError)
-
-  async function loadStations() {
-    try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
-      setStations(res.items ?? [])
-    } catch (error) {
-      message.error('加载场站失败')
-    }
-  }
 
   async function loadLinks(station: string) {
     if (!station) {
@@ -62,10 +56,6 @@ export function LivePage(props: Props) {
   }
 
   React.useEffect(() => {
-    if (stations.length === 0) void loadStations()
-  }, [])
-
-  React.useEffect(() => {
     void loadLinks(props.stationId)
   }, [props.stationId])
 
@@ -79,6 +69,9 @@ export function LivePage(props: Props) {
           scope: {
             stationId: props.stationId || undefined,
             linkId: props.linkId || undefined,
+            pointIds: pointIds.length > 0 ? pointIds : undefined,
+            deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
+            businessTypes: businessTypes.length > 0 ? businessTypes : undefined,
           },
           pointType,
           pageSize: 200,
@@ -177,31 +170,53 @@ export function LivePage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Select
-              placeholder="选择场站"
-              value={props.stationId || undefined}
-              onChange={props.onStationChange}
-              style={{ width: 200 }}
-              allowClear
-              showSearch
-              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
+            <StationSelect
+              settings={props.settings}
+              value={props.stationId}
+              onChange={(val) => {
+                const stationId = Array.isArray(val) ? (val[0] || '') : (val || '');
+                props.onStationChange(stationId);
+              }}
             />
-            <Select
-              placeholder="选择装置"
-              value={props.linkId || undefined}
-              onChange={props.onLinkChange}
-              style={{ width: 200 }}
-              allowClear
-              showSearch
-              disabled={!props.stationId}
-              options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+            <LinkSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              value={props.linkId}
+              onChange={(val) => {
+                const linkId = Array.isArray(val) ? (val[0] || '') : (val || '');
+                props.onLinkChange(linkId);
+              }}
             />
-            <Select
-              placeholder="点位类型"
+            <PointTypeSelect
               value={pointType}
               onChange={setPointType}
+            />
+            <PointSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              linkId={props.linkId}
+              links={links}
+              value={pointIds}
+              onChange={(value) => setPointIds(Array.isArray(value) ? value : (value ? [value] : []))}
+              mode="multiple"
+              placeholder="选择点位（最多200个）"
+              style={{ width: 300 }}
+            />
+            <DeviceSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              value={deviceIds}
+              onChange={(value) => setDeviceIds(Array.isArray(value) ? value : (value ? [value] : []))}
+              mode="multiple"
+              placeholder="选择设备"
+              style={{ width: 300 }}
+            />
+            <BusinessTypeSelect
+              settings={props.settings}
+              value={businessTypes}
+              onChange={(value) => setBusinessTypes(Array.isArray(value) ? value : (value ? [value] : []))}
+              mode="multiple"
               style={{ width: 200 }}
-              options={POINT_TYPES.map((pt) => ({ label: pt.label, value: pt.value }))}
             />
             <Switch
               checkedChildren="完整 Body"
@@ -217,6 +232,11 @@ export function LivePage(props: Props) {
             <Button icon={<ReloadOutlined />} onClick={() => { setItems([]); setNextToken(''); void query(); }} loading={loading}>
               重新加载
             </Button>
+            {nextToken && (
+              <Button onClick={() => void query()} loading={loading} type="dashed">
+                加载更多 (已加载 {items.length} 条)
+              </Button>
+            )}
           </Space>
         </Space>
       </Card>

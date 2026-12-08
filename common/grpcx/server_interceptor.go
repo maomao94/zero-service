@@ -26,9 +26,12 @@ func LoggerInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo,
 			return
 		}
 		if err != nil {
-			err = errx.ToGRPCStatus(err)
+			// 先从原始error提取code和打印完整错误（包含cause）
 			code, _ := errx.CodeFromStatus(err)
 			logx.WithContext(ctx).Errorf("rpc error: method=%s code=%d err=%+v", method, code, err)
+
+			// 再转换为gRPC status返回（会丢失cause，但这是设计行为）
+			err = errx.ToGRPCStatus(err)
 		}
 	}()
 	return handler(ctx, req)
@@ -51,9 +54,12 @@ func StreamLoggerInterceptor(srv any, ss grpc.ServerStream, info *grpc.StreamSer
 			return
 		}
 		if err != nil {
-			err = errx.ToGRPCStatus(err)
+			// 先从原始error提取code和打印完整错误（包含cause）
 			code, _ := errx.CodeFromStatus(err)
 			logx.WithContext(ctx).Errorf("rpc error: method=%s code=%d err=%+v", method, code, err)
+
+			// 再转换为gRPC status返回（会丢失cause，但这是设计行为）
+			err = errx.ToGRPCStatus(err)
 		}
 	}()
 	return handler(srv, &wrappedStream{ServerStream: ss, ctx: ctx})

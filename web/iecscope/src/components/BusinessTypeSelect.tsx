@@ -1,56 +1,66 @@
-import { useEffect, useState } from 'react'
+import { Select, message } from 'antd'
+import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { BusinessTypeItem } from '../types'
-import { Field } from './ui'
 
-interface Props {
-  value: string
-  onChange: (value: string) => void
+interface BusinessTypeSelectProps {
   settings: Settings
-  label?: string
-  hint?: string
-  includeAll?: boolean  // 是否包含"全部"选项
+  value?: string | string[]
+  onChange?: (value: string | string[]) => void
+  mode?: 'multiple' | 'tags'
+  disabled?: boolean
+  style?: React.CSSProperties
+  placeholder?: string
+  allowClear?: boolean
+  includeDisabled?: boolean
 }
 
-export function BusinessTypeSelect({ value, onChange, settings, label, hint, includeAll = true }: Props) {
-  const [items, setItems] = useState<BusinessTypeItem[]>([])
+export function BusinessTypeSelect(props: BusinessTypeSelectProps) {
+  const [bizTypes, setBizTypes] = useState<BusinessTypeItem[]>([])
   const [loading, setLoading] = useState(false)
 
-  useEffect(() => {
-    async function load() {
-      setLoading(true)
-      try {
-        const res = await invoke<{ items: BusinessTypeItem[] }>(settings, 'iecscope.listBusinessTypes', {
-          includeDisabled: false,  // 只显示启用的业务类型
-        })
-        // 按 sort 排序
-        const sorted = (res.items ?? []).sort((a, b) => a.sort - b.sort)
-        setItems(sorted)
-      } catch (error) {
-        console.error('Failed to load business types:', error)
-      } finally {
-        setLoading(false)
-      }
+  async function loadBusinessTypes() {
+    setLoading(true)
+    try {
+      const res = await invoke<{ items: BusinessTypeItem[] }>(
+        props.settings,
+        'iecscope.listBusinessTypes',
+        {
+          includeDisabled: props.includeDisabled || false,
+        }
+      )
+      setBizTypes((res.items ?? []).sort((a, b) => a.sort - b.sort))
+    } catch (error) {
+      message.error('加载业务类型失败')
+    } finally {
+      setLoading(false)
     }
-    void load()
-  }, [settings])
+  }
+
+  useEffect(() => {
+    void loadBusinessTypes()
+  }, [props.includeDisabled])
 
   return (
-    <Field label={label || '业务类型'} hint={hint || '按业务类型筛选'}>
-      <select
-        className="text-input"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={loading}
-      >
-        {includeAll && <option value="">全部</option>}
-        {items.map((item) => (
-          <option key={item.code} value={item.code}>
-            {item.name}
-          </option>
-        ))}
-      </select>
-    </Field>
+    <Select
+      mode={props.mode}
+      placeholder={props.placeholder || '选择业务类型'}
+      value={props.value || undefined}
+      onChange={props.onChange}
+      style={props.style || { width: 200 }}
+      allowClear={props.allowClear !== false}
+      showSearch
+      loading={loading}
+      disabled={props.disabled}
+      maxTagCount="responsive"
+      options={bizTypes.map((bt) => ({
+        label: `${bt.name} (${bt.code})`,
+        value: bt.code,
+      }))}
+      filterOption={(input, option) =>
+        (option?.label ?? '').toString().toLowerCase().includes(input.toLowerCase())
+      }
+    />
   )
 }

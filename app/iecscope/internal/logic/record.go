@@ -21,8 +21,19 @@ func pointTags() []any {
 	}
 }
 
-// pointColumns 返回稳定表数据列选择表达式。
-func pointColumns(info pointTypeInfo, lastRow, includeBodyRaw bool) []any {
+// pointColumnsForLatest 返回查询最新记录的列（使用 LAST_ROW() 函数）。
+// 配合 PARTITION BY TBNAME 子句，可一次查询获取多个点位的最新记录。
+func pointColumnsForLatest(info pointTypeInfo, includeBodyRaw bool) []any {
+	return buildPointColumns(info, true, includeBodyRaw)
+}
+
+// pointColumnsForRecords 返回查询历史记录的列（不使用 LAST_ROW()）。
+func pointColumnsForRecords(info pointTypeInfo, includeBodyRaw bool) []any {
+	return buildPointColumns(info, false, includeBodyRaw)
+}
+
+// buildPointColumns 内部实现：生成数据列选择表达式。
+func buildPointColumns(info pointTypeInfo, useLastRow, includeBodyRaw bool) []any {
 	schema, ok := schemaByStable[info.stable]
 	if !ok {
 		return nil
@@ -32,11 +43,13 @@ func pointColumns(info pointTypeInfo, lastRow, includeBodyRaw bool) []any {
 		if column.Name == "body_raw" && !includeBodyRaw {
 			continue
 		}
-		if lastRow {
+		if useLastRow {
+			// 生成 LAST_ROW(column) AS column
+			// 示例：LAST_ROW(ts) AS ts, LAST_ROW(value) AS value
 			columns = append(columns, tsdbx.LastRow(column.Name).As(column.Name))
-			continue
+		} else {
+			columns = append(columns, goqu.C(column.Name))
 		}
-		columns = append(columns, goqu.C(column.Name))
 	}
 	return columns
 }

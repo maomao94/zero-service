@@ -35,8 +35,10 @@ service IecScope {
   // 单点位原始记录：排查、审计、回放。
   rpc QueryRecords(QueryRecordsReq) returns (QueryRecordsRes);
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
+  // 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryTypeStats(QueryTypeStatsReq) returns (QueryTypeStatsRes);
   // 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+  // 支持按站点/装置/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryPointStats(QueryPointStatsReq) returns (QueryPointStatsRes);
   // 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
   // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
@@ -184,12 +186,13 @@ message Scope {
   string link_id = 2 [json_name = "linkId"];
   // 指定点位集合，最多 200 个，自动去重。
   // 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
-  // 点位级统计使用 QueryPointConsumption / QueryPointAnalogStats，
+  // QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
+  // 点位级窗口统计（QueryPointConsumption / QueryPointAnalogStats）必填；
   // QueryCountStats 仅在 group_by=POINT 时必填。
   repeated string point_ids = 3 [json_name = "pointIds"];
-  // 业务设备标识多选；空表示不按设备过滤。
+  // 业务设备标识多选，最多 100 个；空表示不按设备过滤。
   repeated string device_ids = 4 [json_name = "deviceIds"];
-  // 业务类型编码多选；空表示不按业务类型过滤。
+  // 业务类型编码多选，最多 50 个；空表示不按业务类型过滤。
   repeated string business_types = 5 [json_name = "businessTypes"];
 }
 
@@ -332,16 +335,20 @@ message ListPointsReq {
   string station_id = 1 [json_name = "stationId"];
   // 装置（链路）业务键过滤，可选。
   string link_key = 2 [json_name = "linkKey"];
-  // 业务设备标识过滤，可选。
-  string device_id = 3 [json_name = "deviceId"];
+  // 业务设备标识多选，最多 100 个；优先级高于 device_id。
+  repeated string device_ids = 3 [json_name = "deviceIds"];
+  // 点位 ID 多选，最多 200 个；优先级高于 keyword。
+  repeated string point_ids = 4 [json_name = "pointIds"];
+  // 业务设备标识过滤，可选（单个），优先级低于 device_ids。
+  string device_id = 5 [json_name = "deviceId"];
   // 业务类型编码过滤，可选。
-  string business_type = 4 [json_name = "businessType"];
-  // 关键字：点位 ID / 设备 ID / 设备名称模糊匹配，可选。
-  string keyword = 5 [json_name = "keyword"];
+  string business_type = 6 [json_name = "businessType"];
+  // 关键字：点位 ID / 设备 ID / 设备名称模糊匹配，可选，优先级低于 point_ids。
+  string keyword = 7 [json_name = "keyword"];
   // 每页条数，默认 50，最大 200。
-  int64 page_size = 6 [json_name = "pageSize"];
+  int64 page_size = 100 [json_name = "pageSize"];
   // 页码，从 1 开始。
-  int64 page_num = 7 [json_name = "pageNum"];
+  int64 page_num = 101 [json_name = "pageNum"];
 }
 
 // ListPointsRes 点位管理响应。
@@ -371,6 +378,7 @@ message QueryLatestReq {
   // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
   optional PointType point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
+  // 注意：如果 scope.point_ids 不为空，实际返回条数 ≤ min(page_size, len(point_ids))。
   int64 page_size = 3 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
   string page_token = 4 [json_name = "pageToken"];
@@ -504,6 +512,11 @@ message QueryTypeStatsRes {
 }
 
 // QueryPointStatsReq 点位统计请求。
+//
+// 使用 keyset pagination（游标分页）实现稳定、高效的分页：
+// - 游标携带上一页最后一条的排序键值（data_count/last_ts）+ point_id
+// - 分页性能不受翻页深度影响（无 OFFSET，直接基于游标过滤）
+// - 不同排序方式的游标不能混用（会返回 PAGINATION_INVALID 错误）
 message QueryPointStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
@@ -515,11 +528,13 @@ message QueryPointStatsReq {
   string end_time = 4 [json_name = "endTime"];
   // 断流过滤：最后上报早于该时间，yyyy-MM-dd HH:mm:ss；空表示不过滤。
   string last_ts_before = 5 [json_name = "lastTsBefore"];
-  // 排序方式。
+  // 排序方式（游标与排序方式绑定，切换排序必须从首页开始）。
   PointStatsOrder order = 6 [json_name = "order"];
   // 每页条数，默认 200，最大 1000。
   int64 page_size = 7 [json_name = "pageSize"];
-  // 上一页返回的游标，首页为空。
+  // 上一页返回的游标（keyset pagination），首页为空。
+  // 游标内容：base64(JSON({order, data_count?, last_ts?, point_id}))
+  // 注意：不能将一种排序的游标用于另一种排序，否则报 PAGINATION_INVALID。
   string page_token = 8 [json_name = "pageToken"];
 }
 
@@ -543,16 +558,14 @@ message PointStat {
   string first_ts = 8 [json_name = "firstTs"];
   // 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
   string last_ts = 9 [json_name = "lastTs"];
-  // 是否已有数据。
-  bool found = 10 [json_name = "found"];
   // 最新主值。
-  double last_value = 11 [json_name = "lastValue"];
+  double last_value = 10 [json_name = "lastValue"];
   // 最新主值类型。
-  PointValueType last_value_type = 12 [json_name = "lastValueType"];
+  PointValueType last_value_type = 11 [json_name = "lastValueType"];
   // 业务设备名称，未配置为空。
-  string device_name = 13 [json_name = "deviceName"];
+  string device_name = 12 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
-  string business_type = 14 [json_name = "businessType"];
+  string business_type = 13 [json_name = "businessType"];
 }
 
 // QueryPointStatsRes 点位统计响应。
@@ -570,7 +583,8 @@ message QueryPointStatsRes {
 // 发生复位（差值为负）、进位或人工调整的窗口差值丢弃，并置 counter_reset。
 // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 message QueryConsumptionReq {
-  // 业务过滤范围，scope 缩小统计范围，不允许携带 point_ids。
+  // 业务过滤范围，缩小统计范围。
+  // 注意：不允许携带 point_ids（点位级统计请用 QueryPointConsumption）。
   Scope scope = 1 [json_name = "scope"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 2 [json_name = "startTime"];
@@ -594,7 +608,8 @@ message ConsumptionSample {
   string station_id = 2 [json_name = "stationId"];
   // 装置（采集链路）技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
-  // 点位全局唯一标识，group_by=POINT 时有值。
+  // 点位全局唯一标识。QueryPointConsumption 中恒有值（每点位每窗口一行）；
+  // QueryConsumption 中恒为空（不支持 group_by=POINT）。
   string point_id = 4 [json_name = "pointId"];
   // 窗口内累计量差值；复位窗口不参与合计。
   double consumption = 5 [json_name = "consumption"];
@@ -626,7 +641,8 @@ message QueryConsumptionRes {
 // MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT 之一。
 // 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 message QueryAnalogStatsReq {
-  // 业务过滤范围，scope 缩小统计范围，不允许携带 point_ids。
+  // 业务过滤范围，缩小统计范围。
+  // 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型，必填（漏传报参数缺失）；仅允许三种模拟量。
   optional PointType point_type = 2 [json_name = "pointType"];
@@ -652,7 +668,8 @@ message AnalogSample {
   string station_id = 2 [json_name = "stationId"];
   // 装置（采集链路）技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
-  // 点位全局唯一标识，group_by=POINT 时有值。
+  // 点位全局唯一标识。QueryPointAnalogStats 中恒有值（每点位每窗口一行）；
+  // QueryAnalogStats 中恒为空（不支持 group_by=POINT）。
   string point_id = 4 [json_name = "pointId"];
   // 窗口平均值（按样本数加权）。
   double avg = 5 [json_name = "avg"];
@@ -687,6 +704,9 @@ message QueryAnalogStatsRes {
 // 时间桶按 [start_time, end_time] 完整铺满（无数据桶返回 count=0），
 // 年/月/日/时均按 Asia/Shanghai 日历对齐（详见 CountSample.bucket）。
 // 结果集 = 分组数 × 完整时间桶数，行集由补零逻辑构造，不分页。
+//
+// 注意：合理控制时间范围与分组数，避免结果集过大（建议 < 10000 行）。
+// 示例：200 个点位（group_by=POINT）× HOUR 粒度 × 30 天 = 144000 行。
 message QueryCountStatsReq {
   // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];

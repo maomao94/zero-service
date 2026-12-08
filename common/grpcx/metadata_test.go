@@ -84,9 +84,10 @@ func TestMetadataOverwriteAndFirstValueContract(t *testing.T) {
 }
 
 func TestMetadataFilteringAndPrintableContract(t *testing.T) {
+	type testKey string
 	ctx := context.Background()
 	ctx = authctx.WithUserID(ctx, "")
-	ctx = context.WithValue(ctx, string("user-name"), 42)
+	ctx = context.WithValue(ctx, testKey("user-name"), 42)
 	ctx = authctx.WithDeptCode(ctx, "line\nbreak")
 	md, _ := metadata.FromOutgoingContext(InjectToGrpcMD(ctx))
 	if got := md.Get(HeaderUserId); len(got) != 0 {

@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import { Card, Table, Button, Space, DatePicker, Select, Switch, Modal, message } from 'antd'
+import { useState, useEffect } from 'react'
+import { Card, Table, Button, Space, DatePicker, Switch, Modal, message } from 'antd'
 import { FileTextOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointRecord } from '../types'
+import type { PointRecord, LinkItem } from '../types'
 import { useCotDict } from '../hooks/useCotDict'
+import { StationSelect, LinkSelect, PointSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -14,6 +15,8 @@ interface Props {
 }
 
 export function RecordsPage(props: Props) {
+  const [stationId, setStationId] = useState('')
+  const [linkId, setLinkId] = useState('')
   const [pointId, setPointId] = useState('')
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
@@ -23,7 +26,35 @@ export function RecordsPage(props: Props) {
   const [desc, setDesc] = useState(true)
   const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
   const [selected, setSelected] = useState<PointRecord | null>(null)
+  const [links, setLinks] = useState<LinkItem[]>([])
   const { cotLabel } = useCotDict(props.settings, props.onError)
+
+  async function loadLinks(station: string) {
+    if (!station) {
+      setLinks([])
+      return
+    }
+    try {
+      const res = await invoke<{ items: LinkItem[] }>(
+        props.settings,
+        'iecscope.listLinks',
+        { stationId: station, pageSize: 200 }
+      )
+      setLinks(res.items ?? [])
+    } catch (error) {
+      message.error('加载装置列表失败')
+    }
+  }
+
+  // 点位搜索函数
+
+  useEffect(() => {
+    void loadLinks(stationId)
+    setLinkId('')
+    setPointId('')
+  }, [stationId])
+
+  // 添加links依赖，因为loadPoints内部使用links.find反查linkKey
 
   async function query() {
     if (!pointId) {
@@ -141,15 +172,28 @@ export function RecordsPage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Select
-              showSearch
-              placeholder="输入点位 ID"
-              value={pointId || undefined}
-              onChange={setPointId}
-              style={{ width: 300 }}
-              allowClear
-              options={[]}
-              notFoundContent="请输入完整点位 ID"
+            <StationSelect
+              settings={props.settings}
+              value={stationId}
+              onChange={setStationId}
+              style={{ width: 180 }}
+            />
+            <LinkSelect
+              settings={props.settings}
+              stationId={stationId}
+              value={linkId}
+              onChange={(val) => setLinkId(Array.isArray(val) ? (val[0] || '') : (val || ''))}
+              style={{ width: 200 }}
+            />
+            <PointSelect
+              settings={props.settings}
+              stationId={stationId}
+              linkId={linkId}
+              links={links}
+              value={pointId}
+              onChange={(val) => setPointId(Array.isArray(val) ? (val[0] || '') : (val || ''))}
+              placeholder="选择点位"
+              style={{ width: 350 }}
             />
             <DatePicker
               showTime

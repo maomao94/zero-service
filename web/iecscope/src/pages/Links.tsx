@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Card, Table, Button, Space, Statistic, Row, Col, Select, message } from 'antd'
+import { Card, Table, Button, Space, Statistic, Row, Col, message } from 'antd'
 import { SearchOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { LinkItem, StationItem } from '../types'
+import type { LinkItem } from '../types'
+import { StationSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -16,22 +17,7 @@ interface Props {
 
 export function LinksPage(props: Props) {
   const [items, setItems] = useState<LinkItem[]>([])
-  const [stations, setStations] = useState<StationItem[]>([])
   const [loading, setLoading] = useState(false)
-  const [stationLoading, setStationLoading] = useState(false)
-
-  async function loadStations() {
-    setStationLoading(true)
-    try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
-      setStations(res.items ?? [])
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      message.error('加载场站失败: ' + msg)
-    } finally {
-      setStationLoading(false)
-    }
-  }
 
   async function query() {
     setLoading(true)
@@ -50,12 +36,6 @@ export function LinksPage(props: Props) {
       setLoading(false)
     }
   }
-
-  React.useEffect(() => {
-    if (stations.length === 0) {
-      void loadStations()
-    }
-  }, [])
 
   const totalPoints = items.reduce((sum, row) => sum + (Number(row.pointCount) || 0), 0)
 
@@ -118,18 +98,11 @@ export function LinksPage(props: Props) {
 
       <Card style={{ marginBottom: 16 }}>
         <Space size="middle">
-          <Select
-            placeholder="选择场站"
-            value={props.stationId || undefined}
+          <StationSelect
+            settings={props.settings}
+            value={props.stationId}
             onChange={props.onStationChange}
             style={{ width: 300 }}
-            allowClear
-            loading={stationLoading}
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-            }
-            options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
           />
           <Button type="primary" icon={<SearchOutlined />} onClick={() => void query()} loading={loading}>
             查询装置
@@ -175,6 +148,3 @@ export function LinksPage(props: Props) {
     </div>
   )
 }
-
-// Add React import for useEffect
-import React from 'react'

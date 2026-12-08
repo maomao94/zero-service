@@ -6,7 +6,8 @@ import { LineChartOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { SeriesPoint } from '../types'
+import type { SeriesPoint, LinkItem } from '../types'
+import { StationSelect, LinkSelect, PointSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -14,7 +15,9 @@ interface Props {
 }
 
 export function SeriesPage(props: Props) {
-  const [pointId, setPointId] = useState('')
+  const [stationId, setStationId] = useState('')
+  const [linkId, setLinkId] = useState('')
+  const [pointIds, setPointIds] = useState<string[]>([])
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [points, setPoints] = useState<SeriesPoint[]>([])
@@ -24,12 +27,33 @@ export function SeriesPage(props: Props) {
   const [useDownsample, setUseDownsample] = useState(false)
   const [interval, setInterval] = useState('1m')
   const [aggFunc, setAggFunc] = useState(1)
+  const [links, setLinks] = useState<LinkItem[]>([])
 
-  async function query() {
-    if (!pointId) {
-      message.warning('请输入点位 ID')
+  async function loadLinks(station: string) {
+    if (!station) {
+      setLinks([])
       return
     }
+    try {
+      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
+        stationId: station,
+      })
+      setLinks(res.items ?? [])
+    } catch (error) {
+      message.error('加载装置失败')
+    }
+  }
+
+  React.useEffect(() => {
+    void loadLinks(stationId)
+  }, [stationId])
+
+  async function query() {
+    if (pointIds.length === 0) {
+      message.warning('请选择点位')
+      return
+    }
+    const pointId = pointIds[0]
     setLoading(true)
     try {
       const res = await invoke<{ pointId: string; points: SeriesPoint[]; nextPageToken: string }>(
@@ -39,7 +63,7 @@ export function SeriesPage(props: Props) {
           pointId,
           startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
           endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
-          pageSize: 5000,
+          pageSize: 200,
           pageToken: nextToken || undefined,
           desc,
           downsample: useDownsample ? { interval, func: aggFunc } : undefined,
@@ -66,7 +90,7 @@ export function SeriesPage(props: Props) {
   } : null
 
   const option: EChartsOption = {
-    title: { text: `点位曲线 ${pointId}`, left: 'center', top: 10, textStyle: { fontSize: 14 } },
+    title: { text: `点位曲线 ${pointIds[0] || ''}`, left: 'center', top: 10, textStyle: { fontSize: 14 } },
     tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
     grid: { left: 60, right: 20, bottom: 60, top: 50 },
     xAxis: {
@@ -101,15 +125,37 @@ export function SeriesPage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Select
-              showSearch
-              placeholder="输入点位 ID"
-              value={pointId || undefined}
-              onChange={setPointId}
-              style={{ width: 300 }}
-              allowClear
-              options={[]}
-              notFoundContent="请输入完整点位 ID"
+            <StationSelect
+              settings={props.settings}
+              value={stationId}
+              onChange={(val) => {
+                setStationId(val || '');
+                setLinkId('');
+                setPointIds([]);
+              }}
+            />
+            <LinkSelect
+              settings={props.settings}
+              stationId={stationId}
+              value={linkId}
+              onChange={(val) => {
+                const newLinkId = Array.isArray(val) ? (val[0] || '') : (val || '');
+                setLinkId(newLinkId);
+                setPointIds([]);
+              }}
+            />
+            <PointSelect
+              settings={props.settings}
+              stationId={stationId}
+              linkId={linkId}
+              links={links}
+              value={pointIds[0]}
+              onChange={(value) => {
+                const pointId = Array.isArray(value) ? (value[0] || '') : (value || '');
+                setPointIds(pointId ? [pointId] : []);
+              }}
+              placeholder="选择点位"
+              style={{ width: 350 }}
             />
             <DatePicker
               showTime
@@ -208,10 +254,12 @@ export function SeriesPage(props: Props) {
           <ReactECharts option={option} style={{ height: '400px' }} />
         ) : (
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#999' }}>
-            选择点位后查询曲线
+            选择场站、点位后查询曲线
           </div>
         )}
       </Card>
     </div>
   )
 }
+
+import React from 'react'

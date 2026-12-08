@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Table, Tabs, Button, Space, DatePicker, Select, Input, Row, Col, message } from 'antd'
+import { Card, Table, Tabs, Button, Space, DatePicker, Select, Row, Col, message } from 'antd'
 import { BarChartOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
@@ -7,6 +7,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { POINT_TYPES, pointTypeLabel } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample, StationItem, LinkItem } from '../types'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -25,7 +26,7 @@ export function StatsPage(props: Props) {
   const [activeWindow, setActiveWindow] = useState('5m')
   const [interval, setInterval] = useState('1h')
   const [groupBy, setGroupBy] = useState(1)
-  const [pointIds, setPointIds] = useState('')
+  const [pointIds, setPointIds] = useState<string[]>([])
 
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
   const [pointStats, setPointStats] = useState<PointStat[]>([])
@@ -72,11 +73,23 @@ export function StatsPage(props: Props) {
   async function queryTypeStats() {
     setLoading(true)
     try {
+      const scope: Record<string, unknown> = {}
+
+      // 优先使用 pointIds，否则使用范围过滤
+      if (pointIds.length > 0) {
+        if (pointIds.length > 200) {
+          message.error('点位数量不能超过 200 个')
+          setLoading(false)
+          return
+        }
+        scope.pointIds = pointIds
+      } else {
+        if (props.stationId) scope.stationId = props.stationId
+        if (props.linkId) scope.linkId = props.linkId
+      }
+
       const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
-        scope: {
-          stationId: props.stationId || undefined,
-          linkId: props.linkId || undefined,
-        },
+        scope,
         startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
         activeWindow,
@@ -95,11 +108,23 @@ export function StatsPage(props: Props) {
   async function queryPointStats() {
     setLoading(true)
     try {
+      const scope: Record<string, unknown> = {}
+
+      // 优先使用 pointIds，否则使用范围过滤
+      if (pointIds.length > 0) {
+        if (pointIds.length > 200) {
+          message.error('点位数量不能超过 200 个')
+          setLoading(false)
+          return
+        }
+        scope.pointIds = pointIds
+      } else {
+        if (props.stationId) scope.stationId = props.stationId
+        if (props.linkId) scope.linkId = props.linkId
+      }
+
       const res = await invoke<{ items: PointStat[] }>(props.settings, 'iecscope.queryPointStats', {
-        scope: {
-          stationId: props.stationId || undefined,
-          linkId: props.linkId || undefined,
-        },
+        scope,
         pointType: pointType || undefined,
         startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
@@ -127,7 +152,7 @@ export function StatsPage(props: Props) {
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
         interval,
         groupBy,
-        pageSize: 500,
+        pageSize: 200,
       })
       setConsumption(res.samples ?? [])
       message.success(`加载了 ${res.samples?.length ?? 0} 条累计量统计`)
@@ -151,7 +176,7 @@ export function StatsPage(props: Props) {
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
         interval,
         groupBy,
-        pageSize: 500,
+        pageSize: 200,
       })
       setAnalog(res.samples ?? [])
       message.success(`加载了 ${res.samples?.length ?? 0} 条模拟量统计`)
@@ -163,19 +188,18 @@ export function StatsPage(props: Props) {
   }
 
   async function queryPointConsumption() {
-    if (!pointIds.trim()) {
-      message.warning('请输入点位 ID 列表（逗号分隔，最多 200 个）')
+    if (!pointIds.length) {
+      message.warning('请选择或输入点位 ID（最多 200 个）')
       return
     }
     setLoading(true)
     try {
-      const ids = pointIds.split(',').map(s => s.trim()).filter(Boolean)
-      if (ids.length > 200) {
+      if (pointIds.length > 200) {
         message.error('点位数量不能超过 200 个')
         return
       }
       const res = await invoke<{ samples: ConsumptionSample[] }>(props.settings, 'iecscope.queryPointConsumption', {
-        scope: { pointIds: ids },
+        scope: { pointIds },
         startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
         interval,
@@ -190,19 +214,18 @@ export function StatsPage(props: Props) {
   }
 
   async function queryPointAnalogStats() {
-    if (!pointIds.trim()) {
-      message.warning('请输入点位 ID 列表（逗号分隔，最多 200 个）')
+    if (!pointIds.length) {
+      message.warning('请选择或输入点位 ID（最多 200 个）')
       return
     }
     setLoading(true)
     try {
-      const ids = pointIds.split(',').map(s => s.trim()).filter(Boolean)
-      if (ids.length > 200) {
+      if (pointIds.length > 200) {
         message.error('点位数量不能超过 200 个')
         return
       }
       const res = await invoke<{ samples: AnalogSample[] }>(props.settings, 'iecscope.queryPointAnalogStats', {
-        scope: { pointIds: ids },
+        scope: { pointIds },
         startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
         endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
         interval,
@@ -222,8 +245,8 @@ export function StatsPage(props: Props) {
       message.warning('请选择点位类型')
       return
     }
-    if (groupBy === 4 && !pointIds.trim()) {
-      message.warning('点位级分组需要输入点位 ID 列表')
+    if (groupBy === 4 && !pointIds.length) {
+      message.warning('点位级分组需要选择或输入点位 ID')
       return
     }
     setLoading(true)
@@ -231,7 +254,7 @@ export function StatsPage(props: Props) {
       const scope: Record<string, unknown> = {}
       if (props.stationId) scope.stationId = props.stationId
       if (props.linkId) scope.linkId = props.linkId
-      if (groupBy === 4) scope.pointIds = pointIds.trim().split(/\s+/)
+      if (groupBy === 4) scope.pointIds = pointIds
 
       const res = await invoke<{ samples: CountSample[] }>(props.settings, 'iecscope.queryCountStats', {
         scope,
@@ -312,27 +335,24 @@ export function StatsPage(props: Props) {
               <Row gutter={[16, 16]}>
                 <Col xs={24} sm={12} md={8}>
                   <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>场站</div>
-                  <Select
-                    placeholder="选择场站"
-                    value={props.stationId || undefined}
+                  <StationSelect
+                    settings={props.settings}
+                    value={props.stationId}
                     onChange={props.onStationChange}
                     style={{ width: '100%' }}
-                    allowClear
-                    showSearch
-                    options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
                   />
                 </Col>
                 <Col xs={24} sm={12} md={8}>
                   <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>装置</div>
-                  <Select
-                    placeholder="选择装置"
-                    value={props.linkId || undefined}
-                    onChange={props.onLinkChange}
+                  <LinkSelect
+                    settings={props.settings}
+                    stationId={props.stationId}
+                    value={props.linkId}
+                    onChange={(val) => {
+                      const linkId = Array.isArray(val) ? (val[0] || '') : (val || '');
+                      props.onLinkChange(linkId);
+                    }}
                     style={{ width: '100%' }}
-                    allowClear
-                    showSearch
-                    disabled={!props.stationId}
-                    options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
                   />
                 </Col>
                 <Col xs={24} sm={12} md={8}>
@@ -360,13 +380,10 @@ export function StatsPage(props: Props) {
                 {tab === 'point' && (
                   <Col xs={24} sm={12} md={8}>
                     <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位类型</div>
-                    <Select
-                      placeholder="点位类型"
-                      value={pointType || undefined}
+                    <PointTypeSelect
+                      value={pointType}
                       onChange={setPointType}
                       style={{ width: '100%' }}
-                      allowClear
-                      options={POINT_TYPES.map((pt) => ({ label: pt.label, value: pt.value }))}
                     />
                   </Col>
                 )}
@@ -404,6 +421,27 @@ export function StatsPage(props: Props) {
                   </>
                 )}
               </Row>
+              {/* 点位 ID 列表输入（TypeStats 和 PointStats）*/}
+              {(tab === 'type' || tab === 'point') && (
+                <Row gutter={[16, 16]}>
+                  <Col span={24}>
+                    <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
+                      点位 ID 列表（可选，最多 200 个；留空则按站点/装置范围统计）
+                    </div>
+                    <PointSelect
+                      settings={props.settings}
+                      stationId={props.stationId}
+                      linkId={props.linkId}
+                      links={links}
+                      value={pointIds}
+                      onChange={(val) => setPointIds(Array.isArray(val) ? val : (val ? [val] : []))}
+                      mode="tags"
+                      placeholder="选择或输入点位 ID（最多 200 个）"
+                      style={{ width: '100%' }}
+                    />
+                  </Col>
+                </Row>
+              )}
             </>
           )}
 
@@ -412,13 +450,17 @@ export function StatsPage(props: Props) {
             <>
               <Row gutter={[16, 16]}>
                 <Col xs={24} md={12}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID 列表（逗号分隔，最多 200 个）</div>
-                  <Input.TextArea
-                    placeholder="点位 ID 列表（逗号分隔，最多 200 个）"
+                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID 列表（最多 200 个）</div>
+                  <PointSelect
+                    settings={props.settings}
+                    stationId={props.stationId}
+                    linkId={props.linkId}
+                    links={links}
                     value={pointIds}
-                    onChange={(e) => setPointIds(e.target.value)}
+                    onChange={(val) => setPointIds(Array.isArray(val) ? val : (val ? [val] : []))}
+                    mode="tags"
+                    placeholder="选择或输入点位 ID（最多 200 个）"
                     style={{ width: '100%' }}
-                    rows={3}
                   />
                 </Col>
                 <Col xs={24} md={12}>
@@ -522,13 +564,17 @@ export function StatsPage(props: Props) {
                 </Col>
                 {groupBy === 4 && (
                   <Col xs={24}>
-                    <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID 列表（空格分隔，最多 200 个）</div>
-                    <Input.TextArea
-                      placeholder="输入点位 ID 列表，用空格分隔"
+                    <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID 列表（最多 200 个）</div>
+                    <PointSelect
+                      settings={props.settings}
+                      stationId={props.stationId}
+                      linkId={props.linkId}
+                      links={links}
                       value={pointIds}
-                      onChange={(e) => setPointIds(e.target.value)}
+                      onChange={(val) => setPointIds(Array.isArray(val) ? val : (val ? [val] : []))}
+                      mode="tags"
+                      placeholder="选择或输入点位 ID（最多 200 个）"
                       style={{ width: '100%' }}
-                      rows={3}
                     />
                   </Col>
                 )}
