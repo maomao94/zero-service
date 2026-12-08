@@ -5,7 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { POINT_TYPES, pointTypeLabel } from '../types'
-import type { LatestItem, StationItem, LinkItem } from '../types'
+import type { LatestItem, StationItem, LinkItem, DeviceItem, BusinessTypeItem, PointMappingItem } from '../types'
 import { useCotDict } from '../hooks/useCotDict'
 
 interface Props {
@@ -35,6 +35,12 @@ export function LivePage(props: Props) {
   const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
   const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
+  const [pointIds, setPointIds] = useState<string[]>([])
+  const [deviceIds, setDeviceIds] = useState<string[]>([])
+  const [businessTypes, setBusinessTypes] = useState<string[]>([])
+  const [devices, setDevices] = useState<DeviceItem[]>([])
+  const [bizTypes, setBizTypes] = useState<BusinessTypeItem[]>([])
+  const [availablePoints, setAvailablePoints] = useState<PointMappingItem[]>([])
   const { cotLabel } = useCotDict(props.settings, props.onError)
 
   async function loadStations() {
@@ -61,13 +67,58 @@ export function LivePage(props: Props) {
     }
   }
 
+  async function loadDevices() {
+    try {
+      const res = await invoke<{ items: DeviceItem[] }>(props.settings, 'iecscope.listDevices', {
+        stationId: props.stationId || undefined,
+        linkIds: props.linkId ? [props.linkId] : undefined,
+        pageSize: 500,
+      })
+      setDevices(res.items ?? [])
+    } catch (error) {
+      message.error('加载设备失败')
+    }
+  }
+
+  async function loadBusinessTypes() {
+    try {
+      const res = await invoke<{ items: BusinessTypeItem[] }>(props.settings, 'iecscope.listBusinessTypes', {
+        includeDisabled: false,
+      })
+      setBizTypes((res.items ?? []).sort((a, b) => a.sort - b.sort))
+    } catch (error) {
+      message.error('加载业务类型失败')
+    }
+  }
+
+  async function loadAvailablePoints() {
+    try {
+      const res = await invoke<{ items: PointMappingItem[] }>(props.settings, 'iecscope.listPoints', {
+        stationId: props.stationId || undefined,
+        linkKey: props.linkId || undefined,
+        pageSize: 500,
+      })
+      setAvailablePoints(res.items ?? [])
+    } catch (error) {
+      message.error('加载点位失败')
+    }
+  }
+
   React.useEffect(() => {
     if (stations.length === 0) void loadStations()
+    if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
 
   React.useEffect(() => {
     void loadLinks(props.stationId)
+    void loadDevices()
+    void loadAvailablePoints()
   }, [props.stationId])
+
+  React.useEffect(() => {
+    void loadDevices()
+    void loadAvailablePoints()
+  }, [props.linkId])
 
   async function query() {
     setLoading(true)
@@ -79,6 +130,9 @@ export function LivePage(props: Props) {
           scope: {
             stationId: props.stationId || undefined,
             linkId: props.linkId || undefined,
+            pointIds: pointIds.length > 0 ? pointIds : undefined,
+            deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
+            businessTypes: businessTypes.length > 0 ? businessTypes : undefined,
           },
           pointType,
           pageSize: 200,
@@ -202,6 +256,51 @@ export function LivePage(props: Props) {
               onChange={setPointType}
               style={{ width: 200 }}
               options={POINT_TYPES.map((pt) => ({ label: pt.label, value: pt.value }))}
+            />
+            <Select
+              mode="multiple"
+              placeholder="选择点位（最多200个）"
+              value={pointIds}
+              onChange={setPointIds}
+              style={{ width: 300 }}
+              allowClear
+              showSearch
+              maxTagCount="responsive"
+              filterOption={(input, option) =>
+                (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              options={availablePoints.map((p) => ({ label: p.pointId, value: p.pointId }))}
+            />
+            <Select
+              mode="multiple"
+              placeholder="选择设备"
+              value={deviceIds}
+              onChange={setDeviceIds}
+              style={{ width: 250 }}
+              allowClear
+              showSearch
+              maxTagCount="responsive"
+              filterOption={(input, option) =>
+                (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              options={devices.map((d) => ({ 
+                label: d.deviceName || d.deviceId, 
+                value: d.deviceId 
+              }))}
+            />
+            <Select
+              mode="multiple"
+              placeholder="选择业务类型"
+              value={businessTypes}
+              onChange={setBusinessTypes}
+              style={{ width: 200 }}
+              allowClear
+              showSearch
+              maxTagCount="responsive"
+              filterOption={(input, option) =>
+                (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              options={bizTypes.map((bt) => ({ label: bt.name, value: bt.code }))}
             />
             <Switch
               checkedChildren="完整 Body"
