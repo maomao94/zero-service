@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
-import { Card, Button, Space, DatePicker, Select, Switch, Statistic, Row, Col, message } from 'antd'
+import { Card, Button, Space, DatePicker, Input, Select, Switch, Statistic, Row, Col, message } from 'antd'
 import { LineChartOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
