@@ -2387,6 +2387,11 @@ func (x *QueryTypeStatsRes) GetItems() []*TypeStat {
 }
 
 // QueryPointStatsReq 点位统计请求。
+//
+// 使用 keyset pagination（游标分页）实现稳定、高效的分页：
+// - 游标携带上一页最后一条的排序键值（data_count/last_ts）+ point_id
+// - 分页性能不受翻页深度影响（无 OFFSET，直接基于游标过滤）
+// - 不同排序方式的游标不能混用（会返回 PAGINATION_INVALID 错误）
 type QueryPointStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围。
@@ -2399,11 +2404,13 @@ type QueryPointStatsReq struct {
 	EndTime string `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// 断流过滤：最后上报早于该时间，yyyy-MM-dd HH:mm:ss；空表示不过滤。
 	LastTsBefore string `protobuf:"bytes,5,opt,name=last_ts_before,json=lastTsBefore,proto3" json:"last_ts_before,omitempty"`
-	// 排序方式。
+	// 排序方式（游标与排序方式绑定，切换排序必须从首页开始）。
 	Order PointStatsOrder `protobuf:"varint,6,opt,name=order,proto3,enum=iecscope.PointStatsOrder" json:"order,omitempty"`
 	// 每页条数，默认 200，最大 1000。
 	PageSize int64 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	// 上一页返回的游标，首页为空。
+	// 上一页返回的游标（keyset pagination），首页为空。
+	// 游标内容：base64(JSON({order, data_count?, last_ts?, point_id}))
+	// 注意：不能将一种排序的游标用于另一种排序，否则报 PAGINATION_INVALID。
 	PageToken     string `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

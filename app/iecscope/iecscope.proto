@@ -507,6 +507,11 @@ message QueryTypeStatsRes {
 }
 
 // QueryPointStatsReq 点位统计请求。
+//
+// 使用 keyset pagination（游标分页）实现稳定、高效的分页：
+// - 游标携带上一页最后一条的排序键值（data_count/last_ts）+ point_id
+// - 分页性能不受翻页深度影响（无 OFFSET，直接基于游标过滤）
+// - 不同排序方式的游标不能混用（会返回 PAGINATION_INVALID 错误）
 message QueryPointStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
@@ -518,11 +523,13 @@ message QueryPointStatsReq {
   string end_time = 4 [json_name = "endTime"];
   // 断流过滤：最后上报早于该时间，yyyy-MM-dd HH:mm:ss；空表示不过滤。
   string last_ts_before = 5 [json_name = "lastTsBefore"];
-  // 排序方式。
+  // 排序方式（游标与排序方式绑定，切换排序必须从首页开始）。
   PointStatsOrder order = 6 [json_name = "order"];
   // 每页条数，默认 200，最大 1000。
   int64 page_size = 7 [json_name = "pageSize"];
-  // 上一页返回的游标，首页为空。
+  // 上一页返回的游标（keyset pagination），首页为空。
+  // 游标内容：base64(JSON({order, data_count?, last_ts?, point_id}))
+  // 注意：不能将一种排序的游标用于另一种排序，否则报 PAGINATION_INVALID。
   string page_token = 8 [json_name = "pageToken"];
 }
 
