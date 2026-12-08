@@ -19,36 +19,22 @@ interface LinkSelectProps {
 export function LinkSelect(props: LinkSelectProps) {
   const [links, setLinks] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)
-  const [searchKeyword, setSearchKeyword] = useState('')
-  const [pageNum, setPageNum] = useState(1)
-  const [hasMore, setHasMore] = useState(false)
 
-  async function loadLinks(station: string, keyword: string = '', page: number = 1, append: boolean = false) {
+  async function loadLinks(station: string) {
     if (!station) {
       setLinks([])
       return
     }
     setLoading(true)
     try {
-      const res = await invoke<{ items: LinkItem[]; total: number }>(
+      const res = await invoke<{ items: LinkItem[] }>(
         props.settings,
         'iecscope.listLinks',
         {
           stationId: station,
-          keyword: keyword || undefined,
-          pageSize: 50,
-          pageNum: page,
         }
       )
-      if (append) {
-        setLinks([...links, ...(res.items ?? [])])
-      } else {
-        setLinks(res.items ?? [])
-      }
-      const total = res.total ?? 0
-      setHasMore(page * 50 < total)
-      setPageNum(page)
-      setSearchKeyword(keyword)
+      setLinks(res.items ?? [])
     } catch (error) {
       message.error('加载装置失败')
     } finally {
@@ -56,28 +42,11 @@ export function LinkSelect(props: LinkSelectProps) {
     }
   }
 
-  function handleSearch(value: string) {
-    if (props.stationId) {
-      void loadLinks(props.stationId, value, 1, false)
-    }
-  }
-
-  function handleScroll(e: React.UIEvent<HTMLDivElement>) {
-    const target = e.target as HTMLDivElement
-    const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && props.stationId) {
-      void loadLinks(props.stationId, searchKeyword, pageNum + 1, true)
-    }
-  }
-
   useEffect(() => {
     if (props.stationId) {
-      void loadLinks(props.stationId, '', 1, false)
+      void loadLinks(props.stationId)
     } else {
       setLinks([])
-      setSearchKeyword('')
-      setPageNum(1)
-      setHasMore(false)
     }
   }, [props.stationId])
 
@@ -92,9 +61,9 @@ export function LinkSelect(props: LinkSelectProps) {
       showSearch
       loading={loading}
       disabled={props.disabled || !props.stationId}
-      onSearch={handleSearch}
-      onPopupScroll={handleScroll}
-      filterOption={false}
+      filterOption={(input, option) =>
+        (option?.value?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
+      }
       maxTagCount="responsive"
       options={links.map((l) => ({
         label: (
