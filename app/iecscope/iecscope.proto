@@ -190,9 +190,9 @@ message Scope {
   // 点位级窗口统计（QueryPointConsumption / QueryPointAnalogStats）必填；
   // QueryCountStats 仅在 group_by=POINT 时必填。
   repeated string point_ids = 3 [json_name = "pointIds"];
-  // 业务设备标识多选；空表示不按设备过滤。
+  // 业务设备标识多选，最多 100 个；空表示不按设备过滤。
   repeated string device_ids = 4 [json_name = "deviceIds"];
-  // 业务类型编码多选；空表示不按业务类型过滤。
+  // 业务类型编码多选，最多 50 个；空表示不按业务类型过滤。
   repeated string business_types = 5 [json_name = "businessTypes"];
 }
 

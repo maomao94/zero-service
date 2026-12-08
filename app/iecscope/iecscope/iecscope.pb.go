@@ -569,9 +569,9 @@ type Scope struct {
 	// 点位级窗口统计（QueryPointConsumption / QueryPointAnalogStats）必填；
 	// QueryCountStats 仅在 group_by=POINT 时必填。
 	PointIds []string `protobuf:"bytes,3,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
-	// 业务设备标识多选；空表示不按设备过滤。
+	// 业务设备标识多选，最多 100 个；空表示不按设备过滤。
 	DeviceIds []string `protobuf:"bytes,4,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
-	// 业务类型编码多选；空表示不按业务类型过滤。
+	// 业务类型编码多选，最多 50 个；空表示不按业务类型过滤。
 	BusinessTypes []string `protobuf:"bytes,5,rep,name=business_types,json=businessTypes,proto3" json:"business_types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
