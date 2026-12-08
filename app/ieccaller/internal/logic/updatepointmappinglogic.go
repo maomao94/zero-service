@@ -7,7 +7,6 @@ import (
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/errx"
-	"zero-service/common/iec104/util"
 	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"
