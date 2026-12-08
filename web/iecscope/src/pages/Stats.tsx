@@ -1,12 +1,13 @@
 import { useState } from 'react'
-import { Card, Table, Tabs, Button, Space, DatePicker, Select, Row, Col, message, Tag, Tooltip } from 'antd'
+import { Card, Table, Tabs, Button, Space, DatePicker, Select, Row, Col, message } from 'antd'
 import { BarChartOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { POINT_TYPES, pointTypeLabel } from '../types'
-import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample, StationItem, LinkItem, PointMappingItem } from '../types'
+import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample, StationItem, LinkItem } from '../types'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -36,7 +37,6 @@ export function StatsPage(props: Props) {
   const [loading, setLoading] = useState(false)
   const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
-  const [availablePoints, setAvailablePoints] = useState<PointMappingItem[]>([])
 
   async function loadStations() {
     try {
@@ -69,29 +69,6 @@ export function StatsPage(props: Props) {
   React.useEffect(() => {
     void loadLinks(props.stationId)
   }, [props.stationId])
-
-  async function loadAvailablePoints() {
-    if (!props.stationId) {
-      setAvailablePoints([])
-      return
-    }
-    try {
-      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
-      const targetLink = links.find((l) => l.linkId === props.linkId)
-      const res = await invoke<{ items: PointMappingItem[] }>(props.settings, 'iecscope.listPoints', {
-        stationId: props.stationId,
-        linkKey: targetLink?.linkKey || undefined,
-        pageSize: 200,
-      })
-      setAvailablePoints(res.items ?? [])
-    } catch (error) {
-      // 忽略错误，用户可以手动输入
-    }
-  }
-
-  React.useEffect(() => {
-    void loadAvailablePoints()
-  }, [props.stationId, props.linkId, links])  // 添加links依赖，因为loadAvailablePoints内部使用links.find反查linkKey
 
   async function queryTypeStats() {
     setLoading(true)
@@ -358,61 +335,24 @@ export function StatsPage(props: Props) {
               <Row gutter={[16, 16]}>
                 <Col xs={24} sm={12} md={8}>
                   <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>场站</div>
-                  <Select
-                    placeholder="选择场站"
-                    value={props.stationId || undefined}
+                  <StationSelect
+                    settings={props.settings}
+                    value={props.stationId}
                     onChange={props.onStationChange}
                     style={{ width: '100%' }}
-                    allowClear
-                    showSearch
-                    filterOption={(input, option) =>
-                      (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-                    }
-                    options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
                   />
                 </Col>
                 <Col xs={24} sm={12} md={8}>
                   <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>装置</div>
-                  <Select
-                    placeholder="选择装置"
-                    value={props.linkId || undefined}
-                    onChange={props.onLinkChange}
+                  <LinkSelect
+                    settings={props.settings}
+                    stationId={props.stationId}
+                    value={props.linkId}
+                    onChange={(val) => {
+                      const linkId = Array.isArray(val) ? (val[0] || '') : (val || '');
+                      props.onLinkChange(linkId);
+                    }}
                     style={{ width: '100%' }}
-                    allowClear
-                    showSearch
-                    disabled={!props.stationId}
-                    options={links.map((l) => ({ 
-                      label: (
-                        <Tooltip 
-                          title={
-                            <div>
-                              <div><strong>装置业务键：</strong>{l.linkKey}</div>
-                              <div><strong>装置ID：</strong>{l.linkId}</div>
-                              <div><strong>所属站点：</strong>{l.stationId}</div>
-                              <div><strong>关联点位：</strong>{l.pointCount}个</div>
-                            </div>
-                          }
-                          placement="right"
-                          mouseEnterDelay={0.3}
-                        >
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <div>{l.linkKey}</div>
-                            <div style={{ display: 'flex', gap: '4px' }}>
-                              <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                                站点：{l.stationId}
-                              </Tag>
-                              <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                                {l.pointCount}个点位
-                              </Tag>
-                            </div>
-                          </div>
-                        </Tooltip>
-                      ),
-                      value: l.linkId 
-                    }))}
-                    filterOption={(input, option) =>
-                      (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-                    }
                   />
                 </Col>
                 <Col xs={24} sm={12} md={8}>
@@ -440,13 +380,10 @@ export function StatsPage(props: Props) {
                 {tab === 'point' && (
                   <Col xs={24} sm={12} md={8}>
                     <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位类型</div>
-                    <Select
-                      placeholder="点位类型"
-                      value={pointType || undefined}
+                    <PointTypeSelect
+                      value={pointType}
                       onChange={setPointType}
                       style={{ width: '100%' }}
-                      allowClear
-                      options={POINT_TYPES.map((pt) => ({ label: pt.label, value: pt.value }))}
                     />
                   </Col>
                 )}
@@ -491,21 +428,16 @@ export function StatsPage(props: Props) {
                     <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
                       点位 ID 列表（可选，最多 200 个；留空则按站点/装置范围统计）
                     </div>
-                    <Select
+                    <PointSelect
+                      settings={props.settings}
+                      stationId={props.stationId}
+                      linkId={props.linkId}
+                      links={links}
+                      value={pointIds}
+                      onChange={(val) => setPointIds(Array.isArray(val) ? val : (val ? [val] : []))}
                       mode="tags"
                       placeholder="选择或输入点位 ID（最多 200 个）"
-                      value={pointIds}
-                      onChange={setPointIds}
                       style={{ width: '100%' }}
-                      options={availablePoints.map(p => ({
-                        label: p.pointId,
-                        value: p.pointId
-                      }))}
-                      showSearch
-                      filterOption={(input, option) =>
-                        (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-                      }
-                      maxTagCount="responsive"
                     />
                   </Col>
                 </Row>
@@ -519,21 +451,16 @@ export function StatsPage(props: Props) {
               <Row gutter={[16, 16]}>
                 <Col xs={24} md={12}>
                   <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID 列表（最多 200 个）</div>
-                  <Select
+                  <PointSelect
+                    settings={props.settings}
+                    stationId={props.stationId}
+                    linkId={props.linkId}
+                    links={links}
+                    value={pointIds}
+                    onChange={(val) => setPointIds(Array.isArray(val) ? val : (val ? [val] : []))}
                     mode="tags"
                     placeholder="选择或输入点位 ID（最多 200 个）"
-                    value={pointIds}
-                    onChange={setPointIds}
                     style={{ width: '100%' }}
-                    options={availablePoints.map(p => ({
-                      label: p.pointId,
-                      value: p.pointId
-                    }))}
-                    showSearch
-                    filterOption={(input, option) =>
-                      (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-                    }
-                    maxTagCount="responsive"
                   />
                 </Col>
                 <Col xs={24} md={12}>
@@ -638,21 +565,16 @@ export function StatsPage(props: Props) {
                 {groupBy === 4 && (
                   <Col xs={24}>
                     <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID 列表（最多 200 个）</div>
-                    <Select
+                    <PointSelect
+                      settings={props.settings}
+                      stationId={props.stationId}
+                      linkId={props.linkId}
+                      links={links}
+                      value={pointIds}
+                      onChange={(val) => setPointIds(Array.isArray(val) ? val : (val ? [val] : []))}
                       mode="tags"
                       placeholder="选择或输入点位 ID（最多 200 个）"
-                      value={pointIds}
-                      onChange={setPointIds}
                       style={{ width: '100%' }}
-                      options={availablePoints.map(p => ({
-                        label: p.pointId,
-                        value: p.pointId
-                      }))}
-                      showSearch
-                      filterOption={(input, option) =>
-                        (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-                      }
-                      maxTagCount="responsive"
                     />
                   </Col>
                 )}
