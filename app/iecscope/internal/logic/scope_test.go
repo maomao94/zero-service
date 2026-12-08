@@ -61,6 +61,94 @@ func TestTokenRoundTrip(t *testing.T) {
 	if err != nil || offset != 42 {
 		t.Fatalf("decodeOffset() = %d, %v", offset, err)
 	}
+
+	// 测试点位统计游标编解码（各种排序方式）
+	validPointID := util.PointID("h123", 1, 1)
+	testCases := []struct {
+		name   string
+		cursor pointStatsCursor
+	}{
+		{
+			name: "default_point_id_order",
+			cursor: pointStatsCursor{
+				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+				PointID: validPointID,
+			},
+		},
+		{
+			name: "data_count_desc_order",
+			cursor: pointStatsCursor{
+				Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+				DataCount: 1000,
+				PointID:   validPointID,
+			},
+		},
+		{
+			name: "last_ts_asc_order",
+			cursor: pointStatsCursor{
+				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+				LastTs:  1700000000000000,
+				PointID: validPointID,
+			},
+		},
+		{
+			name: "last_ts_desc_order",
+			cursor: pointStatsCursor{
+				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
+				LastTs:  1700000000000000,
+				PointID: validPointID,
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			token, err := encodePointStatsCursor(tc.cursor)
+			if err != nil {
+				t.Fatalf("encodePointStatsCursor() error = %v", err)
+			}
+			decoded, err := decodePointStatsCursor(token)
+			if err != nil {
+				t.Fatalf("decodePointStatsCursor() error = %v", err)
+			}
+			if decoded.Order != tc.cursor.Order {
+				t.Errorf("Order = %v, want %v", decoded.Order, tc.cursor.Order)
+			}
+			if decoded.DataCount != tc.cursor.DataCount {
+				t.Errorf("DataCount = %d, want %d", decoded.DataCount, tc.cursor.DataCount)
+			}
+			if decoded.LastTs != tc.cursor.LastTs {
+				t.Errorf("LastTs = %d, want %d", decoded.LastTs, tc.cursor.LastTs)
+			}
+			if decoded.PointID != tc.cursor.PointID {
+				t.Errorf("PointID = %s, want %s", decoded.PointID, tc.cursor.PointID)
+			}
+		})
+	}
+
+	// 测试空游标（首页）
+	emptyDecoded, err := decodePointStatsCursor("")
+	if err != nil {
+		t.Fatalf("decodePointStatsCursor(\"\") error = %v", err)
+	}
+	if emptyDecoded.PointID != "" {
+		t.Errorf("empty cursor PointID = %s, want empty", emptyDecoded.PointID)
+	}
+
+	// 测试无效游标
+	if _, err := decodePointStatsCursor("invalid-base64!"); err == nil {
+		t.Error("decodePointStatsCursor(invalid) error = nil, want error")
+	}
+
+	// 测试非法 point_id 的游标
+	invalidCursor := pointStatsCursor{
+		Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+		PointID: "invalid point id",
+	}
+	invalidToken, _ := encodePointStatsCursor(invalidCursor)
+	if _, err := decodePointStatsCursor(invalidToken); err == nil {
+		t.Error("decodePointStatsCursor(invalid point_id) error = nil, want error")
+	}
 }
 
 func TestParseScopeValidation(t *testing.T) {

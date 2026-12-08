@@ -2,6 +2,7 @@
 package logic
 
 import (
+	"encoding/json"
 	"fmt"
 	"math"
 	"regexp"
@@ -44,8 +45,6 @@ const (
 	maxEnergyPageSize     = 2000
 	// defaultActiveWindow 活跃点位默认判定窗口。
 	defaultActiveWindow = 5 * time.Minute
-	// maxPointStatsOffset 点位统计允许的最大偏移量。
-	maxPointStatsOffset = 10000
 	// maxEnergyWindows 统计接口允许的最大窗口数，防止大范围细粒度请求
 	// 让 TDengine 一次算出海量窗口并把结果整体拉回内存。
 	maxEnergyWindows = 2000
@@ -447,6 +446,94 @@ func decodeTimeToken(token string) (int64, error) {
 		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	return micro, nil
+}
+
+// pointStatsCursor 点位统计 keyset 游标。
+type pointStatsCursor struct {
+	Order     iecscope.PointStatsOrder `json:"order"`
+	DataCount int64                    `json:"dc,omitempty"`
+	LastTs    int64                    `json:"lt,omitempty"` // Unix 微秒
+	PointID   string                   `json:"pid"`
+}
+
+// encodePointStatsCursor 编码点位统计游标。
+func encodePointStatsCursor(cursor pointStatsCursor) (string, error) {
+	jsonBytes, err := json.Marshal(cursor)
+	if err != nil {
+		return "", fmt.Errorf("encode cursor: %w", err)
+	}
+	return dbx.EncodePrefixedCursor("ps:", string(jsonBytes)), nil
+}
+
+// decodePointStatsCursor 解码点位统计游标。
+func decodePointStatsCursor(token string) (pointStatsCursor, error) {
+	if token == "" {
+		return pointStatsCursor{}, nil
+	}
+	raw, err := dbx.DecodePrefixedCursor(token, "ps:")
+	if err != nil {
+		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	var cursor pointStatsCursor
+	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
+		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	// 校验 point_id 必须合法
+	if cursor.PointID != "" && !util.ValidPointID(cursor.PointID) {
+		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	return cursor, nil
+}
+
+// buildPointStatsKeysetWhere 构建基于 tag 列的 keyset WHERE 条件（仅用于默认 point_id 排序）。
+func buildPointStatsKeysetWhere(cursor pointStatsCursor) goqu.Expression {
+	if cursor.PointID == "" {
+		return nil // 首页，无游标
+	}
+	// 默认按 point_id 升序：WHERE tag_point_id > cursor
+	return goqu.C("tag_point_id").Gt(cursor.PointID)
+}
+
+// buildPointStatsKeysetHaving 构建基于聚合列的 keyset HAVING 条件（用于非默认排序）。
+//
+// 由于 data_count 和 last_ts 是聚合结果，必须在 HAVING 子句中过滤。
+// tag_point_id 虽然是 tag 列，但在 GROUP BY 后每个分组唯一，可以在 HAVING 中引用。
+func buildPointStatsKeysetHaving(cursor pointStatsCursor, order iecscope.PointStatsOrder) goqu.Expression {
+	if cursor.PointID == "" {
+		return nil // 首页，无游标
+	}
+
+	switch order {
+	case iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
+		// 按数据量降序：HAVING (data_count < cursor) OR (data_count = cursor AND tag_point_id > cursor)
+		return goqu.Or(
+			goqu.C("data_count").Lt(cursor.DataCount),
+			goqu.And(
+				goqu.C("data_count").Eq(cursor.DataCount),
+				goqu.C("tag_point_id").Gt(cursor.PointID),
+			),
+		)
+	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
+		// 按最后时间升序：HAVING (last_ts > cursor) OR (last_ts = cursor AND tag_point_id > cursor)
+		return goqu.Or(
+			goqu.C("last_ts").Gt(cursor.LastTs),
+			goqu.And(
+				goqu.C("last_ts").Eq(cursor.LastTs),
+				goqu.C("tag_point_id").Gt(cursor.PointID),
+			),
+		)
+	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
+		// 按最后时间降序：HAVING (last_ts < cursor) OR (last_ts = cursor AND tag_point_id > cursor)
+		return goqu.Or(
+			goqu.C("last_ts").Lt(cursor.LastTs),
+			goqu.And(
+				goqu.C("last_ts").Eq(cursor.LastTs),
+				goqu.C("tag_point_id").Gt(cursor.PointID),
+			),
+		)
+	default:
+		return nil
+	}
 }
 
 // aggFuncSQL 把契约聚合枚举映射为 SQL 聚合函数。
