@@ -221,7 +221,6 @@ export interface PointStat {
   invalidCount: number
   firstTs: string
   lastTs: string
-  found: boolean
   lastValue: number
   lastValueType: PointValueType
   deviceName: string

@@ -546,16 +546,14 @@ message PointStat {
   string first_ts = 8 [json_name = "firstTs"];
   // 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
   string last_ts = 9 [json_name = "lastTs"];
-  // 是否已有数据。
-  bool found = 10 [json_name = "found"];
   // 最新主值。
-  double last_value = 11 [json_name = "lastValue"];
+  double last_value = 10 [json_name = "lastValue"];
   // 最新主值类型。
-  PointValueType last_value_type = 12 [json_name = "lastValueType"];
+  PointValueType last_value_type = 11 [json_name = "lastValueType"];
   // 业务设备名称，未配置为空。
-  string device_name = 13 [json_name = "deviceName"];
+  string device_name = 12 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
-  string business_type = 14 [json_name = "businessType"];
+  string business_type = 13 [json_name = "businessType"];
 }
 
 // QueryPointStatsRes 点位统计响应。

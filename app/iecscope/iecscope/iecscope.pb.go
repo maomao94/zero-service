@@ -2516,16 +2516,14 @@ type PointStat struct {
 	FirstTs string `protobuf:"bytes,8,opt,name=first_ts,json=firstTs,proto3" json:"first_ts,omitempty"`
 	// 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
 	LastTs string `protobuf:"bytes,9,opt,name=last_ts,json=lastTs,proto3" json:"last_ts,omitempty"`
-	// 是否已有数据。
-	Found bool `protobuf:"varint,10,opt,name=found,proto3" json:"found,omitempty"`
 	// 最新主值。
-	LastValue float64 `protobuf:"fixed64,11,opt,name=last_value,json=lastValue,proto3" json:"last_value,omitempty"`
+	LastValue float64 `protobuf:"fixed64,10,opt,name=last_value,json=lastValue,proto3" json:"last_value,omitempty"`
 	// 最新主值类型。
-	LastValueType PointValueType `protobuf:"varint,12,opt,name=last_value_type,json=lastValueType,proto3,enum=iecscope.PointValueType" json:"last_value_type,omitempty"`
+	LastValueType PointValueType `protobuf:"varint,11,opt,name=last_value_type,json=lastValueType,proto3,enum=iecscope.PointValueType" json:"last_value_type,omitempty"`
 	// 业务设备名称，未配置为空。
-	DeviceName string `protobuf:"bytes,13,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,12,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务类型编码，未配置为 __unassigned__。
-	BusinessType  string `protobuf:"bytes,14,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType  string `protobuf:"bytes,13,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2621,13 +2619,6 @@ func (x *PointStat) GetLastTs() string {
 		return x.LastTs
 	}
 	return ""
-}
-
-func (x *PointStat) GetFound() bool {
-	if x != nil {
-		return x.Found
-	}
-	return false
 }
 
 func (x *PointStat) GetLastValue() float64 {
@@ -5437,7 +5428,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\tpage_size\x18\a \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\b \x01(\tR\tpageTokenB\r\n" +
-	"\v_point_type\"\xe4\x03\n" +
+	"\v_point_type\"\xce\x03\n" +
 	"\tPointStat\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
@@ -5450,15 +5441,14 @@ const file_iecscope_proto_rawDesc = "" +
 	"data_count\x18\x06 \x01(\x03R\tdataCount\x12#\n" +
 	"\rinvalid_count\x18\a \x01(\x03R\finvalidCount\x12\x19\n" +
 	"\bfirst_ts\x18\b \x01(\tR\afirstTs\x12\x17\n" +
-	"\alast_ts\x18\t \x01(\tR\x06lastTs\x12\x14\n" +
-	"\x05found\x18\n" +
-	" \x01(\bR\x05found\x12\x1d\n" +
+	"\alast_ts\x18\t \x01(\tR\x06lastTs\x12\x1d\n" +
 	"\n" +
-	"last_value\x18\v \x01(\x01R\tlastValue\x12@\n" +
-	"\x0flast_value_type\x18\f \x01(\x0e2\x18.iecscope.PointValueTypeR\rlastValueType\x12\x1f\n" +
-	"\vdevice_name\x18\r \x01(\tR\n" +
+	"last_value\x18\n" +
+	" \x01(\x01R\tlastValue\x12@\n" +
+	"\x0flast_value_type\x18\v \x01(\x0e2\x18.iecscope.PointValueTypeR\rlastValueType\x12\x1f\n" +
+	"\vdevice_name\x18\f \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\x0e \x01(\tR\fbusinessType\"g\n" +
+	"\rbusiness_type\x18\r \x01(\tR\fbusinessType\"g\n" +
 	"\x12QueryPointStatsRes\x12)\n" +
 	"\x05items\x18\x01 \x03(\v2\x13.iecscope.PointStatR\x05items\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x80\x02\n" +
