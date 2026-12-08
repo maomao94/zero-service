@@ -123,8 +123,7 @@ export function DevicesPage(props: Props) {
   async function updateDevice(values: any) {
     try {
       await invoke(props.settings, 'ieccaller.updateDevice', {
-        station: values.station,
-        deviceId: values.deviceId,
+        id: values.id,
         deviceName: values.deviceName,
         deptCode: values.deptCode || '',
       })
@@ -139,7 +138,7 @@ export function DevicesPage(props: Props) {
   }
 
   // 删除设备
-  async function deleteDevice(station: string, deviceId: string) {
+  async function deleteDevice(id: string, deviceId: string) {
     Modal.confirm({
       title: '确认删除',
       content: `确定要删除设备 ${deviceId} 吗？如果该设备有关联点位，删除将失败。`,
@@ -149,8 +148,7 @@ export function DevicesPage(props: Props) {
       onOk: async () => {
         try {
           await invoke(props.settings, 'ieccaller.deleteDevice', {
-            station,
-            deviceId,
+            id,
           })
           message.success('删除成功')
           void queryDevices(pageNum, pageSize)
@@ -214,6 +212,7 @@ export function DevicesPage(props: Props) {
   function openEditModal(device: DeviceItem) {
     setModalMode('edit')
     form.setFieldsValue({
+      id: device.id,
       station: device.stationId,
       deviceId: device.deviceId,
       deviceName: device.deviceName,
@@ -306,7 +305,7 @@ export function DevicesPage(props: Props) {
             size="small"
             danger
             icon={<DeleteOutlined />}
-            onClick={() => deleteDevice(record.stationId, record.deviceId)}
+            onClick={() => deleteDevice(record.id, record.deviceId)}
           >
             删除
           </Button>
@@ -433,6 +432,11 @@ export function DevicesPage(props: Props) {
           layout="vertical"
           autoComplete="off"
         >
+          {modalMode === 'edit' && (
+            <Form.Item name="id" noStyle>
+              <Input type="hidden" />
+            </Form.Item>
+          )}
           <Form.Item
             label="场站"
             name="station"
