@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Card, Table, Button, Input, Space, Modal, Form, message, Tag, Tooltip } from 'antd'
+import { Card, Table, Button, Input, Space, Select, Modal, Form, message, Tag, Tooltip } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ReloadOutlined, ClearOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { LinkItem, DeviceItem } from '../types'
-import { StationSelect, LinkSelect } from '../components'
+import type { StationItem, LinkItem, DeviceItem } from '../types'
 
 interface Props {
   settings: Settings
@@ -26,6 +25,7 @@ export function DevicesPage(props: Props) {
   const [loading, setLoading] = useState(false)
 
   // 下拉选项
+  const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
 
   // 多选
@@ -45,6 +45,16 @@ export function DevicesPage(props: Props) {
   const [devicePointsPageNum, setDevicePointsPageNum] = useState(1)
   const [devicePointsPageSize, setDevicePointsPageSize] = useState(20)
 
+  // 加载场站列表
+  async function loadStations() {
+    try {
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      setStations(res.items ?? [])
+    } catch (error) {
+      message.error('加载场站失败')
+    }
+  }
+
   // 加载装置列表
   async function loadLinks(station: string) {
     if (!station) {
@@ -60,6 +70,10 @@ export function DevicesPage(props: Props) {
       message.error('加载装置失败')
     }
   }
+
+  useEffect(() => {
+    if (stations.length === 0) void loadStations()
+  }, [])
 
   useEffect(() => {
     void loadLinks(stationId)
