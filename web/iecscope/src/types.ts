@@ -324,7 +324,6 @@ export interface DeviceItem {
   deviceId: string
   deviceName: string
   pointCount: number
-  stationId: string
 }
 
 export interface TableColumn {
