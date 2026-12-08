@@ -54,12 +54,6 @@ func buildPointColumns(info pointTypeInfo, useLastRow, includeBodyRaw bool) []an
 	return columns
 }
 
-// pointColumns 兼容旧代码的包装函数，建议使用 pointColumnsForLatest 或 pointColumnsForRecords。
-// Deprecated: 使用 pointColumnsForLatest() 或 pointColumnsForRecords() 替代。
-func pointColumns(info pointTypeInfo, lastRow, includeBodyRaw bool) []any {
-	return buildPointColumns(info, lastRow, includeBodyRaw)
-}
-
 // toPointRecord 把一条记录行转换为点位记录。
 func toPointRecord(row pointRecordRow, info pointTypeInfo, includeBodyRaw bool) *iecscope.PointRecord {
 	record := &iecscope.PointRecord{
