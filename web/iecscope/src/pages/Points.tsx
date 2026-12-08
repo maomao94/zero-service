@@ -17,7 +17,7 @@ interface Props {
 
 export function PointsPage(props: Props) {
   const [linkKey, setLinkKey] = useState('')
-  const [deviceId, setDeviceId] = useState('')
+  const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
   const [keyword, setKeyword] = useState('')
   const [items, setItems] = useState<PointMappingItem[]>([])
@@ -112,7 +112,7 @@ export function PointsPage(props: Props) {
         {
           stationId: props.stationId || undefined,
           linkKey: linkKey || undefined,
-          deviceId: deviceId || undefined,
+          deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
           businessType: businessType || undefined,
           keyword: keyword || undefined,
           pageSize: actualSize,
@@ -404,7 +404,7 @@ export function PointsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>点位映射</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          查询关系库点位配置信息（映射关系、业务归属），支持新增、编辑、批量清空缓存
+          查询关系库点位配置信息（映射关系、业务归属），支持新增、编辑、批量清空缓存。单次最多返回 200 条，建议使用筛选条件精确查询
         </p>
       </div>
 
@@ -437,12 +437,23 @@ export function PointsPage(props: Props) {
               style={{ width: 150 }}
               allowClear
             />
-            <Input
-              placeholder="设备ID"
-              value={deviceId}
-              onChange={(e) => setDeviceId(e.target.value)}
-              style={{ width: 150 }}
+            <Select
+              mode="tags"
+              placeholder="设备ID（可多选）"
+              value={deviceIds}
+              onChange={setDeviceIds}
+              style={{ width: 200 }}
               allowClear
+              showSearch
+              disabled={!props.stationId}
+              options={devices.map((d) => ({ 
+                label: d.deviceName ? `${d.deviceId} (${d.deviceName})` : d.deviceId, 
+                value: d.deviceId 
+              }))}
+              filterOption={(input, option) =>
+                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              maxTagCount="responsive"
             />
             <Select
               placeholder="业务类型"
@@ -454,10 +465,10 @@ export function PointsPage(props: Props) {
               options={bizTypes.map((bt) => ({ label: `${bt.name} (${bt.code})`, value: bt.code }))}
             />
             <Input
-              placeholder="关键词"
+              placeholder="搜索点位ID/设备ID/设备名称"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              style={{ width: 200 }}
+              style={{ width: 240 }}
               allowClear
               onPressEnter={() => void query(1)}
             />
@@ -497,14 +508,14 @@ export function PointsPage(props: Props) {
             showSizeChanger: true,
             showQuickJumper: true,
             showTotal: (t) => `共 ${t} 条`,
-            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
+            pageSizeOptions: ['20', '50', '100', '200'],
             onChange: (page, size) => {
               setPageNum(page)
               setPageSize(size || pageSize)
               void query(page, size || pageSize)
             },
           }}
-          locale={{ emptyText: '点击「查询点位」加载映射' }}
+          locale={{ emptyText: '暂无数据。请选择场站或输入筛选条件后点击「查询点位」' }}
           scroll={{ x: 1400 }}
         />
       </Card>

@@ -316,6 +316,11 @@ export function LivePage(props: Props) {
             <Button icon={<ReloadOutlined />} onClick={() => { setItems([]); setNextToken(''); void query(); }} loading={loading}>
               重新加载
             </Button>
+            {nextToken && (
+              <Button onClick={() => void query()} loading={loading} type="dashed">
+                加载更多 (已加载 {items.length} 条)
+              </Button>
+            )}
           </Space>
         </Space>
       </Card>
