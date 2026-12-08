@@ -141,7 +141,6 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 				InvalidCount: valueInt64(row.InvalidCount),
 				FirstTs:      formatSecondTime(first),
 				LastTs:       formatSecondTime(last),
-				Found:        dataCount > 0,
 			},
 		})
 	}
@@ -195,7 +194,6 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 		if !ok {
 			continue
 		}
-		item.stat.Found = true
 		item.stat.DeviceId = row.DeviceID
 		item.stat.DeviceName = names[deviceKeyOf(row.StationID, row.DeviceID)]
 		item.stat.BusinessType = row.BusinessType
