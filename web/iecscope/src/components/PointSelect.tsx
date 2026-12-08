@@ -1,178 +1,141 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Select, Tag, Tooltip, message } from 'antd'
+import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointMappingItem } from '../types'
-import { StationSelect } from './selects'
-import { useBusinessTypes } from '../hooks/useBusinessTypes'
+import type { PointMappingItem, LinkItem } from '../types'
 
 interface PointSelectProps {
   settings: Settings
-  pointType: number
-  onPointTypeChange: (value: number) => void
-  value: string
-  onChange: (value: string) => void
   stationId?: string
   linkId?: string
-  onStationChange?: (value: string) => void
-  onLinkChange?: (value: string) => void
-  onError: (message: string) => void
-}
-
-function display(value?: string): string {
-  if (!value || value === '__unassigned__') return '-'
-  return value
+  links?: LinkItem[]
+  deviceIds?: string[]
+  value?: string | string[]
+  onChange?: (value: string | string[]) => void
+  mode?: 'multiple' | 'tags'
+  disabled?: boolean
+  style?: React.CSSProperties
+  placeholder?: string
+  allowClear?: boolean
+  maxCount?: number
 }
 
 export function PointSelect(props: PointSelectProps) {
-  const { settings, value, onChange, stationId, onStationChange, onError } = props
   const [points, setPoints] = useState<PointMappingItem[]>([])
   const [loading, setLoading] = useState(false)
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const [hovered, setHovered] = useState<PointMappingItem | null>(null)
-  const boxRef = useRef<HTMLDivElement>(null)
-  const { businessTypeLabel } = useBusinessTypes(settings, onError)
+  const [searchKeyword, setSearchKeyword] = useState('')
+  const [pageNum, setPageNum] = useState(1)
+  const [hasMore, setHasMore] = useState(false)
 
-  const load = useCallback(async () => {
+  async function loadPoints(station: string, keyword: string = '', page: number = 1, append: boolean = false) {
+    if (!station) {
+      setPoints([])
+      return
+    }
     setLoading(true)
     try {
-      const res = await invoke<{ items: PointMappingItem[] }>(settings, 'iecscope.listPoints', {
-        stationId: stationId ?? undefined,
-        pageSize: 200,
-        pageNum: 1,
-      })
-      setPoints(res.items ?? [])
-      onError('')
+      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
+      const targetLink = props.links?.find((l) => l.linkId === props.linkId)
+      const res = await invoke<{ items: PointMappingItem[]; total: number }>(
+        props.settings,
+        'iecscope.listPoints',
+        {
+          stationId: station,
+          linkKey: targetLink?.linkKey || undefined,
+          deviceIds: props.deviceIds && props.deviceIds.length > 0 ? props.deviceIds : undefined,
+          keyword: keyword || undefined,
+          pageSize: 50,
+          pageNum: page,
+        }
+      )
+      if (append) {
+        setPoints([...points, ...(res.items ?? [])])
+      } else {
+        setPoints(res.items ?? [])
+      }
+      const total = res.total ?? 0
+      setHasMore(page * 50 < total)
+      setPageNum(page)
+      setSearchKeyword(keyword)
     } catch (error) {
-      onError(error instanceof Error ? error.message : String(error))
+      message.error('加载点位失败')
     } finally {
       setLoading(false)
     }
-  }, [settings, stationId, onError])
+  }
 
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  // 点击组件外部关闭下拉。
-  useEffect(() => {
-    function onDocClick(e: MouseEvent) {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false)
+  function handleSearch(value: string) {
+    if (props.stationId) {
+      void loadPoints(props.stationId, value, 1, false)
     }
-    document.addEventListener('mousedown', onDocClick)
-    return () => document.removeEventListener('mousedown', onDocClick)
-  }, [])
+  }
 
-  const filtered = useMemo(() => {
-    const kw = search.trim().toLowerCase()
-    if (!kw) return points
-    return points.filter((p) => {
-      const hay = [p.pointId, p.stationId, p.linkKey, p.deviceId, p.deviceName, businessTypeLabel(p.businessType)]
-        .join(' ')
-        .toLowerCase()
-      return hay.includes(kw)
-    })
-  }, [points, search, businessTypeLabel])
+  function handleScroll(e: React.UIEvent<HTMLDivElement>) {
+    const target = e.target as HTMLDivElement
+    const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
+    if (bottom && hasMore && !loading && props.stationId) {
+      void loadPoints(props.stationId, searchKeyword, pageNum + 1, true)
+    }
+  }
 
-  const selected = points.find((p) => p.pointId === value) ?? null
-  const detail = hovered ?? selected
+  useEffect(() => {
+    if (props.stationId) {
+      void loadPoints(props.stationId, '', 1, false)
+    } else {
+      setPoints([])
+      setSearchKeyword('')
+      setPageNum(1)
+      setHasMore(false)
+    }
+  }, [props.stationId, props.linkId, props.deviceIds, props.links])
 
   return (
-    <div className="point-select">
-      <div className="point-select-filters">
-        <StationSelect
-          settings={settings}
-          value={stationId ?? ''}
-          onChange={(v) => onStationChange?.(v)}
-          onError={onError}
-        />
-        <button type="button" className="button ghost" onClick={() => void load()} disabled={loading}>
-          {loading ? '加载中…' : '刷新点位'}
-        </button>
-      </div>
-
-      <div className="point-combo" ref={boxRef}>
-        <div className="point-combo-input" onClick={() => setOpen((v) => !v)}>
-          <span className="mono">{selected ? selected.pointId : `选择点位（${points.length} 个）`}</span>
-          <span className="caret">▾</span>
-        </div>
-        {open && (
-          <div className="point-combo-panel">
-            <input
-              className="text-input"
-              placeholder="搜索 pointId / 设备 / 业务类型…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              autoFocus
-            />
-            <div className="point-combo-list">
-              <div
-                className="point-combo-item"
-                onClick={() => {
-                  onChange('')
-                  setOpen(false)
-                }}
-              >
-                <span className="placeholder">全部点位</span>
+    <Select
+      mode={props.mode}
+      placeholder={props.placeholder || '选择点位'}
+      value={props.value || undefined}
+      onChange={props.onChange}
+      style={props.style || { width: 300 }}
+      allowClear={props.allowClear !== false}
+      showSearch
+      loading={loading}
+      disabled={props.disabled || !props.stationId}
+      onSearch={handleSearch}
+      onPopupScroll={handleScroll}
+      filterOption={false}
+      maxTagCount="responsive"
+      maxCount={props.maxCount}
+      options={points.map((p) => ({
+        label: (
+          <Tooltip
+            title={
+              <div>
+                <div><strong>点位ID：</strong>{p.pointId}</div>
+                <div><strong>所属站点：</strong>{p.stationId}</div>
+                <div><strong>所属装置：</strong>{p.linkKey}</div>
+                <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
+                <div><strong>设备名称：</strong>{p.deviceName || '-'}</div>
+                <div><strong>业务类型：</strong>{p.businessType || '-'}</div>
               </div>
-              {loading && <div className="point-combo-item muted">加载中…</div>}
-              {!loading && filtered.length === 0 && <div className="point-combo-item muted">无匹配点位</div>}
-              {filtered.map((point) => (
-                <div
-                  key={point.pointId}
-                  className={`point-combo-item ${point.pointId === value ? 'active' : ''}`}
-                  onMouseEnter={() => setHovered(point)}
-                  onClick={() => {
-                    onChange(point.pointId)
-                    setOpen(false)
-                  }}
-                >
-                  <span className="mono">{point.pointId}</span>
-                  <small>{businessTypeLabel(point.businessType)}</small>
-                </div>
-              ))}
+            }
+            placement="right"
+            mouseEnterDelay={0.3}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div>{p.pointId}</div>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                  站点：{p.stationId}
+                </Tag>
+                <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                  装置：{p.linkKey}
+                </Tag>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-
-      {detail && (
-        <div className="point-detail-card">
-          <div className="point-detail-head">
-            <span className="mono">{detail.pointId}</span>
-          </div>
-          <div className="point-detail-grid">
-            <div>
-              <span>场站</span>
-              <b>{display(detail.stationId)}</b>
-            </div>
-            <div>
-              <span>装置链路</span>
-              <b className="mono">{display(detail.linkKey)}</b>
-            </div>
-            <div>
-              <span>业务类型</span>
-              <b>{businessTypeLabel(detail.businessType)}</b>
-            </div>
-            <div>
-              <span>COA</span>
-              <b>{detail.coa}</b>
-            </div>
-            <div>
-              <span>IOA</span>
-              <b>{detail.ioa}</b>
-            </div>
-            <div>
-              <span>设备 ID</span>
-              <b className="mono">{display(detail.deviceId)}</b>
-            </div>
-            <div>
-              <span>设备名称</span>
-              <b>{display(detail.deviceName)}</b>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+          </Tooltip>
+        ),
+        value: p.pointId,
+      }))}
+    />
   )
 }
