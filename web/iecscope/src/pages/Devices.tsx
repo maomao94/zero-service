@@ -273,6 +273,20 @@ export function DevicesPage(props: Props) {
       render: (val) => (val != null ? Number(val).toLocaleString() : '-'),
     },
     {
+      title: '创建时间',
+      dataIndex: 'createTime',
+      key: 'createTime',
+      width: 180,
+      render: (text) => text || '-',
+    },
+    {
+      title: '更新时间',
+      dataIndex: 'updateTime',
+      key: 'updateTime',
+      width: 180,
+      render: (text) => text || '-',
+    },
+    {
       title: '操作',
       key: 'actions',
       width: 150,
@@ -400,7 +414,7 @@ export function DevicesPage(props: Props) {
             },
           }}
           locale={{ emptyText: '点击「查询」开始检索' }}
-          scroll={{ x: 900 }}
+          scroll={{ x: 1300 }}
         />
       </Card>
 
