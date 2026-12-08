@@ -20,6 +20,7 @@ const PAGE_SIZE = 50
 export function PointsPage(props: Props) {
   const [linkKey, setLinkKey] = useState('')
   const [deviceId, setDeviceId] = useState('')
+  const [businessType, setBusinessType] = useState('')
   const [keyword, setKeyword] = useState('')
   const [items, setItems] = useState<PointMappingItem[]>([])
   const [total, setTotal] = useState(0)
@@ -27,6 +28,7 @@ export function PointsPage(props: Props) {
   const [loading, setLoading] = useState(false)
   const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
+  const [bizTypes, setBizTypes] = useState<{ code: string; name: string; enabled: boolean }[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [modalVisible, setModalVisible] = useState(false)
   const [editMode, setEditMode] = useState(false)
@@ -57,8 +59,22 @@ export function PointsPage(props: Props) {
     }
   }
 
+  async function loadBusinessTypes() {
+    try {
+      const res = await invoke<{ items: { code: string; name: string; enabled: boolean }[] }>(
+        props.settings,
+        'iecscope.listBusinessTypes',
+        { includeDisabled: false }
+      )
+      setBizTypes((res.items ?? []).sort((a, b) => a.name.localeCompare(b.name)))
+    } catch (error) {
+      message.error('加载业务类型失败')
+    }
+  }
+
   React.useEffect(() => {
     if (stations.length === 0) void loadStations()
+    if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
 
   React.useEffect(() => {
@@ -76,6 +92,7 @@ export function PointsPage(props: Props) {
           stationId: props.stationId || undefined,
           linkKey: linkKey || undefined,
           deviceId: deviceId || undefined,
+          businessType: businessType || undefined,
           keyword: keyword || undefined,
           pageSize: PAGE_SIZE,
           pageNum: page,
@@ -392,6 +409,15 @@ export function PointsPage(props: Props) {
               onChange={(e) => setDeviceId(e.target.value)}
               style={{ width: 150 }}
               allowClear
+            />
+            <Select
+              placeholder="业务类型"
+              value={businessType || undefined}
+              onChange={(value) => setBusinessType(value || '')}
+              style={{ width: 180 }}
+              allowClear
+              showSearch
+              options={bizTypes.map((bt) => ({ label: `${bt.name} (${bt.code})`, value: bt.code }))}
             />
             <Input
               placeholder="关键词"
