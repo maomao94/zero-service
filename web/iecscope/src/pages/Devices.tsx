@@ -14,7 +14,8 @@ interface Props {
 export function DevicesPage(props: Props) {
   // 筛选条件
   const [stationId, setStationId] = useState('')
-  const [linkId, setLinkId] = useState('')
+  const [linkIds, setLinkIds] = useState<string[]>([])
+  const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
 
   // 分页数据
@@ -35,6 +36,15 @@ export function DevicesPage(props: Props) {
   const [modalVisible, setModalVisible] = useState(false)
   const [modalMode, setModalMode] = useState<'create' | 'edit'>('create')
   const [form] = Form.useForm()
+
+  // 详情弹窗（查看设备绑定的点位）
+  const [detailModalVisible, setDetailModalVisible] = useState(false)
+  const [currentDevice, setCurrentDevice] = useState<DeviceItem | null>(null)
+  const [devicePoints, setDevicePoints] = useState<any[]>([])
+  const [devicePointsLoading, setDevicePointsLoading] = useState(false)
+  const [devicePointsTotal, setDevicePointsTotal] = useState(0)
+  const [devicePointsPageNum, setDevicePointsPageNum] = useState(1)
+  const [devicePointsPageSize, setDevicePointsPageSize] = useState(20)
 
   // 加载场站列表
   async function loadStations() {
@@ -80,7 +90,8 @@ export function DevicesPage(props: Props) {
         'iecscope.listDevices',
         {
           stationId: stationId || undefined,
-          linkIds: linkId ? [linkId] : undefined,
+          linkIds: linkIds.length > 0 ? linkIds : undefined,
+          deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
           keyword: keyword || undefined,
           pageSize: size,
           pageNum: page,
@@ -98,6 +109,40 @@ export function DevicesPage(props: Props) {
     } finally {
       setLoading(false)
     }
+  }
+
+  // 加载设备绑定的点位列表
+  async function loadDevicePoints(device: DeviceItem, page: number, size: number) {
+    setDevicePointsLoading(true)
+    try {
+      const res = await invoke<{ items: any[]; total: number }>(
+        props.settings,
+        'iecscope.listPoints',
+        {
+          stationId: device.stationId,
+          deviceIds: [device.deviceId],
+          pageSize: size,
+          pageNum: page,
+        }
+      )
+      setDevicePoints(res.items ?? [])
+      setDevicePointsTotal(res.total ?? 0)
+      setDevicePointsPageNum(page)
+      setDevicePointsPageSize(size)
+    } catch (error) {
+      message.error('加载设备点位失败')
+    } finally {
+      setDevicePointsLoading(false)
+    }
+  }
+
+  // 打开设备详情弹窗
+  function showDeviceDetails(device: DeviceItem) {
+    setCurrentDevice(device)
+    setDetailModalVisible(true)
+    setDevicePointsPageNum(1)
+    setDevicePointsPageSize(20)
+    void loadDevicePoints(device, 1, 20)
   }
 
   // 创建设备
@@ -295,6 +340,14 @@ export function DevicesPage(props: Props) {
           <Button
             type="link"
             size="small"
+            icon={<SearchOutlined />}
+            onClick={() => showDeviceDetails(record)}
+          >
+            详情
+          </Button>
+          <Button
+            type="link"
+            size="small"
             icon={<EditOutlined />}
             onClick={() => openEditModal(record)}
           >
@@ -336,14 +389,37 @@ export function DevicesPage(props: Props) {
               options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
             />
             <Select
-              placeholder="选择装置"
-              value={linkId || undefined}
-              onChange={(val) => { setLinkId(val || ''); setPageNum(1); }}
-              style={{ width: 200 }}
+              mode="tags"
+              placeholder="选择装置（可多选）"
+              value={linkIds}
+              onChange={(val) => { setLinkIds(val); setPageNum(1); }}
+              style={{ width: 250 }}
               allowClear
               showSearch
               disabled={!stationId}
               options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+              filterOption={(input, option) =>
+                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              maxTagCount="responsive"
+            />
+            <Select
+              mode="tags"
+              placeholder="设备ID（可多选或输入）"
+              value={deviceIds}
+              onChange={(val) => { setDeviceIds(val); setPageNum(1); }}
+              style={{ width: 250 }}
+              allowClear
+              showSearch
+              disabled={!stationId}
+              options={items.map((d) => ({ 
+                label: d.deviceName ? `${d.deviceId} (${d.deviceName})` : d.deviceId, 
+                value: d.deviceId 
+              }))}
+              filterOption={(input, option) =>
+                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              maxTagCount="responsive"
             />
             <Input
               placeholder="设备ID/名称关键词"
@@ -477,6 +553,78 @@ export function DevicesPage(props: Props) {
             <Input placeholder="机构编码（可选）" />
           </Form.Item>
         </Form>
+      </Modal>
+
+      {/* 设备详情弹窗 - 显示绑定的点位列表 */}
+      <Modal
+        title={`设备详情 - ${currentDevice?.deviceId || ''}`}
+        open={detailModalVisible}
+        onCancel={() => {
+          setDetailModalVisible(false)
+          setCurrentDevice(null)
+          setDevicePoints([])
+        }}
+        footer={null}
+        width={1000}
+      >
+        {currentDevice && (
+          <div style={{ marginBottom: 16 }}>
+            <Space direction="vertical" size="small" style={{ width: '100%' }}>
+              <div><strong>场站：</strong>{currentDevice.stationId}</div>
+              <div><strong>设备名称：</strong>{currentDevice.deviceName || '-'}</div>
+              <div><strong>机构编码：</strong>{currentDevice.deptCode || '-'}</div>
+              <div><strong>关联点位数：</strong>{currentDevice.pointCount ?? '-'}</div>
+            </Space>
+          </div>
+        )}
+        
+        <Table
+          columns={[
+            {
+              title: '点位ID',
+              dataIndex: 'pointId',
+              key: 'pointId',
+              width: 200,
+              render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+            },
+            {
+              title: '点位类型',
+              dataIndex: 'pointType',
+              key: 'pointType',
+              width: 100,
+            },
+            {
+              title: '业务类型',
+              dataIndex: 'businessType',
+              key: 'businessType',
+              width: 150,
+              render: (text) => text === '__unassigned__' ? '未分配' : text || '-',
+            },
+            {
+              title: '更新时间',
+              dataIndex: 'updateTime',
+              key: 'updateTime',
+              width: 180,
+            },
+          ]}
+          dataSource={devicePoints}
+          rowKey={(row) => row.pointId}
+          loading={devicePointsLoading}
+          pagination={{
+            current: devicePointsPageNum,
+            pageSize: devicePointsPageSize,
+            total: devicePointsTotal,
+            showSizeChanger: true,
+            showTotal: (total) => `共 ${total} 条`,
+            onChange: (page, size) => {
+              if (currentDevice) {
+                void loadDevicePoints(currentDevice, page, size)
+              }
+            },
+          }}
+          scroll={{ x: 800 }}
+          size="small"
+        />
       </Modal>
     </div>
   )
