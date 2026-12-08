@@ -109,6 +109,11 @@ export function PointsPage(props: Props) {
         enablePush: values.enablePush,
         description: values.description || undefined,
         deptCode: values.deptCode || undefined,
+        ext1: values.ext1 || undefined,
+        ext2: values.ext2 || undefined,
+        ext3: values.ext3 || undefined,
+        ext4: values.ext4 || undefined,
+        ext5: values.ext5 || undefined,
       })
       message.success('新增成功')
       setModalVisible(false)
@@ -130,6 +135,11 @@ export function PointsPage(props: Props) {
         businessType: values.businessType || undefined,
         enablePush: values.enablePush,
         description: values.description || undefined,
+        ext1: values.ext1 || undefined,
+        ext2: values.ext2 || undefined,
+        ext3: values.ext3 || undefined,
+        ext4: values.ext4 || undefined,
+        ext5: values.ext5 || undefined,
       })
       message.success('更新成功')
       setModalVisible(false)
@@ -198,6 +208,11 @@ export function PointsPage(props: Props) {
       businessType: record.businessType,
       enablePush: record.enablePush,
       description: record.description,
+      ext1: record.ext1 || '',
+      ext2: record.ext2 || '',
+      ext3: record.ext3 || '',
+      ext4: record.ext4 || '',
+      ext5: record.ext5 || '',
     })
     setModalVisible(true)
   }
@@ -537,6 +552,37 @@ export function PointsPage(props: Props) {
             name="description"
           >
             <Input.TextArea rows={3} placeholder="可选" />
+          </Form.Item>
+          <Form.Item
+            label="扩展字段1"
+            name="ext1"
+            tooltip="用于主题拆分和业务透传，例如: alarm, normal, control"
+          >
+            <Input placeholder="可选，例如: alarm" maxLength={64} />
+          </Form.Item>
+          <Form.Item
+            label="扩展字段2"
+            name="ext2"
+          >
+            <Input placeholder="可选" maxLength={64} />
+          </Form.Item>
+          <Form.Item
+            label="扩展字段3"
+            name="ext3"
+          >
+            <Input placeholder="可选" maxLength={64} />
+          </Form.Item>
+          <Form.Item
+            label="扩展字段4"
+            name="ext4"
+          >
+            <Input placeholder="可选" maxLength={64} />
+          </Form.Item>
+          <Form.Item
+            label="扩展字段5"
+            name="ext5"
+          >
+            <Input placeholder="可选" maxLength={64} />
           </Form.Item>
           {!editMode && (
             <Form.Item

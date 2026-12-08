@@ -155,6 +155,11 @@ export interface PointMappingItem {
   businessType: string
   enablePush: number
   description: string
+  ext1?: string
+  ext2?: string
+  ext3?: string
+  ext4?: string
+  ext5?: string
 }
 
 export interface PointRecord {
