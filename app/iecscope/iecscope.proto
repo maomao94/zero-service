@@ -35,8 +35,10 @@ service IecScope {
   // 单点位原始记录：排查、审计、回放。
   rpc QueryRecords(QueryRecordsReq) returns (QueryRecordsRes);
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
+  // 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryTypeStats(QueryTypeStatsReq) returns (QueryTypeStatsRes);
   // 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+  // 支持按站点/装置/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryPointStats(QueryPointStatsReq) returns (QueryPointStatsRes);
   // 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
   // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
@@ -184,7 +186,8 @@ message Scope {
   string link_id = 2 [json_name = "linkId"];
   // 指定点位集合，最多 200 个，自动去重。
   // 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
-  // 点位级统计使用 QueryPointConsumption / QueryPointAnalogStats，
+  // QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
+  // 点位级窗口统计（QueryPointConsumption / QueryPointAnalogStats）必填；
   // QueryCountStats 仅在 group_by=POINT 时必填。
   repeated string point_ids = 3 [json_name = "pointIds"];
   // 业务设备标识多选；空表示不按设备过滤。
