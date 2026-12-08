@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Form, Button, Space, Radio, InputNumber, message, Tabs, Alert, Input } from 'antd'
+import { Card, Form, Button, Space, Radio, InputNumber, message, Tabs, Alert, Input, Modal } from 'antd'
 import { ThunderboltOutlined, SendOutlined } from '@ant-design/icons'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -15,119 +15,216 @@ export function CommandsPage(props: Props) {
 
   // 发送测试命令
   async function sendTestCmd(values: any) {
-    setLoading(true)
-    setResult('')
-    try {
-      const res = await invoke<any>(props.settings, 'ieccaller.sendTestCmd', {
-        host: values.host,
-        port: values.port,
-        coa: values.coa,
-      })
-      setResult(JSON.stringify(res, null, 2))
-      message.success('测试命令发送成功')
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      setResult(`错误: ${msg}`)
-      message.error(msg)
-    } finally {
-      setLoading(false)
-    }
+    Modal.confirm({
+      title: '⚠️ 确认发送测试命令',
+      content: (
+        <div>
+          <p>即将向以下装置发送测试命令：</p>
+          <p><strong>从站地址：</strong>{values.host}:{values.port}</p>
+          <p><strong>公共地址：</strong>{values.coa}</p>
+          <p style={{ marginTop: 16, color: '#faad14' }}>
+            该操作将测试链路连接状态，是否继续？
+          </p>
+        </div>
+      ),
+      okText: '确认发送',
+      cancelText: '取消',
+      onOk: async () => {
+        setLoading(true)
+        setResult('')
+        try {
+          const res = await invoke<any>(props.settings, 'ieccaller.sendTestCmd', {
+            host: values.host,
+            port: values.port,
+            coa: values.coa,
+          })
+          setResult(JSON.stringify(res, null, 2))
+          message.success('测试命令发送成功')
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          setResult(`错误: ${msg}`)
+          message.error(msg)
+        } finally {
+          setLoading(false)
+        }
+      },
+    })
   }
 
   // 发送总召唤
   async function sendInterrogation(values: any) {
-    setLoading(true)
-    setResult('')
-    try {
-      const res = await invoke<any>(props.settings, 'ieccaller.sendInterrogationCmd', {
-        host: values.host,
-        port: values.port,
-        coa: values.coa,
-      })
-      setResult(JSON.stringify(res, null, 2))
-      message.success('总召唤命令发送成功')
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      setResult(`错误: ${msg}`)
-      message.error(msg)
-    } finally {
-      setLoading(false)
-    }
+    Modal.confirm({
+      title: '⚠️ 确认发送总召唤命令',
+      content: (
+        <div>
+          <p>即将向以下装置发送总召唤命令：</p>
+          <p><strong>从站地址：</strong>{values.host}:{values.port}</p>
+          <p><strong>公共地址：</strong>{values.coa}</p>
+          <p style={{ marginTop: 16, color: '#faad14' }}>
+            该操作将请求装置上报所有数据点的当前值，是否继续？
+          </p>
+        </div>
+      ),
+      okText: '确认发送',
+      cancelText: '取消',
+      onOk: async () => {
+        setLoading(true)
+        setResult('')
+        try {
+          const res = await invoke<any>(props.settings, 'ieccaller.sendInterrogationCmd', {
+            host: values.host,
+            port: values.port,
+            coa: values.coa,
+          })
+          setResult(JSON.stringify(res, null, 2))
+          message.success('总召唤命令发送成功')
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          setResult(`错误: ${msg}`)
+          message.error(msg)
+        } finally {
+          setLoading(false)
+        }
+      },
+    })
   }
 
   // 发送单点命令
   async function sendSingleCommand(values: any) {
-    setLoading(true)
-    setResult('')
-    try {
-      const res = await invoke<any>(props.settings, 'ieccaller.sendSingleCommand', {
-        host: values.host,
-        port: values.port,
-        coa: values.coa,
-        ioa: values.ioa,
-        value: values.value,
-        qu: values.qu || 0,
-        se: values.se !== undefined ? values.se : false,
-      })
-      setResult(JSON.stringify(res, null, 2))
-      message.success('单点命令发送成功')
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      setResult(`错误: ${msg}`)
-      message.error(msg)
-    } finally {
-      setLoading(false)
-    }
+    Modal.confirm({
+      title: '⚠️ 确认发送单点命令',
+      content: (
+        <div>
+          <p>即将向以下装置发送单点命令：</p>
+          <p><strong>从站地址：</strong>{values.host}:{values.port}</p>
+          <p><strong>公共地址：</strong>{values.coa}</p>
+          <p><strong>信息对象地址：</strong>{values.ioa}</p>
+          <p><strong>命令值：</strong>{values.value === 0 ? '分/OFF' : '合/ON'}</p>
+          <p><strong>选择/执行：</strong>{values.se ? '选择' : '执行'}</p>
+          <p style={{ marginTop: 16, color: '#ff4d4f' }}>
+            <strong>该操作将直接控制现场设备，是否继续？</strong>
+          </p>
+        </div>
+      ),
+      okText: '确认发送',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: async () => {
+        setLoading(true)
+        setResult('')
+        try {
+          const res = await invoke<any>(props.settings, 'ieccaller.sendSingleCommand', {
+            host: values.host,
+            port: values.port,
+            coa: values.coa,
+            ioa: values.ioa,
+            value: values.value,
+            qu: values.qu || 0,
+            se: values.se !== undefined ? values.se : false,
+          })
+          setResult(JSON.stringify(res, null, 2))
+          message.success('单点命令发送成功')
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          setResult(`错误: ${msg}`)
+          message.error(msg)
+        } finally {
+          setLoading(false)
+        }
+      },
+    })
   }
 
   // 发送双点命令
   async function sendDoubleCommand(values: any) {
-    setLoading(true)
-    setResult('')
-    try {
-      const res = await invoke<any>(props.settings, 'ieccaller.sendDoubleCommand', {
-        host: values.host,
-        port: values.port,
-        coa: values.coa,
-        ioa: values.ioa,
-        value: values.value,
-        qu: values.qu || 0,
-        se: values.se !== undefined ? values.se : false,
-      })
-      setResult(JSON.stringify(res, null, 2))
-      message.success('双点命令发送成功')
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      setResult(`错误: ${msg}`)
-      message.error(msg)
-    } finally {
-      setLoading(false)
-    }
+    Modal.confirm({
+      title: '⚠️ 确认发送双点命令',
+      content: (
+        <div>
+          <p>即将向以下装置发送双点命令：</p>
+          <p><strong>从站地址：</strong>{values.host}:{values.port}</p>
+          <p><strong>公共地址：</strong>{values.coa}</p>
+          <p><strong>信息对象地址：</strong>{values.ioa}</p>
+          <p><strong>命令值：</strong>{values.value === 1 ? '分' : values.value === 2 ? '合' : '未用'}</p>
+          <p><strong>选择/执行：</strong>{values.se ? '选择' : '执行'}</p>
+          <p style={{ marginTop: 16, color: '#ff4d4f' }}>
+            <strong>该操作将直接控制现场设备，是否继续？</strong>
+          </p>
+        </div>
+      ),
+      okText: '确认发送',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: async () => {
+        setLoading(true)
+        setResult('')
+        try {
+          const res = await invoke<any>(props.settings, 'ieccaller.sendDoubleCommand', {
+            host: values.host,
+            port: values.port,
+            coa: values.coa,
+            ioa: values.ioa,
+            value: values.value,
+            qu: values.qu || 0,
+            se: values.se !== undefined ? values.se : false,
+          })
+          setResult(JSON.stringify(res, null, 2))
+          message.success('双点命令发送成功')
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          setResult(`错误: ${msg}`)
+          message.error(msg)
+        } finally {
+          setLoading(false)
+        }
+      },
+    })
   }
 
   // 发送设定值命令（浮点数）
   async function sendSetpointFloat(values: any) {
-    setLoading(true)
-    setResult('')
-    try {
-      const res = await invoke<any>(props.settings, 'ieccaller.sendSetpointFloat', {
-        host: values.host,
-        port: values.port,
-        coa: values.coa,
-        ioa: values.ioa,
-        value: String(values.value),
-        qos: values.qos || 0,
-        se: values.se !== undefined ? values.se : false,
-      })
-      setResult(JSON.stringify(res, null, 2))
-      message.success('设定值命令发送成功')
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      setResult(`错误: ${msg}`)
-      message.error(msg)
-    } finally {
-      setLoading(false)
-    }
+    Modal.confirm({
+      title: '⚠️ 确认发送设定值命令',
+      content: (
+        <div>
+          <p>即将向以下装置发送浮点数设定值命令：</p>
+          <p><strong>从站地址：</strong>{values.host}:{values.port}</p>
+          <p><strong>公共地址：</strong>{values.coa}</p>
+          <p><strong>信息对象地址：</strong>{values.ioa}</p>
+          <p><strong>设定值：</strong>{values.value}</p>
+          <p><strong>选择/执行：</strong>{values.se ? '选择' : '执行'}</p>
+          <p style={{ marginTop: 16, color: '#ff4d4f' }}>
+            <strong>该操作将修改设备模拟量设定值，是否继续？</strong>
+          </p>
+        </div>
+      ),
+      okText: '确认发送',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: async () => {
+        setLoading(true)
+        setResult('')
+        try {
+          const res = await invoke<any>(props.settings, 'ieccaller.sendSetpointFloat', {
+            host: values.host,
+            port: values.port,
+            coa: values.coa,
+            ioa: values.ioa,
+            value: String(values.value),
+            qos: values.qos || 0,
+            se: values.se !== undefined ? values.se : false,
+          })
+          setResult(JSON.stringify(res, null, 2))
+          message.success('设定值命令发送成功')
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          setResult(`错误: ${msg}`)
+          message.error(msg)
+        } finally {
+          setLoading(false)
+        }
+      },
+    })
   }
 
   const tabItems = [
