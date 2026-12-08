@@ -283,9 +283,9 @@ export function LivePage(props: Props) {
               filterOption={(input, option) =>
                 (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
               }
-              options={devices.map((d) => ({ 
-                label: d.deviceName || d.deviceId, 
-                value: d.deviceId 
+              options={devices.map((d) => ({
+                label: d.deviceName || d.deviceId,
+                value: d.deviceId
               }))}
             />
             <Select

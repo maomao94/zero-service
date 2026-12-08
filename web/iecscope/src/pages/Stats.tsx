@@ -73,7 +73,7 @@ export function StatsPage(props: Props) {
     setLoading(true)
     try {
       const scope: Record<string, unknown> = {}
-      
+
       // 优先使用 pointIds，否则使用范围过滤
       if (pointIds.trim()) {
         const ids = pointIds.split(',').map(s => s.trim()).filter(Boolean)
@@ -87,7 +87,7 @@ export function StatsPage(props: Props) {
         if (props.stationId) scope.stationId = props.stationId
         if (props.linkId) scope.linkId = props.linkId
       }
-      
+
       const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
         scope,
         startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
@@ -109,7 +109,7 @@ export function StatsPage(props: Props) {
     setLoading(true)
     try {
       const scope: Record<string, unknown> = {}
-      
+
       // 优先使用 pointIds，否则使用范围过滤
       if (pointIds.trim()) {
         const ids = pointIds.split(',').map(s => s.trim()).filter(Boolean)
@@ -123,7 +123,7 @@ export function StatsPage(props: Props) {
         if (props.stationId) scope.stationId = props.stationId
         if (props.linkId) scope.linkId = props.linkId
       }
-      
+
       const res = await invoke<{ items: PointStat[] }>(props.settings, 'iecscope.queryPointStats', {
         scope,
         pointType: pointType || undefined,
