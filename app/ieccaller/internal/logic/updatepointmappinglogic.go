@@ -40,16 +40,11 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "id 不能为空")
 	}
 
-	// 验证 device_id 不能是保留值
-	deviceID := strings.TrimSpace(in.GetDeviceId())
-	if deviceID == util.Unassigned {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "deviceId 不能使用保留值 %s", util.Unassigned)
-	}
-
 	// 构造更新字段 map（只包含非空字段）
 	updates := make(map[string]interface{})
 
-	if deviceID != "" {
+	// 允许显式设置为 __unassigned__（取消设备绑定），支持未配置点位直接推送
+	if deviceID := strings.TrimSpace(in.GetDeviceId()); deviceID != "" {
 		updates["device_id"] = deviceID
 	}
 	if businessType := strings.TrimSpace(in.GetBusinessType()); businessType != "" {
