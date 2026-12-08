@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Home, Building2, Link2, MapPin, Activity, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag } from 'lucide-react'
+import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
 import { useTheme } from './hooks/useTheme'
