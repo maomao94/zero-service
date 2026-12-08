@@ -29,6 +29,7 @@ export function PointsPage(props: Props) {
   const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
   const [bizTypes, setBizTypes] = useState<{ code: string; name: string; enabled: boolean }[]>([])
+  const [devices, setDevices] = useState<{ deviceId: string; deviceName: string; pointCount: number }[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [modalVisible, setModalVisible] = useState(false)
   const [editMode, setEditMode] = useState(false)
@@ -69,6 +70,23 @@ export function PointsPage(props: Props) {
       setBizTypes((res.items ?? []).sort((a, b) => a.name.localeCompare(b.name)))
     } catch (error) {
       message.error('加载业务类型失败')
+    }
+  }
+
+  async function loadDevices(stationId: string) {
+    if (!stationId) {
+      setDevices([])
+      return
+    }
+    try {
+      const res = await invoke<{ items: { deviceId: string; deviceName: string; pointCount: number }[] }>(
+        props.settings,
+        'iecscope.listDevices',
+        { stationId, pageSize: 200 }
+      )
+      setDevices(res.items ?? [])
+    } catch (error) {
+      message.error('加载设备失败')
     }
   }
 
@@ -215,6 +233,10 @@ export function PointsPage(props: Props) {
     setCurrentRecord(null)
     form.resetFields()
     setModalVisible(true)
+    // 如果已选择场站，加载该场站的设备列表
+    if (props.stationId) {
+      void loadDevices(props.stationId)
+    }
   }
 
   function openEditModal(record: PointMappingItem) {
@@ -232,6 +254,8 @@ export function PointsPage(props: Props) {
       ext5: record.ext5 || '',
     })
     setModalVisible(true)
+    // 加载该点位所属场站的设备列表
+    void loadDevices(record.stationId)
   }
 
   const columns: ColumnsType<PointMappingItem> = [
@@ -554,13 +578,35 @@ export function PointsPage(props: Props) {
             label="设备ID（可选）"
             name="deviceId"
           >
-            <Input placeholder="为空时自动设置为 __unassigned__" />
+            <Select
+              placeholder="选择设备或留空"
+              allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              options={devices.map((d) => ({
+                label: d.deviceName ? `${d.deviceName} (${d.deviceId})` : d.deviceId,
+                value: d.deviceId
+              }))}
+            />
           </Form.Item>
           <Form.Item
             label="业务类型（可选）"
             name="businessType"
           >
-            <Input placeholder="为空时自动设置为 __unassigned__" />
+            <Select
+              placeholder="选择业务类型或留空"
+              allowClear
+              showSearch
+              filterOption={(input, option) =>
+                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+              options={bizTypes.map((bt) => ({
+                label: `${bt.name} (${bt.code})`,
+                value: bt.code
+              }))}
+            />
           </Form.Item>
           <Form.Item
             label="是否允许推送"

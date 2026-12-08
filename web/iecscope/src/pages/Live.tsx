@@ -72,7 +72,7 @@ export function LivePage(props: Props) {
       const res = await invoke<{ items: DeviceItem[] }>(props.settings, 'iecscope.listDevices', {
         stationId: props.stationId || undefined,
         linkIds: props.linkId ? [props.linkId] : undefined,
-        pageSize: 500,
+        pageSize: 200,
       })
       setDevices(res.items ?? [])
     } catch (error) {
@@ -96,7 +96,7 @@ export function LivePage(props: Props) {
       const res = await invoke<{ items: PointMappingItem[] }>(props.settings, 'iecscope.listPoints', {
         stationId: props.stationId || undefined,
         linkKey: props.linkId || undefined,
-        pageSize: 500,
+        pageSize: 200,
       })
       setAvailablePoints(res.items ?? [])
     } catch (error) {
