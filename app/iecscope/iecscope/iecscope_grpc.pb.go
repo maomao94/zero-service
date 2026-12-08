@@ -71,8 +71,10 @@ type IecScopeClient interface {
 	// 单点位原始记录：排查、审计、回放。
 	QueryRecords(ctx context.Context, in *QueryRecordsReq, opts ...grpc.CallOption) (*QueryRecordsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
+	// 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(ctx context.Context, in *QueryTypeStatsReq, opts ...grpc.CallOption) (*QueryTypeStatsRes, error)
 	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+	// 支持按站点/装置/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryPointStats(ctx context.Context, in *QueryPointStatsReq, opts ...grpc.CallOption) (*QueryPointStatsRes, error)
 	// 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
@@ -320,8 +322,10 @@ type IecScopeServer interface {
 	// 单点位原始记录：排查、审计、回放。
 	QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
+	// 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error)
 	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+	// 支持按站点/装置/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryPointStats(context.Context, *QueryPointStatsReq) (*QueryPointStatsRes, error)
 	// 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
