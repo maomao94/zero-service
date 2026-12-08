@@ -319,7 +319,10 @@ export function PointsPage(props: Props) {
       dataIndex: 'deviceId',
       key: 'deviceId',
       width: 150,
-      render: (text) => text || '-',
+      render: (text) => {
+        if (text === '__unassigned__') return '未分配'
+        return text || '-'
+      },
     },
     {
       title: '设备名称',
@@ -333,6 +336,10 @@ export function PointsPage(props: Props) {
       dataIndex: 'businessType',
       key: 'businessType',
       width: 120,
+      render: (text) => {
+        if (text === '__unassigned__') return '未分配'
+        return text || '-'
+      },
     },
     {
       title: '允许推送',
