@@ -121,11 +121,16 @@ export function PointsPage(props: Props) {
     if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
 
+  // 加载links和devices（依赖stationId）
   React.useEffect(() => {
     void loadLinks(props.stationId)
     void loadDevices(props.stationId)
+  }, [props.stationId])
+
+  // 加载points（依赖stationId、linkId和links，因为loadPoints内部使用links.find反查linkKey）
+  React.useEffect(() => {
     void loadPoints(props.stationId, props.linkId)
-  }, [props.stationId, props.linkId])
+  }, [props.stationId, props.linkId, links])
 
   async function query(page: number, size?: number) {
     const actualSize = size ?? pageSize
@@ -488,16 +493,30 @@ export function PointsPage(props: Props) {
                 value: l.linkId 
               }))}
               filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+                String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }
             />
-            <Input
-              placeholder="装置业务键"
-              value={linkKey}
-              onChange={(e) => setLinkKey(e.target.value)}
-              style={{ width: 150 }}
+            <Select
+              placeholder="装置业务键（可选）"
+              value={linkKey || undefined}
+              onChange={(value) => setLinkKey(value || '')}
+              style={{ width: 200 }}
               allowClear
-            />
+              showSearch
+              disabled={!props.stationId}
+              filterOption={(input, option) =>
+                String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
+            >
+              {links.map(link => (
+                <Select.Option key={link.linkId} value={link.linkKey}>
+                  <Space size={4}>
+                    <Tag color="purple">{link.linkKey}</Tag>
+                    <span style={{ fontSize: '12px', color: '#666' }}>{link.stationId}</span>
+                  </Space>
+                </Select.Option>
+              ))}
+            </Select>
             <Select
               mode="tags"
               placeholder="设备ID（可多选）"
@@ -537,7 +556,7 @@ export function PointsPage(props: Props) {
                 value: d.deviceId 
               }))}
               filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+                String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }
               maxTagCount="responsive"
             />
@@ -565,7 +584,7 @@ export function PointsPage(props: Props) {
                 value: p.pointId
               }))}
               filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+                String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }
             />
             <Input
@@ -743,7 +762,7 @@ export function PointsPage(props: Props) {
               allowClear
               showSearch
               filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+                String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }
               options={devices.map((d) => ({
                 label: (

@@ -77,22 +77,20 @@ export function SeriesPage(props: Props) {
     if (stations.length === 0) void loadStations()
   }, [])
 
+  // 加载links（依赖stationId）
   React.useEffect(() => {
     void loadLinks(stationId)
-    void loadAvailablePoints()
   }, [stationId])
 
+  // 加载points（依赖stationId、linkId和links，因为loadAvailablePoints内部使用links.find反查linkKey）
   React.useEffect(() => {
     void loadAvailablePoints()
-  }, [linkId])
+  }, [stationId, linkId, links])
 
   async function query() {
     if (pointIds.length === 0) {
-      message.warning('请选择至少一个点位')
+      message.warning('请选择点位')
       return
-    }
-    if (pointIds.length > 1) {
-      message.warning('曲线分析暂只支持单点位查询，已自动选择第一个点位')
     }
     const pointId = pointIds[0]
     setLoading(true)
@@ -220,16 +218,13 @@ export function SeriesPage(props: Props) {
               }
             />
             <Select
-              mode="tags"
-              placeholder="选择点位（暂支持单点位）"
-              value={pointIds}
-              onChange={setPointIds}
+              placeholder="选择点位"
+              value={pointIds[0] || undefined}
+              onChange={(value) => setPointIds(value ? [value] : [])}
               style={{ width: 350 }}
               allowClear
               showSearch
               disabled={!stationId}
-              maxTagCount="responsive"
-              maxCount={1}
               filterOption={(input, option) =>
                 (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }

@@ -93,7 +93,7 @@ export function RecordsPage(props: Props) {
   useEffect(() => {
     void loadPoints(stationId, linkId)
     setPointId('')
-  }, [stationId, linkId])
+  }, [stationId, linkId, links])  // 添加links依赖，因为loadPoints内部使用links.find反查linkKey
 
   async function query() {
     if (!pointId) {
