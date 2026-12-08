@@ -131,6 +131,10 @@ type DevicePointMappingFilter struct {
 	DeptCode     string
 	// Keyword 点位 ID / 设备 ID / 设备名称模糊匹配。
 	Keyword string
+	// DeviceIds 设备 ID 多选，优先级高于 DeviceId。
+	DeviceIds []string
+	// PointIds 点位 ID 多选，优先级高于 Keyword。
+	PointIds []string
 }
 
 type DevicePointMappingStore struct {
@@ -143,7 +147,7 @@ func NewDevicePointMappingStore(db *gormx.DB) *DevicePointMappingStore {
 	return &DevicePointMappingStore{db: db, cache: pmc}
 }
 
-func (s *DevicePointMappingStore) FindOne(ctx context.Context, id int64) (*IecDevicePointMapping, error) {
+func (s *DevicePointMappingStore) FindOne(ctx context.Context, id string) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
 	err := s.db.WithContext(ctx).Preload("Device").Where("id = ?", id).First(&mapping).Error
 	if err != nil {
@@ -198,7 +202,10 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	if filter.Coa > 0 {
 		db = db.Where("coa = ?", filter.Coa)
 	}
-	if filter.DeviceId != "" {
+	// DeviceIds 优先级高于 DeviceId
+	if len(filter.DeviceIds) > 0 {
+		db = db.Where("device_id IN ?", filter.DeviceIds)
+	} else if filter.DeviceId != "" {
 		db = db.Where("device_id = ?", filter.DeviceId)
 	}
 	if filter.BusinessType != "" {
@@ -207,7 +214,10 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	if filter.DeptCode != "" {
 		db = db.Where("dept_code = ?", filter.DeptCode)
 	}
-	if filter.Keyword != "" {
+	// PointIds 优先级高于 Keyword
+	if len(filter.PointIds) > 0 {
+		db = db.Where("point_id IN ?", filter.PointIds)
+	} else if filter.Keyword != "" {
 		like := "%" + strings.TrimSpace(filter.Keyword) + "%"
 		db = db.Where("point_id LIKE ? OR device_id LIKE ? OR EXISTS ("+
 			"SELECT 1 FROM iec_device AS d WHERE d.station = iec_device_point_mapping.station "+

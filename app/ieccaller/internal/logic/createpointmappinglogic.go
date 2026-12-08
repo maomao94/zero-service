@@ -68,6 +68,18 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		businessType = util.Unassigned
 	}
 
+	// 验证设备是否属于对应场站（禁止跨站绑定）
+	if deviceID != util.Unassigned && l.svcCtx.IecDeviceStore != nil {
+		devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, station, []string{deviceID})
+		if err != nil {
+			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询设备失败")
+		}
+		if _, exists := devices[deviceID]; !exists {
+			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID,
+				"设备 "+deviceID+" 在场站 "+station+" 中不存在，不允许跨站绑定设备")
+		}
+	}
+
 	// 构造点位映射对象
 	mapping := &model.IecDevicePointMapping{
 		Station:      station,

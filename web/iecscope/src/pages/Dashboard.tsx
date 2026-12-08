@@ -21,19 +21,21 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   async function load() {
     setLoading(true)
     try {
-      // 加载所有设备
+      // 加载所有设备（listDevices 为常规分页，使用 pageNum/total）
       const loadAllDevices = async (): Promise<DeviceItem[]> => {
         const allDevices: DeviceItem[] = []
-        let pageToken = ''
+        let pageNum = 1
+        let total = 0
         do {
-          const res = await invoke<{ items: DeviceItem[]; nextPageToken: string }>(
+          const res = await invoke<{ items: DeviceItem[]; total: number }>(
             settings,
             'iecscope.listDevices',
-            { pageSize: 200, pageToken: pageToken || undefined }
+            { pageSize: 200, pageNum }
           )
           allDevices.push(...(res.items ?? []))
-          pageToken = res.nextPageToken ?? ''
-        } while (pageToken)
+          total = res.total ?? 0
+          pageNum++
+        } while (allDevices.length < total)
         return allDevices
       }
 
@@ -100,32 +102,6 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     ],
   }
 
-  const topDevices = [...devices].sort((a, b) => Number(b.pointCount) - Number(a.pointCount)).slice(0, 10)
-
-  const deviceChartOption = {
-    title: { text: '设备点位数 TOP 10', left: 'center', top: 10, textStyle: { fontSize: 14 } },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' },
-      formatter: '{b}<br/>点位数: {c}',
-    },
-    grid: { left: 120, right: 40, bottom: 30, top: 50 },
-    xAxis: { type: 'value', name: '点位数', nameTextStyle: { fontSize: 11 } },
-    yAxis: {
-      type: 'category',
-      data: topDevices.map((d) => d.deviceName || d.deviceId),
-      axisLabel: { fontSize: 11 },
-    },
-    series: [
-      {
-        type: 'bar',
-        data: topDevices.map((d) => Number(d.pointCount) || 0),
-        itemStyle: { color: '#52c41a', borderRadius: [0, 4, 4, 0] },
-        barWidth: '50%',
-      },
-    ],
-  }
-
   return (
     <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
       {/* 页面标题 */}
@@ -167,14 +143,9 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
 
       {/* 图表 */}
       <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col xs={24} lg={12}>
+        <Col xs={24}>
           <Card>
             <ReactECharts option={stationChartOption} style={{ height: '340px' }} />
-          </Card>
-        </Col>
-        <Col xs={24} lg={12}>
-          <Card>
-            <ReactECharts option={deviceChartOption} style={{ height: '340px' }} />
           </Card>
         </Col>
       </Row>

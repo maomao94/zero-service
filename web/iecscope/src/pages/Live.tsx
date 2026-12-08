@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Table, Button, Space, Select, Tag, Switch, message } from 'antd'
+import { Card, Table, Button, Space, Select, Tag, Switch, message, Tooltip } from 'antd'
 import { ReloadOutlined, ThunderboltOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
@@ -93,9 +93,11 @@ export function LivePage(props: Props) {
 
   async function loadAvailablePoints() {
     try {
+      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
+      const targetLink = links.find((l) => l.linkId === props.linkId)
       const res = await invoke<{ items: PointMappingItem[] }>(props.settings, 'iecscope.listPoints', {
         stationId: props.stationId || undefined,
-        linkKey: props.linkId || undefined,
+        linkKey: targetLink?.linkKey || undefined,
         pageSize: 200,
       })
       setAvailablePoints(res.items ?? [])
@@ -238,17 +240,51 @@ export function LivePage(props: Props) {
               style={{ width: 200 }}
               allowClear
               showSearch
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
               options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
             />
             <Select
               placeholder="选择装置"
               value={props.linkId || undefined}
               onChange={props.onLinkChange}
-              style={{ width: 200 }}
+              style={{ width: 250 }}
               allowClear
               showSearch
               disabled={!props.stationId}
-              options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
+              options={links.map((l) => ({ 
+                label: (
+                  <Tooltip 
+                    title={
+                      <div>
+                        <div><strong>装置业务键：</strong>{l.linkKey}</div>
+                        <div><strong>装置ID：</strong>{l.linkId}</div>
+                        <div><strong>所属站点：</strong>{l.stationId}</div>
+                        <div><strong>关联点位：</strong>{l.pointCount}个</div>
+                      </div>
+                    }
+                    placement="right"
+                    mouseEnterDelay={0.3}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <div>{l.linkKey}</div>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                          站点：{l.stationId}
+                        </Tag>
+                        <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                          {l.pointCount}个点位
+                        </Tag>
+                      </div>
+                    </div>
+                  </Tooltip>
+                ),
+                value: l.linkId 
+              }))}
+              filterOption={(input, option) =>
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
+              }
             />
             <Select
               placeholder="点位类型"
@@ -267,7 +303,7 @@ export function LivePage(props: Props) {
               showSearch
               maxTagCount="responsive"
               filterOption={(input, option) =>
-                (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }
               options={availablePoints.map((p) => ({ label: p.pointId, value: p.pointId }))}
             />
@@ -276,15 +312,40 @@ export function LivePage(props: Props) {
               placeholder="选择设备"
               value={deviceIds}
               onChange={setDeviceIds}
-              style={{ width: 250 }}
+              style={{ width: 300 }}
               allowClear
               showSearch
               maxTagCount="responsive"
               filterOption={(input, option) =>
-                (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }
               options={devices.map((d) => ({
-                label: d.deviceName || d.deviceId,
+                label: (
+                  <Tooltip 
+                    title={
+                      <div>
+                        <div><strong>设备ID：</strong>{d.deviceId}</div>
+                        <div><strong>设备名称：</strong>{d.deviceName || '-'}</div>
+                        <div><strong>所属站点：</strong>{d.stationId}</div>
+                        <div><strong>关联点位：</strong>{d.pointCount}个</div>
+                      </div>
+                    }
+                    placement="right"
+                    mouseEnterDelay={0.3}
+                  >
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                      <div>{d.deviceId} {d.deviceName && `(${d.deviceName})`}</div>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                          站点：{d.stationId}
+                        </Tag>
+                        <Tag color="green" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                          {d.pointCount}个点位
+                        </Tag>
+                      </div>
+                    </div>
+                  </Tooltip>
+                ),
                 value: d.deviceId
               }))}
             />
@@ -298,7 +359,7 @@ export function LivePage(props: Props) {
               showSearch
               maxTagCount="responsive"
               filterOption={(input, option) =>
-                (option?.label?.toString() ?? '').toLowerCase().includes(input.toLowerCase())
+                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
               }
               options={bizTypes.map((bt) => ({ label: bt.name, value: bt.code }))}
             />
