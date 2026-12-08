@@ -48,6 +48,21 @@ export function BusinessTypesPage(props: Props) {
     void loadList()
   }, [includeDisabled])
 
+  // 切换业务类型启用状态
+  async function toggleEnabled(code: string, enabled: boolean) {
+    try {
+      await invoke(props.settings, 'ieccaller.updateBusinessTypeStatus', {
+        code,
+        enabled,
+      })
+      message.success(enabled ? '已启用' : '已停用')
+      void loadList()
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`操作失败: ${msg}`)
+    }
+  }
+
   // 创建业务类型
   async function createBusinessType(values: any) {
     try {
@@ -105,6 +120,21 @@ export function BusinessTypesPage(props: Props) {
         <span style={{ color: enabled ? '#52c41a' : '#d9d9d9' }}>
           {enabled ? '启用' : '停用'}
         </span>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 120,
+      render: (_, record) => (
+        <Button
+          size="small"
+          danger={record.enabled}
+          onClick={() => toggleEnabled(record.code, !record.enabled)}
+          disabled={record.code === '__unassigned__'}
+        >
+          {record.enabled ? '停用' : '启用'}
+        </Button>
       ),
     },
   ]

@@ -36,11 +36,12 @@ const (
 	MethodIecCallerListDevices     = "ieccaller.listDevices"
 
 	// 字典查询
-	MethodIecCallerListTypeCh         = "ieccaller.listTypeCh"
-	MethodIecCallerListPointTypeCh    = "ieccaller.listPointTypeCh"
-	MethodIecCallerListCotCh          = "ieccaller.listCotCh"
-	MethodIecCallerListBusinessTypes  = "ieccaller.listBusinessTypes"
-	MethodIecCallerCreateBusinessType = "ieccaller.createBusinessType"
+	MethodIecCallerListTypeCh               = "ieccaller.listTypeCh"
+	MethodIecCallerListPointTypeCh          = "ieccaller.listPointTypeCh"
+	MethodIecCallerListCotCh                = "ieccaller.listCotCh"
+	MethodIecCallerListBusinessTypes        = "ieccaller.listBusinessTypes"
+	MethodIecCallerCreateBusinessType       = "ieccaller.createBusinessType"
+	MethodIecCallerUpdateBusinessTypeStatus = "ieccaller.updateBusinessTypeStatus"
 )
 
 func ieccallerRoutes(client ieccaller.IecCallerClient) map[string]Handler {
@@ -77,10 +78,11 @@ func ieccallerRoutes(client ieccaller.IecCallerClient) map[string]Handler {
 		MethodIecCallerListDevices:     relay(client.ListDevices),
 
 		// 字典查询
-		MethodIecCallerListTypeCh:         relay(client.ListTypeCh),
-		MethodIecCallerListPointTypeCh:    relay(client.ListPointTypeCh),
-		MethodIecCallerListCotCh:          relay(client.ListCotCh),
-		MethodIecCallerListBusinessTypes:  relay(client.ListBusinessTypes),
-		MethodIecCallerCreateBusinessType: relay(client.CreateBusinessType),
+		MethodIecCallerListTypeCh:               relay(client.ListTypeCh),
+		MethodIecCallerListPointTypeCh:          relay(client.ListPointTypeCh),
+		MethodIecCallerListCotCh:                relay(client.ListCotCh),
+		MethodIecCallerListBusinessTypes:        relay(client.ListBusinessTypes),
+		MethodIecCallerCreateBusinessType:       relay(client.CreateBusinessType),
+		MethodIecCallerUpdateBusinessTypeStatus: relay(client.UpdateBusinessTypeStatus),
 	}
 }
