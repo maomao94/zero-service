@@ -9,7 +9,6 @@ import { Dashboard } from './pages/Dashboard'
 import { StationsPage } from './pages/Stations'
 import { LinksPage } from './pages/Links'
 import { PointsPage } from './pages/Points'
-import { TimeSeriesPointsPage } from './pages/TimeSeriesPoints'
 import { DevicesPage } from './pages/Devices'
 import { LivePage } from './pages/Live'
 import { SeriesPage } from './pages/Series'
@@ -21,14 +20,13 @@ import { CommandsPage } from './pages/Commands'
 import { BusinessTypesPage } from './pages/BusinessTypes'
 import { ErrorAlert } from './components/ErrorAlert'
 
-type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'tspoints' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'sql' | 'dict' | 'commands' | 'businesstypes'
+type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'sql' | 'dict' | 'commands' | 'businesstypes'
 
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
   { key: 'stations' as const, label: '场站概览', icon: Building2 },
   { key: 'links' as const, label: '装置目录', icon: Link2 },
   { key: 'points' as const, label: '点位映射', icon: MapPin },
-  { key: 'tspoints' as const, label: '时序点位', icon: Activity },
   { key: 'devices' as const, label: '设备管理', icon: MonitorSmartphone },
   { key: 'businesstypes' as const, label: '业务类型', icon: Tag },
   { key: 'commands' as const, label: '控制指令', icon: Command },
@@ -145,16 +143,6 @@ export function App() {
         )}
         {page === 'points' && (
           <PointsPage
-            settings={settings}
-            stationId={stationId}
-            linkId={linkId}
-            onStationChange={setStationId}
-            onLinkChange={setLinkId}
-            onError={handleError}
-          />
-        )}
-        {page === 'tspoints' && (
-          <TimeSeriesPointsPage
             settings={settings}
             stationId={stationId}
             linkId={linkId}
