@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
-import { Card, Table, Button, Space, DatePicker, Select, Switch, Modal, message, Tag, Tooltip } from 'antd'
+import { Card, Table, Button, Space, DatePicker, Switch, Modal, message } from 'antd'
 import { FileTextOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointRecord, StationItem, LinkItem, PointMappingItem } from '../types'
+import type { PointRecord, LinkItem } from '../types'
 import { useCotDict } from '../hooks/useCotDict'
+import { StationSelect, LinkSelect, PointSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -25,25 +26,8 @@ export function RecordsPage(props: Props) {
   const [desc, setDesc] = useState(true)
   const [includeBodyRaw, setIncludeBodyRaw] = useState(false)
   const [selected, setSelected] = useState<PointRecord | null>(null)
-  const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
-  const [pointOptions, setPointOptions] = useState<PointMappingItem[]>([])
   const { cotLabel } = useCotDict(props.settings, props.onError)
-  
-  // 点位搜索状态
-  const [pointSearchKeyword, setPointSearchKeyword] = useState('')
-  const [pointPageNum, setPointPageNum] = useState(1)
-  const [pointLoading, setPointLoading] = useState(false)
-  const [pointHasMore, setPointHasMore] = useState(false)
-
-  async function loadStations() {
-    try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
-      setStations(res.items ?? [])
-    } catch (error) {
-      message.error('加载场站列表失败')
-    }
-  }
 
   async function loadLinks(station: string) {
     if (!station) {
@@ -62,78 +46,7 @@ export function RecordsPage(props: Props) {
     }
   }
 
-  async function loadPoints(station: string, link?: string) {
-    if (!station) {
-      setPointOptions([])
-      return
-    }
-    try {
-      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
-      const targetLink = links.find((l) => l.linkId === link)
-      const res = await invoke<{ items: PointMappingItem[]; total: number }>(
-        props.settings,
-        'iecscope.listPoints',
-        {
-          stationId: station,
-          linkKey: targetLink?.linkKey || undefined,
-          pageSize: 200,
-          pageNum: 1
-        }
-      )
-      setPointOptions(res.items ?? [])
-      setPointHasMore(res.total > 200)
-      setPointPageNum(1)
-      setPointSearchKeyword('')
-    } catch (error) {
-      message.error('加载点位列表失败')
-    }
-  }
-
   // 点位搜索函数
-  async function searchPoints(keyword: string, page: number = 1, append: boolean = false) {
-    if (!stationId) return
-    setPointLoading(true)
-    try {
-      const targetLink = links.find((l) => l.linkId === linkId)
-      const res = await invoke<{ items: PointMappingItem[]; total: number }>(
-        props.settings,
-        'iecscope.listPoints',
-        {
-          stationId,
-          linkKey: targetLink?.linkKey || undefined,
-          keyword: keyword || undefined,
-          pageSize: 50,
-          pageNum: page,
-        }
-      )
-      if (append) {
-        setPointOptions([...pointOptions, ...(res.items ?? [])])
-      } else {
-        setPointOptions(res.items ?? [])
-      }
-      const hasMore = page * 50 < res.total
-      setPointHasMore(hasMore)
-      setPointPageNum(page)
-      setPointSearchKeyword(keyword)
-    } catch (error) {
-      message.error('搜索点位失败')
-    } finally {
-      setPointLoading(false)
-    }
-  }
-
-  // 点位滚动加载
-  function handlePointScroll(e: React.UIEvent<HTMLDivElement>) {
-    const target = e.target as HTMLDivElement
-    const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && pointHasMore && !pointLoading) {
-      void searchPoints(pointSearchKeyword, pointPageNum + 1, true)
-    }
-  }
-
-  useEffect(() => {
-    void loadStations()
-  }, [])
 
   useEffect(() => {
     void loadLinks(stationId)
@@ -141,10 +54,7 @@ export function RecordsPage(props: Props) {
     setPointId('')
   }, [stationId])
 
-  useEffect(() => {
-    void loadPoints(stationId, linkId)
-    setPointId('')
-  }, [stationId, linkId, links])  // 添加links依赖，因为loadPoints内部使用links.find反查linkKey
+  // 添加links依赖，因为loadPoints内部使用links.find反查linkKey
 
   async function query() {
     if (!pointId) {
@@ -262,81 +172,28 @@ export function RecordsPage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Select
-              showSearch
-              placeholder="选择场站"
-              value={stationId || undefined}
+            <StationSelect
+              settings={props.settings}
+              value={stationId}
               onChange={setStationId}
               style={{ width: 180 }}
-              allowClear
-              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
             />
-            <Select
-              showSearch
-              placeholder="选择装置（可选）"
-              value={linkId || undefined}
-              onChange={setLinkId}
+            <LinkSelect
+              settings={props.settings}
+              stationId={stationId}
+              value={linkId}
+              onChange={(val) => setLinkId(Array.isArray(val) ? (val[0] || '') : (val || ''))}
               style={{ width: 200 }}
-              allowClear
-              disabled={!stationId}
-              options={links.map((l) => ({ label: l.linkKey, value: l.linkId }))}
-              filterOption={(input, option) =>
-                (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
             />
-            <Select
-              showSearch
+            <PointSelect
+              settings={props.settings}
+              stationId={stationId}
+              linkId={linkId}
+              links={links}
+              value={pointId}
+              onChange={(val) => setPointId(Array.isArray(val) ? (val[0] || '') : (val || ''))}
               placeholder="选择点位"
-              value={pointId || undefined}
-              onChange={setPointId}
-              style={{ width: 300 }}
-              allowClear
-              disabled={!stationId}
-              loading={pointLoading}
-              onSearch={(value) => {
-                if (value) {
-                  void searchPoints(value, 1, false)
-                } else {
-                  void loadPoints(stationId, linkId)
-                }
-              }}
-              onPopupScroll={handlePointScroll}
-              options={pointOptions.map((p) => ({
-                label: (
-                  <Tooltip 
-                    title={
-                      <div>
-                        <div><strong>点位ID：</strong>{p.pointId}</div>
-                        <div><strong>所属站点：</strong>{p.stationId}</div>
-                        <div><strong>所属装置：</strong>{p.linkKey}</div>
-                        <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
-                        <div><strong>设备名称：</strong>{p.deviceName || '-'}</div>
-                        <div><strong>业务类型：</strong>{p.businessType || '-'}</div>
-                      </div>
-                    }
-                    placement="right"
-                    mouseEnterDelay={0.3}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div>{p.pointId}</div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          站点：{p.stationId}
-                        </Tag>
-                        <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          装置：{p.linkKey}
-                        </Tag>
-                      </div>
-                    </div>
-                  </Tooltip>
-                ),
-                value: p.pointId
-              }))}
-              filterOption={false}
-              notFoundContent={!stationId ? '请先选择场站' : '暂无点位数据'}
+              style={{ width: 350 }}
             />
             <DatePicker
               showTime
