@@ -64,6 +64,8 @@ type tableSpec struct {
 	stable      string
 	prefix      string
 	valueColumn string
+	// comment 超表业务说明，供 SQL 管理器详情展示。
+	comment     string
 	valueCols   []tsdbx.Column
 	buildValues func(body map[string]any) []any
 	schema      tsdbx.Schema
@@ -72,44 +74,46 @@ type tableSpec struct {
 var (
 	// 公共头列：所有超表一致，顺序即 INSERT 列顺序。
 	commonHeadColumns = []tsdbx.Column{
-		{Name: "ts", Kind: tsdbx.KindTimestamp},
-		{Name: "msg_id", Kind: tsdbx.KindString},
-		{Name: "trace_id", Kind: tsdbx.KindString},
-		{Name: "host_v", Kind: tsdbx.KindString},
-		{Name: "port_v", Kind: tsdbx.KindInt},
-		{Name: "asdu", Kind: tsdbx.KindString},
-		{Name: "asdu_type_id", Kind: tsdbx.KindInt},
-		{Name: "point_type", Kind: tsdbx.KindInt},
-		{Name: "cot", Kind: tsdbx.KindInt},
-		{Name: "body_time", Kind: tsdbx.KindString},
+		{Name: "ts", Kind: tsdbx.KindTimestamp, Comment: "推送时间（MsgBody.time）"},
+		{Name: "msg_id", Kind: tsdbx.KindString, Comment: "消息 ID（MsgBody.msgId）"},
+		{Name: "trace_id", Kind: tsdbx.KindString, Comment: "消息追踪 ID（MsgBody.traceId）"},
+		{Name: "host_v", Kind: tsdbx.KindString, Comment: "从站地址（MsgBody.host）"},
+		{Name: "port_v", Kind: tsdbx.KindInt, Comment: "从站端口（MsgBody.port）"},
+		{Name: "asdu", Kind: tsdbx.KindString, Comment: "104 类型英文名（MsgBody.asdu）"},
+		{Name: "asdu_type_id", Kind: tsdbx.KindInt, Comment: "104 类型标识符（MsgBody.asduTypeId）"},
+		{Name: "point_type", Kind: tsdbx.KindInt, Comment: "数据模型分类（MsgBody.pointType）"},
+		{Name: "cot", Kind: tsdbx.KindInt, Comment: "传送原因：3=突发/自发，20=响应站召唤"},
+		{Name: "body_time", Kind: tsdbx.KindString, Comment: "信息体时标原文（body.time），无时标 ASDU 为空字符串"},
 	}
 	// 公共尾列：原始 JSON、设备名称与扩展字段。
 	// device_id / business_type 已提升为 TAG；device_name 作为冗余列保留，
 	// 由 ieccaller 从点位映射快照写入，查询侧直接读取，不回查关系库。
 	commonTailColumns = []tsdbx.Column{
-		{Name: "body_raw", Kind: tsdbx.KindString},
-		{Name: "device_name", Kind: tsdbx.KindString},
-		{Name: "ext_1", Kind: tsdbx.KindString},
-		{Name: "ext_2", Kind: tsdbx.KindString},
-		{Name: "ext_3", Kind: tsdbx.KindString},
-		{Name: "ext_4", Kind: tsdbx.KindString},
-		{Name: "ext_5", Kind: tsdbx.KindString},
+		{Name: "body_raw", Kind: tsdbx.KindString, Comment: "原始 body JSON（MsgBody.body）"},
+		{Name: "device_name", Kind: tsdbx.KindString, Comment: "点位映射设备名称（冗余快照）"},
+		{Name: "ext_1", Kind: tsdbx.KindString, Comment: "点位映射扩展字段1，如 alarm/normal/control"},
+		{Name: "ext_2", Kind: tsdbx.KindString, Comment: "点位映射扩展字段2"},
+		{Name: "ext_3", Kind: tsdbx.KindString, Comment: "点位映射扩展字段3"},
+		{Name: "ext_4", Kind: tsdbx.KindString, Comment: "点位映射扩展字段4"},
+		{Name: "ext_5", Kind: tsdbx.KindString, Comment: "点位映射扩展字段5"},
 	}
 	// 标签列：点位维度 + 设备/业务维度，所有超表一致。
 	// tag_station 是业务站点分组；tag_link_id 是链路技术标识（由 link_key 派生）；
 	// tag_point_id 是 <linkId>_<coa>_<ioa> 的明文点位标识；
 	// tag_device_id / tag_business_type 未匹配时统一写 __unassigned__。
 	stableTags = []tsdbx.Column{
-		{Name: "tag_station", Kind: tsdbx.KindString},
-		{Name: "tag_link_id", Kind: tsdbx.KindString},
-		{Name: "tag_coa", Kind: tsdbx.KindInt},
-		{Name: "tag_ioa", Kind: tsdbx.KindInt},
-		{Name: "tag_point_id", Kind: tsdbx.KindString},
-		{Name: "tag_device_id", Kind: tsdbx.KindString},
-		{Name: "tag_business_type", Kind: tsdbx.KindString},
+		{Name: "tag_station", Kind: tsdbx.KindString, Comment: "业务站点标识，来自 IecServerConfig[].Station"},
+		{Name: "tag_link_id", Kind: tsdbx.KindString, Comment: "链路技术标识，由 link_key 派生：h + base36(link_key)"},
+		{Name: "tag_coa", Kind: tsdbx.KindInt, Comment: "104 公共地址"},
+		{Name: "tag_ioa", Kind: tsdbx.KindInt, Comment: "104 信息对象地址"},
+		{Name: "tag_point_id", Kind: tsdbx.KindString, Comment: "点位全局唯一标识：<linkId>_<coa>_<ioa>"},
+		{Name: "tag_device_id", Kind: tsdbx.KindString, Comment: "业务设备标识，未匹配写 __unassigned__"},
+		{Name: "tag_business_type", Kind: tsdbx.KindString, Comment: "业务类型编码，未匹配写 __unassigned__"},
 	}
 
 	specByDataType = map[asdutype.DataType]*tableSpec{}
+	schemaIndex    = map[string]tsdbx.Schema{}
+	specList       []*tableSpec
 	unknownSpec    *tableSpec
 )
 
@@ -120,7 +124,10 @@ func init() {
 			stable:      StableSinglePoint,
 			prefix:      PrefixSinglePoint,
 			valueColumn: "ioa_value",
-			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindBool}}, qdsColumns()...),
+			comment:     "单点信息（M_SP_NA_1 / M_SP_TA_1 / M_SP_TB_1）",
+			valueCols: append([]tsdbx.Column{
+				{Name: "ioa_value", Kind: tsdbx.KindBool, Comment: "单点状态：true=合/动作，false=分/未动作"},
+			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{boolValue(body["value"])}, qdsValues(body)...)
 			},
@@ -130,7 +137,10 @@ func init() {
 			stable:      StableDoublePoint,
 			prefix:      PrefixDoublePoint,
 			valueColumn: "ioa_value",
-			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			comment:     "双点信息（M_DP_NA_1 / M_DP_TA_1 / M_DP_TB_1）",
+			valueCols: append([]tsdbx.Column{
+				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "双点状态：0=中间/不确定，1=开，2=合，3=不确定"},
+			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
 			},
@@ -140,7 +150,10 @@ func init() {
 			stable:      StableMeasuredScaled,
 			prefix:      PrefixMeasuredScaled,
 			valueColumn: "ioa_value",
-			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			comment:     "标度化测量值（M_ME_NA_1 / M_ME_TA_1 / M_ME_TD_1）",
+			valueCols: append([]tsdbx.Column{
+				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "标度化测量值（原始整数，按业务系数换算）"},
+			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
 			},
@@ -150,7 +163,10 @@ func init() {
 			stable:      StableMeasuredNormal,
 			prefix:      PrefixMeasuredNormal,
 			valueColumn: "ioa_value",
-			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			comment:     "归一化测量值（M_ME_NB_1 / M_ME_TB_1 / M_ME_TE_1）",
+			valueCols: append([]tsdbx.Column{
+				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "归一化测量值（-32768~32767 归一化整数）"},
+			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
 			},
@@ -160,9 +176,10 @@ func init() {
 			stable:      StableStepPosition,
 			prefix:      PrefixStepPosition,
 			valueColumn: "ioa_value",
+			comment:     "步位置信息（M_ST_NA_1 / M_ST_TA_1 / M_ST_TB_1）",
 			valueCols: append([]tsdbx.Column{
-				{Name: "ioa_value", Kind: tsdbx.KindInt},
-				{Name: "has_transient", Kind: tsdbx.KindBool},
+				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "步位置值（-64~63）"},
+				{Name: "has_transient", Kind: tsdbx.KindBool, Comment: "是否处于暂态（transient）"},
 			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				value := mapValue(body, "value")
@@ -175,7 +192,10 @@ func init() {
 			stable:      StableBitString32,
 			prefix:      PrefixBitString32,
 			valueColumn: "ioa_value",
-			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			comment:     "32 位状态（M_BO_NA_1 / M_BO_TA_1 / M_BO_TB_1）",
+			valueCols: append([]tsdbx.Column{
+				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "32 位状态字（按位解释）"},
+			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
 			},
@@ -185,7 +205,10 @@ func init() {
 			stable:      StableMeasuredFloat,
 			prefix:      PrefixMeasuredFloat,
 			valueColumn: "ioa_value",
-			valueCols:   append([]tsdbx.Column{{Name: "ioa_value", Kind: tsdbx.KindFloat}}, qdsColumns()...),
+			comment:     "短浮点测量值（M_ME_NC_1 / M_ME_TC_1 / M_ME_TF_1）",
+			valueCols: append([]tsdbx.Column{
+				{Name: "ioa_value", Kind: tsdbx.KindFloat, Comment: "短浮点测量值（IEEE 754 单精度）"},
+			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{floatValue(body["value"])}, qdsValues(body)...)
 			},
@@ -195,12 +218,13 @@ func init() {
 			stable:      StableCounter,
 			prefix:      PrefixCounter,
 			valueColumn: "counter_reading",
+			comment:     "累计量（M_IT_NA_1 / M_IT_TA_1 / M_IT_TB_1）",
 			valueCols: []tsdbx.Column{
-				{Name: "counter_reading", Kind: tsdbx.KindInt},
-				{Name: "seq_number", Kind: tsdbx.KindInt},
-				{Name: "has_carry", Kind: tsdbx.KindBool},
-				{Name: "is_adjusted", Kind: tsdbx.KindBool},
-				{Name: "is_invalid", Kind: tsdbx.KindBool},
+				{Name: "counter_reading", Kind: tsdbx.KindInt, Comment: "累计量读数"},
+				{Name: "seq_number", Kind: tsdbx.KindInt, Comment: "累计量序号"},
+				{Name: "has_carry", Kind: tsdbx.KindBool, Comment: "是否进位"},
+				{Name: "is_adjusted", Kind: tsdbx.KindBool, Comment: "是否被调整"},
+				{Name: "is_invalid", Kind: tsdbx.KindBool, Comment: "是否无效"},
 			},
 			buildValues: func(body map[string]any) []any {
 				value := mapValue(body, "value")
@@ -218,9 +242,10 @@ func init() {
 			stable:      StableProtectionEvent,
 			prefix:      PrefixProtectionEvent,
 			valueColumn: "event",
+			comment:     "保护设备事件（M_EP_TA_1 / M_EP_TB_1 / M_EP_TC_1）",
 			valueCols: append(append([]tsdbx.Column{
-				{Name: "event", Kind: tsdbx.KindInt},
-			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt}),
+				{Name: "event", Kind: tsdbx.KindInt, Comment: "保护事件值"},
+			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件毫秒偏移"}),
 			buildValues: func(body map[string]any) []any {
 				return append(append([]any{intValue(body["event"])}, qdpValues(body)...), intValue(body["msec"]))
 			},
@@ -230,9 +255,10 @@ func init() {
 			stable:      StablePackedStartEvent,
 			prefix:      PrefixPackedStartEvent,
 			valueColumn: "event",
+			comment:     "打包保护启动事件（M_EP_TD_1）",
 			valueCols: append(append([]tsdbx.Column{
-				{Name: "event", Kind: tsdbx.KindInt},
-			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt}),
+				{Name: "event", Kind: tsdbx.KindInt, Comment: "保护启动事件值"},
+			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件毫秒偏移"}),
 			buildValues: func(body map[string]any) []any {
 				return append(append([]any{intValue(body["event"])}, qdpValues(body)...), intValue(body["msec"]))
 			},
@@ -242,9 +268,10 @@ func init() {
 			stable:      StablePackedOutputCircuit,
 			prefix:      PrefixPackedOutputCircuit,
 			valueColumn: "oci",
+			comment:     "打包输出回路信息（M_EP_TE_1）",
 			valueCols: append(append([]tsdbx.Column{
-				{Name: "oci", Kind: tsdbx.KindInt},
-			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt}),
+				{Name: "oci", Kind: tsdbx.KindInt, Comment: "输出回路信息（OCI）"},
+			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件毫秒偏移"}),
 			buildValues: func(body map[string]any) []any {
 				return append(append([]any{intValue(body["oci"])}, qdpValues(body)...), intValue(body["msec"]))
 			},
@@ -254,16 +281,21 @@ func init() {
 			stable:      StablePackedSinglePoint,
 			prefix:      PrefixPackedSinglePoint,
 			valueColumn: "scd",
-			valueCols:   append([]tsdbx.Column{{Name: "scd", Kind: tsdbx.KindInt}}, qdsColumns()...),
+			comment:     "打包单点信息（M_PS_NA_1）",
+			valueCols: append([]tsdbx.Column{
+				{Name: "scd", Kind: tsdbx.KindInt, Comment: "带 SCD 的单点状态字"},
+			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["scd"])}, qdsValues(body)...)
 			},
 		},
 	}
 
+	specList = specs
 	for _, spec := range specs {
-		spec.schema = newSchema(spec.stable, spec.valueCols)
+		spec.schema = newSchema(spec.stable, spec.valueColumn, spec.comment, spec.valueCols)
 		specByDataType[spec.dataType] = spec
+		schemaIndex[spec.stable] = spec.schema
 	}
 
 	unknownSpec = &tableSpec{
@@ -271,19 +303,27 @@ func init() {
 		stable:      StableUnknown,
 		prefix:      PrefixUnknown,
 		valueColumn: "",
+		comment:     "未知 ASDU 兜底表：新类型未建模时落此表，避免丢数据",
 		buildValues: func(map[string]any) []any { return nil },
-		schema:      newSchema(StableUnknown, nil),
+		schema:      newSchema(StableUnknown, "", "未知 ASDU 兜底表：新类型未建模时落此表，避免丢数据", nil),
 	}
+	schemaIndex[unknownSpec.stable] = unknownSpec.schema
 }
 
-// Schemas 返回全部超表结构，供 tsdbx.New 注册。
+// Schemas 返回全部超表结构，按建表声明顺序返回，保证前端目录顺序稳定。
 func Schemas() []tsdbx.Schema {
-	schemas := make([]tsdbx.Schema, 0, len(specByDataType)+1)
-	for _, spec := range specByDataType {
+	schemas := make([]tsdbx.Schema, 0, len(specList)+1)
+	for _, spec := range specList {
 		schemas = append(schemas, spec.schema)
 	}
 	schemas = append(schemas, unknownSpec.schema)
 	return schemas
+}
+
+// SchemaOf 返回指定超表的结构定义，供详情接口按名查询。
+func SchemaOf(stable string) (tsdbx.Schema, bool) {
+	schema, ok := schemaIndex[stable]
+	return schema, ok
 }
 
 // TableName 生成子表名：<prefix>_<linkId>_<coa>_<ioa>（明文十进制）。
@@ -417,7 +457,7 @@ func fromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, error) {
 // resolveDeviceID 返回业务设备标识，未配置、超长或非法时统一落 __unassigned__。
 func resolveDeviceID(m *streamevent.MsgBody) string {
 	value := strings.TrimSpace(m.GetPm().GetDeviceId())
-	if value == "" || len(value) > util.DeviceIDMaxBytes {
+	if util.IsUnassigned(value, util.DeviceIDMaxBytes) {
 		return util.Unassigned
 	}
 	return value
@@ -426,7 +466,7 @@ func resolveDeviceID(m *streamevent.MsgBody) string {
 // resolveBusinessType 返回业务类型编码，未配置、超长或非法时统一落 __unassigned__。
 func resolveBusinessType(m *streamevent.MsgBody) string {
 	value := strings.TrimSpace(m.GetPm().GetBusinessType())
-	if value == "" || len(value) > util.BusinessTypeMaxBytes {
+	if util.IsUnassigned(value, util.BusinessTypeMaxBytes) {
 		return util.Unassigned
 	}
 	return value
@@ -471,33 +511,33 @@ func FromMsgBodyBatch(msgs []*streamevent.MsgBody) ([]tsdbx.Point, int) {
 	return points, ignored
 }
 
-func newSchema(stable string, valueCols []tsdbx.Column) tsdbx.Schema {
+func newSchema(stable, valueColumn, comment string, valueCols []tsdbx.Column) tsdbx.Schema {
 	columns := make([]tsdbx.Column, 0, len(commonHeadColumns)+len(valueCols)+len(commonTailColumns))
 	columns = append(columns, commonHeadColumns...)
 	columns = append(columns, valueCols...)
 	columns = append(columns, commonTailColumns...)
-	return tsdbx.Schema{Stable: stable, Columns: columns, Tags: stableTags}
+	return tsdbx.Schema{Stable: stable, Comment: comment, ValueColumn: valueColumn, Columns: columns, Tags: stableTags}
 }
 
 func qdsColumns() []tsdbx.Column {
 	return []tsdbx.Column{
-		{Name: "qds", Kind: tsdbx.KindInt},
-		{Name: "ov", Kind: tsdbx.KindBool},
-		{Name: "bl", Kind: tsdbx.KindBool},
-		{Name: "sb", Kind: tsdbx.KindBool},
-		{Name: "nt", Kind: tsdbx.KindBool},
-		{Name: "iv", Kind: tsdbx.KindBool},
+		{Name: "qds", Kind: tsdbx.KindInt, Comment: "品质描述字（QDS），品质位的原始来源"},
+		{Name: "ov", Kind: tsdbx.KindBool, Comment: "溢出标志"},
+		{Name: "bl", Kind: tsdbx.KindBool, Comment: "闭锁标志"},
+		{Name: "sb", Kind: tsdbx.KindBool, Comment: "取代标志"},
+		{Name: "nt", Kind: tsdbx.KindBool, Comment: "非当前值标志"},
+		{Name: "iv", Kind: tsdbx.KindBool, Comment: "无效标志"},
 	}
 }
 
 func qdpColumns() []tsdbx.Column {
 	return []tsdbx.Column{
-		{Name: "qdp", Kind: tsdbx.KindInt},
-		{Name: "ei", Kind: tsdbx.KindBool},
-		{Name: "bl", Kind: tsdbx.KindBool},
-		{Name: "sb", Kind: tsdbx.KindBool},
-		{Name: "nt", Kind: tsdbx.KindBool},
-		{Name: "iv", Kind: tsdbx.KindBool},
+		{Name: "qdp", Kind: tsdbx.KindInt, Comment: "品质描述字（QDP）"},
+		{Name: "ei", Kind: tsdbx.KindBool, Comment: "事件标志（EI）"},
+		{Name: "bl", Kind: tsdbx.KindBool, Comment: "闭锁标志"},
+		{Name: "sb", Kind: tsdbx.KindBool, Comment: "取代标志"},
+		{Name: "nt", Kind: tsdbx.KindBool, Comment: "非当前值标志"},
+		{Name: "iv", Kind: tsdbx.KindBool, Comment: "无效标志"},
 	}
 }
 

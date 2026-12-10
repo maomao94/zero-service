@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/errx"
 	"zero-service/common/iec104/util"
+	"zero-service/model"
 	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"
@@ -49,15 +50,32 @@ func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLin
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询装置目录失败")
 	}
+	endpoints, err := l.svcCtx.DevicePointMappingStore.ListLinkEndpoints(l.ctx, station, linkKey)
+	if err != nil {
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询装置从站地址失败")
+	}
+	// 按 (station, link_key) 建索引，点位统计与地址聚合来自两条查询，避免逐链路回查。
+	endpointByLink := make(map[string]model.LinkEndpoint, len(endpoints))
+	for _, endpoint := range endpoints {
+		endpointByLink[linkEndpointKey(endpoint.StationId, endpoint.LinkKey)] = endpoint
+	}
 	items := make([]*iecscope.LinkItem, 0, len(stats))
 	for _, s := range stats {
+		endpoint := endpointByLink[linkEndpointKey(s.StationId, s.LinkKey)]
 		items = append(items, &iecscope.LinkItem{
 			LinkKey:    s.LinkKey,
 			StationId:  s.StationId,
 			PointCount: s.PointCount,
 			LinkId:     s.LinkId,
+			Host:       endpoint.Host,
+			Port:       int32(endpoint.Port),
 		})
 	}
 	// 装置目录是整体聚合结果，一次性返回全部装置，不做分页。
 	return &iecscope.ListLinksRes{Items: items}, nil
+}
+
+// linkEndpointKey 装置统计与地址聚合的关联键，与 model.ListLinkEndpoints 的去重口径一致。
+func linkEndpointKey(stationID, linkKey string) string {
+	return stationID + "\x00" + linkKey
 }

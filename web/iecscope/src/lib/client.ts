@@ -35,6 +35,8 @@ import type {
   ListDevicesRes,
   ListTablesReq,
   ListTablesRes,
+  DescribeTableReq,
+  TableDetail,
 } from '../types'
 
 /**
@@ -184,10 +186,17 @@ export class IecScopeClient {
   }
 
   /**
-   * 超表目录：自定义 SQL 管理器的对象树
+   * 超表目录：超表名、业务注释与列数
    */
   async listTables(req: ListTablesReq = {}): Promise<ListTablesRes> {
     return invoke<ListTablesRes>(this.settings, 'iecscope.listTables', req)
+  }
+
+  /**
+   * 超表详情：列/标签定义、业务注释与 CREATE STABLE 语句
+   */
+  async describeTable(req: DescribeTableReq): Promise<TableDetail> {
+    return invoke<TableDetail>(this.settings, 'iecscope.describeTable', req)
   }
 }
 

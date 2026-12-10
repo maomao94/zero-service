@@ -37,6 +37,8 @@ const (
 	IecScope_ListBusinessTypes_FullMethodName     = "/iecscope.IecScope/ListBusinessTypes"
 	IecScope_ListDevices_FullMethodName           = "/iecscope.IecScope/ListDevices"
 	IecScope_ListTables_FullMethodName            = "/iecscope.IecScope/ListTables"
+	IecScope_DescribeTable_FullMethodName         = "/iecscope.IecScope/DescribeTable"
+	IecScope_GetStorageStats_FullMethodName       = "/iecscope.IecScope/GetStorageStats"
 )
 
 // IecScopeClient is the client API for IecScope service.
@@ -46,8 +48,9 @@ const (
 // IecScope 面向电力动环装置系统，提供站点 / 装置（链路）/ 点位的只读查询
 // 与运维、能效统计能力。
 //
-// 对外通过开放网关转发：RPC 名即 method 名，请求与响应均为扁平结构，
-// 按 protojson 编解码。字段统一 snake_case 并显式声明 json_name；
+// 对外通过开放网关转发：RPC 名即 method 名，按 protojson 编解码。
+// 字段统一 snake_case 并显式声明 json_name；
+// 除 PointRecord 用 body oneof 承载类型专属信息体外，其余请求与响应均为扁平结构。
 // 后续只能追加字段与编号，禁止修改已发布字段编号。
 //
 // 时间约定（统一使用 Asia/Shanghai 时区）：
@@ -98,8 +101,12 @@ type IecScopeClient interface {
 	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
 	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
-	// 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
+	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 	ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error)
+	// 超表详情：单张超表的列/标签定义、业务注释、主值列与 CREATE STABLE 语句。
+	DescribeTable(ctx context.Context, in *DescribeTableReq, opts ...grpc.CallOption) (*DescribeTableRes, error)
+	// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+	GetStorageStats(ctx context.Context, in *GetStorageStatsReq, opts ...grpc.CallOption) (*GetStorageStatsRes, error)
 }
 
 type iecScopeClient struct {
@@ -290,6 +297,26 @@ func (c *iecScopeClient) ListTables(ctx context.Context, in *ListTablesReq, opts
 	return out, nil
 }
 
+func (c *iecScopeClient) DescribeTable(ctx context.Context, in *DescribeTableReq, opts ...grpc.CallOption) (*DescribeTableRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DescribeTableRes)
+	err := c.cc.Invoke(ctx, IecScope_DescribeTable_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetStorageStats(ctx context.Context, in *GetStorageStatsReq, opts ...grpc.CallOption) (*GetStorageStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetStorageStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_GetStorageStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IecScopeServer is the server API for IecScope service.
 // All implementations must embed UnimplementedIecScopeServer
 // for forward compatibility.
@@ -297,8 +324,9 @@ func (c *iecScopeClient) ListTables(ctx context.Context, in *ListTablesReq, opts
 // IecScope 面向电力动环装置系统，提供站点 / 装置（链路）/ 点位的只读查询
 // 与运维、能效统计能力。
 //
-// 对外通过开放网关转发：RPC 名即 method 名，请求与响应均为扁平结构，
-// 按 protojson 编解码。字段统一 snake_case 并显式声明 json_name；
+// 对外通过开放网关转发：RPC 名即 method 名，按 protojson 编解码。
+// 字段统一 snake_case 并显式声明 json_name；
+// 除 PointRecord 用 body oneof 承载类型专属信息体外，其余请求与响应均为扁平结构。
 // 后续只能追加字段与编号，禁止修改已发布字段编号。
 //
 // 时间约定（统一使用 Asia/Shanghai 时区）：
@@ -349,8 +377,12 @@ type IecScopeServer interface {
 	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
 	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
-	// 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
+	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 	ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error)
+	// 超表详情：单张超表的列/标签定义、业务注释、主值列与 CREATE STABLE 语句。
+	DescribeTable(context.Context, *DescribeTableReq) (*DescribeTableRes, error)
+	// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+	GetStorageStats(context.Context, *GetStorageStatsReq) (*GetStorageStatsRes, error)
 	mustEmbedUnimplementedIecScopeServer()
 }
 
@@ -414,6 +446,12 @@ func (UnimplementedIecScopeServer) ListDevices(context.Context, *ListDevicesReq)
 }
 func (UnimplementedIecScopeServer) ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTables not implemented")
+}
+func (UnimplementedIecScopeServer) DescribeTable(context.Context, *DescribeTableReq) (*DescribeTableRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method DescribeTable not implemented")
+}
+func (UnimplementedIecScopeServer) GetStorageStats(context.Context, *GetStorageStatsReq) (*GetStorageStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetStorageStats not implemented")
 }
 func (UnimplementedIecScopeServer) mustEmbedUnimplementedIecScopeServer() {}
 func (UnimplementedIecScopeServer) testEmbeddedByValue()                  {}
@@ -760,6 +798,42 @@ func _IecScope_ListTables_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_DescribeTable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DescribeTableReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).DescribeTable(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_DescribeTable_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).DescribeTable(ctx, req.(*DescribeTableReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetStorageStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStorageStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetStorageStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetStorageStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetStorageStats(ctx, req.(*GetStorageStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IecScope_ServiceDesc is the grpc.ServiceDesc for IecScope service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -838,6 +912,14 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListTables",
 			Handler:    _IecScope_ListTables_Handler,
+		},
+		{
+			MethodName: "DescribeTable",
+			Handler:    _IecScope_DescribeTable_Handler,
+		},
+		{
+			MethodName: "GetStorageStats",
+			Handler:    _IecScope_GetStorageStats_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

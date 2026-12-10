@@ -62,6 +62,12 @@ export function LinksPage(props: Props) {
       width: 150,
     },
     {
+      title: '从站地址',
+      key: 'endpoint',
+      width: 180,
+      render: (_, record) => (record.host ? `${record.host}:${record.port}` : '-'),
+    },
+    {
       title: '点位数',
       dataIndex: 'pointCount',
       key: 'pointCount',

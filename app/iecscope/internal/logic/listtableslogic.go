@@ -27,34 +27,21 @@ func NewListTablesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListTa
 	}
 }
 
-// ListTables 返回全部超表及其列/标签结构，供自定义 SQL 管理器渲染对象树。
+// ListTables 返回超表摘要列表，供 SQL 管理器渲染对象树首屏。
 // 数据源直接使用 rawpoint.Schemas()，与写入侧保持同一份定义，避免手工维护漂移。
+// keyword 命中表名、注释、列名或标签名时返回该超表；空关键字返回全部。
 func (l *ListTablesLogic) ListTables(in *iecscope.ListTablesReq) (*iecscope.ListTablesRes, error) {
-	stable := strings.TrimSpace(in.GetStable())
+	keyword := strings.TrimSpace(in.GetKeyword())
 	schemas := rawpoint.Schemas()
-	tables := make([]*iecscope.TableSchema, 0, len(schemas))
+	tables := make([]*iecscope.TableSummary, 0, len(schemas))
 	for _, schema := range schemas {
-		if stable != "" && schema.Stable != stable {
+		if keyword != "" && !schemaMatchKeyword(schema, keyword) {
 			continue
 		}
-		table := &iecscope.TableSchema{
-			Stable:  schema.Stable,
-			Columns: make([]*iecscope.TableColumn, 0, len(schema.Columns)),
-			Tags:    make([]*iecscope.TableColumn, 0, len(schema.Tags)),
-		}
-		for _, column := range schema.Columns {
-			table.Columns = append(table.Columns, &iecscope.TableColumn{
-				Name: column.Name,
-				Kind: string(column.Kind),
-			})
-		}
-		for _, tag := range schema.Tags {
-			table.Tags = append(table.Tags, &iecscope.TableColumn{
-				Name: tag.Name,
-				Kind: string(tag.Kind),
-			})
-		}
-		tables = append(tables, table)
+		tables = append(tables, tableSummaryOf(schema))
 	}
-	return &iecscope.ListTablesRes{Tables: tables}, nil
+	return &iecscope.ListTablesRes{
+		Database: l.svcCtx.DB.DBName(),
+		Tables:   tables,
+	}, nil
 }

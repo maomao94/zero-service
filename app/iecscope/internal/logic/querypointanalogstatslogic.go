@@ -47,9 +47,6 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	if len(filter.pointIDs) > maxPointIDs {
 		return nil, paramRange("scope.point_ids 最多 %d 个", maxPointIDs)
 	}
-	if in.PointType == nil {
-		return nil, paramMissing("pointType 不能为空")
-	}
 	info, err := parseAnalogPointType(in.GetPointType())
 	if err != nil {
 		return nil, err

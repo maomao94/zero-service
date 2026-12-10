@@ -26,6 +26,7 @@ func NewAsdu(svcCtx *svc.ServiceContext) *Asdu {
 //
 // 每个落点各自攒批、各自串行 sender；这里的顺序写入保证两个落点看到
 // 的消息序列一致。单条报文不逐条打日志，推送结果由各 sender 统一记录。
+// 各落点的 SkipUnassigned 由其自身队列在写入前判断，互不影响。
 func (l Asdu) Consume(ctx context.Context, key, value string) error {
 	logger := l.logger.WithContext(ctx)
 	for _, pusher := range l.svcCtx.Pushers() {

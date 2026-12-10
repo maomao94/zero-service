@@ -10,8 +10,9 @@ option java_outer_classname = "IecScopeProto";
 // IecScope 面向电力动环装置系统，提供站点 / 装置（链路）/ 点位的只读查询
 // 与运维、能效统计能力。
 //
-// 对外通过开放网关转发：RPC 名即 method 名，请求与响应均为扁平结构，
-// 按 protojson 编解码。字段统一 snake_case 并显式声明 json_name；
+// 对外通过开放网关转发：RPC 名即 method 名，按 protojson 编解码。
+// 字段统一 snake_case 并显式声明 json_name；
+// 除 PointRecord 用 body oneof 承载类型专属信息体外，其余请求与响应均为扁平结构。
 // 后续只能追加字段与编号，禁止修改已发布字段编号。
 //
 // 时间约定（统一使用 Asia/Shanghai 时区）：
@@ -62,15 +63,20 @@ service IecScope {
   rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
   // 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
-  // 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
+  // 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
   rpc ListTables(ListTablesReq) returns (ListTablesRes);
+  // 超表详情：单张超表的列/标签定义、业务注释、主值列与 CREATE STABLE 语句。
+  rpc DescribeTable(DescribeTableReq) returns (DescribeTableRes);
+  // 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+  rpc GetStorageStats(GetStorageStatsReq) returns (GetStorageStatsRes);
 }
 
 // PointType 点位业务分类，仅覆盖 IEC 104 监视方向。
 //
 // 编号与消息体 pointType（业务汇总分类）完全同一套：单点 0 … 成组单点 11、未知 20。
 // 前端从推送消息、ListTypeCh 或数据字典拿到的 pointType 数值可直接回传本服务的查询参数。
-// 数据类接口的 point_type 为 optional：漏传时服务端显式报参数缺失，不会静默按单点查询。
+// 数据类接口的 point_type 为必填语义；proto3 零值即单点遥信（0），
+// 省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
 enum PointType {
   // 单点遥信。
   POINT_TYPE_SINGLE_POINT = 0;
@@ -220,13 +226,26 @@ message PointItem {
   string business_type = 10 [json_name = "businessType"];
 }
 
-// PointRecord 一条点位记录。
+// PointRecord 一条点位记录：公共头 + 类型专属信息体。
 //
-// value 语义按 point_type：
-//   单点 0/1；双点 0~3；标度化/归一化原始值；短浮点工程值；步位置 -64~63；
-//   比特串 0~2^32-1；累计量 counter_reading；保护事件/成组启动事件 event；
-//   成组输出电路 oci；成组单点 scd；UNKNOWN 为 0。
+// 数据类查询一次只查一种 point_type，记录内容由 point_type 决定：
+//   - 公共头字段（1~15）所有类型都有；
+//   - body 按 point_type 命中 12 个信息体之一，字段名、编号与
+//     facade/streamevent/streamevent.proto 的同名 message 完全一致。
+//
+// body 只是 oneof 的名字，JSON 里没有外层包裹：序列化后信息体直接以
+// singlePoint / counter 等分支键挂在记录对象上（proto3 JSON 的 oneof 规则）。
+//
+// 原始字段取自时序库落库列；qdsDesc、qdpDesc、nva、stn/cdn、gc/cl1/cl2/cl3
+// 等派生字段不落库，从 body_raw 解析复用 ieccaller 已算好的结果，查询层不重算。
+//
+// 品质字随信息体而变，不在公共头平铺：
+//   - 状态量 / 模拟量（point_type 0~6、11）：qds + ov/bl/sb/nt/iv；
+//   - 累计量（point_type 7）：品质在 value 内（hasCarry/isAdjusted/isInvalid），没有 qds；
+//   - 保护事件（point_type 8~10）：qdp + ei/bl/sb/nt/iv，没有 qds 与 ov；
+//   - 未识别（point_type 20）：body 为空，只能看 body_raw。
 message PointRecord {
+  // ==== 公共头：全部 point_type 都有 ====
   // 记录时间，yyyy-MM-dd HH:mm:ss.SSSSSS。
   string ts = 1 [json_name = "ts"];
   // 点位全局唯一标识。
@@ -243,36 +262,380 @@ message PointRecord {
   uint32 ioa = 7 [json_name = "ioa"];
   // 传送原因 (Cause of Transmission)，取值 1~47。
   int32 cot = 8 [json_name = "cot"];
-  // 主值，具体含义由 point_type 与 value_type 决定。
-  double value = 9 [json_name = "value"];
-  // 主值类型。
-  PointValueType value_type = 10 [json_name = "valueType"];
-  // 品质描述字原始值。
-  uint32 qds = 11 [json_name = "qds"];
-  // 溢出标志。
-  bool ov = 12 [json_name = "ov"];
-  // 闭锁标志。
-  bool bl = 13 [json_name = "bl"];
-  // 取代标志。
-  bool sb = 14 [json_name = "sb"];
-  // 非当前值标志。
-  bool nt = 15 [json_name = "nt"];
-  // 无效标志。
-  bool iv = 16 [json_name = "iv"];
   // IEC 104 类型英文名。
-  string asdu = 17 [json_name = "asdu"];
+  string asdu = 9 [json_name = "asdu"];
   // IEC 104 类型标识符。
-  int32 asdu_type_id = 18 [json_name = "asduTypeId"];
+  int32 asdu_type_id = 10 [json_name = "asduTypeId"];
   // 信息体时标原文，无时标 ASDU 为空。
-  string body_time = 19 [json_name = "bodyTime"];
-  // 完整协议 body JSON；默认不返回，按请求开关开启。
-  string body_raw = 20 [json_name = "bodyRaw"];
-  // 点位业务分类。
-  PointType point_type = 21 [json_name = "pointType"];
+  string body_time = 11 [json_name = "bodyTime"];
+  // 完整协议 body JSON（采集侧原始报文，含派生字段）。
+  // 派生字段需要从它解析，因此记录类接口始终返回。
+  string body_raw = 12 [json_name = "bodyRaw"];
+  // 点位业务分类，同时决定 body 的取值分支。
+  PointType point_type = 13 [json_name = "pointType"];
   // 业务设备名称，未配置为空。
-  string device_name = 22 [json_name = "deviceName"];
+  string device_name = 14 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
-  string business_type = 23 [json_name = "businessType"];
+  string business_type = 15 [json_name = "businessType"];
+
+  // ==== 类型专属信息体 ====
+  // 按 point_type 命中一个分支，与 body_raw 解析出的结构等价。
+  oneof body {
+    // 单点遥信，point_type 0。
+    SinglePointInfo single_point = 16 [json_name = "singlePoint"];
+    // 双点遥信，point_type 1。
+    DoublePointInfo double_point = 17 [json_name = "doublePoint"];
+    // 标度化遥测，point_type 2。
+    MeasuredValueScaledInfo measured_scaled = 18 [json_name = "measuredScaled"];
+    // 归一化遥测，point_type 3。
+    MeasuredValueNormalInfo measured_normal = 19 [json_name = "measuredNormal"];
+    // 步位置，point_type 4。
+    StepPositionInfo step_position = 20 [json_name = "stepPosition"];
+    // 32 位比特串，point_type 5。
+    BitString32Info bit_string32 = 21 [json_name = "bitString32"];
+    // 短浮点遥测，point_type 6。
+    MeasuredValueFloatInfo measured_float = 22 [json_name = "measuredFloat"];
+    // 累计量，point_type 7。
+    BinaryCounterReadingInfo counter = 23 [json_name = "counter"];
+    // 继电保护事件，point_type 8。
+    EventOfProtectionEquipmentInfo protection_event = 24 [json_name = "protectionEvent"];
+    // 继电保护成组启动事件，point_type 9。
+    PackedStartEventsOfProtectionEquipmentInfo packed_start_event = 25 [json_name = "packedStartEvent"];
+    // 继电保护成组输出电路，point_type 10。
+    PackedOutputCircuitInfo packed_output_circuit = 26 [json_name = "packedOutputCircuit"];
+    // 带变位检出的成组单点，point_type 11。
+    PackedSinglePointWithSCDInfo packed_single_point = 27 [json_name = "packedSinglePoint"];
+  }
+}
+
+// ==== 点位信息体 ====
+//
+// 以下 message 与 facade/streamevent/streamevent.proto 的同名 message 逐一对应，
+// 字段名、编号、json_name 完全一致，由 record_contract_test.go 校验，
+// 保证推送报文与查询记录可以用同一套结构体解析。
+//
+// 数据来源分两类：
+//   - 原始字段（ioa/value/qds/qdp/时间等）直接取自时序库落库列；
+//   - 派生字段（qdsDesc、qdpDesc、nva、stn/cdn、gc/cl1/cl2/cl3）不落库，
+//     从 body_raw 解析取用，复用 ieccaller 已经算好的结果，查询层不重算。
+
+// SinglePointInfo 单点遥信，适用 M_SP_NA_1、M_SP_TA_1、M_SP_TB_1。
+message SinglePointInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // `true`=合/动作，`false`=分/未动作。
+  bool value = 2 [json_name = "value"];
+  // 品质描述字原始值。
+  uint32 qds = 3 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw。
+  string qds_desc = 4 [json_name = "qdsDesc"];
+  // 溢出标志。
+  bool ov = 5 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 6 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 7 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 8 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 9 [json_name = "iv"];
+  // 信息体时标，不带时标 ASDU 为空。
+  string time = 10 [json_name = "time"];
+}
+
+// DoublePointInfo 双点遥信，适用 M_DP_NA_1、M_DP_TA_1、M_DP_TB_1。
+message DoublePointInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 双点状态：0=中间/不确定，1=开，2=合，3=不确定。
+  uint32 value = 2 [json_name = "value"];
+  // 品质描述字原始值。
+  uint32 qds = 3 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw。
+  string qds_desc = 4 [json_name = "qdsDesc"];
+  // 溢出标志。
+  bool ov = 5 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 6 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 7 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 8 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 9 [json_name = "iv"];
+  // 信息体时标，不带时标 ASDU 为空。
+  string time = 10 [json_name = "time"];
+}
+
+// MeasuredValueScaledInfo 标度化遥测，适用 M_ME_NB_1、M_ME_TB_1、M_ME_TE_1。
+message MeasuredValueScaledInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 标度化值。
+  int32 value = 2 [json_name = "value"];
+  // 品质描述字原始值。
+  uint32 qds = 3 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw。
+  string qds_desc = 4 [json_name = "qdsDesc"];
+  // 溢出标志。
+  bool ov = 5 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 6 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 7 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 8 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 9 [json_name = "iv"];
+  // 信息体时标，不带时标 ASDU 为空。
+  string time = 10 [json_name = "time"];
+}
+
+// MeasuredValueNormalInfo 归一化遥测，适用 M_ME_NA_1、M_ME_TA_1、M_ME_ND_1、M_ME_TD_1。
+message MeasuredValueNormalInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 原始归一化值，范围 -32768~32767。
+  int32 value = 2 [json_name = "value"];
+  // 换算后的归一化浮点值，取自 body_raw（ieccaller 已按 value/32768 计算）。
+  float nva = 3 [json_name = "nva"];
+  // 品质描述字原始值；M_ME_ND_1 不带品质，恒为 0。
+  uint32 qds = 4 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw。
+  string qds_desc = 5 [json_name = "qdsDesc"];
+  // 溢出标志。
+  bool ov = 6 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 7 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 8 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 9 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 10 [json_name = "iv"];
+  // 信息体时标，不带时标 ASDU 为空。
+  string time = 11 [json_name = "time"];
+}
+
+// StepPositionInfo 步位置信息，适用 M_ST_NA_1、M_ST_TA_1、M_ST_TB_1。
+message StepPositionInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 步位置值。
+  StepPosition value = 2 [json_name = "value"];
+  // 品质描述字原始值。
+  uint32 qds = 3 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw。
+  string qds_desc = 4 [json_name = "qdsDesc"];
+  // 溢出标志。
+  bool ov = 5 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 6 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 7 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 8 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 9 [json_name = "iv"];
+  // 信息体时标，不带时标 ASDU 为空。
+  string time = 10 [json_name = "time"];
+}
+
+// StepPosition 步位置值。
+message StepPosition {
+  // 步位置值，范围 -64~63。
+  int32 val = 1 [json_name = "val"];
+  // `true`=设备处于瞬变状态。
+  bool has_transient = 2 [json_name = "hasTransient"];
+}
+
+// BitString32Info 32 位比特串，适用 M_BO_NA_1、M_BO_TA_1、M_BO_TB_1。
+message BitString32Info {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 32 位比特串，每个比特位对应一个设备状态。
+  uint32 value = 2 [json_name = "value"];
+  // 品质描述字原始值。
+  uint32 qds = 3 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw。
+  string qds_desc = 4 [json_name = "qdsDesc"];
+  // 溢出标志。
+  bool ov = 5 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 6 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 7 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 8 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 9 [json_name = "iv"];
+  // 信息体时标，不带时标 ASDU 为空。
+  string time = 10 [json_name = "time"];
+}
+
+// MeasuredValueFloatInfo 短浮点遥测，适用 M_ME_NC_1、M_ME_TC_1、M_ME_TF_1。
+message MeasuredValueFloatInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 短浮点工程值。
+  float value = 2 [json_name = "value"];
+  // 品质描述字原始值。
+  uint32 qds = 3 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw。
+  string qds_desc = 4 [json_name = "qdsDesc"];
+  // 溢出标志。
+  bool ov = 5 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 6 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 7 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 8 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 9 [json_name = "iv"];
+  // 信息体时标，不带时标 ASDU 为空。
+  string time = 10 [json_name = "time"];
+}
+
+// BinaryCounterReadingInfo 累计量，适用 M_IT_NA_1、M_IT_TA_1、M_IT_TB_1。
+//
+// 累计量没有 QDS，品质位在 value 内，与状态量/模拟量不同。
+message BinaryCounterReadingInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 累计量值。
+  BinaryCounterReading value = 2 [json_name = "value"];
+  // 信息体时标，不带时标 ASDU 为空。
+  string time = 3 [json_name = "time"];
+}
+
+// BinaryCounterReading 累计量值。
+message BinaryCounterReading {
+  // 计数器读数。
+  int32 counter_reading = 1 [json_name = "counterReading"];
+  // 顺序号，通常 0~31。
+  uint32 seq_number = 2 [json_name = "seqNumber"];
+  // `true`=计数器进位或溢出。
+  bool has_carry = 3 [json_name = "hasCarry"];
+  // `true`=计数量被人工调整。
+  bool is_adjusted = 4 [json_name = "isAdjusted"];
+  // `true`=累计量无效。
+  bool is_invalid = 5 [json_name = "isInvalid"];
+}
+
+// EventOfProtectionEquipmentInfo 继电保护事件，适用 M_EP_TA_1、M_EP_TD_1。
+message EventOfProtectionEquipmentInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 事件状态。
+  uint32 event = 2 [json_name = "event"];
+  // 保护事件品质描述字原始值。
+  uint32 qdp = 3 [json_name = "qdp"];
+  // 保护事件品质描述字符串，取自 body_raw。
+  string qdp_desc = 4 [json_name = "qdpDesc"];
+  // 动作时间无效标志。
+  bool ei = 5 [json_name = "ei"];
+  // 闭锁标志。
+  bool bl = 6 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 7 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 8 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 9 [json_name = "iv"];
+  // 事件经过时间，单位毫秒；不能当绝对时间使用。
+  uint32 msec = 10 [json_name = "msec"];
+  // 信息体时标。
+  string time = 11 [json_name = "time"];
+}
+
+// PackedStartEventsOfProtectionEquipmentInfo 继电保护成组启动事件，
+// 适用 M_EP_TB_1、M_EP_TE_1。
+message PackedStartEventsOfProtectionEquipmentInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 成组启动事件位串，按设备点表解释。
+  uint32 event = 2 [json_name = "event"];
+  // 保护事件品质描述字原始值。
+  uint32 qdp = 3 [json_name = "qdp"];
+  // 保护事件品质描述字符串，取自 body_raw。
+  string qdp_desc = 4 [json_name = "qdpDesc"];
+  // 动作时间无效标志。
+  bool ei = 5 [json_name = "ei"];
+  // 闭锁标志。
+  bool bl = 6 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 7 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 8 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 9 [json_name = "iv"];
+  // 事件经过时间，单位毫秒；不能当绝对时间使用。
+  uint32 msec = 10 [json_name = "msec"];
+  // 信息体时标。
+  string time = 11 [json_name = "time"];
+}
+
+// PackedOutputCircuitInfo 继电保护成组输出电路，适用 M_EP_TC_1、M_EP_TF_1。
+message PackedOutputCircuitInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 输出电路信息位串。
+  uint32 oci = 2 [json_name = "oci"];
+  // `true`=总命令输出至输出电路，取自 body_raw。
+  bool gc = 3 [json_name = "gc"];
+  // `true`=A 相保护命令输出至输出电路，取自 body_raw。
+  bool cl1 = 4 [json_name = "cl1"];
+  // `true`=B 相保护命令输出至输出电路，取自 body_raw。
+  bool cl2 = 5 [json_name = "cl2"];
+  // `true`=C 相保护命令输出至输出电路，取自 body_raw。
+  bool cl3 = 6 [json_name = "cl3"];
+  // 保护事件品质描述字原始值。
+  uint32 qdp = 7 [json_name = "qdp"];
+  // 保护事件品质描述字符串，取自 body_raw。
+  string qdp_desc = 8 [json_name = "qdpDesc"];
+  // 动作时间无效标志。
+  bool ei = 9 [json_name = "ei"];
+  // 闭锁标志。
+  bool bl = 10 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 11 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 12 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 13 [json_name = "iv"];
+  // 事件经过时间，单位毫秒；不能当绝对时间使用。
+  uint32 msec = 14 [json_name = "msec"];
+  // 信息体时标。
+  string time = 15 [json_name = "time"];
+}
+
+// PackedSinglePointWithSCDInfo 带变位检出的成组单点，适用 M_PS_NA_1。
+//
+// 该类 ASDU 无时标，body_time 与 time 恒为空。
+message PackedSinglePointWithSCDInfo {
+  // 信息对象地址。
+  uint32 ioa = 1 [json_name = "ioa"];
+  // 状态和状态变位检出：低 16 位当前状态，高 16 位变位检出。
+  uint32 scd = 2 [json_name = "scd"];
+  // scd 低 16 位的二进制字符串，取自 body_raw。
+  string stn = 3 [json_name = "stn"];
+  // scd 高 16 位的二进制字符串，取自 body_raw。
+  string cdn = 4 [json_name = "cdn"];
+  // 品质描述字原始值。
+  uint32 qds = 5 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw。
+  string qds_desc = 6 [json_name = "qdsDesc"];
+  // 溢出标志。
+  bool ov = 7 [json_name = "ov"];
+  // 闭锁标志。
+  bool bl = 8 [json_name = "bl"];
+  // 取代标志。
+  bool sb = 9 [json_name = "sb"];
+  // 非当前值标志。
+  bool nt = 10 [json_name = "nt"];
+  // 无效标志。
+  bool iv = 11 [json_name = "iv"];
 }
 
 // ListStationsReq 站点目录请求。
@@ -318,6 +681,11 @@ message LinkItem {
   int64 point_count = 3 [json_name = "pointCount"];
   // 装置（链路）技术标识，用于按链路查询时序数据。
   string link_id = 4 [json_name = "linkId"];
+  // 从站 IP 或域名：取该链路最近一次更新的点位映射记录，仅用于展示。
+  // 链路身份仍以 link_key / link_id 为准，不随 IP 变更。
+  string host = 5 [json_name = "host"];
+  // 从站端口：与 host 取自同一条映射记录，仅用于展示。
+  int32 port = 6 [json_name = "port"];
 }
 
 // ListLinksRes 装置目录响应。
@@ -375,15 +743,13 @@ message LatestItem {
 message QueryLatestReq {
   // 业务过滤范围，point_ids 最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  PointType point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
   // 注意：如果 scope.point_ids 不为空，实际返回条数 ≤ min(page_size, len(point_ids))。
   int64 page_size = 3 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
   string page_token = 4 [json_name = "pageToken"];
-  // 是否返回完整协议 body JSON。
-  bool include_body_raw = 5 [json_name = "includeBodyRaw"];
 }
 
 // QueryLatestRes 最新快照响应。
@@ -463,8 +829,6 @@ message QueryRecordsReq {
   string page_token = 5 [json_name = "pageToken"];
   // 是否按时间倒序。
   bool desc = 6 [json_name = "desc"];
-  // 是否返回完整协议 body JSON。
-  bool include_body_raw = 7 [json_name = "includeBodyRaw"];
 }
 
 // QueryRecordsRes 单点位原始记录响应。
@@ -520,8 +884,8 @@ message QueryTypeStatsRes {
 message QueryPointStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  PointType point_type = 2 [json_name = "pointType"];
   // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
   string start_time = 3 [json_name = "startTime"];
   // 数据量统计窗口终点，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
@@ -558,9 +922,9 @@ message PointStat {
   string first_ts = 8 [json_name = "firstTs"];
   // 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
   string last_ts = 9 [json_name = "lastTs"];
-  // 最新主值。
+  // 统计窗口内最新主值。
   double last_value = 10 [json_name = "lastValue"];
-  // 最新主值类型。
+  // 统计窗口内最新主值类型。
   PointValueType last_value_type = 11 [json_name = "lastValueType"];
   // 业务设备名称，未配置为空。
   string device_name = 12 [json_name = "deviceName"];
@@ -644,8 +1008,8 @@ message QueryAnalogStatsReq {
   // 业务过滤范围，缩小统计范围。
   // 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型，必填（漏传报参数缺失）；仅允许三种模拟量。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型；仅允许三种模拟量，省略时按零值单点遥信处理。
+  PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
@@ -710,8 +1074,8 @@ message QueryAnalogStatsRes {
 message QueryCountStatsReq {
   // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型，必填（漏传报参数缺失）；数据类查询一次只查一种业务模型。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
@@ -790,8 +1154,8 @@ message QueryPointConsumptionRes {
 message QueryPointAnalogStatsReq {
   // 业务过滤范围，point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型，必填（漏传报参数缺失）；仅允许三种模拟量。
-  optional PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型；仅允许三种模拟量，省略时按零值单点遥信处理。
+  PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
@@ -815,27 +1179,42 @@ message QueryPointAnalogStatsRes {
 // QueryRawReq 自定义只读 SQL 请求。
 //
 // 本接口不使用 Scope：过滤条件直接写在 SQL 中，服务端只做白名单校验、
-// 执行与行数/超时限制，不改写 SQL。
+// 执行与行数/超时/单元格长度限制，不改写 SQL。
 // 仅用于内部运维和业务自助查询，默认关闭，且禁止通过开放网关对外暴露。
 message QueryRawReq {
   // 单条 SELECT 语句，最大 8KB；禁止分号、写操作和系统库。
   string sql = 1 [json_name = "sql"];
-  // 最大返回行数，默认 1000，最大 10000。
+  // 最大返回行数：0 取默认 500；超过上限按 5000 执行（不报错）。
   int32 max_rows = 2 [json_name = "maxRows"];
-  // 查询超时，毫秒，默认 5000，最大 30000。
+  // 查询超时毫秒：0 取默认 5000；超过上限按 30000 执行。
   int32 timeout_ms = 3 [json_name = "timeoutMs"];
+  // 单个单元格最大字符数：0 不裁剪；超过上限按 8000 执行。
+  // 超长值（如 body_raw 原始 JSON）会被裁剪并标记 RawCell.truncated。
+  int32 cell_max_chars = 4 [json_name = "cellMaxChars"];
 }
 
 // QueryRawRes 自定义只读 SQL 响应。
 message QueryRawRes {
-  // 结果列元数据。
-  repeated RawColumn columns = 1 [json_name = "columns"];
-  // 结果行，每行按 columns 顺序存放字符串值。
-  repeated RawRow rows = 2 [json_name = "rows"];
-  // 是否因为 max_rows 截断。
-  bool truncated = 3 [json_name = "truncated"];
-  // 查询耗时，毫秒。
-  int64 elapsed_ms = 4 [json_name = "elapsedMs"];
+  // 查询审计 id，同时写入服务端日志，便于与慢查询日志关联。
+  string query_id = 1 [json_name = "queryId"];
+  // 实际执行库名，用于确认当前环境，不参与 SQL 校验。
+  string database = 2 [json_name = "database"];
+  // 结果列元数据，顺序与 RawRow.cells 一致。
+  repeated RawColumn columns = 3 [json_name = "columns"];
+  // 结果行。
+  repeated RawRow rows = 4 [json_name = "rows"];
+  // 实际返回行数。
+  int32 row_count = 5 [json_name = "rowCount"];
+  // 本次生效的行数上限，等于 max_rows 归一化后的值。
+  int32 row_limit = 6 [json_name = "rowLimit"];
+  // 是否已按 row_limit 截断（仍有未返回的行）。
+  bool truncated = 7 [json_name = "truncated"];
+  // 服务端执行耗时，毫秒。
+  int64 elapsed_ms = 8 [json_name = "elapsedMs"];
+  // 执行完成时间，yyyy-MM-dd HH:mm:ss。
+  string executed_at = 9 [json_name = "executedAt"];
+  // 非致命提示，例如结果截断、单元格被裁剪。
+  repeated string warnings = 10 [json_name = "warnings"];
 }
 
 // RawColumnType 数据库列类型枚举，覆盖 TDengine 常用类型。
@@ -892,10 +1271,20 @@ message RawColumn {
   string type_name = 3 [json_name = "typeName"];
 }
 
-// RawRow 一行结果。
+// RawRow 一行结果，按 columns 顺序存放单元格。
 message RawRow {
-  // 列值，按 RawColumn 顺序；NULL 返回空字符串。
-  repeated string values = 1 [json_name = "values"];
+  // 结果单元格，顺序与 QueryRawRes.columns 一致。
+  repeated RawCell cells = 1 [json_name = "cells"];
+}
+
+// RawCell 单个结果单元格。
+message RawCell {
+  // 字符串化后的值；is_null 为 true 时为空串。
+  string value = 1 [json_name = "value"];
+  // 是否为 SQL NULL；前端应显示 NULL 而不是空串。
+  bool is_null = 2 [json_name = "isNull"];
+  // 是否因 cell_max_chars 被裁剪。
+  bool truncated = 3 [json_name = "truncated"];
 }
 
 // GetDataDictionaryReq 业务数据字典请求。
@@ -1053,30 +1442,184 @@ message PointMappingItem {
 
 // ListTablesReq 超表目录请求。
 message ListTablesReq {
-  // 可选精确超表过滤，例如 iec_single_point；空表示全部。
-  string stable = 1 [json_name = "stable"];
+  // 关键字：模糊匹配超表名、列名、标签名与业务注释；空表示全部。
+  string keyword = 1 [json_name = "keyword"];
 }
 
 // ListTablesRes 超表目录响应。
 message ListTablesRes {
-  // 全部超表结构。
-  repeated TableSchema tables = 1 [json_name = "tables"];
+  // 实际所在库名，用于确认当前环境。
+  string database = 1 [json_name = "database"];
+  // 超表摘要列表。
+  repeated TableSummary tables = 2 [json_name = "tables"];
 }
 
-// TableSchema 单张超表的列与标签结构。
-message TableSchema {
-  // 超表名，例如 iec_single_point。
+// TableSummary 超表摘要，用于对象树首屏展示。
+message TableSummary {
+  // 超表名，例如 iec_measured_float。
   string stable = 1 [json_name = "stable"];
+  // 超表业务说明，例如「短浮点测量值」。
+  string comment = 2 [json_name = "comment"];
+  // 主值列名；无主值列的兜底表为空。
+  string value_column = 3 [json_name = "valueColumn"];
+  // 普通列数量。
+  int32 column_count = 4 [json_name = "columnCount"];
+  // 标签列数量。
+  int32 tag_count = 5 [json_name = "tagCount"];
+}
+
+// DescribeTableReq 超表详情请求。
+message DescribeTableReq {
+  // 超表名，必须存在于内置超表目录。
+  string stable = 1 [json_name = "stable"];
+}
+
+// DescribeTableRes 超表详情响应。
+message DescribeTableRes {
+  // 实际所在库名，用于确认当前环境。
+  string database = 1 [json_name = "database"];
+  // 超表摘要。
+  TableSummary summary = 2 [json_name = "summary"];
   // 普通列，首列为时间戳。
-  repeated TableColumn columns = 2 [json_name = "columns"];
+  repeated TableColumn columns = 3 [json_name = "columns"];
   // 标签列。
-  repeated TableColumn tags = 3 [json_name = "tags"];
+  repeated TableColumn tags = 4 [json_name = "tags"];
+  // TDengine 返回的 CREATE STABLE 语句；元数据不可用时为空串。
+  string ddl = 5 [json_name = "ddl"];
 }
 
 // TableColumn 列或标签定义。
 message TableColumn {
   // 列名。
   string name = 1 [json_name = "name"];
-  // 列类型，取值 timestamp / int / float / bool / string。
+  // 逻辑类型：timestamp / int / float / bool / string，前端按此选择渲染与对齐。
   string kind = 2 [json_name = "kind"];
+  // TDengine 类型名，例如 TIMESTAMP、INT、VARCHAR。
+  string type_name = 3 [json_name = "typeName"];
+  // 业务含义说明。
+  string comment = 4 [json_name = "comment"];
+  // 是否该超表的主值列。
+  bool is_value = 5 [json_name = "isValue"];
+}
+
+// DataMetricsStatus 超表数据指标（行数、首末时间）的计算状态。
+enum DataMetricsStatus {
+  // 未指定。
+  DATA_METRICS_STATUS_UNSPECIFIED = 0;
+  // 未请求计算，行数与首末时间为零值。
+  DATA_METRICS_STATUS_SKIPPED = 1;
+  // 计算成功。
+  DATA_METRICS_STATUS_OK = 2;
+  // 超过 metrics_timeout_ms 被中断。
+  DATA_METRICS_STATUS_TIMEOUT = 3;
+  // 执行失败，原因见 metrics_error。
+  DATA_METRICS_STATUS_ERROR = 4;
+}
+
+// GetStorageStatsReq 时序库存储统计请求。
+//
+// 默认只返回元数据（超表、子表数量、磁盘占用与节点状态），不扫描数据；
+// 需要每个超表的数据量与首末时间时，显式开启 include_data_metrics。
+message GetStorageStatsReq {
+  // 可选精确超表过滤，例如 iec_measured_float；空表示全部超表。
+  string stable = 1 [json_name = "stable"];
+  // 是否统计数据行数与首末时间。
+  //
+  // COUNT(*) / FIRST(ts) / LAST(ts) 需要逐个子表扫描数据块，耗时与子表数量、
+  // 留存数据量正相关：实测 1 万子表、1400 万行约 4 秒，且会随数据增长继续变慢。
+  // 默认 false，建议前端在用户点击「刷新数据量」时按需开启，
+  // 或只对单张超表（stable 非空）开启。
+  bool include_data_metrics = 2 [json_name = "includeDataMetrics"];
+  // 单张超表数据指标的超时，毫秒，默认 8000，最大 9000。
+  // 需小于服务端总体 Timeout（当前 10s）；超时的超表返回
+  // DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
+  int32 metrics_timeout_ms = 3 [json_name = "metricsTimeoutMs"];
+}
+
+// GetStorageStatsRes 时序库存储统计响应。
+message GetStorageStatsRes {
+  // 数据库概览与磁盘占用。
+  StorageDatabase database = 1 [json_name = "database"];
+  // 超表统计，按超表名升序。
+  repeated StableStats stables = 2 [json_name = "stables"];
+  // 是否存在数据指标超时或失败的超表。
+  bool partial = 3 [json_name = "partial"];
+  // 本次请求总耗时，毫秒。
+  int64 elapsed_ms = 4 [json_name = "elapsedMs"];
+}
+
+// StorageDatabase 数据库级概览。
+message StorageDatabase {
+  // 数据库名。
+  string name = 1 [json_name = "name"];
+  // 数据库状态，例如 ready。
+  string status = 2 [json_name = "status"];
+  // TDengine 服务端版本，例如 3.3.8.8。
+  string version = 3 [json_name = "version"];
+  // 创建时间，yyyy-MM-dd HH:mm:ss。
+  string create_time = 4 [json_name = "createTime"];
+  // 超表数量。
+  int64 stable_count = 5 [json_name = "stableCount"];
+  // 子表总数（information_schema.ins_databases.ntables）。
+  int64 table_count = 6 [json_name = "tableCount"];
+  // 虚拟节点组数量。
+  int32 vgroup_count = 7 [json_name = "vgroupCount"];
+  // 副本数。
+  int32 replica = 8 [json_name = "replica"];
+  // 时间戳精度，例如 us。
+  string precision = 9 [json_name = "precision"];
+  // 数据文件保留周期（keep），例如 3650d。
+  string keep = 10 [json_name = "keep"];
+  // 数据文件切分时间跨度（duration），例如 10d。
+  string duration = 11 [json_name = "duration"];
+  // 压缩级别。
+  int32 comp = 12 [json_name = "comp"];
+  // WAL 级别。
+  int32 wal_level = 13 [json_name = "walLevel"];
+  // 是否单列模式建库。
+  bool single_stable = 14 [json_name = "singleStable"];
+  // 原始数据占用字节数（ins_disk_usage.raw_data 汇总，压缩前的逻辑数据量）。
+  int64 raw_data_bytes = 15 [json_name = "rawDataBytes"];
+  // TSDB 数据文件占用字节数（data1+data2+data3 汇总）。
+  int64 data_bytes = 16 [json_name = "dataBytes"];
+  // WAL 占用字节数。
+  int64 wal_bytes = 17 [json_name = "walBytes"];
+  // 表元数据占用字节数。
+  int64 table_meta_bytes = 18 [json_name = "tableMetaBytes"];
+  // 缓存占用字节数。
+  int64 cache_bytes = 19 [json_name = "cacheBytes"];
+  // 预计算/流计算存储占用字节数（ins_disk_usage.ss）。
+  int64 ss_bytes = 20 [json_name = "ssBytes"];
+  // 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含压缩前的 raw_data）。
+  int64 total_bytes = 21 [json_name = "totalBytes"];
+  // 数据节点总数。
+  int32 dnode_count = 22 [json_name = "dnodeCount"];
+  // 状态为 ready 的数据节点数。
+  int32 dnode_ready_count = 23 [json_name = "dnodeReadyCount"];
+}
+
+// StableStats 单张超表的统计结果。
+message StableStats {
+  // 超表名，例如 iec_single_point。
+  string stable = 1 [json_name = "stable"];
+  // 普通列数量。
+  int32 column_count = 2 [json_name = "columnCount"];
+  // 标签列数量。
+  int32 tag_count = 3 [json_name = "tagCount"];
+  // 子表数量。
+  int64 table_count = 4 [json_name = "tableCount"];
+  // 超表结构最后变更时间，yyyy-MM-dd HH:mm:ss。
+  string last_update = 5 [json_name = "lastUpdate"];
+  // 数据行数；仅 metrics_status=OK 时有意义。
+  int64 row_count = 6 [json_name = "rowCount"];
+  // 最早数据时间，yyyy-MM-dd HH:mm:ss；空表示无数据或未统计。
+  string first_ts = 7 [json_name = "firstTs"];
+  // 最新数据时间，yyyy-MM-dd HH:mm:ss；空表示无数据或未统计。
+  string last_ts = 8 [json_name = "lastTs"];
+  // 数据指标计算状态。
+  DataMetricsStatus metrics_status = 9 [json_name = "metricsStatus"];
+  // 数据指标失败原因，metrics_status=ERROR 时有值。
+  string metrics_error = 10 [json_name = "metricsError"];
+  // 数据指标计算耗时，毫秒。
+  int64 metrics_elapsed_ms = 11 [json_name = "metricsElapsedMs"];
 }

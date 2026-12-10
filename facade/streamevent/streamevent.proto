@@ -170,8 +170,17 @@ message PointMapping {
 //   - 累计量：BinaryCounterReadingInfo
 //   - 保护事件：EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo、PackedOutputCircuitInfo
 //
+// 这些 message 不被任何字段引用，是刻意保留的 body 结构说明，不是遗留：
+//   - 104 的 body 随 asdu_type_id 变化，MsgBody 统一用 body_raw 字符串承载，
+//     一条通道即可透传全部类型，不必为每种类型开字段；
+//   - 消费方拿到的是 JSON，需要强类型时按 asdu_type_id / point_type 选本节 message，
+//     直接 protojson.Unmarshal([]byte(msg.GetBodyRaw()), &streamevent.MeasuredValueFloatInfo{})，
+//     无需自己维护结构体或逐层 map 取值；只取少数字段时也可继续走 map；
+//   - 字段名与 JSON 键一致（json_name），body_raw 里的 camelCase 键可直接映射。
+//
 // 协议维度 asdu_type_id 决定解析结构和时标形态，业务维度 point_type 决定下游归类。
-// 完整对应关系见 docs/iec104/iec104-message.md 第 2 节「ASDU 类型映射表」。
+// 完整对应关系见 docs/iec104/iec104-message.md 第 2 节「ASDU 类型映射表」；
+// 查询侧 app/iecscope 的 PointRecord oneof 复用同一套定义，由契约测试保证两边一致。
 
 // 状态量模型：单点遥信（标量模板）
 message SinglePointInfo {

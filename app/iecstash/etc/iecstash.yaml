@@ -61,6 +61,9 @@ Sink:
   # gRPC 通道：转发给 streamevent，由 streamevent 写入其配置的时序库。
   Grpc:
     Enable: true
+    # 是否丢弃设备和业务类型未配置的 ASDU：deviceId 或 businessType
+    # 为空/__unassigned__ 时不写入本通道队列。gRPC 通道独立控制，默认 false。
+    SkipUnassigned: false
     StreamEventConf:
       # nacos://[user:passwd]@host/service?param=value'
       Target: nacos://nacos:nacos@127.0.0.1:8848/stream-event?namespaceid=public&timeout=5s
@@ -74,6 +77,9 @@ Sink:
   # 时序库通道：直接批量入库，不经过 streamevent。
   Tsdb:
     Enable: true
+    # 时序库通道独立控制：true 时 deviceId 或 businessType 未配置的 ASDU
+    # 不写入本通道队列；默认 false，不关心映射情况，全部写入。
+    SkipUnassigned: false
     # 时序库类型，目前支持 tdengine；新增时序库时实现 tsdbx.Writer 后在此切换。
     Type: tdengine
     DBName: iec104

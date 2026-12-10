@@ -125,8 +125,20 @@ func (s *IecScopeServer) ListDevices(ctx context.Context, in *iecscope.ListDevic
 	return l.ListDevices(in)
 }
 
-// 超表目录：自定义 SQL 管理器的对象树，返回超表与列/标签结构。
+// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 func (s *IecScopeServer) ListTables(ctx context.Context, in *iecscope.ListTablesReq) (*iecscope.ListTablesRes, error) {
 	l := logic.NewListTablesLogic(ctx, s.svcCtx)
 	return l.ListTables(in)
+}
+
+// 超表详情：单张超表的列/标签定义、业务注释、主值列与 CREATE STABLE 语句。
+func (s *IecScopeServer) DescribeTable(ctx context.Context, in *iecscope.DescribeTableReq) (*iecscope.DescribeTableRes, error) {
+	l := logic.NewDescribeTableLogic(ctx, s.svcCtx)
+	return l.DescribeTable(in)
+}
+
+// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+func (s *IecScopeServer) GetStorageStats(ctx context.Context, in *iecscope.GetStorageStatsReq) (*iecscope.GetStorageStatsRes, error) {
+	l := logic.NewGetStorageStatsLogic(ctx, s.svcCtx)
+	return l.GetStorageStats(in)
 }

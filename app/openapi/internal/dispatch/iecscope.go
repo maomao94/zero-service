@@ -22,6 +22,8 @@ const (
 	MethodIecScopeListBusinessTypes     = "iecscope.listBusinessTypes"
 	MethodIecScopeListDevices           = "iecscope.listDevices"
 	MethodIecScopeListTables            = "iecscope.listTables"
+	MethodIecScopeDescribeTable         = "iecscope.describeTable"
+	MethodIecScopeGetStorageStats       = "iecscope.getStorageStats"
 )
 
 func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
@@ -44,5 +46,7 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeListBusinessTypes:     relay(client.ListBusinessTypes),
 		MethodIecScopeListDevices:           relay(client.ListDevices),
 		MethodIecScopeListTables:            relay(client.ListTables),
+		MethodIecScopeDescribeTable:         relay(client.DescribeTable),
+		MethodIecScopeGetStorageStats:       relay(client.GetStorageStats),
 	}
 }

@@ -51,7 +51,7 @@
 
 - `device_id` / `business_type` 未配置时统一为 `__unassigned__`（关系库映射与 TDengine 标签同一口径），不是脏数据；
 - 主值单位由业务点位映射维护，接口只返回原始数值；
-- 累计量的 `value` 是 `counter_reading`，不是已经换算的 kWh。
+- 累计量的主值是 `body.counter.value.counterReading`，是计数器读数，不是已经换算的 kWh。
 
 ### 2.4 TDengine SQL 通用写法
 
@@ -67,6 +67,47 @@
 - **窗口聚合不能用 `GROUP BY`**：TDengine 3.x 的窗口子句（`INTERVAL`）不允许与 `GROUP BY`
   一起使用，所有需要分组的窗口聚合只能用 `PARTITION BY tag`（或 `PARTITION BY TBNAME`）；
 - 禁止 `SELECT DISTINCT ... ORDER BY tag_*`，TDengine 3.x 会报 `Executor internal error`。
+
+### 2.5 记录结构：公共头 + 类型信息体
+
+`QueryLatest`、`QueryRecords` 返回的 `PointRecord` 分两段：
+
+- **公共头**：所有点位类型都有——`ts`、`point_id`、`station_id`、`link_id`、`device_id`、`coa`、`ioa`、`cot`、`asdu`、`asdu_type_id`、`body_time`、`body_raw`、`point_type`、`device_name`、`business_type`；
+- **`body`**：按 `point_type` 命中 12 个信息体之一，字段名、编号与 `facade/streamevent/streamevent.proto` 的同名 message **完全一致**（结构对等，便于一套代码解析推送报文与查询记录）。
+
+数据来源分两类：
+
+- **原始字段**（`ioa`、`value`、`qds`/`qdp`、品质位、`msec`、时标等）直接取自时序库落库列；
+- **派生字段**（`qdsDesc`、`qdpDesc`、`nva`、`stn`/`cdn`、`gc`/`cl1`/`cl2`/`cl3`）不落时序库，从 `body_raw` 解析取用——ieccaller 推送时已经算好，查询层不重算，口径与推送报文天然一致。
+
+因此记录类接口始终查询并返回 `body_raw`（原始报文本身只有几百字节，列宽 8KB 是上限而不是实际长度）；历史数据若 `body_raw` 为空，派生字段为空，其余字段不受影响。
+
+```json
+// 单点遥信（point_type=0）
+{
+  "ts": "2026-12-10 10:30:00.123456",
+  "pointId": "h1h52i5nxbw9yhfa3m90_1_2001",
+  "pointType": "POINT_TYPE_SINGLE_POINT",
+  "singlePoint": { "ioa": 2001, "value": true, "qds": 0, "qdsDesc": "QDS(00000000)[QDSGood]", "ov": false, "bl": false, "sb": false, "nt": false, "iv": false, "time": "" }
+}
+
+// 累计量（point_type=7）
+{
+  "pointType": "POINT_TYPE_COUNTER",
+  "counter": { "ioa": 5001, "value": { "counterReading": 1000, "seqNumber": 5, "hasCarry": false, "isAdjusted": false, "isInvalid": false }, "time": "" }
+}
+```
+
+> **`body` 只是 proto 里 oneof 的名字，不会出现在 JSON 中**：序列化后信息体直接以分支键（`singlePoint`、`counter`…）挂在记录对象顶层，没有 `"body": {...}` 这一层。前端可以按 `point_type` 取对应键，也可以遍历这 12 个已知键取唯一的非空项，不必依赖字段顺序。
+
+品质字的口径随信息体变化，**不要跨类型统一判断**：
+
+| point_type | JSON 键（oneof 分支） | 品质字段 |
+| --- | --- | --- |
+| 0、1、2、3、4、5、6、11 | `singlePoint` … `packedSinglePoint` | `qds` + `ov/bl/sb/nt/iv` |
+| 7 | `counter` | 品质在 `value` 内：`hasCarry` / `isAdjusted` / `isInvalid`，没有 `qds` |
+| 8、9、10 | `protectionEvent` / `packedStartEvent` / `packedOutputCircuit` | `qdp` + `ei/bl/sb/nt/iv`，没有 `qds`，动作时间无效看 `ei` |
+| 20 | 空 | 只能看 `body_raw` |
 
 ## 3. 接口总览
 
@@ -95,7 +136,7 @@
 >
 > **point_ids 规则**：`ListPoints`、`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 支持 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
-> **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——单点 0 … 成组单点 11、未知 20。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为 optional，漏传返回参数缺失错误，不会静默按单点查询。
+> **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——单点 0 … 成组单点 11、未知 20。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为必填语义；proto3 零值即单点遥信（0），省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
 
 ## 4. 目录类接口
 
@@ -260,7 +301,7 @@ WHERE tag_point_id IN ('<id1>', '<id2>')
 PARTITION BY TBNAME;
 ```
 
-`include_body_raw=false` 时不选择 `body_raw`。普通列按超表 schema 全部走 `LAST_ROW(col)`；
+`body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`nva`/`stn`/`cdn` 等派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
 `LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。
 
 ## 6. 历史数据
@@ -324,7 +365,7 @@ ORDER BY ts DESC
 LIMIT <page_size + 1>;
 ```
 
-`body_raw` 只在 `include_body_raw=true` 时选择，避免每页 1000 条 × 8KB 的报文。
+`body_raw` 与其他普通列一样始终返回；它是原始报文，也是派生字段的来源。
 值列与品质列按超表不同：`iec_counter` 使用 `counter_reading`、`is_invalid`，
 保护事件类使用 `event`/`oci`/`scd`，普通遥测/遥信使用 `ioa_value` 与 QDS 列。
 

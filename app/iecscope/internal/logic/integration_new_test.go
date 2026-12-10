@@ -39,7 +39,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	// 1) 点位级模拟量：每点位每窗口一行，point_count 恒为 1。
 	analog, err := NewQueryPointAnalogStatsLogic(ctx, svcCtx).QueryPointAnalogStats(&iecscope.QueryPointAnalogStatsReq{
 		Scope:     &iecscope.Scope{PointIds: floatIDs, StationId: station},
-		PointType: ptPtr(floatType),
+		PointType: floatType,
 		StartTime: startTime,
 		EndTime:   endTime,
 		Interval:  "1h",
@@ -76,7 +76,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	} {
 		res, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 			Scope:       &iecscope.Scope{StationId: station},
-			PointType:   ptPtr(floatType),
+			PointType:   floatType,
 			StartTime:   startTime,
 			EndTime:     endTime,
 			Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
@@ -100,7 +100,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 
 	pointCount, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{PointIds: floatIDs},
-		PointType:   ptPtr(floatType),
+		PointType:   floatType,
 		StartTime:   startTime,
 		EndTime:     endTime,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
@@ -116,7 +116,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	// 3) 设备过滤：两类设备都存在，按 device_id 过滤后只能返回该设备。
 	deviceStats, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{DeviceIds: []string{"device-analog-1"}},
-		PointType: ptPtr(floatType),
+		PointType: floatType,
 		StartTime: startTime,
 		EndTime:   endTime,
 		Interval:  "1h",

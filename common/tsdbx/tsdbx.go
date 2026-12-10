@@ -42,12 +42,18 @@ const (
 type Column struct {
 	Name string
 	Kind ColumnKind
+	// Comment 业务含义说明，用于 SQL 管理器与文档展示，不参与 SQL 渲染。
+	Comment string
 }
 
 // Schema 超表（stable）结构定义，Database 由 Config.DBName 提供。
 type Schema struct {
 	// Stable 超表名。
 	Stable string
+	// Comment 超表业务说明，例如「短浮点测量值」。
+	Comment string
+	// ValueColumn 主值列名；无主值列的兜底表为空。
+	ValueColumn string
 	// Columns 普通列，顺序即 INSERT 的列顺序，首列必须是时间戳列。
 	Columns []Column
 	// Tags 标签列，顺序即 TAGS 的取值顺序。

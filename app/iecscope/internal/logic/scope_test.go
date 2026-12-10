@@ -268,7 +268,7 @@ func TestAggregateStatsRejectPointIDs(t *testing.T) {
 	pointType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
 	if _, err := analog.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{PointIds: pointIDs},
-		PointType: ptPtr(pointType),
+		PointType: pointType,
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",
@@ -282,7 +282,7 @@ func TestQueryAnalogStatsRejectsNonAnalog(t *testing.T) {
 	counter := iecscope.PointType_POINT_TYPE_COUNTER
 	logic := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
 	if _, err := logic.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
-		PointType: ptPtr(counter),
+		PointType: counter,
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",
@@ -338,5 +338,3 @@ func TestRejectPointIDs(t *testing.T) {
 		t.Fatalf("rejectPointIDs(empty) error = %v", err)
 	}
 }
-
-func ptPtr(p iecscope.PointType) *iecscope.PointType { return &p }

@@ -72,7 +72,7 @@ export const ERROR_DOCS: ErrorDoc[] = [
     http: 400,
     title: '参数错误',
     description: 'data 不是合法 protojson，或字段类型/取值不符合 proto 定义。',
-    suggestion: '检查 JSON 字段名、类型与枚举名称，未知字段会被拒绝。',
+    suggestion: '检查 JSON 类型与枚举名称；未知字段会被忽略，拼错字段名不会报错。',
     group: '参数',
   },
   {

@@ -9,6 +9,8 @@ interface LinkSelectProps {
   stationId?: string
   value?: string | string[]
   onChange?: (value: string | string[]) => void
+  /** 选中装置后回传完整对象，便于展示/填充该链路的当前 IP、端口 */
+  onChangeLink?: (link: LinkItem | undefined) => void
   mode?: 'multiple' | 'tags'
   disabled?: boolean
   style?: React.CSSProperties
@@ -55,7 +57,13 @@ export function LinkSelect(props: LinkSelectProps) {
       mode={props.mode}
       placeholder={props.placeholder || '选择装置'}
       value={props.value || undefined}
-      onChange={props.onChange}
+      onChange={(value) => {
+        props.onChange?.(value)
+        if (props.onChangeLink) {
+          const selected = links.find((link) => link.linkId === value)
+          props.onChangeLink(selected)
+        }
+      }}
       style={props.style || { width: 250 }}
       allowClear={props.allowClear !== false}
       showSearch
@@ -73,6 +81,7 @@ export function LinkSelect(props: LinkSelectProps) {
                 <div><strong>装置业务键：</strong>{l.linkKey}</div>
                 <div><strong>装置ID：</strong>{l.linkId}</div>
                 <div><strong>所属站点：</strong>{l.stationId}</div>
+                <div><strong>从站地址：</strong>{l.host ? `${l.host}:${l.port}` : '暂无映射地址'}</div>
                 <div><strong>关联点位：</strong>{l.pointCount}个</div>
               </div>
             }
