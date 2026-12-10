@@ -3,8 +3,10 @@ package tsdbx
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +30,11 @@ type tdengineWriter struct {
 	maxRows     int
 	maxSQLBytes int
 	concurrency int
+
+	// created 记录已成功写入过（子表已建好）的子表名。
+	// 首次写入用 USING ... TAGS 建表，成功后打标；后续写入省略 USING/TAGS，
+	// 不再重复发送标签。只依赖本地成功写入，不回查数据库。
+	created sync.Map
 }
 
 func newTDengineWriter(cfg Config, schemas map[string]Schema, conn sqlx.SqlConn) *tdengineWriter {
@@ -70,6 +77,8 @@ func (w *tdengineWriter) Write(ctx context.Context, points []Point) (int, error)
 				if _, err := w.conn.ExecCtx(gctx, stmt.sql); err != nil {
 					return fmt.Errorf("tdengine insert into %s failed: %w", grp.table, err)
 				}
+				// 首条语句成功后子表已存在，后续批次可省略 USING/TAGS。
+				w.markCreated(grp.table)
 				inserted.Add(int64(stmt.rows))
 			}
 			return nil
@@ -206,9 +215,29 @@ func (w *tdengineWriter) buildStatements(g *pointGroup) ([]statement, error) {
 
 // insertPrefix 生成 INSERT INTO ... (columns) USING ... TAGS (...) VALUES 前缀。
 func (w *tdengineWriter) insertPrefix(g *pointGroup) (string, error) {
+	if !validIdentifier(w.dbName) {
+		return "", fmt.Errorf("tsdb write: invalid database %q", w.dbName)
+	}
+	if !validIdentifier(g.table) {
+		return "", fmt.Errorf("tsdb write: invalid table %q", g.table)
+	}
+	if !validIdentifier(g.schema.Stable) {
+		return "", fmt.Errorf("tsdb write: invalid stable %q", g.schema.Stable)
+	}
+
 	columns := make([]string, 0, len(g.schema.Columns))
 	for _, col := range g.schema.Columns {
 		columns = append(columns, col.Name)
+	}
+
+	// 子表已建好时直接用普通 INSERT，省掉每批重复的 USING/TAGS。
+	if w.tableCreated(g.table) {
+		return fmt.Sprintf(
+			"INSERT INTO %s.%s (%s) VALUES ",
+			w.dbName,
+			g.table,
+			strings.Join(columns, ", "),
+		), nil
 	}
 
 	tags, err := renderValues(g.schema.Tags, g.tags)
@@ -225,6 +254,17 @@ func (w *tdengineWriter) insertPrefix(g *pointGroup) (string, error) {
 		g.schema.Stable,
 		tags,
 	), nil
+}
+
+// tableCreated 判断子表是否已成功写入过。
+func (w *tdengineWriter) tableCreated(table string) bool {
+	_, ok := w.created.Load(table)
+	return ok
+}
+
+// markCreated 记录子表已建好；只在 INSERT 成功后调用，失败批次会继续带 TAGS 重试。
+func (w *tdengineWriter) markCreated(table string) {
+	w.created.Store(table, struct{}{})
 }
 
 // renderValues 按列定义依次渲染 SQL 字面量，返回逗号分隔的文本。
@@ -273,6 +313,9 @@ func renderLiteral(kind ColumnKind, v any) (string, error) {
 		f, ok := toFloat64(v)
 		if !ok {
 			return "", fmt.Errorf("float value must be numeric, got %T", v)
+		}
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return "", fmt.Errorf("float value must be finite, got %v", f)
 		}
 		return strconv.FormatFloat(f, 'f', -1, 64), nil
 	case KindBool:
@@ -404,8 +447,12 @@ func toBool(v any) (bool, bool) {
 	}
 }
 
-// escapeString TDengine 字符串字面量转义：单引号翻倍，去掉 NUL。
+// escapeString TDengine 字符串字面量转义。
+//
+// TDengine 在字符串内识别反斜杠转义（\n、\r、\t、\\、\' 等），因此必须先转义
+// 反斜杠，再翻倍单引号，最后去掉 NUL；顺序反过来会把新加的反斜杠再次转义。
 func escapeString(s string) string {
-	s = strings.ReplaceAll(s, "'", "''")
-	return strings.ReplaceAll(s, "\x00", "")
+	s = strings.ReplaceAll(s, "\x00", "")
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	return strings.ReplaceAll(s, "'", "''")
 }

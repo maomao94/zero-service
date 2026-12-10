@@ -21,7 +21,10 @@ type ClientConfig struct {
 	Port int
 	// Station 业务站点标识，必填；同一站点可以对应多条从站链路。
 	Station string
-	// LinkID 链路标识，由 NewClient 根据 host/port 计算，不读取配置文件。
+	// LinkKey 链路业务键，用户手动配置，作为链路稳定身份锚点；
+	// host/port 变更时保持不变，link_id 由它可逆编码生成，避免采集地址漂移导致历史数据断裂。
+	LinkKey string
+	// LinkID 链路技术标识，由 NewClient 根据 LinkKey 计算，不读取配置文件。
 	LinkID            string         `json:"-"`
 	AutoConnect       bool           `json:",default=true"`
 	ReconnectInterval time.Duration  `json:",default=1m"`
@@ -45,6 +48,9 @@ func (cfg ClientConfig) Validate() error {
 	}
 	if len(cfg.Station) > util.StationMaxBytes {
 		return fmt.Errorf("station is too long: %d bytes", len(cfg.Station))
+	}
+	if !util.ValidLinkKey(cfg.LinkKey) {
+		return fmt.Errorf("invalid linkKey %q: must be 1-%d bytes of [A-Za-z0-9_-]", cfg.LinkKey, util.LinkKeyMaxBytes)
 	}
 	return nil
 }
@@ -117,9 +123,9 @@ func NewClient(cfg ClientConfig, opts ...ClientOption) (*Client, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	cfg.LinkID = util.LinkID(cfg.Host, cfg.Port)
+	cfg.LinkID = util.LinkIDFromKey(cfg.LinkKey)
 	if !util.ValidLinkID(cfg.LinkID) {
-		return nil, fmt.Errorf("invalid linkId: %s", cfg.LinkID)
+		return nil, fmt.Errorf("invalid linkId derived from linkKey %q: %s", cfg.LinkKey, cfg.LinkID)
 	}
 
 	cmdReplyTTL := 10 * time.Second

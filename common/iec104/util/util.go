@@ -1,11 +1,11 @@
 package util
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"math/big"
 	"net"
+	"strconv"
 	"strings"
 	"text/template"
 	"unicode/utf8"
@@ -296,27 +296,59 @@ func CanonicalHost(host string) string {
 	return strings.TrimSuffix(host, ".")
 }
 
-// LinkID 生成链路标识：h + base36(host + 0x00 + port(2 字节))。
+// LinkIDFromKey 由用户手动配置的 link_key 生成可逆编码的链路标识：h + base36(link_key)。
 //
-// host 直接按 UTF-8 字节编码，配置侧保证 host 不超过 HostIDMaxBytes；
-// 0x00 分隔 host 和固定 2 字节 port，保证不同 host/port 不会拼出同一个值。
-func LinkID(host string, port int) string {
-	canonical := CanonicalHost(host)
-	if port <= 0 || port > 65535 {
+// link_id 不再由 host/port 派生：动环地址（host/port）变更时 link_id 保持不变，
+// 保证子表名、point_id、映射唯一键不随采集地址漂移，历史数据不断裂。
+// link_key 必须满足 ValidLinkKey；返回空串表示 link_key 非法，调用方应拒绝该链路配置。
+func LinkIDFromKey(linkKey string) string {
+	if !ValidLinkKey(linkKey) {
 		return ""
 	}
-	hostBytes := []byte(canonical)
-	if len(hostBytes) == 0 || len(hostBytes) > HostIDMaxBytes {
-		return ""
+	return linkKeyPrefix + encodeBase36([]byte(linkKey))
+}
+
+// DecodeLinkKey 从 link_id 还原用户手动配置的 link_key，供业务侧解码使用。
+// 采用“解析后重新编码必须与原串一致”的口径，拒绝前导零等非规范写法；
+// ok=false 表示 link_id 非法或不是 link_key 编码产出。
+func DecodeLinkKey(linkID string) (string, bool) {
+	if !ValidLinkID(linkID) {
+		return "", false
 	}
-	payload := make([]byte, 0, len(hostBytes)+1+2)
-	payload = append(payload, hostBytes...)
-	payload = append(payload, 0x00, byte(port>>8), byte(port))
-	return linkKeyPrefix + encodeBase36(payload)
+	payload, err := decodeBase36(linkID[len(linkKeyPrefix):])
+	if err != nil || len(payload) == 0 {
+		return "", false
+	}
+	linkKey := string(payload)
+	if !ValidLinkKey(linkKey) {
+		return "", false
+	}
+	// 规范编码校验：非规范写法（如前导零）重新编码后与原串不一致。
+	if LinkIDFromKey(linkKey) != linkID {
+		return "", false
+	}
+	return linkKey, true
+}
+
+// ValidLinkKey 校验 link_key：非空、不超过 LinkKeyMaxBytes、仅允许 ASCII 字母/数字/下划线/连字符。
+// 限制字符集是为了让 link_key 可读、稳定，并能安全地编码进子表名。
+func ValidLinkKey(linkKey string) bool {
+	if linkKey == "" || len(linkKey) > LinkKeyMaxBytes {
+		return false
+	}
+	for i := 0; i < len(linkKey); i++ {
+		c := linkKey[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+			(c >= '0' && c <= '9') || c == '_' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // encodeBase36 把字节串当作大整数编码为小写 base36。
-// host 是非空可打印字符串，首字节不为 0，因此不存在前导零丢失问题。
+// link_key 是非空可打印字符串，首字节不为 0，因此不存在前导零丢失问题。
 func encodeBase36(b []byte) string {
 	if len(b) == 0 {
 		return "0"
@@ -324,24 +356,20 @@ func encodeBase36(b []byte) string {
 	return new(big.Int).SetBytes(b).Text(36)
 }
 
-// PointID 生成编码后的点位标识：<linkID>_<base36(coa + 0x00 + ioa)>。
-// coa 固定 2 字节、ioa 固定 3 字节（IEC104 协议上限 16777215），中间插入 0x00 分隔符。
-// linkID 必须是 LinkID 产出的合法标识；入参非法时返回空串，避免产出自己都校验不过的 ID。
+// PointID 生成明文点位标识：<linkID>_<coa>_<ioa>（十进制，无编码）。
+// coa 范围 0~65535，ioa 范围 0~16777215（IEC104 协议上限）。
+// linkID 必须是 LinkIDFromKey 产出的合法标识；入参非法时返回空串。
+// 该标识不依赖映射配置，创建后保持不变。
 func PointID(linkID string, coa uint32, ioa int64) string {
 	if !ValidLinkID(linkID) {
 		return ""
 	}
-	if coa > uint32(^uint16(0)) || ioa < 0 || ioa > 0xFFFFFF {
+	if coa > 65535 || ioa < 0 || ioa > 0xFFFFFF {
 		return ""
 	}
-	var payload [PointSuffixBytes]byte
-	binary.BigEndian.PutUint16(payload[:2], uint16(coa))
-	payload[2] = 0x00
-	payload[3] = byte(ioa >> 16)
-	payload[4] = byte(ioa >> 8)
-	payload[5] = byte(ioa)
-	id := linkID + PointIDSeparator + encodeBase36(payload[:])
-	// 兜底长度：linkID 允许到 LinkIDMaxBytes(64)，但 pointID 上限更小，
+	id := linkID + PointIDSeparator + strconv.FormatUint(uint64(coa), 10) +
+		PointIDSeparator + strconv.FormatInt(ioa, 10)
+	// 兜底长度：linkID 允许到 LinkIDMaxBytes(64)，明文段加上 coa/ioa 后不得超 PointIDMaxBytes，
 	// 超长时返回空串，保证 PointID 的产出一定能通过 ValidPointID。
 	if len(id) > PointIDMaxBytes {
 		return ""
@@ -349,10 +377,8 @@ func PointID(linkID string, coa uint32, ioa int64) string {
 	return id
 }
 
-// PointIDFromHost 按 host/port/coa/ioa 直接生成 pointID，供没有显式 linkID 的场景使用。
-func PointIDFromHost(host string, port int, coa uint32, ioa int64) string {
-	return PointID(LinkID(host, port), coa, ioa)
-}
+// PointIDFromHost 已移除：link_id 改由 link_key 派生，pointID 请先用 LinkIDFromKey
+// 得到 link_id 再调用 PointID。
 
 // ValidPointID 校验 pointID 是否为 PointID 生成的合法格式。
 // 采用"解析后重新编码必须与原串一致"的口径：后缀带前导零等非规范写法一律拒绝，
@@ -365,31 +391,50 @@ func ValidPointID(id string) bool {
 	return PointID(linkID, coa, ioa) == id
 }
 
-// ParsePointID 拆分 pointID：最后一个 '_' 前是 linkID，后面是 6 字节 coa+分隔符+ioa。
+// ParsePointID 拆分明文 pointID：<linkId>_<coa>_<ioa>。
+// linkId 是 h+base36（不含 '_'），coa/ioa 是十进制；前导零等非规范写法一律拒绝。
 func ParsePointID(id string) (linkID string, coa uint32, ioa int64, ok bool) {
 	if id == "" || len(id) > PointIDMaxBytes {
 		return "", 0, 0, false
 	}
-	idx := strings.LastIndexByte(id, '_')
-	if idx <= 0 || idx == len(id)-1 {
+	parts := strings.SplitN(id, PointIDSeparator, 3)
+	if len(parts) != 3 {
 		return "", 0, 0, false
 	}
-	linkID = id[:idx]
+	linkID = parts[0]
 	if !ValidLinkID(linkID) {
 		return "", 0, 0, false
 	}
-	payload, err := decodeBase36(id[idx+1:])
-	if err != nil || len(payload) > PointSuffixBytes {
+	coaStr, ioaStr := parts[1], parts[2]
+	if !isCanonicalDecimal(coaStr) || !isCanonicalDecimal(ioaStr) {
 		return "", 0, 0, false
 	}
-	// big.Int.Bytes() 会丢掉前导零，这里补回固定 6 字节。
-	padded := make([]byte, PointSuffixBytes)
-	copy(padded[PointSuffixBytes-len(payload):], payload)
-	if padded[2] != 0x00 {
+	parsedCoa, err := strconv.ParseUint(coaStr, 10, 32)
+	if err != nil || parsedCoa > 65535 {
 		return "", 0, 0, false
 	}
-	parsedIoa := int64(padded[3])<<16 | int64(padded[4])<<8 | int64(padded[5])
-	return linkID, uint32(binary.BigEndian.Uint16(padded[:2])), parsedIoa, true
+	parsedIoa, err := strconv.ParseInt(ioaStr, 10, 64)
+	if err != nil || parsedIoa < 0 || parsedIoa > 0xFFFFFF {
+		return "", 0, 0, false
+	}
+	return linkID, uint32(parsedCoa), parsedIoa, true
+}
+
+// isCanonicalDecimal 校验非负十进制整数的规范写法：非空、仅数字、无前导零（"0" 除外）。
+// 拒绝前导零是为了让同一个 (linkId, coa, ioa) 只有一种合法串，避免唯一索引落成两行。
+func isCanonicalDecimal(s string) bool {
+	if s == "" {
+		return false
+	}
+	if len(s) > 1 && s[0] == '0' {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // decodeBase36 把 base36 字符串还原为字节串。
@@ -414,7 +459,7 @@ func decodeBase36(s string) ([]byte, error) {
 // ValidLinkID 校验链路标识：h 前缀 + 小写字母/数字，且 base36 段不能有前导零。
 // big.Int.Text(36) 不会产出前导零，拒绝 h0、h00abc 这类生成器永远产不出的串，
 // 避免同一链路出现多个"合法"但不同的 link_id。
-// 这里只做格式与规范编码校验，不还原 host/port（生成侧统一走 LinkID）。
+// 这里只做格式与规范编码校验，不还原 link_key（生成侧统一走 LinkIDFromKey）。
 func ValidLinkID(id string) bool {
 	if len(id) < 2 || len(id) > LinkIDMaxBytes || id[0] != linkKeyPrefix[0] {
 		return false
@@ -432,11 +477,11 @@ func ValidLinkID(id string) bool {
 	return true
 }
 
-// CheckHost 校验 host 能否用于生成链路标识，并返回不可用的具体原因。
+// CheckHost 校验 host 是否合法（UTF-8、长度、归一化），并返回不可用的具体原因。
 //
 // 先校验原始字符串是合法 UTF-8：CanonicalHost 的 ToLower 会把非法字节替换成
-// 3 字节的 U+FFFD，30 字节的坏 host 归一化后会膨胀到 90 字节，
-// 最终表现为"配置没超长却生成空 linkId"。这里提前拒绝并给出原始 host，便于排查编码问题。
+// 3 字节的 U+FFFD，归一化后长度膨胀，表现为“配置没超长却校验失败”。
+// 这里提前拒绝并给出原始 host，便于排查编码问题。
 func CheckHost(host string) error {
 	if !utf8.ValidString(host) {
 		return fmt.Errorf("host is not valid UTF-8, check config encoding: %q", host)
@@ -455,4 +500,11 @@ func CheckHost(host string) error {
 // host 统一限制 30 字节，配置侧应先做校验；超长或非法编码时 LinkID 会直接返回空。
 func ValidHost(host string) bool {
 	return CheckHost(host) == nil
+}
+
+// IsUnassigned 判断设备标识或业务类型编码是否视为未配置：
+// 空串、Unassigned 保留值或超出长度上限都算未配置，与 TDengine TAG 的落库口径一致。
+func IsUnassigned(value string, maxBytes int) bool {
+	value = strings.TrimSpace(value)
+	return value == "" || value == Unassigned || len(value) > maxBytes
 }

@@ -37,6 +37,8 @@ func main() {
 
 	var c config.Config
 	conf.MustLoad(*configFile, &c)
+	// link_key 是链路身份锚点，启动期校验必填且唯一，避免 link_id 碰撞。
+	logx.Must(c.ValidateLinkKeys())
 	proc.SetTimeToForceQuit(c.GracePeriod)
 	ctx := svc.NewServiceContext(c)
 	// serviceGroup.Stop() 先停采集与 RPC，随后由 ctx.Close() 刷写推送队列并关闭 MQTT。

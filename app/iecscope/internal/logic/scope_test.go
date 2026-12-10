@@ -1,0 +1,347 @@
+package logic
+
+import (
+	"context"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"zero-service/app/iecscope/iecscope"
+	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
+	"zero-service/common/iec104/util"
+)
+
+func TestParseTimeParam(t *testing.T) {
+	value, err := parseTimeParam("startTime", "2026-12-03 13:25:31")
+	if err != nil {
+		t.Fatalf("parseTimeParam() error = %v", err)
+	}
+	if value.IsZero() {
+		t.Fatal("parseTimeParam() returned zero time")
+	}
+	if _, err := parseTimeParam("startTime", "2026/12/03"); err == nil {
+		t.Fatal("parseTimeParam() error = nil for invalid format")
+	}
+	if value, err := parseTimeParam("startTime", ""); err != nil || !value.IsZero() {
+		t.Fatalf("empty time = %v, %v; want zero, nil", value, err)
+	}
+}
+
+func TestNormalizePageSize(t *testing.T) {
+	if got, err := normalizePageSize(0, 200, 1000); err != nil || got != 200 {
+		t.Fatalf("normalizePageSize(0) = %d, %v", got, err)
+	}
+	if _, err := normalizePageSize(-1, 200, 1000); err == nil {
+		t.Fatal("normalizePageSize(-1) error = nil")
+	}
+	if _, err := normalizePageSize(1001, 200, 1000); err == nil {
+		t.Fatal("normalizePageSize(1001) error = nil")
+	}
+}
+
+func TestTokenRoundTrip(t *testing.T) {
+	token := encodeToken("abc")
+	value, err := decodeToken(token)
+	if err != nil || value != "abc" {
+		t.Fatalf("decodeToken() = %q, %v", value, err)
+	}
+	if _, err := decodeToken("not-base64!"); err == nil {
+		t.Fatal("decodeToken() error = nil for invalid token")
+	}
+
+	timeToken := encodeTimeToken(1700000000000000)
+	micro, err := decodeTimeToken(timeToken)
+	if err != nil || micro != 1700000000000000 {
+		t.Fatalf("decodeTimeToken() = %d, %v", micro, err)
+	}
+
+	offsetToken := dbx.EncodeIntCursor(42)
+	offset, err := decodeOffset(offsetToken)
+	if err != nil || offset != 42 {
+		t.Fatalf("decodeOffset() = %d, %v", offset, err)
+	}
+	if _, err := decodeOffset(dbx.EncodeIntCursor(math.MaxInt32 + 1)); err == nil {
+		t.Fatal("decodeOffset() error = nil for offset beyond int32")
+	}
+	if _, err := decodeOffset("not-base64!"); err == nil {
+		t.Fatal("decodeOffset() error = nil for invalid token")
+	}
+
+	// 测试点位统计游标编解码（各种排序方式）
+	validPointID := util.PointID("h123", 1, 1)
+	testCases := []struct {
+		name   string
+		cursor pointStatsCursor
+	}{
+		{
+			name: "default_point_id_order",
+			cursor: pointStatsCursor{
+				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+				PointID: validPointID,
+			},
+		},
+		{
+			name: "data_count_desc_order",
+			cursor: pointStatsCursor{
+				Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+				DataCount: 1000,
+				PointID:   validPointID,
+			},
+		},
+		{
+			name: "last_ts_asc_order",
+			cursor: pointStatsCursor{
+				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+				LastTs:  1700000000000000,
+				PointID: validPointID,
+			},
+		},
+		{
+			name: "last_ts_desc_order",
+			cursor: pointStatsCursor{
+				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
+				LastTs:  1700000000000000,
+				PointID: validPointID,
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			token, err := encodePointStatsCursor(tc.cursor)
+			if err != nil {
+				t.Fatalf("encodePointStatsCursor() error = %v", err)
+			}
+			decoded, err := decodePointStatsCursor(token)
+			if err != nil {
+				t.Fatalf("decodePointStatsCursor() error = %v", err)
+			}
+			if decoded.Order != tc.cursor.Order {
+				t.Errorf("Order = %v, want %v", decoded.Order, tc.cursor.Order)
+			}
+			if decoded.DataCount != tc.cursor.DataCount {
+				t.Errorf("DataCount = %d, want %d", decoded.DataCount, tc.cursor.DataCount)
+			}
+			if decoded.LastTs != tc.cursor.LastTs {
+				t.Errorf("LastTs = %d, want %d", decoded.LastTs, tc.cursor.LastTs)
+			}
+			if decoded.PointID != tc.cursor.PointID {
+				t.Errorf("PointID = %s, want %s", decoded.PointID, tc.cursor.PointID)
+			}
+		})
+	}
+
+	// 测试空游标（首页）
+	emptyDecoded, err := decodePointStatsCursor("")
+	if err != nil {
+		t.Fatalf("decodePointStatsCursor(\"\") error = %v", err)
+	}
+	if emptyDecoded.PointID != "" {
+		t.Errorf("empty cursor PointID = %s, want empty", emptyDecoded.PointID)
+	}
+
+	// 测试无效游标
+	if _, err := decodePointStatsCursor("invalid-base64!"); err == nil {
+		t.Error("decodePointStatsCursor(invalid) error = nil, want error")
+	}
+
+	// 测试非法 point_id 的游标
+	invalidCursor := pointStatsCursor{
+		Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+		PointID: "invalid point id",
+	}
+	invalidToken, _ := encodePointStatsCursor(invalidCursor)
+	if _, err := decodePointStatsCursor(invalidToken); err == nil {
+		t.Error("decodePointStatsCursor(invalid point_id) error = nil, want error")
+	}
+}
+
+func TestParseScopeValidation(t *testing.T) {
+	// 站点字符集与落库规则对齐（非空、≤64 字节），连字符、中文均合法可过滤。
+	if _, err := parseScope(&iecscope.Scope{StationId: "330-KV 一号站"}); err != nil {
+		t.Fatalf("parseScope(aligned station) error = %v, want nil", err)
+	}
+	filter, err := parseScope(&iecscope.Scope{
+		DeviceIds:     []string{" device-1 ", "device-1", "device-2"},
+		BusinessTypes: []string{"telemetry", " telemetry ", "alarm"},
+	})
+	if err != nil {
+		t.Fatalf("parseScope(device/business) error = %v", err)
+	}
+	if len(filter.deviceIDs) != 2 || filter.deviceIDs[0] != "device-1" || filter.deviceIDs[1] != "device-2" {
+		t.Fatalf("deviceIDs = %#v (期望去空格并去重)", filter.deviceIDs)
+	}
+	if len(filter.businessTypes) != 2 || filter.businessTypes[0] != "telemetry" || filter.businessTypes[1] != "alarm" {
+		t.Fatalf("businessTypes = %#v", filter.businessTypes)
+	}
+	if _, err := parseScope(&iecscope.Scope{DeviceIds: []string{strings.Repeat("d", 65)}}); err == nil {
+		t.Fatal("parseScope() error = nil for over-length device id")
+	}
+	if _, err := parseScope(&iecscope.Scope{BusinessTypes: []string{strings.Repeat("b", 65)}}); err == nil {
+		t.Fatal("parseScope() error = nil for over-length business type")
+	}
+	if _, err := parseScope(&iecscope.Scope{StationId: strings.Repeat("a", 65)}); err == nil {
+		t.Fatal("parseScope() error = nil for over-length station")
+	}
+	if _, err := parseScope(&iecscope.Scope{PointIds: []string{"bad point"}}); err == nil {
+		t.Fatal("parseScope() error = nil for invalid point id")
+	}
+	firstPoint := util.PointID("h123", 1, 1)
+	secondPoint := util.PointID("h123", 1, 2)
+	deduped, err := parseScope(&iecscope.Scope{PointIds: []string{firstPoint, " " + firstPoint + " ", secondPoint}})
+	if err != nil {
+		t.Fatalf("parseScope(duplicate point ids) error = %v", err)
+	}
+	if len(deduped.pointIDs) != 2 || deduped.pointIDs[0] != firstPoint || deduped.pointIDs[1] != secondPoint {
+		t.Fatalf("pointIDs = %#v, want deduplicated order", deduped.pointIDs)
+	}
+	if _, err := parseScope(&iecscope.Scope{}); err != nil {
+		t.Fatalf("parseScope(empty) error = %v", err)
+	}
+	if _, err := parsePointType(iecscope.PointType(99)); err == nil {
+		t.Fatal("parsePointType(unknown) error = nil")
+	}
+	if info, err := parsePointType(iecscope.PointType_POINT_TYPE_SINGLE_POINT); err != nil || info.stable == "" {
+		t.Fatalf("parsePointType(single) = %+v, %v", info, err)
+	}
+	if types, err := typesFromList(nil); err != nil || len(types) != len(pointTypeInfos) {
+		t.Fatalf("typesFromList(nil) = %d, %v", len(types), err)
+	}
+}
+
+// TestPointTypeNumberingMatchesDataType 锁死 iecscope 枚举编号与消息体业务分类编号一致。
+// 字典 point_type 的 value、ListTypeCh 的 point_type 与本服务请求参数是同一套编号，
+// 任何人把枚举改回 +1 编号（UNSPECIFIED 占 0）都会在这里被拦下。
+func TestPointTypeNumberingMatchesDataType(t *testing.T) {
+	for _, info := range pointTypeInfos {
+		if int(info.pointType) != int(info.dataType) {
+			t.Fatalf("%s 枚举编号 %d 与消息体业务分类编号 %d 不一致",
+				iecscope.PointType_name[int32(info.pointType)], info.pointType, info.dataType)
+		}
+	}
+}
+
+func TestParseEnergyGroup(t *testing.T) {
+	if group, err := parseEnergyGroup(iecscope.EnergyGroup_ENERGY_GROUP_UNSPECIFIED); err != nil || group != iecscope.EnergyGroup_ENERGY_GROUP_NONE {
+		t.Fatalf("parseEnergyGroup(UNSPECIFIED) = %v, %v", group, err)
+	}
+	if _, err := parseEnergyGroup(iecscope.EnergyGroup(99)); err == nil {
+		t.Fatal("parseEnergyGroup(99) error = nil")
+	}
+}
+
+func TestCountWindows(t *testing.T) {
+	start := time.Date(2026, 12, 3, 0, 0, 0, 0, time.Local)
+	// 保守口径：整除结果 +1，覆盖 start 落在窗口中间时的网格对齐多出的窗口。
+	if got := countWindows(start, start.Add(time.Hour), time.Minute); got != 61 {
+		t.Fatalf("countWindows(1h/1m) = %d, want 61", got)
+	}
+	if got := countWindows(start, start.Add(90*time.Second), time.Minute); got != 2 {
+		t.Fatalf("countWindows(90s/1m) = %d, want 2", got)
+	}
+	if got := countWindows(start, start, time.Minute); got != 0 {
+		t.Fatalf("countWindows(empty) = %d, want 0", got)
+	}
+}
+
+// TestQueryConsumptionRequiresPointIDs 校验 POINT 分组必须带点位集合（无需数据库）。
+func TestQueryConsumptionRequiresPointIDs(t *testing.T) {
+	logic := NewQueryConsumptionLogic(context.Background(), &svc.ServiceContext{})
+	if _, err := logic.QueryConsumption(&iecscope.QueryConsumptionReq{
+		StartTime: "2026-12-03 00:00:00",
+		EndTime:   "2026-12-04 00:00:00",
+		Interval:  "1h",
+		GroupBy:   iecscope.EnergyGroup_ENERGY_GROUP_POINT,
+	}); err == nil {
+		t.Fatal("QueryConsumption(POINT without pointIds) error = nil, want rejected")
+	}
+}
+
+// TestAggregateStatsRejectPointIDs 校验聚合级统计拒绝 scope.point_ids（无需数据库）。
+func TestAggregateStatsRejectPointIDs(t *testing.T) {
+	pointIDs := []string{util.PointID("h123", 1, 1)}
+	consumption := NewQueryConsumptionLogic(context.Background(), &svc.ServiceContext{})
+	if _, err := consumption.QueryConsumption(&iecscope.QueryConsumptionReq{
+		Scope:     &iecscope.Scope{PointIds: pointIDs},
+		StartTime: "2026-12-03 00:00:00",
+		EndTime:   "2026-12-04 00:00:00",
+		Interval:  "1h",
+	}); err == nil {
+		t.Fatal("QueryConsumption(pointIds) error = nil, want rejected")
+	}
+	analog := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
+	pointType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+	if _, err := analog.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
+		Scope:     &iecscope.Scope{PointIds: pointIDs},
+		PointType: pointType,
+		StartTime: "2026-12-03 00:00:00",
+		EndTime:   "2026-12-04 00:00:00",
+		Interval:  "1h",
+	}); err == nil {
+		t.Fatal("QueryAnalogStats(pointIds) error = nil, want rejected")
+	}
+}
+
+// TestQueryAnalogStatsRejectsNonAnalog 校验模拟量统计拒绝非模拟量点位类型（无需数据库）。
+func TestQueryAnalogStatsRejectsNonAnalog(t *testing.T) {
+	counter := iecscope.PointType_POINT_TYPE_COUNTER
+	logic := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
+	if _, err := logic.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
+		PointType: counter,
+		StartTime: "2026-12-03 00:00:00",
+		EndTime:   "2026-12-04 00:00:00",
+		Interval:  "1h",
+	}); err == nil {
+		t.Fatal("QueryAnalogStats(COUNTER) error = nil, want rejected")
+	}
+	if _, err := logic.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{}); err == nil {
+		t.Fatal("QueryAnalogStats(no pointType) error = nil, want rejected")
+	}
+}
+
+func TestEnergyIntervalClause(t *testing.T) {
+	if got := energyIntervalClause(24 * time.Hour); !strings.Contains(got, "16h") {
+		t.Fatalf("energyIntervalClause(24h) = %q, want local midnight offset", got)
+	}
+	if got := energyIntervalClause(time.Hour); !strings.Contains(got, "INTERVAL(3600000000u)") {
+		t.Fatalf("energyIntervalClause(1h) = %q", got)
+	}
+}
+
+func TestApplyRawCursor(t *testing.T) {
+	cursor := time.Date(2026, 12, 3, 12, 0, 0, 0, time.Local).UnixMicro()
+	start, _ := applyRawCursor(time.Time{}, time.Time{}, cursor, false)
+	if start.UnixMicro() != cursor+1 {
+		t.Fatalf("asc start = %d, want %d", start.UnixMicro(), cursor+1)
+	}
+	_, end := applyRawCursor(time.Time{}, time.Time{}, cursor, true)
+	if end.UnixMicro() != cursor-1 {
+		t.Fatalf("desc end = %d, want %d", end.UnixMicro(), cursor-1)
+	}
+}
+
+func TestApplyWindowCursorDescKeepsPreviousWindow(t *testing.T) {
+	cursor := time.Date(2026, 12, 3, 12, 0, 0, 0, time.Local).UnixMicro()
+	// 倒序翻页时上一页最后一个窗口 start=12:00 已完整返回，
+	// 下一页应取 <12:00 的数据，而不是直接跳到 <11:00。
+	_, end := applyWindowCursor(time.Time{}, time.Time{}, cursor, time.Hour, true)
+	want := cursor - 1
+	if end.UnixMicro() != want {
+		t.Fatalf("desc window end = %d, want %d", end.UnixMicro(), want)
+	}
+	start, _ := applyWindowCursor(time.Time{}, time.Time{}, cursor, time.Hour, false)
+	if start.UnixMicro() != cursor+time.Hour.Microseconds() {
+		t.Fatalf("asc window start = %d, want %d", start.UnixMicro(), cursor+time.Hour.Microseconds())
+	}
+}
+
+func TestRejectPointIDs(t *testing.T) {
+	if err := rejectPointIDs(scopeFilter{pointIDs: []string{"p1"}}, "QueryPointConsumption"); err == nil {
+		t.Fatal("rejectPointIDs() error = nil for non-empty point ids")
+	}
+	if err := rejectPointIDs(scopeFilter{}, "QueryPointConsumption"); err != nil {
+		t.Fatalf("rejectPointIDs(empty) error = %v", err)
+	}
+}

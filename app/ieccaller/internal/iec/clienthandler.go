@@ -99,10 +99,10 @@ func (c *ClientCall) OnASDU(ctx context.Context, packet *asdu.ASDU) error {
 	ctx, cancel := c.newTaskContext(ctx)
 	defer cancel()
 	typeCh := client.GetTypeCh(packet.Type)
-	logx.WithContext(ctx).Debugf("received asdu | 收到 ASDU, asdu: %s(%d/%s), pointType: %s(%d/%s), cause: %s(%s), coa: %d",
+	logx.WithContext(ctx).Debugf("received asdu | 收到 ASDU, asdu: %s(%d/%s), pointType: %s(%d/%s), cot: %d(%s/%s), coa: %d",
 		typeCh.AsduTypeCh, typeCh.AsduTypeId, typeCh.Asdu,
 		typeCh.PointTypeCh, typeCh.PointType, typeCh.PointTypeName,
-		client.GenCOTName(packet.Coa.Cause), client.GenCOTNameZh(packet.Coa.Cause), packet.CommonAddr)
+		int(packet.Coa.Cause), client.GenCOTName(packet.Coa.Cause), client.GenCOTNameZh(packet.Coa.Cause), packet.CommonAddr)
 	c.handleASDU(ctx, packet)
 	return nil
 }
@@ -163,6 +163,7 @@ func (c *ClientCall) pushASDU(ctx context.Context, data *types.MsgBody, ioa uint
 			logx.Field("asduTypeId", data.AsduTypeId),
 			logx.Field("pointType", data.PointType),
 			logx.Field("coa", data.Coa),
+			logx.Field("cot", data.Cot),
 			logx.Field("ioa", ioa),
 		)
 		logx.WithContext(pushCtx).Errorf("push asdu failed | ASDU 推送失败, error: %v", err)
@@ -175,6 +176,7 @@ func (c *ClientCall) newMsgBody(ctx context.Context, packet *asdu.ASDU, msgId st
 	return &types.MsgBody{
 		MsgId:      msgId,
 		Station:    c.cfg.Station,
+		LinkKey:    c.cfg.LinkKey,
 		LinkId:     c.cfg.LinkID,
 		Host:       c.cfg.Host,
 		Port:       c.cfg.Port,
@@ -183,6 +185,7 @@ func (c *ClientCall) newMsgBody(ctx context.Context, packet *asdu.ASDU, msgId st
 		AsduTypeId: int(packet.Type),
 		PointType:  int(client.GetDataType(packet.Type)),
 		Coa:        uint(coa),
+		Cot:        int(packet.Coa.Cause),
 		Body:       body,
 		MetaData:   copyMetaData(c.cfg.MetaData),
 	}
@@ -311,10 +314,12 @@ func (c *ClientCall) onBitString32(ctx context.Context, packet *asdu.ASDU) {
 	// [M_BO_NA_1], [M_BO_TA_1] or [M_BO_TB_1].获得比特位串信息体集合
 	for _, p := range asduDataList {
 		msgId, _ := tool.SimpleUUID()
-		logx.WithContext(ctx).Debugf("bitstring32 | 32位位串, msgId: %s, ioa: %d, ioaHex: %s, value: %v, bsi: %032b", msgId, p.Ioa, types.IoaHexAddress(p.Ioa), p.Value, p.Value)
+		bsi := fmt.Sprintf("%032b", p.Value)
+		logx.WithContext(ctx).Debugf("bitstring32 | 32位位串, msgId: %s, ioa: %d, ioaHex: %s, value: %v, bsi: %s", msgId, p.Ioa, types.IoaHexAddress(p.Ioa), p.Value, bsi)
 		var obj types.BitString32Info
 		//obj.Time = carbon.Now().ToDateTimeString()
 		copier.CopyWithOption(&obj, &p, copierx.Option)
+		obj.Bsi = bsi
 		obj.QdsDesc = util.QdsString(p.Qds)
 		obj.Ov = util.QdsIsOverflow(p.Qds)
 		obj.Bl = util.QdsIsBlocked(p.Qds)
@@ -440,12 +445,12 @@ func (c *ClientCall) onPackedSinglePointWithSCD(ctx context.Context, packet *asd
 		logx.WithContext(ctx).Debugf("packed single point with SCD | 带变位检出的成组单点信息, msgId: %s, ioa: %d, ioaHex: %s, scd: %d, qds: %d", msgId, p.Ioa, types.IoaHexAddress(p.Ioa), p.Scd, p.Qds)
 		var obj types.PackedSinglePointWithSCDInfo
 		currentStatus := p.Scd & 0xFFFF // 低16位（当前状态）
-		stn := fmt.Sprintf("%016b", currentStatus)
+		st := fmt.Sprintf("%016b", currentStatus)
 		statusChange := (p.Scd >> 16) & 0xFFFF // 高16位（状态变化）
-		cdn := fmt.Sprintf("%016b", statusChange)
+		cd := fmt.Sprintf("%016b", statusChange)
 		var activePoints []int
 		var changedPoints []int
-		logx.WithContext(ctx).Debugf("scd detail | 成组单点状态明细, stn: %d, stnBin: %s, cdn: %d, cdnBin: %s", currentStatus, stn, statusChange, cdn)
+		logx.WithContext(ctx).Debugf("scd detail | 成组单点状态明细, st: %d, stBin: %s, cd: %d, cdBin: %s", currentStatus, st, statusChange, cd)
 		for i := range 16 {
 			if currentStatus&(1<<i) != 0 {
 				activePoints = append(activePoints, i)
@@ -454,12 +459,12 @@ func (c *ClientCall) onPackedSinglePointWithSCD(ctx context.Context, packet *asd
 				changedPoints = append(changedPoints, i)
 			}
 		}
-
 		logx.WithContext(ctx).Debugf("active points | 当前闭合的位, points: %v", activePoints)
 		logx.WithContext(ctx).Debugf("changed points | 状态变化的位, points: %v", changedPoints)
 		copier.CopyWithOption(&obj, &p, copierx.Option)
-		obj.Stn = stn
-		obj.Cdn = cdn
+		obj.Scd = uint32(p.Scd)
+		obj.St = st
+		obj.Cd = cd
 		obj.QdsDesc = util.QdsString(p.Qds)
 		obj.Ov = util.QdsIsOverflow(p.Qds)
 		obj.Bl = util.QdsIsBlocked(p.Qds)

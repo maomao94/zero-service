@@ -1,0 +1,62 @@
+# 动环数据台（web/iecscope）
+
+IEC 104 动环数据的只读查询前端，对接 `app/iecscope`，经 `app/opengtw` + `app/openapi` 开放网关访问。
+
+## 功能
+
+- 站点概览：站点规模、活跃点位、窗口数据量与首末上报时间
+- 装置目录：按站点查看采集链路与点位规模
+- 点位目录：按站点 / 装置 / 点位类型分页检索
+- 实时快照：批量查看最新值与品质标志
+- 曲线分析：单点位原始点或窗口降采样，含悬停十字线与极值统计
+- 原始记录：排查 / 审计 / 回放，可选返回协议 `bodyRaw`
+- 统计分析：类型统计、点位统计、累计量、模拟量
+- SQL 管理器：只读 SQL、对象树（`ListTables` + `DescribeTable`）、执行历史
+- 数据字典：点位类型、ASDU、品质等固定枚举
+
+## 连接配置
+
+页面右上角「连接设置」填写：
+
+- 网关地址：留空表示同源，由 nginx 反代 `/v1/` 到 opengtw
+- App ID / App Secret：动环只读应用凭据，仅保存在当前浏览器 localStorage
+
+也可在构建时通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET` 预置。
+
+## 本地开发
+
+```bash
+cd web/iecscope
+npm install
+npm run dev   # http://127.0.0.1:5183
+```
+
+开发态 `/v1` 代理到 `http://10.10.1.213:11005`。
+
+## 构建与部署
+
+```bash
+cd web/iecscope
+npm run build
+# 将 dist 内容放到 nginx 的 /usr/share/nginx/html/iecscope/
+```
+
+nginx 需要两条 location：
+
+```nginx
+location ^~ /v1/ {
+    proxy_pass http://10.10.1.213:11005;
+}
+
+location /iecscope/ {
+    alias /usr/share/nginx/html/iecscope/;
+    try_files $uri $uri/ /iecscope/index.html;
+}
+```
+
+## 注意
+
+- `iecscope.queryRaw` 仅在测试环境开启（`iecscope.yaml` 的 `RawQueryEnabled: true`），生产必须保持 `false`。
+- `queryRaw` 限额：默认 500 行 / 上限 5000 行，超时默认 5s / 上限 30s，单元格超过 `cellMaxChars` 裁剪；越界按上限执行，不报错。
+- `listTables` 只返回超表摘要，字段/标签与 DDL 通过 `describeTable` 按需获取。
+- 网关的 Basic 鉴权只校验应用有效性，不区分应用可调用的 method；SQL 查询的红线由 `RawQueryEnabled` 兜底。

@@ -23,20 +23,122 @@ func NewIecScopeServer(svcCtx *svc.ServiceContext) *IecScopeServer {
 	}
 }
 
-// QueryLatest 批量查询点位的最新一条记录，用于实时监视与首页概览。
+// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
+func (s *IecScopeServer) ListStations(ctx context.Context, in *iecscope.ListStationsReq) (*iecscope.ListStationsRes, error) {
+	l := logic.NewListStationsLogic(ctx, s.svcCtx)
+	return l.ListStations(in)
+}
+
+// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
+func (s *IecScopeServer) ListLinks(ctx context.Context, in *iecscope.ListLinksReq) (*iecscope.ListLinksRes, error) {
+	l := logic.NewListLinksLogic(ctx, s.svcCtx)
+	return l.ListLinks(in)
+}
+
+// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
+func (s *IecScopeServer) ListPoints(ctx context.Context, in *iecscope.ListPointsReq) (*iecscope.ListPointsRes, error) {
+	l := logic.NewListPointsLogic(ctx, s.svcCtx)
+	return l.ListPoints(in)
+}
+
+// 实时快照：按点位集合或站点/装置范围取最新记录。
 func (s *IecScopeServer) QueryLatest(ctx context.Context, in *iecscope.QueryLatestReq) (*iecscope.QueryLatestRes, error) {
 	l := logic.NewQueryLatestLogic(ctx, s.svcCtx)
 	return l.QueryLatest(in)
 }
 
-// QuerySeries 查询单点位时间序列，支持原始点与窗口降采样，用于曲线与报表。
+// 单点位曲线：原始点或窗口降采样。
 func (s *IecScopeServer) QuerySeries(ctx context.Context, in *iecscope.QuerySeriesReq) (*iecscope.QuerySeriesRes, error) {
 	l := logic.NewQuerySeriesLogic(ctx, s.svcCtx)
 	return l.QuerySeries(in)
 }
 
-// QueryRecords 查询单点位原始记录，用于排查、审计与回放。
+// 单点位原始记录：排查、审计、回放。
 func (s *IecScopeServer) QueryRecords(ctx context.Context, in *iecscope.QueryRecordsReq) (*iecscope.QueryRecordsRes, error) {
 	l := logic.NewQueryRecordsLogic(ctx, s.svcCtx)
 	return l.QueryRecords(in)
+}
+
+// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
+func (s *IecScopeServer) QueryTypeStats(ctx context.Context, in *iecscope.QueryTypeStatsReq) (*iecscope.QueryTypeStatsRes, error) {
+	l := logic.NewQueryTypeStatsLogic(ctx, s.svcCtx)
+	return l.QueryTypeStats(in)
+}
+
+// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+func (s *IecScopeServer) QueryPointStats(ctx context.Context, in *iecscope.QueryPointStatsReq) (*iecscope.QueryPointStatsRes, error) {
+	l := logic.NewQueryPointStatsLogic(ctx, s.svcCtx)
+	return l.QueryPointStats(in)
+}
+
+// 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
+func (s *IecScopeServer) QueryConsumption(ctx context.Context, in *iecscope.QueryConsumptionReq) (*iecscope.QueryConsumptionRes, error) {
+	l := logic.NewQueryConsumptionLogic(ctx, s.svcCtx)
+	return l.QueryConsumption(in)
+}
+
+// 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
+func (s *IecScopeServer) QueryPointConsumption(ctx context.Context, in *iecscope.QueryPointConsumptionReq) (*iecscope.QueryPointConsumptionRes, error) {
+	l := logic.NewQueryPointConsumptionLogic(ctx, s.svcCtx)
+	return l.QueryPointConsumption(in)
+}
+
+// 模拟量统计：按站点/装置/业务设备聚合窗口内模拟量均值/极值/条数；
+func (s *IecScopeServer) QueryAnalogStats(ctx context.Context, in *iecscope.QueryAnalogStatsReq) (*iecscope.QueryAnalogStatsRes, error) {
+	l := logic.NewQueryAnalogStatsLogic(ctx, s.svcCtx)
+	return l.QueryAnalogStats(in)
+}
+
+// 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，
+func (s *IecScopeServer) QueryPointAnalogStats(ctx context.Context, in *iecscope.QueryPointAnalogStatsReq) (*iecscope.QueryPointAnalogStatsRes, error) {
+	l := logic.NewQueryPointAnalogStatsLogic(ctx, s.svcCtx)
+	return l.QueryPointAnalogStats(in)
+}
+
+// 计数统计：按时间粒度统计窗口内记录条数（告警、事件、报文等）。
+func (s *IecScopeServer) QueryCountStats(ctx context.Context, in *iecscope.QueryCountStatsReq) (*iecscope.QueryCountStatsRes, error) {
+	l := logic.NewQueryCountStatsLogic(ctx, s.svcCtx)
+	return l.QueryCountStats(in)
+}
+
+// 自定义只读 SQL：仅限内部运维/业务自助查询，严禁通过开放网关对外暴露。
+func (s *IecScopeServer) QueryRaw(ctx context.Context, in *iecscope.QueryRawReq) (*iecscope.QueryRawRes, error) {
+	l := logic.NewQueryRawLogic(ctx, s.svcCtx)
+	return l.QueryRaw(in)
+}
+
+// 业务数据字典：点位类型、ASDU 类型、品质、状态、命令等固定枚举，供前端渲染。
+func (s *IecScopeServer) GetDataDictionary(ctx context.Context, in *iecscope.GetDataDictionaryReq) (*iecscope.GetDataDictionaryRes, error) {
+	l := logic.NewGetDataDictionaryLogic(ctx, s.svcCtx)
+	return l.GetDataDictionary(in)
+}
+
+// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
+func (s *IecScopeServer) ListBusinessTypes(ctx context.Context, in *iecscope.ListBusinessTypesReq) (*iecscope.ListBusinessTypesRes, error) {
+	l := logic.NewListBusinessTypesLogic(ctx, s.svcCtx)
+	return l.ListBusinessTypes(in)
+}
+
+// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+func (s *IecScopeServer) ListDevices(ctx context.Context, in *iecscope.ListDevicesReq) (*iecscope.ListDevicesRes, error) {
+	l := logic.NewListDevicesLogic(ctx, s.svcCtx)
+	return l.ListDevices(in)
+}
+
+// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
+func (s *IecScopeServer) ListTables(ctx context.Context, in *iecscope.ListTablesReq) (*iecscope.ListTablesRes, error) {
+	l := logic.NewListTablesLogic(ctx, s.svcCtx)
+	return l.ListTables(in)
+}
+
+// 超表详情：单张超表的列/标签定义、业务注释、主值列与 CREATE STABLE 语句。
+func (s *IecScopeServer) DescribeTable(ctx context.Context, in *iecscope.DescribeTableReq) (*iecscope.DescribeTableRes, error) {
+	l := logic.NewDescribeTableLogic(ctx, s.svcCtx)
+	return l.DescribeTable(in)
+}
+
+// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+func (s *IecScopeServer) GetStorageStats(ctx context.Context, in *iecscope.GetStorageStatsReq) (*iecscope.GetStorageStatsRes, error) {
+	l := logic.NewGetStorageStatsLogic(ctx, s.svcCtx)
+	return l.GetStorageStats(in)
 }

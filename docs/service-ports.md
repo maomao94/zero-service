@@ -48,7 +48,7 @@
 | ispserver.rpc | 21015 | `app/ispserver/` | ISP 巡检协议服务端 |
 | oryxserver.rpc | 21016 | `app/oryxserver/` | Oryx 流媒体 API 代理 |
 | live.rpc | 21017 | `app/live/` | LiveKit 会议管理 |
-| openapi.rpc | 21018 | `app/openapi/` | 开放平台统一转发（Podman、Modbus、GIS） |
+| openapi.rpc | 21018 | `app/openapi/` | 开放平台统一转发（Podman、Modbus、GIS、IEC104） |
 | iecscope.rpc | 21019 | `app/iecscope/` | IEC 104 时序数据查询 |
 
 ### 桥接与扩展

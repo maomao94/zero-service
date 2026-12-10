@@ -1,9 +1,9 @@
-// Package tsdbx 提供业务统一的时序库写入抽象。
+// Package tsdbx 提供业务统一的 TDengine 写入与只读查询入口。
 //
-// 目前仅内置 TDengine：按「超表 + 子表」分组合并多行 INSERT、按行数与 SQL 字节数切分、
+// 写入侧按「超表 + 子表」分组合并多行 INSERT、按行数与 SQL 字节数切分、
 // 同子表串行执行，避免逐条 INSERT 带来的 SQL 解析与网络往返开销。
-// 支持一次注册多张超表，由 Point.Stable 选择目标超表；只注册一张时可省略 Stable。
-// 将来接入其他时序库时，实现 Writer 接口并在 New 中按 Type 注册即可，业务侧只改配置。
+// 查询侧只支持 TDengine：用 goqu 组织标准 SQL，TBNAME、_wstart、LAST_ROW、
+// INTERVAL、PARTITION BY 等专有语法通过本包的表达式与后缀拼接。
 package tsdbx
 
 import (
@@ -42,12 +42,18 @@ const (
 type Column struct {
 	Name string
 	Kind ColumnKind
+	// Comment 业务含义说明，用于 SQL 管理器与文档展示，不参与 SQL 渲染。
+	Comment string
 }
 
 // Schema 超表（stable）结构定义，Database 由 Config.DBName 提供。
 type Schema struct {
 	// Stable 超表名。
 	Stable string
+	// Comment 超表业务说明，例如「短浮点测量值」。
+	Comment string
+	// ValueColumn 主值列名；无主值列的兜底表为空。
+	ValueColumn string
 	// Columns 普通列，顺序即 INSERT 的列顺序，首列必须是时间戳列。
 	Columns []Column
 	// Tags 标签列，顺序即 TAGS 的取值顺序。
@@ -82,6 +88,9 @@ type Config struct {
 	dbx.TaosConf
 	// DBName 业务库名。
 	DBName string `json:",default=default"`
+	// TraceSQL 是否打印 TDengine SQL 日志（语句、参数、耗时），默认 false。
+	// 仅建议测试/排查环境开启，避免高频查询产生大量日志。
+	TraceSQL bool `json:",optional,default=false"`
 	// MaxRowsPerStmt 单条 INSERT 的最大行数，默认 800。
 	MaxRowsPerStmt int `json:",default=800"`
 	// MaxSQLBytes 单条 INSERT 的最大字节数，默认 1MB，需不超过服务端 maxSQLLength。

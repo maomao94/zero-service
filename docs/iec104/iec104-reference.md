@@ -52,7 +52,7 @@ currentStatus := scd & 0xFFFF
 statusChange := (scd >> 16) & 0xFFFF
 ```
 
-解析结果：低 16 位为 `1111111100001111`，位 0 至 3 和位 8 至 15 为闭合状态；高 16 位为 0，无变位检出。
+解析结果：低 16 位为 `1111111100001111`，位 0 至 3 和位 8 至 15 为闭合状态；高 16 位为 0，无变位检出。消息体的 `st` / `cd` 已直接给出这两个字符串视图，`scd` 保留原始掩码。
 
 ### 附录 D：输出电路信息
 
@@ -131,21 +131,21 @@ statusChange := (scd >> 16) & 0xFFFF
 ieccaller 生成 Kafka key 时直接使用消息里的 `pointId`，格式为：
 
 ```text
-{linkId}_{base36(coa + 0x00 + ioa)}
+{linkId}_{coa}_{ioa}
 ```
 
-`linkId = h + base36(host + 0x00 + port)`，host 会先归一化：转小写、IPv4/IPv6 用标准形式、FQDN 去掉末尾的点。
+`linkId = h + base36(link_key)`，`link_key` 由用户手动配置（≤30 字节，ASCII 字母/数字/下划线/连字符），作为链路稳定身份锚点，host/port 变更时保持不变。
 
-长度约束：host 参与编码最长 30 字节，`linkId` 最大 53，`pointId` 最大 64。完整说明见 [IEC 104 数采平台 § 标识长度约束](iec104.md#标识长度约束)。
+长度约束：`link_key` 最长 30 字节，`linkId` 最大 48，`pointId` 最大 63。完整说明见 [IEC 104 数采平台 § 标识长度约束](iec104.md#标识长度约束)。
 
 ```python
-msg = {"pointId": "h1h52i5nxbw9yhfa3m90_1z143ip"}
-print(msg["pointId"])  # h1h52i5nxbw9yhfa3m90_1z143ip
+msg = {"pointId": "h1h52i5nxbw9yhfa3m90_1_100"}
+print(msg["pointId"])  # h1h52i5nxbw9yhfa3m90_1_100
 ```
 
 ### Kafka 消费建议
 
-- `ieccaller` 生产端固定按消息 key 哈希选分区，同一 `pointId`（`<linkId>_<base36(coa + 0x00 + ioa)>`）的事件落在同一分区。
+- `ieccaller` 生产端固定按消息 key 哈希选分区，同一 `pointId`（`<linkId>_<coa>_<ioa>`）的事件落在同一分区。
 - Kafka 只保证分区内有序，消费端需保证同分区串行处理（或按 key 固定 worker），否则同一 key 的数据仍会被并发处理打乱。
 - 以 `msgId` 做幂等处理，避免重试造成重复写入。
 - 按 `asduTypeId` 或 `asdu` 分流，再按 `body.ioa` 更新点位状态。
@@ -217,7 +217,7 @@ print(point_key, body["value"])
 
 ## 技术支持
 
-- **文档版本**：v2.0.0（2026-06-15）
+- **文档版本**：v2.1.0（2026-12-10）
 - **协议版本**：IEC 60870-5-104
 - **联系支持**：[hehanpengyy@163.com](mailto:hehanpengyy@163.com)
 

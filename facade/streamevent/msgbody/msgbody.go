@@ -22,6 +22,7 @@ func FromJSON(raw string) *streamevent.MsgBody {
 	item := &streamevent.MsgBody{
 		MsgId:       result.Get("msgId").String(),
 		Station:     result.Get("station").String(),
+		LinkKey:     result.Get("linkKey").String(),
 		LinkId:      result.Get("linkId").String(),
 		Host:        result.Get("host").String(),
 		Port:        int32(result.Get("port").Int()),
@@ -30,6 +31,7 @@ func FromJSON(raw string) *streamevent.MsgBody {
 		AsduTypeId:  int32(result.Get("asduTypeId").Int()),
 		PointType:   int32(result.Get("pointType").Int()),
 		Coa:         uint32(result.Get("coa").Int()),
+		Cot:         int32(result.Get("cot").Int()),
 		BodyRaw:     result.Get("body").Raw,
 		Time:        result.Get("time").String(),
 		MetaDataRaw: result.Get("metaData").String(),
@@ -37,13 +39,14 @@ func FromJSON(raw string) *streamevent.MsgBody {
 	}
 	if pm := result.Get("pm"); pm.Exists() {
 		item.Pm = &streamevent.PointMapping{
-			DeviceId:   pm.Get("deviceId").String(),
-			DeviceName: pm.Get("deviceName").String(),
-			Ext1:       pm.Get("ext1").String(),
-			Ext2:       pm.Get("ext2").String(),
-			Ext3:       pm.Get("ext3").String(),
-			Ext4:       pm.Get("ext4").String(),
-			Ext5:       pm.Get("ext5").String(),
+			DeviceId:     pm.Get("deviceId").String(),
+			DeviceName:   pm.Get("deviceName").String(),
+			BusinessType: pm.Get("businessType").String(),
+			Ext1:         pm.Get("ext1").String(),
+			Ext2:         pm.Get("ext2").String(),
+			Ext3:         pm.Get("ext3").String(),
+			Ext4:         pm.Get("ext4").String(),
+			Ext5:         pm.Get("ext5").String(),
 		}
 	}
 	return item

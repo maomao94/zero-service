@@ -9,6 +9,20 @@ import (
 	"github.com/dromara/carbon/v2"
 )
 
+func TestNowAdd(t *testing.T) {
+	t.Parallel()
+
+	got := NowAdd(-5 * time.Minute)
+	// 业务时区固定 Asia/Shanghai（+8h，无夏令时），不随进程运行环境变化。
+	if _, offset := got.Zone(); offset != 8*60*60 {
+		t.Fatalf("NowAdd() zone offset = %d seconds, want +8h", offset)
+	}
+	want := time.Now().Add(-5 * time.Minute)
+	if drift := got.Sub(want); drift < -2*time.Second || drift > 2*time.Second {
+		t.Fatalf("NowAdd() drift = %v, want within 2s", drift)
+	}
+}
+
 func TestFromTime(t *testing.T) {
 	t.Parallel()
 

@@ -5,20 +5,21 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
-	"zero-service/common/errx"
 	"zero-service/common/tsdbx"
-	"zero-service/third_party/extproto"
+	"zero-service/model"
 
+	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
-	"golang.org/x/sync/errgroup"
 )
 
+// QueryLatestLogic 最新快照查询。
 type QueryLatestLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
+// NewQueryLatestLogic 创建最新快照查询。
 func NewQueryLatestLogic(ctx context.Context, svcCtx *svc.ServiceContext) *QueryLatestLogic {
 	return &QueryLatestLogic{
 		ctx:    ctx,
@@ -27,46 +28,75 @@ func NewQueryLatestLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Query
 	}
 }
 
-// QueryLatest 批量查询点位的最新一条记录，用于实时监视与首页概览。
+// QueryLatest 在单一点位类型下按点位集合或站点/装置范围返回最新记录。
 func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.QueryLatestRes, error) {
-	if err := validateSelectors(in.GetPoints(), maxLatestPoints); err != nil {
+	filter, err := parseScope(in.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	info, err := parsePointType(in.GetPointType())
+	if err != nil {
+		return nil, err
+	}
+	pageSize, err := normalizePageSize(in.GetPageSize(), defaultPageSize, maxPageSize)
+	if err != nil {
+		return nil, err
+	}
+	cursor, err := decodeToken(in.GetPageToken())
+	if err != nil {
 		return nil, err
 	}
 
-	points := in.GetPoints()
-	result := make([]*iecscope.LatestPoint, len(points))
-	g, gctx := errgroup.WithContext(l.ctx)
-	g.SetLimit(queryConcurrency)
+	points, nextPageToken, err := listPointPage(l.ctx, l.svcCtx.DB, filter, info, pageSize, cursor)
+	if err != nil {
+		return nil, dbError(err)
+	}
+	if len(points) == 0 {
+		return &iecscope.QueryLatestRes{NextPageToken: nextPageToken}, nil
+	}
 
-	for i, point := range points {
-		i, point := i, point
-		result[i] = &iecscope.LatestPoint{Point: point}
-		g.Go(func() error {
-			table, _, filters, err := resolveQuery(point)
-			if err != nil {
-				return err
-			}
-			rows, err := l.svcCtx.Reader.Query(gctx, tsdbx.Query{
-				Table:   table,
-				Filters: filters,
-				Limit:   1,
-				Desc:    true,
-			})
-			if err != nil {
-				return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询时序数据失败")
-			}
-			if len(rows) == 0 {
-				return nil
-			}
+	ids := make([]string, 0, len(points))
+	for _, point := range points {
+		ids = append(ids, point.GetPointId())
+	}
+	selects := append(pointTags(), pointColumnsForLatest(info)...)
+	query := l.svcCtx.DB.From(info.stable).
+		Select(selects...).
+		Where(goqu.C("tag_point_id").In(ids))
+	var rows []pointRecordRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows); err != nil {
+		return nil, dbError(err)
+	}
+	records := make(map[string]*iecscope.PointRecord, len(rows))
+	for _, row := range rows {
+		records[row.PointID] = toPointRecord(row, info)
+	}
 
-			result[i].Found = true
-			result[i].Record = toPointRecord(rows[0])
-			return nil
+	// 设备名称统一取关系库当前名称，时序库只提供 device_id。
+	keys := make([]model.DeviceKey, 0, len(records))
+	for _, record := range records {
+		keys = append(keys, deviceKeyOf(record.GetStationId(), record.GetDeviceId()))
+	}
+	names := deviceNameMap(l.ctx, l.svcCtx, keys)
+
+	items := make([]*iecscope.LatestItem, 0, len(points))
+	for _, point := range points {
+		record, found := records[point.GetPointId()]
+		if !found {
+			continue // 跳过时序库中无数据的点位
+		}
+		key := deviceKeyOf(record.GetStationId(), record.GetDeviceId())
+		if name, ok := names[key]; ok {
+			point.DeviceName = name
+			record.DeviceName = name
+		}
+		items = append(items, &iecscope.LatestItem{
+			Point:  point,
+			Record: record,
 		})
 	}
-	if err := g.Wait(); err != nil {
-		return nil, err
-	}
-
-	return &iecscope.QueryLatestRes{Points: result}, nil
+	return &iecscope.QueryLatestRes{
+		Items:         items,
+		NextPageToken: nextPageToken,
+	}, nil
 }

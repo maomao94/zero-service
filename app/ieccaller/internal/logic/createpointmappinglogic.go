@@ -1,0 +1,131 @@
+package logic
+
+import (
+	"context"
+	"database/sql"
+	"strings"
+
+	"zero-service/app/ieccaller/ieccaller"
+	"zero-service/app/ieccaller/internal/svc"
+	"zero-service/common/errx"
+	"zero-service/common/iec104/util"
+	"zero-service/model"
+	"zero-service/third_party/extproto"
+
+	"github.com/zeromicro/go-zero/core/logx"
+)
+
+type CreatePointMappingLogic struct {
+	ctx    context.Context
+	svcCtx *svc.ServiceContext
+	logx.Logger
+}
+
+func NewCreatePointMappingLogic(ctx context.Context, svcCtx *svc.ServiceContext) *CreatePointMappingLogic {
+	return &CreatePointMappingLogic{
+		ctx:    ctx,
+		svcCtx: svcCtx,
+		Logger: logx.WithContext(ctx),
+	}
+}
+
+// 点位映射维护：创建（station + link_key + coa + ioa 唯一，link_id 由 link_key 自动推导）
+func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMappingReq) (*ieccaller.CreatePointMappingRes, error) {
+	store := l.svcCtx.DevicePointMappingStore
+	if store == nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "point mapping store is not initialized")
+	}
+
+	// 参数验证
+	// 验证必填参数
+	station := strings.TrimSpace(in.GetStation())
+	linkKey := strings.TrimSpace(in.GetLinkKey())
+	coa := in.GetCoa()
+	ioa := in.GetIoa()
+
+	if station == "" {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "station 不能为空")
+	}
+	if linkKey == "" {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "linkKey 不能为空")
+	}
+	if coa < 0 || coa > 65535 {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "coa 超出范围 [0, 65535]")
+	}
+	if ioa < 0 {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "ioa 不能为负数")
+	}
+
+	// 处理 device_id：为空时自动设置为 __unassigned__，支持显式传入 __unassigned__
+	deviceID := strings.TrimSpace(in.GetDeviceId())
+	if deviceID == "" {
+		deviceID = util.Unassigned
+	}
+
+	// 处理 business_type：为空时自动设置为 __unassigned__
+	businessType := strings.TrimSpace(in.GetBusinessType())
+	if businessType == "" {
+		businessType = util.Unassigned
+	}
+
+	// 验证设备是否属于对应场站（禁止跨站绑定）
+	if deviceID != util.Unassigned && l.svcCtx.IecDeviceStore != nil {
+		devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, station, []string{deviceID})
+		if err != nil {
+			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询设备失败")
+		}
+		if _, exists := devices[deviceID]; !exists {
+			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID,
+				"设备 "+deviceID+" 在场站 "+station+" 中不存在，不允许跨站绑定设备")
+		}
+	}
+
+	// 创建人/更新人取自调用上下文（用户或开放平台应用），不接受客户端伪造。
+	operator := currentOperator(l.ctx)
+
+	// 构造点位映射对象
+	mapping := &model.IecDevicePointMapping{
+		CreateUser:   operator,
+		UpdateUser:   operator,
+		Station:      station,
+		LinkKey:      linkKey,
+		Host:         strings.TrimSpace(in.GetHost()),
+		Port:         int(in.GetPort()),
+		Coa:          int(coa),
+		Ioa:          int(ioa),
+		DeviceId:     deviceID,
+		BusinessType: businessType,
+		EnablePush:   int(in.GetEnablePush()), // 直接使用用户传入的值，前端必传
+		Description:  sql.NullString{String: strings.TrimSpace(in.GetDescription()), Valid: in.GetDescription() != ""},
+		Ext1:         sql.NullString{String: strings.TrimSpace(in.GetExt1()), Valid: in.GetExt1() != ""},
+		Ext2:         sql.NullString{String: strings.TrimSpace(in.GetExt2()), Valid: in.GetExt2() != ""},
+		Ext3:         sql.NullString{String: strings.TrimSpace(in.GetExt3()), Valid: in.GetExt3() != ""},
+		Ext4:         sql.NullString{String: strings.TrimSpace(in.GetExt4()), Valid: in.GetExt4() != ""},
+		Ext5:         sql.NullString{String: strings.TrimSpace(in.GetExt5()), Valid: in.GetExt5() != ""},
+		DeptCode:     strings.TrimSpace(in.GetDeptCode()),
+	}
+
+	// 调用 model 层创建
+	created, err := store.Create(l.ctx, mapping)
+	if err != nil {
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_BIZ, err, "创建点位映射失败，(station, link_id, coa, ioa) 可能已存在")
+	}
+
+	// 清除该点位的缓存（本地）
+	if created.PointId.Valid && created.PointId.String != "" {
+		store.RemoveCache(l.ctx, created.PointId.String)
+	}
+
+	// 广播清除缓存（通知其他实例）
+	if created.PointId.Valid && created.PointId.String != "" {
+		if err := l.svcCtx.PushPbBroadcast(l.ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, &ieccaller.ClearPointMappingCacheReq{
+			Keys: []string{created.PointId.String},
+		}); err != nil {
+			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", created.PointId.String, err)
+		}
+	}
+
+	return &ieccaller.CreatePointMappingRes{
+		Mapping: toPbDevicePointMapping(created),
+	}, nil
+}

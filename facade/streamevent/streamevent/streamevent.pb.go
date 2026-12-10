@@ -674,34 +674,40 @@ type MsgBody struct {
 	MsgId string `protobuf:"bytes,1,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`
 	// 业务站点标识，来自采集配置，必填
 	Station string `protobuf:"bytes,2,opt,name=station,proto3" json:"station,omitempty"`
-	// 链路标识，来自采集配置；缺省由 host/port 生成
-	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	// 链路业务键，来自采集配置，用户手动维护的稳定身份锚点；
+	// link_id 由它可逆编码生成，host/port 变更时保持不变。
+	LinkKey string `protobuf:"bytes,3,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
+	// 链路技术标识，= h + base36(link_key)，由采集侧根据 link_key 计算
+	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 采集设备地址
-	Host string `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
+	Host string `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`
 	// 采集设备端口号
-	Port int32 `protobuf:"varint,5,opt,name=port,proto3" json:"port,omitempty"`
-	// 点位全局唯一标识，格式 <linkId>_<base36(coa + 0x00 + ioa)>
-	PointId string `protobuf:"bytes,6,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	Port int32 `protobuf:"varint,6,opt,name=port,proto3" json:"port,omitempty"`
+	// 点位全局唯一标识，格式 <linkId>_<coa>_<ioa>（明文十进制）
+	PointId string `protobuf:"bytes,7,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 104 类型英文名
-	Asdu string `protobuf:"bytes,7,opt,name=asdu,proto3" json:"asdu,omitempty"`
+	Asdu string `protobuf:"bytes,8,opt,name=asdu,proto3" json:"asdu,omitempty"`
 	// 104 类型标识符
-	AsduTypeId int32 `protobuf:"varint,8,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
+	AsduTypeId int32 `protobuf:"varint,9,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
 	// 业务汇总分类
-	PointType int32 `protobuf:"varint,9,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
+	PointType int32 `protobuf:"varint,10,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	// 公共地址（范围：1-65534,全局地址65535保留）
-	Coa uint32 `protobuf:"varint,10,opt,name=coa,proto3" json:"coa,omitempty"`
+	Coa uint32 `protobuf:"varint,11,opt,name=coa,proto3" json:"coa,omitempty"`
+	// 传送原因（COT），直接取自 ASDU 报文，不做名称映射：
+	// 3=突发/自发（真实变化），20=响应站召唤（总召唤快照）。
+	Cot int32 `protobuf:"varint,12,opt,name=cot,proto3" json:"cot,omitempty"`
 	// 信息体对象（结构随 asduTypeId 变化）
 	// JSON 文本，内容等价于 Kafka、MQTT 通道 payload 的 body 子对象；
 	// 按 typeId 解析为本文件对应的信息体 message，或直接转 map。
-	BodyRaw string `protobuf:"bytes,11,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
+	BodyRaw string `protobuf:"bytes,13,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
 	// 消息推送时间戳（格式：`YYYY-MM-DD HH:mm:ss.SSSSSS`,UTC+8时区）
-	Time string `protobuf:"bytes,12,opt,name=time,proto3" json:"time,omitempty"`
+	Time string `protobuf:"bytes,14,opt,name=time,proto3" json:"time,omitempty"`
 	// 应用级元数据（如：应用ID、用户信息、场站信息等）
 	// JSON 文本，键由采集配置决定、无固定结构，只能转 map。
-	MetaDataRaw string        `protobuf:"bytes,13,opt,name=meta_data_raw,json=metaDataRaw,proto3" json:"meta_data_raw,omitempty"`
-	Pm          *PointMapping `protobuf:"bytes,14,opt,name=pm,proto3" json:"pm,omitempty"`
+	MetaDataRaw string        `protobuf:"bytes,15,opt,name=meta_data_raw,json=metaDataRaw,proto3" json:"meta_data_raw,omitempty"`
+	Pm          *PointMapping `protobuf:"bytes,16,opt,name=pm,proto3" json:"pm,omitempty"`
 	// IEC104 帧关联ID（同一帧拆分出来的多条消息共享）
-	TraceId       string `protobuf:"bytes,15,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	TraceId       string `protobuf:"bytes,17,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -746,6 +752,13 @@ func (x *MsgBody) GetMsgId() string {
 func (x *MsgBody) GetStation() string {
 	if x != nil {
 		return x.Station
+	}
+	return ""
+}
+
+func (x *MsgBody) GetLinkKey() string {
+	if x != nil {
+		return x.LinkKey
 	}
 	return ""
 }
@@ -806,6 +819,13 @@ func (x *MsgBody) GetCoa() uint32 {
 	return 0
 }
 
+func (x *MsgBody) GetCot() int32 {
+	if x != nil {
+		return x.Cot
+	}
+	return 0
+}
+
 func (x *MsgBody) GetBodyRaw() string {
 	if x != nil {
 		return x.BodyRaw
@@ -847,6 +867,8 @@ type PointMapping struct {
 	DeviceId string `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 设备名称
 	DeviceName string `protobuf:"bytes,2,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 业务类型编码，来自 iec_device_point_mapping.business_type；未配置为空。
+	BusinessType string `protobuf:"bytes,3,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// 扩展字段1，如：alarm, normal, control等，用于主题拆分
 	Ext1 string `protobuf:"bytes,4,opt,name=ext1,proto3" json:"ext1,omitempty"`
 	// 扩展字段2
@@ -901,6 +923,13 @@ func (x *PointMapping) GetDeviceId() string {
 func (x *PointMapping) GetDeviceName() string {
 	if x != nil {
 		return x.DeviceName
+	}
+	return ""
+}
+
+func (x *PointMapping) GetBusinessType() string {
+	if x != nil {
+		return x.BusinessType
 	}
 	return ""
 }
@@ -1646,22 +1675,25 @@ type BitString32Info struct {
 	Ioa uint32 `protobuf:"varint,1,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 32 个独立设备状态（如开关、传感器、继电器）,每个比特位对应一个设备
 	Value uint32 `protobuf:"varint,2,opt,name=value,proto3" json:"value,omitempty"`
+	// 32 位比特串的二进制字符串，固定 32 位、最左为 bit31；
+	// 由 value 派生，业务侧可直接按位读取。
+	Bsi string `protobuf:"bytes,3,opt,name=bsi,proto3" json:"bsi,omitempty"`
 	// 品质
-	Qds uint32 `protobuf:"varint,3,opt,name=qds,proto3" json:"qds,omitempty"`
+	Qds uint32 `protobuf:"varint,4,opt,name=qds,proto3" json:"qds,omitempty"`
 	// 品质描述
-	QdsDesc string `protobuf:"bytes,4,opt,name=qds_desc,json=qdsDesc,proto3" json:"qds_desc,omitempty"`
+	QdsDesc string `protobuf:"bytes,5,opt,name=qds_desc,json=qdsDesc,proto3" json:"qds_desc,omitempty"`
 	// Overflow `true`=溢出,`false`=未溢出
-	Ov bool `protobuf:"varint,5,opt,name=ov,proto3" json:"ov,omitempty"`
+	Ov bool `protobuf:"varint,6,opt,name=ov,proto3" json:"ov,omitempty"`
 	// Blocked `true`=闭锁,`false`=未闭锁
-	Bl bool `protobuf:"varint,6,opt,name=bl,proto3" json:"bl,omitempty"`
+	Bl bool `protobuf:"varint,7,opt,name=bl,proto3" json:"bl,omitempty"`
 	// Substituted `true`=取代,`false`=未取代
-	Sb bool `protobuf:"varint,7,opt,name=sb,proto3" json:"sb,omitempty"`
+	Sb bool `protobuf:"varint,8,opt,name=sb,proto3" json:"sb,omitempty"`
 	// NotTopical `true`=非当前值,`false`=当前值
-	Nt bool `protobuf:"varint,8,opt,name=nt,proto3" json:"nt,omitempty"`
+	Nt bool `protobuf:"varint,9,opt,name=nt,proto3" json:"nt,omitempty"`
 	// Invalid `true`=无效,`false`=有效
-	Iv bool `protobuf:"varint,9,opt,name=iv,proto3" json:"iv,omitempty"`
+	Iv bool `protobuf:"varint,10,opt,name=iv,proto3" json:"iv,omitempty"`
 	// 时标（仅带时标的ASDU类型包含此字段）
-	Time          string `protobuf:"bytes,10,opt,name=time,proto3" json:"time,omitempty"`
+	Time          string `protobuf:"bytes,11,opt,name=time,proto3" json:"time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1708,6 +1740,13 @@ func (x *BitString32Info) GetValue() uint32 {
 		return x.Value
 	}
 	return 0
+}
+
+func (x *BitString32Info) GetBsi() string {
+	if x != nil {
+		return x.Bsi
+	}
+	return ""
 }
 
 func (x *BitString32Info) GetQds() uint32 {
@@ -2482,7 +2521,7 @@ func (x *PackedOutputCircuitInfo) GetTime() string {
 	return ""
 }
 
-// 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 stn/cdn，无 time）
+// 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 st/cd，无 time）
 type PackedSinglePointWithSCDInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -2490,9 +2529,9 @@ type PackedSinglePointWithSCDInfo struct {
 	// 状态变位检出
 	Scd uint32 `protobuf:"varint,2,opt,name=scd,proto3" json:"scd,omitempty"`
 	// `0`=开,`1`=合
-	Stn string `protobuf:"bytes,3,opt,name=stn,proto3" json:"stn,omitempty"`
+	St string `protobuf:"bytes,3,opt,name=st,proto3" json:"st,omitempty"`
 	// `0`=上次报告后未检出到状态变化,`1`=上次报告后至少检出到一次状态变化
-	Cdn string `protobuf:"bytes,4,opt,name=cdn,proto3" json:"cdn,omitempty"`
+	Cd string `protobuf:"bytes,4,opt,name=cd,proto3" json:"cd,omitempty"`
 	// 品质
 	Qds uint32 `protobuf:"varint,5,opt,name=qds,proto3" json:"qds,omitempty"`
 	// 品质描述
@@ -2555,16 +2594,16 @@ func (x *PackedSinglePointWithSCDInfo) GetScd() uint32 {
 	return 0
 }
 
-func (x *PackedSinglePointWithSCDInfo) GetStn() string {
+func (x *PackedSinglePointWithSCDInfo) GetSt() string {
 	if x != nil {
-		return x.Stn
+		return x.St
 	}
 	return ""
 }
 
-func (x *PackedSinglePointWithSCDInfo) GetCdn() string {
+func (x *PackedSinglePointWithSCDInfo) GetCd() string {
 	if x != nil {
-		return x.Cdn
+		return x.Cd
 	}
 	return ""
 }
@@ -3668,30 +3707,33 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x10PushChunkAsduReq\x12\x11\n" +
 	"\x04t_id\x18\x01 \x01(\tR\x03tId\x12/\n" +
 	"\bmsg_body\x18\x02 \x03(\v2\x14.streamevent.MsgBodyR\amsgBody\"\x12\n" +
-	"\x10PushChunkAsduRes\"\x96\x03\n" +
+	"\x10PushChunkAsduRes\"\xc3\x03\n" +
 	"\aMsgBody\x12\x15\n" +
 	"\x06msg_id\x18\x01 \x01(\tR\x05msgId\x12\x18\n" +
-	"\astation\x18\x02 \x01(\tR\astation\x12\x17\n" +
-	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x12\n" +
-	"\x04host\x18\x04 \x01(\tR\x04host\x12\x12\n" +
-	"\x04port\x18\x05 \x01(\x05R\x04port\x12\x19\n" +
-	"\bpoint_id\x18\x06 \x01(\tR\apointId\x12\x12\n" +
-	"\x04asdu\x18\a \x01(\tR\x04asdu\x12 \n" +
-	"\fasdu_type_id\x18\b \x01(\x05R\n" +
+	"\astation\x18\x02 \x01(\tR\astation\x12\x19\n" +
+	"\blink_key\x18\x03 \x01(\tR\alinkKey\x12\x17\n" +
+	"\alink_id\x18\x04 \x01(\tR\x06linkId\x12\x12\n" +
+	"\x04host\x18\x05 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x06 \x01(\x05R\x04port\x12\x19\n" +
+	"\bpoint_id\x18\a \x01(\tR\apointId\x12\x12\n" +
+	"\x04asdu\x18\b \x01(\tR\x04asdu\x12 \n" +
+	"\fasdu_type_id\x18\t \x01(\x05R\n" +
 	"asduTypeId\x12\x1d\n" +
 	"\n" +
-	"point_type\x18\t \x01(\x05R\tpointType\x12\x10\n" +
-	"\x03coa\x18\n" +
-	" \x01(\rR\x03coa\x12\x19\n" +
-	"\bbody_raw\x18\v \x01(\tR\abodyRaw\x12\x12\n" +
-	"\x04time\x18\f \x01(\tR\x04time\x12\"\n" +
-	"\rmeta_data_raw\x18\r \x01(\tR\vmetaDataRaw\x12)\n" +
-	"\x02pm\x18\x0e \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
-	"\btrace_id\x18\x0f \x01(\tR\atraceId\"\xb0\x01\n" +
+	"point_type\x18\n" +
+	" \x01(\x05R\tpointType\x12\x10\n" +
+	"\x03coa\x18\v \x01(\rR\x03coa\x12\x10\n" +
+	"\x03cot\x18\f \x01(\x05R\x03cot\x12\x19\n" +
+	"\bbody_raw\x18\r \x01(\tR\abodyRaw\x12\x12\n" +
+	"\x04time\x18\x0e \x01(\tR\x04time\x12\"\n" +
+	"\rmeta_data_raw\x18\x0f \x01(\tR\vmetaDataRaw\x12)\n" +
+	"\x02pm\x18\x10 \x01(\v2\x19.streamevent.PointMappingR\x02pm\x12\x19\n" +
+	"\btrace_id\x18\x11 \x01(\tR\atraceId\"\xd5\x01\n" +
 	"\fPointMapping\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
-	"deviceName\x12\x12\n" +
+	"deviceName\x12#\n" +
+	"\rbusiness_type\x18\x03 \x01(\tR\fbusinessType\x12\x12\n" +
 	"\x04ext1\x18\x04 \x01(\tR\x04ext1\x12\x12\n" +
 	"\x04ext2\x18\x05 \x01(\tR\x04ext2\x12\x12\n" +
 	"\x04ext3\x18\x06 \x01(\tR\x04ext3\x12\x12\n" +
@@ -3760,19 +3802,20 @@ const file_streamevent_proto_rawDesc = "" +
 	" \x01(\tR\x04time\"E\n" +
 	"\fStepPosition\x12\x10\n" +
 	"\x03val\x18\x01 \x01(\x05R\x03val\x12#\n" +
-	"\rhas_transient\x18\x02 \x01(\bR\fhasTransient\"\xca\x01\n" +
+	"\rhas_transient\x18\x02 \x01(\bR\fhasTransient\"\xdc\x01\n" +
 	"\x0fBitString32Info\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value\x12\x10\n" +
-	"\x03qds\x18\x03 \x01(\rR\x03qds\x12\x19\n" +
-	"\bqds_desc\x18\x04 \x01(\tR\aqdsDesc\x12\x0e\n" +
-	"\x02ov\x18\x05 \x01(\bR\x02ov\x12\x0e\n" +
-	"\x02bl\x18\x06 \x01(\bR\x02bl\x12\x0e\n" +
-	"\x02sb\x18\a \x01(\bR\x02sb\x12\x0e\n" +
-	"\x02nt\x18\b \x01(\bR\x02nt\x12\x0e\n" +
-	"\x02iv\x18\t \x01(\bR\x02iv\x12\x12\n" +
-	"\x04time\x18\n" +
-	" \x01(\tR\x04time\"\xd1\x01\n" +
+	"\x03bsi\x18\x03 \x01(\tR\x03bsi\x12\x10\n" +
+	"\x03qds\x18\x04 \x01(\rR\x03qds\x12\x19\n" +
+	"\bqds_desc\x18\x05 \x01(\tR\aqdsDesc\x12\x0e\n" +
+	"\x02ov\x18\x06 \x01(\bR\x02ov\x12\x0e\n" +
+	"\x02bl\x18\a \x01(\bR\x02bl\x12\x0e\n" +
+	"\x02sb\x18\b \x01(\bR\x02sb\x12\x0e\n" +
+	"\x02nt\x18\t \x01(\bR\x02nt\x12\x0e\n" +
+	"\x02iv\x18\n" +
+	" \x01(\bR\x02iv\x12\x12\n" +
+	"\x04time\x18\v \x01(\tR\x04time\"\xd1\x01\n" +
 	"\x16MeasuredValueFloatInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x02R\x05value\x12\x10\n" +
@@ -3840,12 +3883,12 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x02nt\x18\f \x01(\bR\x02nt\x12\x0e\n" +
 	"\x02iv\x18\r \x01(\bR\x02iv\x12\x12\n" +
 	"\x04msec\x18\x0e \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\x0f \x01(\tR\x04time\"\xe3\x01\n" +
+	"\x04time\x18\x0f \x01(\tR\x04time\"\xdf\x01\n" +
 	"\x1cPackedSinglePointWithSCDInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x10\n" +
-	"\x03scd\x18\x02 \x01(\rR\x03scd\x12\x10\n" +
-	"\x03stn\x18\x03 \x01(\tR\x03stn\x12\x10\n" +
-	"\x03cdn\x18\x04 \x01(\tR\x03cdn\x12\x10\n" +
+	"\x03scd\x18\x02 \x01(\rR\x03scd\x12\x0e\n" +
+	"\x02st\x18\x03 \x01(\tR\x02st\x12\x0e\n" +
+	"\x02cd\x18\x04 \x01(\tR\x02cd\x12\x10\n" +
 	"\x03qds\x18\x05 \x01(\rR\x03qds\x12\x19\n" +
 	"\bqds_desc\x18\x06 \x01(\tR\aqdsDesc\x12\x0e\n" +
 	"\x02ov\x18\a \x01(\bR\x02ov\x12\x0e\n" +

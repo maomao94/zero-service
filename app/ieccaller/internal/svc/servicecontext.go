@@ -6,7 +6,6 @@ import (
 	"math"
 	"time"
 	"zero-service/app/ieccaller/internal/config"
-	"zero-service/app/ieccaller/internal/model/gormmodel"
 	iecmqtt "zero-service/app/ieccaller/mqtt"
 	"zero-service/common/carbonx"
 	"zero-service/common/executorx"
@@ -21,6 +20,7 @@ import (
 	"zero-service/common/mqttx/broadcast"
 	"zero-service/common/tool"
 	"zero-service/facade/streamevent/streamevent"
+	"zero-service/model"
 
 	"github.com/zeromicro/go-queue/kq"
 	"github.com/zeromicro/go-zero/core/jsonx"
@@ -54,7 +54,9 @@ type ServiceContext struct {
 	mqttTopicTemplates []util.TopicTemplate
 
 	DB                      *gormx.DB
-	DevicePointMappingStore *gormmodel.DevicePointMappingStore
+	DevicePointMappingStore *model.DevicePointMappingStore
+	IecDeviceStore          *model.IecDeviceStore
+	BusinessTypeStore       *model.BusinessTypeStore
 }
 
 func NewServiceContext(c config.Config) *ServiceContext {
@@ -129,19 +131,22 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if len(c.DB.DataSource) > 0 {
 		db := gormx.MustOpenWithConf(c.DB)
 		if c.Mode == service.DevMode || c.Mode == service.TestMode {
-			db.MustAutoMigrate(&gormmodel.GormDevicePointMapping{})
+			db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
 		}
 		svcCtx.DB = db
-		svcCtx.DevicePointMappingStore = gormmodel.NewDevicePointMappingStore(db)
+		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
+		svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
+		svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(db)
 	}
 	return svcCtx
 }
 
 func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa uint) error {
+	// link_id 由 link_key 派生，不再用 host/port 计算，避免采集地址变更导致点位标识漂移。
+	if data.LinkId == "" && data.LinkKey != "" {
+		data.LinkId = util.LinkIDFromKey(data.LinkKey)
+	}
 	if data.PointId == "" {
-		if data.LinkId == "" {
-			data.LinkId = util.LinkID(data.Host, data.Port)
-		}
 		data.PointId = util.PointID(data.LinkId, uint32(data.Coa), int64(ioa))
 	}
 	key, _ := data.GetKey()
@@ -154,11 +159,31 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			// 继续推送
 		} else {
 			if !exist {
-				logx.WithContext(ctx).Debugf("no point mapping found, continue pushing | 未找到点位映射，继续推送, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
-				// 继续推送
-			} else {
+				// 首次遇到该点位：补建映射后入缓存，后续推送不再查库。
+				query, cacheErr = svc.DevicePointMappingStore.EnsureByAddr(ctx, model.PointMappingSeed{
+					Station: data.Station,
+					LinkKey: data.LinkKey,
+					LinkId:  data.LinkId,
+					Host:    data.Host,
+					Port:    data.Port,
+					Coa:     int(data.Coa),
+					Ioa:     int(ioa),
+					PointId: data.PointId,
+				})
+				if cacheErr != nil {
+					logx.WithContext(ctx).Errorf("point mapping ensure failed, skip push | 点位映射补建失败，跳过推送, error: %v, pointId: %s, msgId: %s", cacheErr, data.PointId, data.MsgId)
+					return nil
+				}
+			}
+			if query != nil {
 				if query.EnablePush != 1 {
 					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
+					return nil
+				}
+				// 未配置设备：直接推送，Pm 里设备信息为空。
+				// 已配置设备但设备表查不到：视为配置错误，跳过推送并打印 error。
+				if query.HasDeviceConfigured() && query.Device == nil {
+					logx.WithContext(ctx).Errorf("device not found for configured point, skip push | 点位已配置设备但设备不存在，跳过推送, pointId: %s, station: %s, deviceId: %s, msgId: %s", data.PointId, query.Station, query.DeviceId, data.MsgId)
 					return nil
 				}
 				data.Pm = query.ToPointMapping()

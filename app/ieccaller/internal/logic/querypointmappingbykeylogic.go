@@ -30,7 +30,7 @@ func (l *QueryPointMappingByKeyLogic) QueryPointMappingByKey(in *ieccaller.Query
 	if l.svcCtx.DevicePointMappingStore == nil {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "device point mapping model is not initialized")
 	}
-	pointID, err := resolvePointID(in.PointId, in.LinkId, in.Host, in.Port, in.Coa, in.Ioa)
+	pointID, err := resolvePointID(in.PointId, in.LinkId, in.Coa, in.Ioa)
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_PARAM_INVALID, err, "点位标识不合法")
 	}

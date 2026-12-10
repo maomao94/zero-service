@@ -1206,6 +1206,8 @@ func (m *MsgBody) validate(all bool) error {
 
 	// no validation rules for Station
 
+	// no validation rules for LinkKey
+
 	// no validation rules for LinkId
 
 	// no validation rules for Host
@@ -1221,6 +1223,8 @@ func (m *MsgBody) validate(all bool) error {
 	// no validation rules for PointType
 
 	// no validation rules for Coa
+
+	// no validation rules for Cot
 
 	// no validation rules for BodyRaw
 
@@ -1361,6 +1365,8 @@ func (m *PointMapping) validate(all bool) error {
 	// no validation rules for DeviceId
 
 	// no validation rules for DeviceName
+
+	// no validation rules for BusinessType
 
 	// no validation rules for Ext1
 
@@ -2210,6 +2216,8 @@ func (m *BitString32Info) validate(all bool) error {
 	// no validation rules for Ioa
 
 	// no validation rules for Value
+
+	// no validation rules for Bsi
 
 	// no validation rules for Qds
 
@@ -3085,9 +3093,9 @@ func (m *PackedSinglePointWithSCDInfo) validate(all bool) error {
 
 	// no validation rules for Scd
 
-	// no validation rules for Stn
+	// no validation rules for St
 
-	// no validation rules for Cdn
+	// no validation rules for Cd
 
 	// no validation rules for Qds
 

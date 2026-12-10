@@ -1,5 +1,8 @@
 Name: iecscope.rpc
 ListenOn: 0.0.0.0:21019
+# 单次请求最大处理时间。默认 2000ms 对万级点位链路的最新快照查询不够：
+# 点位分页需投影全部子表 tag（约 2s），查询总耗时约 2.3s，须显式放宽。
+Timeout: 10000
 Mode: dev
 Log:
   Encoding: plain
@@ -17,7 +20,7 @@ NacosConfig:
   ServiceName: iec-scope
 
 # 时序库只读连接，与 iecstash 写入侧指向同一个库。
-# 查询客户端按 Type 选择实现，调用方不感知底层时序库。
+# 本服务只支持 TDengine，Type 非 tdengine 会启动失败。
 Tsdb:
   Type: tdengine
   DBName: iec104
@@ -27,4 +30,17 @@ Tsdb:
   MaxIdleConns: 8
   ConnMaxLifetime: 30m
   ConnMaxIdleTime: 5m
+  # 是否打印 TDengine SQL 日志（语句、参数、耗时），默认 false。
+  # 仅测试/排查环境开启，开启后日志量显著增加。
+  TraceSQL: false
+# 自定义只读 SQL 开关，默认 false。开启后仅限内部使用，禁止通过开放网关暴露。
+RawQueryEnabled: false
+# 关系库配置（可选），用于业务类型字典与设备下拉。
+# 与 ieccaller 指向同一个库即可。
+#DB:
+#  DataSource: zxhc:password@tcp(127.0.0.1:3306)/allcore_cp_ng?charset=utf8mb4&parseTime=true&loc=Asia%2FShanghai
+#  MaxIdleConns: 10
+#  MaxOpenConns: 20
+#  SlowThreshold: 200ms
+#  LogLevel: error
 GracePeriod: 10s

@@ -96,6 +96,7 @@ streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单
 子表按 `<前缀>_<linkId>_<coa>_<ioa>` 自动创建，`linkId = h + base36(host + 0x00 + port)`，前缀见 [`docs/iec104/iec104.md`](../../docs/iec104/iec104.md)。
 业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
 点位映射字段（`device_id`、`device_name`、`ext_1` ~ `ext_5`）与 `trace_id` 随原始数据冗余写入。
+位视图派生列：`iec_bit_string32.bsi`（32 位二进制串）、`iec_packed_single_point.st` / `cd`（scd 低/高 16 位状态串），便于 SQL 直接按位使用。
 
 初始化命令（等价手动方式）：
 

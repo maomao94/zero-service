@@ -2,22 +2,28 @@ package logic
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
-	"zero-service/common/errx"
+	"zero-service/common/dbx"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
-	"zero-service/third_party/extproto"
 
+	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
+// QuerySeriesLogic 单点位曲线查询。
 type QuerySeriesLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
+// NewQuerySeriesLogic 创建单点位曲线查询。
 func NewQuerySeriesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *QuerySeriesLogic {
 	return &QuerySeriesLogic{
 		ctx:    ctx,
@@ -26,152 +32,176 @@ func NewQuerySeriesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Query
 	}
 }
 
-// QuerySeries 查询单点位时间序列，支持原始点与窗口降采样，用于曲线与报表。
+// QuerySeries 查询单点位原始曲线或窗口降采样曲线。
 func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.QuerySeriesRes, error) {
-	if err := validateSelector(in.GetPoint()); err != nil {
+	pointID := in.GetPointId()
+	if !util.ValidPointID(pointID) {
+		return nil, paramInvalid("pointId 格式不合法")
+	}
+	start, err := parseTimeParam("startTime", in.GetStartTime())
+	if err != nil {
 		return nil, err
 	}
-	if err := validateTimeRange(in.GetStartTime(), in.GetEndTime()); err != nil {
+	end, err := parseTimeParam("endTime", in.GetEndTime())
+	if err != nil {
 		return nil, err
 	}
-
-	pageSize := int(in.GetPageSize())
-	if pageSize < 0 || pageSize > maxSeriesPageSize {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_RANGE,
-			"pageSize 必须在 0-%d 之间", maxSeriesPageSize)
+	pageSize, err := normalizePageSize(in.GetPageSize(), defaultSeriesPageSize, maxSeriesPageSize)
+	if err != nil {
+		return nil, err
 	}
-	if pageSize == 0 {
-		pageSize = defaultSeriesPageSize
-	}
-
-	cursor, err := decodePageToken(in.GetPageToken())
+	cursor, err := decodeTimeToken(in.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
 
-	downsample := in.GetDownsample()
-	if downsample != nil {
-		if downsample.GetInterval() <= 0 {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_RANGE, "downsample.interval 必须大于 0")
-		}
-		// 窗口聚合没有时间范围会扫描整表，必须显式给出起止时间。
-		if in.GetStartTime() <= 0 || in.GetEndTime() <= 0 {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING,
-				"设置 downsample 时必须提供 startTime 与 endTime")
-		}
-	}
-
-	table, valueColumn, filters, err := resolveQuery(in.GetPoint())
+	info, found, err := resolvePointInfo(l.ctx, l.svcCtx.DB, pointID)
 	if err != nil {
-		return nil, err
+		return nil, dbError(err)
+	}
+	if !found {
+		return &iecscope.QuerySeriesRes{PointId: pointID}, nil
 	}
 
-	start, end := pageRange(in.GetStartTime(), in.GetEndTime(), cursor, in.GetDesc())
-	// 聚合查询的游标是窗口起点，翻页要跳过整个窗口；
-	// 只跳过 1 微秒时 TDengine 会重新对齐到同一窗口，导致重复返回。
-	if downsample != nil && cursor > 0 {
+	var (
+		rows      []seriesRow
+		valueType = info.valueType
+	)
+
+	if in.GetDownsample() == nil {
+		start, end = applyRawCursor(start, end, cursor, in.GetDesc())
+		query := l.svcCtx.DB.From(info.stable).
+			Select(goqu.C("ts"), seriesValueExpression(info).As("point_value")).
+			Where(goqu.C("tag_point_id").Eq(pointID)).
+			Order(goqu.C("ts").Asc()).
+			Limit(uint(pageSize + 1))
 		if in.GetDesc() {
-			next := cursor - downsample.GetInterval()
-			if next <= 0 {
-				next = cursor - 1
-			}
-			if end == 0 || next < end {
-				end = next
-			}
+			query = l.svcCtx.DB.From(info.stable).
+				Select(goqu.C("ts"), seriesValueExpression(info).As("point_value")).
+				Where(goqu.C("tag_point_id").Eq(pointID)).
+				Order(goqu.C("ts").Desc()).
+				Limit(uint(pageSize + 1))
+		}
+		query = applyTimeRange(query, start, end)
+		if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
+			return nil, dbError(err)
+		}
+	} else {
+		interval, err := parseDurationParam("downsample.interval", in.GetDownsample().GetInterval(), 0)
+		if err != nil {
+			return nil, err
+		}
+		if interval <= 0 {
+			return nil, paramInvalid("downsample.interval 必须大于 0")
+		}
+		if start.IsZero() || end.IsZero() {
+			return nil, paramMissing("设置 downsample 时必须提供 startTime 与 endTime")
+		}
+		if interval < minDownsampleInterval {
+			return nil, paramRange("downsample.interval 不能小于 1s")
+		}
+		if countWindows(start, end, interval) > maxDownsampleWindows {
+			return nil, paramRange("downsample 窗口数不能超过 %d，请缩小时间范围或调大 interval", maxDownsampleWindows)
+		}
+		start, end = applyWindowCursor(start, end, cursor, interval, in.GetDesc())
+		if info.valueColumn == "" {
+			return &iecscope.QuerySeriesRes{PointId: pointID}, nil
+		}
+		fn, err := aggFuncSQL(in.GetDownsample().GetFunc())
+		if err != nil {
+			return nil, err
+		}
+		alias := "point_value"
+		fnExpr := fmt.Sprintf("COUNT(%s)", info.valueColumn)
+		if fn != "COUNT" {
+			fnExpr = fmt.Sprintf("%s(CAST(%s AS DOUBLE))", fn, info.valueColumn)
+		}
+		valueExpr := goqu.L(fmt.Sprintf("%s AS %s", fnExpr, alias))
+		query := l.svcCtx.DB.From(info.stable).
+			Select(tsdbx.WStart().As("ts"), valueExpr).
+			Where(goqu.C("tag_point_id").Eq(pointID))
+		query = applyTimeRange(query, start, end)
+		suffix := energyIntervalClause(interval)
+		if in.GetDesc() {
+			suffix += " ORDER BY _wstart DESC LIMIT " + itoa(pageSize+1)
 		} else {
-			next := cursor + downsample.GetInterval()
-			if next > start {
-				start = next
-			}
+			suffix += " ORDER BY _wstart ASC LIMIT " + itoa(pageSize+1)
 		}
-	}
-	query := tsdbx.Query{
-		Table:   table,
-		Filters: filters,
-		Start:   start,
-		End:     end,
-		// 多取一条用于判断是否还有下一页。
-		Limit: pageSize + 1,
-		Desc:  in.GetDesc(),
-	}
-	valueKey := valueColumn
-	valueType := valueTypeOf(in.GetPoint().GetPointType())
-	if downsample != nil {
-		query.Agg = &tsdbx.Aggregate{
-			Interval:    downsample.GetInterval(),
-			Func:        aggFuncOf(downsample.GetFunc()),
-			ValueColumn: valueColumn,
+		if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
+			return nil, dbError(err)
 		}
-		valueKey = tsdbx.AggValueColumn
-		if downsample.GetFunc() == iecscope.AggregateFunc_AGG_FUNC_COUNT {
+		if in.GetDownsample().GetFunc() == iecscope.AggregateFunc_AGG_FUNC_COUNT {
 			valueType = iecscope.PointValueType_POINT_VALUE_TYPE_INT
 		}
 	}
 
-	rows, err := l.svcCtx.Reader.Query(l.ctx, query)
-	if err != nil {
-		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询时序数据失败")
-	}
-	hasMore := len(rows) > pageSize
-	if hasMore {
-		rows = rows[:pageSize]
-	}
-
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	points := make([]*iecscope.SeriesPoint, 0, len(rows))
 	for _, row := range rows {
 		points = append(points, &iecscope.SeriesPoint{
-			Ts:        rowTimeMicro(row, "ts"),
-			Value:     primaryValue(row, valueKey),
+			Ts:        formatMicroTime(row.Ts),
+			Value:     valueFloat(row.PointValue),
 			ValueType: valueType,
 		})
 	}
-
 	nextPageToken := ""
 	if hasMore && len(points) > 0 {
-		nextPageToken = encodePageToken(points[len(points)-1].GetTs())
+		nextPageToken = encodeTimeToken(rows[len(rows)-1].Ts.UnixMicro())
 	}
-
 	return &iecscope.QuerySeriesRes{
-		Point:         in.GetPoint(),
+		PointId:       pointID,
 		Points:        points,
 		NextPageToken: nextPageToken,
 	}, nil
 }
 
-// pageRange 把分页游标合并进时间范围：
-// 正序下一页从游标之后开始，倒序下一页到游标之前结束。
-func pageRange(start, end, cursor int64, desc bool) (int64, int64) {
+// seriesValueExpression 返回主值表达式，未知类型固定为 0。
+func seriesValueExpression(info pointTypeInfo) exp.Aliaseable {
+	if info.valueColumn == "" {
+		return goqu.L("0")
+	}
+	return goqu.C(info.valueColumn)
+}
+
+// applyRawCursor 把原始点游标并入时间范围。
+func applyRawCursor(start, end time.Time, cursor int64, desc bool) (time.Time, time.Time) {
 	if cursor <= 0 {
 		return start, end
 	}
+	boundary := time.UnixMicro(cursor)
 	if desc {
-		if end == 0 || cursor-1 < end {
-			end = cursor - 1
+		boundary = boundary.Add(-time.Microsecond)
+		if end.IsZero() || end.After(boundary) {
+			end = boundary
 		}
 		return start, end
 	}
-	if cursor+1 > start {
-		start = cursor + 1
+	boundary = boundary.Add(time.Microsecond)
+	if start.IsZero() || start.Before(boundary) {
+		start = boundary
 	}
 	return start, end
 }
 
-// aggFuncOf 把契约枚举映射为时序库聚合函数，未指定时按 AVG 处理。
-func aggFuncOf(fn iecscope.AggregateFunc) tsdbx.AggFunc {
-	switch fn {
-	case iecscope.AggregateFunc_AGG_FUNC_MAX:
-		return tsdbx.AggMax
-	case iecscope.AggregateFunc_AGG_FUNC_MIN:
-		return tsdbx.AggMin
-	case iecscope.AggregateFunc_AGG_FUNC_FIRST:
-		return tsdbx.AggFirst
-	case iecscope.AggregateFunc_AGG_FUNC_LAST:
-		return tsdbx.AggLast
-	case iecscope.AggregateFunc_AGG_FUNC_SUM:
-		return tsdbx.AggSum
-	case iecscope.AggregateFunc_AGG_FUNC_COUNT:
-		return tsdbx.AggCount
-	default:
-		return tsdbx.AggAvg
+// applyWindowCursor 把窗口游标并入时间范围，按窗口宽度跳窗。
+func applyWindowCursor(start, end time.Time, cursor int64, interval time.Duration, desc bool) (time.Time, time.Time) {
+	if cursor <= 0 {
+		return start, end
 	}
+	boundary := time.UnixMicro(cursor)
+	if desc {
+		// 上一页最后一个窗口起点是 boundary，该窗口本身已经完整返回；
+		// 下一页必须取 boundary 之前的数据，不能用 boundary-interval，
+		// 否则会跳过紧邻的上一窗口或把该窗口截断成只有起点一条记录。
+		boundary = boundary.Add(-time.Microsecond)
+		if end.IsZero() || end.After(boundary) {
+			end = boundary
+		}
+		return start, end
+	}
+	boundary = boundary.Add(interval)
+	if start.IsZero() || start.Before(boundary) {
+		start = boundary
+	}
+	return start, end
 }

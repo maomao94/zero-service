@@ -5,10 +5,9 @@ import (
 	"fmt"
 
 	"zero-service/app/ieccaller/ieccaller"
-	"zero-service/app/ieccaller/internal/model/gormmodel"
 	"zero-service/common/iec104/client"
-	"zero-service/common/iec104/util"
 	"zero-service/common/mqttx/broadcast"
+	"zero-service/model"
 
 	"github.com/duke-git/lancet/v2/convertor"
 	"github.com/wendy512/go-iecp5/asdu"
@@ -22,10 +21,10 @@ import (
 // 依赖只注入最小集（ClientManager / 点位映射存储），不注入 ServiceContext。
 type Broadcast struct {
 	clientMgr *client.ClientManager
-	store     *gormmodel.DevicePointMappingStore
+	store     *model.DevicePointMappingStore
 }
 
-func NewBroadcast(clientMgr *client.ClientManager, store *gormmodel.DevicePointMappingStore) *Broadcast {
+func NewBroadcast(clientMgr *client.ClientManager, store *model.DevicePointMappingStore) *Broadcast {
 	return &Broadcast{
 		clientMgr: clientMgr,
 		store:     store,
@@ -318,32 +317,19 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 				}
 			}
 		}
-		if len(in.KeyInfos) > 0 {
-			for _, info := range in.KeyInfos {
-				pointID := info.PointId
-				if pointID == "" {
-					linkID := info.LinkId
-					if linkID == "" && info.Host != "" && info.Port > 0 {
-						linkID = util.LinkID(info.Host, int(info.Port))
-					}
-					pointID = util.PointID(linkID, uint32(info.Coa), info.Ioa)
+		if len(in.DeviceInfos) > 0 {
+			for _, info := range in.DeviceInfos {
+				if info == nil || info.Station == "" || info.DeviceId == "" {
+					continue
 				}
-				key := b.store.GenerateCacheKey(pointID)
-				if _, exists := b.store.GetCache(ctx, key); exists {
-					if err := b.store.RemoveCache(ctx, key); err != nil {
-						logx.WithContext(ctx).WithFields(
-							logx.Field("component", "broadcast"),
-							logx.Field("channel", "mqtt"),
-							logx.Field("pointId", pointID),
-							logx.Field("host", info.Host),
-							logx.Field("port", info.Port),
-							logx.Field("coa", info.Coa),
-							logx.Field("ioa", info.Ioa),
-							logx.Field("error", err),
-						).Errorw("remove mqtt broadcast cache failed | 移除 MQTT 广播缓存失败")
-						continue
-					}
-					clearedCount++
+				if err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId); err != nil {
+					logx.WithContext(ctx).WithFields(
+						logx.Field("component", "broadcast"),
+						logx.Field("channel", "mqtt"),
+						logx.Field("station", info.Station),
+						logx.Field("deviceId", info.DeviceId),
+						logx.Field("error", err),
+					).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
 				}
 			}
 		}

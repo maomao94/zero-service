@@ -1,0 +1,591 @@
+import { useState } from 'react'
+import { Card, Table, Button, Input, Space, Modal, Form, message } from 'antd'
+import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ReloadOutlined, ClearOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import { invoke } from '../lib/api'
+import type { Settings } from '../lib/api'
+import type { DeviceItem } from '../types'
+import { StationSelect, LinkSelect, PointSelect } from '../components'
+import { useBusinessTypes } from '../hooks/useBusinessTypes'
+
+interface Props {
+  settings: Settings
+  onError: (message: string) => void
+}
+
+export function DevicesPage(props: Props) {
+  const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
+
+  // 筛选条件
+  const [stationId, setStationId] = useState('')
+  const [linkIds, setLinkIds] = useState<string[]>([])
+  const [pointIds, setPointIds] = useState<string[]>([])
+  const [keyword, setKeyword] = useState('')
+
+  // 分页数据
+  const [items, setItems] = useState<DeviceItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
+  const [loading, setLoading] = useState(false)
+
+  // 多选
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+
+  // CRUD 对话框
+  const [modalVisible, setModalVisible] = useState(false)
+  const [modalMode, setModalMode] = useState<'create' | 'edit'>('create')
+  const [form] = Form.useForm()
+
+  // 详情弹窗（查看设备绑定的点位）
+  const [detailModalVisible, setDetailModalVisible] = useState(false)
+  const [currentDevice, setCurrentDevice] = useState<DeviceItem | null>(null)
+  const [devicePoints, setDevicePoints] = useState<any[]>([])
+  const [devicePointsLoading, setDevicePointsLoading] = useState(false)
+  const [devicePointsTotal, setDevicePointsTotal] = useState(0)
+  const [devicePointsPageNum, setDevicePointsPageNum] = useState(1)
+  const [devicePointsPageSize, setDevicePointsPageSize] = useState(20)
+
+  // 查询设备列表（常规分页）
+  async function queryDevices(page: number, size: number) {
+    setLoading(true)
+    try {
+      const res = await invoke<{ items: DeviceItem[]; total: number; pageNum: number; pageSize: number }>(
+        props.settings,
+        'iecscope.listDevices',
+        {
+          stationId: stationId || undefined,
+          linkIds: linkIds.length > 0 ? linkIds : undefined,
+          pointIds: pointIds.length > 0 ? pointIds : undefined,
+          keyword: keyword || undefined,
+          pageSize: size,
+          pageNum: page,
+        }
+      )
+      setItems(res.items ?? [])
+      setTotal(res.total ?? 0)
+      setPageNum(res.pageNum ?? page)
+      setPageSize(res.pageSize ?? size)
+      props.onError('')
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(msg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 加载设备绑定的点位列表
+  async function loadDevicePoints(device: DeviceItem, page: number, size: number) {
+    setDevicePointsLoading(true)
+    try {
+      const res = await invoke<{ items: any[]; total: number }>(
+        props.settings,
+        'iecscope.listPoints',
+        {
+          stationId: device.stationId,
+          deviceIds: [device.deviceId],
+          pageSize: size,
+          pageNum: page,
+        }
+      )
+      setDevicePoints(res.items ?? [])
+      setDevicePointsTotal(res.total ?? 0)
+      setDevicePointsPageNum(page)
+      setDevicePointsPageSize(size)
+    } catch (error) {
+      message.error('加载设备点位失败')
+    } finally {
+      setDevicePointsLoading(false)
+    }
+  }
+
+  // 打开设备详情弹窗
+  function showDeviceDetails(device: DeviceItem) {
+    setCurrentDevice(device)
+    setDetailModalVisible(true)
+    setDevicePointsPageNum(1)
+    setDevicePointsPageSize(20)
+    void loadDevicePoints(device, 1, 20)
+  }
+
+  // 创建设备
+  async function createDevice(values: any) {
+    try {
+      await invoke(props.settings, 'ieccaller.createDevice', {
+        station: values.station,
+        deviceId: values.deviceId,
+        deviceName: values.deviceName,
+        deptCode: values.deptCode || '',
+      })
+      message.success('创建成功')
+      setModalVisible(false)
+      form.resetFields()
+      void queryDevices(pageNum, pageSize)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`创建失败: ${msg}`)
+    }
+  }
+
+  // 更新设备
+  async function updateDevice(values: any) {
+    try {
+      await invoke(props.settings, 'ieccaller.updateDevice', {
+        id: values.id,
+        deviceName: values.deviceName,
+        deptCode: values.deptCode || '',
+      })
+      message.success('更新成功')
+      setModalVisible(false)
+      form.resetFields()
+      void queryDevices(pageNum, pageSize)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`更新失败: ${msg}`)
+    }
+  }
+
+  // 删除设备
+  async function deleteDevice(record: DeviceItem) {
+    // 后端同样会校验关联点位；这里提前提示，避免发送注定失败的删除请求。
+    if (record.pointCount > 0) {
+      Modal.warning({
+        title: '无法删除',
+        content: `设备 ${record.deviceId} 下还有 ${record.pointCount} 个关联点位，请先在「点位映射」中解绑后再删除。`,
+        okText: '知道了',
+      })
+      return
+    }
+    Modal.confirm({
+      title: '确认删除',
+      content: `确定要删除设备 ${record.deviceId} 吗？删除后不可恢复。`,
+      okText: '删除',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          await invoke(props.settings, 'ieccaller.deleteDevice', {
+            id: record.id,
+          })
+          message.success('删除成功')
+          void queryDevices(pageNum, pageSize)
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          message.error(`删除失败: ${msg}`)
+        }
+      },
+    })
+  }
+
+  // 批量清空设备缓存
+  async function clearDeviceCache() {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请先选择要清空缓存的设备')
+      return
+    }
+
+    // 解析 selectedRowKeys（格式: station-deviceId）
+    const deviceInfos = selectedRowKeys.map((key) => {
+      const parts = String(key).split('-')
+      return {
+        station: parts[0],
+        deviceId: parts.slice(1).join('-'), // 处理 deviceId 中可能包含 '-' 的情况
+      }
+    })
+
+    Modal.confirm({
+      title: '确认清空缓存',
+      content: `确定要清空 ${selectedRowKeys.length} 个设备下所有点位的缓存吗？`,
+      onOk: async () => {
+        try {
+          const res = await invoke<{ clearedCount: number }>(
+            props.settings,
+            'ieccaller.clearPointMappingCache',
+            {
+              deviceInfos,
+            }
+          )
+          message.success(`成功清空 ${res.clearedCount} 个点位的缓存`)
+          setSelectedRowKeys([])
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          message.error(`清空缓存失败: ${msg}`)
+        }
+      },
+    })
+  }
+
+  // 打开新增对话框
+  function openCreateModal() {
+    setModalMode('create')
+    form.resetFields()
+    if (stationId) {
+      form.setFieldsValue({ station: stationId })
+    }
+    setModalVisible(true)
+  }
+
+  // 打开编辑对话框
+  function openEditModal(device: DeviceItem) {
+    setModalMode('edit')
+    form.setFieldsValue({
+      id: device.id,
+      station: device.stationId,
+      deviceId: device.deviceId,
+      deviceName: device.deviceName,
+      deptCode: device.deptCode,
+    })
+    setModalVisible(true)
+  }
+
+  // 提交表单
+  async function handleSubmit() {
+    try {
+      const values = await form.validateFields()
+      if (modalMode === 'create') {
+        await createDevice(values)
+      } else {
+        await updateDevice(values)
+      }
+    } catch (error) {
+      console.error('表单验证失败', error)
+    }
+  }
+
+  const columns: ColumnsType<DeviceItem> = [
+    {
+      title: '场站',
+      dataIndex: 'stationId',
+      key: 'station',
+      width: 120,
+    },
+    {
+      title: '设备ID',
+      dataIndex: 'deviceId',
+      key: 'deviceId',
+      width: 200,
+      render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+    },
+    {
+      title: '设备名称',
+      dataIndex: 'deviceName',
+      key: 'deviceName',
+      width: 200,
+      render: (text) => text || '-',
+    },
+    {
+      title: '机构编码',
+      dataIndex: 'deptCode',
+      key: 'deptCode',
+      width: 150,
+      render: (text) => text || '-',
+    },
+    {
+      title: '关联点位数',
+      dataIndex: 'pointCount',
+      key: 'pointCount',
+      width: 120,
+      align: 'right',
+      render: (val) => (val != null ? Number(val).toLocaleString() : '-'),
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'createTime',
+      key: 'createTime',
+      width: 180,
+      render: (text) => text || '-',
+    },
+    {
+      title: '更新时间',
+      dataIndex: 'updateTime',
+      key: 'updateTime',
+      width: 180,
+      render: (text) => text || '-',
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 150,
+      fixed: 'right',
+      render: (_, record) => (
+        <Space size="small">
+          <Button
+            type="link"
+            size="small"
+            icon={<SearchOutlined />}
+            onClick={() => showDeviceDetails(record)}
+          >
+            详情
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => openEditModal(record)}
+          >
+            编辑
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            onClick={() => deleteDevice(record)}
+          >
+            删除
+          </Button>
+        </Space>
+      ),
+    },
+  ]
+
+  return (
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>设备管理</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          设备信息维护，支持新增、编辑、删除、分页查询和批量清空设备缓存
+        </p>
+      </div>
+
+      <Card style={{ marginBottom: 16 }}>
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space wrap>
+            <StationSelect
+              settings={props.settings}
+              value={stationId}
+              onChange={(val) => { setStationId(val || ''); setPageNum(1); }}
+              style={{ width: 200 }}
+              placeholder="选择场站"
+              allowClear
+            />
+            <LinkSelect
+              settings={props.settings}
+              stationId={stationId}
+              value={linkIds}
+              onChange={(val) => { setLinkIds(val as string[]); setPageNum(1); }}
+              mode="tags"
+              placeholder="选择装置（可多选）"
+              style={{ width: 300 }}
+              allowClear
+            />
+            <PointSelect
+              settings={props.settings}
+              stationId={stationId}
+              value={pointIds}
+              onChange={(val) => { setPointIds(val as string[]); setPageNum(1); }}
+              mode="tags"
+              placeholder="选择点位（可多选）"
+              style={{ width: 300 }}
+              allowClear
+              maxCount={200}
+            />
+            <Input
+              placeholder="设备ID/名称关键词"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              style={{ width: 250 }}
+              allowClear
+              onPressEnter={() => { setPageNum(1); void queryDevices(1, pageSize); }}
+            />
+          </Space>
+          <Space>
+            <Button
+              type="primary"
+              icon={<SearchOutlined />}
+              onClick={() => { setPageNum(1); void queryDevices(1, pageSize); }}
+              loading={loading}
+            >
+              查询
+            </Button>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={() => void queryDevices(pageNum, pageSize)}
+              loading={loading}
+            >
+              刷新
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={openCreateModal}
+            >
+              新增设备
+            </Button>
+            <Button
+              icon={<ClearOutlined />}
+              onClick={clearDeviceCache}
+              disabled={selectedRowKeys.length === 0}
+            >
+              批量清空缓存 ({selectedRowKeys.length})
+            </Button>
+          </Space>
+        </Space>
+      </Card>
+
+      <Card title={`设备列表（共 ${total} 条）`}>
+        <Table
+          columns={columns}
+          dataSource={items}
+          rowKey={(record) => `${record.stationId}-${record.deviceId}`}
+          loading={loading}
+          rowSelection={{
+            selectedRowKeys,
+            onChange: setSelectedRowKeys,
+          }}
+          pagination={{
+            current: pageNum,
+            pageSize: pageSize,
+            total: total,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (total) => `共 ${total} 条`,
+            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
+            onChange: (page, size) => {
+              setPageNum(page)
+              setPageSize(size || pageSize)
+              void queryDevices(page, size || pageSize)
+            },
+          }}
+          locale={{ emptyText: '点击「查询」开始检索' }}
+          scroll={{ x: 1300 }}
+        />
+      </Card>
+
+      {/* CRUD 对话框 */}
+      <Modal
+        title={modalMode === 'create' ? '新增设备' : '编辑设备'}
+        open={modalVisible}
+        onOk={handleSubmit}
+        onCancel={() => { setModalVisible(false); form.resetFields(); }}
+        okText="确定"
+        cancelText="取消"
+        width={600}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          autoComplete="off"
+        >
+          {modalMode === 'edit' && (
+            <Form.Item name="id" noStyle>
+              <Input type="hidden" />
+            </Form.Item>
+          )}
+          <Form.Item
+            label="场站"
+            name="station"
+            rules={[{ required: true, message: '请选择场站' }]}
+          >
+            <StationSelect
+              settings={props.settings}
+              placeholder="选择场站"
+              disabled={modalMode === 'edit'}
+            />
+          </Form.Item>
+          <Form.Item
+            label="设备ID"
+            name="deviceId"
+            rules={[
+              { required: true, message: '请输入设备ID' },
+              { max: 64, message: '设备ID长度不能超过64个字符' },
+            ]}
+          >
+            <Input placeholder="设备ID（站点内唯一）" disabled={modalMode === 'edit'} />
+          </Form.Item>
+          <Form.Item
+            label="设备名称"
+            name="deviceName"
+            rules={[
+              { required: true, message: '请输入设备名称' },
+              { max: 128, message: '设备名称长度不能超过128个字符' },
+            ]}
+          >
+            <Input placeholder="设备名称" />
+          </Form.Item>
+          <Form.Item
+            label="机构编码"
+            name="deptCode"
+            rules={[{ max: 64, message: '机构编码长度不能超过64个字符' }]}
+          >
+            <Input placeholder="机构编码（可选）" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* 设备详情弹窗 - 显示绑定的点位列表 */}
+      <Modal
+        title={`设备详情 - ${currentDevice?.deviceId || ''}`}
+        open={detailModalVisible}
+        onCancel={() => {
+          setDetailModalVisible(false)
+          setCurrentDevice(null)
+          setDevicePoints([])
+        }}
+        footer={null}
+        width={1000}
+      >
+        {currentDevice && (
+          <div style={{ marginBottom: 16 }}>
+            <Space direction="vertical" size="small" style={{ width: '100%' }}>
+              <div><strong>场站：</strong>{currentDevice.stationId}</div>
+              <div><strong>设备名称：</strong>{currentDevice.deviceName || '-'}</div>
+              <div><strong>机构编码：</strong>{currentDevice.deptCode || '-'}</div>
+              <div><strong>关联点位数：</strong>{currentDevice.pointCount ?? '-'}</div>
+            </Space>
+          </div>
+        )}
+
+        <Table
+          columns={[
+            {
+              title: '点位ID',
+              dataIndex: 'pointId',
+              key: 'pointId',
+              width: 200,
+              render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+            },
+            {
+              title: '点位类型',
+              dataIndex: 'pointType',
+              key: 'pointType',
+              width: 100,
+            },
+            {
+              title: '业务类型',
+              dataIndex: 'businessType',
+              key: 'businessType',
+              width: 150,
+              render: (text) => businessTypeLabel(text),
+            },
+            {
+              title: '更新时间',
+              dataIndex: 'updateTime',
+              key: 'updateTime',
+              width: 180,
+            },
+          ]}
+          dataSource={devicePoints}
+          rowKey={(row) => row.pointId}
+          loading={devicePointsLoading}
+          pagination={{
+            current: devicePointsPageNum,
+            pageSize: devicePointsPageSize,
+            total: devicePointsTotal,
+            showSizeChanger: true,
+            showTotal: (total) => `共 ${total} 条`,
+            onChange: (page, size) => {
+              if (currentDevice) {
+                void loadDevicePoints(currentDevice, page, size)
+              }
+            },
+          }}
+          scroll={{ x: 800 }}
+          size="small"
+        />
+      </Modal>
+    </div>
+  )
+}

@@ -7,7 +7,7 @@ import (
 )
 
 func TestContextKeyContractAndGetters(t *testing.T) {
-	wantKeys := []string{"authorization", "user-id", "user-name", "dept-code", "auth-type"}
+	wantKeys := []string{"authorization", "user-id", "user-name", "dept-code", "auth-type", "app-id"}
 	if !reflect.DeepEqual(ContextKeys, wantKeys) {
 		t.Fatalf("ContextKeys = %#v, want %#v", ContextKeys, wantKeys)
 	}
@@ -19,6 +19,7 @@ func TestContextKeyContractAndGetters(t *testing.T) {
 	ctx = WithDeptCode(ctx, "dept-1")
 	ctx = WithAuthorization(ctx, "Bearer token")
 	ctx = WithAuthType(ctx, "user")
+	ctx = WithAppID(ctx, "app_123")
 	if got := GetUserId(ctx); got != "user-1" {
 		t.Fatalf("GetUserId() = %q", got)
 	}
@@ -34,6 +35,9 @@ func TestContextKeyContractAndGetters(t *testing.T) {
 	if got := GetAuthType(ctx); got != "user" {
 		t.Fatalf("GetAuthType() = %q", got)
 	}
+	if got := GetAppID(ctx); got != "app_123" {
+		t.Fatalf("GetAppID() = %q", got)
+	}
 
 	// String-key writes (go-zero JWT namespace) are NOT readable by getters:
 	// typed keys only, no compatibility fallback.
@@ -43,6 +47,7 @@ func TestContextKeyContractAndGetters(t *testing.T) {
 	strCtx = context.WithValue(strCtx, CtxDeptCodeKey, "string-dept")
 	strCtx = context.WithValue(strCtx, CtxAuthorizationKey, "String token")
 	strCtx = context.WithValue(strCtx, CtxAuthTypeKey, "string-user")
+	strCtx = context.WithValue(strCtx, CtxAppIdKey, "string-app")
 	if got := GetUserId(strCtx); got != "" {
 		t.Fatalf("string-key GetUserId() = %q, want empty (no fallback)", got)
 	}
@@ -57,6 +62,9 @@ func TestContextKeyContractAndGetters(t *testing.T) {
 	}
 	if got := GetAuthType(strCtx); got != "" {
 		t.Fatalf("string-key GetAuthType() = %q, want empty (no fallback)", got)
+	}
+	if got := GetAppID(strCtx); got != "" {
+		t.Fatalf("string-key GetAppID() = %q, want empty (no fallback)", got)
 	}
 
 	// Non-string values yield "".

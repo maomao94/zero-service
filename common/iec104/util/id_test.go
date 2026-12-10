@@ -5,29 +5,71 @@ import (
 	"testing"
 )
 
-func TestLinkID(t *testing.T) {
-	if got, want := LinkID("10.0.0.1", 2404), "h7gzcl69m2xgqadtno"; got != want {
-		t.Fatalf("LinkID = %q, want %q", got, want)
+func TestLinkIDFromKey(t *testing.T) {
+	// "a" = 0x61 = 97，base36(97) = "2p"。
+	if got, want := LinkIDFromKey("a"), "h2p"; got != want {
+		t.Fatalf("LinkIDFromKey(\"a\") = %q, want %q", got, want)
 	}
-	if got, want := LinkID("sub.example.com", 2404), "h9lniddvmoshfgprwiezv967x31wk"; got != want {
-		t.Fatalf("LinkID = %q, want %q", got, want)
-	}
-	if !ValidLinkID(LinkID("10.0.0.1", 2404)) {
+	if !ValidLinkID(LinkIDFromKey("station-a-link-1")) {
 		t.Fatal("ValidLinkID rejected a legal link ID")
 	}
-}
-
-func TestLinkIDDomainNoCollision(t *testing.T) {
-	// 直接替换 . 和 - 时 a-b.com 与 a.b-c.com 会撞成同一个段名。
-	if LinkID("a-b.com", 2404) == LinkID("a.b-c.com", 2404) {
-		t.Fatal("LinkID collision between different domains")
+	if got := LinkIDFromKey(""); got != "" {
+		t.Fatalf("LinkIDFromKey(\"\") = %q, want empty", got)
+	}
+	// 非法字符（中文、斜杠、空格、点号）与超长一律拒绝。
+	for _, bad := range []string{"站点", "a/b", "a b", "a.b", strings.Repeat("a", LinkKeyMaxBytes+1)} {
+		if got := LinkIDFromKey(bad); got != "" {
+			t.Fatalf("LinkIDFromKey(%q) = %q, want empty", bad, got)
+		}
 	}
 }
 
-func TestLinkIDCanonicalStability(t *testing.T) {
-	base := LinkID("example.com", 2404)
-	if LinkID("EXAMPLE.COM.", 2404) != base {
-		t.Fatal("LinkID should normalize case and trailing dot")
+func TestLinkIDFromKeyStableAcrossHostChange(t *testing.T) {
+	// link_id 只由 link_key 决定，host/port 不在入参里，天然不受采集地址变更影响。
+	a := LinkIDFromKey("station-a-link-1")
+	b := LinkIDFromKey("station-a-link-1")
+	if a != b {
+		t.Fatalf("LinkIDFromKey unstable: %q vs %q", a, b)
+	}
+}
+
+func TestLinkIDFromKeyNoCollision(t *testing.T) {
+	seen := map[string]string{}
+	for _, key := range []string{"a", "A", "a-b", "a_b", "station-a-link-1", "station-a-link-2"} {
+		id := LinkIDFromKey(key)
+		if other, ok := seen[id]; ok {
+			t.Fatalf("LinkIDFromKey collision: %q and %q -> %q", key, other, id)
+		}
+		seen[id] = key
+	}
+}
+
+func TestDecodeLinkKeyRoundTrip(t *testing.T) {
+	for _, key := range []string{"a", "station-a-link-1", strings.Repeat("a", LinkKeyMaxBytes)} {
+		id := LinkIDFromKey(key)
+		got, ok := DecodeLinkKey(id)
+		if !ok || got != key {
+			t.Fatalf("DecodeLinkKey(%q) = (%q, %v), want (%q, true)", id, got, ok, key)
+		}
+	}
+	// 非 link_key 编码产出、非规范写法、非法串全部解码失败。
+	for _, id := range []string{"", "h", "h0", "h0abc", "ABC", "h2p0"} {
+		if got, ok := DecodeLinkKey(id); ok {
+			t.Fatalf("DecodeLinkKey(%q) = (%q, true), want ok=false", id, got)
+		}
+	}
+}
+
+func TestValidLinkKey(t *testing.T) {
+	for _, key := range []string{"a", "A", "a-b", "a_b", "station-a-link-1", strings.Repeat("a", LinkKeyMaxBytes)} {
+		if !ValidLinkKey(key) {
+			t.Fatalf("ValidLinkKey(%q) = false, want true", key)
+		}
+	}
+	for _, key := range []string{"", "站点", "a/b", "a b", "a.b", strings.Repeat("a", LinkKeyMaxBytes+1)} {
+		if ValidLinkKey(key) {
+			t.Fatalf("ValidLinkKey(%q) = true, want false", key)
+		}
 	}
 }
 
@@ -47,25 +89,45 @@ func TestCanonicalHost(t *testing.T) {
 }
 
 func TestPointID(t *testing.T) {
-	linkID := LinkID("10.0.0.1", 2404)
-	if got, want := PointIDFromHost("10.0.0.1", 2404, 1, 1001), linkID+"_1z142qx"; got != want {
-		t.Fatalf("PointIDFromHost = %q, want %q", got, want)
+	// 明文十进制：<linkId>_<coa>_<ioa>。
+	const linkID = "h1knopqh9tnd48"
+	cases := []struct {
+		coa  uint32
+		ioa  int64
+		want string
+	}{
+		{1, 100, "h1knopqh9tnd48_1_100"},
+		{0, 0, "h1knopqh9tnd48_0_0"},
+		{65535, 16777215, "h1knopqh9tnd48_65535_16777215"},
 	}
-	if got, want := PointID(linkID, 1, 1001), linkID+"_1z142qx"; got != want {
-		t.Fatalf("PointID = %q, want %q", got, want)
+	for _, c := range cases {
+		if got := PointID(linkID, c.coa, c.ioa); got != c.want {
+			t.Fatalf("PointID(%q, %d, %d) = %q, want %q", linkID, c.coa, c.ioa, got, c.want)
+		}
 	}
-	if !ValidPointID(PointID(linkID, 1, 1001)) {
+	// 越界入参返回空串。
+	if got := PointID(linkID, 65536, 0); got != "" {
+		t.Fatalf("PointID coa overflow = %q, want empty", got)
+	}
+	if got := PointID(linkID, 1, -1); got != "" {
+		t.Fatalf("PointID ioa negative = %q, want empty", got)
+	}
+	if got := PointID("", 1, 100); got != "" {
+		t.Fatalf("PointID empty linkID = %q, want empty", got)
+	}
+	if !ValidPointID(PointID(LinkIDFromKey("station-a-link-1"), 1, 1001)) {
 		t.Fatal("ValidPointID rejected a legal point ID")
 	}
 }
 
 func TestPointIDDistinguishesLinkAndAddress(t *testing.T) {
-	base := PointIDFromHost("10.0.0.1", 2404, 1, 1001)
+	linkA := LinkIDFromKey("station-a-link-1")
+	linkB := LinkIDFromKey("station-a-link-2")
+	base := PointID(linkA, 1, 1001)
 	cases := map[string]string{
-		"same coa/ioa, different host": PointIDFromHost("10.0.0.2", 2404, 1, 1001),
-		"same host, different port":    PointIDFromHost("10.0.0.1", 2405, 1, 1001),
-		"same link, different coa":     PointIDFromHost("10.0.0.1", 2404, 2, 1001),
-		"same link, different ioa":     PointIDFromHost("10.0.0.1", 2404, 1, 1002),
+		"different link_key": PointID(linkB, 1, 1001),
+		"different coa":      PointID(linkA, 2, 1001),
+		"different ioa":      PointID(linkA, 1, 1002),
 	}
 	for name, got := range cases {
 		if got == base {
@@ -75,7 +137,7 @@ func TestPointIDDistinguishesLinkAndAddress(t *testing.T) {
 }
 
 func TestParsePointID(t *testing.T) {
-	linkID := LinkID("10.0.0.1", 2404)
+	linkID := LinkIDFromKey("station-a-link-1")
 	gotLink, coa, ioa, ok := ParsePointID(PointID(linkID, 1, 1001))
 	if !ok || gotLink != linkID || coa != 1 || ioa != 1001 {
 		t.Fatalf("ParsePointID = (%q, %d, %d, %v)", gotLink, coa, ioa, ok)
@@ -86,7 +148,7 @@ func TestParsePointID(t *testing.T) {
 }
 
 func TestValidPointID(t *testing.T) {
-	linkID := LinkID("10.0.0.1", 2404)
+	linkID := LinkIDFromKey("station-a-link-1")
 	valid := []string{
 		PointID(linkID, 1, 1001),
 		PointID(linkID, 0, 0),
@@ -127,9 +189,9 @@ func TestPointIDRejectsInvalidLinkID(t *testing.T) {
 
 func TestGeneratorMatchesValidator(t *testing.T) {
 	// 生成器产出的 ID 必须 100% 通过校验，且校验不接受等价但不同的写法。
-	hosts := []string{"10.0.0.1", "example.com", strings.Repeat("中", 10)}
-	for _, host := range hosts {
-		linkID := LinkID(host, 2404)
+	keys := []string{"a", "station-a-link-1", strings.Repeat("a", LinkKeyMaxBytes)}
+	for _, key := range keys {
+		linkID := LinkIDFromKey(key)
 		if !ValidLinkID(linkID) {
 			t.Fatalf("ValidLinkID(%q) rejected generated id", linkID)
 		}
@@ -149,8 +211,8 @@ func TestGeneratorMatchesValidator(t *testing.T) {
 
 func TestValidLinkID(t *testing.T) {
 	valid := []string{
-		LinkID("10.0.0.1", 2404),
-		LinkID("example.com", 65535),
+		LinkIDFromKey("station-a-link-1"),
+		LinkIDFromKey("station-a-link-2"),
 	}
 	for _, id := range valid {
 		if !ValidLinkID(id) {
@@ -215,8 +277,8 @@ func TestCheckHost(t *testing.T) {
 }
 
 func TestMaxEncodedLengths(t *testing.T) {
-	host := strings.Repeat("a", HostIDMaxBytes)
-	linkID := LinkID(host, 65535)
+	linkKey := strings.Repeat("a", LinkKeyMaxBytes)
+	linkID := LinkIDFromKey(linkKey)
 	if len(linkID) > LinkIDMaxBytes {
 		t.Fatalf("linkID length = %d, want <= %d", len(linkID), LinkIDMaxBytes)
 	}

@@ -41,6 +41,7 @@ var DefaultClaimAliases = map[string][]string{
 	CtxUserNameKey: {"user_name"},
 	CtxDeptCodeKey: {"dept_code"},
 	CtxAuthTypeKey: {"auth_type", "authType"},
+	CtxAppIdKey:    {"app_id", "appId"},
 }
 
 // IsValidAuthType reports whether v is a supported session identity type.

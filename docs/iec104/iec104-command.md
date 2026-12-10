@@ -187,7 +187,7 @@
 
 常用控制 TypeId 见[第 14 节](#14-全量-typeid-双向对照表)。
 
-## 12. 其他控制接口
+## 12. 其他控制与配置接口
 
 | RPC | TypeId | 说明 |
 | --- | --- | --- |
@@ -200,18 +200,17 @@
 
 #### `ClearPointMappingCache`
 
-清除点位映射缓存，支持批量操作。
+清除点位映射缓存，支持按点位或按设备批量清理。修改设备名称、业务类型或点位映射后调用，确保采集侧立即读到最新配置。
 
 **请求**：
 
 ```json
 {
-  "keys": ["192.168.1.100_1_0x000001"],
-  "keyInfos": [
+  "keys": ["h1h52i5nxbw9yhfa3m90_1001_2001"],
+  "deviceInfos": [
     {
-      "tagStation": "192.168.1.100_2404",
-      "coa": 1,
-      "ioa": 1
+      "station": "330KV",
+      "deviceId": "device_123"
     }
   ]
 }
@@ -219,8 +218,15 @@
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `keys` | string[] | 缓存 key 列表，格式为 `{host}_{coa}_{ioaHex}`。 |
-| `keyInfos` | CacheKeyInfo[] | 缓存 key 信息列表，用于根据 tagStation、coa、ioa 生成 key。 |
+| `keys` | string[] | 按点位清理，元素为 `pointId`，格式 `<linkId>_<coa>_<ioa>`。 |
+| `deviceInfos` | DeviceInfo[] | 按设备清理，清除该站点该设备下全部点位的缓存。 |
+
+**DeviceInfo 结构**：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `station` | string | 业务站点标识。 |
+| `deviceId` | string | 业务设备标识。 |
 
 **响应**：
 
@@ -234,13 +240,20 @@
 | --- | --- | --- |
 | `clearedCount` | int64 | 清除的缓存数量。 |
 
-**CacheKeyInfo 结构**：
+> 旧版的 `keyInfos`（host/port/coa/ioa 组合）已移除；缓存 key 统一为 `pm:<pointId>`。
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `tagStation` | string | 站点标识。 |
-| `coa` | int64 | 公共地址。 |
-| `ioa` | int64 | 信息对象地址。 |
+### 12.2 点位映射、设备与业务类型管理接口
+
+这些接口用于维护采集配置，不参与控制命令收发；详细字段见 [`ieccaller.proto`](../../app/ieccaller/ieccaller.proto)。
+
+| RPC | 说明 |
+| --- | --- |
+| `CreatePointMapping` / `UpdatePointMapping` | 创建 / 更新点位映射；不提供删除，停推用 `enable_push=0`。 |
+| `PageListPointMapping` | 分页查询映射，分页字段为 `pageNum` / `pageSize`，支持 `deviceIds`、`pointIds`、`businessType` 等过滤。 |
+| `QueryPointMappingById` | 按映射主键查询，`id` 为字符串 UUID。 |
+| `QueryPointMappingByKey` | 按 `pointId` 或 `linkId` + `coa` / `ioa` 查询。 |
+| `ListDevices` / `CreateDevice` / `UpdateDevice` / `DeleteDevice` / `QueryDeviceById` | 业务设备下拉与维护，`(station, deviceId)` 站点内唯一；存在关联点位时拒绝删除。 |
+| `ListBusinessTypes` / `CreateBusinessType` / `UpdateBusinessTypeStatus` | 业务类型字典与维护，`code` 唯一；创建后不可改码或删除，只能启停。 |
 
 ## 13. 响应和回执机制
 
@@ -362,7 +375,7 @@ IEC命令被设备拒绝: command rejected: cot=UnknownTypeID isNegative=true ty
 
 ---
 
-- **文档版本**：v2.0.0（2026-06-15）
+- **文档版本**：v2.1.0（2026-12-10）
 - **协议版本**：IEC 60870-5-104
 
 相关文档：

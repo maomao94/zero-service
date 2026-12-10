@@ -9,11 +9,13 @@ import (
 	"zero-service/common/executorx"
 	"zero-service/common/grpcx"
 	"zero-service/common/iec104/rawpoint"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tool"
 	"zero-service/common/tsdbx"
 	"zero-service/facade/streamevent/msgbody"
 	"zero-service/facade/streamevent/streamevent"
 
+	"github.com/tidwall/gjson"
 	"github.com/zeromicro/go-zero/core/executors"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
@@ -29,7 +31,7 @@ import (
 // 消息顺序一致，同一点位在任一落点内都不乱序。
 type ServiceContext struct {
 	Config  config.Config
-	pushers []*executorx.ChunkPusher[string]
+	pushers []*ASDUPusher
 	closers []func() error
 }
 
@@ -42,21 +44,21 @@ func NewServiceContext(c config.Config) *ServiceContext {
 
 	if c.Sink.Grpc.Enable {
 		client := newStreamEventClient(c.Sink.Grpc.StreamEventConf)
-		svcCtx.pushers = append(svcCtx.pushers, newGrpcPusher(
+		svcCtx.pushers = append(svcCtx.pushers, newASDUPusher(newGrpcPusher(
 			client,
 			c.Sink.Grpc.ChunkBytes,
 			c.Sink.Grpc.FlushInterval,
-		))
+		), c.Sink.Grpc.SkipUnassigned))
 	}
 
 	if c.Sink.Tsdb.Enable {
 		writer, err := tsdbx.New(c.Sink.Tsdb.Config, rawpoint.Schemas()...)
 		logx.Must(err)
-		svcCtx.pushers = append(svcCtx.pushers, newTsdbPusher(
+		svcCtx.pushers = append(svcCtx.pushers, newASDUPusher(newTsdbPusher(
 			writer,
 			c.Sink.Tsdb.ChunkBytes,
 			c.Sink.Tsdb.FlushInterval,
-		))
+		), c.Sink.Tsdb.SkipUnassigned))
 		svcCtx.closers = append(svcCtx.closers, writer.Close)
 	}
 
@@ -68,8 +70,46 @@ func NewServiceContext(c config.Config) *ServiceContext {
 }
 
 // Pushers 返回全部落点队列，顺序即 Consume 的写入顺序。
-func (s *ServiceContext) Pushers() []*executorx.ChunkPusher[string] {
+func (s *ServiceContext) Pushers() []*ASDUPusher {
 	return s.pushers
+}
+
+// ASDUPusher 单个落点的写入入口，按该落点自己的开关决定是否丢弃未配置映射的 ASDU。
+// gRPC 与时序库通道各自持有实例、各自独立控制，互不影响。
+type ASDUPusher struct {
+	queue          asduQueue
+	skipUnassigned bool
+}
+
+// asduQueue 落点队列的最小契约，便于测试时替换真实队列。
+type asduQueue interface {
+	Write(value string) error
+	Close()
+}
+
+func newASDUPusher(queue asduQueue, skipUnassigned bool) *ASDUPusher {
+	return &ASDUPusher{queue: queue, skipUnassigned: skipUnassigned}
+}
+
+// Write 入队一条 ASDU；开启 SkipUnassigned 且设备或业务类型未配置时直接丢弃，不入队。
+func (p *ASDUPusher) Write(value string) error {
+	if p.skipUnassigned && unassignedASDU(value) {
+		return nil
+	}
+	return p.queue.Write(value)
+}
+
+// Close 刷写并等待本落点队列排空。
+func (p *ASDUPusher) Close() {
+	p.queue.Close()
+}
+
+// unassignedASDU 解析报文中的 pm，判断设备或业务类型是否未配置。
+// pm 缺失、字段为空/__unassigned__/超长都视为未配置；报文非法时按未配置处理。
+func unassignedASDU(raw string) bool {
+	pm := gjson.Get(raw, "pm")
+	return util.IsUnassigned(pm.Get("deviceId").String(), util.DeviceIDMaxBytes) ||
+		util.IsUnassigned(pm.Get("businessType").String(), util.BusinessTypeMaxBytes)
 }
 
 // Close 刷写并释放全部落点资源。

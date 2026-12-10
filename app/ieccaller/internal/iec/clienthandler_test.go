@@ -21,11 +21,14 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 	logx.SetWriter(logx.NewWriter(&buf))
 	defer logx.Reset()
 
+	linkKey := "link-a"
+	linkID := util.LinkIDFromKey(linkKey)
 	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{
 		Host:    "127.0.0.1",
 		Port:    2404,
 		Station: "station-1",
-		LinkID:  util.LinkID("127.0.0.1", 2404),
+		LinkKey: linkKey,
+		LinkID:  linkID,
 		MetaData: map[string]any{
 			"stationId": "station-1",
 		},
@@ -42,7 +45,7 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 		Host:    clientCall.cfg.Host,
 		Port:    clientCall.cfg.Port,
 		Station: clientCall.cfg.Station,
-		LinkID:  util.LinkID(clientCall.cfg.Host, clientCall.cfg.Port),
+		LinkID:  linkID,
 	})
 	logx.WithContext(ctx).Error("asdu log context test")
 
@@ -52,7 +55,7 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 		`"host":"127.0.0.1"`,
 		`"port":2404`,
 		`"station":"station-1"`,
-		`"linkId":"` + util.LinkID("127.0.0.1", 2404) + `"`,
+		`"linkId":"` + linkID + `"`,
 		`"asdu":"M_SP_NA_1"`,
 		`"asduTypeId":1`,
 		`"asduTypeCh":"单点信息"`,
@@ -69,11 +72,14 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 
 func TestClientCallNewMsgBodyFillsCommonFields(t *testing.T) {
 	meta := map[string]any{"stationId": "station-1"}
+	linkKey := "link-a"
+	linkID := util.LinkIDFromKey(linkKey)
 	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{
 		Host:     "127.0.0.1",
 		Port:     2404,
 		Station:  "station-1",
-		LinkID:   util.LinkID("127.0.0.1", 2404),
+		LinkKey:  linkKey,
+		LinkID:   linkID,
 		MetaData: meta,
 	})
 	packet := &asdu.ASDU{
@@ -98,7 +104,13 @@ func TestClientCallNewMsgBodyFillsCommonFields(t *testing.T) {
 	if got.Port != 2404 {
 		t.Fatalf("expected port 2404, got %d", got.Port)
 	}
-	if want := util.PointID(util.LinkID("127.0.0.1", 2404), uint32(packet.CommonAddr), 1); got.PointId != want {
+	if got.LinkKey != linkKey {
+		t.Fatalf("expected linkKey %s, got %s", linkKey, got.LinkKey)
+	}
+	if got.LinkId != linkID {
+		t.Fatalf("expected linkId %s, got %s", linkID, got.LinkId)
+	}
+	if want := util.PointID(linkID, uint32(packet.CommonAddr), 1); got.PointId != want {
 		t.Fatalf("expected pointId %s, got %s", want, got.PointId)
 	}
 	if got.Asdu != client.GenTypeName(packet.Type) {
@@ -135,7 +147,8 @@ func TestClientCallNewMsgBodyFillsCommonFields(t *testing.T) {
 
 // 覆盖异步处理上下文：任务内带上整体超时的 deadline，并继承接收侧上下文的值。
 func TestClientCallTaskContextHasDeadlineAndInheritsValues(t *testing.T) {
-	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{Host: "127.0.0.1", Port: 2404, Station: "station-1", LinkID: util.LinkID("127.0.0.1", 2404)})
+	linkID := util.LinkIDFromKey("link-a")
+	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{Host: "127.0.0.1", Port: 2404, Station: "station-1", LinkKey: "link-a", LinkID: linkID})
 
 	parent := context.WithValue(context.Background(), "station", "station-1")
 	taskCtx, cancel := clientCall.newTaskContext(parent)
@@ -154,13 +167,17 @@ func TestClientCallTaskContextHasDeadlineAndInheritsValues(t *testing.T) {
 }
 
 func TestClientCallPushASDUKeepsNonBlockingSemantics(t *testing.T) {
-	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{Host: "127.0.0.1", Port: 2404, Station: "station-1", LinkID: util.LinkID("127.0.0.1", 2404)})
+	linkID := util.LinkIDFromKey("link-a")
+	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{Host: "127.0.0.1", Port: 2404, Station: "station-1", LinkKey: "link-a", LinkID: linkID})
 
 	err := clientCall.pushASDU(context.Background(), &types.MsgBody{
-		MsgId: "msg-1",
-		Host:  "127.0.0.1",
-		Port:  2404,
-		Body:  &types.SinglePointInfo{Ioa: 1},
+		MsgId:   "msg-1",
+		Station: "station-1",
+		LinkKey: "link-a",
+		LinkId:  linkID,
+		Host:    "127.0.0.1",
+		Port:    2404,
+		Body:    &types.SinglePointInfo{Ioa: 1},
 	}, 1)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
