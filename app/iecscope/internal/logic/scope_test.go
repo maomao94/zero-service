@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,12 @@ func TestTokenRoundTrip(t *testing.T) {
 	offset, err := decodeOffset(offsetToken)
 	if err != nil || offset != 42 {
 		t.Fatalf("decodeOffset() = %d, %v", offset, err)
+	}
+	if _, err := decodeOffset(dbx.EncodeIntCursor(math.MaxInt32 + 1)); err == nil {
+		t.Fatal("decodeOffset() error = nil for offset beyond int32")
+	}
+	if _, err := decodeOffset("not-base64!"); err == nil {
+		t.Fatal("decodeOffset() error = nil for invalid token")
 	}
 
 	// 测试点位统计游标编解码（各种排序方式）

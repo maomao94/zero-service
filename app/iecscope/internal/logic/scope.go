@@ -419,9 +419,13 @@ func decodeToken(token string) (string, error) {
 
 // decodeOffset 解析偏移量 pageToken，空 token 返回 0。
 // 编解码走 dbx 整数游标通用件，解析错误统一映射为 PAGINATION_INVALID。
+// 超过 int32 的偏移量在 32 位平台上会截断成非法值，这里统一按非法游标拒绝。
 func decodeOffset(token string) (int, error) {
 	raw, err := dbx.DecodeIntCursor(token)
 	if err != nil {
+		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	if raw > math.MaxInt32 {
 		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	return int(raw), nil
