@@ -530,6 +530,42 @@ code, .mono {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.input-with-toggle {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-toggle .text-input {
+  padding-right: 34px;
+}
+
+.input-toggle {
+  position: absolute;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.input-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.input-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 .form-actions {
   display: flex;
   gap: 8px;

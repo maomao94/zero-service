@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Database, AlertCircle } from 'lucide-react'
+import { Database, AlertCircle, Eye, EyeOff } from 'lucide-react'
 import type { Settings } from '../lib/api'
 import { invoke, ApiError, describeError } from '../lib/api'
 import { Card, Field } from '../components/ui'
@@ -23,6 +23,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
   const [baseUrl, setBaseUrl] = useState(settings.baseUrl || defaultGateway())
   const [appId, setAppId] = useState(settings.appId)
   const [secret, setSecret] = useState(settings.secret)
+  const [showSecret, setShowSecret] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
 
@@ -125,17 +126,30 @@ export function ConnectScreen({ settings, onSave }: Props) {
               />
             </Field>
             <Field label="应用密钥" hint="Application Secret">
-              <input
-                className="text-input"
-                type="password"
-                placeholder="sec_xxx"
-                value={secret}
-                onChange={(e) => setSecret(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleSave()
-                }}
-                disabled={connecting}
-              />
+              <div className="input-with-toggle">
+                <input
+                  className="text-input"
+                  type={showSecret ? 'text' : 'password'}
+                  placeholder="sec_xxx"
+                  value={secret}
+                  onChange={(e) => setSecret(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void handleSave()
+                  }}
+                  disabled={connecting}
+                />
+                <button
+                  type="button"
+                  className="input-toggle"
+                  aria-label={showSecret ? '隐藏密钥' : '显示密钥'}
+                  title={showSecret ? '隐藏密钥' : '显示密钥'}
+                  onClick={() => setShowSecret((v) => !v)}
+                  disabled={connecting}
+                  tabIndex={-1}
+                >
+                  {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </Field>
             <div className="connect-action">
               <button
