@@ -34,9 +34,6 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == nil {
-		return nil, paramMissing("pointType 不能为空")
-	}
 	info, err := parsePointType(in.GetPointType())
 	if err != nil {
 		return nil, err
@@ -62,7 +59,7 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	for _, point := range points {
 		ids = append(ids, point.GetPointId())
 	}
-	selects := append(pointTags(), pointColumnsForLatest(info, in.GetIncludeBodyRaw())...)
+	selects := append(pointTags(), pointColumnsForLatest(info)...)
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))
@@ -72,7 +69,7 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	}
 	records := make(map[string]*iecscope.PointRecord, len(rows))
 	for _, row := range rows {
-		records[row.PointID] = toPointRecord(row, info, in.GetIncludeBodyRaw())
+		records[row.PointID] = toPointRecord(row, info)
 	}
 
 	// 设备名称统一取关系库当前名称，时序库只提供 device_id。

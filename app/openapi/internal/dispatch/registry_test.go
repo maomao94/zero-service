@@ -47,11 +47,20 @@ func TestRegistryUnknownMethod(t *testing.T) {
 
 func TestRegistryInvalidData(t *testing.T) {
 	registry := NewRegistry(&fakePodEngine{}, nil, nil, nil, nil)
-	for _, data := range []string{`{"limit":"abc"}`, `{"unknownField":1}`, `{`} {
+	for _, data := range []string{`{"limit":"abc"}`, `{`} {
 		_, err := registry.Invoke(context.Background(), MethodPodList, data)
 		if !errx.IsErrorByPbCode(err, extproto.Code__1_00_PARAM) {
 			t.Fatalf("data %s error = %v, want 100020", data, err)
 		}
+	}
+}
+
+// TestRegistryIgnoresUnknownFields 未知字段按 go-zero 网关惯例忽略：
+// 既不报错，也不会透传给下游（proto 消息无对应槽位）。
+func TestRegistryIgnoresUnknownFields(t *testing.T) {
+	registry := NewRegistry(&fakePodEngine{listRes: &podengine.ListPodsRes{}}, nil, nil, nil, nil)
+	if _, err := registry.Invoke(context.Background(), MethodPodList, `{"unknownField":1,"limit":10}`); err != nil {
+		t.Fatalf("unknown field should be ignored, got error: %v", err)
 	}
 }
 

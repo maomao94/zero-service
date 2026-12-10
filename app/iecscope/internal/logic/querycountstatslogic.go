@@ -58,9 +58,6 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == nil {
-		return nil, paramMissing("pointType 不能为空")
-	}
 	info, err := parsePointType(in.GetPointType())
 	if err != nil {
 		return nil, err

@@ -51,9 +51,6 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	if err != nil {
 		return nil, err
 	}
-	if in.PointType == nil {
-		return nil, paramMissing("pointType 不能为空")
-	}
 	info, err := parsePointType(in.GetPointType())
 	if err != nil {
 		return nil, err
@@ -74,12 +71,16 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	if err != nil {
 		return nil, err
 	}
+	order, err := parsePointStatsOrder(in.GetOrder())
+	if err != nil {
+		return nil, err
+	}
 	cursor, err := decodePointStatsCursor(in.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
 	// 校验游标类型必须与当前排序一致（防止用户混用不同排序的游标）
-	if cursor.PointID != "" && cursor.Order != in.GetOrder() {
+	if cursor.PointID != "" && cursor.Order != order {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 与当前排序方式不匹配")
 	}
 
@@ -105,7 +106,6 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	query = applyTimeRange(query, start, end)
 
 	// 应用 keyset WHERE 条件（仅默认 point_id 排序）
-	order := in.GetOrder()
 	if order == iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED {
 		if whereExpr := buildPointStatsKeysetWhere(cursor); whereExpr != nil {
 			query = query.Where(whereExpr)
@@ -169,7 +169,7 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 		})
 	}
 
-	fillLastValues(l.ctx, l.svcCtx, page)
+	fillLastValues(l.ctx, l.svcCtx, page, start, end)
 
 	items := make([]*iecscope.PointStat, 0, len(page))
 	for _, row := range page {
@@ -200,8 +200,11 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	}, nil
 }
 
-// fillLastValues 为当前页点位补充最新值与设备名称。
-func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []pointStatRow) {
+// fillLastValues 为当前页点位补充统计窗口内的最新值与设备名称。
+//
+// last_value 必须与 last_ts 取自同一 [start, end] 窗口，否则历史区间统计会
+// 返回「窗口最后上报时间 + 当前全局最新值」的错位组合。
+func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []pointStatRow, start, end time.Time) {
 	if len(rows) == 0 {
 		return
 	}
@@ -219,6 +222,7 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 	query := svcCtx.DB.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))
+	query = applyTimeRange(query, start, end)
 	var result []statRow
 	if err := svcCtx.DB.ScanStructsSuffix(ctx, query, tsdbx.PartitionByTBNameClause, &result); err != nil {
 		logx.WithContext(ctx).Errorf("fill last values | 最新值补齐查询失败, reason: %s", err.Error())

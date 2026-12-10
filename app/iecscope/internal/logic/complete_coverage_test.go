@@ -314,7 +314,7 @@ func TestCompleteCoverage(t *testing.T) {
 		}
 	})
 
-	// 8. ListTables - 超表目录
+	// 8. ListTables - 超表目录（摘要）+ DescribeTable - 超表详情
 	t.Run("ListTables", func(t *testing.T) {
 		tables, err := NewListTablesLogic(ctx, svcCtx).ListTables(&iecscope.ListTablesReq{})
 		if err != nil {
@@ -323,40 +323,74 @@ func TestCompleteCoverage(t *testing.T) {
 		if len(tables.GetTables()) == 0 {
 			t.Fatal("应返回所有超表，但结果为空")
 		}
+		if tables.GetDatabase() == "" {
+			t.Fatal("目录响应缺少库名")
+		}
 
-		// 检查超表结构
 		for _, table := range tables.GetTables() {
 			if table.GetStable() == "" {
 				t.Fatal("超表名为空")
 			}
-			if len(table.GetColumns()) == 0 {
-				t.Fatalf("超表 %s 没有列", table.GetStable())
+			if table.GetComment() == "" {
+				t.Fatalf("超表 %s 缺少业务注释", table.GetStable())
 			}
-			if len(table.GetTags()) == 0 {
-				t.Fatalf("超表 %s 没有标签", table.GetStable())
+			if table.GetColumnCount() == 0 {
+				t.Fatalf("超表 %s 列数为 0", table.GetStable())
 			}
-			// 检查首列是否为时间戳
-			if table.GetColumns()[0].GetKind() != "timestamp" {
-				t.Fatalf("超表 %s 首列不是时间戳: %s", table.GetStable(), table.GetColumns()[0].GetKind())
+			if table.GetTagCount() == 0 {
+				t.Fatalf("超表 %s 标签数为 0", table.GetStable())
 			}
 		}
 		t.Logf("✓ 超表数: %d", len(tables.GetTables()))
 
-		// 精确查询单个超表
+		// 关键字过滤：表名精确命中
 		targetStable := "iec_single_point"
 		single, err := NewListTablesLogic(ctx, svcCtx).ListTables(&iecscope.ListTablesReq{
-			Stable: targetStable,
+			Keyword: targetStable,
 		})
 		if err != nil {
-			t.Fatalf("ListTables(stable) failed: %v", err)
+			t.Fatalf("ListTables(keyword) failed: %v", err)
 		}
 		if len(single.GetTables()) != 1 {
-			t.Fatalf("精确查询应返回 1 个超表，实际 %d", len(single.GetTables()))
+			t.Fatalf("关键字查询应返回 1 个超表，实际 %d", len(single.GetTables()))
 		}
 		if single.GetTables()[0].GetStable() != targetStable {
 			t.Fatalf("超表名不匹配: want %s, got %s", targetStable, single.GetTables()[0].GetStable())
 		}
-		t.Logf("✓ 精确查询超表: %s", targetStable)
+
+		// 详情：结构 + 注释 + 主值列
+		detail, err := NewDescribeTableLogic(ctx, svcCtx).DescribeTable(&iecscope.DescribeTableReq{Stable: targetStable})
+		if err != nil {
+			t.Fatalf("DescribeTable failed: %v", err)
+		}
+		if detail.GetSummary().GetStable() != targetStable {
+			t.Fatalf("详情超表名不匹配: %s", detail.GetSummary().GetStable())
+		}
+		if len(detail.GetColumns()) == 0 || len(detail.GetTags()) == 0 {
+			t.Fatal("详情缺少列或标签定义")
+		}
+		if detail.GetColumns()[0].GetKind() != "timestamp" {
+			t.Fatalf("首列不是时间戳: %s", detail.GetColumns()[0].GetKind())
+		}
+		if detail.GetColumns()[0].GetComment() == "" {
+			t.Fatal("列缺少业务注释")
+		}
+		valueCount := 0
+		for _, column := range detail.GetColumns() {
+			if column.GetIsValue() {
+				valueCount++
+			}
+		}
+		if valueCount != 1 {
+			t.Fatalf("主值列应恰好 1 个，实际 %d", valueCount)
+		}
+		t.Logf("✓ 详情 %s: columns=%d tags=%d ddl=%d bytes",
+			targetStable, len(detail.GetColumns()), len(detail.GetTags()), len(detail.GetDdl()))
+
+		// 未知超表应返回参数错误
+		if _, err := NewDescribeTableLogic(ctx, svcCtx).DescribeTable(&iecscope.DescribeTableReq{Stable: "not_exists"}); err == nil {
+			t.Fatal("未知超表应返回错误")
+		}
 	})
 
 	// 9. GetDataDictionary - 数据字典
@@ -422,7 +456,7 @@ func TestCompleteCoverage(t *testing.T) {
 		// 只指定站点
 		byStation, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 			Scope:     &iecscope.Scope{StationId: stationID},
-			PointType: ptPtr(floatType),
+			PointType: floatType,
 			PageSize:  5,
 		})
 		if err != nil {
@@ -443,7 +477,7 @@ func TestCompleteCoverage(t *testing.T) {
 
 			byPoints, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 				Scope:     &iecscope.Scope{PointIds: pointIDs},
-				PointType: ptPtr(floatType),
+				PointType: floatType,
 				PageSize:  10,
 			})
 			if err != nil {
@@ -465,7 +499,7 @@ func TestCompleteCoverage(t *testing.T) {
 
 			byDevice, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 				Scope:     &iecscope.Scope{StationId: stationID, DeviceIds: []string{deviceID}},
-				PointType: ptPtr(floatType),
+				PointType: floatType,
 				PageSize:  5,
 			})
 			if err != nil {
@@ -480,7 +514,7 @@ func TestCompleteCoverage(t *testing.T) {
 
 			byBusinessType, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 				Scope:     &iecscope.Scope{StationId: stationID, BusinessTypes: []string{businessType}},
-				PointType: ptPtr(floatType),
+				PointType: floatType,
 				PageSize:  5,
 			})
 			if err != nil {
@@ -489,21 +523,9 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Logf("✓ 按业务类型查询: %d 条", len(byBusinessType.GetItems()))
 		}
 
-		// 包含完整 body_raw
-		if len(byStation.GetItems()) > 0 {
-			withBody, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
-				Scope:          &iecscope.Scope{StationId: stationID},
-				PointType:      ptPtr(floatType),
-				PageSize:       1,
-				IncludeBodyRaw: true,
-			})
-			if err != nil {
-				t.Fatalf("QueryLatest(body_raw) failed: %v", err)
-			}
-			if len(withBody.GetItems()) > 0 && withBody.GetItems()[0].GetRecord().GetBodyRaw() == "" {
-				t.Fatal("请求 body_raw 但返回为空")
-			}
-			t.Logf("✓ 包含 body_raw")
+		// 记录始终携带完整 body_raw
+		if len(byStation.GetItems()) > 0 && byStation.GetItems()[0].GetRecord().GetBodyRaw() == "" {
+			t.Fatal("记录未返回 body_raw")
 		}
 	})
 
@@ -624,7 +646,7 @@ func TestCompleteCoverage(t *testing.T) {
 		// 获取按数据量排序的第一页
 		page1, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 			Scope:     &iecscope.Scope{StationId: stationID},
-			PointType: ptPtr(floatType),
+			PointType: floatType,
 			StartTime: "2026-12-04 10:00:00",
 			EndTime:   "2026-12-04 12:00:00",
 			Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
@@ -640,7 +662,7 @@ func TestCompleteCoverage(t *testing.T) {
 		// 尝试用不同排序方式使用该游标（应该报错）
 		_, err = NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 			Scope:     &iecscope.Scope{StationId: stationID},
-			PointType: ptPtr(floatType),
+			PointType: floatType,
 			StartTime: "2026-12-04 10:00:00",
 			EndTime:   "2026-12-04 12:00:00",
 			Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, // 切换排序
@@ -713,7 +735,7 @@ func TestCompleteCoverage(t *testing.T) {
 		for _, group := range groups {
 			res, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 				Scope:     &iecscope.Scope{StationId: stationID},
-				PointType: ptPtr(floatType),
+				PointType: floatType,
 				StartTime: "2026-12-04 10:00:00",
 				EndTime:   "2026-12-04 11:00:00",
 				Interval:  "1h",
@@ -771,7 +793,7 @@ func TestCompleteCoverage(t *testing.T) {
 		for _, tc := range testCases {
 			res, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 				Scope:       &iecscope.Scope{StationId: stationID},
-				PointType:   ptPtr(floatType),
+				PointType:   floatType,
 				StartTime:   tc.startTime,
 				EndTime:     tc.endTime,
 				Granularity: tc.granularity,

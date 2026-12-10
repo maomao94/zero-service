@@ -272,6 +272,116 @@ INTERVAL(1d, 16h)
 ORDER BY ts, station_id;
 
 -- ---------------------------------------------------------------------------
+-- 4.5 点位统计（QueryPointStats，GROUP BY TBNAME + keyset 游标分页）
+-- ---------------------------------------------------------------------------
+-- 场景：按数据量 / 最近上报时间对点位排序并翻页。
+-- 注意：
+--   1. data_count、last_ts 是 GROUP BY 之后的聚合结果，不能放在 WHERE，
+--      只能放在 HAVING。
+--   2. TDengine 的 HAVING 不支持引用 SELECT 别名（会报 Invalid column name），
+--      必须直接写 COUNT(*) / LAST(ts)，不能写 data_count / last_ts。
+--   3. 游标 = 上一页最后一行的 (排序值, point_id)，唯一性由整个元组保证：
+--      data_count / last_ts 单字段都可能大量重复（同窗口内同 data_count 的
+--      点位可达数千），point_id 在结果集中唯一，用于并列值兜底，
+--      避免相同 data_count / last_ts 时重复或漏行。
+--   4. LIMIT pageSize + 1，多取一行仅用于判断是否还有下一页。
+
+-- 首页：按数据量倒序（无游标）
+SELECT TBNAME AS table_name,
+       tag_point_id AS point_id,
+       tag_station AS station_id,
+       tag_link_id AS link_id,
+       tag_device_id AS device_id,
+       tag_business_type AS business_type,
+       COUNT(*) AS data_count,
+       FIRST(ts) AS first_ts,
+       LAST(ts) AS last_ts,
+       SUM(CASE WHEN iv THEN 1 ELSE 0 END) AS invalid_count
+FROM iec104.iec_measured_float
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-09 12:00:00+08:00'
+  AND ts <= '2026-12-10 12:00:00+08:00'
+GROUP BY TBNAME
+ORDER BY data_count DESC, tag_point_id ASC
+LIMIT 201;  -- pageSize 200 + 1
+
+-- 下一页：按数据量倒序（游标 = 上一页最后一行的 data_count + point_id）
+SELECT TBNAME AS table_name,
+       tag_point_id AS point_id,
+       COUNT(*) AS data_count,
+       LAST(ts) AS last_ts
+FROM iec104.iec_measured_float
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-09 12:00:00+08:00'
+  AND ts <= '2026-12-10 12:00:00+08:00'
+GROUP BY TBNAME
+HAVING (COUNT(*) < 119)
+    OR (COUNT(*) = 119 AND tag_point_id > '<last_point_id>')
+ORDER BY data_count DESC, tag_point_id ASC
+LIMIT 201;
+
+-- 下一页：按最近上报升序（断流优先，游标 = 上一页最后一行的 last_ts + point_id）
+SELECT TBNAME AS table_name,
+       tag_point_id AS point_id,
+       COUNT(*) AS data_count,
+       LAST(ts) AS last_ts
+FROM iec104.iec_measured_float
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-09 12:00:00+08:00'
+  AND ts <= '2026-12-10 12:00:00+08:00'
+GROUP BY TBNAME
+HAVING (LAST(ts) > '2026-12-10 12:02:34.134732')
+    OR (LAST(ts) = '2026-12-10 12:02:34.134732' AND tag_point_id > '<last_point_id>')
+ORDER BY last_ts ASC, tag_point_id ASC
+LIMIT 201;
+
+-- 下一页：按最近上报倒序（游标 = 上一页最后一行的 last_ts + point_id）
+SELECT TBNAME AS table_name,
+       tag_point_id AS point_id,
+       COUNT(*) AS data_count,
+       LAST(ts) AS last_ts
+FROM iec104.iec_measured_float
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-09 12:00:00+08:00'
+  AND ts <= '2026-12-10 12:00:00+08:00'
+GROUP BY TBNAME
+HAVING (LAST(ts) < '2026-12-10 12:02:41.826524')
+    OR (LAST(ts) = '2026-12-10 12:02:41.826524' AND tag_point_id > '<last_point_id>')
+ORDER BY last_ts DESC, tag_point_id ASC
+LIMIT 201;
+
+-- 默认排序（按 point_id 升序）：排序值是 tag 列，可以直接在 WHERE 上做 keyset，
+-- 不需要 HAVING（查询性能最好，同时支持断流过滤 last_ts_before 走 HAVING）。
+SELECT TBNAME AS table_name, tag_point_id AS point_id, COUNT(*) AS data_count
+FROM iec104.iec_measured_float
+WHERE tag_station = '<station>'
+  AND ts >= '2026-12-09 12:00:00+08:00'
+  AND ts <= '2026-12-10 12:00:00+08:00'
+  AND tag_point_id > '<last_point_id>'
+GROUP BY TBNAME
+ORDER BY tag_point_id ASC
+LIMIT 201;
+
+-- 4.5.1 当前页点位的最新值（必须与 last_ts 同一时间窗口）
+-- QueryPointStats 的 last_value 取窗口内最后一行；不能查全局 LAST_ROW，
+-- 否则历史区间会出现「窗口 last_ts + 全局最新值」的错位组合。
+SELECT TBNAME AS table_name,
+       tag_point_id AS point_id,
+       tag_station AS station_id,
+       tag_link_id AS link_id,
+       tag_coa AS coa,
+       tag_ioa AS ioa,
+       tag_device_id AS device_id,
+       tag_business_type AS business_type,
+       LAST_ROW(ts)          AS last_ts,
+       LAST_ROW(ioa_value)   AS last_value
+FROM iec104.iec_measured_float
+WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
+  AND ts >= '2026-12-09 12:00:00+08:00'
+  AND ts <= '2026-12-10 12:00:00+08:00'
+PARTITION BY TBNAME;
+
+-- ---------------------------------------------------------------------------
 -- 5. 点位级统计（PARTITION BY TBNAME + INTERVAL）
 -- ---------------------------------------------------------------------------
 -- 场景：列举指定点位集合（≤200 个），每点位每窗口独立统计。
@@ -327,9 +437,10 @@ WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
 PARTITION BY TBNAME
 INTERVAL(1h);
 
--- 5.3 点位级统计的分页：Go 侧排序后分页，不能在 SQL 层 ORDER BY
--- TDengine PARTITION BY TBNAME 返回结果顺序不确定，必须 Go 侧排序。
--- 参考接口：QueryPointConsumption / QueryPointAnalogStats。
+-- 5.3 点位级统计的分页
+-- QueryPointConsumption / QueryPointAnalogStats 已把排序与分页下推到 SQL：
+-- ORDER BY _wstart, <分组列> LIMIT pageSize+1 [OFFSET n]，
+-- Go 侧只裁剪 LIMIT 多取的探测行，不做内存排序与切片。
 
 -- ---------------------------------------------------------------------------
 -- 5.4 计数统计（QueryCountStats，PARTITION BY tag 或 TBNAME + INTERVAL）

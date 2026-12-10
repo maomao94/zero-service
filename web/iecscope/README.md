@@ -11,7 +11,7 @@ IEC 104 动环数据的只读查询前端，对接 `app/iecscope`，经 `app/ope
 - 曲线分析：单点位原始点或窗口降采样，含悬停十字线与极值统计
 - 原始记录：排查 / 审计 / 回放，可选返回协议 `bodyRaw`
 - 统计分析：类型统计、点位统计、累计量、模拟量
-- SQL 管理器：只读 SQL、对象树（`ListTables`）、执行历史
+- SQL 管理器：只读 SQL、对象树（`ListTables` + `DescribeTable`）、执行历史
 - 数据字典：点位类型、ASDU、品质等固定枚举
 
 ## 连接配置
@@ -57,4 +57,6 @@ location /iecscope/ {
 ## 注意
 
 - `iecscope.queryRaw` 仅在测试环境开启（`iecscope.yaml` 的 `RawQueryEnabled: true`），生产必须保持 `false`。
+- `queryRaw` 限额：默认 500 行 / 上限 5000 行，超时默认 5s / 上限 30s，单元格超过 `cellMaxChars` 裁剪；越界按上限执行，不报错。
+- `listTables` 只返回超表摘要，字段/标签与 DDL 通过 `describeTable` 按需获取。
 - 网关的 Basic 鉴权只校验应用有效性，不区分应用可调用的 method；SQL 查询的红线由 `RawQueryEnabled` 兜底。

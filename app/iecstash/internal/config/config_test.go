@@ -36,6 +36,9 @@ func TestLoadExampleConfig(t *testing.T) {
 	if c.Sink.Tsdb.ChunkBytes != 262144 || c.Sink.Tsdb.FlushInterval != 100*time.Millisecond {
 		t.Fatalf("unexpected tsdb sink chunk config %+v", c.Sink.Tsdb)
 	}
+	if c.Sink.Grpc.SkipUnassigned || c.Sink.Tsdb.SkipUnassigned {
+		t.Fatal("example config should keep unassigned asdu by default")
+	}
 	if c.KafkaASDUConfig.CommitInOrder {
 		t.Fatal("CommitInOrder only orders commits, not handler execution; use Consumers=1/Processors=1")
 	}
@@ -73,5 +76,39 @@ Sink:
 	}
 	if c.Sink.Tsdb.MaxRowsPerStmt != 800 || c.Sink.Tsdb.MaxSQLBytes != 1048576 {
 		t.Fatalf("unexpected tsdb config defaults %+v", c.Sink.Tsdb.Config)
+	}
+	if c.Sink.Grpc.SkipUnassigned || c.Sink.Tsdb.SkipUnassigned {
+		t.Fatal("SkipUnassigned should default to false for both sinks")
+	}
+}
+
+func TestSinkSkipUnassignedPerChannel(t *testing.T) {
+	var c Config
+	if err := conf.LoadFromYamlBytes([]byte(`
+Name: iecstash
+ListenOn: 127.0.0.1:11008
+KafkaASDUConfig:
+  Brokers: [127.0.0.1:9094]
+  Topic: asdu
+  Group: iec-stash
+Sink:
+  Grpc:
+    Enable: true
+    SkipUnassigned: false
+    StreamEventConf:
+      Endpoints: [127.0.0.1:21009]
+  Tsdb:
+    Enable: true
+    SkipUnassigned: true
+    DBName: iec104
+    DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai
+`), &c); err != nil {
+		t.Fatal(err)
+	}
+	if c.Sink.Grpc.SkipUnassigned {
+		t.Fatal("grpc SkipUnassigned should stay false")
+	}
+	if !c.Sink.Tsdb.SkipUnassigned {
+		t.Fatal("tsdb SkipUnassigned should be loaded from yaml")
 	}
 }

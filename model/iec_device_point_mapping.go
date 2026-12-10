@@ -280,6 +280,59 @@ func (s *DevicePointMappingStore) ListLinkStats(ctx context.Context, stationID, 
 	return stats, nil
 }
 
+// LinkEndpoint 装置（链路）当前展示用的从站地址。
+//
+// 取该链路最近一次更新的映射记录；IP/端口随映射刷新，链路身份仍以 link_key / link_id 为准。
+type LinkEndpoint struct {
+	StationId string    `gorm:"column:station_id" json:"station_id"`
+	LinkKey   string    `gorm:"column:link_key" json:"link_key"`
+	Host      string    `gorm:"column:host" json:"host"`
+	Port      int       `gorm:"column:port" json:"port"`
+	UpdatedAt time.Time `gorm:"column:last_update" json:"last_update"`
+}
+
+// ListLinkEndpoints 返回每条链路最近一次更新记录中的 host/port，用于装置目录展示。
+//
+// 两步查询：先取链路清单（行数等于链路数），再逐条链路按 update_time 倒序取一条。
+// 相比窗口函数一次排序整张映射表，这里每次只扫单条链路的点位行，开销随链路数增长而非点位数。
+// id 为 UUIDv7，update_time 同值时按 id 倒序等价于按写入时间兜底。
+func (s *DevicePointMappingStore) ListLinkEndpoints(ctx context.Context, stationID, linkKey string) ([]LinkEndpoint, error) {
+	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Where("station <> ''").Where("link_key <> ''").Where("host <> ''")
+	if stationID != "" {
+		db = db.Where("station = ?", stationID)
+	}
+	if linkKey != "" {
+		db = db.Where("link_key = ?", linkKey)
+	}
+
+	var links []LinkEndpoint
+	if err := db.Select("station AS station_id, link_key").
+		Group("station").Group("link_key").Order("station").Order("link_key").
+		Scan(&links).Error; err != nil {
+		return nil, err
+	}
+
+	endpoints := make([]LinkEndpoint, 0, len(links))
+	for _, link := range links {
+		var endpoint LinkEndpoint
+		if err := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+			Select("station AS station_id, link_key, host, port, update_time AS last_update").
+			Where("station = ?", link.StationId).
+			Where("link_key = ?", link.LinkKey).
+			Where("host <> ''").
+			Order("update_time DESC").Order("id DESC").Limit(1).
+			Scan(&endpoint).Error; err != nil {
+			return nil, err
+		}
+		if endpoint.LinkKey == "" {
+			continue // 取链路清单后数据被并发删除，跳过
+		}
+		endpoints = append(endpoints, endpoint)
+	}
+	return endpoints, nil
+}
+
 // EnsureByAddr 首次 ASDU 到达时补建映射。
 //
 // 语义：

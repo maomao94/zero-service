@@ -184,20 +184,33 @@ type RawColumn struct {
 	Type string
 }
 
+// RawCell 一个结果单元格。
+type RawCell struct {
+	// Value 字符串化后的值；IsNull 为 true 时为空串。
+	Value string
+	// IsNull 是否为 SQL NULL。
+	IsNull bool
+	// Truncated 是否因单元格字符上限被裁剪。
+	Truncated bool
+}
+
 // RawResult 自定义 SQL 结果。
 type RawResult struct {
 	// Columns 列元数据。
 	Columns []RawColumn
-	// Rows 行数据，按列顺序存放字符串值。
-	Rows [][]string
+	// Rows 行数据，每行按列顺序存放单元格。
+	Rows [][]RawCell
 	// Truncated 是否因为行数上限被截断。
 	Truncated bool
+	// CellsTruncated 是否存在被字符上限裁剪的单元格。
+	CellsTruncated bool
 }
 
 // QueryRaw 执行自定义只读 SQL，返回动态列结果。
-// 调用方必须先做 SQL 白名单校验；这里只负责执行和限制返回行数。
+// 调用方必须先做 SQL 白名单校验；这里只负责执行、限制返回行数与单元格长度。
+// cellMaxChars <= 0 表示不裁剪单元格；裁剪按字符（rune）计，不切断多字节字符。
 // QueryRaw 自身带审计日志，因此用 WithoutSQLTrace 关闭 SQLDatabase 的重复 info 日志。
-func (d *DB) QueryRaw(ctx context.Context, statement string, maxRows int) (*RawResult, error) {
+func (d *DB) QueryRaw(ctx context.Context, statement string, maxRows, cellMaxChars int) (*RawResult, error) {
 	if maxRows <= 0 {
 		maxRows = 1000
 	}
@@ -233,9 +246,18 @@ func (d *DB) QueryRaw(ctx context.Context, statement string, maxRows int) (*RawR
 		if err := rows.Scan(targets...); err != nil {
 			return nil, fmt.Errorf("tdengine scan failed: %w", err)
 		}
-		row := make([]string, width)
+		row := make([]RawCell, width)
 		for i := range values {
-			row[i] = formatRawValue(values[i])
+			value, isNull := formatRawValue(values[i])
+			if !isNull && cellMaxChars > 0 {
+				if clipped, truncated := truncateRawCell(value, cellMaxChars); truncated {
+					value = clipped
+					result.CellsTruncated = true
+					row[i] = RawCell{Value: value, Truncated: true}
+					continue
+				}
+			}
+			row[i] = RawCell{Value: value, IsNull: isNull}
 		}
 		result.Rows = append(result.Rows, row)
 	}
@@ -245,18 +267,27 @@ func (d *DB) QueryRaw(ctx context.Context, statement string, maxRows int) (*RawR
 	return result, nil
 }
 
-// formatRawValue 把驱动返回值统一成字符串。
-func formatRawValue(value any) string {
+// formatRawValue 把驱动返回值统一成字符串，并返回是否为 NULL。
+func formatRawValue(value any) (string, bool) {
 	switch v := value.(type) {
 	case nil:
-		return ""
+		return "", true
 	case []byte:
-		return string(v)
+		return string(v), false
 	case time.Time:
-		return carbonx.FormatDateTimeMicroOrEmpty(v)
+		return carbonx.FormatDateTimeMicroOrEmpty(v), false
 	default:
-		return fmt.Sprint(v)
+		return fmt.Sprint(v), false
 	}
+}
+
+// truncateRawCell 按字符数裁剪单元格，超出时追加省略号。
+func truncateRawCell(value string, maxChars int) (string, bool) {
+	runes := []rune(value)
+	if len(runes) <= maxChars {
+		return value, false
+	}
+	return string(runes[:maxChars]) + "…", true
 }
 
 // Row 一行查询结果，键为列名，值为驱动返回的原始类型。

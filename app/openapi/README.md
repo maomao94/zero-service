@@ -49,7 +49,8 @@ InvokeRes {
 - `ieccaller` 控制指令、点位映射、业务类型和设备维护 RPC。
 - `iecscope` 动环查询、统计和元数据 RPC。
 
-未注册 method 返回 `130004`，非法 protojson 返回 `100020`。
+未注册 method 返回 `130004`，非法 protojson（语法错误、字段类型/枚举不合法）返回 `100020`。
+`data` 中的未知字段按 go-zero 网关惯例忽略，不会透传给下游。
 
 ## 配置
 

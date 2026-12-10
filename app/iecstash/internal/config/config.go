@@ -32,6 +32,10 @@ type SinkConf struct {
 type GrpcSinkConf struct {
 	// Enable 是否启用 gRPC 转发。
 	Enable bool `json:",default=false"`
+	// SkipUnassigned 是否丢弃设备和业务类型未配置的 ASDU：
+	// deviceId 或 businessType 为空/__unassigned__ 时不写入本通道队列。
+	// 仅影响 gRPC 通道，默认 false。
+	SkipUnassigned bool `json:",default=false"`
 	// StreamEventConf streamevent 客户端配置，Enable=true 时必填。
 	StreamEventConf zrpc.RpcClientConf `json:",optional"`
 	// ChunkBytes 单批字节上限，默认 1MB，约 1700~2500 条 ASDU。
@@ -44,6 +48,10 @@ type GrpcSinkConf struct {
 type TsdbSinkConf struct {
 	// Enable 是否启用时序库直写。
 	Enable bool `json:",default=false"`
+	// SkipUnassigned 是否丢弃设备和业务类型未配置的 ASDU：
+	// deviceId 或 businessType 为空/__unassigned__ 时不写入本通道队列。
+	// 仅影响时序库通道，默认 false。
+	SkipUnassigned bool `json:",default=false"`
 	// Config 时序库类型与连接配置。
 	tsdbx.Config
 	// ChunkBytes 单批字节上限，默认 256KB；需结合 MaxRowsPerStmt/MaxSQLBytes 使用。

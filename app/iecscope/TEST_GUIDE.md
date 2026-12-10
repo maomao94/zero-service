@@ -143,7 +143,7 @@ int64 page_size = 3 [json_name = "pageSize"];
    - 指定点位集合（验证返回条数 ≤ min(page_size, len(point_ids))）
    - 按设备过滤
    - 按业务类型过滤
-   - include_body_raw=true
+   - 记录始终返回 body_raw
 
 9. ✅ **QuerySeries** - 单点位曲线
    - 正序分页（新增）

@@ -77,8 +77,8 @@ export function ConnectScreen({ settings, onSave }: Props) {
           <div className="brand-icon">
             <Database size={36} strokeWidth={1.5} />
           </div>
-          <h1 className="brand-title">动环数据台</h1>
-          <p className="brand-subtitle">IEC 104 场站监控数据查询平台</p>
+          <h1 className="brand-title">IEC 104 监控平台</h1>
+          <p className="brand-subtitle">站点、装置、点位查询与实时监控</p>
         </div>
 
         <Card title="">

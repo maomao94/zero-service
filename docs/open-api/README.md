@@ -147,7 +147,7 @@ GET /v1/health
 - `int64` / `uint64` 在输出中固定为字符串；输入时也接受数字。
 - 枚举使用名称，例如 `POD_PHASE_RUNNING`。
 - `bytes` 字段输出为 base64 字符串，例如 Modbus 的 `results`。
-- 未知字段会被拒绝，返回 `100020`（HTTP 200 + 业务码）。
+- 未知字段会被忽略（与 go-zero 网关 `AllowUnknownFields` 行为一致），不会透传给下游。字段名拼错不会报错，联调时请对照各 proto 的 JSON 名称；类型错误、非法 JSON 与非法枚举仍返回 `100020`。
 - 32 位整型也接受数字字符串，例如 `{"limit":"100"}`。响应对齐 grpc-gateway 默认行为（`EmitUnpopulated`）：零值字段与空数组一律输出，业务上 0 有意义的字段（如计数 `count`、类型 `pointType`）不会被省略，客户端按实际值判断即可。
 
 ## 错误码

@@ -135,7 +135,7 @@ type pointRecordRow struct {
 	// Msec 保护事件毫秒部分。
 	Msec any `db:"msec"`
 
-	// BodyRaw 完整协议 body JSON；仅 include_body_raw=true 时查询。
+	// BodyRaw 完整协议 body JSON；记录类查询始终返回。
 	BodyRaw any `db:"body_raw"`
 	// Ext1 扩展字段 1。
 	Ext1 any `db:"ext_1"`
@@ -147,24 +147,6 @@ type pointRecordRow struct {
 	Ext4 any `db:"ext_4"`
 	// Ext5 扩展字段 5。
 	Ext5 any `db:"ext_5"`
-}
-
-// value 按主值列名读取对应字段。
-func (r pointRecordRow) value(column string) any {
-	switch column {
-	case "ioa_value":
-		return r.IoaValue
-	case "counter_reading":
-		return r.CounterReading
-	case "event":
-		return r.Event
-	case "oci":
-		return r.Oci
-	case "scd":
-		return r.Scd
-	default:
-		return nil
-	}
 }
 
 // stableRow information_schema.ins_tags 查询结果。

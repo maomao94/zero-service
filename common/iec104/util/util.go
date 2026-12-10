@@ -501,3 +501,10 @@ func CheckHost(host string) error {
 func ValidHost(host string) bool {
 	return CheckHost(host) == nil
 }
+
+// IsUnassigned 判断设备标识或业务类型编码是否视为未配置：
+// 空串、Unassigned 保留值或超出长度上限都算未配置，与 TDengine TAG 的落库口径一致。
+func IsUnassigned(value string, maxBytes int) bool {
+	value = strings.TrimSpace(value)
+	return value == "" || value == Unassigned || len(value) > maxBytes
+}

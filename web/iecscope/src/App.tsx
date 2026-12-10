@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag } from 'lucide-react'
+import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
 import { useTheme } from './hooks/useTheme'
@@ -18,9 +18,10 @@ import { SqlConsolePage } from './pages/SqlConsole'
 import { DictionaryPage } from './pages/Dictionary'
 import { CommandsPage } from './pages/Commands'
 import { BusinessTypesPage } from './pages/BusinessTypes'
+import { StoragePage } from './pages/Storage'
 import { ErrorAlert } from './components/ErrorAlert'
 
-type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'sql' | 'dict' | 'commands' | 'businesstypes'
+type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'sql' | 'dict' | 'commands' | 'businesstypes'
 
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
@@ -34,6 +35,7 @@ const NAV_ITEMS = [
   { key: 'series' as const, label: '曲线分析', icon: TrendingUp },
   { key: 'records' as const, label: '原始记录', icon: FileText },
   { key: 'stats' as const, label: '统计分析', icon: BarChart3 },
+  { key: 'storage' as const, label: '存储运维', icon: Database },
   { key: 'sql' as const, label: 'SQL 管理器', icon: Terminal },
   { key: 'dict' as const, label: '数据字典', icon: BookOpen },
 ]
@@ -84,7 +86,7 @@ export function App() {
     <div className="app-layout">
       <aside className="app-sidebar">
         <div className="sidebar-header">
-          <h2>动环数据台</h2>
+          <h2>IEC 104 监控平台</h2>
           <p>IEC 104</p>
         </div>
         <nav className="sidebar-nav">
@@ -175,6 +177,7 @@ export function App() {
           />
         )}
         {page === 'sql' && <SqlConsolePage settings={settings} onError={handleError} />}
+        {page === 'storage' && <StoragePage settings={settings} onError={handleError} />}
         {page === 'dict' && <DictionaryPage settings={settings} onError={handleError} />}
         {page === 'commands' && <CommandsPage settings={settings} onError={handleError} />}
         {page === 'businesstypes' && <BusinessTypesPage settings={settings} onError={handleError} />}

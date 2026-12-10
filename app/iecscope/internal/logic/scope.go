@@ -449,6 +449,18 @@ func decodeTimeToken(token string) (int64, error) {
 }
 
 // pointStatsCursor 点位统计 keyset 游标。
+//
+// 游标是 (排序键, point_id) 的复合键，不是单一 data_count / last_ts：
+//   - data_count、last_ts 都可能大量重复（同一窗口内可能有数千个点位
+//     data_count 相同），单字段不具备唯一性；
+//   - point_id 在结果集中唯一（GROUP BY TBNAME，一个点位一行），
+//     与排序键组成严格有序且唯一的元组，保证翻页不重复、不遗漏。
+//
+// 因此四种排序分别使用：
+//   - point_id ASC        → 游标 = point_id
+//   - data_count DESC     → 游标 = (data_count, point_id)
+//   - last_ts ASC         → 游标 = (last_ts, point_id)
+//   - last_ts DESC        → 游标 = (last_ts, point_id)
 type pointStatsCursor struct {
 	Order     iecscope.PointStatsOrder `json:"order"`
 	DataCount int64                    `json:"dc,omitempty"`
@@ -478,8 +490,28 @@ func decodePointStatsCursor(token string) (pointStatsCursor, error) {
 	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
+	// 非空游标必须携带 point_id：它是复合游标的唯一兜底键。
+	if cursor.PointID == "" {
+		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
 	// 校验 point_id 必须合法
-	if cursor.PointID != "" && !util.ValidPointID(cursor.PointID) {
+	if !util.ValidPointID(cursor.PointID) {
+		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	// 校验游标字段与排序方式匹配，避免构造出的残缺游标导致重复/漏页。
+	switch cursor.Order {
+	case iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED:
+		// 默认排序只依赖 point_id。
+	case iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
+		if cursor.DataCount <= 0 {
+			return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+		}
+	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+		iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
+		if cursor.LastTs <= 0 {
+			return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+		}
+	default:
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	return cursor, nil
@@ -496,7 +528,10 @@ func buildPointStatsKeysetWhere(cursor pointStatsCursor) goqu.Expression {
 
 // buildPointStatsKeysetHaving 构建基于聚合列的 keyset HAVING 条件（用于非默认排序）。
 //
-// 由于 data_count 和 last_ts 是聚合结果，必须在 HAVING 子句中过滤。
+// 游标是 (排序键, point_id) 的复合键：data_count、last_ts 都可能并列，
+// 单字段不唯一，必须用 point_id 兜底，构成严格有序且唯一的分页键。
+// 由于 data_count 和 last_ts 是 SELECT 别名，TDengine 的 HAVING 不支持引用
+// SELECT 别名（会报 Invalid column name），必须直接写聚合表达式 COUNT(*) / LAST(ts)。
 // tag_point_id 虽然是 tag 列，但在 GROUP BY 后每个分组唯一，可以在 HAVING 中引用。
 func buildPointStatsKeysetHaving(cursor pointStatsCursor, order iecscope.PointStatsOrder) goqu.Expression {
 	if cursor.PointID == "" {
@@ -505,29 +540,31 @@ func buildPointStatsKeysetHaving(cursor pointStatsCursor, order iecscope.PointSt
 
 	switch order {
 	case iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
-		// 按数据量降序：HAVING (data_count < cursor) OR (data_count = cursor AND tag_point_id > cursor)
+		// 按数据量降序：HAVING (COUNT(*) < cursor) OR (COUNT(*) = cursor AND tag_point_id > cursor)
 		return goqu.Or(
-			goqu.C("data_count").Lt(cursor.DataCount),
+			goqu.L("COUNT(*) < ?", cursor.DataCount),
 			goqu.And(
-				goqu.C("data_count").Eq(cursor.DataCount),
+				goqu.L("COUNT(*) = ?", cursor.DataCount),
 				goqu.C("tag_point_id").Gt(cursor.PointID),
 			),
 		)
 	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
-		// 按最后时间升序：HAVING (last_ts > cursor) OR (last_ts = cursor AND tag_point_id > cursor)
+		// 按最后时间升序：HAVING (LAST(ts) > cursor) OR (LAST(ts) = cursor AND tag_point_id > cursor)
+		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
-			goqu.C("last_ts").Gt(cursor.LastTs),
+			goqu.L("LAST(ts) > ?", lastTs),
 			goqu.And(
-				goqu.C("last_ts").Eq(cursor.LastTs),
+				goqu.L("LAST(ts) = ?", lastTs),
 				goqu.C("tag_point_id").Gt(cursor.PointID),
 			),
 		)
 	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
-		// 按最后时间降序：HAVING (last_ts < cursor) OR (last_ts = cursor AND tag_point_id > cursor)
+		// 按最后时间降序：HAVING (LAST(ts) < cursor) OR (LAST(ts) = cursor AND tag_point_id > cursor)
+		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
-			goqu.C("last_ts").Lt(cursor.LastTs),
+			goqu.L("LAST(ts) < ?", lastTs),
 			goqu.And(
-				goqu.C("last_ts").Eq(cursor.LastTs),
+				goqu.L("LAST(ts) = ?", lastTs),
 				goqu.C("tag_point_id").Gt(cursor.PointID),
 			),
 		)
@@ -610,6 +647,20 @@ func parseEnergyGroup(group iecscope.EnergyGroup) (iecscope.EnergyGroup, error) 
 		return group, nil
 	default:
 		return 0, paramInvalid("groupBy 不合法")
+	}
+}
+
+// parsePointStatsOrder 校验点位统计排序方式。
+// 非法枚举值必须显式拒绝，不能静默退化为默认排序，否则游标语义会错乱。
+func parsePointStatsOrder(order iecscope.PointStatsOrder) (iecscope.PointStatsOrder, error) {
+	switch order {
+	case iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+		iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+		iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+		iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
+		return order, nil
+	default:
+		return iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED, paramInvalid("order 不合法")
 	}
 }
 

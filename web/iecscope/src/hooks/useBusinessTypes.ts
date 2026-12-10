@@ -68,9 +68,9 @@ export function useBusinessTypes(settings: Settings, onError?: (m: string) => vo
     return map
   }, [items])
 
-  // 业务类型编码转展示名：__unassigned__ / 空 统一显示 '-'，找不到映射时回退原编码。
+  // 业务类型编码转展示名：空值显示 '-'，未分配按字典显示「未分配」，找不到映射时回退原编码。
   const businessTypeLabel = (code?: string): string => {
-    if (!code || code === '__unassigned__') return '-'
+    if (!code) return '-'
     return labelMap.get(code) ?? code
   }
 

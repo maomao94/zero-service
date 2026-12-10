@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointMappingItem, LinkItem } from '../types'
+import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface PointSelectProps {
   settings: Settings
@@ -10,6 +11,7 @@ interface PointSelectProps {
   linkId?: string
   links?: LinkItem[]
   deviceIds?: string[]
+  businessType?: string
   value?: string | string[]
   onChange?: (value: string | string[]) => void
   mode?: 'multiple' | 'tags'
@@ -21,6 +23,7 @@ interface PointSelectProps {
 }
 
 export function PointSelect(props: PointSelectProps) {
+  const { businessTypeLabel } = useBusinessTypes(props.settings)
   const [points, setPoints] = useState<PointMappingItem[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -43,6 +46,7 @@ export function PointSelect(props: PointSelectProps) {
           stationId: station,
           linkKey: targetLink?.linkKey || undefined,
           deviceIds: props.deviceIds && props.deviceIds.length > 0 ? props.deviceIds : undefined,
+          businessType: props.businessType || undefined,
           keyword: keyword || undefined,
           pageSize: 50,
           pageNum: page,
@@ -87,7 +91,7 @@ export function PointSelect(props: PointSelectProps) {
       setPageNum(1)
       setHasMore(false)
     }
-  }, [props.stationId, props.linkId, props.deviceIds, props.links])
+  }, [props.stationId, props.linkId, props.deviceIds, props.businessType, props.links])
 
   return (
     <Select
@@ -115,7 +119,7 @@ export function PointSelect(props: PointSelectProps) {
                 <div><strong>所属装置：</strong>{p.linkKey}</div>
                 <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
                 <div><strong>设备名称：</strong>{p.deviceName || '-'}</div>
-                <div><strong>业务类型：</strong>{p.businessType || '-'}</div>
+                <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
               </div>
             }
             placement="right"

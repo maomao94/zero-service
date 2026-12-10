@@ -100,7 +100,7 @@ func TestIntegrationQueries(t *testing.T) {
 		Scope: &iecscope.Scope{
 			PointIds: []string{first.GetPointId()},
 		},
-		PointType: ptPtr(floatPt),
+		PointType: floatPt,
 	})
 	if err != nil {
 		t.Fatalf("QueryLatest: %v", err)
@@ -108,7 +108,8 @@ func TestIntegrationQueries(t *testing.T) {
 	if len(latest.GetItems()) != 1 {
 		t.Fatalf("QueryLatest items=%d, want 1", len(latest.GetItems()))
 	}
-	t.Logf("latest found=%v ts=%s value=%v", latest.GetItems()[0].GetRecord() != nil, latest.GetItems()[0].GetRecord().GetTs(), latest.GetItems()[0].GetRecord().GetValue())
+	latestRecord := latest.GetItems()[0].GetRecord()
+	t.Logf("latest found=%v ts=%s body=%T", latestRecord != nil, latestRecord.GetTs(), latestRecord.GetBody())
 
 	now := time.Now()
 	start := carbonx.FormatDateTime(now.Add(-24 * time.Hour))
@@ -148,7 +149,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	pointStats, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(floatPt),
+		PointType: floatPt,
 		StartTime: start,
 		EndTime:   end,
 		PageSize:  5,
@@ -160,7 +161,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	analog, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime: start,
 		EndTime:   end,
 		Interval:  "1h",
@@ -174,7 +175,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	countStats, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:   ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime:   start,
 		EndTime:     end,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
@@ -187,7 +188,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	countNone, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:   ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime:   start,
 		EndTime:     end,
 		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
@@ -245,7 +246,7 @@ func TestIntegrationQueries(t *testing.T) {
 	// 按装置取最新快照
 	latestByLink, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 		Scope:     &iecscope.Scope{LinkId: util.LinkIDFromKey(link.GetLinkKey())},
-		PointType: ptPtr(floatPt),
+		PointType: floatPt,
 		PageSize:  5,
 	})
 	if err != nil {
@@ -281,7 +282,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	top, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(floatPt),
+		PointType: floatPt,
 		StartTime: start,
 		EndTime:   end,
 		Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
@@ -294,7 +295,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	stale, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
 		Scope:        &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:    ptPtr(floatPt),
+		PointType:    floatPt,
 		StartTime:    start,
 		EndTime:      end,
 		LastTsBefore: end,
@@ -308,7 +309,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	analogByLink, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: ptPtr(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT),
+		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime: start,
 		EndTime:   end,
 		Interval:  "24h",

@@ -1,0 +1,397 @@
+import { useEffect, useState } from 'react'
+import {
+  Alert,
+  Button,
+  Card,
+  Col,
+  Descriptions,
+  Row,
+  Space,
+  Statistic,
+  Switch,
+  Table,
+  Tag,
+  Tooltip,
+  message,
+} from 'antd'
+import { DatabaseOutlined, ReloadOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import { describeError, invoke } from '../lib/api'
+import type { Settings } from '../lib/api'
+
+// DataMetricsStatus 与 proto 枚举对应。
+// openapi 的 protojson 默认把枚举序列化为名称字符串，直接 gRPC 调试时可能是数字，
+// 两种形态都要兼容。
+const METRICS_SKIPPED = 1
+const METRICS_OK = 2
+const METRICS_TIMEOUT = 3
+const METRICS_ERROR = 4
+
+type MetricsState = 'ok' | 'timeout' | 'error' | 'skipped' | 'unknown'
+
+function metricsState(status: number | string | undefined): MetricsState {
+  const value = String(status ?? '')
+  if (value === 'DATA_METRICS_STATUS_OK' || value === String(METRICS_OK)) return 'ok'
+  if (value === 'DATA_METRICS_STATUS_TIMEOUT' || value === String(METRICS_TIMEOUT)) return 'timeout'
+  if (value === 'DATA_METRICS_STATUS_ERROR' || value === String(METRICS_ERROR)) return 'error'
+  if (value === 'DATA_METRICS_STATUS_SKIPPED' || value === String(METRICS_SKIPPED)) return 'skipped'
+  return 'unknown'
+}
+
+interface StorageDatabase {
+  name: string
+  status: string
+  version: string
+  createTime: string
+  stableCount: number
+  tableCount: number
+  vgroupCount: number
+  replica: number
+  precision: string
+  keep: string
+  duration: string
+  comp: number
+  walLevel: number
+  singleStable: boolean
+  rawDataBytes: number
+  dataBytes: number
+  walBytes: number
+  tableMetaBytes: number
+  cacheBytes: number
+  ssBytes: number
+  totalBytes: number
+  dnodeCount: number
+  dnodeReadyCount: number
+}
+
+interface StableStats {
+  stable: string
+  columnCount: number
+  tagCount: number
+  tableCount: number
+  lastUpdate: string
+  rowCount: number
+  firstTs: string
+  lastTs: string
+  metricsStatus: number | string
+  metricsError: string
+  metricsElapsedMs: number
+}
+
+interface StorageStatsRes {
+  database?: StorageDatabase
+  stables?: StableStats[]
+  partial?: boolean
+  elapsedMs?: number
+}
+
+interface Props {
+  settings: Settings
+  onError: (message: string) => void
+}
+
+function formatBytes(value: number | string | undefined): string {
+  const bytes = Number(value) || 0
+  if (bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+  let size = bytes
+  let unit = 0
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024
+    unit++
+  }
+  return `${unit === 0 ? size : size.toFixed(1)} ${units[unit]}`
+}
+
+function formatInt(value: number | string | undefined): string {
+  const num = Number(value) || 0
+  return num.toLocaleString('zh-CN')
+}
+
+// metricCell 按数据指标状态渲染行数与首末时间。
+function metricCell(item: StableStats, field: 'rowCount' | 'firstTs' | 'lastTs') {
+  const state = metricsState(item.metricsStatus)
+  if (state === 'ok') {
+    if (field === 'rowCount') return formatInt(item.rowCount)
+    return item[field] || '-'
+  }
+  if (state === 'timeout') {
+    return <Tag color="orange">超时</Tag>
+  }
+  if (state === 'error') {
+    return (
+      <Tooltip title={item.metricsError || '统计失败'}>
+        <Tag color="red">失败</Tag>
+      </Tooltip>
+    )
+  }
+  if (state === 'skipped') {
+    return <span style={{ color: '#999' }}>未统计</span>
+  }
+  return <span style={{ color: '#999' }}>-</span>
+}
+
+export function StoragePage(props: Props) {
+  const [loading, setLoading] = useState(false)
+  const [withMetrics, setWithMetrics] = useState(false)
+  const [data, setData] = useState<StorageStatsRes>({})
+  const [loadedAt, setLoadedAt] = useState('')
+  const [rowLoading, setRowLoading] = useState<Record<string, boolean>>({})
+
+  async function load(includeMetrics = withMetrics) {
+    setLoading(true)
+    try {
+      const res = await invoke<StorageStatsRes>(props.settings, 'iecscope.getStorageStats', {
+        includeDataMetrics: includeMetrics,
+      })
+      setData(res)
+      setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
+      props.onError('')
+      if (res.partial) {
+        message.warning('部分超表数据量统计超时或失败，可点击对应行「统计」重试')
+      }
+    } catch (error) {
+      props.onError(describeError(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // 单表刷新数据量：只统计一行，避免为了看一张表触发全量扫描。
+  async function refreshMetrics(stable: string) {
+    setRowLoading((prev) => ({ ...prev, [stable]: true }))
+    try {
+      const res = await invoke<StorageStatsRes>(props.settings, 'iecscope.getStorageStats', {
+        stable,
+        includeDataMetrics: true,
+      })
+      const updated = res.stables?.[0]
+      if (updated) {
+        setData((prev) => {
+          const stables = (prev.stables ?? []).map((item) => (item.stable === stable ? updated : item))
+          return {
+            ...prev,
+            stables,
+            partial: stables.some((item) => {
+              const state = metricsState(item.metricsStatus)
+              return state === 'timeout' || state === 'error'
+            }),
+          }
+        })
+        const state = metricsState(updated.metricsStatus)
+        if (state === 'timeout' || state === 'error') {
+          message.warning(`${stable} 数据量统计未完成：${updated.metricsError || '超时'}`)
+        }
+      }
+    } catch (error) {
+      message.error(describeError(error))
+    } finally {
+      setRowLoading((prev) => ({ ...prev, [stable]: false }))
+    }
+  }
+
+  useEffect(() => {
+    void load(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.settings])
+
+  function toggleMetrics(checked: boolean) {
+    setWithMetrics(checked)
+    void load(checked)
+  }
+
+  const database = data.database
+  const stables = data.stables ?? []
+  const dnodeReady = Number(database?.dnodeReadyCount) || 0
+  const dnodeTotal = Number(database?.dnodeCount) || 0
+
+  const columns: ColumnsType<StableStats> = [
+    {
+      title: '超表',
+      dataIndex: 'stable',
+      key: 'stable',
+      render: (value: string) => <code>{value}</code>,
+    },
+    {
+      title: '列/标签',
+      key: 'schema',
+      width: 110,
+      render: (_, item) => `${formatInt(item.columnCount)} / ${formatInt(item.tagCount)}`,
+    },
+    {
+      title: '子表数',
+      dataIndex: 'tableCount',
+      key: 'tableCount',
+      width: 110,
+      sorter: (a, b) => Number(a.tableCount) - Number(b.tableCount),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: '数据行数',
+      dataIndex: 'rowCount',
+      key: 'rowCount',
+      width: 140,
+      sorter: (a, b) => Number(a.rowCount) - Number(b.rowCount),
+      render: (_, item) => metricCell(item, 'rowCount'),
+    },
+    {
+      title: '最早数据',
+      key: 'firstTs',
+      width: 180,
+      render: (_, item) => metricCell(item, 'firstTs'),
+    },
+    {
+      title: '最新数据',
+      key: 'lastTs',
+      width: 180,
+      render: (_, item) => metricCell(item, 'lastTs'),
+    },
+    {
+      title: '结构更新时间',
+      dataIndex: 'lastUpdate',
+      key: 'lastUpdate',
+      width: 180,
+      render: (value: string) => value || '-',
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 100,
+      render: (_, item) => (
+        <Button
+          size="small"
+          loading={rowLoading[item.stable]}
+          onClick={() => void refreshMetrics(item.stable)}
+        >
+          统计
+        </Button>
+      ),
+    },
+  ]
+
+  return (
+    <div style={{ padding: 24, backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>时序库存储运维</h1>
+          <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+            TDengine 超表 / 子表 / 数据量与磁盘占用
+            {loadedAt ? ` · 更新于 ${loadedAt}` : ''}
+            {data.elapsedMs ? ` · 耗时 ${formatInt(data.elapsedMs)}ms` : ''}
+          </p>
+        </div>
+        <Space>
+          <Tooltip title="数据量统计需要遍历全部子表，子表多时单表可达数秒">
+            <Space size={8}>
+              <span style={{ color: '#666' }}>统计数据量</span>
+              <Switch checked={withMetrics} onChange={toggleMetrics} loading={loading} />
+            </Space>
+          </Tooltip>
+          <Button type="primary" icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+            刷新
+          </Button>
+        </Space>
+      </div>
+
+      {data.partial && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="部分超表数据量统计未完成"
+          description="超时或失败的超表已标记，可点击对应行「统计」单独重试；其余元数据与磁盘信息不受影响。"
+        />
+      )}
+
+      <Row gutter={16} style={{ marginBottom: 16 }}>
+        <Col xs={24} sm={12} md={6}>
+          <Card>
+            <Statistic
+              title="超表数量"
+              value={Number(database?.stableCount) || 0}
+              suffix="张"
+              prefix={<DatabaseOutlined />}
+              valueStyle={{ color: '#1890ff' }}
+            />
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} md={6}>
+          <Card>
+            <Statistic title="子表总数" value={Number(database?.tableCount) || 0} suffix="张" valueStyle={{ color: '#52c41a' }} />
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} md={6}>
+          <Card>
+            <Statistic title="磁盘占用" value={formatBytes(database?.totalBytes)} valueStyle={{ color: '#faad14' }} />
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} md={6}>
+          <Card>
+            <Statistic
+              title="数据节点"
+              value={dnodeTotal > 0 ? `${dnodeReady}/${dnodeTotal}` : '-'}
+              suffix={dnodeTotal > 0 ? '就绪' : ''}
+              valueStyle={{ color: dnodeTotal === 0 ? '#999' : dnodeReady === dnodeTotal ? '#52c41a' : '#ff4d4f' }}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Card title="数据库信息" style={{ marginBottom: 16 }}>
+        <Descriptions
+          column={{ xs: 1, sm: 2, md: 3 }}
+          size="small"
+          items={[
+            { key: 'name', label: '数据库', children: database?.name || '-' },
+            { key: 'version', label: 'TDengine 版本', children: database?.version || '-' },
+            { key: 'status', label: '状态', children: database?.status || '-' },
+            { key: 'createTime', label: '创建时间', children: database?.createTime || '-' },
+            { key: 'vgroups', label: 'VGroups', children: formatInt(database?.vgroupCount) },
+            { key: 'replica', label: '副本数', children: formatInt(database?.replica) },
+            { key: 'precision', label: '时间精度', children: database?.precision || '-' },
+            { key: 'keep', label: '保留周期', children: database?.keep || '-' },
+            { key: 'duration', label: '切分跨度', children: database?.duration || '-' },
+            { key: 'comp', label: '压缩级别', children: formatInt(database?.comp) },
+            { key: 'walLevel', label: 'WAL 级别', children: formatInt(database?.walLevel) },
+            { key: 'singleStable', label: '单列模式', children: database?.singleStable ? '是' : '否' },
+          ]}
+        />
+      </Card>
+
+      <Card title="磁盘占用明细" style={{ marginBottom: 16 }}>
+        <Descriptions
+          column={{ xs: 1, sm: 2, md: 4 }}
+          size="small"
+          items={[
+            { key: 'total', label: '合计', children: <b>{formatBytes(database?.totalBytes)}</b> },
+            { key: 'raw', label: '原始数据（压缩前）', children: formatBytes(database?.rawDataBytes) },
+            { key: 'data', label: '数据文件', children: formatBytes(database?.dataBytes) },
+            { key: 'wal', label: 'WAL', children: formatBytes(database?.walBytes) },
+            { key: 'meta', label: '表元数据', children: formatBytes(database?.tableMetaBytes) },
+            { key: 'cache', label: '缓存', children: formatBytes(database?.cacheBytes) },
+            { key: 'ss', label: '预计算/流计算', children: formatBytes(database?.ssBytes) },
+          ]}
+        />
+      </Card>
+
+      <Card
+        title={`超表统计（${stables.length}）`}
+        extra={
+          <span style={{ color: '#999', fontSize: 12 }}>
+            数据量按需统计，开启「统计数据量」或点击行内「统计」触发
+          </span>
+        }
+      >
+        <Table<StableStats>
+          rowKey="stable"
+          size="middle"
+          loading={loading}
+          columns={columns}
+          dataSource={stables}
+          pagination={false}
+          scroll={{ x: 1100 }}
+        />
+      </Card>
+    </div>
+  )
+}

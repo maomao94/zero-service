@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointMappingItem, StationItem, LinkItem, DeviceItem } from '../types'
+import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect } from '../components'
 
 interface Props {
   settings: Settings
@@ -16,7 +17,6 @@ interface Props {
 }
 
 export function PointsPage(props: Props) {
-  const [linkKey, setLinkKey] = useState('')
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
@@ -243,7 +243,7 @@ export function PointsPage(props: Props) {
         'iecscope.listPoints',
         {
           stationId: props.stationId || undefined,
-          linkKey: linkKey || undefined,
+          linkKey: props.linkId ? links.find(l => l.linkId === props.linkId)?.linkKey : undefined,
           deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
           pointIds: pointIds.length > 0 ? pointIds : undefined,
           businessType: businessType || undefined,
@@ -268,9 +268,10 @@ export function PointsPage(props: Props) {
   // 新增点位映射
   async function createPointMapping(values: any) {
     try {
+      const targetLink = links.find(l => l.linkId === values.linkId)
       await invoke(props.settings, 'ieccaller.createPointMapping', {
         station: values.station,
-        linkKey: values.linkKey,
+        linkKey: targetLink?.linkKey || values.linkId,
         host: values.host || undefined,
         port: values.port || undefined,
         coa: values.coa,
@@ -473,8 +474,8 @@ export function PointsPage(props: Props) {
       key: 'businessType',
       width: 120,
       render: (text) => {
-        if (text === '__unassigned__') return '未分配'
-        return text || '-'
+        if (!text) return '-'
+        return bizTypes.find((item) => item.code === text)?.name ?? text
       },
     },
     {
@@ -544,77 +545,23 @@ export function PointsPage(props: Props) {
       <Card style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap>
-            <Select
-              placeholder="选择场站"
-              value={props.stationId || undefined}
+            <StationSelect
+              settings={props.settings}
+              value={props.stationId}
               onChange={props.onStationChange}
               style={{ width: 200 }}
+              placeholder="选择场站"
               allowClear
-              showSearch
-              options={stations.map((s) => ({ label: s.stationId, value: s.stationId }))}
             />
-            <Select
+            <LinkSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              value={props.linkId}
+              onChange={(val: string | string[]) => props.onLinkChange(Array.isArray(val) ? val[0] || '' : val || '')}
               placeholder="选择装置"
-              value={props.linkId || undefined}
-              onChange={props.onLinkChange}
               style={{ width: 250 }}
               allowClear
-              showSearch
-              disabled={!props.stationId}
-              options={links.map((l) => ({
-                label: (
-                  <Tooltip
-                    title={
-                      <div>
-                        <div><strong>装置业务键：</strong>{l.linkKey}</div>
-                        <div><strong>装置ID：</strong>{l.linkId}</div>
-                        <div><strong>所属站点：</strong>{l.stationId}</div>
-                        <div><strong>关联点位：</strong>{l.pointCount}个</div>
-                      </div>
-                    }
-                    placement="right"
-                    mouseEnterDelay={0.3}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div>{l.linkKey}</div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          站点：{l.stationId}
-                        </Tag>
-                        <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          {l.pointCount}个点位
-                        </Tag>
-                      </div>
-                    </div>
-                  </Tooltip>
-                ),
-                value: l.linkId
-              }))}
-              filterOption={(input, option) =>
-                String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
             />
-            <Select
-              placeholder="装置业务键（可选）"
-              value={linkKey || undefined}
-              onChange={(value) => setLinkKey(value || '')}
-              style={{ width: 200 }}
-              allowClear
-              showSearch
-              disabled={!props.stationId}
-              filterOption={(input, option) =>
-                String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-            >
-              {links.map(link => (
-                <Select.Option key={link.linkId} value={link.linkKey}>
-                  <Space size={4}>
-                    <Tag color="purple">{link.linkKey}</Tag>
-                    <span style={{ fontSize: '12px', color: '#666' }}>{link.stationId}</span>
-                  </Space>
-                </Select.Option>
-              ))}
-            </Select>
             <Select
               mode="tags"
               placeholder="设备ID（可多选）"
@@ -704,7 +651,7 @@ export function PointsPage(props: Props) {
                         <div><strong>所属装置：</strong>{p.linkKey}</div>
                         <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
                         <div><strong>设备名称：</strong>{p.deviceName || '-'}</div>
-                        <div><strong>业务类型：</strong>{p.businessType || '-'}</div>
+                        <div><strong>业务类型：</strong>{p.businessType ? (bizTypes.find((item) => item.code === p.businessType)?.name ?? p.businessType) : '-'}</div>
                       </div>
                     }
                     placement="right"
@@ -817,36 +764,22 @@ export function PointsPage(props: Props) {
                 name="station"
                 rules={[{ required: true, message: '请选择场站' }]}
               >
-                <Select
+                <StationSelect
+                  settings={props.settings}
                   placeholder="选择场站"
                   allowClear
-                  showSearch
-                  filterOption={(input, option) =>
-                    (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-                  }
-                  options={stations.map((s) => ({
-                    label: s.stationId,
-                    value: s.stationId
-                  }))}
                 />
               </Form.Item>
               <Form.Item
-                label="装置业务键"
-                name="linkKey"
+                label="选择装置"
+                name="linkId"
                 rules={[{ required: true, message: '请选择装置' }]}
-                extra="link_id 将由系统自动推导"
               >
-                <Select
+                <LinkSelect
+                  settings={props.settings}
+                  stationId={form.getFieldValue('station')}
                   placeholder="选择装置"
                   allowClear
-                  showSearch
-                  filterOption={(input, option) =>
-                    (option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-                  }
-                  options={links.map((l) => ({
-                    label: `${l.linkKey} (${l.pointCount}个点位)`,
-                    value: l.linkKey
-                  }))}
                 />
               </Form.Item>
               <Space style={{ width: '100%' }} size="large">
@@ -897,59 +830,21 @@ export function PointsPage(props: Props) {
             label="设备ID（可选）"
             name="deviceId"
           >
-            <Select
+            <DeviceSelect
+              settings={props.settings}
+              stationId={form.getFieldValue('station')}
               placeholder="选择设备或留空"
               allowClear
-              showSearch
-              filterOption={(input, option) =>
-                String(option?.value ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              options={devices.map((d) => ({
-                label: (
-                  <Tooltip
-                    title={
-                      <div>
-                        <div><strong>设备ID：</strong>{d.deviceId}</div>
-                        <div><strong>设备名称：</strong>{d.deviceName || '-'}</div>
-                        <div><strong>所属站点：</strong>{d.stationId}</div>
-                        <div><strong>关联点位：</strong>{d.pointCount}个</div>
-                      </div>
-                    }
-                    placement="right"
-                    mouseEnterDelay={0.3}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div>{d.deviceId} {d.deviceName && `(${d.deviceName})`}</div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          站点：{d.stationId}
-                        </Tag>
-                        <Tag color="green" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          {d.pointCount}个点位
-                        </Tag>
-                      </div>
-                    </div>
-                  </Tooltip>
-                ),
-                value: d.deviceId
-              }))}
             />
           </Form.Item>
           <Form.Item
             label="业务类型（可选）"
             name="businessType"
           >
-            <Select
+            <BusinessTypeSelect
+              settings={props.settings}
               placeholder="选择业务类型或留空"
               allowClear
-              showSearch
-              filterOption={(input, option) =>
-                (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-              }
-              options={bizTypes.map((bt) => ({
-                label: `${bt.name} (${bt.code})`,
-                value: bt.code
-              }))}
             />
           </Form.Item>
           <Form.Item
