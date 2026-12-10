@@ -13,7 +13,7 @@ import (
 // TestRecordBodyMatchesStreamEvent 校验 iecscope 的信息体与 streamevent 的同名 message 完全一致。
 //
 // 查询侧与推送侧承载的是同一份 104 信息体：原始字段来自落库列，
-// 派生字段（qdsDesc/qdpDesc/nva/stn/cdn/gc/cl1/cl2/cl3）来自 body_raw。
+// 派生字段（qdsDesc/qdpDesc/nva/st/cd/bsi/gc/cl1/cl2/cl3）来自 body_raw。
 // 两边 proto 各自维护，字段增删或改名必须同步，否则下游一套代码解析两种来源会出错。
 func TestRecordBodyMatchesStreamEvent(t *testing.T) {
 	cases := []struct {

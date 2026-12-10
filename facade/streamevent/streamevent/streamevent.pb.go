@@ -1675,22 +1675,25 @@ type BitString32Info struct {
 	Ioa uint32 `protobuf:"varint,1,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 32 个独立设备状态（如开关、传感器、继电器）,每个比特位对应一个设备
 	Value uint32 `protobuf:"varint,2,opt,name=value,proto3" json:"value,omitempty"`
+	// 32 位比特串的二进制字符串，固定 32 位、最左为 bit31；
+	// 由 value 派生，业务侧可直接按位读取。
+	Bsi string `protobuf:"bytes,3,opt,name=bsi,proto3" json:"bsi,omitempty"`
 	// 品质
-	Qds uint32 `protobuf:"varint,3,opt,name=qds,proto3" json:"qds,omitempty"`
+	Qds uint32 `protobuf:"varint,4,opt,name=qds,proto3" json:"qds,omitempty"`
 	// 品质描述
-	QdsDesc string `protobuf:"bytes,4,opt,name=qds_desc,json=qdsDesc,proto3" json:"qds_desc,omitempty"`
+	QdsDesc string `protobuf:"bytes,5,opt,name=qds_desc,json=qdsDesc,proto3" json:"qds_desc,omitempty"`
 	// Overflow `true`=溢出,`false`=未溢出
-	Ov bool `protobuf:"varint,5,opt,name=ov,proto3" json:"ov,omitempty"`
+	Ov bool `protobuf:"varint,6,opt,name=ov,proto3" json:"ov,omitempty"`
 	// Blocked `true`=闭锁,`false`=未闭锁
-	Bl bool `protobuf:"varint,6,opt,name=bl,proto3" json:"bl,omitempty"`
+	Bl bool `protobuf:"varint,7,opt,name=bl,proto3" json:"bl,omitempty"`
 	// Substituted `true`=取代,`false`=未取代
-	Sb bool `protobuf:"varint,7,opt,name=sb,proto3" json:"sb,omitempty"`
+	Sb bool `protobuf:"varint,8,opt,name=sb,proto3" json:"sb,omitempty"`
 	// NotTopical `true`=非当前值,`false`=当前值
-	Nt bool `protobuf:"varint,8,opt,name=nt,proto3" json:"nt,omitempty"`
+	Nt bool `protobuf:"varint,9,opt,name=nt,proto3" json:"nt,omitempty"`
 	// Invalid `true`=无效,`false`=有效
-	Iv bool `protobuf:"varint,9,opt,name=iv,proto3" json:"iv,omitempty"`
+	Iv bool `protobuf:"varint,10,opt,name=iv,proto3" json:"iv,omitempty"`
 	// 时标（仅带时标的ASDU类型包含此字段）
-	Time          string `protobuf:"bytes,10,opt,name=time,proto3" json:"time,omitempty"`
+	Time          string `protobuf:"bytes,11,opt,name=time,proto3" json:"time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1737,6 +1740,13 @@ func (x *BitString32Info) GetValue() uint32 {
 		return x.Value
 	}
 	return 0
+}
+
+func (x *BitString32Info) GetBsi() string {
+	if x != nil {
+		return x.Bsi
+	}
+	return ""
 }
 
 func (x *BitString32Info) GetQds() uint32 {
@@ -2511,7 +2521,7 @@ func (x *PackedOutputCircuitInfo) GetTime() string {
 	return ""
 }
 
-// 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 stn/cdn，无 time）
+// 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 st/cd，无 time）
 type PackedSinglePointWithSCDInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 信息对象地址
@@ -2519,9 +2529,9 @@ type PackedSinglePointWithSCDInfo struct {
 	// 状态变位检出
 	Scd uint32 `protobuf:"varint,2,opt,name=scd,proto3" json:"scd,omitempty"`
 	// `0`=开,`1`=合
-	Stn string `protobuf:"bytes,3,opt,name=stn,proto3" json:"stn,omitempty"`
+	St string `protobuf:"bytes,3,opt,name=st,proto3" json:"st,omitempty"`
 	// `0`=上次报告后未检出到状态变化,`1`=上次报告后至少检出到一次状态变化
-	Cdn string `protobuf:"bytes,4,opt,name=cdn,proto3" json:"cdn,omitempty"`
+	Cd string `protobuf:"bytes,4,opt,name=cd,proto3" json:"cd,omitempty"`
 	// 品质
 	Qds uint32 `protobuf:"varint,5,opt,name=qds,proto3" json:"qds,omitempty"`
 	// 品质描述
@@ -2584,16 +2594,16 @@ func (x *PackedSinglePointWithSCDInfo) GetScd() uint32 {
 	return 0
 }
 
-func (x *PackedSinglePointWithSCDInfo) GetStn() string {
+func (x *PackedSinglePointWithSCDInfo) GetSt() string {
 	if x != nil {
-		return x.Stn
+		return x.St
 	}
 	return ""
 }
 
-func (x *PackedSinglePointWithSCDInfo) GetCdn() string {
+func (x *PackedSinglePointWithSCDInfo) GetCd() string {
 	if x != nil {
-		return x.Cdn
+		return x.Cd
 	}
 	return ""
 }
@@ -3792,19 +3802,20 @@ const file_streamevent_proto_rawDesc = "" +
 	" \x01(\tR\x04time\"E\n" +
 	"\fStepPosition\x12\x10\n" +
 	"\x03val\x18\x01 \x01(\x05R\x03val\x12#\n" +
-	"\rhas_transient\x18\x02 \x01(\bR\fhasTransient\"\xca\x01\n" +
+	"\rhas_transient\x18\x02 \x01(\bR\fhasTransient\"\xdc\x01\n" +
 	"\x0fBitString32Info\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value\x12\x10\n" +
-	"\x03qds\x18\x03 \x01(\rR\x03qds\x12\x19\n" +
-	"\bqds_desc\x18\x04 \x01(\tR\aqdsDesc\x12\x0e\n" +
-	"\x02ov\x18\x05 \x01(\bR\x02ov\x12\x0e\n" +
-	"\x02bl\x18\x06 \x01(\bR\x02bl\x12\x0e\n" +
-	"\x02sb\x18\a \x01(\bR\x02sb\x12\x0e\n" +
-	"\x02nt\x18\b \x01(\bR\x02nt\x12\x0e\n" +
-	"\x02iv\x18\t \x01(\bR\x02iv\x12\x12\n" +
-	"\x04time\x18\n" +
-	" \x01(\tR\x04time\"\xd1\x01\n" +
+	"\x03bsi\x18\x03 \x01(\tR\x03bsi\x12\x10\n" +
+	"\x03qds\x18\x04 \x01(\rR\x03qds\x12\x19\n" +
+	"\bqds_desc\x18\x05 \x01(\tR\aqdsDesc\x12\x0e\n" +
+	"\x02ov\x18\x06 \x01(\bR\x02ov\x12\x0e\n" +
+	"\x02bl\x18\a \x01(\bR\x02bl\x12\x0e\n" +
+	"\x02sb\x18\b \x01(\bR\x02sb\x12\x0e\n" +
+	"\x02nt\x18\t \x01(\bR\x02nt\x12\x0e\n" +
+	"\x02iv\x18\n" +
+	" \x01(\bR\x02iv\x12\x12\n" +
+	"\x04time\x18\v \x01(\tR\x04time\"\xd1\x01\n" +
 	"\x16MeasuredValueFloatInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x02R\x05value\x12\x10\n" +
@@ -3872,12 +3883,12 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x02nt\x18\f \x01(\bR\x02nt\x12\x0e\n" +
 	"\x02iv\x18\r \x01(\bR\x02iv\x12\x12\n" +
 	"\x04msec\x18\x0e \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\x0f \x01(\tR\x04time\"\xe3\x01\n" +
+	"\x04time\x18\x0f \x01(\tR\x04time\"\xdf\x01\n" +
 	"\x1cPackedSinglePointWithSCDInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x10\n" +
-	"\x03scd\x18\x02 \x01(\rR\x03scd\x12\x10\n" +
-	"\x03stn\x18\x03 \x01(\tR\x03stn\x12\x10\n" +
-	"\x03cdn\x18\x04 \x01(\tR\x03cdn\x12\x10\n" +
+	"\x03scd\x18\x02 \x01(\rR\x03scd\x12\x0e\n" +
+	"\x02st\x18\x03 \x01(\tR\x02st\x12\x0e\n" +
+	"\x02cd\x18\x04 \x01(\tR\x02cd\x12\x10\n" +
 	"\x03qds\x18\x05 \x01(\rR\x03qds\x12\x19\n" +
 	"\bqds_desc\x18\x06 \x01(\tR\aqdsDesc\x12\x0e\n" +
 	"\x02ov\x18\a \x01(\bR\x02ov\x12\x0e\n" +

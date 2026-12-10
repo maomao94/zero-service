@@ -236,8 +236,8 @@ message PointItem {
 // body 只是 oneof 的名字，JSON 里没有外层包裹：序列化后信息体直接以
 // singlePoint / counter 等分支键挂在记录对象上（proto3 JSON 的 oneof 规则）。
 //
-// 原始字段取自时序库落库列；qdsDesc、qdpDesc、nva、stn/cdn、gc/cl1/cl2/cl3
-// 等派生字段不落库，从 body_raw 解析复用 ieccaller 已算好的结果，查询层不重算。
+// 原始字段取自时序库落库列；qdsDesc、qdpDesc、nva、st/cd、bsi、gc/cl1/cl2/cl3
+// 等派生字段由 ieccaller 写入 body_raw，查询层解析复用、不重算。
 //
 // 品质字随信息体而变，不在公共头平铺：
 //   - 状态量 / 模拟量（point_type 0~6、11）：qds + ov/bl/sb/nt/iv；
@@ -316,8 +316,8 @@ message PointRecord {
 //
 // 数据来源分两类：
 //   - 原始字段（ioa/value/qds/qdp/时间等）直接取自时序库落库列；
-//   - 派生字段（qdsDesc、qdpDesc、nva、stn/cdn、gc/cl1/cl2/cl3）不落库，
-//     从 body_raw 解析取用，复用 ieccaller 已经算好的结果，查询层不重算。
+//   - 派生字段（qdsDesc、qdpDesc、nva、st/cd、bsi、gc/cl1/cl2/cl3）由 ieccaller
+//     算好后写入 body_raw，查询层解析取用、不重算；bsi、st、cd 时序库另有同名派生列。
 
 // SinglePointInfo 单点遥信，适用 M_SP_NA_1、M_SP_TA_1、M_SP_TB_1。
 message SinglePointInfo {
@@ -455,22 +455,24 @@ message BitString32Info {
   uint32 ioa = 1 [json_name = "ioa"];
   // 32 位比特串，每个比特位对应一个设备状态。
   uint32 value = 2 [json_name = "value"];
+  // `value` 的 32 位二进制字符串，固定 32 位、最左为 bit31，取自 body_raw。
+  string bsi = 3 [json_name = "bsi"];
   // 品质描述字原始值。
-  uint32 qds = 3 [json_name = "qds"];
+  uint32 qds = 4 [json_name = "qds"];
   // 品质描述字符串，取自 body_raw。
-  string qds_desc = 4 [json_name = "qdsDesc"];
+  string qds_desc = 5 [json_name = "qdsDesc"];
   // 溢出标志。
-  bool ov = 5 [json_name = "ov"];
+  bool ov = 6 [json_name = "ov"];
   // 闭锁标志。
-  bool bl = 6 [json_name = "bl"];
+  bool bl = 7 [json_name = "bl"];
   // 取代标志。
-  bool sb = 7 [json_name = "sb"];
+  bool sb = 8 [json_name = "sb"];
   // 非当前值标志。
-  bool nt = 8 [json_name = "nt"];
+  bool nt = 9 [json_name = "nt"];
   // 无效标志。
-  bool iv = 9 [json_name = "iv"];
+  bool iv = 10 [json_name = "iv"];
   // 信息体时标，不带时标 ASDU 为空。
-  string time = 10 [json_name = "time"];
+  string time = 11 [json_name = "time"];
 }
 
 // MeasuredValueFloatInfo 短浮点遥测，适用 M_ME_NC_1、M_ME_TC_1、M_ME_TF_1。
@@ -619,9 +621,9 @@ message PackedSinglePointWithSCDInfo {
   // 状态和状态变位检出：低 16 位当前状态，高 16 位变位检出。
   uint32 scd = 2 [json_name = "scd"];
   // scd 低 16 位的二进制字符串，取自 body_raw。
-  string stn = 3 [json_name = "stn"];
+  string st = 3 [json_name = "st"];
   // scd 高 16 位的二进制字符串，取自 body_raw。
-  string cdn = 4 [json_name = "cdn"];
+  string cd = 4 [json_name = "cd"];
   // 品质描述字原始值。
   uint32 qds = 5 [json_name = "qds"];
   // 品质描述字符串，取自 body_raw。
@@ -1622,4 +1624,6 @@ message StableStats {
   string metrics_error = 10 [json_name = "metricsError"];
   // 数据指标计算耗时，毫秒。
   int64 metrics_elapsed_ms = 11 [json_name = "metricsElapsedMs"];
+  // 超表业务说明，与超表目录 list_tables 的注释保持一致。
+  string comment = 12 [json_name = "comment"];
 }

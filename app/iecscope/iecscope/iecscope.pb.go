@@ -841,8 +841,8 @@ func (x *PointItem) GetBusinessType() string {
 // body 只是 oneof 的名字，JSON 里没有外层包裹：序列化后信息体直接以
 // singlePoint / counter 等分支键挂在记录对象上（proto3 JSON 的 oneof 规则）。
 //
-// 原始字段取自时序库落库列；qdsDesc、qdpDesc、nva、stn/cdn、gc/cl1/cl2/cl3
-// 等派生字段不落库，从 body_raw 解析复用 ieccaller 已算好的结果，查询层不重算。
+// 原始字段取自时序库落库列；qdsDesc、qdpDesc、nva、st/cd、bsi、gc/cl1/cl2/cl3
+// 等派生字段由 ieccaller 写入 body_raw，查询层解析复用、不重算。
 //
 // 品质字随信息体而变，不在公共头平铺：
 //   - 状态量 / 模拟量（point_type 0~6、11）：qds + ov/bl/sb/nt/iv；
@@ -1949,22 +1949,24 @@ type BitString32Info struct {
 	Ioa uint32 `protobuf:"varint,1,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 32 位比特串，每个比特位对应一个设备状态。
 	Value uint32 `protobuf:"varint,2,opt,name=value,proto3" json:"value,omitempty"`
+	// `value` 的 32 位二进制字符串，固定 32 位、最左为 bit31，取自 body_raw。
+	Bsi string `protobuf:"bytes,3,opt,name=bsi,proto3" json:"bsi,omitempty"`
 	// 品质描述字原始值。
-	Qds uint32 `protobuf:"varint,3,opt,name=qds,proto3" json:"qds,omitempty"`
+	Qds uint32 `protobuf:"varint,4,opt,name=qds,proto3" json:"qds,omitempty"`
 	// 品质描述字符串，取自 body_raw。
-	QdsDesc string `protobuf:"bytes,4,opt,name=qds_desc,json=qdsDesc,proto3" json:"qds_desc,omitempty"`
+	QdsDesc string `protobuf:"bytes,5,opt,name=qds_desc,json=qdsDesc,proto3" json:"qds_desc,omitempty"`
 	// 溢出标志。
-	Ov bool `protobuf:"varint,5,opt,name=ov,proto3" json:"ov,omitempty"`
+	Ov bool `protobuf:"varint,6,opt,name=ov,proto3" json:"ov,omitempty"`
 	// 闭锁标志。
-	Bl bool `protobuf:"varint,6,opt,name=bl,proto3" json:"bl,omitempty"`
+	Bl bool `protobuf:"varint,7,opt,name=bl,proto3" json:"bl,omitempty"`
 	// 取代标志。
-	Sb bool `protobuf:"varint,7,opt,name=sb,proto3" json:"sb,omitempty"`
+	Sb bool `protobuf:"varint,8,opt,name=sb,proto3" json:"sb,omitempty"`
 	// 非当前值标志。
-	Nt bool `protobuf:"varint,8,opt,name=nt,proto3" json:"nt,omitempty"`
+	Nt bool `protobuf:"varint,9,opt,name=nt,proto3" json:"nt,omitempty"`
 	// 无效标志。
-	Iv bool `protobuf:"varint,9,opt,name=iv,proto3" json:"iv,omitempty"`
+	Iv bool `protobuf:"varint,10,opt,name=iv,proto3" json:"iv,omitempty"`
 	// 信息体时标，不带时标 ASDU 为空。
-	Time          string `protobuf:"bytes,10,opt,name=time,proto3" json:"time,omitempty"`
+	Time          string `protobuf:"bytes,11,opt,name=time,proto3" json:"time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2011,6 +2013,13 @@ func (x *BitString32Info) GetValue() uint32 {
 		return x.Value
 	}
 	return 0
+}
+
+func (x *BitString32Info) GetBsi() string {
+	if x != nil {
+		return x.Bsi
+	}
+	return ""
 }
 
 func (x *BitString32Info) GetQds() uint32 {
@@ -2799,9 +2808,9 @@ type PackedSinglePointWithSCDInfo struct {
 	// 状态和状态变位检出：低 16 位当前状态，高 16 位变位检出。
 	Scd uint32 `protobuf:"varint,2,opt,name=scd,proto3" json:"scd,omitempty"`
 	// scd 低 16 位的二进制字符串，取自 body_raw。
-	Stn string `protobuf:"bytes,3,opt,name=stn,proto3" json:"stn,omitempty"`
+	St string `protobuf:"bytes,3,opt,name=st,proto3" json:"st,omitempty"`
 	// scd 高 16 位的二进制字符串，取自 body_raw。
-	Cdn string `protobuf:"bytes,4,opt,name=cdn,proto3" json:"cdn,omitempty"`
+	Cd string `protobuf:"bytes,4,opt,name=cd,proto3" json:"cd,omitempty"`
 	// 品质描述字原始值。
 	Qds uint32 `protobuf:"varint,5,opt,name=qds,proto3" json:"qds,omitempty"`
 	// 品质描述字符串，取自 body_raw。
@@ -2864,16 +2873,16 @@ func (x *PackedSinglePointWithSCDInfo) GetScd() uint32 {
 	return 0
 }
 
-func (x *PackedSinglePointWithSCDInfo) GetStn() string {
+func (x *PackedSinglePointWithSCDInfo) GetSt() string {
 	if x != nil {
-		return x.Stn
+		return x.St
 	}
 	return ""
 }
 
-func (x *PackedSinglePointWithSCDInfo) GetCdn() string {
+func (x *PackedSinglePointWithSCDInfo) GetCd() string {
 	if x != nil {
-		return x.Cdn
+		return x.Cd
 	}
 	return ""
 }
@@ -7912,8 +7921,10 @@ type StableStats struct {
 	MetricsError string `protobuf:"bytes,10,opt,name=metrics_error,json=metricsError,proto3" json:"metrics_error,omitempty"`
 	// 数据指标计算耗时，毫秒。
 	MetricsElapsedMs int64 `protobuf:"varint,11,opt,name=metrics_elapsed_ms,json=metricsElapsedMs,proto3" json:"metrics_elapsed_ms,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// 超表业务说明，与超表目录 list_tables 的注释保持一致。
+	Comment       string `protobuf:"bytes,12,opt,name=comment,proto3" json:"comment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StableStats) Reset() {
@@ -8021,6 +8032,13 @@ func (x *StableStats) GetMetricsElapsedMs() int64 {
 		return x.MetricsElapsedMs
 	}
 	return 0
+}
+
+func (x *StableStats) GetComment() string {
+	if x != nil {
+		return x.Comment
+	}
+	return ""
 }
 
 var File_iecscope_proto protoreflect.FileDescriptor
@@ -8150,19 +8168,20 @@ const file_iecscope_proto_rawDesc = "" +
 	" \x01(\tR\x04time\"E\n" +
 	"\fStepPosition\x12\x10\n" +
 	"\x03val\x18\x01 \x01(\x05R\x03val\x12#\n" +
-	"\rhas_transient\x18\x02 \x01(\bR\fhasTransient\"\xca\x01\n" +
+	"\rhas_transient\x18\x02 \x01(\bR\fhasTransient\"\xdc\x01\n" +
 	"\x0fBitString32Info\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\rR\x05value\x12\x10\n" +
-	"\x03qds\x18\x03 \x01(\rR\x03qds\x12\x19\n" +
-	"\bqds_desc\x18\x04 \x01(\tR\aqdsDesc\x12\x0e\n" +
-	"\x02ov\x18\x05 \x01(\bR\x02ov\x12\x0e\n" +
-	"\x02bl\x18\x06 \x01(\bR\x02bl\x12\x0e\n" +
-	"\x02sb\x18\a \x01(\bR\x02sb\x12\x0e\n" +
-	"\x02nt\x18\b \x01(\bR\x02nt\x12\x0e\n" +
-	"\x02iv\x18\t \x01(\bR\x02iv\x12\x12\n" +
-	"\x04time\x18\n" +
-	" \x01(\tR\x04time\"\xd1\x01\n" +
+	"\x03bsi\x18\x03 \x01(\tR\x03bsi\x12\x10\n" +
+	"\x03qds\x18\x04 \x01(\rR\x03qds\x12\x19\n" +
+	"\bqds_desc\x18\x05 \x01(\tR\aqdsDesc\x12\x0e\n" +
+	"\x02ov\x18\x06 \x01(\bR\x02ov\x12\x0e\n" +
+	"\x02bl\x18\a \x01(\bR\x02bl\x12\x0e\n" +
+	"\x02sb\x18\b \x01(\bR\x02sb\x12\x0e\n" +
+	"\x02nt\x18\t \x01(\bR\x02nt\x12\x0e\n" +
+	"\x02iv\x18\n" +
+	" \x01(\bR\x02iv\x12\x12\n" +
+	"\x04time\x18\v \x01(\tR\x04time\"\xd1\x01\n" +
 	"\x16MeasuredValueFloatInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x02R\x05value\x12\x10\n" +
@@ -8230,12 +8249,12 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x02nt\x18\f \x01(\bR\x02nt\x12\x0e\n" +
 	"\x02iv\x18\r \x01(\bR\x02iv\x12\x12\n" +
 	"\x04msec\x18\x0e \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\x0f \x01(\tR\x04time\"\xe3\x01\n" +
+	"\x04time\x18\x0f \x01(\tR\x04time\"\xdf\x01\n" +
 	"\x1cPackedSinglePointWithSCDInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x10\n" +
-	"\x03scd\x18\x02 \x01(\rR\x03scd\x12\x10\n" +
-	"\x03stn\x18\x03 \x01(\tR\x03stn\x12\x10\n" +
-	"\x03cdn\x18\x04 \x01(\tR\x03cdn\x12\x10\n" +
+	"\x03scd\x18\x02 \x01(\rR\x03scd\x12\x0e\n" +
+	"\x02st\x18\x03 \x01(\tR\x02st\x12\x0e\n" +
+	"\x02cd\x18\x04 \x01(\tR\x02cd\x12\x10\n" +
 	"\x03qds\x18\x05 \x01(\rR\x03qds\x12\x19\n" +
 	"\bqds_desc\x18\x06 \x01(\tR\aqdsDesc\x12\x0e\n" +
 	"\x02ov\x18\a \x01(\bR\x02ov\x12\x0e\n" +
@@ -8681,7 +8700,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"totalBytes\x12\x1f\n" +
 	"\vdnode_count\x18\x16 \x01(\x05R\n" +
 	"dnodeCount\x12*\n" +
-	"\x11dnode_ready_count\x18\x17 \x01(\x05R\x0fdnodeReadyCount\"\x8f\x03\n" +
+	"\x11dnode_ready_count\x18\x17 \x01(\x05R\x0fdnodeReadyCount\"\xa9\x03\n" +
 	"\vStableStats\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12!\n" +
 	"\fcolumn_count\x18\x02 \x01(\x05R\vcolumnCount\x12\x1b\n" +
@@ -8696,7 +8715,8 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x0emetrics_status\x18\t \x01(\x0e2\x1b.iecscope.DataMetricsStatusR\rmetricsStatus\x12#\n" +
 	"\rmetrics_error\x18\n" +
 	" \x01(\tR\fmetricsError\x12,\n" +
-	"\x12metrics_elapsed_ms\x18\v \x01(\x03R\x10metricsElapsedMs*\x9d\x03\n" +
+	"\x12metrics_elapsed_ms\x18\v \x01(\x03R\x10metricsElapsedMs\x12\x18\n" +
+	"\acomment\x18\f \x01(\tR\acomment*\x9d\x03\n" +
 	"\tPointType\x12\x1b\n" +
 	"\x17POINT_TYPE_SINGLE_POINT\x10\x00\x12\x1b\n" +
 	"\x17POINT_TYPE_DOUBLE_POINT\x10\x01\x12\x1e\n" +

@@ -206,11 +206,14 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		},
 		{
 			name: "bit string32", typeID: 7, pointType: 5, asdu: "M_BO_NA_1",
-			body:   `{"ioa":100,"value":4294967295,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
+			body:   `{"ioa":100,"value":4294967295,"bsi":"11111111111111111111111111111111","qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableBitString32, prefix: PrefixBitString32,
 			check: func(t *testing.T, v []any) {
 				if v[10] != int64(4294967295) {
 					t.Fatalf("unexpected bitstring value %#v", v[10])
+				}
+				if v[11] != "11111111111111111111111111111111" {
+					t.Fatalf("unexpected bitstring bsi %#v", v[11])
 				}
 			},
 		},
@@ -266,11 +269,14 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		},
 		{
 			name: "packed single point", typeID: 20, pointType: 11, asdu: "M_PS_NA_1",
-			body:   `{"ioa":100,"scd":65295,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false}`,
+			body:   `{"ioa":100,"scd":65295,"st":"1111111100001111","cd":"0000000000000000","qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false}`,
 			stable: StablePackedSinglePoint, prefix: PrefixPackedSinglePoint,
 			check: func(t *testing.T, v []any) {
 				if v[10] != int64(65295) {
 					t.Fatalf("unexpected scd value %#v", v[10])
+				}
+				if v[11] != "1111111100001111" || v[12] != "0000000000000000" {
+					t.Fatalf("unexpected st/cd %#v", v[11:13])
 				}
 				if v[9] != "" {
 					t.Fatalf("packed single point should have empty body_time, got %#v", v[9])

@@ -2217,6 +2217,8 @@ func (m *BitString32Info) validate(all bool) error {
 
 	// no validation rules for Value
 
+	// no validation rules for Bsi
+
 	// no validation rules for Qds
 
 	// no validation rules for QdsDesc
@@ -3091,9 +3093,9 @@ func (m *PackedSinglePointWithSCDInfo) validate(all bool) error {
 
 	// no validation rules for Scd
 
-	// no validation rules for Stn
+	// no validation rules for St
 
-	// no validation rules for Cdn
+	// no validation rules for Cd
 
 	// no validation rules for Qds
 

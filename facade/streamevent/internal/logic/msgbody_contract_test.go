@@ -76,7 +76,7 @@ var bodyContractCases = []struct {
 	{
 		name: "BitString32Info",
 		body: &types.BitString32Info{
-			Ioa: 5001, Value: 4294967295, Qds: 0, QdsDesc: "QDS(00000000)[]",
+			Ioa: 5001, Value: 4294967295, Bsi: "11111111111111111111111111111111", Qds: 0, QdsDesc: "QDS(00000000)[]",
 			Ov: false, Bl: false, Sb: false, Nt: false, Iv: false,
 			Time: "2026-06-05 14:30:00.000000",
 		},
@@ -134,7 +134,7 @@ var bodyContractCases = []struct {
 	{
 		name: "PackedSinglePointWithSCDInfo",
 		body: &types.PackedSinglePointWithSCDInfo{
-			Ioa: 11001, Scd: 4294967295, Stn: "1", Cdn: "0",
+			Ioa: 11001, Scd: 4294967295, St: "1", Cd: "0",
 			Qds: 0, QdsDesc: "QDS(00000000)[]",
 			Ov: false, Bl: false, Sb: false, Nt: false, Iv: false,
 		},

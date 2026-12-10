@@ -128,6 +128,12 @@ type pointRecordRow struct {
 	Oci any `db:"oci"`
 	// Scd 带变位检出的成组单点值。
 	Scd any `db:"scd"`
+	// Bsi 32 位比特串的二进制视图。
+	Bsi any `db:"bsi"`
+	// St scd 低 16 位状态字串。
+	St any `db:"st"`
+	// Cd scd 高 16 位变位检出串。
+	Cd any `db:"cd"`
 	// Qdp 保护事件品质描述字。
 	Qdp any `db:"qdp"`
 	// Ei 保护事件 ElapsedTime 标志。

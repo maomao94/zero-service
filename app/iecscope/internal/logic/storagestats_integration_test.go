@@ -30,6 +30,9 @@ func TestIntegrationStorageStats(t *testing.T) {
 		if stable.GetStable() == "" {
 			t.Fatal("超表名为空")
 		}
+		if stable.GetComment() == "" {
+			t.Fatalf("超表 %s 缺少业务说明", stable.GetStable())
+		}
 		if stable.GetTableCount() < 0 {
 			t.Fatalf("子表数量异常: %+v", stable)
 		}

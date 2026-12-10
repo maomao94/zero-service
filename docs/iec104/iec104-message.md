@@ -268,12 +268,12 @@ device_123/alarm/M_SP_NA_1
 
 | 模板 | 字段骨架 | 信息体结构体 | 说明 |
 | --- | --- | --- | --- |
-| 标量 | ioa + value + qds/qdsDesc + ov/bl/sb/nt/iv + time | SinglePointInfo、DoublePointInfo、MeasuredValueScaledInfo、MeasuredValueFloatInfo、BitString32Info | value 依次为 bool、uint32、int32、float32、uint32。 |
+| 标量 | ioa + value + qds/qdsDesc + ov/bl/sb/nt/iv + time | SinglePointInfo、DoublePointInfo、MeasuredValueScaledInfo、MeasuredValueFloatInfo、BitString32Info | value 依次为 bool、uint32、int32、float32、uint32；BitString32Info 额外给出 bsi 二进制串。 |
 | 归一化 | 标量骨架 + nva | MeasuredValueNormalInfo | nva 为 value/32768 的派生值，两个字段同时给出。 |
 | 嵌套值 | ioa + value{val,hasTransient} + qds 品质 + time | StepPositionInfo | value 是对象，不是标量。 |
 | 计数器 | ioa + value{counterReading,seqNumber,hasCarry,isAdjusted,isInvalid} + time | BinaryCounterReadingInfo | 没有 qds，品质位在 value 内部。 |
 | 事件 | ioa + event + qdp/qdpDesc + ei/bl/sb/nt/iv + msec + time | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo | 用 QDP，没有 qds；msec 是动作相对时间。 |
-| 成组 | ioa + 位掩码 + 展开位 + 品质 + time | PackedOutputCircuitInfo、PackedSinglePointWithSCDInfo | 输出电路把 oci 展开为 gc/cl1/cl2/cl3；成组单点给出 scd 与 stn/cdn，且没有 time。 |
+| 成组 | ioa + 位掩码 + 展开位 + 品质 + time | PackedOutputCircuitInfo、PackedSinglePointWithSCDInfo | 输出电路把 oci 展开为 gc/cl1/cl2/cl3；成组单点给出 scd 与 st/cd，且没有 time。 |
 
 #### 2.1.3 时标形态
 
@@ -291,7 +291,7 @@ device_123/alarm/M_SP_NA_1
 
 1. 解析先按 `asduTypeId` 选结构体，再按 `pointType` 归类，不要用 `asdu` 字符串做分支。
 2. 品质字按模型族处理：状态量和模拟量用 QDS（`ov/bl/sb/nt/iv`），保护事件用 QDP（`ei/bl/sb/nt/iv`），累计量的 `isInvalid`、`hasCarry`、`isAdjusted` 在 `value` 内部。
-3. 位串类（`BitString32Info`、`PackedSinglePointWithSCDInfo`、`PackedOutputCircuitInfo`）平台只做字段展开，不拆成多条消息，消费方需要按掩码或 `stn`/`cdn` 自行拆分点位。
+3. 位串类（`BitString32Info`、`PackedSinglePointWithSCDInfo`、`PackedOutputCircuitInfo`）平台只做字段展开，不拆成多条消息；`BitString32Info` 已给出 `bsi`，`PackedSinglePointWithSCDInfo` 已给出 `st`/`cd`，消费方直接使用字符串视图即可，需要原始掩码时再用 `value`/`scd`。
 4. 中文名不进入消息体，业务侧调用 `ListTypeCh` 拉取全量映射后，按 `asduTypeId` 或 `pointType` 查表；类型下拉/多选直接用 `ListPointTypeCh` 的 pointType 维度枚举（含 monitoring 标记与 ASDU 覆盖数）。
 
 ### 2.2 类型明细
@@ -496,6 +496,7 @@ device_123/alarm/M_SP_NA_1
 {
   "ioa": 4003,
   "value": 220,
+  "bsi": "00000000000000000000000011011100",
   "qds": 0,
   "qdsDesc": "QDS(00000000)[]",
   "ov": false,
@@ -510,10 +511,16 @@ device_123/alarm/M_SP_NA_1
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `ioa` | uint | 信息对象地址。 |
-| `value` | uint32 | 32 位比特串，每个比特位可表示一个状态。 |
+| `value` | uint32 | 32 位比特串原始十进制值，每个比特位可表示一个状态。 |
+| `bsi` | string | 由 `value` 派生的 32 位二进制字符串，固定 32 位、最左为 bit31，业务侧可直接按位读取。 |
 | `qds`、`qdsDesc` | byte、string | 品质描述。 |
 | `ov`、`bl`、`sb`、`nt`、`iv` | bool | 品质位，见[附录 A](./iec104-reference.md#附录-a品质描述)。 |
 | `time` | string | 信息体时标。不带时标 ASDU 为空字符串。 |
+
+> `value` 在报文里是十进制无符号整数，`bsi` 是同一取值的二进制视图：最左为 bit31，最右为 bit0。
+> 上例 `220` 对应 `bsi` 为 `00000000000000000000000011011100`，即 bit7、bit6、bit4、bit3、bit2 为 `1`。
+> `bsi` 与 `value` 表达的是同一个值，业务侧按位读取时直接用 `bsi` 即可，无需自行换算；
+> 需要数值计算时继续用 `value`。每个比特位对应点表里的一个设备状态，具体含义以设备点表为准。
 
 ### 3.7 短浮点遥测值 `MeasuredValueFloatInfo`
 
@@ -629,6 +636,8 @@ device_123/alarm/M_SP_NA_1
 | `msec` | uint16 | 事件经过时间，单位毫秒。 |
 | `time` | string | 信息体时标。 |
 
+> `event` 为 8 位位串，十进制 `5` 展开为 `00000101`，每一位对应的启动事件以设备点表为准。
+
 ### 3.11 继电保护成组输出电路信息 `PackedOutputCircuitInfoInfo`
 
 适用 ASDU：`M_EP_TC_1`、`M_EP_TF_1`。
@@ -674,8 +683,8 @@ device_123/alarm/M_SP_NA_1
 {
   "ioa": 7001,
   "scd": 65295,
-  "stn": "1111111100001111",
-  "cdn": "0000000000000000",
+  "st": "1111111100001111",
+  "cd": "0000000000000000",
   "qds": 0,
   "qdsDesc": "QDS(00000000)[]",
   "ov": false,
@@ -690,10 +699,13 @@ device_123/alarm/M_SP_NA_1
 | --- | --- | --- |
 | `ioa` | uint | 信息对象地址。 |
 | `scd` | uint32 | 状态和状态变位检出，见[附录 C](./iec104-reference.md#附录-c状态变位检出)。 |
-| `stn` | string | `scd` 低 16 位的二进制字符串，表示当前状态。 |
-| `cdn` | string | `scd` 高 16 位的二进制字符串，表示变位检出。 |
+| `st` | string | `scd` 低 16 位的二进制字符串（标准 ST），表示当前状态。 |
+| `cd` | string | `scd` 高 16 位的二进制字符串（标准 CD），表示变位检出。 |
 | `qds`、`qdsDesc` | byte、string | 品质描述。 |
 | `ov`、`bl`、`sb`、`nt`、`iv` | bool | 品质位，见[附录 A](./iec104-reference.md#附录-a品质描述)。 |
+
+> `st`/`cd` 已经是 `scd` 的解析结果：`st` 对应低 16 位当前状态，`cd` 对应高 16 位变位检出，业务侧直接按字符串逐位读取即可。
+> 需要原始掩码时用 `scd`；TDengine `iec_packed_single_point` 表同时落 `scd`、`st`、`cd` 三列。
 
 ## 相关文档
 

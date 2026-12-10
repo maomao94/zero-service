@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge, DatePicker } from 'antd'
-import { FileTextOutlined, CloseOutlined, CopyOutlined } from '@ant-design/icons'
+import { FileTextOutlined, CloseOutlined, CopyOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointRecord, PointType } from '../types'
-import { POINT_TYPE_LABELS, BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor, resolvePointType } from '../types'
-import { StationSelect, LinkSelect, PointSelect, BusinessTypeSelect } from '../components'
+import type { PointRecord } from '../types'
+import { PointType, BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor, resolvePointType } from '../types'
+import { StationSelect, LinkSelect, PointSelect, BusinessTypeSelect, CopyableText, ColumnTitle } from '../components'
 import { useCotDict } from '../hooks/useCotDict'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -32,6 +32,8 @@ interface TabData {
 
 interface TabInfo {
   id: string
+  // 点位数据类型由查询结果决定：QueryRecordsReq 不带 point_type，后端按点位自身类型
+  // 选择超表并返回记录的 pointType。新建 Tab 时类型未知，首次查询成功后再回填。
   pointType: PointType
   createTime: number
 }
@@ -51,7 +53,7 @@ export function RecordsPage(props: Props) {
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   // 初始化 tab 数据
-  const initTabData = (_pointType: PointType): TabData => {
+  const initTabData = (): TabData => {
     return {
       records: [],
       nextToken: '',
@@ -67,20 +69,20 @@ export function RecordsPage(props: Props) {
   // 生成唯一 Tab ID
   const generateTabId = () => `tab_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 
-  // 添加新 tab
-  const addTab = (pointType: PointType) => {
+  // 添加新 tab：数据类型不预先选择，等查询结果回来后按记录的实际类型回填。
+  const addTab = () => {
     const tabId = generateTabId()
     const newTab: TabInfo = {
       id: tabId,
-      pointType,
-      createTime: Date.now()
+      pointType: PointType.UNKNOWN,
+      createTime: Date.now(),
     }
 
     setActiveTabs([...activeTabs, newTab])
     setActiveKey(tabId)
 
     const newData = new Map(tabData)
-    newData.set(tabId, initTabData(pointType))
+    newData.set(tabId, initTabData())
     setTabData(newData)
   }
 
@@ -135,14 +137,23 @@ export function RecordsPage(props: Props) {
         }
       )
 
+      const batch = res.records ?? []
       const updatedData = new Map(tabData)
       updatedData.set(tabId, {
         ...data,
-        records: loadMore ? [...data.records, ...(res.records ?? [])] : (res.records ?? []),
+        records: loadMore ? [...data.records, ...batch] : batch,
         nextToken: res.nextPageToken ?? '',
         loading: false,
       })
       setTabData(updatedData)
+
+      // 数据类型以返回记录为准：QueryRecordsReq 不带 point_type，后端按点位自身类型
+      // 选超表并回填记录的 pointType，这里同步 Tab 类型，保证列集合与实际信息体一致。
+      const actualType = batch.length > 0 ? resolvePointType(batch[0].pointType) : undefined
+      const nextType = actualType ?? (loadMore ? tabInfo.pointType : PointType.UNKNOWN)
+      if (nextType !== tabInfo.pointType) {
+        setActiveTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, pointType: nextType } : t)))
+      }
 
       if (!loadMore) {
         message.success(`加载了 ${res.records?.length ?? 0} 条记录`)
@@ -183,29 +194,41 @@ export function RecordsPage(props: Props) {
       title: '时间',
       dataIndex: 'ts',
       key: 'ts',
-      width: 180,
+      width: 140,
       fixed: 'left',
+      render: (value?: string) => {
+        if (!value) return '-'
+        const [date, time] = value.split(' ', 2)
+        return (
+          <span className="cell-datetime">
+            <span className="cell-datetime-date">{date}</span>
+            {time ? <span className="cell-datetime-time">{time}</span> : null}
+          </span>
+        )
+      },
     })
 
-    // 点位ID（固定）
+    // 点位ID（固定）：截断时悬浮看全文，点击复制
     columns.push({
       title: '点位ID',
       dataIndex: 'pointId',
       key: 'pointId',
-      width: 200,
+      width: 260,
+      fixed: 'left',
       ellipsis: true,
+      render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
     })
 
     // 基础头：传送原因、应用数据类型、信息体时标、业务类型，统一前置。
     columns.push({
-      title: '传送原因',
+      title: <ColumnTitle label="传送原因" field="cot" />,
       dataIndex: 'cot',
       key: 'cot',
       width: 140,
       render: (val) => `${val} ${cotLabel(val)}`,
     })
     columns.push({
-      title: '应用数据类型',
+      title: <ColumnTitle label="应用数据类型" field="asduTypeId" />,
       dataIndex: 'asdu',
       key: 'asdu',
       width: 240,
@@ -223,7 +246,7 @@ export function RecordsPage(props: Props) {
       },
     })
     columns.push({
-      title: '信息体时标',
+      title: <ColumnTitle label="信息体时标" field="bodyTime" />,
       dataIndex: 'bodyTime',
       key: 'bodyTime',
       width: 190,
@@ -277,7 +300,7 @@ export function RecordsPage(props: Props) {
       render: (value) => (value === '__unassigned__' ? '未分配' : value || '-'),
     })
     columns.push({
-      title: '公共地址',
+      title: <ColumnTitle label="公共地址" field="coa" />,
       dataIndex: 'coa',
       key: 'coa',
       width: 80,
@@ -289,9 +312,10 @@ export function RecordsPage(props: Props) {
 
     for (const fieldDef of bodyFieldDefs) {
       columns.push({
-        title: fieldDef.label,
+        title: <ColumnTitle label={fieldDef.label} field={fieldDef.jsonKey ?? fieldDef.key} />,
         key: fieldDef.key,
-        width: 120,
+        className: fieldDef.className,
+        width: fieldDef.width ?? 120,
         render: (_, record) => {
           // 从 record 自身读取并转换 pointType
           const recordPointType = resolvePointType(record.pointType)
@@ -314,12 +338,23 @@ export function RecordsPage(props: Props) {
     columns.push({
       title: '操作',
       key: 'action',
-      width: 100,
+      width: 210,
       fixed: 'right',
       render: (_, record) => (
-        <Button type="link" size="small" onClick={() => setSelected(record)}>
-          详情
-        </Button>
+        <Space size={4}>
+          <Button type="link" size="small" onClick={() => setSelected(record)}>
+            详情
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<CopyOutlined />}
+            disabled={!record.bodyRaw}
+            onClick={() => void copyText(record.bodyRaw, 'bodyRaw')}
+          >
+            复制 bodyRaw
+          </Button>
+        </Space>
       ),
     })
 
@@ -334,7 +369,9 @@ export function RecordsPage(props: Props) {
     const data = tabData.get(tabId)
     if (!data) return null
 
-    const pointType = tabInfo.pointType
+    // 列集合按记录的实际类型生成：同一点位的记录类型固定，拿不到记录时退回 Tab 已知类型。
+    const recordType = data.records.length > 0 ? resolvePointType(data.records[0].pointType) : undefined
+    const columnType = recordType ?? tabInfo.pointType
 
     return (
       <div>
@@ -417,7 +454,8 @@ export function RecordsPage(props: Props) {
         {/* 数据表格 */}
         <Card>
           <Table
-            columns={generateColumns(pointType)}
+            className="fixed-left-table"
+            columns={generateColumns(columnType)}
             dataSource={data.records}
             rowKey={(record, index) => `${record.ts}-${index}`}
             loading={data.loading}
@@ -431,20 +469,13 @@ export function RecordsPage(props: Props) {
     )
   }
 
-  // 可选的数据类型（排除 UNKNOWN）
-  const availableTypes = Object.entries(POINT_TYPE_LABELS)
-    .filter(([value]) => Number(value) !== 20)
-    .map(([value, { label }]) => ({
-      label,
-      value: Number(value),
-    }))
-
+  // 数据类型由查询结果决定，创建 Tab 不再需要预选类型。
   return (
     <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          按业务类型筛选点位，查询单点位历史记录；支持多 Tab 对比与时间游标分页
+          按业务类型筛选点位，查询单点位历史记录；支持多 Tab 对比与时间游标分页。列表按返回记录的类型自动切换列集合，无需预先选择数据类型。
         </p>
       </div>
 
@@ -469,28 +500,20 @@ export function RecordsPage(props: Props) {
             value={businessType}
             onChange={(val) => {
               setBusinessType(typeof val === 'string' ? val : '')
-              // 业务类型变化后，已选点位可能不在新范围内，统一清空。
-              const updated = new Map(tabData)
-              for (const [id, tab] of updated) {
-                updated.set(id, { ...tab, pointId: '', records: [], nextToken: '' })
+              // 业务类型变化后已选点位可能不在新范围内，清空点位与结果，Tab 类型也随之回到未知。
+              const updatedData = new Map(tabData)
+              for (const [id, tab] of updatedData) {
+                updatedData.set(id, { ...tab, pointId: '', records: [], nextToken: '' })
               }
-              setTabData(updated)
+              setTabData(updatedData)
+              setActiveTabs(prev => prev.map(t => ({ ...t, pointType: PointType.UNKNOWN })))
             }}
             placeholder="按业务类型筛选点位"
             style={{ width: 200 }}
           />
-          <Select
-            key={activeTabs.length}
-            placeholder="选择数据类型添加 Tab"
-            style={{ width: 240 }}
-            onChange={(value) => value !== undefined && addTab(value as PointType)}
-            value={undefined}
-            options={availableTypes}
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-            }
-          />
+          <Button type="primary" ghost icon={<PlusOutlined />} onClick={addTab}>
+            新增 Tab
+          </Button>
         </Space>
       </Card>
 
@@ -498,8 +521,8 @@ export function RecordsPage(props: Props) {
       {activeTabs.length === 0 ? (
         <Card>
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#999' }}>
-            <p style={{ fontSize: 16, marginBottom: 8 }}>选择站点和数据类型开始查询</p>
-            <p style={{ fontSize: 14 }}>每个 Tab 对应一个数据类型，查询该类型下单个点位的历史记录</p>
+            <p style={{ fontSize: 16, marginBottom: 8 }}>选择站点并新增 Tab 开始查询</p>
+            <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件，数据类型由返回记录自动判定并动态生成列</p>
           </div>
         </Card>
       ) : (
@@ -509,8 +532,9 @@ export function RecordsPage(props: Props) {
           onChange={setActiveKey}
           items={activeTabs.map(tabInfo => {
             const data = tabData.get(tabInfo.id)
-            const baseLabel = pointTypeLabel(tabInfo.pointType)
-            const color = pointTypeColor(tabInfo.pointType)
+            const known = tabInfo.pointType !== PointType.UNKNOWN
+            const baseLabel = known ? pointTypeLabel(tabInfo.pointType) : '待查询'
+            const color = known ? pointTypeColor(tabInfo.pointType) : '#bfbfbf'
 
             // 计算同类型 Tab 序号
             const sameTypeTabs = activeTabs.filter(t => t.pointType === tabInfo.pointType)
@@ -553,7 +577,15 @@ export function RecordsPage(props: Props) {
       >
         {selected && (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 8 }}>
+              <Button
+                size="small"
+                icon={<CopyOutlined />}
+                disabled={!selected.bodyRaw}
+                onClick={() => void copyText(selected.bodyRaw, 'bodyRaw')}
+              >
+                复制 bodyRaw
+              </Button>
               <Button size="small" type="primary" icon={<CopyOutlined />} onClick={() => void copyText(JSON.stringify(selected, null, 2), '记录详情 JSON')}>
                 复制 JSON
               </Button>

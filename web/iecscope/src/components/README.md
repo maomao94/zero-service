@@ -125,18 +125,24 @@ import { BusinessTypeSelect } from '@/components'
 ### 6. PointTypeSelect - 点位类型选择器
 ```tsx
 import { PointTypeSelect } from '@/components'
+import { PointType } from '@/types'
 
+// 全部类型（默认排除 UNKNOWN）
+<PointTypeSelect value={pointType} onChange={setPointType} placeholder="点位类型" style={{ width: 200 }} />
+
+// 只开放模拟量三类
 <PointTypeSelect
-  value={pointType}
-  onChange={setPointType}
-  placeholder="点位类型"
-  style={{ width: 200 }}
+  value={pointTypeAnalog}
+  onChange={setPointTypeAnalog}
+  types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
 />
 ```
 
 **特性：**
-- 使用POINT_TYPES枚举
-- 显示点位类型标签（如"短浮点遥测"）
+- 选项来自 `POINT_TYPE_LABELS`，默认排除 `UNKNOWN`
+- 中文名 + 英文分类名双列：英文取后端 `dictionary.PointTypeName`（如 `SinglePoint`、`MeasuredValueFloat`，与落库超表 `iec_*` 一一对应）
+- 搜索同时匹配中文名、英文名、短名（YX/YCF）与类型编号
+- `types` 可限定可选类型范围（如模拟量只保留标度化/归一化/短浮点）
 
 ---
 

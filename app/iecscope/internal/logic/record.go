@@ -37,8 +37,8 @@ func pointColumnsForRecords(info pointTypeInfo) []any {
 
 // buildPointColumns 内部实现：生成数据列选择表达式。
 //
-// body_raw 始终查询并返回：派生字段（qdsDesc/nva/stn/cdn/gc/cl1/cl2/cl3）
-// 不落库，需要从 ieccaller 写好的原始 body 里取，避免查询层重算。
+// body_raw 始终查询并返回；bsi、st、cd 已作为派生列落库，查询时直接取列，
+// 空值时再从 body_raw 兜底，保证历史数据与推送报文口径一致。
 func buildPointColumns(info pointTypeInfo, useLastRow bool) []any {
 	schema, ok := schemaByStable[info.stable]
 	if !ok {
@@ -57,10 +57,9 @@ func buildPointColumns(info pointTypeInfo, useLastRow bool) []any {
 	return columns
 }
 
-// recordDerived 采集侧已经算好、但不落时序库的派生字段。
-//
-// 这些值只存在于 body_raw：查询层直接解析复用，不重新计算，
+// recordDerived 采集侧已经算好的派生字段，查询层直接从 body_raw 解析复用、不重新计算，
 // 保证接口输出与推送报文一致（格式化口径只有 ieccaller 一份）。
+// 其中 bsi、st、cd 时序库另有同名派生列，供 SQL 直查；接口仍以 body_raw 为唯一口径。
 type recordDerived struct {
 	// qdsDesc QDS 品质描述字符串。
 	qdsDesc string
@@ -68,10 +67,12 @@ type recordDerived struct {
 	qdpDesc string
 	// nva 归一化值的浮点换算结果。
 	nva float32
-	// stn scd 低 16 位状态串。
-	stn string
-	// cdn scd 高 16 位变位检出串。
-	cdn string
+	// st scd 低 16 位状态字串。
+	st string
+	// cd scd 高 16 位变位检出串。
+	cd string
+	// bsi value 的 32 位二进制串。
+	bsi string
 	// gc 总命令输出至输出电路。
 	gc bool
 	// cl1 A 相保护命令输出至输出电路。
@@ -92,8 +93,9 @@ func parseRecordDerived(bodyRaw string) recordDerived {
 		QdsDesc string  `json:"qdsDesc"`
 		QdpDesc string  `json:"qdpDesc"`
 		Nva     float32 `json:"nva"`
-		Stn     string  `json:"stn"`
-		Cdn     string  `json:"cdn"`
+		St      string  `json:"st"`
+		Cd      string  `json:"cd"`
+		Bsi     string  `json:"bsi"`
 		Gc      bool    `json:"gc"`
 		Cl1     bool    `json:"cl1"`
 		Cl2     bool    `json:"cl2"`
@@ -106,8 +108,9 @@ func parseRecordDerived(bodyRaw string) recordDerived {
 		qdsDesc: body.QdsDesc,
 		qdpDesc: body.QdpDesc,
 		nva:     body.Nva,
-		stn:     body.Stn,
-		cdn:     body.Cdn,
+		st:      body.St,
+		cd:      body.Cd,
+		bsi:     body.Bsi,
 		gc:      body.Gc,
 		cl1:     body.Cl1,
 		cl2:     body.Cl2,
@@ -224,7 +227,7 @@ func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord
 // fillRecordBody 按点位类型装配类型专属信息体。
 //
 // 原始字段取自落库列，派生字段取自 body_raw：
-// qdsDesc、qdpDesc、nva、stn/cdn、gc/cl1/cl2/cl3 不落时序库，
+// qdsDesc、qdpDesc、nva、st/cd、bsi、gc/cl1/cl2/cl3 不参与查询层计算，
 // ieccaller 推送时已经算好并写进 body，这里直接复用，查询层不重算。
 func fillRecordBody(record *iecscope.PointRecord, row pointRecordRow, info pointTypeInfo, derived recordDerived) {
 	ioa := valueUint32(row.Ioa)
@@ -271,8 +274,12 @@ func fillRecordBody(record *iecscope.PointRecord, row pointRecordRow, info point
 		}}
 	case asdutype.BitString32:
 		q := row.qds(info)
+		bsi := valueString(row.Bsi)
+		if bsi == "" {
+			bsi = derived.bsi
+		}
 		record.Body = &iecscope.PointRecord_BitString32{BitString32: &iecscope.BitString32Info{
-			Ioa: ioa, Value: valueUint32(row.IoaValue),
+			Ioa: ioa, Value: valueUint32(row.IoaValue), Bsi: bsi,
 			Qds: q.qds, QdsDesc: derived.qdsDesc,
 			Ov: q.ov, Bl: q.bl, Sb: q.sb, Nt: q.nt, Iv: q.iv, Time: bodyTime,
 		}}
@@ -322,8 +329,16 @@ func fillRecordBody(record *iecscope.PointRecord, row pointRecordRow, info point
 		}}
 	case asdutype.PackedSinglePointWithSCD:
 		q := row.qds(info)
+		st := valueString(row.St)
+		if st == "" {
+			st = derived.st
+		}
+		cd := valueString(row.Cd)
+		if cd == "" {
+			cd = derived.cd
+		}
 		record.Body = &iecscope.PointRecord_PackedSinglePoint{PackedSinglePoint: &iecscope.PackedSinglePointWithSCDInfo{
-			Ioa: ioa, Scd: valueUint32(row.Scd), Stn: derived.stn, Cdn: derived.cdn,
+			Ioa: ioa, Scd: valueUint32(row.Scd), St: st, Cd: cd,
 			Qds: q.qds, QdsDesc: derived.qdsDesc,
 			Ov: q.ov, Bl: q.bl, Sb: q.sb, Nt: q.nt, Iv: q.iv,
 		}}

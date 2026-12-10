@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import ReactECharts from 'echarts-for-react'
+import type { EChartsOption } from 'echarts'
 import {
   Alert,
   Button,
@@ -18,6 +20,7 @@ import { DatabaseOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { formatCount } from '../types'
 
 // DataMetricsStatus 与 proto 枚举对应。
 // openapi 的 protojson 默认把枚举序列化为名称字符串，直接 gRPC 调试时可能是数字，
@@ -66,6 +69,7 @@ interface StorageDatabase {
 
 interface StableStats {
   stable: string
+  comment: string
   columnCount: number
   tagCount: number
   tableCount: number
@@ -129,6 +133,68 @@ function metricCell(item: StableStats, field: 'rowCount' | 'firstTs' | 'lastTs')
     return <span style={{ color: '#999' }}>未统计</span>
   }
   return <span style={{ color: '#999' }}>-</span>
+}
+
+// volumeRows 取出已完成数据量统计的超表，按行数倒序，供图表与结论使用。
+function volumeRows(stables: StableStats[]): StableStats[] {
+  return stables
+    .filter((item) => metricsState(item.metricsStatus) === 'ok')
+    .slice()
+    .sort((a, b) => (Number(b.rowCount) || 0) - (Number(a.rowCount) || 0))
+}
+
+// buildVolumeOption 超表数据量对比：横向柱状图，最大的一张单独高亮并标注数值。
+function buildVolumeOption(rows: StableStats[]): EChartsOption {
+  // 横向柱状图自下而上绘制，反转后行数最多的超表落在顶部。
+  const ordered = [...rows].reverse()
+  return {
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (params: any) => {
+        const index = Array.isArray(params) ? params[0]?.dataIndex ?? 0 : 0
+        const item = ordered[index]
+        if (!item) return ''
+        return [
+          `<b>${item.stable}</b>`,
+          item.comment || '无描述',
+          `数据行数：${formatInt(item.rowCount)}`,
+          `子表数：${formatInt(item.tableCount)}`,
+          `时间范围：${item.firstTs || '-'} ~ ${item.lastTs || '-'}`,
+        ].join('<br/>')
+      },
+    },
+    grid: { left: 180, right: 96, top: 16, bottom: 28 },
+    xAxis: {
+      type: 'value',
+      axisLabel: { formatter: (value: number) => formatCount(value) },
+    },
+    yAxis: {
+      type: 'category',
+      data: ordered.map((item) => item.stable),
+      axisLabel: { fontSize: 11 },
+    },
+    series: [
+      {
+        type: 'bar',
+        barMaxWidth: 16,
+        data: ordered.map((item, index) => ({
+          value: Number(item.rowCount) || 0,
+          // 最后一条即行数最多的超表，红色高亮；其余统一蓝色。
+          itemStyle: {
+            color: index === ordered.length - 1 ? '#ff4d4f' : '#1677ff',
+            borderRadius: [0, 3, 3, 0],
+          },
+        })),
+        label: {
+          show: true,
+          position: 'right',
+          fontSize: 11,
+          formatter: (params: any) => formatCount(params.value),
+        },
+      },
+    ],
+  }
 }
 
 export function StoragePage(props: Props) {
@@ -202,6 +268,8 @@ export function StoragePage(props: Props) {
 
   const database = data.database
   const stables = data.stables ?? []
+  const volume = volumeRows(stables)
+  const volumeMax = volume[0]
   const dnodeReady = Number(database?.dnodeReadyCount) || 0
   const dnodeTotal = Number(database?.dnodeCount) || 0
 
@@ -210,7 +278,13 @@ export function StoragePage(props: Props) {
       title: '超表',
       dataIndex: 'stable',
       key: 'stable',
-      render: (value: string) => <code>{value}</code>,
+      width: 220,
+      // 描述过长会挤压其余列，改为悬停超表名展示。
+      render: (value: string, item) => (
+        <Tooltip title={item.comment || '无描述'}>
+          <code style={{ cursor: 'help' }}>{value}</code>
+        </Tooltip>
+      ),
     },
     {
       title: '列/标签',
@@ -375,6 +449,32 @@ export function StoragePage(props: Props) {
       </Card>
 
       <Card
+        title="超表数据量对比"
+        style={{ marginBottom: 16 }}
+        extra={
+          volumeMax ? (
+            <span style={{ color: '#999', fontSize: 12 }}>
+              按数据行数倒序 · 最大为 <code>{volumeMax.stable}</code>（{formatInt(volumeMax.rowCount)} 行）
+            </span>
+          ) : (
+            <span style={{ color: '#999', fontSize: 12 }}>按数据行数倒序</span>
+          )
+        }
+      >
+        {volume.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
+            尚未统计数据量，开启右上角「统计数据量」或逐行点击「统计」后生成对比图
+          </div>
+        ) : (
+          <ReactECharts
+            option={buildVolumeOption(volume)}
+            style={{ height: Math.max(220, volume.length * 30 + 48) }}
+            notMerge
+          />
+        )}
+      </Card>
+
+      <Card
         title={`超表统计（${stables.length}）`}
         extra={
           <span style={{ color: '#999', fontSize: 12 }}>
@@ -389,7 +489,7 @@ export function StoragePage(props: Props) {
           columns={columns}
           dataSource={stables}
           pagination={false}
-          scroll={{ x: 1100 }}
+          scroll={{ x: 1240 }}
         />
       </Card>
     </div>

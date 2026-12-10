@@ -16,7 +16,7 @@
 --      host/port 变更不影响 linkId。station 是业务标签，不参与唯一键，同一站点可以有多条从站链路。
 --      TDengine 表名是库级唯一，不同超表下不能重名，因此每张表有独立前缀。
 --   4. 只落协议层字段，不做业务归类；派生字段不落库：
---      qdsDesc、qdpDesc、nva、stn、cdn、gc、cl1、cl2、cl3 均可由原始字段派生，
+--      qdsDesc、qdpDesc、nva、st、cd、gc、cl1、cl2、cl3 均可由原始字段派生，
 --      需要时从 qds/qdp/value/oci 计算，或从 body_raw 还原。
 --   5. body_raw 保留完整原始 JSON，用于回放、审计和未知字段兜底。
 --   6. ts 是推送时间（MsgBody.time），body_time 是信息体时标（body.time）原文；
@@ -242,6 +242,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   body_time    VARCHAR(32),
   -- 32 位比特串，每个比特位表示一个状态；uint32 全量落入 BIGINT
   ioa_value    BIGINT,
+  -- 32 位状态字的二进制串（由 ioa_value 派生，固定 32 位、最左 bit31）
+  bsi          VARCHAR(32),
   qds          SMALLINT,
   ov           BOOL,
   bl           BOOL,
@@ -631,7 +633,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
 
 -- ---------------------------------------------------------------------------
 -- 12. 带变位检出的成组单点信息 PackedSinglePointWithSCDInfo：M_PS_NA_1
---     body 无 time，body_time 恒为空；body.stn/cdn 由 scd 拆分，不落库。
+--     body 无 time，body_time 恒为空；body.st/cd 由 scd 拆分，落地为派生列。
 -- ---------------------------------------------------------------------------
 CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   ts           TIMESTAMP,
@@ -647,6 +649,10 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   body_time    VARCHAR(32),
   -- 状态和状态变位检出（body.scd）：低 16 位当前状态，高 16 位变位检出
   scd          BIGINT,
+  -- scd 低 16 位的二进制串（由 scd 派生），表示当前状态
+  st           VARCHAR(16),
+  -- scd 高 16 位的二进制串（由 scd 派生），表示变位检出
+  cd           VARCHAR(16),
   qds          SMALLINT,
   ov           BOOL,
   bl           BOOL,

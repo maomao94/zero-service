@@ -1485,3 +1485,86 @@ code, .mono {
     max-height: 300px;
   }
 }
+
+/* ============ 固定列 ============ */
+
+/* 时间列：日期与时刻分两行展示，避免长时标折行错位 */
+.cell-datetime {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.cell-datetime-date {
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.cell-datetime-time {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* 位串单元格：4 位一组、每 16 位换行（formatBitGroups 注入换行），等宽对齐避免 32 位串连成一条难以数位 */
+.cell-bits {
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-line;
+  word-break: keep-all;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: var(--text-2);
+}
+
+/* 表头：中文名 + 对应 JSON 字段名，两行展示，不额外占列宽 */
+.column-title {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+
+.column-title-field {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+
+/* 长文本单元格：省略号截断 + 悬浮查看全文 + 点击复制 */
+.cell-copyable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  cursor: copy;
+}
+
+.cell-copyable code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.cell-copyable-icon {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-3);
+  opacity: 0.45;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+.cell-copyable:hover .cell-copyable-icon,
+.cell-copyable:focus-visible .cell-copyable-icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* 固定列与滚动区分隔线，横向滚动时也能看清固定区域边界 */
+.fixed-left-table .ant-table-cell-fix-start-shadow {
+  border-right: 1px solid var(--border);
+}

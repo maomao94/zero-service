@@ -195,9 +195,10 @@ func init() {
 			comment:     "32 位状态（M_BO_NA_1 / M_BO_TA_1 / M_BO_TB_1）",
 			valueCols: append([]tsdbx.Column{
 				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "32 位状态字（按位解释）"},
+				{Name: "bsi", Kind: tsdbx.KindString, Comment: "32 位状态字的二进制串（由 value 派生，固定 32 位、最左 bit31）"},
 			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
-				return append([]any{intValue(body["value"])}, qdsValues(body)...)
+				return append([]any{intValue(body["value"]), stringValue(body["bsi"])}, qdsValues(body)...)
 			},
 		},
 		{
@@ -284,9 +285,15 @@ func init() {
 			comment:     "打包单点信息（M_PS_NA_1）",
 			valueCols: append([]tsdbx.Column{
 				{Name: "scd", Kind: tsdbx.KindInt, Comment: "带 SCD 的单点状态字"},
+				{Name: "st", Kind: tsdbx.KindString, Comment: "scd 低 16 位状态字串（由 scd 派生）"},
+				{Name: "cd", Kind: tsdbx.KindString, Comment: "scd 高 16 位变位检出串（由 scd 派生）"},
 			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
-				return append([]any{intValue(body["scd"])}, qdsValues(body)...)
+				return append([]any{
+					intValue(body["scd"]),
+					stringValue(body["st"]),
+					stringValue(body["cd"]),
+				}, qdsValues(body)...)
 			},
 		},
 	}
@@ -599,7 +606,7 @@ func mapValue(body map[string]any, key string) map[string]any {
 	return value
 }
 
-// 以下三个取值函数在字段缺失或类型不符时返回 nil，落库渲染为 NULL。
+// 以下取值函数在字段缺失或类型不符时返回 nil，落库渲染为 NULL。
 func intValue(v any) any {
 	if n, ok := toInt64(v); ok {
 		return n
@@ -617,6 +624,14 @@ func floatValue(v any) any {
 func boolValue(v any) any {
 	if b, ok := toBool(v); ok {
 		return b
+	}
+	return nil
+}
+
+// stringValue 透传字符串字段；缺失或类型不符时返回 nil。
+func stringValue(v any) any {
+	if s, ok := v.(string); ok {
+		return s
 	}
 	return nil
 }

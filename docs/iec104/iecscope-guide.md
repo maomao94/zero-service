@@ -78,7 +78,7 @@
 数据来源分两类：
 
 - **原始字段**（`ioa`、`value`、`qds`/`qdp`、品质位、`msec`、时标等）直接取自时序库落库列；
-- **派生字段**（`qdsDesc`、`qdpDesc`、`nva`、`stn`/`cdn`、`gc`/`cl1`/`cl2`/`cl3`）不落时序库，从 `body_raw` 解析取用——ieccaller 推送时已经算好，查询层不重算，口径与推送报文天然一致。
+- **派生字段**（`qdsDesc`、`qdpDesc`、`nva`、`st`/`cd`、`gc`/`cl1`/`cl2`/`cl3`）不落时序库，从 `body_raw` 解析取用——ieccaller 推送时已经算好，查询层不重算，口径与推送报文天然一致；`bsi`、`st`/`cd` 同样以 `body_raw` 为口径，时序库另有同名派生列供 SQL 直查。
 
 因此记录类接口始终查询并返回 `body_raw`（原始报文本身只有几百字节，列宽 8KB 是上限而不是实际长度）；历史数据若 `body_raw` 为空，派生字段为空，其余字段不受影响。
 
@@ -301,7 +301,7 @@ WHERE tag_point_id IN ('<id1>', '<id2>')
 PARTITION BY TBNAME;
 ```
 
-`body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`nva`/`stn`/`cdn` 等派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
+`body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`nva`/`st`/`cd` 等派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
 `LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。
 
 ## 6. 历史数据

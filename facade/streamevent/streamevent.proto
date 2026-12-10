@@ -318,22 +318,25 @@ message BitString32Info {
   uint32 ioa = 1 [json_name = "ioa"];
   // 32 个独立设备状态（如开关、传感器、继电器）,每个比特位对应一个设备
   uint32 value = 2 [json_name = "value"];
+  // 32 位比特串的二进制字符串，固定 32 位、最左为 bit31；
+  // 由 value 派生，业务侧可直接按位读取。
+  string bsi = 3 [json_name = "bsi"];
   // 品质
-  uint32 qds = 3 [json_name = "qds"];
+  uint32 qds = 4 [json_name = "qds"];
   // 品质描述
-  string qds_desc = 4 [json_name = "qdsDesc"];
+  string qds_desc = 5 [json_name = "qdsDesc"];
   // Overflow `true`=溢出,`false`=未溢出
-  bool ov = 5 [json_name = "ov"];
+  bool ov = 6 [json_name = "ov"];
   // Blocked `true`=闭锁,`false`=未闭锁
-  bool bl = 6 [json_name = "bl"];
+  bool bl = 7 [json_name = "bl"];
   // Substituted `true`=取代,`false`=未取代
-  bool sb = 7 [json_name = "sb"];
+  bool sb = 8 [json_name = "sb"];
   // NotTopical `true`=非当前值,`false`=当前值
-  bool nt = 8 [json_name = "nt"];
+  bool nt = 9 [json_name = "nt"];
   // Invalid `true`=无效,`false`=有效
-  bool iv = 9 [json_name = "iv"];
+  bool iv = 10 [json_name = "iv"];
   // 时标（仅带时标的ASDU类型包含此字段）
-  string time = 10 [json_name = "time"];
+  string time = 11 [json_name = "time"];
 }
 
 // 模拟量模型：短浮点数遥测值（标量模板）
@@ -469,16 +472,16 @@ message PackedOutputCircuitInfo {
   string time = 15 [json_name = "time"];
 }
 
-// 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 stn/cdn，无 time）
+// 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 st/cd，无 time）
 message PackedSinglePointWithSCDInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
   // 状态变位检出
   uint32 scd = 2 [json_name = "scd"];
   // `0`=开,`1`=合
-  string stn = 3  [json_name = "stn"];
+  string st = 3  [json_name = "st"];
   // `0`=上次报告后未检出到状态变化,`1`=上次报告后至少检出到一次状态变化
-  string cdn = 4 [json_name = "cdn"];
+  string cd = 4 [json_name = "cd"];
   // 品质
   uint32 qds = 5 [json_name = "qds"];
   // 品质描述

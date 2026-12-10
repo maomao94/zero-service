@@ -5,8 +5,8 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LatestItem, PointType, LinkItem } from '../types'
-import { POINT_TYPE_LABELS, BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect } from '../components'
+import { BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor } from '../types'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, ColumnTitle } from '../components'
 import { useCotDict } from '../hooks/useCotDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { useAsduDict } from '../hooks/useAsduDict'
@@ -206,30 +206,41 @@ export function LivePage(props: Props) {
       title: '时间',
       dataIndex: ['record', 'ts'],
       key: 'ts',
-      width: 180,
+      width: 140,
       fixed: 'left',
-      render: (value) => value || '-',
+      render: (value?: string) => {
+        if (!value) return '-'
+        const [date, time] = value.split(' ', 2)
+        return (
+          <span className="cell-datetime">
+            <span className="cell-datetime-date">{date}</span>
+            {time ? <span className="cell-datetime-time">{time}</span> : null}
+          </span>
+        )
+      },
     })
 
-    // 点位ID（固定）
+    // 点位ID（固定）：截断时悬浮看全文，点击复制
     columns.push({
       title: '点位ID',
       dataIndex: ['record', 'pointId'],
       key: 'pointId',
-      width: 200,
+      width: 260,
+      fixed: 'left',
       ellipsis: true,
+      render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
     })
 
     // 基础头：传送原因、应用数据类型、信息体时标、业务类型，统一前置。
     columns.push({
-      title: '传送原因',
+      title: <ColumnTitle label="传送原因" field="cot" />,
       dataIndex: ['record', 'cot'],
       key: 'cot',
       width: 140,
       render: (val) => (val === undefined || val === null ? '-' : `${val} ${cotLabel(val)}`),
     })
     columns.push({
-      title: '应用数据类型',
+      title: <ColumnTitle label="应用数据类型" field="asduTypeId" />,
       key: 'asdu',
       width: 240,
       render: (_, item) => {
@@ -245,7 +256,7 @@ export function LivePage(props: Props) {
       },
     })
     columns.push({
-      title: '信息体时标',
+      title: <ColumnTitle label="信息体时标" field="bodyTime" />,
       dataIndex: ['record', 'bodyTime'],
       key: 'bodyTime',
       width: 190,
@@ -300,7 +311,7 @@ export function LivePage(props: Props) {
       render: (value) => (value === '__unassigned__' ? '未分配' : value || '-'),
     })
     columns.push({
-      title: '公共地址',
+      title: <ColumnTitle label="公共地址" field="coa" />,
       dataIndex: ['record', 'coa'],
       key: 'coa',
       width: 80,
@@ -314,9 +325,10 @@ export function LivePage(props: Props) {
 
     for (const fieldDef of bodyFieldDefs) {
       columns.push({
-        title: fieldDef.label,
+        title: <ColumnTitle label={fieldDef.label} field={fieldDef.jsonKey ?? fieldDef.key} />,
         key: fieldDef.key,
-        width: 120,
+        className: fieldDef.className,
+        width: fieldDef.width ?? 120,
         render: (_, item) => {
           if (!item.record || !bodyKey) return '-'
           const body = (item.record as any)[bodyKey]
@@ -332,12 +344,23 @@ export function LivePage(props: Props) {
     columns.push({
       title: '操作',
       key: 'action',
-      width: 100,
+      width: 210,
       fixed: 'right',
       render: (_, item) => (
-        <Button type="link" size="small" onClick={() => setSelected(item)}>
-          详情
-        </Button>
+        <Space size={4}>
+          <Button type="link" size="small" onClick={() => setSelected(item)}>
+            详情
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<CopyOutlined />}
+            disabled={!item.record?.bodyRaw}
+            onClick={() => void copyText(item.record?.bodyRaw ?? '', 'bodyRaw')}
+          >
+            复制 bodyRaw
+          </Button>
+        </Space>
       ),
     })
 
@@ -424,6 +447,7 @@ export function LivePage(props: Props) {
         {/* 数据表格 */}
         <Card>
           <Table
+            className="fixed-left-table"
             columns={generateColumns(pointType)}
             dataSource={data.items}
             rowKey={(item, index) => `${item.point.pointId}-${index}`}
@@ -437,14 +461,6 @@ export function LivePage(props: Props) {
       </div>
     )
   }
-
-  // 可选的数据类型（排除 UNKNOWN）
-  const availableTypes = Object.entries(POINT_TYPE_LABELS)
-    .filter(([value]) => Number(value) !== 20)
-    .map(([value, { label }]) => ({
-      label,
-      value: Number(value),
-    }))
 
   return (
     <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
@@ -471,17 +487,11 @@ export function LivePage(props: Props) {
             onChange={(val) => props.onLinkChange(Array.isArray(val) ? val[0] || '' : val || '')}
             style={{ width: 200 }}
           />
-          <Select
+          <PointTypeSelect
             key={activeTabs.length}
             placeholder="选择数据类型添加 Tab"
-            style={{ width: 240 }}
-            onChange={(value) => value !== undefined && addTab(value as PointType)}
-            value={undefined}
-            options={availableTypes}
-            showSearch
-            filterOption={(input, option) =>
-              (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
-            }
+            style={{ width: 320 }}
+            onChange={(value) => addTab(value as PointType)}
           />
         </Space>
       </Card>
@@ -557,14 +567,24 @@ export function LivePage(props: Props) {
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
               <h4 style={{ margin: 0 }}>记录内容</h4>
-              <Button
-                size="small"
-                type="primary"
-                icon={<CopyOutlined />}
-                onClick={() => void copyText(JSON.stringify(selected.record, null, 2), '记录内容 JSON')}
-              >
-                复制 JSON
-              </Button>
+              <Space size={8}>
+                <Button
+                  size="small"
+                  icon={<CopyOutlined />}
+                  disabled={!selected.record?.bodyRaw}
+                  onClick={() => void copyText(selected.record?.bodyRaw ?? '', 'bodyRaw')}
+                >
+                  复制 bodyRaw
+                </Button>
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<CopyOutlined />}
+                  onClick={() => void copyText(JSON.stringify(selected.record, null, 2), '记录内容 JSON')}
+                >
+                  复制 JSON
+                </Button>
+              </Space>
             </div>
             <pre style={{ background: '#f5f5f5', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '400px', marginTop: 8 }}>
               {JSON.stringify(selected.record, null, 2)}

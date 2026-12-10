@@ -174,8 +174,12 @@ func (s *StepPositionInfo) GetIoa() uint {
 
 // asdu.M_BO_NA_1, asdu.M_BO_TA_1, asdu.M_BO_TB_1
 type BitString32Info struct {
-	Ioa     uint   `json:"ioa"` // 信息对象地址
-	Value   uint32 `json:"value"`
+	Ioa uint `json:"ioa"` // 信息对象地址
+	// Value 32 位比特串原始十进制值。
+	Value uint32 `json:"value"`
+	// Bsi 由 value 派生的 32 位二进制字符串，固定 32 位、最左为 bit31；
+	// 业务侧可直接按位读取，无需自行换算。
+	Bsi     string `json:"bsi"`
 	Qds     byte   `json:"qds"`
 	QdsDesc string `json:"qdsDesc"`
 	Ov      bool   `json:"ov"`
@@ -309,9 +313,11 @@ type PackedSinglePointWithSCDInfo struct {
 	Ioa uint `json:"ioa"` // 信息对象地址
 	// StatusAndStatusChangeDetection 状态和状态变位检出
 	// See companion standard 101, subclass 7.2.6.40.
-	Scd     uint32 `json:"scd"`
-	Stn     string `json:"stn"`
-	Cdn     string `json:"cdn"`
+	Scd uint32 `json:"scd"`
+	// St scd 低 16 位状态字串（最左为 bit15）。
+	St string `json:"st"`
+	// Cd scd 高 16 位变位检出串（最左为 bit15）。
+	Cd      string `json:"cd"`
 	Qds     byte   `json:"qds"`
 	QdsDesc string `json:"qdsDesc"`
 	Ov      bool   `json:"ov"`

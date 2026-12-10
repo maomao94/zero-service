@@ -10,6 +10,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/iec104/rawpoint"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -161,8 +162,15 @@ func (l *GetStorageStatsLogic) GetStorageStats(in *iecscope.GetStorageStatsReq) 
 		if stable != "" && row.StableName != stable {
 			continue
 		}
+		// 业务说明与超表目录共用 rawpoint 定义，避免两处注释漂移；
+		// 未在 rawpoint 注册的库表（例如历史遗留表）只返回空说明。
+		comment := ""
+		if schema, ok := rawpoint.SchemaOf(row.StableName); ok {
+			comment = schema.Comment
+		}
 		items = append(items, &iecscope.StableStats{
 			Stable:      row.StableName,
+			Comment:     comment,
 			ColumnCount: valueInt32(row.ColumnCount),
 			TagCount:    valueInt32(row.TagCount),
 			TableCount:  tableCounts[row.StableName],

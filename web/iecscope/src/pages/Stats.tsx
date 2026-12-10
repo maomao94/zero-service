@@ -22,7 +22,7 @@ import dayjs from 'dayjs'
 import type { Dayjs } from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { pointTypeLabel } from '../types'
+import { PointType, pointTypeLabel } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample, LinkItem } from '../types'
 import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, RangePresets } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -1137,15 +1137,11 @@ export function StatsPage(props: Props) {
               {tab === 'analog' && (
                 <Col xs={24} sm={12} md={8} lg={6}>
                   <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>模拟量类型</div>
-                  <Select
+                  <PointTypeSelect
                     value={pointTypeAnalog}
                     onChange={setPointTypeAnalog}
+                    types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
                     style={{ width: '100%' }}
-                    options={[
-                      { label: '标度化遥测', value: 2 },
-                      { label: '归一化遥测', value: 3 },
-                      { label: '短浮点遥测', value: 6 },
-                    ]}
                   />
                 </Col>
               )}
@@ -1202,15 +1198,11 @@ export function StatsPage(props: Props) {
               {tab === 'pointAnalog' && (
                 <Col xs={24} sm={12} md={8} lg={6}>
                   <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>模拟量类型</div>
-                  <Select
+                  <PointTypeSelect
                     value={pointTypeAnalog}
                     onChange={setPointTypeAnalog}
+                    types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
                     style={{ width: '100%' }}
-                    options={[
-                      { label: '标度化遥测', value: 2 },
-                      { label: '归一化遥测', value: 3 },
-                      { label: '短浮点遥测', value: 6 },
-                    ]}
                   />
                 </Col>
               )}

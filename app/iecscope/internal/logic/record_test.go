@@ -127,11 +127,11 @@ func TestFillRecordBodyPackedOutputCircuit(t *testing.T) {
 	}
 }
 
-// TestFillRecordBodyPackedSinglePoint 校验成组单点只返回落库的 scd 原始值。
+// TestFillRecordBodyPackedSinglePoint 校验成组单点返回落库的 scd 与派生的 st/cd。
 func TestFillRecordBodyPackedSinglePoint(t *testing.T) {
 	row := newRecordRow("h1h52i5nxbw9yhfa3m90_1_7001")
 	row.Scd = int64(0x00FF00F0)
-	row.BodyRaw = `{"scd":16711920,"stn":"0000000011110000","cdn":"0000000011111111","qds":0,"qdsDesc":"QDS(00000000)[QDSGood]"}`
+	row.BodyRaw = `{"scd":16711920,"st":"0000000011110000","cd":"0000000011111111","qds":0,"qdsDesc":"QDS(00000000)[QDSGood]"}`
 
 	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_PACKED_SINGLE_POINT]
 	record := toPointRecord(row, info)
@@ -142,8 +142,8 @@ func TestFillRecordBodyPackedSinglePoint(t *testing.T) {
 	if body.PackedSinglePoint.GetScd() != 0x00FF00F0 {
 		t.Fatalf("scd = %#x, want 0x00FF00F0", body.PackedSinglePoint.GetScd())
 	}
-	if body.PackedSinglePoint.GetStn() != "0000000011110000" || body.PackedSinglePoint.GetCdn() != "0000000011111111" {
-		t.Fatalf("stn/cdn 应取自 body_raw: %q/%q", body.PackedSinglePoint.GetStn(), body.PackedSinglePoint.GetCdn())
+	if body.PackedSinglePoint.GetSt() != "0000000011110000" || body.PackedSinglePoint.GetCd() != "0000000011111111" {
+		t.Fatalf("st/cd 应取自 body_raw: %q/%q", body.PackedSinglePoint.GetSt(), body.PackedSinglePoint.GetCd())
 	}
 }
 
