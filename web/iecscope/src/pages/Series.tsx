@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   Col,
-  DatePicker,
   Empty,
   Row,
   Select,
@@ -24,7 +23,7 @@ import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { SeriesPoint, LinkItem } from '../types'
-import { StationSelect, LinkSelect, PointSelect, RangePresets } from '../components'
+import { StationSelect, LinkSelect, PointSelect, TimeRangePicker } from '../components'
 import {
   SERIES_INTERVALS,
   formatSpan,
@@ -150,8 +149,9 @@ export function SeriesPage(props: Props) {
   const [stationId, setStationId] = useState('')
   const [linkId, setLinkId] = useState('')
   const [pointIds, setPointIds] = useState<string[]>([])
-  const [startTime, setStartTime] = useState(dayjs().subtract(24, 'hour'))
-  const [endTime, setEndTime] = useState(dayjs())
+  // 默认查询当天全天，与 Records / Stats 页面保持一致的“当天 00:00:00 ~ 23:59:59”。
+  const [startTime, setStartTime] = useState(dayjs().startOf('day'))
+  const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [mode, setMode] = useState<DownsampleMode>('auto')
   const [intervalGo, setIntervalGo] = useState('5m')
   const [aggFunc, setAggFunc] = useState(1)
@@ -586,29 +586,10 @@ export function SeriesPage(props: Props) {
           </Row>
 
           <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>开始时间</div>
-              <DatePicker
-                showTime
-                value={startTime}
-                onChange={(val) => val && setStartTime(val)}
-                format="YYYY-MM-DD HH:mm:ss"
-                style={{ width: '100%' }}
-              />
-            </Col>
-            <Col xs={24} sm={12} md={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>结束时间</div>
-              <DatePicker
-                showTime
-                value={endTime}
-                onChange={(val) => val && setEndTime(val)}
-                format="YYYY-MM-DD HH:mm:ss"
-                style={{ width: '100%' }}
-              />
-            </Col>
-            <Col xs={24} md={12}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>快捷范围</div>
-              <RangePresets
+            <Col xs={24}>
+              <TimeRangePicker
+                start={startTime}
+                end={endTime}
                 onChange={(start, end) => {
                   setStartTime(start)
                   setEndTime(end)

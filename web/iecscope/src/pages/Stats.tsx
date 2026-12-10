@@ -24,7 +24,7 @@ import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample, LinkItem } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, RangePresets } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import {
   GRANULARITIES,
@@ -330,8 +330,9 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
 
 export function StatsPage(props: Props) {
   const [tab, setTab] = useState<TabKey>('type')
-  const [startTime, setStartTime] = useState(dayjs().subtract(24, 'hour'))
-  const [endTime, setEndTime] = useState(dayjs())
+  // 默认查询当天全天，与 Records / Series 页面保持一致。
+  const [startTime, setStartTime] = useState(dayjs().startOf('day'))
+  const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [activeWindow, setActiveWindow] = useState('5m')
 
   const [pointTypeStats, setPointTypeStats] = useState(0)
@@ -1046,37 +1047,16 @@ export function StatsPage(props: Props) {
                 style={{ width: '100%' }}
               />
             </Col>
-            <Col xs={24} sm={12} md={8} lg={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计开始</div>
-              <DatePicker
-                showTime
-                value={startTime}
-                onChange={(value) => value && setStartTime(value)}
-                format="YYYY-MM-DD HH:mm:ss"
-                style={{ width: '100%' }}
-              />
-            </Col>
-            <Col xs={24} sm={12} md={8} lg={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计结束</div>
-              <DatePicker
-                showTime
-                value={endTime}
-                onChange={(value) => value && setEndTime(value)}
-                format="YYYY-MM-DD HH:mm:ss"
-                style={{ width: '100%' }}
-              />
-            </Col>
           </Row>
 
-          <Space wrap>
-            <RangePresets
-              onChange={(start, end) => {
-                setStartTime(start)
-                setEndTime(end)
-              }}
-            />
-            <Tag color="blue">当前跨度 {formatSpan(spanMs)}</Tag>
-          </Space>
+          <TimeRangePicker
+            start={startTime}
+            end={endTime}
+            onChange={(start, end) => {
+              setStartTime(start)
+              setEndTime(end)
+            }}
+          />
 
           {(tab === 'type' || tab === 'point') && (
             <Row gutter={[16, 16]}>
