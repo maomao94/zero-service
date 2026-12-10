@@ -22,8 +22,9 @@
 {
   "msgId": "消息id",
   "station": "330KV",
+  "linkKey": "330kv-link-1",
   "linkId": "h1h52i5nxbw9yhfa3m90",
-  "pointId": "h1h52i5nxbw9yhfa3m90_1iv1xqytt",
+  "pointId": "h1h52i5nxbw9yhfa3m90_1001_2001",
   "host": "127.0.0.1",
   "port": 2404,
   "asdu": "M_SP_NA_1",
@@ -51,6 +52,7 @@
   "pm": {
     "deviceId": "device_123",
     "deviceName": "测试设备",
+    "businessType": "alarm",
     "ext1": "alarm",
     "ext2": "",
     "ext3": "",
@@ -111,8 +113,9 @@
 {
   "msgId": "消息id",
   "station": "330KV",
+  "linkKey": "330kv-link-1",
   "linkId": "h1h52i5nxbw9yhfa3m90",
-  "pointId": "h1h52i5nxbw9yhfa3m90_1iv1xqytt",
+  "pointId": "h1h52i5nxbw9yhfa3m90_1001_2001",
   "host": "127.0.0.1",
   "port": 2404,
   "asdu": "M_SP_NA_1",
@@ -138,12 +141,13 @@
 
 ### 1.3 PointMapping 结构
 
-PointMapping 来自 `iec_device_point_mapping` 表，用于设备识别、动态 MQTT Topic 生成和业务侧点位归类。
+PointMapping 来自点位映射表 `iec_device_point_mapping`（`deviceName` 关联设备表 `iec_device`），用于设备识别、动态 MQTT Topic 生成和业务侧点位归类。
 
 ```json
 {
   "deviceId": "device_123",
   "deviceName": "测试设备",
+  "businessType": "alarm",
   "ext1": "alarm",
   "ext2": "",
   "ext3": "",
@@ -156,6 +160,7 @@ PointMapping 来自 `iec_device_point_mapping` 表，用于设备识别、动态
 | --- | --- | --- |
 | `deviceId` | string | 设备唯一标识。 |
 | `deviceName` | string | 设备名称。 |
+| `businessType` | string | 业务类型编码，来自 `iec_business_type.code`；未配置时为 `__unassigned__`。 |
 | `ext1` 至 `ext5` | string | 扩展字段，用于 Topic 拆分和业务透传。 |
 
 PointMapping 只描述设备身份和业务扩展，不包含任何存储引擎相关的表名或表类型；点位数据落到哪种时序库、哪张表，由消费方自行决定。
@@ -199,7 +204,6 @@ device_123/alarm/M_SP_NA_1
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。 |
-| `device_name` | string | 映射到 `pm.deviceName`。 |
 | `business_type` | string | 业务类型编码，关联 `iec_business_type.code`，映射到 `pm.businessType` 与 TDengine `tag_business_type`；未配置时统一补为 `__unassigned__`。 |
 | `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送；推送出去的数据统一由 streamevent 写入 TDengine。 |
 | `description` | string | 点位描述信息。 |
@@ -208,9 +212,9 @@ device_123/alarm/M_SP_NA_1
 唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
-业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `device_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`；已存在行不会被覆盖。
+业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`；已存在行不会被覆盖。
 
-当前不单独建设设备主数据表：`device_id` 使用业务侧唯一 ID，`device_name` 作为点位映射快照，并随每条数据冗余写入 TDengine，查询侧直接读时序库，不回查关系库。
+设备名称与机构维护在独立表 `iec_device`，`(station, device_id)` 站点内唯一；映射表只保存 `device_id`，`pm.deviceName` 在读取映射时按 `(station, device_id)` 关联设备表获取，并随每条数据冗余写入 TDengine `device_name` 列。业务类型维护在 `iec_business_type`，`code` 唯一，创建后不可改码或删除，只能启停。
 
 > **升级说明**：本版本不兼容旧表，`iec_device_point_mapping` 直接删除重建即可；旧表可改名为 `device_point_mapping_bak_<日期>` 留档。
 

@@ -186,13 +186,15 @@ ORDER BY last_ts DESC;
 --   2. 一个分组（站点/线路/设备）每窗口一行，聚合跨多个点位。
 --   3. TDengine 3.x 的窗口子句（INTERVAL）不允许与 GROUP BY 一起使用，
 --      分组窗口聚合只能用 PARTITION BY tag（不能用 GROUP BY）。
---   4. 累计量差值无法下推：必须按点位取 FIRST/LAST 再 Go 汇总。
+--   4. 累计量差值分两层下推：内层 PARTITION BY TBNAME + INTERVAL 取每点位每窗口
+--      首末值并计算差值与复位标记；外层按分组维度 GROUP BY 汇总（SUM/MAX），
+--      Go 侧只做结果映射与分页。
 -- 使用限制：
 --   - 统计窗口数不超过 2000（maxEnergyWindows）。
 --   - QueryConsumption 点位数不超过 500（maxConsumptionPoints），且
 --     窗口数 * 点位数不超过 20000（maxEnergySamples）。
---   - QueryAnalogStats 的分组窗口聚合在 DB 侧完成；point_count 另查
---     PARTITION BY TBNAME INTERVAL，再由 Go 侧去重计数。
+--   - QueryAnalogStats 的分组窗口聚合在 DB 侧完成；point_count 另查两层
+--     （PARTITION BY TBNAME INTERVAL + GROUP BY COUNT），Go 侧只做映射。
 
 -- 4.1 站点维度：某个站点每小时平均模拟量（电流/电压等）
 SELECT tag_station AS station_id,
@@ -208,9 +210,9 @@ WHERE tag_station = '<station>'
 PARTITION BY tag_station
 INTERVAL(1h);
 
--- 4.2 累计量：每个点位每天 FIRST/LAST（QueryConsumption 的中间步骤）
--- 注意：累计量差值无法下推 GROUP BY，必须 PARTITION BY TBNAME 取每点位每窗口
---       首末值，Go 侧再按 (分组, 窗口) 汇总 SUM(LAST - FIRST) 并检查复位/进位/调整。
+-- 4.2 累计量：每个点位每天 FIRST/LAST（QueryConsumption 的内层子查询）
+-- 注意：差值不能直接 GROUP BY，内层必须 PARTITION BY TBNAME 取每点位每窗口首末值；
+--       外层再按 (分组, 窗口) GROUP BY 汇总 SUM(LAST - FIRST)，并检查复位/进位/调整。
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
        tag_station       AS station_id,
@@ -248,7 +250,7 @@ PARTITION BY tag_device_id
 INTERVAL(1d, 16h);
 
 -- 4.3b point_count 补充查询（DEVICE 分组）：TDengine 3.3 不支持
--- COUNT(DISTINCT TBNAME)，按 TBNAME 取每点位每窗口一行，Go 侧按 (分组, 窗口) 去重计数。
+-- COUNT(DISTINCT TBNAME)，内层按 TBNAME 取每点位每窗口一行，外层 GROUP BY 去重计数。
 SELECT tag_device_id AS device_id,
        _wstart AS ts,
        COUNT(*) AS cnt
@@ -260,7 +262,7 @@ PARTITION BY TBNAME
 INTERVAL(1d, 16h);
 
 -- 4.4 多级聚合：先按站点聚合再按时间窗口
--- 实际应用中通常外层 Go 侧遍历多个站点，分别查询再汇总。
+-- 多站点对比可分批请求，或在 WHERE 中用 IN 条件一次查询多个站点。
 SELECT tag_station AS station_id,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value
@@ -502,8 +504,8 @@ INTERVAL(1h);
 --
 -- 语法说明：TDengine 3.x 的窗口子句（INTERVAL）不允许与 GROUP BY 一起使用，
 --   分组窗口聚合只能用 PARTITION BY tag（聚合级）或 PARTITION BY TBNAME（点位级）。
--- 累计量差值无法下推：必须按点位取 FIRST/LAST 再 Go 汇总，聚合级接口
---   在 Go 侧按 (group, window) 维度循环点位求和；点位级接口直接返回每点位差值。
+-- 累计量差值分两层下推：内层按点位取 FIRST/LAST，外层 GROUP BY 汇总；
+--   点位级接口直接返回每点位差值。
 --
 -- 接口映射：
 --   - QueryConsumption / QueryAnalogStats：聚合级，支持 NONE/STATION/LINK/DEVICE 分组，

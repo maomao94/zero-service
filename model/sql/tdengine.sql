@@ -15,9 +15,10 @@
 --      linkId = h + base36(link_key)，由用户手动配置的 link_key 派生；link_key 是链路稳定身份锚点，
 --      host/port 变更不影响 linkId。station 是业务标签，不参与唯一键，同一站点可以有多条从站链路。
 --      TDengine 表名是库级唯一，不同超表下不能重名，因此每张表有独立前缀。
---   4. 只落协议层字段，不做业务归类；派生字段不落库：
---      qdsDesc、qdpDesc、nva、st、cd、gc、cl1、cl2、cl3 均可由原始字段派生，
---      需要时从 qds/qdp/value/oci 计算，或从 body_raw 还原。
+--   4. 只落协议层字段，不做业务归类；展示型派生字段不落库：
+--      qdsDesc、qdpDesc、nva、gc、cl1、cl2、cl3 均可由原始字段派生，
+--      需要时从 qds/qdp/value/oci 计算，或从 body_raw 还原；
+--      bsi、st、cd 因查询按位使用频繁，作为解析后的派生列单独落库。
 --   5. body_raw 保留完整原始 JSON，用于回放、审计和未知字段兜底。
 --   6. ts 是推送时间（MsgBody.time），body_time 是信息体时标（body.time）原文；
 --      无时标 ASDU 的 body_time 为空字符串。

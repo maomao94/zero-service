@@ -1,6 +1,6 @@
 # iecscope 查询与数据分析指南
 
-本文面向需要消费 IEC 104 时序数据的后端、前端和运维人员，说明每个接口解决什么问题、能查到什么、请求/返回怎么用，以及实际执行的 TDengine SQL。
+本文面向需要消费 IEC 104 时序数据的后端、前端和运维人员，说明每个接口解决什么问题、能查到什么、请求/返回怎么用，以及实际执行的 TDengine / 关系库 SQL。
 
 接口字段以 `app/iecscope/iecscope.proto` 为准；能效专项细节见 [能效统计详解](./iecscope-queryenergy.md)。
 
@@ -43,9 +43,10 @@
 
 - **目录与规模统计整体返回**：`ListStations`、`ListLinks`、`QueryTypeStats` 是整体聚合结果，一次性返回全部条目，不做分页——聚合维度规模由部署决定（几十到几百），每页重新全量聚合反而导致跨页数据不一致；
 - **计数统计整体返回**：`QueryCountStats` 返回按 `[start_time, end_time]` 补零铺满的完整时间轴，行集由服务端构造，不分页；
-- 数据/列表类接口（`ListPoints`、`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryConsumption`、`QueryAnalogStats`、`QueryPointConsumption`、`QueryPointAnalogStats`）使用 `page_size + page_token + next_page_token`；
-- `page_token` 是不透明游标，调用方只负责原样回传；`next_page_token` 为空表示没有更多数据；
-- 点位/时间类接口使用 keyset 游标；`QueryPointStats` 与四个能效统计接口（`QueryConsumption` / `QueryAnalogStats` / `QueryPointConsumption` / `QueryPointAnalogStats`）使用有限 offset，排序与分页均下推 TDengine（窗口聚合查询带 ORDER BY 时 LIMIT/OFFSET 全局生效，TDengine 3.3.8.8 实测），Go 侧不做内存排序与切片。
+- **关系库常规分页**：`ListPoints`、`ListDevices` 走关系库，使用 `page_num` / `page_size`，响应返回 `total` / `page_num` / `page_size`；`page_num` 从 1 开始；
+- **时序数据游标分页**：`QueryLatest`、`QuerySeries`、`QueryRecords` 使用 `page_size + page_token + next_page_token`，`page_token` 是不透明游标，调用方只负责原样回传，空表示没有更多数据；
+- **点位统计 keyset**：`QueryPointStats` 使用 `page_token`，游标与排序方式绑定，切换排序必须从首页开始；
+- **能效统计有限 offset**：`QueryConsumption` / `QueryAnalogStats` / `QueryPointConsumption` / `QueryPointAnalogStats` 使用有限 offset 游标，排序与分页均下推 TDengine（窗口聚合查询带 ORDER BY 时 LIMIT/OFFSET 全局生效，TDengine 3.3.8.8 实测），Go 侧不做内存排序与切片。
 
 ### 2.3 空值与单位
 
@@ -115,7 +116,7 @@
 | --- | --- | --- |
 | `ListStations` | 有哪些站、每站装置数/点位数 | 首页、站点选择器 |
 | `ListLinks` | 某个站有哪些装置、每台装置点位数 | 装置列表、装置详情 |
-| `ListPoints` | 某个站/装置/类型下有哪些点位 | 点位选择、组态 |
+| `ListPoints` | 某个站/装置/设备下的点位映射（关系库口径） | 点位选择、组态、点位管理 |
 | `QueryLatest` | 一批点位或一个装置当前最新值 | 实时监视、装置快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
 | `QueryRecords` | 单个点位的原始记录明细 | 排查、审计、回放 |
@@ -131,10 +132,12 @@
 | `ListBusinessTypes` | 业务类型字典（来自关系库） | 业务类型下拉 |
 | `ListDevices` | 设备下拉，按点位映射聚合 | 设备筛选、分项计量 |
 | `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
+| `DescribeTable` | 单张超表的列/标签、业务注释与 CREATE STABLE | SQL 管理器表详情 |
+| `GetStorageStats` | 数据库容量、超表/子表数量、数据量与节点状态 | 存储运维总览 |
 
-> **单类型规则**：`ListPoints`、`QueryLatest`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QueryConsumption` / `QueryPointConsumption` 只查累计量，无需传 `point_type`；`ListStations`、`ListLinks`、`QueryTypeStats` 属于概览/分布接口；其中 `ListStations`/`ListLinks` 已改为关系库元数据口径，不接受 `point_type` 过滤。
+> **单类型规则**：`QueryLatest`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` / `QueryRecords` 直接按 `point_id` 查单点位，无需 `point_type`；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
 >
-> **point_ids 规则**：`ListPoints`、`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 支持 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
+> **point_ids 规则**：`ListPoints`、`ListDevices` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
 > **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——单点 0 … 成组单点 11、未知 20。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为必填语义；proto3 零值即单点遥信（0），省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
 
@@ -190,64 +193,84 @@ ORDER BY station;
 
 **关键字段**
 
-`link_key`、`station_id`、`point_count`。
+`link_key`、`link_id`、`station_id`、`host`、`port`、`point_count`。`host` / `port` 取该链路最近一次更新的映射记录，仅用于展示，链路身份仍以 `link_key` / `link_id` 为准。
 
 **SQL（关系库）**
 
 ```sql
+-- 第一步：链路清单 + 点位数
 SELECT station  AS station_id,
        link_key,
+       link_id,
        COUNT(*) AS point_count
 FROM iec_device_point_mapping
 WHERE station <> '' AND link_key <> ''
-GROUP BY station, link_key
+GROUP BY station, link_key, link_id
 ORDER BY station, link_key;
+
+-- 第二步：逐条链路取最近一次更新的 host / port（行数 = 链路数）
+SELECT station AS station_id, link_key, host, port
+FROM iec_device_point_mapping
+WHERE station = '<station>' AND link_key = '<link_key>' AND host <> ''
+ORDER BY update_time DESC, id DESC
+LIMIT 1;
 ```
 
 
-### 4.3 ListPoints：点位目录
+### 4.3 ListPoints：点位映射目录
 
 **能做什么**
 
-- 组态页面选点；
-- 按装置/类型列出点位；
+- 组态页面选点、点位管理；
+- 按站点/装置/设备/业务类型列出点位映射；
 - 拿到 `point_id` 后再查曲线或最新值。
+
+> 该接口已从时序库切换为**关系库点位映射口径**，返回的是 `iec_device_point_mapping` 配置行，不是 TDengine 子表；因此不受“点位未落库就不会出现”的限制。
 
 **请求参数**
 
-`Scope`：`station_id`、`link_id`、`point_ids`、`device_ids`、`business_types`；`point_type` 必填；`page_size` / `page_token`。
+| 参数 | 说明 |
+| --- | --- |
+| `station_id` | 业务站点过滤，可选 |
+| `link_key` | 装置（链路）业务键过滤，可选 |
+| `device_ids` | 业务设备多选，最多 100 个；优先级高于 `device_id` |
+| `point_ids` | 点位多选，最多 200 个；优先级高于 `keyword` |
+| `device_id` | 单个业务设备过滤，可选；优先级低于 `device_ids` |
+| `business_type` | 业务类型编码过滤，可选 |
+| `keyword` | 点位 ID / 设备 ID / 设备名称模糊匹配，可选 |
+| `page_size` | 每页条数，默认 50，最大 200 |
+| `page_num` | 页码，从 1 开始 |
 
 **返回**
 
-`PointItem`：`point_id`、`station_id`、`link_id`、`point_type`、`value_type`、`coa`、`ioa`、`device_id`、`device_name`、`business_type`。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`business_type`、`enable_push`、`description` 等映射全量字段。
 
-**SQL**
+- `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
+- `point_id` 允许为空（等待首个 ASDU 回填），正常情况下映射创建后即由 `link_id + coa + ioa` 推导；
+- 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
 
-单类型、单表、`point_id` keyset 分页：
+**SQL（关系库）**
 
 ```sql
-SELECT TBNAME            AS table_name,
-       tag_point_id      AS point_id,
-       tag_station       AS station_id,
-       tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
-       tag_device_id     AS device_id,
-       tag_business_type AS business_type,
-       MAX(device_name)  AS device_name
-FROM iec104.iec_measured_float
-WHERE tag_station = '<station>'            -- 可选
-  AND tag_link_id = '<link_id>'            -- 可选
-  AND tag_point_id IN ('<id1>', '<id2>')   -- 可选，scope.point_ids
-  AND tag_device_id = '<device_id>'        -- 可选
-  AND tag_business_type IN ('<type1>')     -- 可选
-  AND tag_point_id > '<cursor>'            -- 首页为空
-GROUP BY TBNAME
-ORDER BY tag_point_id ASC
-LIMIT <page_size + 1>;
+SELECT m.id, m.create_time, m.update_time,
+       m.station AS station_id, m.link_key, m.link_id,
+       m.host, m.port, m.point_id, m.coa, m.ioa,
+       m.device_id, d.device_name, m.business_type, m.enable_push, m.description
+FROM iec_device_point_mapping m
+LEFT JOIN iec_device d
+       ON d.station = m.station AND d.device_id = m.device_id
+WHERE m.station = '<station_id>'              -- 可选
+  AND m.link_key = '<link_key>'               -- 可选
+  AND m.device_id IN ('<device1>', '<device2>') -- 可选，优先于单设备过滤
+  AND m.point_id IN ('<id1>', '<id2>')        -- 可选，优先于 keyword
+  AND m.business_type = '<type>'              -- 可选
+  AND (m.point_id LIKE '%<kw>%' OR m.device_id LIKE '%<kw>%'
+       OR d.device_name LIKE '%<kw>%')        -- 可选
+ORDER BY m.id DESC
+LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 ```
 
-多取一条用于判断 `next_page_token`；`tag_point_id` 是 keyset 游标列。
+分页总数使用同一组 `WHERE` 条件执行 `COUNT(*)`。`id` 为 UUID v7，倒序等价于按创建时间倒序。
 
 ## 5. 实时数据
 
@@ -257,13 +280,13 @@ LIMIT <page_size + 1>;
 
 - 装置详情页一次性拿一个类型的全部点位最新值；
 - 首页/大屏实时数据；
-- 判断点位是否 `found`。
+- 判断点位是否有落库记录（`record` 是否为空）。
 
 **用法**
 
 ```json
 // 指定一批点位
-{"scope": {"pointIds": ["h..._1z146ax", "h..._1z146ay"]}, "pointType": "POINT_TYPE_MEASURED_FLOAT"}
+{"scope": {"pointIds": ["h..._1001_2001", "h..._1001_2002"]}, "pointType": "POINT_TYPE_MEASURED_FLOAT"}
 
 // 按装置取一个类型的全部点位
 {"scope": {"stationId": "330KV", "linkId": "h22msa3mecrphqy0nhjmcms"}, "pointType": "POINT_TYPE_MEASURED_FLOAT"}
@@ -271,7 +294,7 @@ LIMIT <page_size + 1>;
 
 **SQL**
 
-先按 `ListPoints` 的 keyset 取一页点位，再取最新一行：
+按点位集合或站点/装置范围，取每个点位最新一行：
 
 ```sql
 SELECT TBNAME            AS table_name,
@@ -422,9 +445,10 @@ WHERE ts >= '<start_time>'
 
 **SQL**
 
-单类型、单表，SQL 直接分页：
+单类型、单表，使用 keyset 游标分页，游标与排序方式绑定：
 
 ```sql
+-- 首页：按数据量倒序
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
        tag_station       AS station_id,
@@ -441,13 +465,33 @@ WHERE tag_station = '<station>'
   AND ts >= '<start_time>'
   AND ts <= '<end_time>'
 GROUP BY TBNAME
-HAVING LAST(ts) < '<last_ts_before>'      -- 断流过滤，可省略
 ORDER BY data_count DESC, tag_point_id ASC
-LIMIT <page_size + 1> OFFSET <offset>;
+LIMIT <page_size + 1>;
 ```
 
-`LIMIT page_size + 1` 仍用于探测下一页，`OFFSET` 由 TDengine 直接跳过；
-服务层只拿当前页数据并切掉探测行，不会把 offset 之前的数据拉回内存。
+下一页把上一页最后一行的排序值 + `point_id` 作为游标；`LIMIT page_size + 1` 多取一行只用于判断是否还有下一页。下面仅列出需要替换的 `HAVING` / `ORDER BY` 片段，`SELECT` / `FROM` / `WHERE` / `GROUP BY` 与首页一致：
+
+```sql
+-- 按数据量倒序的下一页
+HAVING (COUNT(*) < <last_data_count>)
+    OR (COUNT(*) = <last_data_count> AND tag_point_id > '<last_point_id>')
+ORDER BY data_count DESC, tag_point_id ASC
+LIMIT <page_size + 1>;
+
+-- 按最后上报升序（断流优先）的下一页
+HAVING (LAST(ts) > '<last_last_ts>')
+    OR (LAST(ts) = '<last_last_ts>' AND tag_point_id > '<last_point_id>')
+ORDER BY last_ts ASC, tag_point_id ASC
+LIMIT <page_size + 1>;
+
+-- 按最后上报倒序的下一页
+HAVING (LAST(ts) < '<last_last_ts>')
+    OR (LAST(ts) = '<last_last_ts>' AND tag_point_id > '<last_point_id>')
+ORDER BY last_ts DESC, tag_point_id ASC
+LIMIT <page_size + 1>;
+```
+
+默认按 `point_id` 升序时，排序值是普通 TAG，可直接在 `WHERE` 上做 keyset（`tag_point_id > '<cursor>'`），不需要 `HAVING`，性能最好。
 
 > **断流排查不要传 start_time / end_time**：带时间窗查询时，窗口内没有数据的子表
 > 会产出 `COUNT=0、LAST=NULL` 的组，`NULL < last_ts_before` 恒为假，这些组会被
@@ -461,7 +505,7 @@ LIMIT <page_size + 1> OFFSET <offset>;
 - 最后上报倒序：`ORDER BY last_ts DESC, tag_point_id ASC`
 - 默认：`ORDER BY tag_point_id ASC`
 
-`tag_point_id` 是确定性 tie-break，避免同值点位在分页边界重复或遗漏；offset 最大 10000。
+`tag_point_id` 是确定性 tie-break，避免同值点位在分页边界重复或遗漏；游标是 base64(JSON) 不透明串，不能跨排序方式复用，切换排序必须从首页开始。
 
 当前页最新值：
 
@@ -751,9 +795,18 @@ INTERVAL(1h);
 
 ### 10.1 业务类型与设备下拉
 
-- `ListBusinessTypes`：返回 `iec_business_type` 全部启用项（`code` / `name` / `sort` / `enabled`），数据量小，不分页。
-- `ListDevices`：设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_token` 做 keyset 分页，游标基于分组内最大主键 `id`（UUID v7，时间有序），不依赖业务 `device_id` 的排序；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_id` / `dept_code` 可选过滤。
-- 设备数据来自点位映射表 `iec_device_point_mapping` 的 `GROUP BY device_id`，不返回全量设备；前端下拉应传 `keyword` 缩小范围，并按 `next_page_token` 继续加载。
+- `ListBusinessTypes`：默认返回 `iec_business_type` 启用项，`include_disabled=true` 时包含停用项（`code` / `name` / `sort` / `enabled`），数据量小，不分页。
+- `ListDevices`：设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_num`（从 1 开始）常规分页，响应返回 `total`；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_ids` / `dept_code` / `point_ids` 可选过滤。
+- 设备数据来自点位映射表 `iec_device_point_mapping` 的 `GROUP BY device_id`，不返回全量设备；前端下拉应传 `keyword` 缩小范围，并按 `page_num` 继续加载。
+
+### 10.2 存储运维接口
+
+- `ListTables`：只返回超表名、业务注释、主值列、列数/标签数，供 SQL 管理器对象树首屏使用；`keyword` 可模糊匹配超表名、列名、标签名与业务注释。
+- `DescribeTable`：按 `stable` 返回列/标签定义、业务注释、主值列与 TDengine `CREATE STABLE` 原文；用于表详情与字段说明。
+- `GetStorageStats`：返回数据库概览（状态、版本、保留周期、副本数）与磁盘占用（data/wal/table_meta/cache/ss/raw），以及每张超表的子表数量。
+  - 数据行数、首末时间需要逐子表扫描，默认不计算；`include_data_metrics=true` 时才统计，建议只对单张超表（`stable` 非空）开启，或由用户点击「刷新数据量」按需触发。
+  - `metrics_timeout_ms` 默认 8000、最大 9000，需小于服务端 `Timeout`；超时的超表返回 `metrics_status=TIMEOUT`，不影响其他超表。
+  - 任一超表数据指标超时或失败时 `partial=true`。
 
 ## 11. 典型场景组合
 
@@ -761,12 +814,12 @@ INTERVAL(1h);
 
 1. `ListStations` 拿站点卡片：装置数、点位数；
 2. 点击站点 → `ListLinks` 拿装置列表；
-3. 点击装置 → `ListPoints` + `QueryLatest` 拿点位与实时值（按类型分别调用）。
+3. 点击装置 → `ListPoints` 拿点位映射，再按类型分别调用 `QueryLatest` 取实时值。
 
 ### 11.2 装置实时页
 
-1. `ListPoints(point_type=...)` 按类型拿点位；
-2. `QueryLatest(point_type=...)` 拿该类型最新值；
+1. `ListPoints` 按站点/装置拿到点位映射；
+2. `QueryLatest(point_type=...)` 按类型拿该装置最新值；
 3. 定时刷新（建议 5~10 秒），不要每个点位单独请求。
 
 ### 11.3 曲线/报表页
@@ -796,8 +849,8 @@ INTERVAL(1h);
 - **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/装置过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
-- 曲线默认每页 2000 点、原始记录默认 100 条、统计默认每页 500 条；
-- 点位未落库过数据时不会出现在目录/统计中，未配置 `device_id` 的点位仍然正常返回；
+- 曲线默认每页 2000 点、原始记录默认 100 条、点位统计默认 200 条、能效统计默认 500 条；
+- 点位未落库过数据时不会出现在时序查询与统计中，但会出现在 `ListPoints` 点位映射目录；未配置 `device_id` 的点位仍然正常返回；
 - 控制方向（`C_*`）不落库，接口不提供控制数据查询。
 
 ## 13. 与其他文档的关系
