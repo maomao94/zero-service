@@ -189,7 +189,7 @@ device_123/alarm/M_SP_NA_1
 | `id` | string | 去杠 UUID 字符串主键。 |
 | `create_time` / `update_time` | timestamp | 创建/更新时间。 |
 | `delete_time` / `is_deleted` | timestamp / int | 旧系统兼容软删除字段，查询只返回 `is_deleted=0` 的记录。 |
-| `create_user` / `update_user` / `dept_code` | string | 旧系统审计与机构字段。 |
+| `create_user` / `update_user` / `dept_code` | string | 审计与机构字段。创建/更新时 `create_user`、`update_user` 由服务端从 gRPC metadata 身份自动写入（`user-id`，开放平台经 opengtw/openapi 调用时为 `app-id`），删除时写入 `update_user`；`dept_code` 由调用方传入。 |
 | `station` | string | 业务站点标识，仅用于筛选/展示，不参与唯一键。 |
 | `link_key` | string | 链路业务键，用户手动维护的稳定身份锚点；由 `EnsureByAddr` 从首条 ASDU 的 `linkKey` 回填。 |
 | `link_id` | string | 链路技术标识，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |

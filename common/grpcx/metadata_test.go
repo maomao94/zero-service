@@ -19,6 +19,7 @@ func TestMetadataFieldContract(t *testing.T) {
 		{authctx.CtxUserNameKey, "x-user-name"},
 		{authctx.CtxDeptCodeKey, "x-dept-code"},
 		{authctx.CtxAuthTypeKey, "x-auth-type"},
+		{authctx.CtxAppIdKey, "x-app-id"},
 	}
 	if !reflect.DeepEqual(metadataFields, want) {
 		t.Fatalf("metadataFields = %#v, want %#v", metadataFields, want)
@@ -31,7 +32,7 @@ func TestMetadataFieldContract(t *testing.T) {
 }
 
 func TestMetadataRoundTripAllFields(t *testing.T) {
-	values := []string{"Bearer token", "user-1", "用户名", "dept-1", "user"}
+	values := []string{"Bearer token", "user-1", "用户名", "dept-1", "user", "app_1"}
 	ctx := context.Background()
 	for i, field := range metadataFields {
 		ctx = authctx.WithKey(ctx, field.contextKey, values[i])

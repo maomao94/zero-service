@@ -10,6 +10,7 @@ const (
 	CtxDeptCodeKey      = "dept-code"
 	CtxAuthorizationKey = "authorization"
 	CtxAuthTypeKey      = "auth-type"
+	CtxAppIdKey         = "app-id"
 )
 
 // ContextKeys lists authentication context keys in propagation order.
@@ -21,6 +22,7 @@ var ContextKeys = []string{
 	CtxUserNameKey,
 	CtxDeptCodeKey,
 	CtxAuthTypeKey,
+	CtxAppIdKey,
 }
 
 // DefaultClaimMapping maps standard internal keys to common external JWT claim names.
@@ -30,6 +32,7 @@ var DefaultClaimMapping = map[string]string{
 	CtxUserIdKey:   "user_id",
 	CtxUserNameKey: "user_name",
 	CtxDeptCodeKey: "dept_code",
+	CtxAppIdKey:    "app_id",
 }
 
 // Package-private typed keys hold process-context identity values.
@@ -38,6 +41,7 @@ type userNameKey struct{}
 type deptCodeKey struct{}
 type authorizationKey struct{}
 type authTypeKey struct{}
+type appIDKey struct{}
 
 // WithUserID stores v under the typed user-id context key.
 func WithUserID(ctx context.Context, v string) context.Context {
@@ -64,6 +68,13 @@ func WithAuthType(ctx context.Context, v string) context.Context {
 	return context.WithValue(ctx, authTypeKey{}, v)
 }
 
+// WithAppID stores v under the typed app-id context key.
+// It is the open-platform application identity, kept separate from user-id so
+// that an application call can never be mistaken for a real user session.
+func WithAppID(ctx context.Context, v string) context.Context {
+	return context.WithValue(ctx, appIDKey{}, v)
+}
+
 // WithKey stores v under the typed key matching the wire/claim key.
 // Unknown keys are ignored.
 func WithKey(ctx context.Context, key, v string) context.Context {
@@ -78,6 +89,8 @@ func WithKey(ctx context.Context, key, v string) context.Context {
 		return WithAuthorization(ctx, v)
 	case CtxAuthTypeKey:
 		return WithAuthType(ctx, v)
+	case CtxAppIdKey:
+		return WithAppID(ctx, v)
 	default:
 		return ctx
 	}
@@ -124,6 +137,14 @@ func GetAuthType(ctx context.Context) string {
 	return ""
 }
 
+// GetAppID reads the typed app-id context key.
+func GetAppID(ctx context.Context) string {
+	if v, ok := ctx.Value(appIDKey{}).(string); ok {
+		return v
+	}
+	return ""
+}
+
 // GetByKey reads the value stored under the typed key matching the wire/claim key.
 // It returns "" for unknown keys or non-string values.
 func GetByKey(ctx context.Context, key string) string {
@@ -138,6 +159,8 @@ func GetByKey(ctx context.Context, key string) string {
 		return GetAuthorization(ctx)
 	case CtxAuthTypeKey:
 		return GetAuthType(ctx)
+	case CtxAppIdKey:
+		return GetAppID(ctx)
 	default:
 		return ""
 	}

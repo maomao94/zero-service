@@ -80,8 +80,13 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		}
 	}
 
+	// 创建人/更新人取自调用上下文（用户或开放平台应用），不接受客户端伪造。
+	operator := currentOperator(l.ctx)
+
 	// 构造点位映射对象
 	mapping := &model.IecDevicePointMapping{
+		CreateUser:   operator,
+		UpdateUser:   operator,
 		Station:      station,
 		LinkKey:      linkKey,
 		Host:         strings.TrimSpace(in.GetHost()),
@@ -98,7 +103,6 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		Ext4:         sql.NullString{String: strings.TrimSpace(in.GetExt4()), Valid: in.GetExt4() != ""},
 		Ext5:         sql.NullString{String: strings.TrimSpace(in.GetExt5()), Valid: in.GetExt5() != ""},
 		DeptCode:     strings.TrimSpace(in.GetDeptCode()),
-		// CreateUser: 暂不开放，后续从 context 获取
 	}
 
 	// 调用 model 层创建

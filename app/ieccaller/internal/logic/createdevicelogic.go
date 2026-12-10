@@ -46,7 +46,11 @@ func (l *CreateDeviceLogic) CreateDevice(in *ieccaller.CreateDeviceReq) (*ieccal
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "deviceId 不能使用保留值 %s", util.Unassigned)
 	}
 
+	// 创建人/更新人取自调用上下文（用户或开放平台应用）。
+	operator := currentOperator(l.ctx)
 	device, err := store.Create(l.ctx, &model.IecDevice{
+		CreateUser: operator,
+		UpdateUser: operator,
 		Station:    station,
 		DeviceId:   deviceID,
 		DeviceName: strings.TrimSpace(in.GetDeviceName()),

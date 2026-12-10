@@ -4,15 +4,29 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/svc"
+	"zero-service/common/authctx"
 	"zero-service/common/carbonx"
 	"zero-service/common/iec104/util"
 	"zero-service/model"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
+
+// currentOperator 返回关系库写操作（增/改/删）审计使用的操作者标识。
+//
+// 用户 Token 与设备 Token 都把身份写在 user-id；开放平台经 opengtw/openapi
+// 调用时没有用户身份，只有 Basic 鉴权后的 app-id。两者都取不到时返回空串，
+// 保留数据库原值，避免把无关请求写成匿名操作。
+func currentOperator(ctx context.Context) string {
+	if userID := strings.TrimSpace(authctx.GetUserId(ctx)); userID != "" {
+		return userID
+	}
+	return strings.TrimSpace(authctx.GetAppID(ctx))
+}
 
 // resolvePointID 优先使用显式 pointId；未提供时由 linkId + coa/ioa 计算。
 // link_id 由 link_key 派生，不再支持由 host/port 兜底计算。

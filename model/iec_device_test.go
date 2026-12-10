@@ -133,11 +133,11 @@ func TestIecDeviceMaintenance(t *testing.T) {
 		t.Fatal("duplicate create should fail")
 	}
 
-	updated, err := store.Update(ctx, device.Id, "设备1-改", "dept-2")
+	updated, err := store.Update(ctx, device.Id, "设备1-改", "dept-2", "op-1")
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.DeviceName != "设备1-改" || updated.DeptCode != "dept-2" {
+	if updated.DeviceName != "设备1-改" || updated.DeptCode != "dept-2" || updated.UpdateUser != "op-1" {
 		t.Fatalf("updated = %+v", updated)
 	}
 
@@ -146,7 +146,7 @@ func TestIecDeviceMaintenance(t *testing.T) {
 	}).Error; err != nil {
 		t.Fatalf("create mapping: %v", err)
 	}
-	if _, err := store.Delete(ctx, device.Id); err == nil {
+	if _, err := store.Delete(ctx, device.Id, "op-1"); err == nil {
 		t.Fatal("delete with points should fail")
 	}
 

@@ -252,13 +252,17 @@ func (s *IecDeviceStore) FindOneByID(ctx context.Context, id string) (*IecDevice
 }
 
 // Update 更新设备名称与机构；station、device_id 是业务键，不允许修改。
-func (s *IecDeviceStore) Update(ctx context.Context, id, deviceName, deptCode string) (*IecDevice, error) {
+// updateUser 为空时保留原更新人，避免无身份调用把审计字段清空。
+func (s *IecDeviceStore) Update(ctx context.Context, id, deviceName, deptCode, updateUser string) (*IecDevice, error) {
 	device, err := s.FindOneByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	device.DeviceName = strings.TrimSpace(deviceName)
 	device.DeptCode = strings.TrimSpace(deptCode)
+	if user := strings.TrimSpace(updateUser); user != "" {
+		device.UpdateUser = user
+	}
 	if err := s.db.WithContext(ctx).Save(device).Error; err != nil {
 		return nil, err
 	}
@@ -267,7 +271,8 @@ func (s *IecDeviceStore) Update(ctx context.Context, id, deviceName, deptCode st
 
 // Delete 删除设备（软删除）。
 // 设备下仍存在点位映射时拒绝删除：删除后点位推送会因设备缺失被丢弃。
-func (s *IecDeviceStore) Delete(ctx context.Context, id string) (*IecDevice, error) {
+// 软删除不会触发审计钩子，这里在删除前单独写 update_user，保留删除操作人。
+func (s *IecDeviceStore) Delete(ctx context.Context, id, updateUser string) (*IecDevice, error) {
 	device, err := s.FindOneByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -278,6 +283,12 @@ func (s *IecDeviceStore) Delete(ctx context.Context, id string) (*IecDevice, err
 	}
 	if count > 0 {
 		return nil, fmt.Errorf("设备 %s 下还有 %d 个点位，请先解绑", device.DeviceId, count)
+	}
+	if user := strings.TrimSpace(updateUser); user != "" {
+		if err := s.db.WithContext(ctx).Model(device).Update("update_user", user).Error; err != nil {
+			return nil, err
+		}
+		device.UpdateUser = user
 	}
 	if err := s.db.WithContext(ctx).Delete(device).Error; err != nil {
 		return nil, err

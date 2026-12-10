@@ -530,8 +530,6 @@ message CreatePointMappingReq {
   string ext3 = 14 [json_name = "ext3"];
   string ext4 = 15 [json_name = "ext4"];
   string ext5 = 16 [json_name = "ext5"];
-  // 创建人：暂不开放，后续从 context 自动获取 user_id。
-  // string create_user = 17 [json_name = "createUser"];
 }
 
 message CreatePointMappingRes {
@@ -555,8 +553,6 @@ message UpdatePointMappingReq {
   string ext3 = 8 [json_name = "ext3"];
   string ext4 = 9 [json_name = "ext4"];
   string ext5 = 10 [json_name = "ext5"];
-  // 更新人，可选（审计）。
-  string update_user = 11 [json_name = "updateUser"];
 }
 
 message UpdatePointMappingRes {

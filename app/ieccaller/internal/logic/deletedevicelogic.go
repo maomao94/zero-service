@@ -39,7 +39,7 @@ func (l *DeleteDeviceLogic) DeleteDevice(in *ieccaller.DeleteDeviceReq) (*ieccal
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "id 不能为空")
 	}
 
-	device, err := store.Delete(l.ctx, id)
+	device, err := store.Delete(l.ctx, id, currentOperator(l.ctx))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "设备不存在")

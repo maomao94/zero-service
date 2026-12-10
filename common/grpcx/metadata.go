@@ -31,6 +31,7 @@ var metadataFields = []metadataField{
 	{authctx.CtxUserNameKey, HeaderUserName},
 	{authctx.CtxDeptCodeKey, HeaderDeptCode},
 	{authctx.CtxAuthTypeKey, HeaderAuthType},
+	{authctx.CtxAppIdKey, HeaderAppID},
 }
 
 func hasNotPrintable(s string) bool {

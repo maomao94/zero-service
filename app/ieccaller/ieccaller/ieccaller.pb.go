@@ -4259,13 +4259,11 @@ type UpdatePointMappingReq struct {
 	// 备注，可选（为空时保持原值）。
 	Description string `protobuf:"bytes,5,opt,name=description,proto3" json:"description,omitempty"`
 	// 扩展字段 1-5，可选（为空时保持原值）。
-	Ext1 string `protobuf:"bytes,6,opt,name=ext1,proto3" json:"ext1,omitempty"`
-	Ext2 string `protobuf:"bytes,7,opt,name=ext2,proto3" json:"ext2,omitempty"`
-	Ext3 string `protobuf:"bytes,8,opt,name=ext3,proto3" json:"ext3,omitempty"`
-	Ext4 string `protobuf:"bytes,9,opt,name=ext4,proto3" json:"ext4,omitempty"`
-	Ext5 string `protobuf:"bytes,10,opt,name=ext5,proto3" json:"ext5,omitempty"`
-	// 更新人，可选（审计）。
-	UpdateUser    string `protobuf:"bytes,11,opt,name=update_user,json=updateUser,proto3" json:"update_user,omitempty"`
+	Ext1          string `protobuf:"bytes,6,opt,name=ext1,proto3" json:"ext1,omitempty"`
+	Ext2          string `protobuf:"bytes,7,opt,name=ext2,proto3" json:"ext2,omitempty"`
+	Ext3          string `protobuf:"bytes,8,opt,name=ext3,proto3" json:"ext3,omitempty"`
+	Ext4          string `protobuf:"bytes,9,opt,name=ext4,proto3" json:"ext4,omitempty"`
+	Ext5          string `protobuf:"bytes,10,opt,name=ext5,proto3" json:"ext5,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4366,13 +4364,6 @@ func (x *UpdatePointMappingReq) GetExt4() string {
 func (x *UpdatePointMappingReq) GetExt5() string {
 	if x != nil {
 		return x.Ext5
-	}
-	return ""
-}
-
-func (x *UpdatePointMappingReq) GetUpdateUser() string {
-	if x != nil {
-		return x.UpdateUser
 	}
 	return ""
 }
@@ -4740,7 +4731,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x04ext4\x18\x0f \x01(\tR\x04ext4\x12\x12\n" +
 	"\x04ext5\x18\x10 \x01(\tR\x04ext5\"R\n" +
 	"\x15CreatePointMappingRes\x129\n" +
-	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xc6\x02\n" +
+	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xa5\x02\n" +
 	"\x15UpdatePointMappingReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12#\n" +
@@ -4753,9 +4744,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x04ext3\x18\b \x01(\tR\x04ext3\x12\x12\n" +
 	"\x04ext4\x18\t \x01(\tR\x04ext4\x12\x12\n" +
 	"\x04ext5\x18\n" +
-	" \x01(\tR\x04ext5\x12\x1f\n" +
-	"\vupdate_user\x18\v \x01(\tR\n" +
-	"updateUserB\x0e\n" +
+	" \x01(\tR\x04ext5B\x0e\n" +
 	"\f_enable_push\"R\n" +
 	"\x15UpdatePointMappingRes\x129\n" +
 	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping*B\n" +

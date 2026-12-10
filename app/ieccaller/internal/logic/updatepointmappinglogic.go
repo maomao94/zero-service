@@ -90,7 +90,8 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	if ext5 := strings.TrimSpace(in.GetExt5()); ext5 != "" {
 		updates["ext5"] = ext5
 	}
-	if updateUser := strings.TrimSpace(in.GetUpdateUser()); updateUser != "" {
+	// 更新人取自调用上下文（用户或开放平台应用），不接受客户端入参。
+	if updateUser := currentOperator(l.ctx); updateUser != "" {
 		updates["update_user"] = updateUser
 	}
 
