@@ -278,6 +278,41 @@
 
 ---
 
+### 2.6 时间范围选择器（TimeRangePicker）
+
+**功能**：选择查询的起止时间（必填）
+
+**控件类型**：`DatePicker.RangePicker`（合并起止时间，禁止清空）
+
+**统一实现**：`src/components/TimeRangePicker.tsx`，快捷档位复用 `src/components/RangePresets.tsx` 的 `TIME_RANGE_PRESETS`。
+
+**视觉规范**：
+```tsx
+<TimeRangePicker
+  start={startTime}
+  end={endTime}
+  onChange={(start, end) => {
+    setStartTime(start)
+    setEndTime(end)
+  }}
+/>
+```
+
+**交互规则**：
+- 时间范围**必填**：`allowClear={false}`，不提供清空入口，避免清空后被静默回填上一次的值；
+- 起止时间合并为一个区间控件，明确标注「时间范围 *」与「开始时间 ~ 结束时间」，不再使用两个孤立的 DatePicker；
+- 统一格式 `YYYY-MM-DD HH:mm:ss`，与后端 `parseTimeParam` 完全一致；
+- 快捷档位：最近 1 小时 / 最近 24 小时 / 最近 7 天 / 最近 30 天 / 今天 / 昨天；「今天」为当天 `00:00:00 ~ 23:59:59`；
+- 控件下方固定展示本次请求的 `startTime` / `endTime` 原值，参数所见即所发，并提供复制按钮；
+- 开始时间晚于等于结束时间时，控件标红并提示，查询按钮同时禁用，避免发起必然空结果的查询；
+- 页面默认值为当天 `00:00:00 ~ 23:59:59`。
+
+**全局语言环境**：`src/main.tsx` 通过 `ConfigProvider locale={zhCN}` + `dayjs.locale('zh-cn')` 统一中文，日期面板、分页等内置文案不再出现英文。
+
+**示例页面**：Records.tsx、Series.tsx、Stats.tsx
+
+---
+
 ## 三、统一的Tag颜色规范
 
 | 控件类型 | Tag 1（左） | Tag 2（右） | 说明 |
