@@ -35,116 +35,6 @@ var (
 	_ = sort.Sort
 )
 
-// Validate checks the field values on PodConditionPb with the rules defined in
-// the proto definition for this message. If any rules are violated, the first
-// error encountered is returned, or nil if there are no violations.
-func (m *PodConditionPb) Validate() error {
-	return m.validate(false)
-}
-
-// ValidateAll checks the field values on PodConditionPb with the rules defined
-// in the proto definition for this message. If any rules are violated, the
-// result is a list of violation errors wrapped in PodConditionPbMultiError,
-// or nil if none found.
-func (m *PodConditionPb) ValidateAll() error {
-	return m.validate(true)
-}
-
-func (m *PodConditionPb) validate(all bool) error {
-	if m == nil {
-		return nil
-	}
-
-	var errors []error
-
-	// no validation rules for Type
-
-	// no validation rules for Status
-
-	// no validation rules for Reason
-
-	// no validation rules for Message
-
-	// no validation rules for LastTransitionTime
-
-	if len(errors) > 0 {
-		return PodConditionPbMultiError(errors)
-	}
-
-	return nil
-}
-
-// PodConditionPbMultiError is an error wrapping multiple validation errors
-// returned by PodConditionPb.ValidateAll() if the designated constraints
-// aren't met.
-type PodConditionPbMultiError []error
-
-// Error returns a concatenation of all the error messages it wraps.
-func (m PodConditionPbMultiError) Error() string {
-	msgs := make([]string, 0, len(m))
-	for _, err := range m {
-		msgs = append(msgs, err.Error())
-	}
-	return strings.Join(msgs, "; ")
-}
-
-// AllErrors returns a list of validation violation errors.
-func (m PodConditionPbMultiError) AllErrors() []error { return m }
-
-// PodConditionPbValidationError is the validation error returned by
-// PodConditionPb.Validate if the designated constraints aren't met.
-type PodConditionPbValidationError struct {
-	field  string
-	reason string
-	cause  error
-	key    bool
-}
-
-// Field function returns field value.
-func (e PodConditionPbValidationError) Field() string { return e.field }
-
-// Reason function returns reason value.
-func (e PodConditionPbValidationError) Reason() string { return e.reason }
-
-// Cause function returns cause value.
-func (e PodConditionPbValidationError) Cause() error { return e.cause }
-
-// Key function returns key value.
-func (e PodConditionPbValidationError) Key() bool { return e.key }
-
-// ErrorName returns error name.
-func (e PodConditionPbValidationError) ErrorName() string { return "PodConditionPbValidationError" }
-
-// Error satisfies the builtin error interface
-func (e PodConditionPbValidationError) Error() string {
-	cause := ""
-	if e.cause != nil {
-		cause = fmt.Sprintf(" | caused by: %v", e.cause)
-	}
-
-	key := ""
-	if e.key {
-		key = "key for "
-	}
-
-	return fmt.Sprintf(
-		"invalid %sPodConditionPb.%s: %s%s",
-		key,
-		e.field,
-		e.reason,
-		cause)
-}
-
-var _ error = PodConditionPbValidationError{}
-
-var _ interface {
-	Field() string
-	Reason() string
-	Key() bool
-	Cause() error
-	ErrorName() string
-} = PodConditionPbValidationError{}
-
 // Validate checks the field values on ContainerStatePb with the rules defined
 // in the proto definition for this message. If any rules are violated, the
 // first error encountered is returned, or nil if there are no violations.
@@ -172,6 +62,8 @@ func (m *ContainerStatePb) validate(all bool) error {
 	// no validation rules for Terminated
 
 	// no validation rules for Waiting
+
+	// no validation rules for OomKilled
 
 	// no validation rules for Reason
 
@@ -261,6 +153,293 @@ var _ interface {
 	ErrorName() string
 } = ContainerStatePbValidationError{}
 
+// Validate checks the field values on PortBindingPb with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *PortBindingPb) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on PortBindingPb with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in PortBindingPbMultiError, or
+// nil if none found.
+func (m *PortBindingPb) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *PortBindingPb) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for HostIp
+
+	if m.GetHostPort() > 65535 {
+		err := PortBindingPbValidationError{
+			field:  "HostPort",
+			reason: "value must be less than or equal to 65535",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if val := m.GetContainerPort(); val < 1 || val > 65535 {
+		err := PortBindingPbValidationError{
+			field:  "ContainerPort",
+			reason: "value must be inside range [1, 65535]",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if m.GetProtocol() != "" {
+
+		if _, ok := _PortBindingPb_Protocol_InLookup[m.GetProtocol()]; !ok {
+			err := PortBindingPbValidationError{
+				field:  "Protocol",
+				reason: "value must be in list [tcp udp sctp]",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+
+	}
+
+	if len(errors) > 0 {
+		return PortBindingPbMultiError(errors)
+	}
+
+	return nil
+}
+
+// PortBindingPbMultiError is an error wrapping multiple validation errors
+// returned by PortBindingPb.ValidateAll() if the designated constraints
+// aren't met.
+type PortBindingPbMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m PortBindingPbMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m PortBindingPbMultiError) AllErrors() []error { return m }
+
+// PortBindingPbValidationError is the validation error returned by
+// PortBindingPb.Validate if the designated constraints aren't met.
+type PortBindingPbValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e PortBindingPbValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e PortBindingPbValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e PortBindingPbValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e PortBindingPbValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e PortBindingPbValidationError) ErrorName() string { return "PortBindingPbValidationError" }
+
+// Error satisfies the builtin error interface
+func (e PortBindingPbValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sPortBindingPb.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = PortBindingPbValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = PortBindingPbValidationError{}
+
+var _PortBindingPb_Protocol_InLookup = map[string]struct{}{
+	"tcp":  {},
+	"udp":  {},
+	"sctp": {},
+}
+
+// Validate checks the field values on MountPb with the rules defined in the
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *MountPb) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on MountPb with the rules defined in the
+// proto definition for this message. If any rules are violated, the result is
+// a list of violation errors wrapped in MountPbMultiError, or nil if none found.
+func (m *MountPb) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *MountPb) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	if m.GetType() != "" {
+
+		if _, ok := _MountPb_Type_InLookup[m.GetType()]; !ok {
+			err := MountPbValidationError{
+				field:  "Type",
+				reason: "value must be in list [bind volume]",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+
+	}
+
+	if utf8.RuneCountInString(m.GetSource()) < 1 {
+		err := MountPbValidationError{
+			field:  "Source",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if utf8.RuneCountInString(m.GetTarget()) < 1 {
+		err := MountPbValidationError{
+			field:  "Target",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for ReadOnly
+
+	if len(errors) > 0 {
+		return MountPbMultiError(errors)
+	}
+
+	return nil
+}
+
+// MountPbMultiError is an error wrapping multiple validation errors returned
+// by MountPb.ValidateAll() if the designated constraints aren't met.
+type MountPbMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m MountPbMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m MountPbMultiError) AllErrors() []error { return m }
+
+// MountPbValidationError is the validation error returned by MountPb.Validate
+// if the designated constraints aren't met.
+type MountPbValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e MountPbValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e MountPbValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e MountPbValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e MountPbValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e MountPbValidationError) ErrorName() string { return "MountPbValidationError" }
+
+// Error satisfies the builtin error interface
+func (e MountPbValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sMountPb.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = MountPbValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = MountPbValidationError{}
+
+var _MountPb_Type_InLookup = map[string]struct{}{
+	"bind":   {},
+	"volume": {},
+}
+
 // Validate checks the field values on ContainerPb with the rules defined in
 // the proto definition for this message. If any rules are violated, the first
 // error encountered is returned, or nil if there are no violations.
@@ -283,9 +462,15 @@ func (m *ContainerPb) validate(all bool) error {
 
 	var errors []error
 
+	// no validation rules for Id
+
 	// no validation rules for Name
 
 	// no validation rules for Image
+
+	// no validation rules for ImageId
+
+	// no validation rules for Command
 
 	if all {
 		switch v := interface{}(m.GetState()).(type) {
@@ -316,9 +501,83 @@ func (m *ContainerPb) validate(all bool) error {
 		}
 	}
 
+	for idx, item := range m.GetPorts() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ContainerPbValidationError{
+						field:  fmt.Sprintf("Ports[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ContainerPbValidationError{
+						field:  fmt.Sprintf("Ports[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return ContainerPbValidationError{
+					field:  fmt.Sprintf("Ports[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
 	// no validation rules for Env
 
 	// no validation rules for Resources
+
+	for idx, item := range m.GetMounts() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ContainerPbValidationError{
+						field:  fmt.Sprintf("Mounts[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ContainerPbValidationError{
+						field:  fmt.Sprintf("Mounts[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return ContainerPbValidationError{
+					field:  fmt.Sprintf("Mounts[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	// no validation rules for IpAddress
+
+	// no validation rules for Gateway
+
+	// no validation rules for RestartCount
 
 	if len(errors) > 0 {
 		return ContainerPbMultiError(errors)
@@ -419,10 +678,10 @@ func (m *ContainerSpecPb) validate(all bool) error {
 
 	var errors []error
 
-	if utf8.RuneCountInString(m.GetName()) < 1 {
+	if l := utf8.RuneCountInString(m.GetName()); l < 1 || l > 128 {
 		err := ContainerSpecPbValidationError{
 			field:  "Name",
-			reason: "value length must be at least 1 runes",
+			reason: "value length must be between 1 and 128 runes, inclusive",
 		}
 		if !all {
 			return err
@@ -430,10 +689,21 @@ func (m *ContainerSpecPb) validate(all bool) error {
 		errors = append(errors, err)
 	}
 
-	if utf8.RuneCountInString(m.GetImage()) < 1 {
+	if !_ContainerSpecPb_Name_Pattern.MatchString(m.GetName()) {
+		err := ContainerSpecPbValidationError{
+			field:  "Name",
+			reason: "value does not match regex pattern \"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$\"",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if l := utf8.RuneCountInString(m.GetImage()); l < 1 || l > 512 {
 		err := ContainerSpecPbValidationError{
 			field:  "Image",
-			reason: "value length must be at least 1 runes",
+			reason: "value length must be between 1 and 512 runes, inclusive",
 		}
 		if !all {
 			return err
@@ -443,7 +713,83 @@ func (m *ContainerSpecPb) validate(all bool) error {
 
 	// no validation rules for Env
 
+	for idx, item := range m.GetPorts() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ContainerSpecPbValidationError{
+						field:  fmt.Sprintf("Ports[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ContainerSpecPbValidationError{
+						field:  fmt.Sprintf("Ports[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return ContainerSpecPbValidationError{
+					field:  fmt.Sprintf("Ports[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
 	// no validation rules for Resources
+
+	for idx, item := range m.GetMounts() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ContainerSpecPbValidationError{
+						field:  fmt.Sprintf("Mounts[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ContainerSpecPbValidationError{
+						field:  fmt.Sprintf("Mounts[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return ContainerSpecPbValidationError{
+					field:  fmt.Sprintf("Mounts[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	// no validation rules for WorkingDir
+
+	// no validation rules for User
+
+	// no validation rules for Hostname
+
+	// no validation rules for Tty
 
 	if len(errors) > 0 {
 		return ContainerSpecPbMultiError(errors)
@@ -523,6 +869,8 @@ var _ interface {
 	ErrorName() string
 } = ContainerSpecPbValidationError{}
 
+var _ContainerSpecPb_Name_Pattern = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
+
 // Validate checks the field values on PodSpecPb with the rules defined in the
 // proto definition for this message. If any rules are violated, the first
 // error encountered is returned, or nil if there are no violations.
@@ -545,21 +893,10 @@ func (m *PodSpecPb) validate(all bool) error {
 
 	var errors []error
 
-	if utf8.RuneCountInString(m.GetName()) < 1 {
-		err := PodSpecPbValidationError{
-			field:  "Name",
-			reason: "value length must be at least 1 runes",
-		}
-		if !all {
-			return err
-		}
-		errors = append(errors, err)
-	}
-
-	if len(m.GetContainers()) < 1 {
+	if len(m.GetContainers()) != 1 {
 		err := PodSpecPbValidationError{
 			field:  "Containers",
-			reason: "value must contain at least 1 item(s)",
+			reason: "value must contain exactly 1 item(s)",
 		}
 		if !all {
 			return err
@@ -603,12 +940,25 @@ func (m *PodSpecPb) validate(all bool) error {
 
 	// no validation rules for Labels
 
-	// no validation rules for Annotations
+	if m.GetRestartPolicy() != "" {
 
-	if _, ok := _PodSpecPb_RestartPolicy_InLookup[m.GetRestartPolicy()]; !ok {
+		if _, ok := _PodSpecPb_RestartPolicy_InLookup[m.GetRestartPolicy()]; !ok {
+			err := PodSpecPbValidationError{
+				field:  "RestartPolicy",
+				reason: "value must be in list [no onFailure always]",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+
+	}
+
+	if val := m.GetTerminationGracePeriodSeconds(); val < 0 || val > 300 {
 		err := PodSpecPbValidationError{
-			field:  "RestartPolicy",
-			reason: "value must be in list [no onFailure always]",
+			field:  "TerminationGracePeriodSeconds",
+			reason: "value must be inside range [0, 300]",
 		}
 		if !all {
 			return err
@@ -616,22 +966,22 @@ func (m *PodSpecPb) validate(all bool) error {
 		errors = append(errors, err)
 	}
 
-	// no validation rules for TerminationGracePeriodSeconds
+	if m.GetNetworkMode() != "" {
 
-	if _, ok := _PodSpecPb_NetworkMode_InLookup[m.GetNetworkMode()]; !ok {
-		err := PodSpecPbValidationError{
-			field:  "NetworkMode",
-			reason: "value must be in list [bridge host none]",
+		if _, ok := _PodSpecPb_NetworkMode_InLookup[m.GetNetworkMode()]; !ok {
+			err := PodSpecPbValidationError{
+				field:  "NetworkMode",
+				reason: "value must be in list [bridge host none]",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
 		}
-		if !all {
-			return err
-		}
-		errors = append(errors, err)
+
 	}
 
 	// no validation rules for NetworkName
-
-	// no validation rules for NetworkConfig
 
 	if len(errors) > 0 {
 		return PodSpecPbMultiError(errors)
@@ -747,41 +1097,13 @@ func (m *PodPb) validate(all bool) error {
 
 	// no validation rules for Name
 
+	// no validation rules for Node
+
 	// no validation rules for Phase
 
-	for idx, item := range m.GetConditions() {
-		_, _ = idx, item
+	// no validation rules for State
 
-		if all {
-			switch v := interface{}(item).(type) {
-			case interface{ ValidateAll() error }:
-				if err := v.ValidateAll(); err != nil {
-					errors = append(errors, PodPbValidationError{
-						field:  fmt.Sprintf("Conditions[%v]", idx),
-						reason: "embedded message failed validation",
-						cause:  err,
-					})
-				}
-			case interface{ Validate() error }:
-				if err := v.Validate(); err != nil {
-					errors = append(errors, PodPbValidationError{
-						field:  fmt.Sprintf("Conditions[%v]", idx),
-						reason: "embedded message failed validation",
-						cause:  err,
-					})
-				}
-			}
-		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
-			if err := v.Validate(); err != nil {
-				return PodPbValidationError{
-					field:  fmt.Sprintf("Conditions[%v]", idx),
-					reason: "embedded message failed validation",
-					cause:  err,
-				}
-			}
-		}
-
-	}
+	// no validation rules for Status
 
 	for idx, item := range m.GetContainers() {
 		_, _ = idx, item
@@ -819,15 +1141,21 @@ func (m *PodPb) validate(all bool) error {
 
 	// no validation rules for Labels
 
-	// no validation rules for Annotations
+	// no validation rules for Image
+
+	// no validation rules for ImageId
+
+	// no validation rules for RestartPolicy
 
 	// no validation rules for NetworkMode
+
+	// no validation rules for NetworkName
 
 	// no validation rules for CreationTime
 
 	// no validation rules for StartTime
 
-	// no validation rules for DeletedTime
+	// no validation rules for FinishedTime
 
 	if len(errors) > 0 {
 		return PodPbMultiError(errors)
@@ -906,6 +1234,352 @@ var _ interface {
 	ErrorName() string
 } = PodPbValidationError{}
 
+// Validate checks the field values on NodePb with the rules defined in the
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *NodePb) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on NodePb with the rules defined in the
+// proto definition for this message. If any rules are violated, the result is
+// a list of violation errors wrapped in NodePbMultiError, or nil if none found.
+func (m *NodePb) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *NodePb) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Name
+
+	// no validation rules for Host
+
+	// no validation rules for IsLocal
+
+	// no validation rules for Available
+
+	// no validation rules for Error
+
+	// no validation rules for ContainerCount
+
+	// no validation rules for RunningCount
+
+	if len(errors) > 0 {
+		return NodePbMultiError(errors)
+	}
+
+	return nil
+}
+
+// NodePbMultiError is an error wrapping multiple validation errors returned by
+// NodePb.ValidateAll() if the designated constraints aren't met.
+type NodePbMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m NodePbMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m NodePbMultiError) AllErrors() []error { return m }
+
+// NodePbValidationError is the validation error returned by NodePb.Validate if
+// the designated constraints aren't met.
+type NodePbValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e NodePbValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e NodePbValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e NodePbValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e NodePbValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e NodePbValidationError) ErrorName() string { return "NodePbValidationError" }
+
+// Error satisfies the builtin error interface
+func (e NodePbValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sNodePb.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = NodePbValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = NodePbValidationError{}
+
+// Validate checks the field values on ListNodesReq with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *ListNodesReq) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ListNodesReq with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in ListNodesReqMultiError, or
+// nil if none found.
+func (m *ListNodesReq) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ListNodesReq) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for IncludeStats
+
+	if len(errors) > 0 {
+		return ListNodesReqMultiError(errors)
+	}
+
+	return nil
+}
+
+// ListNodesReqMultiError is an error wrapping multiple validation errors
+// returned by ListNodesReq.ValidateAll() if the designated constraints aren't met.
+type ListNodesReqMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ListNodesReqMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ListNodesReqMultiError) AllErrors() []error { return m }
+
+// ListNodesReqValidationError is the validation error returned by
+// ListNodesReq.Validate if the designated constraints aren't met.
+type ListNodesReqValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e ListNodesReqValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e ListNodesReqValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e ListNodesReqValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e ListNodesReqValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e ListNodesReqValidationError) ErrorName() string { return "ListNodesReqValidationError" }
+
+// Error satisfies the builtin error interface
+func (e ListNodesReqValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sListNodesReq.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = ListNodesReqValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = ListNodesReqValidationError{}
+
+// Validate checks the field values on ListNodesRes with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *ListNodesRes) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on ListNodesRes with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in ListNodesResMultiError, or
+// nil if none found.
+func (m *ListNodesRes) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *ListNodesRes) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	for idx, item := range m.GetItems() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ListNodesResValidationError{
+						field:  fmt.Sprintf("Items[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ListNodesResValidationError{
+						field:  fmt.Sprintf("Items[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return ListNodesResValidationError{
+					field:  fmt.Sprintf("Items[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	if len(errors) > 0 {
+		return ListNodesResMultiError(errors)
+	}
+
+	return nil
+}
+
+// ListNodesResMultiError is an error wrapping multiple validation errors
+// returned by ListNodesRes.ValidateAll() if the designated constraints aren't met.
+type ListNodesResMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m ListNodesResMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m ListNodesResMultiError) AllErrors() []error { return m }
+
+// ListNodesResValidationError is the validation error returned by
+// ListNodesRes.Validate if the designated constraints aren't met.
+type ListNodesResValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e ListNodesResValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e ListNodesResValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e ListNodesResValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e ListNodesResValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e ListNodesResValidationError) ErrorName() string { return "ListNodesResValidationError" }
+
+// Error satisfies the builtin error interface
+func (e ListNodesResValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sListNodesRes.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = ListNodesResValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = ListNodesResValidationError{}
+
 // Validate checks the field values on CreatePodReq with the rules defined in
 // the proto definition for this message. If any rules are violated, the first
 // error encountered is returned, or nil if there are no violations.
@@ -930,10 +1604,21 @@ func (m *CreatePodReq) validate(all bool) error {
 
 	// no validation rules for Node
 
-	if utf8.RuneCountInString(m.GetName()) < 1 {
+	if l := utf8.RuneCountInString(m.GetName()); l < 1 || l > 128 {
 		err := CreatePodReqValidationError{
 			field:  "Name",
-			reason: "value length must be at least 1 runes",
+			reason: "value length must be between 1 and 128 runes, inclusive",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if !_CreatePodReq_Name_Pattern.MatchString(m.GetName()) {
+		err := CreatePodReqValidationError{
+			field:  "Name",
+			reason: "value does not match regex pattern \"^[a-zA-Z0-9][a-zA-Z0-9_.-]*$\"",
 		}
 		if !all {
 			return err
@@ -1057,6 +1742,8 @@ var _ interface {
 	Cause() error
 	ErrorName() string
 } = CreatePodReqValidationError{}
+
+var _CreatePodReq_Name_Pattern = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_.-]*$")
 
 // Validate checks the field values on CreatePodRes with the rules defined in
 // the proto definition for this message. If any rules are violated, the first
@@ -1463,6 +2150,17 @@ func (m *StopPodReq) validate(all bool) error {
 
 	// no validation rules for Force
 
+	if val := m.GetTimeoutSeconds(); val < 0 || val > 300 {
+		err := StopPodReqValidationError{
+			field:  "TimeoutSeconds",
+			reason: "value must be inside range [0, 300]",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
 	if len(errors) > 0 {
 		return StopPodReqMultiError(errors)
 	}
@@ -1561,6 +2259,35 @@ func (m *StopPodRes) validate(all bool) error {
 	}
 
 	var errors []error
+
+	if all {
+		switch v := interface{}(m.GetPod()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, StopPodResValidationError{
+					field:  "Pod",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, StopPodResValidationError{
+					field:  "Pod",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetPod()).(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return StopPodResValidationError{
+				field:  "Pod",
+				reason: "embedded message failed validation",
+				cause:  err,
+			}
+		}
+	}
 
 	if len(errors) > 0 {
 		return StopPodResMultiError(errors)
@@ -1667,6 +2394,17 @@ func (m *RestartPodReq) validate(all bool) error {
 		err := RestartPodReqValidationError{
 			field:  "Id",
 			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if val := m.GetTimeoutSeconds(); val < 0 || val > 300 {
+		err := RestartPodReqValidationError{
+			field:  "TimeoutSeconds",
+			reason: "value must be inside range [0, 300]",
 		}
 		if !all {
 			return err
@@ -1880,6 +2618,488 @@ var _ interface {
 	Cause() error
 	ErrorName() string
 } = RestartPodResValidationError{}
+
+// Validate checks the field values on PausePodReq with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *PausePodReq) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on PausePodReq with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in PausePodReqMultiError, or
+// nil if none found.
+func (m *PausePodReq) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *PausePodReq) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Node
+
+	if utf8.RuneCountInString(m.GetId()) < 1 {
+		err := PausePodReqValidationError{
+			field:  "Id",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return PausePodReqMultiError(errors)
+	}
+
+	return nil
+}
+
+// PausePodReqMultiError is an error wrapping multiple validation errors
+// returned by PausePodReq.ValidateAll() if the designated constraints aren't met.
+type PausePodReqMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m PausePodReqMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m PausePodReqMultiError) AllErrors() []error { return m }
+
+// PausePodReqValidationError is the validation error returned by
+// PausePodReq.Validate if the designated constraints aren't met.
+type PausePodReqValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e PausePodReqValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e PausePodReqValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e PausePodReqValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e PausePodReqValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e PausePodReqValidationError) ErrorName() string { return "PausePodReqValidationError" }
+
+// Error satisfies the builtin error interface
+func (e PausePodReqValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sPausePodReq.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = PausePodReqValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = PausePodReqValidationError{}
+
+// Validate checks the field values on PausePodRes with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *PausePodRes) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on PausePodRes with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in PausePodResMultiError, or
+// nil if none found.
+func (m *PausePodRes) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *PausePodRes) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	if all {
+		switch v := interface{}(m.GetPod()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, PausePodResValidationError{
+					field:  "Pod",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, PausePodResValidationError{
+					field:  "Pod",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetPod()).(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return PausePodResValidationError{
+				field:  "Pod",
+				reason: "embedded message failed validation",
+				cause:  err,
+			}
+		}
+	}
+
+	if len(errors) > 0 {
+		return PausePodResMultiError(errors)
+	}
+
+	return nil
+}
+
+// PausePodResMultiError is an error wrapping multiple validation errors
+// returned by PausePodRes.ValidateAll() if the designated constraints aren't met.
+type PausePodResMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m PausePodResMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m PausePodResMultiError) AllErrors() []error { return m }
+
+// PausePodResValidationError is the validation error returned by
+// PausePodRes.Validate if the designated constraints aren't met.
+type PausePodResValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e PausePodResValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e PausePodResValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e PausePodResValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e PausePodResValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e PausePodResValidationError) ErrorName() string { return "PausePodResValidationError" }
+
+// Error satisfies the builtin error interface
+func (e PausePodResValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sPausePodRes.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = PausePodResValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = PausePodResValidationError{}
+
+// Validate checks the field values on UnpausePodReq with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *UnpausePodReq) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on UnpausePodReq with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in UnpausePodReqMultiError, or
+// nil if none found.
+func (m *UnpausePodReq) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *UnpausePodReq) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Node
+
+	if utf8.RuneCountInString(m.GetId()) < 1 {
+		err := UnpausePodReqValidationError{
+			field:  "Id",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return UnpausePodReqMultiError(errors)
+	}
+
+	return nil
+}
+
+// UnpausePodReqMultiError is an error wrapping multiple validation errors
+// returned by UnpausePodReq.ValidateAll() if the designated constraints
+// aren't met.
+type UnpausePodReqMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m UnpausePodReqMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m UnpausePodReqMultiError) AllErrors() []error { return m }
+
+// UnpausePodReqValidationError is the validation error returned by
+// UnpausePodReq.Validate if the designated constraints aren't met.
+type UnpausePodReqValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e UnpausePodReqValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e UnpausePodReqValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e UnpausePodReqValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e UnpausePodReqValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e UnpausePodReqValidationError) ErrorName() string { return "UnpausePodReqValidationError" }
+
+// Error satisfies the builtin error interface
+func (e UnpausePodReqValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sUnpausePodReq.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = UnpausePodReqValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = UnpausePodReqValidationError{}
+
+// Validate checks the field values on UnpausePodRes with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *UnpausePodRes) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on UnpausePodRes with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in UnpausePodResMultiError, or
+// nil if none found.
+func (m *UnpausePodRes) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *UnpausePodRes) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	if all {
+		switch v := interface{}(m.GetPod()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, UnpausePodResValidationError{
+					field:  "Pod",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, UnpausePodResValidationError{
+					field:  "Pod",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetPod()).(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return UnpausePodResValidationError{
+				field:  "Pod",
+				reason: "embedded message failed validation",
+				cause:  err,
+			}
+		}
+	}
+
+	if len(errors) > 0 {
+		return UnpausePodResMultiError(errors)
+	}
+
+	return nil
+}
+
+// UnpausePodResMultiError is an error wrapping multiple validation errors
+// returned by UnpausePodRes.ValidateAll() if the designated constraints
+// aren't met.
+type UnpausePodResMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m UnpausePodResMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m UnpausePodResMultiError) AllErrors() []error { return m }
+
+// UnpausePodResValidationError is the validation error returned by
+// UnpausePodRes.Validate if the designated constraints aren't met.
+type UnpausePodResValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e UnpausePodResValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e UnpausePodResValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e UnpausePodResValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e UnpausePodResValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e UnpausePodResValidationError) ErrorName() string { return "UnpausePodResValidationError" }
+
+// Error satisfies the builtin error interface
+func (e UnpausePodResValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sUnpausePodRes.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = UnpausePodResValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = UnpausePodResValidationError{}
 
 // Validate checks the field values on GetPodReq with the rules defined in the
 // proto definition for this message. If any rules are violated, the first
@@ -2145,10 +3365,10 @@ func (m *ListPodsReq) validate(all bool) error {
 
 	// no validation rules for Node
 
-	if m.GetLimit() > 1000 {
+	if val := m.GetPageSize(); val < 0 || val > 1000 {
 		err := ListPodsReqValidationError{
-			field:  "Limit",
-			reason: "value must be less than or equal to 1000",
+			field:  "PageSize",
+			reason: "value must be inside range [0, 1000]",
 		}
 		if !all {
 			return err
@@ -2156,10 +3376,10 @@ func (m *ListPodsReq) validate(all bool) error {
 		errors = append(errors, err)
 	}
 
-	if m.GetOffset() > 1000 {
+	if val := m.GetPageNum(); val < 0 || val > 1000000 {
 		err := ListPodsReqValidationError{
-			field:  "Offset",
-			reason: "value must be less than or equal to 1000",
+			field:  "PageNum",
+			reason: "value must be inside range [0, 1000000]",
 		}
 		if !all {
 			return err
@@ -2168,6 +3388,26 @@ func (m *ListPodsReq) validate(all bool) error {
 	}
 
 	// no validation rules for Labels
+
+	// no validation rules for Keyword
+
+	for idx, item := range m.GetStates() {
+		_, _ = idx, item
+
+		if _, ok := _ListPodsReq_States_InLookup[item]; !ok {
+			err := ListPodsReqValidationError{
+				field:  fmt.Sprintf("States[%v]", idx),
+				reason: "value must be in list [created running paused restarting exited dead]",
+			}
+			if !all {
+				return err
+			}
+			errors = append(errors, err)
+		}
+
+	}
+
+	// no validation rules for IncludeStats
 
 	if len(errors) > 0 {
 		return ListPodsReqMultiError(errors)
@@ -2245,6 +3485,15 @@ var _ interface {
 	Cause() error
 	ErrorName() string
 } = ListPodsReqValidationError{}
+
+var _ListPodsReq_States_InLookup = map[string]struct{}{
+	"created":    {},
+	"running":    {},
+	"paused":     {},
+	"restarting": {},
+	"exited":     {},
+	"dead":       {},
+}
 
 // Validate checks the field values on ListPodsRes with the rules defined in
 // the proto definition for this message. If any rules are violated, the first
@@ -2407,6 +3656,8 @@ func (m *ListPodItemPb) validate(all bool) error {
 
 	// no validation rules for Name
 
+	// no validation rules for Node
+
 	// no validation rules for Phase
 
 	// no validation rules for CreateTime
@@ -2417,9 +3668,39 @@ func (m *ListPodItemPb) validate(all bool) error {
 
 	// no validation rules for Command
 
-	// no validation rules for SizeRw
+	for idx, item := range m.GetPorts() {
+		_, _ = idx, item
 
-	// no validation rules for SizeRootFs
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ListPodItemPbValidationError{
+						field:  fmt.Sprintf("Ports[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ListPodItemPbValidationError{
+						field:  fmt.Sprintf("Ports[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return ListPodItemPbValidationError{
+					field:  fmt.Sprintf("Ports[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
 
 	// no validation rules for Labels
 
@@ -2428,6 +3709,71 @@ func (m *ListPodItemPb) validate(all bool) error {
 	// no validation rules for Status
 
 	// no validation rules for NetworkMode
+
+	for idx, item := range m.GetMounts() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, ListPodItemPbValidationError{
+						field:  fmt.Sprintf("Mounts[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, ListPodItemPbValidationError{
+						field:  fmt.Sprintf("Mounts[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return ListPodItemPbValidationError{
+					field:  fmt.Sprintf("Mounts[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	// no validation rules for ExitCode
+
+	if all {
+		switch v := interface{}(m.GetStats()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, ListPodItemPbValidationError{
+					field:  "Stats",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, ListPodItemPbValidationError{
+					field:  "Stats",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
+			}
+		}
+	} else if v, ok := interface{}(m.GetStats()).(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return ListPodItemPbValidationError{
+				field:  "Stats",
+				reason: "embedded message failed validation",
+				cause:  err,
+			}
+		}
+	}
 
 	if len(errors) > 0 {
 		return ListPodItemPbMultiError(errors)
@@ -2857,38 +4203,33 @@ func (m *GetPodStatsRes) validate(all bool) error {
 
 	var errors []error
 
-	for idx, item := range m.GetStats() {
-		_, _ = idx, item
-
-		if all {
-			switch v := interface{}(item).(type) {
-			case interface{ ValidateAll() error }:
-				if err := v.ValidateAll(); err != nil {
-					errors = append(errors, GetPodStatsResValidationError{
-						field:  fmt.Sprintf("Stats[%v]", idx),
-						reason: "embedded message failed validation",
-						cause:  err,
-					})
-				}
-			case interface{ Validate() error }:
-				if err := v.Validate(); err != nil {
-					errors = append(errors, GetPodStatsResValidationError{
-						field:  fmt.Sprintf("Stats[%v]", idx),
-						reason: "embedded message failed validation",
-						cause:  err,
-					})
-				}
-			}
-		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
-			if err := v.Validate(); err != nil {
-				return GetPodStatsResValidationError{
-					field:  fmt.Sprintf("Stats[%v]", idx),
+	if all {
+		switch v := interface{}(m.GetStats()).(type) {
+		case interface{ ValidateAll() error }:
+			if err := v.ValidateAll(); err != nil {
+				errors = append(errors, GetPodStatsResValidationError{
+					field:  "Stats",
 					reason: "embedded message failed validation",
 					cause:  err,
-				}
+				})
+			}
+		case interface{ Validate() error }:
+			if err := v.Validate(); err != nil {
+				errors = append(errors, GetPodStatsResValidationError{
+					field:  "Stats",
+					reason: "embedded message failed validation",
+					cause:  err,
+				})
 			}
 		}
-
+	} else if v, ok := interface{}(m.GetStats()).(interface{ Validate() error }); ok {
+		if err := v.Validate(); err != nil {
+			return GetPodStatsResValidationError{
+				field:  "Stats",
+				reason: "embedded message failed validation",
+				cause:  err,
+			}
+		}
 	}
 
 	if len(errors) > 0 {
@@ -2997,39 +4338,21 @@ func (m *ContainerStatsPb) validate(all bool) error {
 
 	// no validation rules for CpuUsagePercent
 
-	// no validation rules for CpuUsagePercentDisplay
-
 	// no validation rules for CpuUsageTotal
-
-	// no validation rules for CpuUsageTotalDisplay
 
 	// no validation rules for MemoryUsage
 
-	// no validation rules for MemoryUsageDisplay
-
 	// no validation rules for MemoryLimit
-
-	// no validation rules for MemoryLimitDisplay
 
 	// no validation rules for MemoryUsagePercent
 
-	// no validation rules for MemoryUsagePercentDisplay
-
 	// no validation rules for NetworkRxBytes
-
-	// no validation rules for NetworkRxBytesDisplay
 
 	// no validation rules for NetworkTxBytes
 
-	// no validation rules for NetworkTxBytesDisplay
-
 	// no validation rules for StorageReadBytes
 
-	// no validation rules for StorageReadBytesDisplay
-
 	// no validation rules for StorageWriteBytes
-
-	// no validation rules for StorageWriteBytesDisplay
 
 	// no validation rules for Timestamp
 
@@ -3111,6 +4434,384 @@ var _ interface {
 	ErrorName() string
 } = ContainerStatsPbValidationError{}
 
+// Validate checks the field values on LogEntryPb with the rules defined in the
+// proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *LogEntryPb) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on LogEntryPb with the rules defined in
+// the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in LogEntryPbMultiError, or
+// nil if none found.
+func (m *LogEntryPb) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *LogEntryPb) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Timestamp
+
+	// no validation rules for Line
+
+	if len(errors) > 0 {
+		return LogEntryPbMultiError(errors)
+	}
+
+	return nil
+}
+
+// LogEntryPbMultiError is an error wrapping multiple validation errors
+// returned by LogEntryPb.ValidateAll() if the designated constraints aren't met.
+type LogEntryPbMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m LogEntryPbMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m LogEntryPbMultiError) AllErrors() []error { return m }
+
+// LogEntryPbValidationError is the validation error returned by
+// LogEntryPb.Validate if the designated constraints aren't met.
+type LogEntryPbValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e LogEntryPbValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e LogEntryPbValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e LogEntryPbValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e LogEntryPbValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e LogEntryPbValidationError) ErrorName() string { return "LogEntryPbValidationError" }
+
+// Error satisfies the builtin error interface
+func (e LogEntryPbValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sLogEntryPb.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = LogEntryPbValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = LogEntryPbValidationError{}
+
+// Validate checks the field values on GetPodLogsReq with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *GetPodLogsReq) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on GetPodLogsReq with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in GetPodLogsReqMultiError, or
+// nil if none found.
+func (m *GetPodLogsReq) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *GetPodLogsReq) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Node
+
+	if utf8.RuneCountInString(m.GetId()) < 1 {
+		err := GetPodLogsReqValidationError{
+			field:  "Id",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if val := m.GetTail(); val < 0 || val > 5000 {
+		err := GetPodLogsReqValidationError{
+			field:  "Tail",
+			reason: "value must be inside range [0, 5000]",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for Stream
+
+	if utf8.RuneCountInString(m.GetCursor()) > 512 {
+		err := GetPodLogsReqValidationError{
+			field:  "Cursor",
+			reason: "value length must be at most 512 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	if len(errors) > 0 {
+		return GetPodLogsReqMultiError(errors)
+	}
+
+	return nil
+}
+
+// GetPodLogsReqMultiError is an error wrapping multiple validation errors
+// returned by GetPodLogsReq.ValidateAll() if the designated constraints
+// aren't met.
+type GetPodLogsReqMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m GetPodLogsReqMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m GetPodLogsReqMultiError) AllErrors() []error { return m }
+
+// GetPodLogsReqValidationError is the validation error returned by
+// GetPodLogsReq.Validate if the designated constraints aren't met.
+type GetPodLogsReqValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e GetPodLogsReqValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e GetPodLogsReqValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e GetPodLogsReqValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e GetPodLogsReqValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e GetPodLogsReqValidationError) ErrorName() string { return "GetPodLogsReqValidationError" }
+
+// Error satisfies the builtin error interface
+func (e GetPodLogsReqValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sGetPodLogsReq.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = GetPodLogsReqValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = GetPodLogsReqValidationError{}
+
+// Validate checks the field values on GetPodLogsRes with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *GetPodLogsRes) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on GetPodLogsRes with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in GetPodLogsResMultiError, or
+// nil if none found.
+func (m *GetPodLogsRes) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *GetPodLogsRes) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	for idx, item := range m.GetEntries() {
+		_, _ = idx, item
+
+		if all {
+			switch v := interface{}(item).(type) {
+			case interface{ ValidateAll() error }:
+				if err := v.ValidateAll(); err != nil {
+					errors = append(errors, GetPodLogsResValidationError{
+						field:  fmt.Sprintf("Entries[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			case interface{ Validate() error }:
+				if err := v.Validate(); err != nil {
+					errors = append(errors, GetPodLogsResValidationError{
+						field:  fmt.Sprintf("Entries[%v]", idx),
+						reason: "embedded message failed validation",
+						cause:  err,
+					})
+				}
+			}
+		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
+			if err := v.Validate(); err != nil {
+				return GetPodLogsResValidationError{
+					field:  fmt.Sprintf("Entries[%v]", idx),
+					reason: "embedded message failed validation",
+					cause:  err,
+				}
+			}
+		}
+
+	}
+
+	// no validation rules for NextCursor
+
+	// no validation rules for Truncated
+
+	if len(errors) > 0 {
+		return GetPodLogsResMultiError(errors)
+	}
+
+	return nil
+}
+
+// GetPodLogsResMultiError is an error wrapping multiple validation errors
+// returned by GetPodLogsRes.ValidateAll() if the designated constraints
+// aren't met.
+type GetPodLogsResMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m GetPodLogsResMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m GetPodLogsResMultiError) AllErrors() []error { return m }
+
+// GetPodLogsResValidationError is the validation error returned by
+// GetPodLogsRes.Validate if the designated constraints aren't met.
+type GetPodLogsResValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e GetPodLogsResValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e GetPodLogsResValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e GetPodLogsResValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e GetPodLogsResValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e GetPodLogsResValidationError) ErrorName() string { return "GetPodLogsResValidationError" }
+
+// Error satisfies the builtin error interface
+func (e GetPodLogsResValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sGetPodLogsRes.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = GetPodLogsResValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = GetPodLogsResValidationError{}
+
 // Validate checks the field values on ListImagesReq with the rules defined in
 // the proto definition for this message. If any rules are violated, the first
 // error encountered is returned, or nil if there are no violations.
@@ -3135,10 +4836,10 @@ func (m *ListImagesReq) validate(all bool) error {
 
 	// no validation rules for Node
 
-	if m.GetLimit() > 1000 {
+	if val := m.GetPageSize(); val < 0 || val > 1000 {
 		err := ListImagesReqValidationError{
-			field:  "Limit",
-			reason: "value must be less than or equal to 1000",
+			field:  "PageSize",
+			reason: "value must be inside range [0, 1000]",
 		}
 		if !all {
 			return err
@@ -3146,10 +4847,10 @@ func (m *ListImagesReq) validate(all bool) error {
 		errors = append(errors, err)
 	}
 
-	if m.GetOffset() > 1000 {
+	if val := m.GetPageNum(); val < 0 || val > 1000000 {
 		err := ListImagesReqValidationError{
-			field:  "Offset",
-			reason: "value must be less than or equal to 1000",
+			field:  "PageNum",
+			reason: "value must be inside range [0, 1000000]",
 		}
 		if !all {
 			return err
@@ -3157,7 +4858,7 @@ func (m *ListImagesReq) validate(all bool) error {
 		errors = append(errors, err)
 	}
 
-	// no validation rules for IncludeDigests
+	// no validation rules for Keyword
 
 	if len(errors) > 0 {
 		return ListImagesReqMultiError(errors)
@@ -3398,7 +5099,9 @@ func (m *ImagePb) validate(all bool) error {
 
 	// no validation rules for Size
 
-	// no validation rules for SizeDisplay
+	// no validation rules for Containers
+
+	// no validation rules for Dangling
 
 	// no validation rules for CreatedAt
 
@@ -3480,3 +5183,437 @@ var _ interface {
 	Cause() error
 	ErrorName() string
 } = ImagePbValidationError{}
+
+// Validate checks the field values on PullImageReq with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *PullImageReq) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on PullImageReq with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in PullImageReqMultiError, or
+// nil if none found.
+func (m *PullImageReq) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *PullImageReq) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Node
+
+	if l := utf8.RuneCountInString(m.GetReference()); l < 1 || l > 512 {
+		err := PullImageReqValidationError{
+			field:  "Reference",
+			reason: "value length must be between 1 and 512 runes, inclusive",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for Platform
+
+	if len(errors) > 0 {
+		return PullImageReqMultiError(errors)
+	}
+
+	return nil
+}
+
+// PullImageReqMultiError is an error wrapping multiple validation errors
+// returned by PullImageReq.ValidateAll() if the designated constraints aren't met.
+type PullImageReqMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m PullImageReqMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m PullImageReqMultiError) AllErrors() []error { return m }
+
+// PullImageReqValidationError is the validation error returned by
+// PullImageReq.Validate if the designated constraints aren't met.
+type PullImageReqValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e PullImageReqValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e PullImageReqValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e PullImageReqValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e PullImageReqValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e PullImageReqValidationError) ErrorName() string { return "PullImageReqValidationError" }
+
+// Error satisfies the builtin error interface
+func (e PullImageReqValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sPullImageReq.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = PullImageReqValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = PullImageReqValidationError{}
+
+// Validate checks the field values on PullImageRes with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *PullImageRes) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on PullImageRes with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in PullImageResMultiError, or
+// nil if none found.
+func (m *PullImageRes) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *PullImageRes) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Reference
+
+	// no validation rules for ImageId
+
+	if len(errors) > 0 {
+		return PullImageResMultiError(errors)
+	}
+
+	return nil
+}
+
+// PullImageResMultiError is an error wrapping multiple validation errors
+// returned by PullImageRes.ValidateAll() if the designated constraints aren't met.
+type PullImageResMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m PullImageResMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m PullImageResMultiError) AllErrors() []error { return m }
+
+// PullImageResValidationError is the validation error returned by
+// PullImageRes.Validate if the designated constraints aren't met.
+type PullImageResValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e PullImageResValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e PullImageResValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e PullImageResValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e PullImageResValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e PullImageResValidationError) ErrorName() string { return "PullImageResValidationError" }
+
+// Error satisfies the builtin error interface
+func (e PullImageResValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sPullImageRes.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = PullImageResValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = PullImageResValidationError{}
+
+// Validate checks the field values on RemoveImageReq with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *RemoveImageReq) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on RemoveImageReq with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in RemoveImageReqMultiError,
+// or nil if none found.
+func (m *RemoveImageReq) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *RemoveImageReq) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	// no validation rules for Node
+
+	if utf8.RuneCountInString(m.GetId()) < 1 {
+		err := RemoveImageReqValidationError{
+			field:  "Id",
+			reason: "value length must be at least 1 runes",
+		}
+		if !all {
+			return err
+		}
+		errors = append(errors, err)
+	}
+
+	// no validation rules for Force
+
+	// no validation rules for PruneChildren
+
+	if len(errors) > 0 {
+		return RemoveImageReqMultiError(errors)
+	}
+
+	return nil
+}
+
+// RemoveImageReqMultiError is an error wrapping multiple validation errors
+// returned by RemoveImageReq.ValidateAll() if the designated constraints
+// aren't met.
+type RemoveImageReqMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m RemoveImageReqMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m RemoveImageReqMultiError) AllErrors() []error { return m }
+
+// RemoveImageReqValidationError is the validation error returned by
+// RemoveImageReq.Validate if the designated constraints aren't met.
+type RemoveImageReqValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e RemoveImageReqValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e RemoveImageReqValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e RemoveImageReqValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e RemoveImageReqValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e RemoveImageReqValidationError) ErrorName() string { return "RemoveImageReqValidationError" }
+
+// Error satisfies the builtin error interface
+func (e RemoveImageReqValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sRemoveImageReq.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = RemoveImageReqValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = RemoveImageReqValidationError{}
+
+// Validate checks the field values on RemoveImageRes with the rules defined in
+// the proto definition for this message. If any rules are violated, the first
+// error encountered is returned, or nil if there are no violations.
+func (m *RemoveImageRes) Validate() error {
+	return m.validate(false)
+}
+
+// ValidateAll checks the field values on RemoveImageRes with the rules defined
+// in the proto definition for this message. If any rules are violated, the
+// result is a list of violation errors wrapped in RemoveImageResMultiError,
+// or nil if none found.
+func (m *RemoveImageRes) ValidateAll() error {
+	return m.validate(true)
+}
+
+func (m *RemoveImageRes) validate(all bool) error {
+	if m == nil {
+		return nil
+	}
+
+	var errors []error
+
+	if len(errors) > 0 {
+		return RemoveImageResMultiError(errors)
+	}
+
+	return nil
+}
+
+// RemoveImageResMultiError is an error wrapping multiple validation errors
+// returned by RemoveImageRes.ValidateAll() if the designated constraints
+// aren't met.
+type RemoveImageResMultiError []error
+
+// Error returns a concatenation of all the error messages it wraps.
+func (m RemoveImageResMultiError) Error() string {
+	msgs := make([]string, 0, len(m))
+	for _, err := range m {
+		msgs = append(msgs, err.Error())
+	}
+	return strings.Join(msgs, "; ")
+}
+
+// AllErrors returns a list of validation violation errors.
+func (m RemoveImageResMultiError) AllErrors() []error { return m }
+
+// RemoveImageResValidationError is the validation error returned by
+// RemoveImageRes.Validate if the designated constraints aren't met.
+type RemoveImageResValidationError struct {
+	field  string
+	reason string
+	cause  error
+	key    bool
+}
+
+// Field function returns field value.
+func (e RemoveImageResValidationError) Field() string { return e.field }
+
+// Reason function returns reason value.
+func (e RemoveImageResValidationError) Reason() string { return e.reason }
+
+// Cause function returns cause value.
+func (e RemoveImageResValidationError) Cause() error { return e.cause }
+
+// Key function returns key value.
+func (e RemoveImageResValidationError) Key() bool { return e.key }
+
+// ErrorName returns error name.
+func (e RemoveImageResValidationError) ErrorName() string { return "RemoveImageResValidationError" }
+
+// Error satisfies the builtin error interface
+func (e RemoveImageResValidationError) Error() string {
+	cause := ""
+	if e.cause != nil {
+		cause = fmt.Sprintf(" | caused by: %v", e.cause)
+	}
+
+	key := ""
+	if e.key {
+		key = "key for "
+	}
+
+	return fmt.Sprintf(
+		"invalid %sRemoveImageRes.%s: %s%s",
+		key,
+		e.field,
+		e.reason,
+		cause)
+}
+
+var _ error = RemoveImageResValidationError{}
+
+var _ interface {
+	Field() string
+	Reason() string
+	Key() bool
+	Cause() error
+	ErrorName() string
+} = RemoveImageResValidationError{}

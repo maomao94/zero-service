@@ -3,7 +3,6 @@ syntax = "proto3";
 package podengine;
 
 import "validate/validate.proto";
-//import "extproto.proto";
 
 option go_package = "./podengine";
 option java_multiple_files = true;
@@ -11,18 +10,39 @@ option java_package = "com.github.podengine.grpc";
 option java_outer_classname = "PodEngineProto";
 
 
-// PodEngine 提供 Pod 生命周期管理能力
-// 抽象 Pod / Container 运行模型，可适配 Docker / Kubernetes 等运行时
+// PodEngine 提供 Docker 容器生命周期管理能力。
+// Pod 为历史抽象命名，当前一个 Pod 对应一个 Docker 容器，不包含多容器编排。
 service PodEngine {
+  // CreatePod 创建容器（仅创建，不启动）。目标镜像需已存在，可先调用 PullImage。
   rpc CreatePod(CreatePodReq) returns (CreatePodRes);
+  // StartPod 启动容器。
   rpc StartPod(StartPodReq) returns (StartPodRes);
+  // StopPod 停止容器。
   rpc StopPod(StopPodReq) returns (StopPodRes);
+  // RestartPod 重启容器。
   rpc RestartPod(RestartPodReq) returns (RestartPodRes);
+  // PausePod 暂停运行中的容器。
+  rpc PausePod(PausePodReq) returns (PausePodRes);
+  // UnpausePod 恢复已暂停的容器。
+  rpc UnpausePod(UnpausePodReq) returns (UnpausePodRes);
+  // GetPod 查询单个容器详情。
   rpc GetPod(GetPodReq) returns (GetPodRes);
+  // ListPods 分页查询容器列表。
   rpc ListPods(ListPodsReq) returns (ListPodsRes);
+  // DeletePod 删除容器。
   rpc DeletePod(DeletePodReq) returns (DeletePodRes);
+  // GetPodStats 查询容器实时资源统计。
   rpc GetPodStats(GetPodStatsReq) returns (GetPodStatsRes);
+  // GetPodLogs 查询容器日志快照（非流式）。
+  rpc GetPodLogs(GetPodLogsReq) returns (GetPodLogsRes);
+  // ListImages 分页查询镜像列表。
   rpc ListImages(ListImagesReq) returns (ListImagesRes);
+  // PullImage 从镜像仓库拉取镜像。
+  rpc PullImage(PullImageReq) returns (PullImageRes);
+  // RemoveImage 删除镜像。
+  rpc RemoveImage(RemoveImageReq) returns (RemoveImageRes);
+  // ListNodes 查询已配置的 Docker 运行节点（local 固定存在）。
+  rpc ListNodes(ListNodesReq) returns (ListNodesRes);
 }
 
 
@@ -30,48 +50,50 @@ service PodEngine {
 // Pod & Container Status
 // =======================
 
-// PodPhase 表示 Pod 的整体运行阶段（调度视角）
+// PodPhasePb 表示容器运行阶段。
+// STOPPED 仅表示退出码为 0 的正常停止；非零退出统一映射为 FAILED。
 enum PodPhasePb {
-  POD_PHASE_UNKNOWN = 0;
-  POD_PHASE_PENDING = 1; // 已创建但尚未进入运行态（拉取镜像 / 创建中）
-  POD_PHASE_RUNNING = 2; // 至少一个容器运行中
-  POD_PHASE_SUCCEEDED = 3; // 所有容器正常完成（退出码 0）
-  POD_PHASE_FAILED = 4; // 至少一个容器异常退出
-  POD_PHASE_STOPPED = 5; // 被用户或系统显式停止
+  POD_PHASE_UNKNOWN = 0;  // 未知
+  POD_PHASE_PENDING = 1;  // 已创建但未运行（创建中 / 重启中）
+  POD_PHASE_RUNNING = 2;  // 运行中
+  POD_PHASE_STOPPED = 3;  // 正常停止（退出码 0 / 137 / 143）
+  POD_PHASE_FAILED = 4;   // 其他非零退出 / 容器失联
+  POD_PHASE_PAUSED = 5;   // 已暂停
 }
 
-
-// PodConditionType 表示 Pod 在生命周期中的关键条件
-// 主要用于表达“是否就绪 / 是否可服务”等状态
-enum PodConditionTypePb {
-  POD_CONDITION_TYPE_UNKNOWN = 0;
-  POD_CONDITION_TYPE_POD_SCHEDULED = 1; // Pod 已被调度到运行节点
-  POD_CONDITION_TYPE_CONTAINERS_READY = 2; // 所有容器就绪
-  POD_CONDITION_TYPE_INITIALIZED = 3; // 初始化完成
-  POD_CONDITION_TYPE_READY = 4; // Pod 可对外提供服务
-}
-
-
-// PodCondition 描述某一条件的当前状态 todo
-message PodConditionPb {
-  PodConditionTypePb type = 1 [json_name = "type"];
-  bool status = 2 [json_name = "status"];
-  string reason = 3 [json_name = "reason"];
-  string message = 4 [json_name = "message"];
-  string last_transition_time = 5 [json_name = "lastTransitionTime"];
-}
-
-
-// ContainerState 表示单个容器的运行状态
+// ContainerStatePb 表示单个容器的运行状态。
 message ContainerStatePb {
-  bool running = 1 [json_name = "running"];        // 运行中
-  bool terminated = 2 [json_name = "terminated"];     // 已终止
-  bool waiting = 3 [json_name = "waiting"];        // 等待中（创建 / 重启等）
-  string reason = 4 [json_name = "reason"];       // 状态原因
-  string message = 5 [json_name = "message"];      // 状态描述
-  string started_time = 6 [json_name = "startedTime"];    // 启动时间
-  string finished_time = 7 [json_name = "finishedTime"];   // 结束时间
-  string exit_code = 8 [json_name = "exitCode"];     // 退出码
+  bool running = 1 [json_name = "running"];              // 是否运行中
+  bool terminated = 2 [json_name = "terminated"];        // 是否已终止
+  bool waiting = 3 [json_name = "waiting"];              // 是否等待中（创建 / 重启）
+  bool oom_killed = 4 [json_name = "oomKilled"];         // 是否因内存不足被终止
+  string reason = 5 [json_name = "reason"];              // 状态原因
+  string message = 6 [json_name = "message"];            // 状态描述
+  string started_time = 7 [json_name = "startedTime"];   // 启动时间
+  string finished_time = 8 [json_name = "finishedTime"]; // 结束时间
+  int32 exit_code = 9 [json_name = "exitCode"];          // 退出码，0 表示正常退出
+}
+
+
+// =======================
+// Port & Mount Models
+// =======================
+
+// PortBindingPb 表示一条端口映射；hostPort 为 0 表示仅暴露未发布。
+message PortBindingPb {
+  string host_ip = 1 [json_name = "hostIp"];                 // 绑定地址，默认 0.0.0.0
+  uint32 host_port = 2 [json_name = "hostPort", (validate.rules).uint32.lte = 65535]; // 主机端口
+  uint32 container_port = 3 [json_name = "containerPort", (validate.rules).uint32 = {gte: 1, lte: 65535}]; // 容器端口
+  string protocol = 4 [json_name = "protocol", (validate.rules).string = {in: ["tcp", "udp", "sctp"], ignore_empty: true}]; // 协议，默认 tcp
+}
+
+// MountPb 表示一条卷挂载。
+message MountPb {
+  // 挂载类型：bind（主机目录）/ volume（命名卷）。
+  string type = 1 [json_name = "type", (validate.rules).string = {in: ["bind", "volume"], ignore_empty: true}];
+  string source = 2 [json_name = "source", (validate.rules).string.min_len = 1]; // 主机路径或卷名
+  string target = 3 [json_name = "target", (validate.rules).string.min_len = 1]; // 容器内路径
+  bool read_only = 4 [json_name = "readOnly"];                                   // 是否只读
 }
 
 
@@ -79,25 +101,24 @@ message ContainerStatePb {
 // Container Model
 // =======================
 
-// Container 表示实际运行中的容器实例
+// ContainerPb 表示实际运行中的容器实例。
 message ContainerPb {
-  string name = 1 [json_name = "name"];                 // 容器名称
-  string image = 2 [json_name = "image"];                // 镜像名称
-  ContainerStatePb state = 3 [json_name = "state"];        // 当前状态
-
-  // 端口声明
-  // Docker: "8080:80", "80/tcp"
-  // K8s: 映射为 containerPort / service
-  repeated string ports = 4 [json_name = "ports"];
-
-  map<string, string> env = 5 [json_name = "env"];     // 环境变量
-  repeated string args = 6 [json_name = "args"];        // 启动参数
-
-  // 资源限制（CPU / Memory 等，由 runtime 解释）
-  map<string, string> resources = 7 [json_name = "resources"];
-
-  // 卷挂载信息
-  repeated string volume_mounts = 8 [json_name = "volumeMounts"];
+  string id = 1 [json_name = "id"];                      // 容器 ID
+  string name = 2 [json_name = "name"];                  // 容器名称
+  string image = 3 [json_name = "image"];                // 镜像引用
+  string image_id = 4 [json_name = "imageId"];           // 镜像 ID
+  string command = 5 [json_name = "command"];            // 实际启动命令（entrypoint + args）
+  repeated string entrypoint = 6 [json_name = "entrypoint"]; // 入口命令
+  repeated string args = 7 [json_name = "args"];         // 启动参数（Docker CMD）
+  ContainerStatePb state = 8 [json_name = "state"];      // 当前状态
+  repeated PortBindingPb ports = 9 [json_name = "ports"]; // 端口映射
+  // 环境变量；名称命中 PASSWORD/SECRET/TOKEN/API_KEY 等敏感标记时值会被脱敏为 ***。
+  map<string, string> env = 10 [json_name = "env"];
+  map<string, string> resources = 11 [json_name = "resources"]; // 资源限制，键为 cpu / memory 等
+  repeated MountPb mounts = 12 [json_name = "mounts"];   // 卷挂载
+  string ip_address = 13 [json_name = "ipAddress"];      // 容器 IP
+  string gateway = 14 [json_name = "gateway"];           // 网关
+  int32 restart_count = 15 [json_name = "restartCount"]; // 重启次数
 }
 
 
@@ -105,53 +126,34 @@ message ContainerPb {
 // Spec (Desired State)
 // =======================
 
-// ContainerSpec 描述期望运行的容器规格
+// ContainerSpecPb 描述期望运行的容器规格。
 message ContainerSpecPb {
-  string name = 1 [json_name = "name", (validate.rules).string.min_len = 1];
-  string image = 2 [json_name = "image", (validate.rules).string.min_len = 1];
-
-  repeated string args = 3 [json_name = "args"];
-  map<string, string> env = 4 [json_name = "env"];
-
-  repeated string ports = 5 [json_name = "ports"];
-  map<string, string> resources = 6 [json_name = "resources"];
-
-  // 卷挂载声明（runtime 自行解析）
-  repeated string volume_mounts = 7 [json_name = "volumeMounts"];
+  string name = 1 [json_name = "name", (validate.rules).string = {min_len: 1, max_len: 128, pattern: "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"}]; // 容器名，同一 Pod 内唯一
+  string image = 2 [json_name = "image", (validate.rules).string = {min_len: 1, max_len: 512}]; // 镜像引用，如 nginx:1.27
+  repeated string entrypoint = 3 [json_name = "entrypoint"]; // 入口命令，覆盖镜像 ENTRYPOINT
+  repeated string args = 4 [json_name = "args"];             // 启动参数，覆盖镜像 CMD
+  map<string, string> env = 5 [json_name = "env"];           // 环境变量
+  repeated PortBindingPb ports = 6 [json_name = "ports"];    // 端口映射
+  map<string, string> resources = 7 [json_name = "resources"]; // 资源限制，键为 cpu / memory / cpuRequest / memoryRequest
+  repeated MountPb mounts = 8 [json_name = "mounts"];        // 卷挂载
+  string working_dir = 9 [json_name = "workingDir"];         // 工作目录
+  string user = 10 [json_name = "user"];                     // 运行用户，如 uid:gid
+  string hostname = 11 [json_name = "hostname"];             // 容器主机名
+  bool tty = 12 [json_name = "tty"];                         // 是否分配 TTY
 }
 
 
-// PodSpec 描述 Pod 的期望状态
+// PodSpecPb 描述 Pod 的期望状态。
 message PodSpecPb {
-  string name = 1 [json_name = "name", (validate.rules).string.min_len = 1];   // Pod 逻辑名称
-
-  // 期望运行的容器列表（支持多容器）
-  repeated ContainerSpecPb containers = 2 [json_name = "containers", (validate.rules).repeated = {min_items: 1}];
-
-  // 资源标签（元数据）
-  // Docker: container labels
-  // K8s: metadata.labels
-  map<string, string> labels = 3 [json_name = "labels"];
-
-  // 扩展注解信息
-  // Docker: labels（约定前缀）
-  // K8s: metadata.annotations
-  map<string, string> annotations = 4 [json_name = "annotations"];
-
-  // 重启策略：no / onFailure / always
-  string restartPolicy = 5 [json_name = "restartPolicy", (validate.rules).string = {in: ["no", "onFailure", "always"]}];
-
-  // 优雅终止时间（秒）
-  int32 termination_grace_period_seconds = 6 [json_name = "terminationGracePeriodSeconds"];
-
-  // 网络模式：bridge / host / none / 自定义网络名称
-  string networkMode = 7 [json_name = "networkMode", (validate.rules).string = {in: ["bridge", "host", "none"]}];
-
-  // 网络名称：指定要使用的自定义网络名称
-  string network_name = 8 [json_name = "networkName"];
-
-  // 网络配置：额外的网络配置参数
-  map<string, string> networkConfig = 9 [json_name = "networkConfig"];
+  // 容器规格；Docker 运行时仅支持 1 个。
+  repeated ContainerSpecPb containers = 1 [json_name = "containers", (validate.rules).repeated = {min_items: 1, max_items: 1}];
+  map<string, string> labels = 2 [json_name = "labels"]; // 容器标签
+  // 重启策略：no / onFailure / always，留空按 no 处理。
+  string restart_policy = 3 [json_name = "restartPolicy", (validate.rules).string = {in: ["no", "onFailure", "always"], ignore_empty: true}];
+  int32 termination_grace_period_seconds = 4 [json_name = "terminationGracePeriodSeconds", (validate.rules).int32 = {gte: 0, lte: 300}]; // 优雅终止时间（秒），默认 60
+  // 网络模式：bridge / host / none，留空按 bridge 处理。
+  string network_mode = 5 [json_name = "networkMode", (validate.rules).string = {in: ["bridge", "host", "none"], ignore_empty: true}];
+  string network_name = 6 [json_name = "networkName"]; // 自定义网络名称，设置后覆盖 network_mode
 }
 
 
@@ -159,22 +161,49 @@ message PodSpecPb {
 // Pod Model (Observed State)
 // =======================
 
-// Pod 表示系统中一个已创建或运行中的 Pod 实例
+// PodPb 表示系统中一个已创建或运行中的 Docker 容器实例。
 message PodPb {
-  string id = 1 [json_name = "id"];               // Pod ID（runtime 生成）
-  string name = 2 [json_name = "name"];             // Pod 名称
-  PodPhasePb phase = 3 [json_name = "phase"];          // 当前阶段
+  string id = 1 [json_name = "id"];                      // 容器 ID
+  string name = 2 [json_name = "name"];                  // 容器名称
+  string node = 3 [json_name = "node"];                  // Docker 运行节点
+  PodPhasePb phase = 4 [json_name = "phase"];            // 运行阶段
+  string state = 5 [json_name = "state"];                // Docker 原始状态
+  string status = 6 [json_name = "status"];              // 状态描述，如 Up 2 hours
+  repeated ContainerPb containers = 7 [json_name = "containers"]; // 容器详情，当前固定 1 个
+  map<string, string> labels = 8 [json_name = "labels"]; // 容器标签
+  string image = 9 [json_name = "image"];                // 镜像引用
+  string image_id = 10 [json_name = "imageId"];          // 镜像 ID
+  string restart_policy = 11 [json_name = "restartPolicy"]; // 重启策略，如 no / on-failure / always
+  string network_mode = 12 [json_name = "networkMode"];  // 网络模式或自定义网络名
+  string network_name = 13 [json_name = "networkName"];  // 自定义网络名称
+  string creation_time = 14 [json_name = "creationTime"]; // 创建时间
+  string start_time = 15 [json_name = "startTime"];       // 启动时间
+  string finished_time = 16 [json_name = "finishedTime"]; // 结束时间
+}
 
-  repeated PodConditionPb conditions = 4 [json_name = "conditions"];
-  repeated ContainerPb containers = 5 [json_name = "containers"];
 
-  map<string, string> labels = 6 [json_name = "labels"];
-  map<string, string> annotations = 7 [json_name = "annotations"];
-  string network_mode = 8 [json_name = "networkMode"]; // 网络模式
+// =======================
+// Node Model
+// =======================
 
-  string creation_time = 9 [json_name = "creationTime"];  // 创建时间
-  string start_time = 10 [json_name = "startTime"];          // 启动时间
-  string deleted_time = 11 [json_name = "deletedTime"]; // 删除时间
+// NodePb 描述一个已配置的 Docker 运行节点。
+message NodePb {
+  string name = 1 [json_name = "name"];                      // 节点名，请求中的 node 字段
+  string host = 2 [json_name = "host"];                      // Docker daemon 地址（已脱敏）
+  bool is_local = 3 [json_name = "isLocal"];                 // 是否为 local 节点
+  bool available = 4 [json_name = "available"];              // 探测是否可用
+  string error = 5 [json_name = "error"];                    // 探测失败原因
+  int32 container_count = 6 [json_name = "containerCount"];  // 容器总数（未统计或不可用时为 0）
+  int32 running_count = 7 [json_name = "runningCount"];      // 运行中容器数（未统计或不可用时为 0）
+}
+
+message ListNodesReq {
+  // 是否统计容器数量；关闭时只做可用性探测，返回的计数为 0。
+  bool include_stats = 1 [json_name = "includeStats"];
+}
+
+message ListNodesRes {
+  repeated NodePb items = 1 [json_name = "items"]; // 节点列表，local 固定第一
 }
 
 
@@ -183,156 +212,215 @@ message PodPb {
 // =======================
 
 message CreatePodReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  string name = 1 [json_name = "name", (validate.rules).string.min_len = 1];
-  PodSpecPb spec = 2 [json_name = "spec", (validate.rules).message.required = true];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string name = 2 [json_name = "name", (validate.rules).string = {min_len: 1, max_len: 128, pattern: "^[a-zA-Z0-9][a-zA-Z0-9_.-]*$"}]; // Pod 名称
+  PodSpecPb spec = 3 [json_name = "spec", (validate.rules).message.required = true]; // Pod 规格
 }
 
 message CreatePodRes {
-  PodPb pod = 1 [json_name = "pod"];
+  PodPb pod = 1 [json_name = "pod"]; // 创建结果
 }
 
 message StartPodReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  string id = 1 [json_name = "id", (validate.rules).string.min_len = 1];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
 }
 
 message StartPodRes {
-  PodPb pod = 1 [json_name = "pod"];
+  PodPb pod = 1 [json_name = "pod"]; // 启动后的容器状态
 }
 
 message StopPodReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  string id = 1 [json_name = "id", (validate.rules).string.min_len = 1];
-  bool force = 2 [json_name = "force"];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
+  bool force = 3 [json_name = "force"]; // 是否强制停止（等价于等待 0 秒）
+  int32 timeout_seconds = 4 [json_name = "timeoutSeconds", (validate.rules).int32 = {gte: 0, lte: 300}]; // 优雅终止等待秒数
 }
 
 message StopPodRes {
+  PodPb pod = 1 [json_name = "pod"]; // 停止后的容器状态
 }
 
 message RestartPodReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  string id = 1 [json_name = "id", (validate.rules).string.min_len = 1];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
+  int32 timeout_seconds = 3 [json_name = "timeoutSeconds", (validate.rules).int32 = {gte: 0, lte: 300}]; // 重启前优雅终止等待秒数，0 为运行时默认
 }
 
 message RestartPodRes {
-  PodPb pod = 1 [json_name = "pod"];
+  PodPb pod = 1 [json_name = "pod"]; // 重启后的容器状态
+}
+
+message PausePodReq {
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
+}
+
+message PausePodRes {
+  PodPb pod = 1 [json_name = "pod"]; // 暂停后的容器状态
+}
+
+message UnpausePodReq {
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
+}
+
+message UnpausePodRes {
+  PodPb pod = 1 [json_name = "pod"]; // 恢复后的容器状态
 }
 
 message GetPodReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  string id = 1 [json_name = "id", (validate.rules).string.min_len = 1];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
 }
 
 message GetPodRes {
-  PodPb pod = 1 [json_name = "pod"];
+  PodPb pod = 1 [json_name = "pod"]; // 容器详情
 }
 
 message ListPodsReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  int32 limit = 1 [json_name = "limit", (validate.rules).int32.lte = 1000];
-  int32 offset = 2 [json_name = "offset", (validate.rules).int32.lte = 1000];
-  repeated string names = 3 [json_name = "names"];
-  repeated string ids = 4 [json_name = "ids"];
-  map<string, string> labels = 5 [json_name = "labels"];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  int64 page_size = 2 [json_name = "pageSize", (validate.rules).int64 = {gte: 0, lte: 1000}]; // 每页条数，默认 100，最大 1000
+  int64 page_num = 3 [json_name = "pageNum", (validate.rules).int64 = {gte: 0, lte: 1000000}]; // 页码，从 1 开始
+  repeated string names = 4 [json_name = "names"]; // 容器名过滤，遵循 Docker name 规则（支持正则）
+  repeated string ids = 5 [json_name = "ids"]; // 容器 ID 过滤，支持前缀匹配
+  map<string, string> labels = 6 [json_name = "labels"]; // 标签过滤，全部匹配
+  string keyword = 7 [json_name = "keyword"]; // 名称 / 镜像 / ID 关键字，大小写不敏感
+  repeated string states = 8 [json_name = "states", (validate.rules).repeated = {items: {string: {in: ["created", "running", "paused", "restarting", "exited", "dead"]}}}]; // Docker 状态过滤
+  bool include_stats = 9 [json_name = "includeStats"]; // 是否为当前页运行中容器附带资源统计
 }
 
 message ListPodsRes {
-  repeated ListPodItemPb items = 1 [json_name = "items"];
-  int32 total = 2 [json_name = "total"];
+  repeated ListPodItemPb items = 1 [json_name = "items"]; // 当前页容器
+  int64 total = 2 [json_name = "total"]; // 过滤后的容器总数
 }
 
 message ListPodItemPb {
-  string id = 1 [json_name = "id"];
-  string name = 2 [json_name = "name"];
-  PodPhasePb phase = 3 [json_name = "phase"];
-  string create_time = 4 [json_name = "createTime"];
-  string image = 5 [json_name = "image"];
-  string image_id = 6 [json_name = "imageId"];
-  string command = 7 [json_name = "command"];
-  repeated string ports = 8 [json_name = "ports"];
-  int64 size_rw = 9 [json_name = "sizeRw"];
-  int64 size_root_fs = 10 [json_name = "sizeRootFs"];
-  map<string, string> labels = 11 [json_name = "labels"];
-  string state = 12 [json_name = "state"];
-  string status = 13 [json_name = "status"];
-  string network_mode = 14 [json_name = "networkMode"];
-  repeated string mounts = 15 [json_name = "mounts"];
+  string id = 1 [json_name = "id"];                      // 容器 ID
+  string name = 2 [json_name = "name"];                  // 容器名称
+  string node = 3 [json_name = "node"];                  // Docker 运行节点
+  PodPhasePb phase = 4 [json_name = "phase"];            // 运行阶段
+  string create_time = 5 [json_name = "createTime"];     // 创建时间
+  string image = 6 [json_name = "image"];                // 镜像引用
+  string image_id = 7 [json_name = "imageId"];           // 镜像 ID
+  string command = 8 [json_name = "command"];            // 启动命令
+  repeated PortBindingPb ports = 9 [json_name = "ports"]; // 端口映射
+  map<string, string> labels = 10 [json_name = "labels"]; // 容器标签
+  string state = 11 [json_name = "state"];               // Docker 原始状态
+  string status = 12 [json_name = "status"];             // 状态描述，如 Up 2 hours
+  string network_mode = 13 [json_name = "networkMode"];  // 网络模式
+  repeated MountPb mounts = 14 [json_name = "mounts"];   // 卷挂载
+  int32 exit_code = 15 [json_name = "exitCode"];         // 退出码；非 exited 状态为 0
+  ContainerStatsPb stats = 16 [json_name = "stats"];     // 资源统计；仅 includeStats 且容器运行时返回
 }
 
 message DeletePodReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  string id = 1 [json_name = "id", (validate.rules).string.min_len = 1];
-  bool force = 2 [json_name = "force"];
-  bool remove_volumes = 3 [json_name = "removeVolumes"];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
+  bool force = 3 [json_name = "force"]; // 是否强制删除运行中的容器
+  bool remove_volumes = 4 [json_name = "removeVolumes"]; // 是否同时删除匿名卷
 }
 
+// DeletePodRes 删除成功无返回数据。
 message DeletePodRes {
 }
 
 message GetPodStatsReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  string id = 1 [json_name = "id", (validate.rules).string.min_len = 1];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
 }
 
 message GetPodStatsRes {
-  repeated ContainerStatsPb stats = 1 [json_name = "stats"];
+  ContainerStatsPb stats = 1 [json_name = "stats"]; // 容器统计，当前固定 1 条
 }
 
+// ContainerStatsPb 容器实时资源统计。
 message ContainerStatsPb {
-  string container_id = 1 [json_name = "containerId"];
-  string container_name = 2 [json_name = "containerName"];
+  string container_id = 1 [json_name = "containerId"];     // 容器 ID
+  string container_name = 2 [json_name = "containerName"]; // 容器名称
+  double cpu_usage_percent = 3 [json_name = "cpuUsagePercent"]; // CPU 使用率（%）
+  int64 cpu_usage_total = 4 [json_name = "cpuUsageTotal"];     // CPU 累计使用时间（ns）
+  int64 memory_usage = 5 [json_name = "memoryUsage"];          // 内存使用量（字节）
+  int64 memory_limit = 6 [json_name = "memoryLimit"];          // 内存限制（字节）
+  double memory_usage_percent = 7 [json_name = "memoryUsagePercent"]; // 内存使用率（%）
+  int64 network_rx_bytes = 8 [json_name = "networkRxBytes"];   // 网络接收字节数
+  int64 network_tx_bytes = 9 [json_name = "networkTxBytes"];   // 网络发送字节数
+  int64 storage_read_bytes = 10 [json_name = "storageReadBytes"];   // 磁盘读取字节数
+  int64 storage_write_bytes = 11 [json_name = "storageWriteBytes"]; // 磁盘写入字节数
+  string timestamp = 12 [json_name = "timestamp"];             // 统计时间
+}
 
-  // CPU 统计信息
-  double cpu_usage_percent = 3 [json_name = "cpuUsagePercent"];
-  string cpu_usage_percent_display = 4 [json_name = "cpuUsagePercentDisplay"]; // 用于展示
-  int64 cpu_usage_total = 5 [json_name = "cpuUsageTotal"];
-  string cpu_usage_total_display = 6 [json_name = "cpuUsageTotalDisplay"]; // 用于展示
+// LogStreamPb 指定日志来源。
+enum LogStreamPb {
+  LOG_STREAM_ALL = 0;    // stdout + stderr（默认）
+  LOG_STREAM_STDOUT = 1; // 仅标准输出
+  LOG_STREAM_STDERR = 2; // 仅标准错误
+}
 
-  // 内存统计信息
-  int64 memory_usage = 7 [json_name = "memoryUsage"];
-  string memory_usage_display = 8 [json_name = "memoryUsageDisplay"]; // 用于展示
-  int64 memory_limit = 9 [json_name = "memoryLimit"];
-  string memory_limit_display = 10 [json_name = "memoryLimitDisplay"]; // 用于展示
-  double memory_usage_percent = 11 [json_name = "memoryUsagePercent"];
-  string memory_usage_percent_display = 12 [json_name = "memoryUsagePercentDisplay"]; // 用于展示
+// LogEntryPb 是拆解后的单条日志；line 不包含时间戳前缀。
+message LogEntryPb {
+  string timestamp = 1 [json_name = "timestamp"]; // RFC3339Nano 时间
+  string line = 2 [json_name = "line"];           // 原始日志内容，保留内部换行
+}
 
-  // 网络统计信息
-  int64 network_rx_bytes = 13 [json_name = "networkRxBytes"];
-  string network_rx_bytes_display = 14 [json_name = "networkRxBytesDisplay"]; // 用于展示
-  int64 network_tx_bytes = 15 [json_name = "networkTxBytes"];
-  string network_tx_bytes_display = 16 [json_name = "networkTxBytesDisplay"]; // 用于展示
+message GetPodLogsReq {
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 容器 ID
+  int32 tail = 3 [json_name = "tail", (validate.rules).int32 = {gte: 0, lte: 5000}]; // 首次拉取末尾行数，默认 200；带 cursor 时忽略
+  LogStreamPb stream = 4 [json_name = "stream"]; // 日志来源，默认 ALL
+  string cursor = 5 [json_name = "cursor", (validate.rules).string.max_len = 512]; // 增量游标，空表示首次拉取
+}
 
-  // 存储统计信息
-  int64 storage_read_bytes = 17 [json_name = "storageReadBytes"];
-  string storage_read_bytes_display = 18 [json_name = "storageReadBytesDisplay"]; // 用于展示
-  int64 storage_write_bytes = 19 [json_name = "storageWriteBytes"];
-  string storage_write_bytes_display = 20 [json_name = "storageWriteBytesDisplay"]; // 用于展示
-
-  // 统计时间
-  string timestamp = 21 [json_name = "timestamp"];
+message GetPodLogsRes {
+  repeated LogEntryPb entries = 1 [json_name = "entries"]; // 本次新增的日志，按原始顺序
+  string next_cursor = 2 [json_name = "nextCursor"]; // 下次增量拉取传回 cursor；无新增时原样返回请求游标
+  bool truncated = 3 [json_name = "truncated"]; // 是否因单次 4 MiB 上限丢弃了更早的日志
 }
 
 message ListImagesReq {
-  string node = 50 [json_name = "node"]; // docker 运行节点 默认-local
-  int32 limit = 1 [json_name = "limit", (validate.rules).int32.lte = 1000];
-  int32 offset = 2 [json_name = "offset", (validate.rules).int32.lte = 1000];
-  repeated string references = 3 [json_name = "references"];
-  bool include_digests = 4 [json_name = "includeDigests"];
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  int64 page_size = 2 [json_name = "pageSize", (validate.rules).int64 = {gte: 0, lte: 1000}]; // 每页条数，默认 100，最大 1000
+  int64 page_num = 3 [json_name = "pageNum", (validate.rules).int64 = {gte: 0, lte: 1000000}]; // 页码，从 1 开始
+  repeated string references = 4 [json_name = "references"]; // 镜像引用过滤，支持通配符
+  string keyword = 5 [json_name = "keyword"]; // 引用 / ID / 标签关键字，大小写不敏感
 }
 
 message ListImagesRes {
-  repeated ImagePb items = 1 [json_name = "items"];
-  int32 total = 2 [json_name = "total"];
+  repeated ImagePb items = 1 [json_name = "items"]; // 当前页镜像
+  int64 total = 2 [json_name = "total"]; // 过滤后的镜像总数
 }
 
-// Image 表示系统中的镜像信息
+// Image 表示系统中的镜像信息。
 message ImagePb {
-  string id = 1 [json_name = "id"];               // 镜像 ID
-  repeated string references = 2 [json_name = "references"];    // 镜像标签列表（完整引用，如 ubuntu:latest）
-  repeated string digests = 3 [json_name = "digests"]; // 镜像摘要列表
-  int64 size = 4 [json_name = "size"];              // 镜像大小（字节）
-  string size_display = 5 [json_name = "sizeDisplay"];      // 用于展示的大小
-  string created_at = 6 [json_name = "createdAt"];        // 创建时间
-  map<string, string> labels = 7 [json_name = "labels"]; // 镜像标签
+  string id = 1 [json_name = "id"];                            // 镜像 ID
+  repeated string references = 2 [json_name = "references"];    // 镜像标签列表，如 ubuntu:latest
+  repeated string digests = 3 [json_name = "digests"];          // 镜像摘要列表
+  int64 size = 4 [json_name = "size"];                          // 镜像大小（字节）
+  int64 containers = 5 [json_name = "containers"];              // 使用该镜像的容器数，-1 表示未统计
+  bool dangling = 6 [json_name = "dangling"];                   // 是否为悬空镜像（无标签）
+  string created_at = 7 [json_name = "createdAt"];              // 创建时间
+  map<string, string> labels = 8 [json_name = "labels"];        // 镜像标签
+}
+
+message PullImageReq {
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string reference = 2 [json_name = "reference", (validate.rules).string = {min_len: 1, max_len: 512}]; // 镜像引用，如 nginx:1.27
+  string platform = 3 [json_name = "platform"]; // 平台，如 linux/amd64，留空使用节点默认
+}
+
+message PullImageRes {
+  string reference = 1 [json_name = "reference"]; // 拉取的镜像引用
+  string image_id = 2 [json_name = "imageId"];    // 镜像 ID
+  repeated string digests = 3 [json_name = "digests"]; // 镜像摘要
+}
+
+message RemoveImageReq {
+  string node = 1 [json_name = "node"]; // Docker 运行节点，默认 local
+  string id = 2 [json_name = "id", (validate.rules).string.min_len = 1]; // 镜像 ID 或引用
+  bool force = 3 [json_name = "force"]; // 是否强制删除
+  bool prune_children = 4 [json_name = "pruneChildren"]; // 是否同时删除未打标签的父镜像
+}
+
+// RemoveImageRes 删除成功无返回数据。
+message RemoveImageRes {
 }
