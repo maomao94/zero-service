@@ -139,7 +139,8 @@ func parseExitCodeFromStatus(status string) (int32, bool) {
 		return 0, false
 	}
 	code, err := strconv.Atoi(matches[1])
-	if err != nil {
+	// Docker 退出码范围为 0~255，先做边界校验再转换为 int32。
+	if err != nil || code < 0 || code > 255 {
 		return 0, false
 	}
 	return int32(code), true
@@ -272,7 +273,8 @@ func portBindingsFromPortMap(portMap nat.PortMap) []*podengine.PortBindingPb {
 		}
 		for _, binding := range bindings {
 			hostPort := uint32(0)
-			if value, err := strconv.Atoi(binding.HostPort); err == nil && value > 0 {
+			// 宿主端口合法范围为 1~65535，避免超出 uint32 有效范围后再截断。
+			if value, err := strconv.Atoi(binding.HostPort); err == nil && value > 0 && value <= 65535 {
 				hostPort = uint32(value)
 			}
 			hostIP := binding.HostIP

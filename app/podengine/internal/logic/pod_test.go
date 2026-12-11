@@ -80,6 +80,8 @@ func TestParseExitCodeFromStatus(t *testing.T) {
 	}{
 		{"Exited (0) 2 minutes ago", 0, true},
 		{"Exited (137) 2 minutes ago", 137, true},
+		{"Exited (256) 2 minutes ago", 0, false},
+		{"Exited (-1) 2 minutes ago", 0, false},
 		{"Up 2 hours", 0, false},
 	}
 	for _, tt := range tests {
@@ -135,6 +137,32 @@ func TestBuildPortBindings(t *testing.T) {
 	}
 	if binding := got[nat.Port("443/tcp")]; len(binding) != 1 || binding[0].HostPort != "" {
 		t.Fatalf("unexpected 443/tcp binding: %v", binding)
+	}
+}
+
+func TestPortBindingsRejectsInvalidHostPort(t *testing.T) {
+	t.Parallel()
+
+	settings := &container.NetworkSettings{
+		Ports: nat.PortMap{
+			nat.Port("80/tcp"): {{HostIP: "0.0.0.0", HostPort: "70000"}},
+			nat.Port("81/tcp"): {{HostIP: "0.0.0.0", HostPort: "-1"}},
+			nat.Port("82/tcp"): {{HostIP: "0.0.0.0", HostPort: "65535"}},
+		},
+	}
+	items := portBindingsFromPortMap(settings.Ports)
+	if len(items) != 3 {
+		t.Fatalf("len(items) = %d, want 3", len(items))
+	}
+	byPort := make(map[uint32]uint32, len(items))
+	for _, item := range items {
+		byPort[item.ContainerPort] = item.HostPort
+	}
+	if byPort[80] != 0 || byPort[81] != 0 {
+		t.Fatalf("invalid host port should become 0: %v", byPort)
+	}
+	if byPort[82] != 65535 {
+		t.Fatalf("valid host port = %d, want 65535", byPort[82])
 	}
 }
 
