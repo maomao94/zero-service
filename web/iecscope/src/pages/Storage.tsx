@@ -16,11 +16,12 @@ import {
   Tooltip,
   message,
 } from 'antd'
-import { DatabaseOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DatabaseOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatCount } from '../types'
+import { DangerConfirmModal } from '../components'
 
 // DataMetricsStatus 与 proto 枚举对应。
 // openapi 的 protojson 默认把枚举序列化为名称字符串，直接 gRPC 调试时可能是数字，
@@ -203,6 +204,8 @@ export function StoragePage(props: Props) {
   const [data, setData] = useState<StorageStatsRes>({})
   const [loadedAt, setLoadedAt] = useState('')
   const [rowLoading, setRowLoading] = useState<Record<string, boolean>>({})
+  const [clearTarget, setClearTarget] = useState<StableStats | null>(null)
+  const [clearing, setClearing] = useState(false)
 
   async function load(includeMetrics = withMetrics) {
     setLoading(true)
@@ -253,6 +256,33 @@ export function StoragePage(props: Props) {
       message.error(describeError(error))
     } finally {
       setRowLoading((prev) => ({ ...prev, [stable]: false }))
+    }
+  }
+
+  // 清空超表数据：单条 DELETE 清空全部子表数据，保留超表、子表结构与标签。
+  async function clearStableData() {
+    const target = clearTarget
+    if (!target) return
+    setClearing(true)
+    try {
+      const res = await invoke<{ stable: string; deletedRows: number }>(
+        props.settings,
+        'iecscope.clearStableData',
+        { stable: target.stable }
+      )
+      const deleted = Number(res.deletedRows) || 0
+      message.success(
+        deleted > 0
+          ? `已清空 ${res.stable}，删除 ${formatInt(deleted)} 行数据`
+          : `已清空 ${res.stable}（无可统计数据行）`
+      )
+      setClearTarget(null)
+      // 只刷新该行数据量，避免为了看结果触发整页全量扫描。
+      void refreshMetrics(target.stable)
+    } catch (error) {
+      message.error(`清空超表失败：${describeError(error)}`)
+    } finally {
+      setClearing(false)
     }
   }
 
@@ -330,15 +360,27 @@ export function StoragePage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 100,
+      width: 190,
       render: (_, item) => (
-        <Button
-          size="small"
-          loading={rowLoading[item.stable]}
-          onClick={() => void refreshMetrics(item.stable)}
-        >
-          统计
-        </Button>
+        <Space size={8}>
+          <Button
+            size="small"
+            loading={rowLoading[item.stable]}
+            onClick={() => void refreshMetrics(item.stable)}
+          >
+            统计
+          </Button>
+          <Tooltip title="清空该超表下全部子表数据，保留表结构与标签">
+            <Button
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => setClearTarget(item)}
+            >
+              清空数据
+            </Button>
+          </Tooltip>
+        </Space>
       ),
     },
   ]
@@ -489,9 +531,41 @@ export function StoragePage(props: Props) {
           columns={columns}
           dataSource={stables}
           pagination={false}
-          scroll={{ x: 1240 }}
+          scroll={{ x: 1330 }}
         />
       </Card>
+
+      {/* 清空超表数据确认对话框 */}
+      <DangerConfirmModal
+        open={!!clearTarget}
+        title="清空超表数据"
+        warning={
+          <>
+            将执行 <code>DELETE FROM {clearTarget?.stable}</code>，删除该超表下全部子表的数据，
+            并保留超表、子表结构与标签。删除后不可恢复。
+          </>
+        }
+        target={clearTarget?.stable ?? ''}
+        targetLabel="超表名"
+        okText="清空数据"
+        loading={clearing}
+        onOk={clearStableData}
+        onCancel={() => setClearTarget(null)}
+      >
+        {clearTarget && (
+          <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px' }}>
+            <div><strong>超表:</strong> {clearTarget.stable}</div>
+            <div><strong>说明:</strong> {clearTarget.comment || '-'}</div>
+            <div><strong>子表数:</strong> {formatInt(clearTarget.tableCount)}</div>
+            <div>
+              <strong>数据行数:</strong>{' '}
+              {metricsState(clearTarget.metricsStatus) === 'ok'
+                ? formatInt(clearTarget.rowCount)
+                : '未统计'}
+            </div>
+          </div>
+        )}
+      </DangerConfirmModal>
     </div>
   )
 }

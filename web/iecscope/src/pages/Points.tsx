@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
 import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tag, Tooltip, Alert } from 'antd'
-import { SearchOutlined, ReloadOutlined, PlusOutlined, EditOutlined, ClearOutlined } from '@ant-design/icons'
+import { SearchOutlined, ReloadOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointMappingItem, StationItem, LinkItem, DeviceItem } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect } from '../components'
+import type { PointMappingItem, StationItem, LinkItem, DeviceItem, TableSummary } from '../types'
+import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, DangerConfirmModal } from '../components'
 
 interface Props {
   settings: Settings
@@ -36,6 +36,13 @@ export function PointsPage(props: Props) {
   const [editMode, setEditMode] = useState(false)
   const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
   const [form] = Form.useForm()
+
+  // 删除点位子表状态
+  const [deleteRecord, setDeleteRecord] = useState<PointMappingItem | null>(null)
+  const [deleteStable, setDeleteStable] = useState('')
+  const [deleteStables, setDeleteStables] = useState<TableSummary[]>([])
+  const [deleteStableLoading, setDeleteStableLoading] = useState(false)
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false)
 
   // 点位搜索状态
   const [pointSearchKeyword, setPointSearchKeyword] = useState('')
@@ -352,6 +359,58 @@ export function PointsPage(props: Props) {
     })
   }
 
+  // 加载超表目录：删除点位子表需要显式指定所属超表。
+  async function loadStables() {
+    setDeleteStableLoading(true)
+    try {
+      const res = await invoke<{ tables: TableSummary[] }>(props.settings, 'iecscope.listTables', {})
+      setDeleteStables(
+        (res.tables ?? []).slice().sort((a, b) => a.stable.localeCompare(b.stable))
+      )
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`加载超表目录失败: ${msg}`)
+    } finally {
+      setDeleteStableLoading(false)
+    }
+  }
+
+  // 打开删除子表确认弹窗。
+  function openDeleteSubtable(record: PointMappingItem) {
+    setDeleteRecord(record)
+    setDeleteStable('')
+    if (deleteStables.length === 0) void loadStables()
+  }
+
+  // 删除点位子表：后端按 <超表前缀>_<pointId> 删除，子表不存在时幂等返回。
+  async function deletePointSubtable() {
+    const record = deleteRecord
+    if (!record || !deleteStable) return
+    setDeleteSubmitting(true)
+    try {
+      const res = await invoke<{ stable: string; pointId: string; table: string; existed: boolean }>(
+        props.settings,
+        'iecscope.deletePointSubtable',
+        {
+          stable: deleteStable,
+          pointId: record.pointId,
+        }
+      )
+      if (res.existed) {
+        message.success(`已删除子表 ${res.table}`)
+      } else {
+        message.warning(`${res.table} 不存在，无需删除（幂等成功）`)
+      }
+      setDeleteRecord(null)
+      setDeleteStable('')
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`删除点表失败: ${msg}`)
+    } finally {
+      setDeleteSubmitting(false)
+    }
+  }
+
   async function handleSubmit() {
     try {
       const values = await form.validateFields()
@@ -513,17 +572,31 @@ export function PointsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 100,
+      width: 190,
       fixed: 'right',
       render: (_, record) => (
-        <Button
-          type="link"
-          size="small"
-          icon={<EditOutlined />}
-          onClick={() => openEditModal(record)}
-        >
-          编辑
-        </Button>
+        <Space size={0}>
+          <Button
+            type="link"
+            size="small"
+            icon={<EditOutlined />}
+            onClick={() => openEditModal(record)}
+          >
+            编辑
+          </Button>
+          <Tooltip title={record.pointId ? '删除该点位在时序库中的子表及全部数据' : '该映射缺少点位 ID，无法定位子表'}>
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              disabled={!record.pointId}
+              onClick={() => openDeleteSubtable(record)}
+            >
+              删除点表
+            </Button>
+          </Tooltip>
+        </Space>
       ),
     },
   ]
@@ -538,7 +611,7 @@ export function PointsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>点位映射</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          查询关系库点位配置信息（映射关系、业务归属），支持新增、编辑、批量清空缓存。单次最多返回 200 条，建议使用筛选条件精确查询
+          查询关系库点位配置信息（映射关系、业务归属），支持新增、编辑、批量清空缓存与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
         </p>
       </div>
 
@@ -905,6 +978,61 @@ export function PointsPage(props: Props) {
           )}
         </Form>
       </Modal>
+
+      {/* 删除点位子表确认对话框 */}
+      <DangerConfirmModal
+        open={!!deleteRecord}
+        title="删除点位子表"
+        warning={
+          <>
+            将删除点位 <code>{deleteRecord?.pointId}</code> 在所选超表下的子表及其全部历史数据，删除后不可恢复。
+            写入侧已支持按需自动重建子表，删除后无需重启服务。
+          </>
+        }
+        target={deleteRecord?.pointId ?? ''}
+        targetLabel="点位 ID"
+        okText="删除子表"
+        loading={deleteSubmitting}
+        okDisabled={!deleteStable}
+        onOk={deletePointSubtable}
+        onCancel={() => {
+          setDeleteRecord(null)
+          setDeleteStable('')
+        }}
+      >
+        {deleteRecord && (
+          <>
+            <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px' }}>
+              <div><strong>点位ID:</strong> {deleteRecord.pointId}</div>
+              <div><strong>场站:</strong> {deleteRecord.stationId}</div>
+              <div><strong>装置业务键:</strong> {deleteRecord.linkKey}</div>
+              <div><strong>COA:</strong> {deleteRecord.coa} / <strong>IOA:</strong> {deleteRecord.ioa}</div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <div style={{ marginBottom: 6 }}>
+                所属超表 <span style={{ color: '#ff4d4f' }}>*</span>
+              </div>
+              <Select
+                style={{ width: '100%' }}
+                showSearch
+                allowClear
+                loading={deleteStableLoading}
+                value={deleteStable || undefined}
+                onChange={(value) => setDeleteStable(value || '')}
+                placeholder="选择该点位数据所在的超表"
+                optionFilterProp="label"
+                options={deleteStables.map((item) => ({
+                  label: item.comment ? `${item.stable}（${item.comment}）` : item.stable,
+                  value: item.stable,
+                }))}
+              />
+              <div style={{ color: '#999', fontSize: 12, marginTop: 6 }}>
+                子表名由超表前缀 + 点位 ID 生成。选错超表不会删除任何数据，并会提示子表不存在。
+              </div>
+            </div>
+          </>
+        )}
+      </DangerConfirmModal>
     </div>
   )
 }
