@@ -49,16 +49,12 @@ func (l *DeletePointSubtableLogic) DeletePointSubtable(in *iecscope.DeletePointS
 		return nil, paramInvalid("point_id 不合法: %s", pointID)
 	}
 
-	existed, err := pointSubtableExists(l.ctx, l.svcCtx.DB, stable, table)
+	existed, err := l.svcCtx.DB.SubtableExists(l.ctx, stable, table)
 	if err != nil {
 		return nil, dbError(err)
 	}
 	if existed {
-		statement, err := buildDropTableStatement(l.svcCtx.DB.DBName(), table)
-		if err != nil {
-			return nil, err
-		}
-		if _, err := l.svcCtx.DB.ExecSQL(l.ctx, statement); err != nil {
+		if err := l.svcCtx.DB.DropTable(l.ctx, table); err != nil {
 			return nil, dbMutationError(err)
 		}
 	}

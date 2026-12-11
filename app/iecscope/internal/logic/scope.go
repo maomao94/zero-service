@@ -777,6 +777,11 @@ func dbError(err error) error {
 	return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询时序数据失败")
 }
 
+// dbMutationError 包装时序数据删除错误。
+func dbMutationError(err error) error {
+	return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "删除时序数据失败")
+}
+
 // validStation 校验站点标识，与落库规则对齐：非空且不超过 StationMaxBytes。
 // 落库侧 resolveStation 不限制字符集，站点可能含连字符、中文等；查询侧若限制
 // 字符集，合法落库的站点将无法被过滤。SQL 侧由 goqu 内联转义保证安全。

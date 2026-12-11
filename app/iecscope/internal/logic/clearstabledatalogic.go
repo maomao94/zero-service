@@ -40,11 +40,7 @@ func (l *ClearStableDataLogic) ClearStableData(in *iecscope.ClearStableDataReq) 
 		return nil, err
 	}
 
-	statement, err := buildClearStableStatement(l.svcCtx.DB.DBName(), stable)
-	if err != nil {
-		return nil, err
-	}
-	deletedRows, err := l.svcCtx.DB.ExecSQL(l.ctx, statement)
+	deletedRows, err := l.svcCtx.DB.ClearStableData(l.ctx, stable)
 	if err != nil {
 		return nil, dbMutationError(err)
 	}

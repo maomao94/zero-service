@@ -6,7 +6,6 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -21,7 +20,10 @@ import (
 // 写入策略：
 //  1. 按「子表 + 标签」分组，保持首次出现顺序；
 //  2. 每组合并成多行 INSERT，受 MaxRowsPerStmt 与 MaxSQLBytes 双重限制；
-//  3. 同组内串行执行，保证同一子表（同一点位）的写入顺序。
+//  3. 同组内串行执行，保证同一子表（同一点位）的写入顺序；
+//  4. 每条 INSERT 都携带 USING ... TAGS，不缓存「子表已创建」状态。
+//     这样运维侧 DROP 子表后，下一批写入可自动重建，无需重启服务；
+//     标签按分组只渲染一次，重复携带对批量写入性能影响有限。
 type tdengineWriter struct {
 	conn    sqlx.SqlConn
 	dbName  string
@@ -30,11 +32,6 @@ type tdengineWriter struct {
 	maxRows     int
 	maxSQLBytes int
 	concurrency int
-
-	// created 记录已成功写入过（子表已建好）的子表名。
-	// 首次写入用 USING ... TAGS 建表，成功后打标；后续写入省略 USING/TAGS，
-	// 不再重复发送标签。只依赖本地成功写入，不回查数据库。
-	created sync.Map
 }
 
 func newTDengineWriter(cfg Config, schemas map[string]Schema, conn sqlx.SqlConn) *tdengineWriter {
@@ -77,8 +74,6 @@ func (w *tdengineWriter) Write(ctx context.Context, points []Point) (int, error)
 				if _, err := w.conn.ExecCtx(gctx, stmt.sql); err != nil {
 					return fmt.Errorf("tdengine insert into %s failed: %w", grp.table, err)
 				}
-				// 首条语句成功后子表已存在，后续批次可省略 USING/TAGS。
-				w.markCreated(grp.table)
 				inserted.Add(int64(stmt.rows))
 			}
 			return nil
@@ -230,21 +225,13 @@ func (w *tdengineWriter) insertPrefix(g *pointGroup) (string, error) {
 		columns = append(columns, col.Name)
 	}
 
-	// 子表已建好时直接用普通 INSERT，省掉每批重复的 USING/TAGS。
-	if w.tableCreated(g.table) {
-		return fmt.Sprintf(
-			"INSERT INTO %s.%s (%s) VALUES ",
-			w.dbName,
-			g.table,
-			strings.Join(columns, ", "),
-		), nil
-	}
-
 	tags, err := renderValues(g.schema.Tags, g.tags)
 	if err != nil {
 		return "", fmt.Errorf("render tags: %w", err)
 	}
 
+	// 始终携带 USING/TAGS：子表不存在时由 TDengine 自动创建，
+	// 已存在时沿用现有表；运维删除子表后下一批写入即可自动重建。
 	return fmt.Sprintf(
 		"INSERT INTO %s.%s (%s) USING %s.%s TAGS (%s) VALUES ",
 		w.dbName,
@@ -254,17 +241,6 @@ func (w *tdengineWriter) insertPrefix(g *pointGroup) (string, error) {
 		g.schema.Stable,
 		tags,
 	), nil
-}
-
-// tableCreated 判断子表是否已成功写入过。
-func (w *tdengineWriter) tableCreated(table string) bool {
-	_, ok := w.created.Load(table)
-	return ok
-}
-
-// markCreated 记录子表已建好；只在 INSERT 成功后调用，失败批次会继续带 TAGS 重试。
-func (w *tdengineWriter) markCreated(table string) {
-	w.created.Store(table, struct{}{})
 }
 
 // renderValues 按列定义依次渲染 SQL 字面量，返回逗号分隔的文本。

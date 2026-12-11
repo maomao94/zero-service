@@ -343,9 +343,9 @@ func testSchemaWith(stable, valueColumn string) Schema {
 	}
 }
 
-// TestWriteSkipsTagsAfterTableCreated 验证子表首次写入带 USING/TAGS 建表，
-// 成功后再写入同一子表时省略该前缀，减少每批重复的标签开销。
-func TestWriteSkipsTagsAfterTableCreated(t *testing.T) {
+// TestWriteAlwaysIncludesUsingTags 验证每次写入都携带 USING/TAGS。
+// 这样运维删除子表后，下一批写入可由 TDengine 自动重建，无需重启服务。
+func TestWriteAlwaysIncludesUsingTags(t *testing.T) {
 	conn := &recordingConn{
 		active:   map[string]int{},
 		executed: map[string]int{},
@@ -370,11 +370,10 @@ func TestWriteSkipsTagsAfterTableCreated(t *testing.T) {
 	if len(conn.queries) != 2 {
 		t.Fatalf("got %d queries, want 2", len(conn.queries))
 	}
-	if !strings.Contains(conn.queries[0], "USING iec104.raw_point_data TAGS") {
-		t.Fatalf("first insert should create subtable with tags: %s", conn.queries[0])
-	}
-	if strings.Contains(conn.queries[1], "USING") || strings.Contains(conn.queries[1], "TAGS") {
-		t.Fatalf("second insert should omit USING/TAGS: %s", conn.queries[1])
+	for i, query := range conn.queries {
+		if !strings.Contains(query, "USING iec104.raw_point_data TAGS") {
+			t.Fatalf("query %d should include USING/TAGS: %s", i, query)
+		}
 	}
 }
 
