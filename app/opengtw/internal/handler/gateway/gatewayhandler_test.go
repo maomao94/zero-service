@@ -36,11 +36,19 @@ func newGatewayTestContext(client *fakeOpenApiClient) *svc.ServiceContext {
 
 func doGatewayRequest(t *testing.T, client *fakeOpenApiClient, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return doGatewayRequestWithHeader(t, client, body, "")
+}
+
+func doGatewayRequestWithHeader(t *testing.T, client *fakeOpenApiClient, body, requestID string) *httptest.ResponseRecorder {
+	t.Helper()
 	svcCtx := newGatewayTestContext(client)
-	handler := GatewayHandler(svcCtx)
+	handler := middleware.RequestIDMiddleware(GatewayHandler(svcCtx))
 
 	req := httptest.NewRequest(http.MethodPost, "/v1/gateway", bytes.NewBufferString(body))
 	req.Header.Set("Content-Type", "application/json")
+	if requestID != "" {
+		req.Header.Set("X-Request-Id", requestID)
+	}
 	req = req.WithContext(middleware.WithAppID(req.Context(), "app_test"))
 	rec := httptest.NewRecorder()
 	handler(rec, req)
@@ -51,12 +59,15 @@ func TestGatewaySuccessEnvelope(t *testing.T) {
 	client := &fakeOpenApiClient{res: &openapi.InvokeRes{
 		Data: `{"items":[],"total":0}`,
 	}}
-	rec := doGatewayRequest(t, client, `{"method":"pod.list","data":{"limit":100},"tid":"req-1"}`)
+	rec := doGatewayRequestWithHeader(t, client, `{"method":"pod.list","data":{"limit":100},"tid":"req-1"}`, "http-1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if got := rec.Header().Get("X-Request-Id"); got != "req-1" {
-		t.Fatalf("X-Request-Id = %q", got)
+	if got := rec.Header().Get("X-Request-Id"); got != "http-1" {
+		t.Fatalf("X-Request-Id = %q, want http-1", got)
+	}
+	if client.req.Tid != "req-1" {
+		t.Fatalf("forwarded tid = %q", client.req.Tid)
 	}
 
 	var body struct {
@@ -72,6 +83,28 @@ func TestGatewaySuccessEnvelope(t *testing.T) {
 	}
 	if string(body.Data) != `{"items":[],"total":0}` {
 		t.Fatalf("data = %s", body.Data)
+	}
+}
+
+func TestGatewayTidDoesNotOverrideRequestID(t *testing.T) {
+	client := &fakeOpenApiClient{res: &openapi.InvokeRes{Data: `{}`}}
+	rec := doGatewayRequestWithHeader(t, client, `{"method":"pod.list","data":{},"tid":"biz-1"}`, "http-1")
+	if got := rec.Header().Get("X-Request-Id"); got != "http-1" {
+		t.Fatalf("X-Request-Id = %q, want http-1", got)
+	}
+	if client.req.Tid != "biz-1" {
+		t.Fatalf("forwarded tid = %q", client.req.Tid)
+	}
+}
+
+func TestGatewayWithoutTidKeepsGeneratedRequestID(t *testing.T) {
+	client := &fakeOpenApiClient{res: &openapi.InvokeRes{Data: `{}`}}
+	rec := doGatewayRequest(t, client, `{"method":"pod.list","data":{}}`)
+	if got := rec.Header().Get("X-Request-Id"); got == "" {
+		t.Fatal("X-Request-Id should be generated")
+	}
+	if client.req.Tid != "" {
+		t.Fatalf("forwarded tid = %q, want empty", client.req.Tid)
 	}
 }
 

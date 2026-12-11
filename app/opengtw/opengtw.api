@@ -11,6 +11,7 @@ info (
 type (
 	// GatewayRequest 开放 API 统一转发请求。
 	// data 为该 method 的 protojson，网关原样透传，不做二次序列化。
+	// tid 为业务请求号，只透传给下游并单独记日志，不写入响应头；HTTP 请求号见 X-Request-Id。
 	// 签名头为 X-Sign: v1:<hex>；timestamp/nonce 在 body 中，由 bodyHash 覆盖。
 	GatewayRequest {
 		Method    string      `json:"method"`
