@@ -109,12 +109,12 @@ go run ./app/opengtw/cmd/keytool reveal -app app_xxx
 
 # 生成签名 body、canonical、X-Sign 和 curl
 go run ./app/opengtw/cmd/keytool sign \
-  -app app_xxx -method pod.list -data '{"limit":10,"offset":0}' \
+  -app app_xxx -method pod.list -data '{"pageSize":10,"pageNum":1}' \
   -secret sec_xxx
 
 # 签名后直接调用网关，形成本地闭环
 go run ./app/opengtw/cmd/keytool sign \
-  -app app_xxx -method pod.list -data '{"limit":10}' \
+  -app app_xxx -method pod.list -data '{"pageSize":10}' \
   -secret sec_xxx -send
 ```
 

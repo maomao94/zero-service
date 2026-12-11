@@ -58,10 +58,10 @@ func newAPIMockServer(t *testing.T, secret string) *httptest.Server {
 			var req livekit.ListIngressRequest
 			readProto(t, r, &req)
 			writeProto(t, w, &livekit.ListIngressResponse{})
-		case "/twirp/livekit.SIP/ListSIPTrunk":
-			var req livekit.ListSIPTrunkRequest
+		case "/twirp/livekit.SIP/ListSIPInboundTrunk":
+			var req livekit.ListSIPInboundTrunkRequest
 			readProto(t, r, &req)
-			writeProto(t, w, &livekit.ListSIPTrunkResponse{})
+			writeProto(t, w, &livekit.ListSIPInboundTrunkResponse{})
 		case "/twirp/livekit.AgentDispatchService/ListDispatch":
 			var req livekit.ListAgentDispatchRequest
 			readProto(t, r, &req)
@@ -164,8 +164,8 @@ func TestAPIManagementClientsAuthenticateAndRoute(t *testing.T) {
 	if _, err = client.API().Ingress().ListIngress(ctx, &livekit.ListIngressRequest{}); err != nil {
 		t.Fatalf("ListIngress: %v", err)
 	}
-	if _, err = client.API().SIP().ListSIPTrunk(ctx, &livekit.ListSIPTrunkRequest{}); err != nil {
-		t.Fatalf("ListSIPTrunk: %v", err)
+	if _, err = client.API().SIP().ListSIPInboundTrunk(ctx, &livekit.ListSIPInboundTrunkRequest{}); err != nil {
+		t.Fatalf("ListSIPInboundTrunk: %v", err)
 	}
 	if _, err = client.API().AgentDispatch().ListDispatch(ctx, &livekit.ListAgentDispatchRequest{}); err != nil {
 		t.Fatalf("ListDispatch: %v", err)

@@ -229,11 +229,11 @@ AES-GCM 是 AEAD，接口更简单（自带完整性），未来如果需要可�
 ```http
 POST /v1/gateway
 Authorization: Basic base64(appId:secret)
-X-Sign: v1:a21688f6f7bd082ead7fa5b1a34eb48899210c7702d808d6413e3197cbea13ba
+X-Sign: v1:3b46bece13aa3475901f3391c645437925caa382db17dbc9ec30b1813c0d4e1e
 
 {
   "method": "pod.list",
-  "data": {"limit":100,"offset":0},
+  "data": {"pageSize":100,"pageNum":1},
   "tid": "req-001",
   "timestamp": 1761120000000,
   "nonce": "nonce-001"
@@ -293,13 +293,13 @@ signKey   = sk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 timestamp = 1761120000000
 nonce     = nonce-001
 path      = /v1/gateway
-body      = {"method":"pod.list","data":{"limit":100,"offset":0},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}
+body      = {"method":"pod.list","data":{"pageSize":100,"pageNum":1},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}
 ```
 
 `bodyHash`：
 
 ```text
-ba0ebcbe2c20ea9befd138f072721e89b2592800080f04e3f04efd52839f2a7d
+0e99126690060ce14ebb53b65ee8f81bc34b00bca916df22527fe4dfcdc437ce
 ```
 
 canonical string：
@@ -308,13 +308,13 @@ canonical string：
 v1
 app_0123456789abcdef0123456789abcdef
 /v1/gateway
-ba0ebcbe2c20ea9befd138f072721e89b2592800080f04e3f04efd52839f2a7d
+0e99126690060ce14ebb53b65ee8f81bc34b00bca916df22527fe4dfcdc437ce
 ```
 
 最终签名：
 
 ```text
-a21688f6f7bd082ead7fa5b1a34eb48899210c7702d808d6413e3197cbea13ba
+3b46bece13aa3475901f3391c645437925caa382db17dbc9ec30b1813c0d4e1e
 ```
 
 请求：
@@ -322,10 +322,10 @@ a21688f6f7bd082ead7fa5b1a34eb48899210c7702d808d6413e3197cbea13ba
 ```http
 POST /v1/gateway HTTP/1.1
 Authorization: Basic ...
-X-Sign: v1:a21688f6f7bd082ead7fa5b1a34eb48899210c7702d808d6413e3197cbea13ba
+X-Sign: v1:3b46bece13aa3475901f3391c645437925caa382db17dbc9ec30b1813c0d4e1e
 Content-Type: application/json
 
-{"method":"pod.list","data":{"limit":100,"offset":0},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}
+{"method":"pod.list","data":{"pageSize":100,"pageNum":1},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}
 ```
 
 > 示例中的 `signKey` 只用于文档演示，不要在生产使用固定 key；`timestamp` 必须取当前时间，`nonce` 每次请求都要重新生成。
@@ -406,11 +406,11 @@ go run ./app/opengtw/cmd/keytool reveal -app app_xxx
 
 # 生成签名 body、canonical、X-Sign 和 curl
 go run ./app/opengtw/cmd/keytool sign \
-  -app app_xxx -method pod.list -data '{"limit":10}' -secret sec_xxx
+  -app app_xxx -method pod.list -data '{"pageSize":10}' -secret sec_xxx
 
 # 签名后直接发送，验证完整链路
 go run ./app/opengtw/cmd/keytool sign \
-  -app app_xxx -method pod.list -data '{"limit":10}' -secret sec_xxx -send
+  -app app_xxx -method pod.list -data '{"pageSize":10}' -secret sec_xxx -send
 ```
 
 `sign` 内部复用了 `security.SignatureInput`，与 `web/openapi/src/lib/http.ts` 的签名算法一致：对实际发送的 body 字节算 SHA-256，再拼 `v1/appId/path` 做 HMAC-SHA256。省略 `-timestamp`/`-nonce` 时自动取当前毫秒时间和 UUID。

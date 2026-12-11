@@ -10,11 +10,11 @@ import (
 const (
 	testAppID     = "app_0123456789abcdef0123456789abcdef"
 	testSignKey   = "sk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-	testBody      = `{"method":"pod.list","data":{"limit":100,"offset":0},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}`
+	testBody      = `{"method":"pod.list","data":{"pageSize":100,"pageNum":1},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}`
 	testTimestamp = int64(1761120000000)
 	testNonce     = "nonce-001"
-	testBodyHash  = "ba0ebcbe2c20ea9befd138f072721e89b2592800080f04e3f04efd52839f2a7d"
-	testSign      = "a21688f6f7bd082ead7fa5b1a34eb48899210c7702d808d6413e3197cbea13ba"
+	testBodyHash  = "0e99126690060ce14ebb53b65ee8f81bc34b00bca916df22527fe4dfcdc437ce"
+	testSign      = "3b46bece13aa3475901f3391c645437925caa382db17dbc9ec30b1813c0d4e1e"
 )
 
 func signatureFixture() *SignatureInput {
@@ -74,7 +74,7 @@ func TestCanonicalString(t *testing.T) {
 	const want = "v1\n" +
 		"app_0123456789abcdef0123456789abcdef\n" +
 		"/v1/gateway\n" +
-		"ba0ebcbe2c20ea9befd138f072721e89b2592800080f04e3f04efd52839f2a7d"
+		"0e99126690060ce14ebb53b65ee8f81bc34b00bca916df22527fe4dfcdc437ce"
 	if got := signatureFixture().CanonicalString(); got != want {
 		t.Fatalf("canonical string = %q, want %q", got, want)
 	}

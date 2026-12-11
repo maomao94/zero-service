@@ -59,7 +59,7 @@ func TestGatewaySuccessEnvelope(t *testing.T) {
 	client := &fakeOpenApiClient{res: &openapi.InvokeRes{
 		Data: `{"items":[],"total":0}`,
 	}}
-	rec := doGatewayRequestWithHeader(t, client, `{"method":"pod.list","data":{"limit":100},"tid":"req-1"}`, "http-1")
+	rec := doGatewayRequestWithHeader(t, client, `{"method":"pod.list","data":{"pageSize":100},"tid":"req-1"}`, "http-1")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -110,12 +110,12 @@ func TestGatewayWithoutTidKeepsGeneratedRequestID(t *testing.T) {
 
 func TestGatewayKeepsRawData(t *testing.T) {
 	client := &fakeOpenApiClient{res: &openapi.InvokeRes{Data: `{}`}}
-	raw := `{"method":"pod.list","data":{"limit":"100","offset":0}}`
+	raw := `{"method":"pod.list","data":{"pageSize":"100","pageNum":1}}`
 	rec := doGatewayRequest(t, client, raw)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
-	if string(client.req.Data) != `{"limit":"100","offset":0}` {
+	if string(client.req.Data) != `{"pageSize":"100","pageNum":1}` {
 		t.Fatalf("forwarded data = %s", client.req.Data)
 	}
 	if client.req.AppId != "app_test" {

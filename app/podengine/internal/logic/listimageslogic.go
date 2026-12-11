@@ -1,17 +1,18 @@
 package logic
 
 import (
+	"cmp"
 	"context"
+	"slices"
+	"strings"
 
 	"zero-service/app/podengine/internal/svc"
 	"zero-service/app/podengine/podengine"
 	"zero-service/common/errx"
-	"zero-service/common/tool"
 	"zero-service/third_party/extproto"
 
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
-	"github.com/dromara/carbon/v2"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
@@ -56,54 +57,84 @@ func (l *ListImagesLogic) ListImages(in *podengine.ListImagesReq) (*podengine.Li
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_THIRD_PARTY, err, "failed to list images")
 	}
 
-	var items []*podengine.ImagePb
+	// 列表默认按创建时间倒序，最新构建的镜像排在最前面。
+	slices.SortFunc(images, func(a, b image.Summary) int {
+		return cmp.Compare(b.Created, a.Created)
+	})
+
+	keyword := strings.ToLower(strings.TrimSpace(in.Keyword))
+	items := make([]*podengine.ImagePb, 0, len(images))
 	for _, img := range images {
-		// Process image tags
-		references := make([]string, 0)
-		if len(img.RepoTags) > 0 {
-			references = img.RepoTags
+		references := repoReferences(img.RepoTags)
+		digests := repoDigests(img.RepoDigests)
+		if keyword != "" &&
+			!strings.Contains(strings.ToLower(img.ID), keyword) &&
+			!stringsContain(references, keyword) &&
+			!stringsContain(digests, keyword) &&
+			!labelsContain(img.Labels, keyword) {
+			continue
 		}
 
-		// Get image labels
-		labels := make(map[string]string)
+		imagePb := &podengine.ImagePb{
+			Id:         img.ID,
+			References: references,
+			Digests:    digests,
+			Size:       img.Size,
+			Containers: img.Containers,
+			Dangling:   len(references) == 0,
+			CreatedAt:  formatUnixTime(img.Created),
+		}
 		if img.Labels != nil {
-			labels = img.Labels
+			imagePb.Labels = img.Labels
 		}
-
-		// Get image digests by inspecting the image
-		digests := make([]string, 0)
-		if in.IncludeDigests {
-			if inspect, err := dockerClient.ImageInspect(l.ctx, img.ID); err == nil {
-				digests = inspect.RepoDigests
-
-			}
-		}
-		image := &podengine.ImagePb{
-			Id:          img.ID,
-			References:  references,
-			Digests:     digests,
-			Size:        img.Size,
-			SizeDisplay: tool.BinaryBytes(img.Size, 2),
-			Labels:      labels,
-		}
-
-		if img.Created > 0 {
-			image.CreatedAt = carbon.CreateFromTimestamp(img.Created).ToDateTimeString()
-		}
-
-		items = append(items, image)
+		items = append(items, imagePb)
 	}
 
-	total := len(items)
-	if in.Offset > int32(total) {
-		items = []*podengine.ImagePb{}
-	} else {
-		end := min(in.Offset+in.Limit, int32(total))
-		items = items[in.Offset:end]
-	}
-
+	pageSize, pageNum := normalizePage(in.PageSize, in.PageNum, 100)
 	return &podengine.ListImagesRes{
-		Items: items,
-		Total: int32(total),
+		Items: pageItems(items, pageSize, pageNum),
+		Total: int64(len(items)),
 	}, nil
+}
+
+// repoReferences 过滤掉悬空镜像的伪标签，避免前端展示 "<none>:<none>"。
+func repoReferences(tags []string) []string {
+	references := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		if tag == "" || tag == "<none>:<none>" {
+			continue
+		}
+		references = append(references, tag)
+	}
+	return references
+}
+
+// repoDigests 过滤空摘要，保持原始 docker.io/...@sha256:... 形式。
+func repoDigests(digests []string) []string {
+	items := make([]string, 0, len(digests))
+	for _, digest := range digests {
+		if digest == "" || digest == "<none>@<none>" {
+			continue
+		}
+		items = append(items, digest)
+	}
+	return items
+}
+
+func stringsContain(values []string, keyword string) bool {
+	for _, value := range values {
+		if strings.Contains(strings.ToLower(value), keyword) {
+			return true
+		}
+	}
+	return false
+}
+
+func labelsContain(labels map[string]string, keyword string) bool {
+	for key, value := range labels {
+		if strings.Contains(strings.ToLower(key), keyword) || strings.Contains(strings.ToLower(value), keyword) {
+			return true
+		}
+	}
+	return false
 }
