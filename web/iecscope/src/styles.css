@@ -1715,3 +1715,161 @@ code, .mono {
 .fixed-left-table .ant-table-cell-fix-start-shadow {
   border-right: 1px solid var(--border);
 }
+
+/* ============ Service Management ============ */
+
+.svc-stat-row {
+  margin-bottom: 16px;
+}
+
+.svc-stat-row .ant-col {
+  display: flex;
+}
+
+.svc-stat-card {
+  width: 100%;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.svc-stat-card .ant-card-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+.svc-stat-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 19px;
+}
+
+.svc-stat-icon.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.svc-stat-icon.danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.svc-stat-card .ant-statistic {
+  min-width: 0;
+}
+
+.svc-stat-card .ant-statistic-title {
+  margin-bottom: 2px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.svc-stat-card .ant-statistic-content {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.svc-stat-card .ant-statistic-content-prefix {
+  margin-inline-end: 0;
+}
+
+.svc-stat-card .ant-statistic-content-suffix {
+  margin-inline-start: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.svc-card .ant-tabs-nav {
+  margin-bottom: 14px;
+}
+
+.svc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.svc-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.svc-table .ant-table-thead > tr > th {
+  background: var(--panel-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.svc-table .ant-table-tbody > tr:hover > td {
+  background: var(--bg-hover);
+}
+
+.svc-table .ant-table-cell {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ Container Logs ============ */
+
+.log-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.log-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.log-toolbar-label {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.log-id {
+  color: var(--ink-3);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.log-view {
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #0b1220;
+  color: #d6e2f0;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre;
+  word-break: normal;
+  tab-size: 4;
+}
+
+.log-view-wrap {
+  white-space: pre-wrap;
+  word-break: break-all;
+}

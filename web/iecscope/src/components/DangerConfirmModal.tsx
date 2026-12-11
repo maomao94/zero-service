@@ -7,8 +7,14 @@ interface Props {
   open: boolean
   // 弹窗标题。
   title: ReactNode
-  // 风险说明，展示在顶部红色告警框内。
+  // 风险说明，展示在顶部告警框内。
   warning: ReactNode
+  // 告警框类型，默认 error。
+  alertType?: 'error' | 'warning'
+  // 告警框标题，默认「不可恢复的高危操作」。
+  alertMessage?: ReactNode
+  // 确认按钮类型，默认 danger。
+  okType?: 'primary' | 'danger'
   // 补充信息或操作项（例如目标超表选择器），展示在告警框下方。
   children?: ReactNode
   // 需要用户原样输入的确认文本。
@@ -28,9 +34,9 @@ interface Props {
 }
 
 /**
- * 高危操作二次确认弹窗。
+ * 敏感操作二次确认弹窗。
  *
- * 用户必须逐字输入 target 才能启用确认按钮，避免误点直接触发不可恢复操作。
+ * 用户必须逐字输入 target 才能启用确认按钮，避免误点直接触发状态变更。
  */
 export function DangerConfirmModal(props: Props) {
   const [text, setText] = useState('')
@@ -46,7 +52,7 @@ export function DangerConfirmModal(props: Props) {
       open={props.open}
       title={props.title}
       okText={props.okText}
-      okType="danger"
+      okType={props.okType ?? 'danger'}
       cancelText="取消"
       width={560}
       maskClosable={false}
@@ -57,9 +63,9 @@ export function DangerConfirmModal(props: Props) {
       onCancel={props.onCancel}
     >
       <Alert
-        type="error"
+        type={props.alertType ?? 'error'}
         showIcon
-        message="不可恢复的高危操作"
+        message={props.alertMessage ?? '不可恢复的高危操作'}
         description={props.warning}
         style={{ marginBottom: 16 }}
       />
