@@ -18,6 +18,7 @@
 | 新增一个网关接口 | [网关标准开发流程](./gateway-standard.md) | 操作指南 |
 | 生成代码或加新模块 | [开发指南](./development.md) | 操作指南 |
 | 对接 IEC 104 数据 | [数采平台](./iec104/README.md) | 操作指南 |
+| 查看 IEC 104 监控平台界面 | [监控平台使用指南](./iec104/iecscope-web.md) | 操作指南 |
 | 对接开放平台或签名 | [开放 API 网关](./open-api/README.md) · [签名协议](./open-api/signature.md) | 操作指南 |
 | 查端口、错误码、字段 | [端口清单](./service-ports.md) · [错误码规范](./error-codes.md) | 参考 |
 | 理解系统为什么这样分层 | [架构概览](./architecture.md) | 解释 |
@@ -54,7 +55,7 @@
 
 | 服务 | 文档 | 内容 |
 | --- | --- | --- |
-| IEC 104 | [数采平台](./iec104/README.md) | 采集、消息分发、数据合并与控制命令；接口字段见[消息对接](./iec104/iec104-message.md) |
+| IEC 104 | [数采平台](./iec104/README.md) | 采集、消息分发、数据合并与控制命令；接口字段见[消息对接](./iec104/iec104-message.md)，页面操作见[监控平台使用指南](./iec104/iecscope-web.md) |
 | Trigger | [Trigger 服务](./trigger/README.md) | 异步任务与计划任务；CronJob 的[规则字段](./trigger/trigger-rrule-syntax.md)、[场景示例](./trigger/trigger-rrule-api-guide.md)和[运行对接](./trigger/trigger-rrule-operations.md) |
 | SocketIO | [实时通信](./socketio/README.md) | [对接文档](./socketio/socketio.md)：网关对接、事件体系、房间广播和鉴权 |
 | DJI | [云平台](./djicloud/README.md) | [服务实现](./djicloud/djicloud.md)与[KML/KMZ 航点任务指南](./djicloud/kml-kmz-guide.md)；第一代上云 API 参考实现，新项目建议[上云 API 2](https://developer.dji.com/cn/cloud-api-2) |

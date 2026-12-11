@@ -134,8 +134,12 @@
 | `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
 | `DescribeTable` | 单张超表的列/标签、业务注释与 CREATE STABLE | SQL 管理器表详情 |
 | `GetStorageStats` | 数据库容量、超表/子表数量、数据量与节点状态 | 存储运维总览 |
+| `DeletePointSubtable` | 按超表 + 点位删除单个子表及其数据 | 点位映射页「删除点表」 |
+| `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
 
 > **单类型规则**：`QueryLatest`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` / `QueryRecords` 直接按 `point_id` 查单点位，无需 `point_type`；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
+>
+> **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个），`ListDevices` 顶层为 `link_ids` 与 `point_ids`。
 >
 > **point_ids 规则**：`ListPoints`、`ListDevices` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
@@ -232,7 +236,7 @@ LIMIT 1;
 | 参数 | 说明 |
 | --- | --- |
 | `station_id` | 业务站点过滤，可选 |
-| `link_key` | 装置（链路）业务键过滤，可选 |
+| `link_ids` | 装置（链路）技术标识多选，最多 200 个；由 `link_key` 派生 `h + base36(link_key)` |
 | `device_ids` | 业务设备多选，最多 100 个；优先级高于 `device_id` |
 | `point_ids` | 点位多选，最多 200 个；优先级高于 `keyword` |
 | `device_id` | 单个业务设备过滤，可选；优先级低于 `device_ids` |
@@ -260,7 +264,7 @@ FROM iec_device_point_mapping m
 LEFT JOIN iec_device d
        ON d.station = m.station AND d.device_id = m.device_id
 WHERE m.station = '<station_id>'              -- 可选
-  AND m.link_key = '<link_key>'               -- 可选
+  AND m.link_id IN ('<link_id1>', '<link_id2>') -- 可选
   AND m.device_id IN ('<device1>', '<device2>') -- 可选，优先于单设备过滤
   AND m.point_id IN ('<id1>', '<id2>')        -- 可选，优先于 keyword
   AND m.business_type = '<type>'              -- 可选
@@ -289,7 +293,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 {"scope": {"pointIds": ["h..._1001_2001", "h..._1001_2002"]}, "pointType": "POINT_TYPE_MEASURED_FLOAT"}
 
 // 按装置取一个类型的全部点位
-{"scope": {"stationId": "330KV", "linkId": "h22msa3mecrphqy0nhjmcms"}, "pointType": "POINT_TYPE_MEASURED_FLOAT"}
+{"scope": {"stationId": "330KV", "linkIds": ["h22msa3mecrphqy0nhjmcms"]}, "pointType": "POINT_TYPE_MEASURED_FLOAT"}
 ```
 
 **SQL**
@@ -740,7 +744,7 @@ INTERVAL(1h);
 
 ## 9. 自定义 SQL（仅内部）
 
-> `QueryRaw` 默认关闭，只允许内部运维/数据开发使用，**禁止通过开放网关对外暴露**。
+> `QueryRaw` 默认关闭（`RawQueryEnabled=false`），只允许内部运维/数据开发使用；生产环境必须保持关闭，并通过网关访问控制限制可调用应用。
 
 **为什么不使用 Scope**：过滤条件直接写在 SQL 里，SQL 本身就是 scope；如果服务端再接收 `Scope` 并改写任意 SQL，既容易注入，也容易改变原语义。
 
@@ -807,6 +811,40 @@ INTERVAL(1h);
   - 数据行数、首末时间需要逐子表扫描，默认不计算；`include_data_metrics=true` 时才统计，建议只对单张超表（`stable` 非空）开启，或由用户点击「刷新数据量」按需触发。
   - `metrics_timeout_ms` 默认 8000、最大 9000，需小于服务端 `Timeout`；超时的超表返回 `metrics_status=TIMEOUT`，不影响其他超表。
   - 任一超表数据指标超时或失败时 `partial=true`。
+
+### 10.3 DeletePointSubtable / ClearStableData：删除子表与清空超表
+
+两个接口都是**不可恢复**的运维写操作，监控平台要求逐字输入目标名称二次确认后才允许提交。
+
+**DeletePointSubtable：删除单个点位子表**
+
+```json
+{"stable": "iec_single_point", "pointId": "h1jaznsxoz9hrdxfpc8i_1_18999"}
+```
+
+```json
+{"stable": "iec_single_point", "pointId": "h1jaznsxoz9hrdxfpc8i_1_18999", "table": "sp_h1jaznsxoz9hrdxfpc8i_1_18999", "existed": true}
+```
+
+- `stable` 必须属于内置超表目录；`point_id` 按 `<linkId>_<coa>_<ioa>` 校验；
+- 子表名由服务端按 `<超表前缀>_<point_id>` 生成，响应返回实际 `table`；
+- 只删除时序子表和其中的数据，不删除 `iec_device_point_mapping` 映射记录；
+- 子表不存在时按幂等成功返回 `existed=false`；后续采集继续上报时，TDengine 会按 `INSERT ... USING ... TAGS` 自动重建子表。
+
+**ClearStableData：清空单张超表数据**
+
+```json
+{"stable": "iec_single_point"}
+```
+
+```json
+{"stable": "iec_single_point", "deletedRows": 63400}
+```
+
+- 执行单条 `DELETE FROM iec104.<stable>`，删除该超表下全部子表数据；
+- 保留超表、子表结构、标签和映射配置，采集侧无需重启即可继续写入；
+- `deleted_rows` 是 TDengine 返回的实际删除行数（`int64`）；
+- 与「批量清空缓存」不同：后者只清 ieccaller 进程内的点位映射缓存，不删除时序数据。
 
 ## 11. 典型场景组合
 
