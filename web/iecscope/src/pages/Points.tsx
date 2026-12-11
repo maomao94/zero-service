@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tag, Tooltip, Alert } from 'antd'
+import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
 import { SearchOutlined, ReloadOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointMappingItem, StationItem, LinkItem, DeviceItem, TableSummary } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, DangerConfirmModal } from '../components'
+import type { PointMappingItem, StationItem, LinkItem, TableSummary } from '../types'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, DangerConfirmModal } from '../components'
 
 interface Props {
   settings: Settings
@@ -29,13 +29,13 @@ export function PointsPage(props: Props) {
   const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
   const [bizTypes, setBizTypes] = useState<{ code: string; name: string; enabled: boolean }[]>([])
-  const [devices, setDevices] = useState<DeviceItem[]>([])
-  const [pointOptions, setPointOptions] = useState<PointMappingItem[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [modalVisible, setModalVisible] = useState(false)
   const [editMode, setEditMode] = useState(false)
   const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
   const [form] = Form.useForm()
+  // 弹窗内场站是动态字段，getFieldValue 不会触发重渲染；用 useWatch 保证切换场站后设备/装置下拉同步刷新。
+  const watchedStation = Form.useWatch('station', form)
 
   // 删除点位子表状态
   const [deleteRecord, setDeleteRecord] = useState<PointMappingItem | null>(null)
@@ -43,18 +43,6 @@ export function PointsPage(props: Props) {
   const [deleteStables, setDeleteStables] = useState<TableSummary[]>([])
   const [deleteStableLoading, setDeleteStableLoading] = useState(false)
   const [deleteSubmitting, setDeleteSubmitting] = useState(false)
-
-  // 点位搜索状态
-  const [pointSearchKeyword, setPointSearchKeyword] = useState('')
-  const [pointPageNum, setPointPageNum] = useState(1)
-  const [pointLoading, setPointLoading] = useState(false)
-  const [pointHasMore, setPointHasMore] = useState(false)
-
-  // 设备搜索状态
-  const [deviceSearchKeyword, setDeviceSearchKeyword] = useState('')
-  const [devicePageNum, setDevicePageNum] = useState(1)
-  const [deviceLoading, setDeviceLoading] = useState(false)
-  const [deviceHasMore, setDeviceHasMore] = useState(false)
 
   async function loadStations() {
     try {
@@ -93,146 +81,15 @@ export function PointsPage(props: Props) {
     }
   }
 
-  async function loadDevices(stationId: string) {
-    if (!stationId) {
-      setDevices([])
-      return
-    }
-    try {
-      const res = await invoke<{ items: DeviceItem[]; total: number }>(
-        props.settings,
-        'iecscope.listDevices',
-        { stationId, pageSize: 200, pageNum: 1 }
-      )
-      setDevices(res.items ?? [])
-      setDeviceHasMore(res.total > 200)
-      setDevicePageNum(1)
-      setDeviceSearchKeyword('')
-    } catch (error) {
-      message.error('加载设备失败')
-    }
-  }
-
-  async function loadPoints(stationId: string, linkId?: string) {
-    if (!stationId) {
-      setPointOptions([])
-      return
-    }
-    try {
-      const res = await invoke<{ items: PointMappingItem[]; total: number }>(
-        props.settings,
-        'iecscope.listPoints',
-        {
-          stationId,
-          linkIds: linkId ? [linkId] : undefined,
-          pageSize: 200,
-          pageNum: 1
-        }
-      )
-      setPointOptions(res.items ?? [])
-      setPointHasMore(res.total > 200)
-      setPointPageNum(1)
-      setPointSearchKeyword('')
-    } catch (error) {
-      message.error('加载点位列表失败')
-    }
-  }
-
-  // 点位搜索函数
-  async function searchPoints(keyword: string, page: number = 1, append: boolean = false) {
-    if (!props.stationId) return
-    setPointLoading(true)
-    try {
-      const res = await invoke<{ items: PointMappingItem[]; total: number }>(
-        props.settings,
-        'iecscope.listPoints',
-        {
-          stationId: props.stationId,
-          keyword: keyword || undefined,
-          pageSize: 50,
-          pageNum: page,
-        }
-      )
-      if (append) {
-        setPointOptions([...pointOptions, ...(res.items ?? [])])
-      } else {
-        setPointOptions(res.items ?? [])
-      }
-      const hasMore = page * 50 < res.total
-      setPointHasMore(hasMore)
-      setPointPageNum(page)
-      setPointSearchKeyword(keyword)
-    } catch (error) {
-      message.error('搜索点位失败')
-    } finally {
-      setPointLoading(false)
-    }
-  }
-
-  // 点位滚动加载
-  function handlePointScroll(e: React.UIEvent<HTMLDivElement>) {
-    const target = e.target as HTMLDivElement
-    const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && pointHasMore && !pointLoading) {
-      void searchPoints(pointSearchKeyword, pointPageNum + 1, true)
-    }
-  }
-
-  // 设备搜索函数
-  async function searchDevices(keyword: string, page: number = 1, append: boolean = false) {
-    if (!props.stationId) return
-    setDeviceLoading(true)
-    try {
-      const res = await invoke<{ items: DeviceItem[]; total: number }>(
-        props.settings,
-        'iecscope.listDevices',
-        {
-          stationId: props.stationId,
-          keyword: keyword || undefined,
-          pageSize: 50,
-          pageNum: page,
-        }
-      )
-      if (append) {
-        setDevices([...devices, ...(res.items ?? [])])
-      } else {
-        setDevices(res.items ?? [])
-      }
-      const hasMore = page * 50 < res.total
-      setDeviceHasMore(hasMore)
-      setDevicePageNum(page)
-      setDeviceSearchKeyword(keyword)
-    } catch (error) {
-      message.error('搜索设备失败')
-    } finally {
-      setDeviceLoading(false)
-    }
-  }
-
-  // 设备滚动加载
-  function handleDeviceScroll(e: React.UIEvent<HTMLDivElement>) {
-    const target = e.target as HTMLDivElement
-    const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && deviceHasMore && !deviceLoading) {
-      void searchDevices(deviceSearchKeyword, devicePageNum + 1, true)
-    }
-  }
-
   React.useEffect(() => {
     if (stations.length === 0) void loadStations()
     if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
 
-  // 加载links和devices（依赖stationId）
+  // 加载links（依赖stationId）
   React.useEffect(() => {
     void loadLinks(props.stationId)
-    void loadDevices(props.stationId)
   }, [props.stationId])
-
-  // 加载points（依赖stationId与linkId）
-  React.useEffect(() => {
-    void loadPoints(props.stationId, props.linkId)
-  }, [props.stationId, props.linkId])
 
   async function query(page: number, size?: number) {
     const actualSize = size ?? pageSize
@@ -426,10 +283,6 @@ export function PointsPage(props: Props) {
     setCurrentRecord(null)
     form.resetFields()
     setModalVisible(true)
-    // 如果已选择场站，加载该场站的设备列表
-    if (props.stationId) {
-      void loadDevices(props.stationId)
-    }
   }
 
   function openEditModal(record: PointMappingItem) {
@@ -447,8 +300,6 @@ export function PointsPage(props: Props) {
       ext5: record.ext5 || '',
     })
     setModalVisible(true)
-    // 加载该点位所属场站的设备列表
-    void loadDevices(record.stationId)
   }
 
   const columns: ColumnsType<PointMappingItem> = [
@@ -456,9 +307,10 @@ export function PointsPage(props: Props) {
       title: '点位ID',
       dataIndex: 'pointId',
       key: 'pointId',
-      width: 200,
+      width: 260,
       fixed: 'left',
-      render: (text) => <code style={{ fontSize: '12px', color: '#1890ff' }}>{text}</code>,
+      ellipsis: true,
+      render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
     },
     {
       title: '场站',
@@ -632,55 +484,15 @@ export function PointsPage(props: Props) {
               style={{ width: 300 }}
               allowClear
             />
-            <Select
+            <DeviceSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              value={deviceIds}
+              onChange={(value) => setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])}
               mode="tags"
               placeholder="设备ID（可多选）"
-              value={deviceIds}
-              onChange={setDeviceIds}
               style={{ width: 250 }}
               allowClear
-              showSearch
-              disabled={!props.stationId}
-              loading={deviceLoading}
-              onSearch={(value) => {
-                if (value) {
-                  void searchDevices(value, 1, false)
-                } else {
-                  void loadDevices(props.stationId)
-                }
-              }}
-              onPopupScroll={handleDeviceScroll}
-              options={devices.map((d) => ({
-                label: (
-                  <Tooltip
-                    title={
-                      <div>
-                        <div><strong>设备ID：</strong>{d.deviceId}</div>
-                        <div><strong>设备名称：</strong>{d.deviceName || '-'}</div>
-                        <div><strong>所属站点：</strong>{d.stationId}</div>
-                        <div><strong>关联点位：</strong>{d.pointCount}个</div>
-                      </div>
-                    }
-                    placement="right"
-                    mouseEnterDelay={0.3}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div>{d.deviceId} {d.deviceName && `(${d.deviceName})`}</div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          站点：{d.stationId}
-                        </Tag>
-                        <Tag color="green" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          {d.pointCount}个点位
-                        </Tag>
-                      </div>
-                    </div>
-                  </Tooltip>
-                ),
-                value: d.deviceId
-              }))}
-              filterOption={false}
-              maxTagCount="responsive"
             />
             <Select
               placeholder="业务类型"
@@ -691,58 +503,19 @@ export function PointsPage(props: Props) {
               showSearch
               options={bizTypes.map((bt) => ({ label: `${bt.name} (${bt.code})`, value: bt.code }))}
             />
-            <Select
+            <PointSelect
+              settings={props.settings}
+              stationId={props.stationId}
+              linkIds={props.linkId ? [props.linkId] : undefined}
+              deviceIds={deviceIds}
+              businessType={businessType || undefined}
+              value={pointIds}
+              onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
               mode="tags"
               placeholder="点位ID（可多选或输入，最多200个）"
-              value={pointIds}
-              onChange={setPointIds}
               style={{ width: 280 }}
               allowClear
-              showSearch
-              loading={pointLoading}
-              disabled={!props.stationId}
-              onSearch={(value) => {
-                if (value) {
-                  void searchPoints(value, 1, false)
-                } else {
-                  void loadPoints(props.stationId, props.linkId)
-                }
-              }}
-              onPopupScroll={handlePointScroll}
-              maxTagCount="responsive"
               maxCount={200}
-              options={pointOptions.map((p) => ({
-                label: (
-                  <Tooltip
-                    title={
-                      <div>
-                        <div><strong>点位ID：</strong>{p.pointId}</div>
-                        <div><strong>所属站点：</strong>{p.stationId}</div>
-                        <div><strong>所属装置：</strong>{p.linkKey}</div>
-                        <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
-                        <div><strong>设备名称：</strong>{p.deviceName || '-'}</div>
-                        <div><strong>业务类型：</strong>{p.businessType ? (bizTypes.find((item) => item.code === p.businessType)?.name ?? p.businessType) : '-'}</div>
-                      </div>
-                    }
-                    placement="right"
-                    mouseEnterDelay={0.3}
-                  >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                      <div>{p.pointId}</div>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          站点：{p.stationId}
-                        </Tag>
-                        <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                          装置：{p.linkKey}
-                        </Tag>
-                      </div>
-                    </div>
-                  </Tooltip>
-                ),
-                value: p.pointId
-              }))}
-              filterOption={false}
             />
             <Input
               placeholder="搜索点位ID/设备ID/设备名称"
@@ -776,6 +549,7 @@ export function PointsPage(props: Props) {
 
       <Card title={`点位映射（${items.length} / ${total}）`}>
         <Table
+          className="fixed-left-table"
           columns={columns}
           dataSource={items}
           rowKey="pointId"
@@ -847,7 +621,7 @@ export function PointsPage(props: Props) {
               >
                 <LinkSelect
                   settings={props.settings}
-                  stationId={form.getFieldValue('station')}
+                  stationId={watchedStation}
                   placeholder="选择装置"
                   allowClear
                 />
@@ -902,7 +676,7 @@ export function PointsPage(props: Props) {
           >
             <DeviceSelect
               settings={props.settings}
-              stationId={form.getFieldValue('station')}
+              stationId={editMode ? currentRecord?.stationId : (watchedStation || props.stationId)}
               placeholder="选择设备或留空"
               allowClear
             />
