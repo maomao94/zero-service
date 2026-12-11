@@ -2,14 +2,14 @@ import { Select, Tag, Tooltip, message } from 'antd'
 import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointMappingItem, LinkItem } from '../types'
+import type { PointMappingItem } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface PointSelectProps {
   settings: Settings
   stationId?: string
-  linkId?: string
-  links?: LinkItem[]
+  /** 装置（链路）技术标识多选：只返回属于这些装置的点位。 */
+  linkIds?: string[]
   deviceIds?: string[]
   businessType?: string
   value?: string | string[]
@@ -37,14 +37,12 @@ export function PointSelect(props: PointSelectProps) {
     }
     setLoading(true)
     try {
-      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
-      const targetLink = props.links?.find((l) => l.linkId === props.linkId)
       const res = await invoke<{ items: PointMappingItem[]; total: number }>(
         props.settings,
         'iecscope.listPoints',
         {
           stationId: station,
-          linkKey: targetLink?.linkKey || undefined,
+          linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           deviceIds: props.deviceIds && props.deviceIds.length > 0 ? props.deviceIds : undefined,
           businessType: props.businessType || undefined,
           keyword: keyword || undefined,
@@ -82,6 +80,8 @@ export function PointSelect(props: PointSelectProps) {
     }
   }
 
+  // linkIds 是数组，直接放进依赖会因每次渲染的新数组引用导致重复请求，这里用拼接后的字符串做稳定依赖。
+  const linkIdsKey = (props.linkIds ?? []).join(',')
   useEffect(() => {
     if (props.stationId) {
       void loadPoints(props.stationId, '', 1, false)
@@ -91,7 +91,7 @@ export function PointSelect(props: PointSelectProps) {
       setPageNum(1)
       setHasMore(false)
     }
-  }, [props.stationId, props.linkId, props.deviceIds, props.businessType, props.links])
+  }, [props.stationId, linkIdsKey, props.deviceIds, props.businessType])
 
   return (
     <Select

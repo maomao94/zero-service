@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import {
@@ -23,7 +23,7 @@ import type { Dayjs } from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel } from '../types'
-import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample, LinkItem } from '../types'
+import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
 import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import {
@@ -361,7 +361,6 @@ export function StatsPage(props: Props) {
   const [analogPoint, setAnalogPoint] = useState<AnalogSample[]>([])
   const [countStats, setCountStats] = useState<CountSample[]>([])
 
-  const [links, setLinks] = useState<LinkItem[]>([])
   const [loadingKey, setLoadingKey] = useState('')
   const [moreKey, setMoreKey] = useState('')
   const [loadedInfo, setLoadedInfo] = useState<Partial<Record<TabKey, LoadedInfo>>>({})
@@ -369,24 +368,6 @@ export function StatsPage(props: Props) {
   const pagingRef = useRef<Record<string, PagingEntry>>({})
   const requestSeq = useRef(0)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
-
-  useEffect(() => {
-    async function loadLinks() {
-      if (!props.stationId) {
-        setLinks([])
-        return
-      }
-      try {
-        const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
-          stationId: props.stationId,
-        })
-        setLinks(res.items ?? [])
-      } catch (error) {
-        message.error(`加载装置失败：${describeError(error)}`)
-      }
-    }
-    void loadLinks()
-  }, [props.stationId, props.settings])
 
   const spanMs = Math.max(0, endTime.diff(startTime))
   const requirePoint = tab === 'pointConsumption' || tab === 'pointAnalog'
@@ -446,7 +427,7 @@ export function StatsPage(props: Props) {
   function scopeBase(): Record<string, unknown> {
     const scope: Record<string, unknown> = {}
     if (props.stationId) scope.stationId = props.stationId
-    if (props.linkId) scope.linkId = props.linkId
+    if (props.linkId) scope.linkIds = [props.linkId]
     return scope
   }
 
@@ -1099,8 +1080,7 @@ export function StatsPage(props: Props) {
                 <PointSelect
                   settings={props.settings}
                   stationId={props.stationId}
-                  linkId={props.linkId}
-                  links={links}
+                  linkIds={props.linkId ? [props.linkId] : undefined}
                   value={pointIds}
                   onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                   mode="tags"
@@ -1165,8 +1145,7 @@ export function StatsPage(props: Props) {
                 <PointSelect
                   settings={props.settings}
                   stationId={props.stationId}
-                  linkId={props.linkId}
-                  links={links}
+                  linkIds={props.linkId ? [props.linkId] : undefined}
                   value={pointIds}
                   onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                   mode="tags"
@@ -1247,8 +1226,7 @@ export function StatsPage(props: Props) {
                   <PointSelect
                     settings={props.settings}
                     stationId={props.stationId}
-                    linkId={props.linkId}
-                    links={links}
+                    linkIds={props.linkId ? [props.linkId] : undefined}
                     value={pointIds}
                     onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                     mode="tags"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import {
@@ -22,7 +22,7 @@ import type { TableProps } from 'antd'
 import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { SeriesPoint, LinkItem } from '../types'
+import type { SeriesPoint } from '../types'
 import { StationSelect, LinkSelect, PointSelect, TimeRangePicker } from '../components'
 import {
   SERIES_INTERVALS,
@@ -147,7 +147,7 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
 
 export function SeriesPage(props: Props) {
   const [stationId, setStationId] = useState('')
-  const [linkId, setLinkId] = useState('')
+  const [linkIds, setLinkIds] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
   // 默认查询当天全天，与 Records / Stats 页面保持一致的“当天 00:00:00 ~ 23:59:59”。
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
@@ -161,28 +161,9 @@ export function SeriesPage(props: Props) {
   const [loadingMore, setLoadingMore] = useState(false)
   const [activeTab, setActiveTab] = useState('chart')
   const [tableOrder, setTableOrder] = useState<'asc' | 'desc'>('desc')
-  const [links, setLinks] = useState<LinkItem[]>([])
 
   const resultsRef = useRef<SeriesResult[]>([])
   const requestSeq = useRef(0)
-
-  useEffect(() => {
-    async function loadLinks() {
-      if (!stationId) {
-        setLinks([])
-        return
-      }
-      try {
-        const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
-          stationId,
-        })
-        setLinks(res.items ?? [])
-      } catch (error) {
-        message.error(`加载装置失败：${describeError(error)}`)
-      }
-    }
-    void loadLinks()
-  }, [stationId, props.settings])
 
   const spanMs = Math.max(0, endTime.diff(startTime))
   const autoPlan = useMemo(() => planSeriesDownsample(spanMs, SERIES_TARGET_POINTS), [spanMs])
@@ -547,7 +528,7 @@ export function SeriesPage(props: Props) {
                 value={stationId}
                 onChange={(val) => {
                   setStationId(val || '')
-                  setLinkId('')
+                  setLinkIds([])
                   setPointIds([])
                 }}
                 style={{ width: '100%' }}
@@ -558,9 +539,11 @@ export function SeriesPage(props: Props) {
               <LinkSelect
                 settings={props.settings}
                 stationId={stationId}
-                value={linkId}
+                value={linkIds}
+                mode="multiple"
+                placeholder="选择装置（可多选）"
                 onChange={(val) => {
-                  setLinkId(Array.isArray(val) ? val[0] || '' : val || '')
+                  setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
                   setPointIds([])
                 }}
                 style={{ width: '100%' }}
@@ -573,8 +556,7 @@ export function SeriesPage(props: Props) {
               <PointSelect
                 settings={props.settings}
                 stationId={stationId}
-                linkId={linkId}
-                links={links}
+                linkIds={linkIds}
                 value={pointIds}
                 onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                 mode="multiple"

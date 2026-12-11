@@ -89,7 +89,8 @@ export enum RawColumnType {
 
 export interface Scope {
   stationId?: string
-  linkId?: string
+  /** 装置（链路）技术标识多选；单装置时传长度为 1 的数组。 */
+  linkIds?: string[]
   pointIds?: string[]
   deviceIds?: string[]
   businessTypes?: string[]
@@ -584,7 +585,10 @@ export interface ListLinksReq {
 
 export interface ListPointsReq {
   stationId?: string
-  linkKey?: string
+  /** 装置（链路）技术标识多选过滤；单装置时传长度为 1 的数组。 */
+  linkIds?: string[]
+  deviceIds?: string[]
+  pointIds?: string[]
   deviceId?: string
   businessType?: string
   keyword?: string

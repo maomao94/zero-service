@@ -77,8 +77,7 @@ import { PointSelect } from '@/components'
 <PointSelect
   settings={settings}
   stationId={stationId}
-  linkId={linkId}  // 可选：按装置过滤
-  links={links}    // 必需：用于反查linkKey
+  linkIds={linkIds}  // 可选：按装置过滤（技术标识数组，支持多选）
   deviceIds={deviceIds}  // 可选：按设备过滤
   value={pointIds}
   onChange={setPointIds}
@@ -97,7 +96,7 @@ import { PointSelect } from '@/components'
 - 支持滚动加载
 - 支持maxCount限制最大选择数量
 
-**注意：** PointSelect需要传入`links`数组用于反查linkKey
+**注意：** PointSelect 直接按 `linkIds`（装置技术标识数组）过滤，无需再传入装置列表反查业务键。
 
 ---
 
@@ -165,25 +164,14 @@ import { PointType } from '@/types'
 
 ### 完整页面示例
 ```tsx
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect } from '@/components'
-import type { LinkItem } from '@/types'
 
 export function MyPage(props: { settings: Settings }) {
   const [stationId, setStationId] = useState('')
-  const [linkId, setLinkId] = useState('')
+  const [linkIds, setLinkIds] = useState<string[]>([])
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
-  const [links, setLinks] = useState<LinkItem[]>([])
-
-  // 加载装置列表（用于PointSelect反查linkKey）
-  useEffect(() => {
-    if (stationId) {
-      loadLinks(stationId).then(setLinks)
-    } else {
-      setLinks([])
-    }
-  }, [stationId])
 
   return (
     <Space wrap>
@@ -196,8 +184,9 @@ export function MyPage(props: { settings: Settings }) {
       <LinkSelect
         settings={props.settings}
         stationId={stationId}
-        value={linkId}
-        onChange={setLinkId}
+        value={linkIds}
+        mode="multiple"
+        onChange={(val) => setLinkIds(Array.isArray(val) ? val : val ? [val] : [])}
       />
 
       <DeviceSelect
@@ -211,8 +200,7 @@ export function MyPage(props: { settings: Settings }) {
       <PointSelect
         settings={props.settings}
         stationId={stationId}
-        linkId={linkId}
-        links={links}
+        linkIds={linkIds}
         value={pointIds}
         onChange={setPointIds}
         mode="tags"
@@ -269,7 +257,7 @@ export function MyPage(props: { settings: Settings }) {
 
 ### 迁移后可以删除的代码
 - `loadStations` 函数（StationSelect内部处理）
-- `loadLinks` 函数（LinkSelect内部处理，但PointSelect仍需要links数组）
+- `loadLinks` 函数（LinkSelect内部处理）
 - `loadDevices` 函数（DeviceSelect内部处理）
 - `loadPoints`/`searchPoints`/`handlePointScroll` 等（PointSelect内部处理）
 - 相关的loading、pageNum、hasMore等状态变量
@@ -278,7 +266,7 @@ export function MyPage(props: { settings: Settings }) {
 
 ## 注意事项
 
-1. **PointSelect的links参数**：由于listPoints接口需要linkKey参数，而前端状态存储的是linkId，因此需要传入links数组用于反查。这是唯一需要额外维护的依赖。
+1. **PointSelect的linkIds参数**：listPoints 接口已支持 `linkIds`（装置技术标识数组）过滤，前端直接把装置下拉选中的 linkId 数组传入即可，无需再加载装置列表反查 linkKey。
 
 2. **自动数据加载**：所有依赖组件（Link/Device/Point）会在依赖参数变化时自动重新加载数据，无需手动调用加载函数。
 
