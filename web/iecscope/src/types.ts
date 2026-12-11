@@ -721,6 +721,15 @@ export interface DescribeTableReq {
   stable: string
 }
 
+export interface DeletePointSubtableReq {
+  stable: string
+  pointId: string
+}
+
+export interface ClearStableDataReq {
+  stable: string
+}
+
 // ========================================
 // 响应类型
 // ========================================
@@ -798,6 +807,18 @@ export interface ListDevicesRes {
 export interface ListTablesRes {
   database: string
   tables: TableSummary[]
+}
+
+export interface DeletePointSubtableRes {
+  stable: string
+  pointId: string
+  table: string
+  existed: boolean
+}
+
+export interface ClearStableDataRes {
+  stable: string
+  deletedRows: number
 }
 
 // ========================================
