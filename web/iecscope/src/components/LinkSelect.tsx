@@ -1,9 +1,10 @@
-import { Select, Tag, Tooltip, message } from 'antd'
+import { Select, Tag, message } from 'antd'
 import type { DefaultOptionType } from 'antd/es/select'
 import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
+import { DetailCard, useDetailCard } from './DetailCard'
 
 interface LinkSelectProps {
   settings: Settings
@@ -41,6 +42,7 @@ function filterLink(input: string, option?: LinkOption) {
 }
 
 export function LinkSelect(props: LinkSelectProps) {
+  const detailCard = useDetailCard()
   const [links, setLinks] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)
 
@@ -75,47 +77,54 @@ export function LinkSelect(props: LinkSelectProps) {
   }, [props.stationId])
 
   return (
-    <Select
-      mode={props.mode}
-      placeholder={props.placeholder || '选择装置'}
-      value={props.value || undefined}
-      onChange={(value) => {
-        props.onChange?.(value)
-        if (props.onChangeLink) {
-          const selected = links.find((link) => link.linkId === value)
-          props.onChangeLink(selected)
-        }
-      }}
-      style={props.style || { width: 300 }}
-      allowClear={props.allowClear !== false}
-      showSearch={{ filterOption: filterLink }}
-      loading={loading}
-      disabled={props.disabled || !props.stationId}
-      maxTagCount="responsive"
-      options={links.map<LinkOption>((link) => ({
-        value: link.linkId,
-        // 选中后展示业务键，link_id 不直接暴露在选项文案里。
-        label: linkLabel(link),
-        link,
-      }))}
-      optionRender={(option) => {
-        const link = option.data.link
-        const endpoint = linkEndpoint(link)
-        return (
-          <Tooltip
-            title={
-              <div>
-                <div><strong>装置业务键：</strong>{linkLabel(link)}</div>
-                <div><strong>技术标识：</strong>{link.linkId}</div>
-                <div><strong>所属站点：</strong>{link.stationId}</div>
-                <div><strong>从站地址：</strong>{endpoint || '暂无映射地址'}</div>
-                <div><strong>关联点位：</strong>{link.pointCount}个</div>
-              </div>
-            }
-            placement="right"
-            mouseEnterDelay={0.3}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+    <>
+      <Select
+        mode={props.mode}
+        placeholder={props.placeholder || '选择装置'}
+        value={props.value || undefined}
+        onChange={(value) => {
+          props.onChange?.(value)
+          if (props.onChangeLink) {
+            const selected = links.find((link) => link.linkId === value)
+            props.onChangeLink(selected)
+          }
+        }}
+        style={props.style || { width: 300 }}
+        allowClear={props.allowClear !== false}
+        showSearch={{ filterOption: filterLink }}
+        loading={loading}
+        disabled={props.disabled || !props.stationId}
+        maxTagCount="responsive"
+        options={links.map<LinkOption>((link) => ({
+          value: link.linkId,
+          // 选中后展示业务键，link_id 不直接暴露在选项文案里。
+          label: linkLabel(link),
+          link,
+        }))}
+        optionRender={(option) => {
+          const link = option.data.link
+          const endpoint = linkEndpoint(link)
+          return (
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
+              onMouseEnter={(event) => {
+                detailCard.show({
+                  rect: event.currentTarget.getBoundingClientRect(),
+                  copyText: linkLabel(link),
+                  copyLabel: '装置业务键',
+                  content: (
+                    <div>
+                      <div><strong>装置业务键：</strong>{linkLabel(link)}</div>
+                      <div><strong>技术标识：</strong>{link.linkId}</div>
+                      <div><strong>所属站点：</strong>{link.stationId}</div>
+                      <div><strong>从站地址：</strong>{endpoint || '暂无映射地址'}</div>
+                      <div><strong>关联点位：</strong>{link.pointCount}个</div>
+                    </div>
+                  ),
+                })
+              }}
+              onMouseLeave={detailCard.scheduleHide}
+            >
               {/* link_key 最长 30 字节且无空格，强制换行避免长业务键在选项里被截断。 */}
               <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{linkLabel(link)}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
@@ -130,9 +139,10 @@ export function LinkSelect(props: LinkSelectProps) {
                 )}
               </div>
             </div>
-          </Tooltip>
-        )
-      }}
-    />
+          )
+        }}
+      />
+      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
+    </>
   )
 }
