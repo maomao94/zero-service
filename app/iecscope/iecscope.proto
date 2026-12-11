@@ -197,8 +197,9 @@ enum TimeGranularity {
 message Scope {
   // 业务站点标识，可选。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（采集链路）技术标识，由 link_key 派生（h + base36(link_key)），可选。
-  string link_id = 2 [json_name = "linkId"];
+  // 装置（采集链路）技术标识多选，由 link_key 派生（h + base36(link_key)），最多 100 个；
+  // 空表示不按装置过滤。
+  repeated string link_ids = 2 [json_name = "linkIds"];
   // 指定点位集合，最多 200 个，自动去重。
   // 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
   // QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
@@ -712,8 +713,8 @@ message ListLinksRes {
 message ListPointsReq {
   // 业务站点过滤，可选。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）业务键过滤，可选。
-  string link_key = 2 [json_name = "linkKey"];
+  // 装置（链路）技术标识多选过滤，可选，最多 200 个。
+  repeated string link_ids = 2 [json_name = "linkIds"];
   // 业务设备标识多选，最多 100 个；优先级高于 device_id。
   repeated string device_ids = 3 [json_name = "deviceIds"];
   // 点位 ID 多选，最多 200 个；优先级高于 keyword。

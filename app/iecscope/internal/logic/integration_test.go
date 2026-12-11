@@ -245,7 +245,7 @@ func TestIntegrationQueries(t *testing.T) {
 
 	// 按装置取最新快照
 	latestByLink, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
-		Scope:     &iecscope.Scope{LinkId: util.LinkIDFromKey(link.GetLinkKey())},
+		Scope:     &iecscope.Scope{LinkIds: []string{util.LinkIDFromKey(link.GetLinkKey())}},
 		PointType: floatPt,
 		PageSize:  5,
 	})

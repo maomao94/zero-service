@@ -42,7 +42,7 @@ const DEFAULT_PAGE_SIZE = 50
 
 export function RecordsPage(props: Props) {
   const [stationId, setStationId] = useState('')
-  const [linkId, setLinkId] = useState('')
+  const [linkIds, setLinkIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
   const [activeTabs, setActiveTabs] = useState<TabInfo[]>([])
   const [activeKey, setActiveKey] = useState<string>('')
@@ -51,6 +51,18 @@ export function RecordsPage(props: Props) {
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
+
+  // 场站/装置/业务类型变化后，各 Tab 已选点位可能不在新范围内，统一清空点位与结果。
+  const resetTabPoints = () => {
+    setTabData((prev) => {
+      const next = new Map(prev)
+      for (const [id, tab] of next) {
+        next.set(id, { ...tab, pointId: '', records: [], nextToken: '' })
+      }
+      return next
+    })
+    setActiveTabs((prev) => prev.map((t) => ({ ...t, pointType: PointType.UNKNOWN })))
+  }
 
   // 初始化 tab 数据
   const initTabData = (): TabData => {
@@ -398,7 +410,7 @@ export function RecordsPage(props: Props) {
               <PointSelect
                 settings={props.settings}
                 stationId={stationId}
-                linkId={linkId}
+                linkIds={linkIds}
                 businessType={businessType || undefined}
                 value={data.pointId}
                 onChange={(val: string | string[]) => updateFilter(tabId, 'pointId', typeof val === 'string' ? val : '')}
@@ -492,15 +504,26 @@ export function RecordsPage(props: Props) {
           <StationSelect
             settings={props.settings}
             value={stationId}
-            onChange={(val) => setStationId(Array.isArray(val) ? val[0] || '' : val || '')}
+            onChange={(val) => {
+              setStationId(Array.isArray(val) ? val[0] || '' : val || '')
+              // 场站变化后原装置不再有效，清空装置与各 Tab 已选点位。
+              setLinkIds([])
+              resetTabPoints()
+            }}
             style={{ width: 200 }}
           />
           <LinkSelect
             settings={props.settings}
             stationId={stationId}
-            value={linkId}
-            onChange={(val) => setLinkId(Array.isArray(val) ? val[0] || '' : val || '')}
-            style={{ width: 200 }}
+            value={linkIds}
+            mode="multiple"
+            placeholder="选择装置（可多选）"
+            onChange={(val) => {
+              setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
+              // 装置变化后已选点位可能不属于这些装置，清空点位避免按旧点位查询。
+              resetTabPoints()
+            }}
+            style={{ width: 400 }}
           />
           <BusinessTypeSelect
             settings={props.settings}
@@ -508,12 +531,7 @@ export function RecordsPage(props: Props) {
             onChange={(val) => {
               setBusinessType(typeof val === 'string' ? val : '')
               // 业务类型变化后已选点位可能不在新范围内，清空点位与结果，Tab 类型也随之回到未知。
-              const updatedData = new Map(tabData)
-              for (const [id, tab] of updatedData) {
-                updatedData.set(id, { ...tab, pointId: '', records: [], nextToken: '' })
-              }
-              setTabData(updatedData)
-              setActiveTabs(prev => prev.map(t => ({ ...t, pointType: PointType.UNKNOWN })))
+              resetTabPoints()
             }}
             placeholder="按业务类型筛选点位"
             style={{ width: 200 }}

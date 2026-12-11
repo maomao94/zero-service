@@ -368,7 +368,7 @@ export function DevicesPage(props: Props) {
               onChange={(val) => { setLinkIds(val as string[]); setPageNum(1); }}
               mode="tags"
               placeholder="选择装置（可多选）"
-              style={{ width: 300 }}
+              style={{ width: 360 }}
               allowClear
             />
             <PointSelect

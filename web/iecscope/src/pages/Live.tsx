@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge } from 'antd'
 import { ThunderboltOutlined, CloseOutlined, CopyOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { LatestItem, PointType, LinkItem } from '../types'
+import type { LatestItem, PointType } from '../types'
 import { BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, ColumnTitle } from '../components'
 import { useCotDict } from '../hooks/useCotDict'
@@ -45,30 +45,11 @@ export function LivePage(props: Props) {
   const [activeKey, setActiveKey] = useState<string>('')
   const [tabData, setTabData] = useState<Map<string, TabData>>(new Map())
   const [selected, setSelected] = useState<LatestItem | null>(null)
-  const [links, setLinks] = useState<LinkItem[]>([])
+  // 装置支持多选：一个场站通常对接多个从站，联动筛选点位与时序查询范围。
+  const [linkIds, setLinkIds] = useState<string[]>(() => (props.linkId ? [props.linkId] : []))
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
-
-  // 加载装置列表
-  useEffect(() => {
-    if (props.stationId) {
-      void loadLinks(props.stationId)
-    } else {
-      setLinks([])
-    }
-  }, [props.stationId])
-
-  async function loadLinks(station: string) {
-    try {
-      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
-        stationId: station,
-      })
-      setLinks(res.items ?? [])
-    } catch (error) {
-      message.error('加载装置列表失败')
-    }
-  }
 
   // 初始化 tab 数据
   const initTabData = (_pointType: PointType): TabData => {
@@ -147,7 +128,7 @@ export function LivePage(props: Props) {
         {
           scope: {
             stationId: props.stationId || undefined,
-            linkId: props.linkId || undefined,
+            linkIds: linkIds.length > 0 ? linkIds : undefined,
             pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
             deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
             businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
@@ -385,8 +366,7 @@ export function LivePage(props: Props) {
             <PointSelect
               settings={props.settings}
               stationId={props.stationId}
-              linkId={props.linkId}
-              links={links}
+              linkIds={linkIds}
               value={data.pointIds}
               onChange={(val) => updateFilter(tabId, 'pointIds', Array.isArray(val) ? val : (val ? [val] : []))}
               mode="multiple"
@@ -483,9 +463,21 @@ export function LivePage(props: Props) {
           <LinkSelect
             settings={props.settings}
             stationId={props.stationId}
-            value={props.linkId}
-            onChange={(val) => props.onLinkChange(Array.isArray(val) ? val[0] || '' : val || '')}
-            style={{ width: 200 }}
+            value={linkIds}
+            mode="multiple"
+            placeholder="选择装置（可多选）"
+            onChange={(val) => {
+              setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
+              // 装置变化后各 Tab 已选点位可能不在范围内，清空点位与结果。
+              setTabData((prev) => {
+                const next = new Map(prev)
+                for (const [id, tab] of next) {
+                  next.set(id, { ...tab, pointIds: [], items: [], nextToken: '' })
+                }
+                return next
+              })
+            }}
+            style={{ width: 400 }}
           />
           <PointTypeSelect
             key={activeTabs.length}

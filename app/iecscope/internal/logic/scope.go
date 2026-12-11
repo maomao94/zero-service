@@ -29,6 +29,8 @@ const (
 	maxPointIDs = 200
 	// maxDeviceIDs 单次请求允许指定的设备上限。
 	maxDeviceIDs = 100
+	// maxLinkIDs 单次请求允许指定的装置（链路）上限。
+	maxLinkIDs = 100
 	// maxBusinessTypes 单次请求允许指定的业务类型上限。
 	maxBusinessTypes = 50
 	// defaultPageSize / maxPageSize 目录与统计类接口分页默认值与上限。
@@ -161,8 +163,8 @@ func (info pointTypeInfo) hasColumn(name string) bool {
 type scopeFilter struct {
 	// stationID 业务站点标识。
 	stationID string
-	// linkID 装置（链路）标识。
-	linkID string
+	// linkIDs 装置（链路）标识集合。
+	linkIDs []string
 	// pointIDs 点位集合。
 	pointIDs []string
 	// deviceIDs 业务设备标识集合。
@@ -189,12 +191,23 @@ func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
 		filter.stationID = station
 	}
 
-	linkID := strings.TrimSpace(scope.GetLinkId())
-	if linkID != "" {
-		if !util.ValidLinkID(linkID) {
-			return filter, paramInvalid("linkId 格式不合法")
+	if len(scope.GetLinkIds()) > maxLinkIDs {
+		return filter, paramRange("linkIds 最多 %d 个", maxLinkIDs)
+	}
+	seenLinkIDs := make(map[string]struct{}, len(scope.GetLinkIds()))
+	for _, linkID := range scope.GetLinkIds() {
+		linkID = strings.TrimSpace(linkID)
+		if linkID == "" {
+			continue
 		}
-		filter.linkID = linkID
+		if !util.ValidLinkID(linkID) {
+			return filter, paramInvalid("linkIds 包含非法 linkId")
+		}
+		if _, ok := seenLinkIDs[linkID]; ok {
+			continue
+		}
+		seenLinkIDs[linkID] = struct{}{}
+		filter.linkIDs = append(filter.linkIDs, linkID)
 	}
 
 	if len(scope.GetPointIds()) > maxPointIDs {
@@ -301,8 +314,8 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 	if f.stationID != "" {
 		ds = ds.Where(goqu.C("tag_station").Eq(f.stationID))
 	}
-	if f.linkID != "" {
-		ds = ds.Where(goqu.C("tag_link_id").Eq(f.linkID))
+	if len(f.linkIDs) > 0 {
+		ds = ds.Where(goqu.C("tag_link_id").In(f.linkIDs))
 	}
 	if len(f.pointIDs) > 0 {
 		ds = ds.Where(goqu.C("tag_point_id").In(f.pointIDs))

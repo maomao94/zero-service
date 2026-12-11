@@ -623,8 +623,9 @@ type Scope struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识，可选。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（采集链路）技术标识，由 link_key 派生（h + base36(link_key)），可选。
-	LinkId string `protobuf:"bytes,2,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	// 装置（采集链路）技术标识多选，由 link_key 派生（h + base36(link_key)），最多 100 个；
+	// 空表示不按装置过滤。
+	LinkIds []string `protobuf:"bytes,2,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 指定点位集合，最多 200 个，自动去重。
 	// 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
 	// QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
@@ -676,11 +677,11 @@ func (x *Scope) GetStationId() string {
 	return ""
 }
 
-func (x *Scope) GetLinkId() string {
+func (x *Scope) GetLinkIds() []string {
 	if x != nil {
-		return x.LinkId
+		return x.LinkIds
 	}
-	return ""
+	return nil
 }
 
 func (x *Scope) GetPointIds() []string {
@@ -3296,8 +3297,8 @@ type ListPointsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点过滤，可选。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）业务键过滤，可选。
-	LinkKey string `protobuf:"bytes,2,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
+	// 装置（链路）技术标识多选过滤，可选，最多 200 个。
+	LinkIds []string `protobuf:"bytes,2,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 业务设备标识多选，最多 100 个；优先级高于 device_id。
 	DeviceIds []string `protobuf:"bytes,3,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
 	// 点位 ID 多选，最多 200 个；优先级高于 keyword。
@@ -3353,11 +3354,11 @@ func (x *ListPointsReq) GetStationId() string {
 	return ""
 }
 
-func (x *ListPointsReq) GetLinkKey() string {
+func (x *ListPointsReq) GetLinkIds() []string {
 	if x != nil {
-		return x.LinkKey
+		return x.LinkIds
 	}
-	return ""
+	return nil
 }
 
 func (x *ListPointsReq) GetDeviceIds() []string {
@@ -8277,11 +8278,11 @@ var File_iecscope_proto protoreflect.FileDescriptor
 
 const file_iecscope_proto_rawDesc = "" +
 	"\n" +
-	"\x0eiecscope.proto\x12\biecscope\"\xa2\x01\n" +
+	"\x0eiecscope.proto\x12\biecscope\"\xa4\x01\n" +
 	"\x05Scope\x12\x1d\n" +
 	"\n" +
-	"station_id\x18\x01 \x01(\tR\tstationId\x12\x17\n" +
-	"\alink_id\x18\x02 \x01(\tR\x06linkId\x12\x1b\n" +
+	"station_id\x18\x01 \x01(\tR\tstationId\x12\x19\n" +
+	"\blink_ids\x18\x02 \x03(\tR\alinkIds\x12\x1b\n" +
 	"\tpoint_ids\x18\x03 \x03(\tR\bpointIds\x12\x1d\n" +
 	"\n" +
 	"device_ids\x18\x04 \x03(\tR\tdeviceIds\x12%\n" +
@@ -8525,7 +8526,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\rListPointsReq\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x01 \x01(\tR\tstationId\x12\x19\n" +
-	"\blink_key\x18\x02 \x01(\tR\alinkKey\x12\x1d\n" +
+	"\blink_ids\x18\x02 \x03(\tR\alinkIds\x12\x1d\n" +
 	"\n" +
 	"device_ids\x18\x03 \x03(\tR\tdeviceIds\x12\x1b\n" +
 	"\tpoint_ids\x18\x04 \x03(\tR\bpointIds\x12\x1b\n" +

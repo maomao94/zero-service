@@ -174,6 +174,29 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Logf("✓ 设备过滤 '%s': %d 条", deviceID, filtered.GetTotal())
 		}
 
+		// 装置（链路）多选过滤
+		if len(points.GetItems()) > 0 && points.GetItems()[0].GetLinkId() != "" {
+			linkID := points.GetItems()[0].GetLinkId()
+
+			filtered, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
+				StationId: stationID,
+				LinkIds:   []string{linkID},
+				PageSize:  10,
+			})
+			if err != nil {
+				t.Fatalf("ListPoints(link_ids) failed: %v", err)
+			}
+			if len(filtered.GetItems()) == 0 {
+				t.Fatal("装置过滤后无结果")
+			}
+			for _, point := range filtered.GetItems() {
+				if point.GetLinkId() != linkID {
+					t.Fatalf("装置过滤失败: want %s, got %s", linkID, point.GetLinkId())
+				}
+			}
+			t.Logf("✓ 装置过滤 '%s': %d 条", linkID, filtered.GetTotal())
+		}
+
 		// 业务类型过滤
 		if len(points.GetItems()) > 0 && points.GetItems()[0].GetBusinessType() != "" {
 			businessType := points.GetItems()[0].GetBusinessType()

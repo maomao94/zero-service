@@ -119,15 +119,12 @@ export function PointsPage(props: Props) {
       return
     }
     try {
-      // listPoints 的过滤参数是 linkKey（业务键），而全局状态存的是 linkId（技术标识）。
-      // 需要从已加载的 links 列表中通过 linkId 反查 linkKey。
-      const targetLink = links.find((l) => l.linkId === linkId)
       const res = await invoke<{ items: PointMappingItem[]; total: number }>(
         props.settings,
         'iecscope.listPoints',
         {
           stationId,
-          linkKey: targetLink?.linkKey || undefined,
+          linkIds: linkId ? [linkId] : undefined,
           pageSize: 200,
           pageNum: 1
         }
@@ -232,10 +229,10 @@ export function PointsPage(props: Props) {
     void loadDevices(props.stationId)
   }, [props.stationId])
 
-  // 加载points（依赖stationId、linkId和links，因为loadPoints内部使用links.find反查linkKey）
+  // 加载points（依赖stationId与linkId）
   React.useEffect(() => {
     void loadPoints(props.stationId, props.linkId)
-  }, [props.stationId, props.linkId, links])
+  }, [props.stationId, props.linkId])
 
   async function query(page: number, size?: number) {
     const actualSize = size ?? pageSize
@@ -250,7 +247,7 @@ export function PointsPage(props: Props) {
         'iecscope.listPoints',
         {
           stationId: props.stationId || undefined,
-          linkKey: props.linkId ? links.find(l => l.linkId === props.linkId)?.linkKey : undefined,
+          linkIds: props.linkId ? [props.linkId] : undefined,
           deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
           pointIds: pointIds.length > 0 ? pointIds : undefined,
           businessType: businessType || undefined,
@@ -632,7 +629,7 @@ export function PointsPage(props: Props) {
               value={props.linkId}
               onChange={(val: string | string[]) => props.onLinkChange(Array.isArray(val) ? val[0] || '' : val || '')}
               placeholder="选择装置"
-              style={{ width: 250 }}
+              style={{ width: 300 }}
               allowClear
             />
             <Select
