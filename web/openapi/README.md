@@ -12,7 +12,7 @@
 - **应用管理**：JWT 鉴权，创建应用、启停、重置密钥、分页查询；secret 仅在创建/重置后展示一次，开启签名的应用在服务端 `SignKeyRevealEnabled=true` 时可审计查看当前 signKey。
 - **错误码速查**：BC=30 开放平台与常用 extproto 错误码、语义 HTTP 映射、处理建议和基础设施折叠规则。
 
-目录收录 51 个接口，包括 Podman 4 个、Modbus 23 个和 GIS 24 个。统一通过 `POST /v1/gateway` 执行。实际可调用的方法由当前环境配置决定。
+目录收录 62 个接口，包括 Podman 15 个、Modbus 23 个和 GIS 24 个。统一通过 `POST /v1/gateway` 执行。实际可调用的方法由当前环境配置决定。
 
 - Modbus 支持 15 个 I/O 方法、3 个寄存器换算方法和 5 个链路配置管理方法。
 - GIS 的 24 个方法通过 `GisConf` 接入 GIS 服务。

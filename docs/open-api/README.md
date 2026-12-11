@@ -25,7 +25,7 @@
 `web/openapi` 是配套的浏览器调试台：
 
 - 开发端口 `5181`，生产挂在 `/openapi/`。
-- 接口测试目录收录 51 个方法（Podman 4、Modbus 23、GIS 24），支持跨服务搜索、JSON 编辑、写操作确认及响应详情。实际可调用的方法以转发服务注册结果为准。
+- 接口测试目录收录 62 个方法（Podman 15、Modbus 23、GIS 24），支持跨服务搜索、JSON 编辑、写操作确认及响应详情。实际可调用的方法以转发服务注册结果为准。
 - 应用管理：JWT 鉴权，创建、启停、重置密钥，secret 只展示一次。
 - 请求历史：最近 50 条，支持过滤与回填；不保存 secret。
 - 错误码速查：BC=30 与常用 extproto 错误码。
@@ -57,7 +57,7 @@ Authorization: Basic ...
 ```json
 {
   "method": "pod.list",
-  "data": {"node": "local", "limit": 100, "offset": 0},
+  "data": {"node": "local", "pageSize": 100, "pageNum": 1},
   "tid": "req-20261022-0001"
 }
 ```
@@ -67,10 +67,10 @@ Authorization: Basic ...
 ```http
 POST /v1/gateway
 Authorization: Basic ...
-X-Sign: v1:a21688f6f7bd082ead7fa5b1a34eb48899210c7702d808d6413e3197cbea13ba
+X-Sign: v1:3b46bece13aa3475901f3391c645437925caa382db17dbc9ec30b1813c0d4e1e
 Content-Type: application/json
 
-{"method":"pod.list","data":{"limit":100,"offset":0},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}
+{"method":"pod.list","data":{"pageSize":100,"pageNum":1},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}
 ```
 
 签名 canonical string 固定为 4 行（换行分隔）：
@@ -103,12 +103,25 @@ v1
 
 | method | 下游 RPC | `data` 请求字段 |
 | --- | --- | --- |
-| `pod.list` | `podengine.PodEngine/ListPods` | `node`、`limit`、`offset`、`names`、`ids`、`labels` |
+| `pod.create` | `podengine.PodEngine/CreatePod` | `node`、`name`、`spec`（必填） |
+| `pod.list` | `podengine.PodEngine/ListPods` | `node`、`pageSize`、`pageNum`、`names`、`ids`、`labels`、`keyword`、`states`、`includeStats` |
 | `pod.get` | `podengine.PodEngine/GetPod` | `node`、`id`（必填） |
 | `pod.stats` | `podengine.PodEngine/GetPodStats` | `node`、`id`（必填） |
-| `image.list` | `podengine.PodEngine/ListImages` | `node`、`limit`、`offset`、`references`、`includeDigests` |
+| `pod.logs` | `podengine.PodEngine/GetPodLogs` | `node`、`id`（必填）、`tail`、`stream`、`cursor` |
+| `pod.start` | `podengine.PodEngine/StartPod` | `node`、`id`（必填） |
+| `pod.stop` | `podengine.PodEngine/StopPod` | `node`、`id`（必填）、`force`、`timeoutSeconds` |
+| `pod.restart` | `podengine.PodEngine/RestartPod` | `node`、`id`（必填）、`timeoutSeconds` |
+| `pod.pause` | `podengine.PodEngine/PausePod` | `node`、`id`（必填） |
+| `pod.unpause` | `podengine.PodEngine/UnpausePod` | `node`、`id`（必填） |
+| `pod.delete` | `podengine.PodEngine/DeletePod` | `node`、`id`（必填）、`force`、`removeVolumes` |
+| `pod.listNodes` | `podengine.PodEngine/ListNodes` | `includeStats` |
+| `image.list` | `podengine.PodEngine/ListImages` | `node`、`pageSize`、`pageNum`、`references`、`keyword` |
+| `image.pull` | `podengine.PodEngine/PullImage` | `node`、`reference`（必填）、`platform` |
+| `image.remove` | `podengine.PodEngine/RemoveImage` | `node`、`id`（必填）、`force`、`pruneChildren` |
 
-`node` 默认 `local`。请求和响应字段以 [podengine.proto](../../app/podengine/podengine.proto) 为准。
+`node` 默认 `local`。`pod.create` 的 `spec.containers` 当前必须且只能有 1 项；`spec.restartPolicy`、`spec.networkMode` 可留空使用默认值。请求和响应字段以 [podengine.proto](../../app/podengine/podengine.proto) 为准。
+
+Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delete`、`image.pull/remove`）目前只受应用级 Basic/签名鉴权保护，没有方法级白名单；前端二次确认只是 UI 约束，直接调用开放接口可以绕过。`pod.get` 返回的容器环境变量会对 `PASSWORD`、`SECRET`、`TOKEN`、`API_KEY` 等敏感键值脱敏为 `***`。
 
 #### Modbus
 
@@ -128,7 +141,7 @@ curl -sS -X POST http://127.0.0.1:11005/v1/gateway \
   -u 'app_0123456789ab:sec_0123456789abcdef0123456789abcdef' \
   -d '{
     "method": "pod.list",
-    "data": {"node": "local", "limit": 20, "offset": 0},
+    "data": {"node": "local", "pageSize": 20, "pageNum": 1},
     "tid": "demo-1"
   }'
 ```
@@ -143,12 +156,12 @@ GET /v1/health
 
 ## protojson 注意事项
 
-- 字段以各下游 proto 的 JSON 名称为准，例如 `includeDigests`、`modbusCode`、`h3Index`。
+- 字段以各下游 proto 的 JSON 名称为准，例如 `hostPort`、`modbusCode`、`h3Index`。
 - `int64` / `uint64` 在输出中固定为字符串；输入时也接受数字。
 - 枚举使用名称，例如 `POD_PHASE_RUNNING`。
 - `bytes` 字段输出为 base64 字符串，例如 Modbus 的 `results`。
 - 未知字段会被忽略（与 go-zero 网关 `AllowUnknownFields` 行为一致），不会透传给下游。字段名拼错不会报错，联调时请对照各 proto 的 JSON 名称；类型错误、非法 JSON 与非法枚举仍返回 `100020`。
-- 32 位整型也接受数字字符串，例如 `{"limit":"100"}`。响应对齐 grpc-gateway 默认行为（`EmitUnpopulated`）：零值字段与空数组一律输出，业务上 0 有意义的字段（如计数 `count`、类型 `pointType`）不会被省略，客户端按实际值判断即可。
+- 整型字段也接受数字字符串，例如 `{"pageSize":"100"}`。响应对齐 grpc-gateway 默认行为（`EmitUnpopulated`）：零值字段与空数组一律输出，业务上 0 有意义的字段（如计数 `count`、类型 `pointType`）不会被省略，客户端按实际值判断即可。
 
 ## 错误码
 

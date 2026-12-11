@@ -55,7 +55,7 @@ func TestOpenAuthMiddlewareSignature(t *testing.T) {
 	// timestamp、nonce 放在 body 里，由 bodyHash 覆盖；签名头只放 sign。
 	signedBody := func(timestamp int64, nonce string) []byte {
 		return []byte(fmt.Sprintf(
-			`{"method":"pod.list","data":{"limit":1},"tid":"t-1","timestamp":%d,"nonce":%q}`,
+			`{"method":"pod.list","data":{"pageSize":1},"tid":"t-1","timestamp":%d,"nonce":%q}`,
 			timestamp, nonce,
 		))
 	}
@@ -121,7 +121,7 @@ func TestOpenAuthMiddlewareSignature(t *testing.T) {
 
 	// 用 body 的签名发送被篡改的 body，bodyHash 必须不匹配。
 	req, _ = build("nonce-tampered", signKey, now)
-	tampered := []byte(`{"method":"pod.delete","data":{"limit":1},"tid":"t-1","timestamp":1,"nonce":"nonce-tampered"}`)
+	tampered := []byte(`{"method":"pod.delete","data":{"pageSize":1},"tid":"t-1","timestamp":1,"nonce":"nonce-tampered"}`)
 	req.Body = io.NopCloser(bytes.NewReader(tampered))
 	req.ContentLength = int64(len(tampered))
 	if called, code := send(req, tampered); called || code != int(extproto.Code__1_30_SIGNATURE_INVALID) {
@@ -150,7 +150,7 @@ func TestOpenAuthMiddlewareSignature(t *testing.T) {
 	}
 
 	// body 缺少 timestamp/nonce：签名本身合法，但防重放要素缺失。
-	withoutMeta := []byte(`{"method":"pod.list","data":{"limit":1},"tid":"t-1"}`)
+	withoutMeta := []byte(`{"method":"pod.list","data":{"pageSize":1},"tid":"t-1"}`)
 	input := &security.SignatureInput{
 		AppID:    "app_sign",
 		Path:     security.SignatureGatewayPath,

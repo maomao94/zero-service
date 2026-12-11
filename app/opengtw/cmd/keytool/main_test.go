@@ -7,12 +7,12 @@ import (
 )
 
 func TestBuildBody(t *testing.T) {
-	body, err := buildBody("pod.list", `{"limit":10,"offset":0}`, "req-001", 1761120000000, "nonce-001")
+	body, err := buildBody("pod.list", `{"pageSize":10,"pageNum":1}`, "req-001", 1761120000000, "nonce-001")
 	if err != nil {
 		t.Fatalf("build body: %v", err)
 	}
 
-	want := `{"method":"pod.list","data":{"limit":10,"offset":0},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}`
+	want := `{"method":"pod.list","data":{"pageSize":10,"pageNum":1},"tid":"req-001","timestamp":1761120000000,"nonce":"nonce-001"}`
 	if string(body) != want {
 		t.Fatalf("body = %s, want %s", body, want)
 	}
