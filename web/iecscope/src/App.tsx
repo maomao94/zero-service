@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database } from 'lucide-react'
+import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, X } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
 import { useTheme } from './hooks/useTheme'
@@ -40,9 +40,14 @@ const NAV_ITEMS = [
   { key: 'dict' as const, label: '数据字典', icon: BookOpen },
 ]
 
+// 固定标签：不允许关闭，保证标签栏至少保留一项
+const AFFIX_PAGES: Page[] = ['dashboard']
+
 export function App() {
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   const [page, setPage] = useState<Page>('dashboard')
+  // 已打开的页面标签，页面组件保持挂载以保留各自的查询条件与结果
+  const [openPages, setOpenPages] = useState<Page[]>(['dashboard'])
   const [stationId, setStationId] = useState('')
   const [linkId, setLinkId] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -52,6 +57,25 @@ export function App() {
   useTheme()
 
   const configured = settings.baseUrl.trim() && settings.appId.trim() && settings.secret.trim()
+
+  // 打开页面：已打开则仅切换，未打开则追加标签
+  function openPage(target: Page) {
+    setOpenPages((prev) => (prev.includes(target) ? prev : [...prev, target]))
+    setPage(target)
+  }
+
+  // 关闭标签：固定标签不可关闭；关闭当前页时优先切换到左侧标签
+  function closePage(target: Page) {
+    if (AFFIX_PAGES.includes(target)) return
+    const index = openPages.indexOf(target)
+    if (index === -1) return
+    const remaining = openPages.filter((item) => item !== target)
+    setOpenPages(remaining)
+    if (page === target) {
+      const fallback = remaining[Math.max(index - 1, 0)] ?? AFFIX_PAGES[0]
+      setPage(fallback)
+    }
+  }
 
   function handleSaveSettings(newSettings: Settings) {
     saveSettings(newSettings)
@@ -82,6 +106,92 @@ export function App() {
     return <ConnectScreen settings={settings} onSave={handleSaveSettings} />
   }
 
+  // 页面只渲染一次并保持挂载，切换标签时仅隐藏非激活页面
+  function renderPage(target: Page) {
+    switch (target) {
+      case 'dashboard':
+        return (
+          <Dashboard settings={settings} onNavigate={(p) => openPage(p as Page)} onError={handleError} />
+        )
+      case 'stations':
+        return (
+          <StationsPage
+            settings={settings}
+            onError={handleError}
+            onOpenLinks={(id) => {
+              setStationId(id)
+              openPage('links')
+            }}
+          />
+        )
+      case 'links':
+        return (
+          <LinksPage
+            settings={settings}
+            stationId={stationId}
+            onStationChange={setStationId}
+            onError={handleError}
+            onOpenPoints={(station, link) => {
+              setStationId(station)
+              setLinkId(link)
+              openPage('points')
+            }}
+          />
+        )
+      case 'points':
+        return (
+          <PointsPage
+            settings={settings}
+            stationId={stationId}
+            linkId={linkId}
+            onStationChange={setStationId}
+            onLinkChange={setLinkId}
+            onError={handleError}
+          />
+        )
+      case 'devices':
+        return <DevicesPage settings={settings} onError={handleError} />
+      case 'live':
+        return (
+          <LivePage
+            settings={settings}
+            stationId={stationId}
+            linkId={linkId}
+            onStationChange={setStationId}
+            onLinkChange={setLinkId}
+            onError={handleError}
+          />
+        )
+      case 'series':
+        return <SeriesPage settings={settings} onError={handleError} />
+      case 'records':
+        return <RecordsPage settings={settings} onError={handleError} />
+      case 'stats':
+        return (
+          <StatsPage
+            settings={settings}
+            stationId={stationId}
+            linkId={linkId}
+            onStationChange={setStationId}
+            onLinkChange={setLinkId}
+            onError={handleError}
+          />
+        )
+      case 'sql':
+        return <SqlConsolePage settings={settings} onError={handleError} />
+      case 'storage':
+        return <StoragePage settings={settings} onError={handleError} />
+      case 'dict':
+        return <DictionaryPage settings={settings} onError={handleError} />
+      case 'commands':
+        return <CommandsPage settings={settings} onError={handleError} />
+      case 'businesstypes':
+        return <BusinessTypesPage settings={settings} onError={handleError} />
+      default:
+        return null
+    }
+  }
+
   return (
     <div className="app-layout">
       <aside className="app-sidebar">
@@ -97,7 +207,7 @@ export function App() {
                 key={item.key}
                 type="button"
                 className={`nav-item ${page === item.key ? 'active' : ''}`}
-                onClick={() => setPage(item.key)}
+                onClick={() => openPage(item.key)}
               >
                 <Icon size={18} className="nav-icon" />
                 <span className="nav-label">{item.label}</span>
@@ -115,72 +225,65 @@ export function App() {
       </aside>
 
       <main className="app-main">
-        {errorMessage && <ErrorAlert message={errorMessage} onDismiss={() => setErrorMessage('')} />}
+        <div className="app-tabs" role="tablist" aria-label="页面标签">
+          {openPages.map((key) => {
+            const item = NAV_ITEMS.find((nav) => nav.key === key)
+            if (!item) return null
+            const Icon = item.icon
+            const closable = !AFFIX_PAGES.includes(key)
+            return (
+              <div
+                key={key}
+                role="tab"
+                aria-selected={page === key}
+                tabIndex={0}
+                className={`app-tab ${page === key ? 'active' : ''}`}
+                onClick={() => setPage(key)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    setPage(key)
+                  }
+                }}
+                onAuxClick={(event) => {
+                  // 中键关闭，与浏览器标签页习惯一致
+                  if (event.button === 1) closePage(key)
+                }}
+              >
+                <Icon size={14} className="app-tab-icon" />
+                <span className="app-tab-label">{item.label}</span>
+                {closable && (
+                  <button
+                    type="button"
+                    className="app-tab-close"
+                    aria-label={`关闭 ${item.label}`}
+                    title={`关闭 ${item.label}`}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      closePage(key)
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
 
-        {page === 'dashboard' && (
-          <Dashboard settings={settings} onNavigate={(p) => setPage(p as Page)} onError={handleError} />
+        {errorMessage && (
+          <div className="app-error-bar">
+            <ErrorAlert message={errorMessage} onDismiss={() => setErrorMessage('')} />
+          </div>
         )}
-        {page === 'stations' && (
-          <StationsPage
-            settings={settings}
-            onError={handleError}
-            onOpenLinks={(id) => {
-              setStationId(id)
-              setPage('links')
-            }}
-          />
-        )}
-        {page === 'links' && (
-          <LinksPage
-            settings={settings}
-            stationId={stationId}
-            onStationChange={setStationId}
-            onError={handleError}
-            onOpenPoints={(station, link) => {
-              setStationId(station)
-              setLinkId(link)
-              setPage('points')
-            }}
-          />
-        )}
-        {page === 'points' && (
-          <PointsPage
-            settings={settings}
-            stationId={stationId}
-            linkId={linkId}
-            onStationChange={setStationId}
-            onLinkChange={setLinkId}
-            onError={handleError}
-          />
-        )}
-        {page === 'devices' && <DevicesPage settings={settings} onError={handleError} />}
-        {page === 'live' && (
-          <LivePage
-            settings={settings}
-            stationId={stationId}
-            linkId={linkId}
-            onStationChange={setStationId}
-            onLinkChange={setLinkId}
-            onError={handleError}
-          />
-        )}
-        {page === 'series' && <SeriesPage settings={settings} onError={handleError} />}
-        {page === 'records' && <RecordsPage settings={settings} onError={handleError} />}
-        {page === 'stats' && (
-          <StatsPage
-            settings={settings}
-            stationId={stationId}
-            linkId={linkId}
-            onStationChange={setStationId}
-            onLinkChange={setLinkId}
-            onError={handleError}
-          />
-        )}
-        {page === 'sql' && <SqlConsolePage settings={settings} onError={handleError} />}
-        {page === 'storage' && <StoragePage settings={settings} onError={handleError} />}
-        {page === 'dict' && <DictionaryPage settings={settings} onError={handleError} />}
-        {page === 'commands' && <CommandsPage settings={settings} onError={handleError} />}
-        {page === 'businesstypes' && <BusinessTypesPage settings={settings} onError={handleError} />}
+
+        <div className="app-panes">
+          {openPages.map((key) => (
+            <div key={key} className="tab-pane" hidden={page !== key}>
+              {renderPage(key)}
+            </div>
+          ))}
+        </div>
       </main>
     </div>
   )
