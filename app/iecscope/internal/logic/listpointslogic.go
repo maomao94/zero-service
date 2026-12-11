@@ -8,7 +8,6 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/carbonx"
 	"zero-service/common/errx"
-	"zero-service/common/iec104/util"
 	"zero-service/model"
 	"zero-service/third_party/extproto"
 
@@ -51,9 +50,9 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 	if station != "" && !validStation(station) {
 		return nil, paramInvalid("stationId 不合法")
 	}
-	linkKey := strings.TrimSpace(in.GetLinkKey())
-	if linkKey != "" && !util.ValidLinkKey(linkKey) {
-		return nil, paramInvalid("linkKey 不合法")
+	linkIDs, err := normalizeLinkIDs(in.GetLinkIds())
+	if err != nil {
+		return nil, err
 	}
 
 	// 设备 ID 数组验证（最多 100 个）
@@ -69,7 +68,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 
 	filter := model.DevicePointMappingFilter{
 		Station:      station,
-		LinkKey:      linkKey,
+		LinkIds:      linkIDs,
 		DeviceId:     strings.TrimSpace(in.GetDeviceId()),
 		BusinessType: strings.TrimSpace(in.GetBusinessType()),
 		Keyword:      strings.TrimSpace(in.GetKeyword()),

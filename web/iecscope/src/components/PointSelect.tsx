@@ -1,15 +1,25 @@
-import { Select, Tag, Tooltip, message } from 'antd'
+import { Select, Segmented, Tag, message } from 'antd'
 import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointMappingItem, LinkItem } from '../types'
+import type { PointMappingItem } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
+import { DetailCard, useDetailCard } from './DetailCard'
+
+type MatchMode = 'fuzzy' | 'exact'
+
+// 点位 ID 规范：<linkId>_<coa>_<ioa>，linkId 为 h+base36，后两段为十进制。
+const POINT_ID_PATTERN = /^h[0-9a-z]+_\d+_\d+$/i
+
+function looksLikePointID(value: string): boolean {
+  return POINT_ID_PATTERN.test(value.trim())
+}
 
 interface PointSelectProps {
   settings: Settings
   stationId?: string
-  linkId?: string
-  links?: LinkItem[]
+  /** 装置（链路）技术标识多选：只返回属于这些装置的点位。 */
+  linkIds?: string[]
   deviceIds?: string[]
   businessType?: string
   value?: string | string[]
@@ -24,30 +34,41 @@ interface PointSelectProps {
 
 export function PointSelect(props: PointSelectProps) {
   const { businessTypeLabel } = useBusinessTypes(props.settings)
+  const detailCard = useDetailCard()
   const [points, setPoints] = useState<PointMappingItem[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [matchMode, setMatchMode] = useState<MatchMode>('fuzzy')
   const [pageNum, setPageNum] = useState(1)
   const [hasMore, setHasMore] = useState(false)
 
-  async function loadPoints(station: string, keyword: string = '', page: number = 1, append: boolean = false) {
+  async function loadPoints(station: string, keyword: string = '', page: number = 1, append: boolean = false, mode: MatchMode = matchMode) {
     if (!station) {
       setPoints([])
       return
     }
+    const trimmed = keyword.trim()
+    const exact = mode === 'exact'
+    // 精确模式下只接受完整点位 ID，输入前缀时不请求后端（pointIds 会做格式校验）。
+    if (exact && trimmed && !looksLikePointID(trimmed)) {
+      setPoints([])
+      setHasMore(false)
+      setPageNum(1)
+      return
+    }
     setLoading(true)
     try {
-      // listPoints 的过滤参数是 linkKey（业务键），需要从 links 反查
-      const targetLink = props.links?.find((l) => l.linkId === props.linkId)
       const res = await invoke<{ items: PointMappingItem[]; total: number }>(
         props.settings,
         'iecscope.listPoints',
         {
           stationId: station,
-          linkKey: targetLink?.linkKey || undefined,
+          linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           deviceIds: props.deviceIds && props.deviceIds.length > 0 ? props.deviceIds : undefined,
           businessType: props.businessType || undefined,
-          keyword: keyword || undefined,
+          keyword: !exact && trimmed ? trimmed : undefined,
+          pointIds: exact && trimmed ? [trimmed] : undefined,
           pageSize: 50,
           pageNum: page,
         }
@@ -60,7 +81,7 @@ export function PointSelect(props: PointSelectProps) {
       const total = res.total ?? 0
       setHasMore(page * 50 < total)
       setPageNum(page)
-      setSearchKeyword(keyword)
+      setSearchKeyword(trimmed)
     } catch (error) {
       message.error('加载点位失败')
     } finally {
@@ -69,8 +90,16 @@ export function PointSelect(props: PointSelectProps) {
   }
 
   function handleSearch(value: string) {
+    setSearchInput(value)
     if (props.stationId) {
       void loadPoints(props.stationId, value, 1, false)
+    }
+  }
+
+  function switchMatchMode(mode: MatchMode) {
+    setMatchMode(mode)
+    if (props.stationId) {
+      void loadPoints(props.stationId, searchInput, 1, false, mode)
     }
   }
 
@@ -82,50 +111,92 @@ export function PointSelect(props: PointSelectProps) {
     }
   }
 
+  // linkIds 是数组，直接放进依赖会因每次渲染的新数组引用导致重复请求，这里用拼接后的字符串做稳定依赖。
+  const linkIdsKey = (props.linkIds ?? []).join(',')
   useEffect(() => {
     if (props.stationId) {
       void loadPoints(props.stationId, '', 1, false)
     } else {
       setPoints([])
       setSearchKeyword('')
+      setSearchInput('')
       setPageNum(1)
       setHasMore(false)
     }
-  }, [props.stationId, props.linkId, props.deviceIds, props.businessType, props.links])
+  }, [props.stationId, linkIdsKey, props.deviceIds, props.businessType])
 
   return (
-    <Select
-      mode={props.mode}
-      placeholder={props.placeholder || '选择点位'}
-      value={props.value || undefined}
-      onChange={props.onChange}
-      style={props.style || { width: 300 }}
-      allowClear={props.allowClear !== false}
-      showSearch
-      loading={loading}
-      disabled={props.disabled || !props.stationId}
-      onSearch={handleSearch}
-      onPopupScroll={handleScroll}
-      filterOption={false}
-      maxTagCount="responsive"
-      maxCount={props.maxCount}
-      options={points.map((p) => ({
-        label: (
-          <Tooltip
-            title={
-              <div>
-                <div><strong>点位ID：</strong>{p.pointId}</div>
-                <div><strong>所属站点：</strong>{p.stationId}</div>
-                <div><strong>所属装置：</strong>{p.linkKey}</div>
-                <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
-                <div><strong>设备名称：</strong>{p.deviceName || '-'}</div>
-                <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
-              </div>
-            }
-            placement="right"
-            mouseEnterDelay={0.3}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+    <>
+      <Select
+        mode={props.mode}
+        placeholder={props.placeholder || '选择点位'}
+        value={props.value || undefined}
+        onChange={props.onChange}
+        style={props.style || { width: 300 }}
+        allowClear={props.allowClear !== false}
+        showSearch
+        loading={loading}
+        disabled={props.disabled || !props.stationId}
+        onSearch={handleSearch}
+        onPopupScroll={handleScroll}
+        filterOption={false}
+        maxTagCount="responsive"
+        maxCount={props.maxCount}
+        notFoundContent={
+          matchMode === 'exact' && searchInput && !looksLikePointID(searchInput)
+            ? '精确模式请输入完整点位ID'
+            : undefined
+        }
+        popupRender={(menu) => (
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                padding: '4px 8px 8px',
+                marginBottom: 4,
+                borderBottom: '1px solid rgba(5, 5, 5, 0.06)',
+              }}
+            >
+              <span style={{ fontSize: 12, color: '#999' }}>点位匹配</span>
+              <Segmented
+                size="small"
+                value={matchMode}
+                options={[
+                  { label: '模糊', value: 'fuzzy' },
+                  { label: '精确', value: 'exact' },
+                ]}
+                onChange={(value) => switchMatchMode(value as MatchMode)}
+              />
+            </div>
+            {menu}
+          </div>
+        )}
+        options={points.map((p) => ({
+          label: (
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
+              onMouseEnter={(event) => {
+                detailCard.show({
+                  rect: event.currentTarget.getBoundingClientRect(),
+                  copyText: p.pointId,
+                  copyLabel: '点位ID',
+                  content: (
+                    <div>
+                      <div><strong>点位ID：</strong>{p.pointId}</div>
+                      <div><strong>所属站点：</strong>{p.stationId}</div>
+                      <div><strong>所属装置：</strong>{p.linkKey}</div>
+                      <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
+                      <div><strong>设备名称：</strong>{p.deviceName || '-'}</div>
+                      <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
+                    </div>
+                  ),
+                })
+              }}
+              onMouseLeave={detailCard.scheduleHide}
+            >
               <div>{p.pointId}</div>
               <div style={{ display: 'flex', gap: '4px' }}>
                 <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
@@ -136,10 +207,11 @@ export function PointSelect(props: PointSelectProps) {
                 </Tag>
               </div>
             </div>
-          </Tooltip>
-        ),
-        value: p.pointId,
-      }))}
-    />
+          ),
+          value: p.pointId,
+        }))}
+      />
+      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
+    </>
   )
 }

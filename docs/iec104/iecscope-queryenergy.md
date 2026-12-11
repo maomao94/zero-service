@@ -62,9 +62,9 @@ message QueryAnalogStatsReq {
 | 字段 | 必填 | 空值语义 | 示例 |
 | --- | --- | --- | --- |
 | `station_id` | 否 | 空 = 不按站点过滤 | `"330KV"` |
-| `link_id` | 否 | 空 = 不按装置过滤 | `"h22msa3mecrphqy0nhjmcms"` |
+| `link_ids` | 否 | 空 = 不按装置过滤；数组，最多 100 个 | `["h22msa3mecrphqy0nhjmcms"]` |
 | `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；点位级接口最多 200 个且必填 | `["h..._1001_2001"]` |
-| `device_id` | 否 | 空 = 不按业务设备过滤 | `"d-001"` |
+| `device_ids` | 否 | 空 = 不按业务设备过滤；数组，最多 100 个 | `["d-001"]` |
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
 | `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `POINT_TYPE_MEASURED_FLOAT` |
 
@@ -313,7 +313,7 @@ min = MIN(value)
 
 ```json
 {
-  "scope": {"linkId": "h22msa3mecrphqy0nhjmcms"},
+  "scope": {"linkIds": ["h22msa3mecrphqy0nhjmcms"]},
   "startTime": "2026-12-03 00:00:00",
   "endTime": "2026-12-04 00:00:00",
   "interval": "1h",

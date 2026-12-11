@@ -93,7 +93,7 @@ v1
 ```
 
 - 网关业务响应使用 HTTP 200，以 `code=0` 判断成功。响应含 `code`、`msg` 和网关生成的 Unix 毫秒时间戳 `timestamp`。成功时 `data` 为下游 protojson 对象，失败时省略 `data`。代理或基础设施错误可能使用其他 HTTP 状态。
-- HTTP 中间件优先复用合法的请求头 `X-Request-Id`，缺失或无效时生成。当前 `/v1/gateway` 在通过鉴权并解析请求体后，会用非空 `tid` 覆盖响应头 `X-Request-Id`，并将 `tid` 转发给 `Invoke`。省略 `tid` 时沿用中间件的请求 ID。鉴权或解析失败发生在覆盖之前。
+- HTTP 中间件优先复用合法的请求头 `X-Request-Id`，缺失或无效时生成，并写入响应头和访问日志。它只描述单次 HTTP 请求，与 body 中的 `tid` 无关，不会被 `tid` 覆盖。`tid` 是调用方提供的业务请求号，原样转发给 `Invoke` 并单独记录日志，不写入任何响应头。
 - 链路追踪 ID 由追踪系统维护。当前开放 API 没有定义 `X-Trace-Id` 响应头。
 - HTTP 网关保留 `data` 的 JSON 内容，转发服务按对应 RPC 的请求和响应消息进行 protojson 编解码。
 

@@ -29,13 +29,6 @@ func GatewayHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			return
 		}
 
-		if req.Tid == "" {
-			req.Tid = middleware.RequestIDFromContext(r.Context())
-		}
-		if req.Tid != "" {
-			w.Header().Set("X-Request-Id", req.Tid)
-		}
-
 		l := gateway.NewGatewayLogic(r.Context(), svcCtx)
 		data, err := l.Gateway(&req)
 		code := 0
@@ -56,6 +49,7 @@ func GatewayHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	}
 }
 
+// logGatewayRequest 记录一次转发。requestId 来自 HTTP 中间件，tid 是调用方的业务请求号，两者独立。
 func logGatewayRequest(r *http.Request, req types.GatewayRequest, code int, start time.Time) {
 	logx.WithContext(r.Context()).Infow("openapi request",
 		logx.Field("app", middleware.AppIDFromContext(r.Context())),
@@ -63,7 +57,8 @@ func logGatewayRequest(r *http.Request, req types.GatewayRequest, code int, star
 		logx.Field("ip", clientIP(r)),
 		logx.Field("code", code),
 		logx.Field("duration", time.Since(start).String()),
-		logx.Field("requestId", req.Tid),
+		logx.Field("requestId", middleware.RequestIDFromContext(r.Context())),
+		logx.Field("tid", req.Tid),
 	)
 }
 

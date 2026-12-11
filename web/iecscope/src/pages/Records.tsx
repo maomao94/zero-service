@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge, DatePicker } from 'antd'
+import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge } from 'antd'
 import { FileTextOutlined, CloseOutlined, CopyOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
@@ -7,7 +7,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointRecord } from '../types'
 import { PointType, BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor, resolvePointType } from '../types'
-import { StationSelect, LinkSelect, PointSelect, BusinessTypeSelect, CopyableText, ColumnTitle } from '../components'
+import { StationSelect, LinkSelect, PointSelect, BusinessTypeSelect, CopyableText, ColumnTitle, TimeRangePicker } from '../components'
 import { useCotDict } from '../hooks/useCotDict'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -42,7 +42,7 @@ const DEFAULT_PAGE_SIZE = 50
 
 export function RecordsPage(props: Props) {
   const [stationId, setStationId] = useState('')
-  const [linkId, setLinkId] = useState('')
+  const [linkIds, setLinkIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
   const [activeTabs, setActiveTabs] = useState<TabInfo[]>([])
   const [activeKey, setActiveKey] = useState<string>('')
@@ -51,6 +51,18 @@ export function RecordsPage(props: Props) {
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
+
+  // 场站/装置/业务类型变化后，各 Tab 已选点位可能不在新范围内，统一清空点位与结果。
+  const resetTabPoints = () => {
+    setTabData((prev) => {
+      const next = new Map(prev)
+      for (const [id, tab] of next) {
+        next.set(id, { ...tab, pointId: '', records: [], nextToken: '' })
+      }
+      return next
+    })
+    setActiveTabs((prev) => prev.map((t) => ({ ...t, pointType: PointType.UNKNOWN })))
+  }
 
   // 初始化 tab 数据
   const initTabData = (): TabData => {
@@ -118,6 +130,12 @@ export function RecordsPage(props: Props) {
       return
     }
 
+    // 时间范围必填且必须递增，否则后端只会返回空结果。
+    if (!data.startTime.isBefore(data.endTime)) {
+      message.error('开始时间必须早于结束时间')
+      return
+    }
+
     // 更新 loading 状态
     const newData = new Map(tabData)
     newData.set(tabId, { ...data, loading: true })
@@ -177,6 +195,16 @@ export function RecordsPage(props: Props) {
 
     const updatedData = new Map(tabData)
     updatedData.set(tabId, { ...data, [field]: value })
+    setTabData(updatedData)
+  }
+
+  // 同时更新时间范围：连续两次 updateFilter 会基于同一份旧状态互相覆盖，这里一次性写入。
+  const updateTimeRange = (tabId: string, start: dayjs.Dayjs, end: dayjs.Dayjs) => {
+    const data = tabData.get(tabId)
+    if (!data) return
+
+    const updatedData = new Map(tabData)
+    updatedData.set(tabId, { ...data, startTime: start, endTime: end })
     setTabData(updatedData)
   }
 
@@ -382,7 +410,7 @@ export function RecordsPage(props: Props) {
               <PointSelect
                 settings={props.settings}
                 stationId={stationId}
-                linkId={linkId}
+                linkIds={linkIds}
                 businessType={businessType || undefined}
                 value={data.pointId}
                 onChange={(val: string | string[]) => updateFilter(tabId, 'pointId', typeof val === 'string' ? val : '')}
@@ -392,28 +420,10 @@ export function RecordsPage(props: Props) {
               />
             </Space>
             <Space wrap>
-              <DatePicker
-                showTime
-                value={data.startTime}
-                onChange={(val) => val && updateFilter(tabId, 'startTime', val)}
-                format="YYYY-MM-DD HH:mm:ss"
-                placeholder="开始时间"
-              />
-              <DatePicker
-                showTime
-                value={data.endTime}
-                onChange={(val) => val && updateFilter(tabId, 'endTime', val)}
-                format="YYYY-MM-DD HH:mm:ss"
-                placeholder="结束时间"
-              />
-              <Select
-                value={data.desc ? 'desc' : 'asc'}
-                onChange={(val) => updateFilter(tabId, 'desc', val === 'desc')}
-                style={{ width: 100 }}
-                options={[
-                  { label: '降序', value: 'desc' },
-                  { label: '升序', value: 'asc' },
-                ]}
+              <TimeRangePicker
+                start={data.startTime}
+                end={data.endTime}
+                onChange={(start, end) => updateTimeRange(tabId, start, end)}
               />
             </Space>
           </Space>
@@ -427,7 +437,7 @@ export function RecordsPage(props: Props) {
               icon={<FileTextOutlined />}
               onClick={() => queryRecords(tabId, false)}
               loading={data.loading}
-              disabled={!data.pointId}
+              disabled={!data.pointId || !data.startTime.isBefore(data.endTime)}
             >
               查询记录
             </Button>
@@ -436,6 +446,15 @@ export function RecordsPage(props: Props) {
                 加载更多
               </Button>
             )}
+            <Select
+              value={data.desc ? 'desc' : 'asc'}
+              onChange={(val) => updateFilter(tabId, 'desc', val === 'desc')}
+              style={{ width: 100 }}
+              options={[
+                { label: '降序', value: 'desc' },
+                { label: '升序', value: 'asc' },
+              ]}
+            />
             <Select
               value={data.pageSize}
               onChange={(size) => changePageSize(tabId, size)}
@@ -485,15 +504,26 @@ export function RecordsPage(props: Props) {
           <StationSelect
             settings={props.settings}
             value={stationId}
-            onChange={(val) => setStationId(Array.isArray(val) ? val[0] || '' : val || '')}
+            onChange={(val) => {
+              setStationId(Array.isArray(val) ? val[0] || '' : val || '')
+              // 场站变化后原装置不再有效，清空装置与各 Tab 已选点位。
+              setLinkIds([])
+              resetTabPoints()
+            }}
             style={{ width: 200 }}
           />
           <LinkSelect
             settings={props.settings}
             stationId={stationId}
-            value={linkId}
-            onChange={(val) => setLinkId(Array.isArray(val) ? val[0] || '' : val || '')}
-            style={{ width: 200 }}
+            value={linkIds}
+            mode="multiple"
+            placeholder="选择装置（可多选）"
+            onChange={(val) => {
+              setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
+              // 装置变化后已选点位可能不属于这些装置，清空点位避免按旧点位查询。
+              resetTabPoints()
+            }}
+            style={{ width: 400 }}
           />
           <BusinessTypeSelect
             settings={props.settings}
@@ -501,12 +531,7 @@ export function RecordsPage(props: Props) {
             onChange={(val) => {
               setBusinessType(typeof val === 'string' ? val : '')
               // 业务类型变化后已选点位可能不在新范围内，清空点位与结果，Tab 类型也随之回到未知。
-              const updatedData = new Map(tabData)
-              for (const [id, tab] of updatedData) {
-                updatedData.set(id, { ...tab, pointId: '', records: [], nextToken: '' })
-              }
-              setTabData(updatedData)
-              setActiveTabs(prev => prev.map(t => ({ ...t, pointType: PointType.UNKNOWN })))
+              resetTabPoints()
             }}
             placeholder="按业务类型筛选点位"
             style={{ width: 200 }}

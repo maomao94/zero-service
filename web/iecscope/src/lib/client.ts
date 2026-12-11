@@ -37,6 +37,10 @@ import type {
   ListTablesRes,
   DescribeTableReq,
   TableDetail,
+  DeletePointSubtableReq,
+  DeletePointSubtableRes,
+  ClearStableDataReq,
+  ClearStableDataRes,
 } from '../types'
 
 /**
@@ -197,6 +201,25 @@ export class IecScopeClient {
    */
   async describeTable(req: DescribeTableReq): Promise<TableDetail> {
     return invoke<TableDetail>(this.settings, 'iecscope.describeTable', req)
+  }
+
+  // ========================================
+  // 高危运维操作
+  // ========================================
+
+  /**
+   * 删除单个点位子表：stable 必须是内置超表目录中的超表。
+   * 子表不存在时按幂等成功返回 existed=false。
+   */
+  async deletePointSubtable(req: DeletePointSubtableReq): Promise<DeletePointSubtableRes> {
+    return invoke<DeletePointSubtableRes>(this.settings, 'iecscope.deletePointSubtable', req)
+  }
+
+  /**
+   * 清空超表数据：单条 DELETE 清空全部子表数据，保留超表、子表结构与标签。
+   */
+  async clearStableData(req: ClearStableDataReq): Promise<ClearStableDataRes> {
+    return invoke<ClearStableDataRes>(this.settings, 'iecscope.clearStableData', req)
   }
 }
 

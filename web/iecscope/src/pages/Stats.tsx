@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import {
@@ -23,8 +23,8 @@ import type { Dayjs } from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel } from '../types'
-import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample, LinkItem } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, RangePresets } from '../components'
+import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import {
   GRANULARITIES,
@@ -330,8 +330,9 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
 
 export function StatsPage(props: Props) {
   const [tab, setTab] = useState<TabKey>('type')
-  const [startTime, setStartTime] = useState(dayjs().subtract(24, 'hour'))
-  const [endTime, setEndTime] = useState(dayjs())
+  // 默认查询当天全天，与 Records / Series 页面保持一致。
+  const [startTime, setStartTime] = useState(dayjs().startOf('day'))
+  const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [activeWindow, setActiveWindow] = useState('5m')
 
   const [pointTypeStats, setPointTypeStats] = useState(0)
@@ -360,7 +361,6 @@ export function StatsPage(props: Props) {
   const [analogPoint, setAnalogPoint] = useState<AnalogSample[]>([])
   const [countStats, setCountStats] = useState<CountSample[]>([])
 
-  const [links, setLinks] = useState<LinkItem[]>([])
   const [loadingKey, setLoadingKey] = useState('')
   const [moreKey, setMoreKey] = useState('')
   const [loadedInfo, setLoadedInfo] = useState<Partial<Record<TabKey, LoadedInfo>>>({})
@@ -368,24 +368,6 @@ export function StatsPage(props: Props) {
   const pagingRef = useRef<Record<string, PagingEntry>>({})
   const requestSeq = useRef(0)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
-
-  useEffect(() => {
-    async function loadLinks() {
-      if (!props.stationId) {
-        setLinks([])
-        return
-      }
-      try {
-        const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
-          stationId: props.stationId,
-        })
-        setLinks(res.items ?? [])
-      } catch (error) {
-        message.error(`加载装置失败：${describeError(error)}`)
-      }
-    }
-    void loadLinks()
-  }, [props.stationId, props.settings])
 
   const spanMs = Math.max(0, endTime.diff(startTime))
   const requirePoint = tab === 'pointConsumption' || tab === 'pointAnalog'
@@ -445,7 +427,7 @@ export function StatsPage(props: Props) {
   function scopeBase(): Record<string, unknown> {
     const scope: Record<string, unknown> = {}
     if (props.stationId) scope.stationId = props.stationId
-    if (props.linkId) scope.linkId = props.linkId
+    if (props.linkId) scope.linkIds = [props.linkId]
     return scope
   }
 
@@ -1046,37 +1028,16 @@ export function StatsPage(props: Props) {
                 style={{ width: '100%' }}
               />
             </Col>
-            <Col xs={24} sm={12} md={8} lg={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计开始</div>
-              <DatePicker
-                showTime
-                value={startTime}
-                onChange={(value) => value && setStartTime(value)}
-                format="YYYY-MM-DD HH:mm:ss"
-                style={{ width: '100%' }}
-              />
-            </Col>
-            <Col xs={24} sm={12} md={8} lg={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计结束</div>
-              <DatePicker
-                showTime
-                value={endTime}
-                onChange={(value) => value && setEndTime(value)}
-                format="YYYY-MM-DD HH:mm:ss"
-                style={{ width: '100%' }}
-              />
-            </Col>
           </Row>
 
-          <Space wrap>
-            <RangePresets
-              onChange={(start, end) => {
-                setStartTime(start)
-                setEndTime(end)
-              }}
-            />
-            <Tag color="blue">当前跨度 {formatSpan(spanMs)}</Tag>
-          </Space>
+          <TimeRangePicker
+            start={startTime}
+            end={endTime}
+            onChange={(start, end) => {
+              setStartTime(start)
+              setEndTime(end)
+            }}
+          />
 
           {(tab === 'type' || tab === 'point') && (
             <Row gutter={[16, 16]}>
@@ -1119,8 +1080,7 @@ export function StatsPage(props: Props) {
                 <PointSelect
                   settings={props.settings}
                   stationId={props.stationId}
-                  linkId={props.linkId}
-                  links={links}
+                  linkIds={props.linkId ? [props.linkId] : undefined}
                   value={pointIds}
                   onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                   mode="tags"
@@ -1185,8 +1145,7 @@ export function StatsPage(props: Props) {
                 <PointSelect
                   settings={props.settings}
                   stationId={props.stationId}
-                  linkId={props.linkId}
-                  links={links}
+                  linkIds={props.linkId ? [props.linkId] : undefined}
                   value={pointIds}
                   onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                   mode="tags"
@@ -1267,8 +1226,7 @@ export function StatsPage(props: Props) {
                   <PointSelect
                     settings={props.settings}
                     stationId={props.stationId}
-                    linkId={props.linkId}
-                    links={links}
+                    linkIds={props.linkId ? [props.linkId] : undefined}
                     value={pointIds}
                     onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                     mode="tags"

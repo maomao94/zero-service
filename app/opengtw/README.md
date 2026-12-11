@@ -34,7 +34,7 @@ GET  /v1/health
 {"code": 0, "msg": "ok", "data": {}, "timestamp": 1761120000000}
 ```
 
-业务错误统一 HTTP 200，结果看 `code`；所有响应带 `X-Request-Id`。
+业务错误统一 HTTP 200，结果看 `code`；所有响应带 `X-Request-Id`。`X-Request-Id` 只描述单次 HTTP 请求，由中间件生成或复用请求头，与 body 中的业务请求号 `tid` 无关；`tid` 原样转发给下游，不写入响应头。
 
 应用签名为按应用配置的可选能力。`signRequired=false` 时沿用 Basic 鉴权；启用后请求需要携带 `X-Sign: v1:<hex>` 头，`timestamp`/`nonce` 放在 body 中，签名覆盖原始 body 字节，`data` 保持 JSON 对象。规则与示例见 [`docs/open-api/signature.md`](../../docs/open-api/signature.md)。
 

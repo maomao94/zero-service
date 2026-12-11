@@ -448,6 +448,25 @@ func TestTableNameRejectsInvalidLinkID(t *testing.T) {
 	}
 }
 
+func TestPointTable(t *testing.T) {
+	pointID := util.PointID(testLinkID, 1, 100)
+	if pointID == "" {
+		t.Fatal("test point id is empty")
+	}
+	if got, ok := PointTable(StableSinglePoint, pointID); !ok || got != PrefixSinglePoint+"_"+pointID {
+		t.Fatalf("PointTable = %q, %v; want %q, true", got, ok, PrefixSinglePoint+"_"+pointID)
+	}
+	if got, ok := PointTable(StableUnknown, pointID); !ok || got != PrefixUnknown+"_"+pointID {
+		t.Fatalf("PointTable unknown stable = %q, %v", got, ok)
+	}
+	if _, ok := PointTable("not_a_stable", pointID); ok {
+		t.Fatal("unknown stable should be rejected")
+	}
+	if _, ok := PointTable(StableSinglePoint, "bad-point-id"); ok {
+		t.Fatal("invalid point id should be rejected")
+	}
+}
+
 func TestValueExtractionHandlesStringNumbers(t *testing.T) {
 	m := validMsg()
 	m.Asdu, m.AsduTypeId, m.PointType = "M_ME_NC_1", 13, 6

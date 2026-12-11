@@ -131,6 +131,8 @@ type DevicePointMappingFilter struct {
 	DeptCode     string
 	// Keyword 点位 ID / 设备 ID / 设备名称模糊匹配。
 	Keyword string
+	// LinkIds 装置（链路）技术标识多选，优先级高于 LinkId / LinkKey。
+	LinkIds []string
 	// DeviceIds 设备 ID 多选，优先级高于 DeviceId。
 	DeviceIds []string
 	// PointIds 点位 ID 多选，优先级高于 Keyword。
@@ -184,10 +186,12 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	if filter.Station != "" {
 		db = db.Where("station = ?", filter.Station)
 	}
-	if filter.LinkKey != "" {
+	// LinkIds 优先级高于 LinkKey / LinkId
+	if len(filter.LinkIds) > 0 {
+		db = db.Where("link_id IN ?", filter.LinkIds)
+	} else if filter.LinkKey != "" {
 		db = db.Where("link_key = ?", filter.LinkKey)
-	}
-	if filter.LinkId != "" {
+	} else if filter.LinkId != "" {
 		db = db.Where("link_id = ?", filter.LinkId)
 	}
 	if filter.Host != "" {

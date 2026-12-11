@@ -39,6 +39,8 @@ const (
 	IecScope_ListTables_FullMethodName            = "/iecscope.IecScope/ListTables"
 	IecScope_DescribeTable_FullMethodName         = "/iecscope.IecScope/DescribeTable"
 	IecScope_GetStorageStats_FullMethodName       = "/iecscope.IecScope/GetStorageStats"
+	IecScope_DeletePointSubtable_FullMethodName   = "/iecscope.IecScope/DeletePointSubtable"
+	IecScope_ClearStableData_FullMethodName       = "/iecscope.IecScope/ClearStableData"
 )
 
 // IecScopeClient is the client API for IecScope service.
@@ -107,6 +109,15 @@ type IecScopeClient interface {
 	DescribeTable(ctx context.Context, in *DescribeTableReq, opts ...grpc.CallOption) (*DescribeTableRes, error)
 	// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
 	GetStorageStats(ctx context.Context, in *GetStorageStatsReq, opts ...grpc.CallOption) (*GetStorageStatsRes, error)
+	// 删除点位子表：按超表名 + point_id 删除单个子表及其数据。
+	// 子表名为 <超表前缀>_<point_id>，例如 iec_single_point 下
+	// point_id=h1_1_9001 对应子表 sp_h1_1_9001。
+	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
+	DeletePointSubtable(ctx context.Context, in *DeletePointSubtableReq, opts ...grpc.CallOption) (*DeletePointSubtableRes, error)
+	// 清空超表数据：按超表名执行 DELETE FROM <stable>，删除该超表下所有子表的数据，
+	// 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
+	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
+	ClearStableData(ctx context.Context, in *ClearStableDataReq, opts ...grpc.CallOption) (*ClearStableDataRes, error)
 }
 
 type iecScopeClient struct {
@@ -317,6 +328,26 @@ func (c *iecScopeClient) GetStorageStats(ctx context.Context, in *GetStorageStat
 	return out, nil
 }
 
+func (c *iecScopeClient) DeletePointSubtable(ctx context.Context, in *DeletePointSubtableReq, opts ...grpc.CallOption) (*DeletePointSubtableRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeletePointSubtableRes)
+	err := c.cc.Invoke(ctx, IecScope_DeletePointSubtable_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ClearStableData(ctx context.Context, in *ClearStableDataReq, opts ...grpc.CallOption) (*ClearStableDataRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ClearStableDataRes)
+	err := c.cc.Invoke(ctx, IecScope_ClearStableData_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IecScopeServer is the server API for IecScope service.
 // All implementations must embed UnimplementedIecScopeServer
 // for forward compatibility.
@@ -383,6 +414,15 @@ type IecScopeServer interface {
 	DescribeTable(context.Context, *DescribeTableReq) (*DescribeTableRes, error)
 	// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
 	GetStorageStats(context.Context, *GetStorageStatsReq) (*GetStorageStatsRes, error)
+	// 删除点位子表：按超表名 + point_id 删除单个子表及其数据。
+	// 子表名为 <超表前缀>_<point_id>，例如 iec_single_point 下
+	// point_id=h1_1_9001 对应子表 sp_h1_1_9001。
+	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
+	DeletePointSubtable(context.Context, *DeletePointSubtableReq) (*DeletePointSubtableRes, error)
+	// 清空超表数据：按超表名执行 DELETE FROM <stable>，删除该超表下所有子表的数据，
+	// 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
+	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
+	ClearStableData(context.Context, *ClearStableDataReq) (*ClearStableDataRes, error)
 	mustEmbedUnimplementedIecScopeServer()
 }
 
@@ -452,6 +492,12 @@ func (UnimplementedIecScopeServer) DescribeTable(context.Context, *DescribeTable
 }
 func (UnimplementedIecScopeServer) GetStorageStats(context.Context, *GetStorageStatsReq) (*GetStorageStatsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetStorageStats not implemented")
+}
+func (UnimplementedIecScopeServer) DeletePointSubtable(context.Context, *DeletePointSubtableReq) (*DeletePointSubtableRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeletePointSubtable not implemented")
+}
+func (UnimplementedIecScopeServer) ClearStableData(context.Context, *ClearStableDataReq) (*ClearStableDataRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ClearStableData not implemented")
 }
 func (UnimplementedIecScopeServer) mustEmbedUnimplementedIecScopeServer() {}
 func (UnimplementedIecScopeServer) testEmbeddedByValue()                  {}
@@ -834,6 +880,42 @@ func _IecScope_GetStorageStats_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_DeletePointSubtable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeletePointSubtableReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).DeletePointSubtable(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_DeletePointSubtable_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).DeletePointSubtable(ctx, req.(*DeletePointSubtableReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ClearStableData_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ClearStableDataReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ClearStableData(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ClearStableData_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ClearStableData(ctx, req.(*ClearStableDataReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IecScope_ServiceDesc is the grpc.ServiceDesc for IecScope service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -920,6 +1002,14 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetStorageStats",
 			Handler:    _IecScope_GetStorageStats_Handler,
+		},
+		{
+			MethodName: "DeletePointSubtable",
+			Handler:    _IecScope_DeletePointSubtable_Handler,
+		},
+		{
+			MethodName: "ClearStableData",
+			Handler:    _IecScope_ClearStableData_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

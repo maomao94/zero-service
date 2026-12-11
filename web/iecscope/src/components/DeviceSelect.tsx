@@ -1,8 +1,9 @@
-import { Select, Tag, Tooltip, message } from 'antd'
+import { Select, Tag, message } from 'antd'
 import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem } from '../types'
+import { DetailCard, useDetailCard } from './DetailCard'
 
 interface DeviceSelectProps {
   settings: Settings
@@ -18,6 +19,7 @@ interface DeviceSelectProps {
 }
 
 export function DeviceSelect(props: DeviceSelectProps) {
+  const detailCard = useDetailCard()
   const [devices, setDevices] = useState<DeviceItem[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -84,35 +86,42 @@ export function DeviceSelect(props: DeviceSelectProps) {
   }, [props.stationId, props.linkIds])
 
   return (
-    <Select
-      mode={props.mode}
-      placeholder={props.placeholder || '选择设备'}
-      value={props.value || undefined}
-      onChange={props.onChange}
-      style={props.style || { width: 250 }}
-      allowClear={props.allowClear !== false}
-      showSearch
-      loading={loading}
-      disabled={props.disabled || !props.stationId}
-      onSearch={handleSearch}
-      onPopupScroll={handleScroll}
-      filterOption={false}
-      maxTagCount="responsive"
-      options={devices.map((d) => ({
-        label: (
-          <Tooltip
-            title={
-              <div>
-                <div><strong>设备ID：</strong>{d.deviceId}</div>
-                <div><strong>设备名称：</strong>{d.deviceName || '-'}</div>
-                <div><strong>所属站点：</strong>{d.stationId}</div>
-                <div><strong>关联点位：</strong>{d.pointCount}个</div>
-              </div>
-            }
-            placement="right"
-            mouseEnterDelay={0.3}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+    <>
+      <Select
+        mode={props.mode}
+        placeholder={props.placeholder || '选择设备'}
+        value={props.value || undefined}
+        onChange={props.onChange}
+        style={props.style || { width: 250 }}
+        allowClear={props.allowClear !== false}
+        showSearch
+        loading={loading}
+        disabled={props.disabled || !props.stationId}
+        onSearch={handleSearch}
+        onPopupScroll={handleScroll}
+        filterOption={false}
+        maxTagCount="responsive"
+        options={devices.map((d) => ({
+          label: (
+            <div
+              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
+              onMouseEnter={(event) => {
+                detailCard.show({
+                  rect: event.currentTarget.getBoundingClientRect(),
+                  copyText: d.deviceId,
+                  copyLabel: '设备ID',
+                  content: (
+                    <div>
+                      <div><strong>设备ID：</strong>{d.deviceId}</div>
+                      <div><strong>设备名称：</strong>{d.deviceName || '-'}</div>
+                      <div><strong>所属站点：</strong>{d.stationId}</div>
+                      <div><strong>关联点位：</strong>{d.pointCount}个</div>
+                    </div>
+                  ),
+                })
+              }}
+              onMouseLeave={detailCard.scheduleHide}
+            >
               <div>{d.deviceId} {d.deviceName && `(${d.deviceName})`}</div>
               <div style={{ display: 'flex', gap: '4px' }}>
                 <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
@@ -123,10 +132,11 @@ export function DeviceSelect(props: DeviceSelectProps) {
                 </Tag>
               </div>
             </div>
-          </Tooltip>
-        ),
-        value: d.deviceId,
-      }))}
-    />
+          ),
+          value: d.deviceId,
+        }))}
+      />
+      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
+    </>
   )
 }
