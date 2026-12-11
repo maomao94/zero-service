@@ -1006,8 +1006,119 @@ code, .mono {
 
 .app-main {
   flex: 1;
-  overflow: auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--bg-main);
+}
+
+/* ============ 页面标签栏（保留已打开菜单及其状态）============ */
+
+.app-tabs {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+
+.app-tabs::-webkit-scrollbar {
+  height: 4px;
+}
+
+.app-tabs::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.app-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.app-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.app-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.app-tab.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.app-tab-icon {
+  flex-shrink: 0;
+}
+
+.app-tab-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+.app-tab-close:hover {
+  background: var(--border);
+  opacity: 1;
+}
+
+.app-error-bar {
+  flex-shrink: 0;
+  padding: 10px 14px 0;
+}
+
+.app-panes {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.tab-pane {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.tab-pane[hidden] {
+  display: none;
+}
+
+/* 页面根节点原本按整屏高度设置，改为填充标签容器，避免标签栏造成额外滚动 */
+.tab-pane > div {
+  min-height: 100% !important;
 }
 
 /* ============ 登录页（统一工作台风格）============ */

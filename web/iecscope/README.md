@@ -16,6 +16,7 @@ IEC 104 动环数据的查询、监控与运维前端，对接 `app/iecscope` �
 - 控制指令：11 类 IEC 104 控制命令下发与本次会话记录
 - SQL 管理器：只读 SQL、对象树（`ListTables` + `DescribeTable`）、执行历史
 - 数据字典：点位类型、ASDU、品质等固定枚举
+- 页面标签栏：打开过的菜单以横向标签保留，关闭前切换不会丢失查询条件与结果；中键或标签上的 × 可关闭
 
 页面操作说明与截图见 [`docs/iec104/iecscope-web.md`](../../docs/iec104/iecscope-web.md)。
 
