@@ -167,6 +167,22 @@ func (d *DB) QuerySQL(ctx context.Context, statement string, args ...any) ([]Row
 	return result, nil
 }
 
+// ExecSQL 执行一条非查询语句（如 DROP TABLE），返回受影响行数。
+//
+// statement 由调用方构造，调用方必须先完成库名/表名白名单校验；
+// 本方法不使用占位符参数，禁止直接拼接外部输入。
+func (d *DB) ExecSQL(ctx context.Context, statement string) (int64, error) {
+	result, err := d.Database.Db.ExecContext(ctx, statement)
+	if err != nil {
+		return 0, fmt.Errorf("tdengine exec failed: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("tdengine affected rows failed: %w", err)
+	}
+	return affected, nil
+}
+
 // Close 释放底层连接。
 func (d *DB) Close() error {
 	closer, ok := d.Database.Db.(interface{ Close() error })

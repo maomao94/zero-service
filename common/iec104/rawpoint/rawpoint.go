@@ -112,6 +112,7 @@ var (
 	}
 
 	specByDataType = map[asdutype.DataType]*tableSpec{}
+	specByStable   = map[string]*tableSpec{}
 	schemaIndex    = map[string]tsdbx.Schema{}
 	specList       []*tableSpec
 	unknownSpec    *tableSpec
@@ -302,6 +303,7 @@ func init() {
 	for _, spec := range specs {
 		spec.schema = newSchema(spec.stable, spec.valueColumn, spec.comment, spec.valueCols)
 		specByDataType[spec.dataType] = spec
+		specByStable[spec.stable] = spec
 		schemaIndex[spec.stable] = spec.schema
 	}
 
@@ -314,6 +316,7 @@ func init() {
 		buildValues: func(map[string]any) []any { return nil },
 		schema:      newSchema(StableUnknown, "", "未知 ASDU 兜底表：新类型未建模时落此表，避免丢数据", nil),
 	}
+	specByStable[unknownSpec.stable] = unknownSpec
 	schemaIndex[unknownSpec.stable] = unknownSpec.schema
 }
 
@@ -340,6 +343,16 @@ func TableName(prefix, linkID string, coa uint32, ioa int64) string {
 		return ""
 	}
 	return fmt.Sprintf("%s_%s_%d_%d", prefix, linkID, coa, ioa)
+}
+
+// PointTable 返回点位在指定超表中的子表名：<超表前缀>_<point_id>。
+// stable 未知或 point_id 非法时 ok=false，避免调用方拿外部输入拼出裸 SQL。
+func PointTable(stable, pointID string) (string, bool) {
+	spec, ok := specByStable[stable]
+	if !ok || !util.ValidPointID(pointID) {
+		return "", false
+	}
+	return spec.prefix + "_" + pointID, true
 }
 
 // Stable 返回点位所在超表名与主值列，供查询侧按 point_type 定位数据。

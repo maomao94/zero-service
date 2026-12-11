@@ -69,6 +69,15 @@ service IecScope {
   rpc DescribeTable(DescribeTableReq) returns (DescribeTableRes);
   // 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
   rpc GetStorageStats(GetStorageStatsReq) returns (GetStorageStatsRes);
+  // 删除点位子表：按超表名 + point_id 删除单个子表及其数据。
+  // 子表名为 <超表前缀>_<point_id>，例如 iec_single_point 下
+  // point_id=h1_1_9001 对应子表 sp_h1_1_9001。
+  // 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
+  rpc DeletePointSubtable(DeletePointSubtableReq) returns (DeletePointSubtableRes);
+  // 清空超表数据：按超表名执行 DELETE FROM <stable>，删除该超表下所有子表的数据，
+  // 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
+  // 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
+  rpc ClearStableData(ClearStableDataReq) returns (ClearStableDataRes);
 }
 
 // PointType 点位业务分类，仅覆盖 IEC 104 监视方向。
@@ -1626,4 +1635,41 @@ message StableStats {
   int64 metrics_elapsed_ms = 11 [json_name = "metricsElapsedMs"];
   // 超表业务说明，与超表目录 list_tables 的注释保持一致。
   string comment = 12 [json_name = "comment"];
+}
+
+// DeletePointSubtableReq 点位子表删除请求。
+//
+// 只允许删除内置超表目录中的子表：stable 必须是 rawpoint 已注册的超表，
+// point_id 必须是合法的 <linkId>_<coa>_<ioa>，服务端据此拼出唯一子表名。
+message DeletePointSubtableReq {
+  // 超表名，例如 iec_single_point。
+  string stable = 1 [json_name = "stable"];
+  // 点位全局唯一标识，例如 h1_1_9001。
+  string point_id = 2 [json_name = "pointId"];
+}
+
+// DeletePointSubtableRes 点位子表删除响应。
+message DeletePointSubtableRes {
+  // 超表名。
+  string stable = 1 [json_name = "stable"];
+  // 点位全局唯一标识。
+  string point_id = 2 [json_name = "pointId"];
+  // 实际删除的子表名。
+  string table = 3 [json_name = "table"];
+  // 删除前子表是否存在；false 表示本次为空删除（幂等成功）。
+  bool existed = 4 [json_name = "existed"];
+}
+
+// ClearStableDataReq 超表数据清空请求。
+message ClearStableDataReq {
+  // 超表名，例如 iec_single_point；必须是内置超表目录中的超表。
+  string stable = 1 [json_name = "stable"];
+}
+
+// ClearStableDataRes 超表数据清空响应。
+message ClearStableDataRes {
+  // 超表名。
+  string stable = 1 [json_name = "stable"];
+  // 实际删除的数据行数，由 TDengine DELETE 返回。
+  int64 deleted_rows = 2 [json_name = "deletedRows"];
 }

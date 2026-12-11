@@ -142,3 +142,15 @@ func (s *IecScopeServer) GetStorageStats(ctx context.Context, in *iecscope.GetSt
 	l := logic.NewGetStorageStatsLogic(ctx, s.svcCtx)
 	return l.GetStorageStats(in)
 }
+
+// 删除点位子表：按超表名 + point_id 删除单个子表及其数据。
+func (s *IecScopeServer) DeletePointSubtable(ctx context.Context, in *iecscope.DeletePointSubtableReq) (*iecscope.DeletePointSubtableRes, error) {
+	l := logic.NewDeletePointSubtableLogic(ctx, s.svcCtx)
+	return l.DeletePointSubtable(in)
+}
+
+// 清空超表数据：按超表名执行 DELETE FROM <stable>，删除该超表下所有子表的数据，
+func (s *IecScopeServer) ClearStableData(ctx context.Context, in *iecscope.ClearStableDataReq) (*iecscope.ClearStableDataRes, error) {
+	l := logic.NewClearStableDataLogic(ctx, s.svcCtx)
+	return l.ClearStableData(in)
+}

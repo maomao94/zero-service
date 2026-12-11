@@ -8041,6 +8041,238 @@ func (x *StableStats) GetComment() string {
 	return ""
 }
 
+// DeletePointSubtableReq 点位子表删除请求。
+//
+// 只允许删除内置超表目录中的子表：stable 必须是 rawpoint 已注册的超表，
+// point_id 必须是合法的 <linkId>_<coa>_<ioa>，服务端据此拼出唯一子表名。
+type DeletePointSubtableReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 超表名，例如 iec_single_point。
+	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	// 点位全局唯一标识，例如 h1_1_9001。
+	PointId       string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeletePointSubtableReq) Reset() {
+	*x = DeletePointSubtableReq{}
+	mi := &file_iecscope_proto_msgTypes[79]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeletePointSubtableReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeletePointSubtableReq) ProtoMessage() {}
+
+func (x *DeletePointSubtableReq) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[79]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeletePointSubtableReq.ProtoReflect.Descriptor instead.
+func (*DeletePointSubtableReq) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{79}
+}
+
+func (x *DeletePointSubtableReq) GetStable() string {
+	if x != nil {
+		return x.Stable
+	}
+	return ""
+}
+
+func (x *DeletePointSubtableReq) GetPointId() string {
+	if x != nil {
+		return x.PointId
+	}
+	return ""
+}
+
+// DeletePointSubtableRes 点位子表删除响应。
+type DeletePointSubtableRes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 超表名。
+	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	// 点位全局唯一标识。
+	PointId string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 实际删除的子表名。
+	Table string `protobuf:"bytes,3,opt,name=table,proto3" json:"table,omitempty"`
+	// 删除前子表是否存在；false 表示本次为空删除（幂等成功）。
+	Existed       bool `protobuf:"varint,4,opt,name=existed,proto3" json:"existed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeletePointSubtableRes) Reset() {
+	*x = DeletePointSubtableRes{}
+	mi := &file_iecscope_proto_msgTypes[80]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeletePointSubtableRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeletePointSubtableRes) ProtoMessage() {}
+
+func (x *DeletePointSubtableRes) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[80]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeletePointSubtableRes.ProtoReflect.Descriptor instead.
+func (*DeletePointSubtableRes) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{80}
+}
+
+func (x *DeletePointSubtableRes) GetStable() string {
+	if x != nil {
+		return x.Stable
+	}
+	return ""
+}
+
+func (x *DeletePointSubtableRes) GetPointId() string {
+	if x != nil {
+		return x.PointId
+	}
+	return ""
+}
+
+func (x *DeletePointSubtableRes) GetTable() string {
+	if x != nil {
+		return x.Table
+	}
+	return ""
+}
+
+func (x *DeletePointSubtableRes) GetExisted() bool {
+	if x != nil {
+		return x.Existed
+	}
+	return false
+}
+
+// ClearStableDataReq 超表数据清空请求。
+type ClearStableDataReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 超表名，例如 iec_single_point；必须是内置超表目录中的超表。
+	Stable        string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearStableDataReq) Reset() {
+	*x = ClearStableDataReq{}
+	mi := &file_iecscope_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearStableDataReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearStableDataReq) ProtoMessage() {}
+
+func (x *ClearStableDataReq) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearStableDataReq.ProtoReflect.Descriptor instead.
+func (*ClearStableDataReq) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *ClearStableDataReq) GetStable() string {
+	if x != nil {
+		return x.Stable
+	}
+	return ""
+}
+
+// ClearStableDataRes 超表数据清空响应。
+type ClearStableDataRes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 超表名。
+	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	// 实际删除的数据行数，由 TDengine DELETE 返回。
+	DeletedRows   int64 `protobuf:"varint,2,opt,name=deleted_rows,json=deletedRows,proto3" json:"deleted_rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearStableDataRes) Reset() {
+	*x = ClearStableDataRes{}
+	mi := &file_iecscope_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearStableDataRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearStableDataRes) ProtoMessage() {}
+
+func (x *ClearStableDataRes) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearStableDataRes.ProtoReflect.Descriptor instead.
+func (*ClearStableDataRes) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *ClearStableDataRes) GetStable() string {
+	if x != nil {
+		return x.Stable
+	}
+	return ""
+}
+
+func (x *ClearStableDataRes) GetDeletedRows() int64 {
+	if x != nil {
+		return x.DeletedRows
+	}
+	return 0
+}
+
 var File_iecscope_proto protoreflect.FileDescriptor
 
 const file_iecscope_proto_rawDesc = "" +
@@ -8716,7 +8948,20 @@ const file_iecscope_proto_rawDesc = "" +
 	"\rmetrics_error\x18\n" +
 	" \x01(\tR\fmetricsError\x12,\n" +
 	"\x12metrics_elapsed_ms\x18\v \x01(\x03R\x10metricsElapsedMs\x12\x18\n" +
-	"\acomment\x18\f \x01(\tR\acomment*\x9d\x03\n" +
+	"\acomment\x18\f \x01(\tR\acomment\"K\n" +
+	"\x16DeletePointSubtableReq\x12\x16\n" +
+	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x19\n" +
+	"\bpoint_id\x18\x02 \x01(\tR\apointId\"{\n" +
+	"\x16DeletePointSubtableRes\x12\x16\n" +
+	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x19\n" +
+	"\bpoint_id\x18\x02 \x01(\tR\apointId\x12\x14\n" +
+	"\x05table\x18\x03 \x01(\tR\x05table\x12\x18\n" +
+	"\aexisted\x18\x04 \x01(\bR\aexisted\",\n" +
+	"\x12ClearStableDataReq\x12\x16\n" +
+	"\x06stable\x18\x01 \x01(\tR\x06stable\"O\n" +
+	"\x12ClearStableDataRes\x12\x16\n" +
+	"\x06stable\x18\x01 \x01(\tR\x06stable\x12!\n" +
+	"\fdeleted_rows\x18\x02 \x01(\x03R\vdeletedRows*\x9d\x03\n" +
 	"\tPointType\x12\x1b\n" +
 	"\x17POINT_TYPE_SINGLE_POINT\x10\x00\x12\x1b\n" +
 	"\x17POINT_TYPE_DOUBLE_POINT\x10\x01\x12\x1e\n" +
@@ -8791,7 +9036,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x1bDATA_METRICS_STATUS_SKIPPED\x10\x01\x12\x1a\n" +
 	"\x16DATA_METRICS_STATUS_OK\x10\x02\x12\x1f\n" +
 	"\x1bDATA_METRICS_STATUS_TIMEOUT\x10\x03\x12\x1d\n" +
-	"\x19DATA_METRICS_STATUS_ERROR\x10\x042\xe8\v\n" +
+	"\x19DATA_METRICS_STATUS_ERROR\x10\x042\x92\r\n" +
 	"\bIecScope\x12D\n" +
 	"\fListStations\x12\x19.iecscope.ListStationsReq\x1a\x19.iecscope.ListStationsRes\x12;\n" +
 	"\tListLinks\x12\x16.iecscope.ListLinksReq\x1a\x16.iecscope.ListLinksRes\x12>\n" +
@@ -8814,7 +9059,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\n" +
 	"ListTables\x12\x17.iecscope.ListTablesReq\x1a\x17.iecscope.ListTablesRes\x12G\n" +
 	"\rDescribeTable\x12\x1a.iecscope.DescribeTableReq\x1a\x1a.iecscope.DescribeTableRes\x12M\n" +
-	"\x0fGetStorageStats\x12\x1c.iecscope.GetStorageStatsReq\x1a\x1c.iecscope.GetStorageStatsResB7\n" +
+	"\x0fGetStorageStats\x12\x1c.iecscope.GetStorageStatsReq\x1a\x1c.iecscope.GetStorageStatsRes\x12Y\n" +
+	"\x13DeletePointSubtable\x12 .iecscope.DeletePointSubtableReq\x1a .iecscope.DeletePointSubtableRes\x12M\n" +
+	"\x0fClearStableData\x12\x1c.iecscope.ClearStableDataReq\x1a\x1c.iecscope.ClearStableDataResB7\n" +
 	"\x18com.github.iecscope.grpcB\rIecScopeProtoP\x01Z\n" +
 	"./iecscopeb\x06proto3"
 
@@ -8831,7 +9078,7 @@ func file_iecscope_proto_rawDescGZIP() []byte {
 }
 
 var file_iecscope_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_iecscope_proto_msgTypes = make([]protoimpl.MessageInfo, 79)
+var file_iecscope_proto_msgTypes = make([]protoimpl.MessageInfo, 83)
 var file_iecscope_proto_goTypes = []any{
 	(PointType)(0),                                     // 0: iecscope.PointType
 	(PointValueType)(0),                                // 1: iecscope.PointValueType
@@ -8920,6 +9167,10 @@ var file_iecscope_proto_goTypes = []any{
 	(*GetStorageStatsRes)(nil),                         // 84: iecscope.GetStorageStatsRes
 	(*StorageDatabase)(nil),                            // 85: iecscope.StorageDatabase
 	(*StableStats)(nil),                                // 86: iecscope.StableStats
+	(*DeletePointSubtableReq)(nil),                     // 87: iecscope.DeletePointSubtableReq
+	(*DeletePointSubtableRes)(nil),                     // 88: iecscope.DeletePointSubtableRes
+	(*ClearStableDataReq)(nil),                         // 89: iecscope.ClearStableDataReq
+	(*ClearStableDataRes)(nil),                         // 90: iecscope.ClearStableDataRes
 }
 var file_iecscope_proto_depIdxs = []int32{
 	0,  // 0: iecscope.PointItem.point_type:type_name -> iecscope.PointType
@@ -9014,28 +9265,32 @@ var file_iecscope_proto_depIdxs = []int32{
 	77, // 89: iecscope.IecScope.ListTables:input_type -> iecscope.ListTablesReq
 	80, // 90: iecscope.IecScope.DescribeTable:input_type -> iecscope.DescribeTableReq
 	83, // 91: iecscope.IecScope.GetStorageStats:input_type -> iecscope.GetStorageStatsReq
-	27, // 92: iecscope.IecScope.ListStations:output_type -> iecscope.ListStationsRes
-	30, // 93: iecscope.IecScope.ListLinks:output_type -> iecscope.ListLinksRes
-	32, // 94: iecscope.IecScope.ListPoints:output_type -> iecscope.ListPointsRes
-	35, // 95: iecscope.IecScope.QueryLatest:output_type -> iecscope.QueryLatestRes
-	39, // 96: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
-	41, // 97: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
-	44, // 98: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
-	47, // 99: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
-	50, // 100: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
-	58, // 101: iecscope.IecScope.QueryPointConsumption:output_type -> iecscope.QueryPointConsumptionRes
-	53, // 102: iecscope.IecScope.QueryAnalogStats:output_type -> iecscope.QueryAnalogStatsRes
-	60, // 103: iecscope.IecScope.QueryPointAnalogStats:output_type -> iecscope.QueryPointAnalogStatsRes
-	56, // 104: iecscope.IecScope.QueryCountStats:output_type -> iecscope.QueryCountStatsRes
-	62, // 105: iecscope.IecScope.QueryRaw:output_type -> iecscope.QueryRawRes
-	67, // 106: iecscope.IecScope.GetDataDictionary:output_type -> iecscope.GetDataDictionaryRes
-	72, // 107: iecscope.IecScope.ListBusinessTypes:output_type -> iecscope.ListBusinessTypesRes
-	75, // 108: iecscope.IecScope.ListDevices:output_type -> iecscope.ListDevicesRes
-	78, // 109: iecscope.IecScope.ListTables:output_type -> iecscope.ListTablesRes
-	81, // 110: iecscope.IecScope.DescribeTable:output_type -> iecscope.DescribeTableRes
-	84, // 111: iecscope.IecScope.GetStorageStats:output_type -> iecscope.GetStorageStatsRes
-	92, // [92:112] is the sub-list for method output_type
-	72, // [72:92] is the sub-list for method input_type
+	87, // 92: iecscope.IecScope.DeletePointSubtable:input_type -> iecscope.DeletePointSubtableReq
+	89, // 93: iecscope.IecScope.ClearStableData:input_type -> iecscope.ClearStableDataReq
+	27, // 94: iecscope.IecScope.ListStations:output_type -> iecscope.ListStationsRes
+	30, // 95: iecscope.IecScope.ListLinks:output_type -> iecscope.ListLinksRes
+	32, // 96: iecscope.IecScope.ListPoints:output_type -> iecscope.ListPointsRes
+	35, // 97: iecscope.IecScope.QueryLatest:output_type -> iecscope.QueryLatestRes
+	39, // 98: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
+	41, // 99: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
+	44, // 100: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
+	47, // 101: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
+	50, // 102: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
+	58, // 103: iecscope.IecScope.QueryPointConsumption:output_type -> iecscope.QueryPointConsumptionRes
+	53, // 104: iecscope.IecScope.QueryAnalogStats:output_type -> iecscope.QueryAnalogStatsRes
+	60, // 105: iecscope.IecScope.QueryPointAnalogStats:output_type -> iecscope.QueryPointAnalogStatsRes
+	56, // 106: iecscope.IecScope.QueryCountStats:output_type -> iecscope.QueryCountStatsRes
+	62, // 107: iecscope.IecScope.QueryRaw:output_type -> iecscope.QueryRawRes
+	67, // 108: iecscope.IecScope.GetDataDictionary:output_type -> iecscope.GetDataDictionaryRes
+	72, // 109: iecscope.IecScope.ListBusinessTypes:output_type -> iecscope.ListBusinessTypesRes
+	75, // 110: iecscope.IecScope.ListDevices:output_type -> iecscope.ListDevicesRes
+	78, // 111: iecscope.IecScope.ListTables:output_type -> iecscope.ListTablesRes
+	81, // 112: iecscope.IecScope.DescribeTable:output_type -> iecscope.DescribeTableRes
+	84, // 113: iecscope.IecScope.GetStorageStats:output_type -> iecscope.GetStorageStatsRes
+	88, // 114: iecscope.IecScope.DeletePointSubtable:output_type -> iecscope.DeletePointSubtableRes
+	90, // 115: iecscope.IecScope.ClearStableData:output_type -> iecscope.ClearStableDataRes
+	94, // [94:116] is the sub-list for method output_type
+	72, // [72:94] is the sub-list for method input_type
 	72, // [72:72] is the sub-list for extension type_name
 	72, // [72:72] is the sub-list for extension extendee
 	0,  // [0:72] is the sub-list for field type_name
@@ -9066,7 +9321,7 @@ func file_iecscope_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_iecscope_proto_rawDesc), len(file_iecscope_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   79,
+			NumMessages:   83,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
