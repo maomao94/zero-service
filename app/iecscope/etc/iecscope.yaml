@@ -2,7 +2,9 @@ Name: iecscope.rpc
 ListenOn: 0.0.0.0:21019
 # 单次请求最大处理时间。默认 2000ms 对万级点位链路的最新快照查询不够：
 # 点位分页需投影全部子表 tag（约 2s），查询总耗时约 2.3s，须显式放宽。
-Timeout: 10000
+# 存储统计逐超表 COUNT(*) 冷扫描实测约 22s（1.1 万子表/3000 万行），故放宽到 30s；
+# 须小于 Tsdb.readTimeout，否则慢查询会先被驱动判读超时。
+Timeout: 30000
 Mode: dev
 Log:
   Encoding: plain
@@ -24,7 +26,7 @@ NacosConfig:
 Tsdb:
   Type: tdengine
   DBName: iec104
-  DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai&readTimeout=30s&autoReconnect=true&reconnectIntervalMs=2000&reconnectRetryCount=3
+  DataSource: taos://root:taosdata@127.0.0.1:6041/iec104?timezone=Asia%2FShanghai&readTimeout=45s&autoReconnect=true&reconnectIntervalMs=2000&reconnectRetryCount=3
   # 只读查询，连接数按并发查询数配置，默认 16。
   MaxOpenConns: 16
   MaxIdleConns: 8

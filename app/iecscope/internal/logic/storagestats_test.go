@@ -19,7 +19,7 @@ func TestGetStorageStatsRejectsInvalidParams(t *testing.T) {
 	if _, err := logic.GetStorageStats(&iecscope.GetStorageStatsReq{Stable: "1_stable"}); err == nil {
 		t.Fatal("stable 以数字开头应返回错误")
 	}
-	if _, err := logic.GetStorageStats(&iecscope.GetStorageStatsReq{MetricsTimeoutMs: 10_000}); err == nil {
+	if _, err := logic.GetStorageStats(&iecscope.GetStorageStatsReq{MetricsTimeoutMs: 30_000}); err == nil {
 		t.Fatal("metricsTimeoutMs 超过上限应返回错误")
 	}
 }
