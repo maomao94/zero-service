@@ -392,7 +392,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [
       field('database', 'string', '实际所在库名'),
       field('tables', 'TableSummary[]', '超表摘要列表'),
-      field('tables[].stable', 'string', '超表名，如 iec_measured_float'),
+      field('tables[].stable', 'string', '超表名，如 iec_measured_value_float'),
       field('tables[].comment', 'string', '超表业务说明'),
     ],
     ['内部运维能力，建议仅在测试环境暴露给受控应用。'],

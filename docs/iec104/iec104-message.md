@@ -713,7 +713,7 @@ device_123/alarm/M_SP_NA_1
 | `ov`、`bl`、`sb`、`nt`、`iv` | bool | 品质位，见[附录 A](./iec104-reference.md#附录-a品质描述)。 |
 
 > `st`/`cd` 已经是 `scd` 的解析结果：`st` 对应低 16 位当前状态，`cd` 对应高 16 位变位检出，业务侧直接按字符串逐位读取即可。
-> 需要原始掩码时用 `scd`；TDengine `iec_packed_single_point` 表同时落 `scd`、`st`、`cd` 三列。
+> 需要原始掩码时用 `scd`；TDengine `iec_packed_single_point_with_scd` 表同时落 `scd`、`st`、`cd` 三列。
 
 ## 相关文档
 

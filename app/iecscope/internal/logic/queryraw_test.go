@@ -12,7 +12,7 @@ import (
 func TestValidateRawSQL(t *testing.T) {
 	valid := []string{
 		"SELECT COUNT(*) FROM iec104.iec_single_point",
-		"select tag_station, count(*) from `iec104`.`iec_measured_float` group by tag_station",
+		"select tag_station, count(*) from `iec104`.`iec_measured_value_float` group by tag_station",
 	}
 	for _, statement := range valid {
 		if _, err := validateRawSQL(statement, "iec104"); err != nil {

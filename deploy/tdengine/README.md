@@ -79,24 +79,27 @@ streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单
 
 | 超表 | 用途 |
 | --- | --- |
-| `iec104.iec_single_point` | 单点信息（1、2、30） |
-| `iec104.iec_double_point` | 双点信息（3、4、31） |
-| `iec104.iec_measured_scaled` | 标度化遥测（11、12、35） |
-| `iec104.iec_measured_normal` | 归一化遥测（9、10、21、34） |
+| `iec104.iec_single_point` | 单点遥信（1、2、30） |
+| `iec104.iec_double_point` | 双点遥信（3、4、31） |
+| `iec104.iec_measured_value_scaled` | 标度化遥测值（11、12、35） |
+| `iec104.iec_measured_value_normal` | 归一化遥测值（9、10、21、34） |
 | `iec104.iec_step_position` | 步位置信息（5、6、32） |
 | `iec104.iec_bit_string32` | 32 位比特串（7、8、33） |
-| `iec104.iec_measured_float` | 短浮点遥测（13、14、36） |
-| `iec104.iec_counter` | 累计量（15、16、37） |
-| `iec104.iec_protection_event` | 继电保护事件（17、38） |
-| `iec104.iec_packed_start_event` | 保护成组启动事件（18、39） |
-| `iec104.iec_packed_output_circuit` | 保护成组输出电路（19、40） |
-| `iec104.iec_packed_single_point` | 带变位检出成组单点（20） |
+| `iec104.iec_measured_value_float` | 短浮点遥测值（13、14、36） |
+| `iec104.iec_integrated_totals` | 累计量（15、16、37） |
+| `iec104.iec_event_of_protection_equipment` | 继电保护事件（17、38） |
+| `iec104.iec_packed_start_events_of_protection_equipment` | 继电保护成组启动事件（18、39） |
+| `iec104.iec_packed_output_circuit_info` | 继电保护成组输出电路信息（19、40） |
+| `iec104.iec_packed_single_point_with_scd` | 带变位检出的成组单点信息（20） |
 | `iec104.iec_unknown` | 未知类型/解析失败兜底 |
+
+> 超表命名规则：`iec_` + `common/iec104/asdutype.DataType` 名称的 snake_case，协议类型、Go 常量与超表名保持同一口径。
+> 2026-12-14 起超表名已按该规则统一（旧名 `iec_measured_scaled`、`iec_counter`、`iec_protection_event` 等不再使用）；旧库重跑本目录 `deploy.sh init` 会补建新表，旧表可在确认历史数据后手动清理。
 
 子表按 `<前缀>_<linkId>_<coa>_<ioa>` 自动创建，`linkId = h + base36(link_key)`，前缀见 [`docs/iec104/iec104.md`](../../docs/iec104/iec104.md)。
 业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
 点位映射字段（`device_id`、`ext_1` ~ `ext_5`）与 `trace_id` 随原始数据冗余写入；设备名称与点位名称只存关系库（`iec_device` / `iec_device_point_mapping`），不落时序库，查询时按 `device_id` / `point_id` 回填。
-位视图派生列：`iec_bit_string32.bsi`（32 位二进制串）、`iec_packed_single_point.st` / `cd`（scd 低/高 16 位状态串），便于 SQL 直接按位使用。
+位视图派生列：`iec_bit_string32.bsi`（32 位二进制串）、`iec_packed_single_point_with_scd.st` / `cd`（scd 低/高 16 位状态串），便于 SQL 直接按位使用。
 
 初始化命令（等价手动方式）：
 
@@ -118,7 +121,7 @@ docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                    
 3. 在 SQL 编辑器中依次粘贴执行（支持一条或多条 SQL）：
    - `deploy/tdengine/init.d/01-create_iec104.sql` 的建库语句（`CREATE DATABASE IF NOT EXISTS iec104 ...`）
    - `model/sql/tdengine.sql` 的超表 DDL（`CREATE STABLE IF NOT EXISTS ...`）
-4. 左侧库表树中确认 `iec104` 库下出现 13 张 `iec_*` 超表（`iec_single_point`、`iec_counter` 等）
+4. 左侧库表树中确认 `iec104` 库下出现 13 张 `iec_*` 超表（`iec_single_point`、`iec_integrated_totals` 等）
 
 > Web 端与命令行方式等价，均幂等可重跑；SQL 编辑器执行的历史可收藏复用。
 

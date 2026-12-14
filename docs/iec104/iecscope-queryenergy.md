@@ -20,13 +20,13 @@
 
 | 数据 | 表 | 列 |
 | --- | --- | --- |
-| 累计量（电能等） | `iec_counter` | `counter_reading`、`has_carry`、`is_adjusted` |
-| 模拟量（功率/电压/电流等） | `iec_measured_scaled`、`iec_measured_normal`、`iec_measured_float` | `ioa_value` |
+| 累计量（电能等） | `iec_integrated_totals` | `counter_reading`、`has_carry`、`is_adjusted` |
+| 模拟量（功率/电压/电流等） | `iec_measured_value_scaled`、`iec_measured_value_normal`、`iec_measured_value_float` | `ioa_value` |
 | 点位标签 | 所有超表 | `tag_station`、`tag_link_id`、`tag_point_id`、`tag_device_id`、`tag_business_type` |
 
 累计量和模拟量是两类不同点位，分别由两个接口覆盖：
 
-- `QueryConsumption` 只查累计量（`iec_counter`），调用方不需要也不能传 `point_type`；
+- `QueryConsumption` 只查累计量（`iec_integrated_totals`），调用方不需要也不能传 `point_type`；
 - `QueryAnalogStats` 只查模拟量，`point_type` 必须是 `MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT` 之一；
 - 其它类型（遥信、保护事件等）不参与统计。
 
@@ -362,7 +362,7 @@ SELECT tag_point_id AS point_id,
        CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
               OR MAX(CAST(has_carry AS INT)) > 0
               OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
-FROM iec104.iec_counter
+FROM iec104.iec_integrated_totals
 WHERE ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'
 PARTITION BY TBNAME
@@ -404,7 +404,7 @@ SELECT tag_station AS station_id,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value)               AS sample_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'
 PARTITION BY tag_station
@@ -424,7 +424,7 @@ SELECT tag_station AS station_id,
        COUNT(*) AS point_count
 FROM (
   SELECT tag_point_id, tag_station, _wstart AS ts, COUNT(*) AS cnt
-  FROM iec104.iec_measured_float
+  FROM iec104.iec_measured_value_float
   WHERE ts >= '2026-12-01 00:00:00'
     AND ts <= '2026-12-04 00:00:00'
   PARTITION BY TBNAME
@@ -446,7 +446,7 @@ SELECT tag_point_id      AS point_id,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value)               AS sample_count,
        1                              AS point_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
   AND ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'

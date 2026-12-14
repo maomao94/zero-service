@@ -23,26 +23,26 @@
 | 10 | 7 | M_BO_NA_1 | 32 位比特串，不带时标 | `asdu.BitString32` | 400 | `0x12345678`（32 位状态掩码） | 无 | `iec_bit_string32` |
 | 11 | 8 | M_BO_TA_1 | 32 位比特串，CP24 时标 | `asdu.BitString32CP24Time2a` | 401 | `0x12345678`（32 位状态掩码） | CP24 | `iec_bit_string32` |
 | 12 | 33 | M_BO_TB_1 | 32 位比特串，CP56 时标 | `asdu.BitString32CP56Time2a` | 402 | `0x12345678`（32 位状态掩码） | CP56 | `iec_bit_string32` |
-| 13 | 9 | M_ME_NA_1 | 归一化遥测，不带时标 | `asdu.MeasuredValueNormal` | 500 | `16384`（原始值，换算后 0.5） | 无 | `iec_measured_normal` |
-| 14 | 10 | M_ME_TA_1 | 归一化遥测，CP24 时标 | `asdu.MeasuredValueNormalCP24Time2a` | 501 | `16384`（原始值，换算后 0.5） | CP24 | `iec_measured_normal` |
-| 15 | 34 | M_ME_TD_1 | 归一化遥测，CP56 时标 | `asdu.MeasuredValueNormalCP56Time2a` | 502 | `16384`（原始值，换算后 0.5） | CP56 | `iec_measured_normal` |
-| 16 | 21 | M_ME_ND_1 | 归一化遥测，无品质描述 | `asdu.MeasuredValueNormalNoQuality` | 503 | `16384`（原始值，换算后 0.5） | 无 | `iec_measured_normal` |
-| 17 | 11 | M_ME_NB_1 | 标度化遥测，不带时标 | `asdu.MeasuredValueScaled` | 600 | `100`（标度值） | 无 | `iec_measured_scaled` |
-| 18 | 12 | M_ME_TB_1 | 标度化遥测，CP24 时标 | `asdu.MeasuredValueScaledCP24Time2a` | 601 | `100`（标度值） | CP24 | `iec_measured_scaled` |
-| 19 | 35 | M_ME_TE_1 | 标度化遥测，CP56 时标 | `asdu.MeasuredValueScaledCP56Time2a` | 602 | `100`（标度值） | CP56 | `iec_measured_scaled` |
-| 20 | 13 | M_ME_NC_1 | 短浮点遥测，不带时标 | `asdu.MeasuredValueFloat` | 700 | `220`（工程值，不写小数） | 无 | `iec_measured_float` |
-| 21 | 14 | M_ME_TC_1 | 短浮点遥测，CP24 时标 | `asdu.MeasuredValueFloatCP24Time2a` | 701 | `220`（工程值，不写小数） | CP24 | `iec_measured_float` |
-| 22 | 36 | M_ME_TF_1 | 短浮点遥测，CP56 时标 | `asdu.MeasuredValueFloatCP56Time2a` | 702 | `220`（工程值，不写小数） | CP56 | `iec_measured_float` |
-| 23 | 15 | M_IT_NA_1 | 累计量，不带时标 | `asdu.IntegratedTotals` | 800 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | 无 | `iec_counter` |
-| 24 | 16 | M_IT_TA_1 | 累计量，CP24 时标 | `asdu.IntegratedTotalsCP24Time2a` | 801 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | CP24 | `iec_counter` |
-| 25 | 37 | M_IT_TB_1 | 累计量，CP56 时标 | `asdu.IntegratedTotalsCP56Time2a` | 802 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | CP56 | `iec_counter` |
-| 26 | 20 | M_PS_NA_1 | 带变位检出的成组单点 | `asdu.PackedSinglePointWithSCD` | 900 | `Scd=0x01`（状态+变位掩码），`Qds=QDSGood`（品质良好） | 无 | `iec_packed_single_point` |
-| 27 | 17 | M_EP_TA_1 | 保护事件，CP24 时标 | `asdu.EventOfProtectionEquipmentCP24Time2a` | 1000 | `Event=SEDeterminedOff`（确定分闸），`Msec=500`（动作相对时间 500ms），`Qdp=QDPGood`（品质良好） | CP24 | `iec_protection_event` |
-| 28 | 38 | M_EP_TD_1 | 保护事件，CP56 时标 | `asdu.EventOfProtectionEquipmentCP56Time2a` | 1001 | `Event=SEDeterminedOff`（确定分闸），`Msec=500`（动作相对时间 500ms），`Qdp=QDPGood`（品质良好） | CP56 | `iec_protection_event` |
-| 29 | 18 | M_EP_TB_1 | 保护成组启动，CP24 时标 | `asdu.PackedStartEventsOfProtectionEquipmentCP24Time2a` | 1100 | `Event=SEPGeneralStart`（总启动），`Msec=100`（100ms），`Qdp=QDPGood`（品质良好） | CP24 | `iec_packed_start_event` |
-| 30 | 39 | M_EP_TE_1 | 保护成组启动，CP56 时标 | `asdu.PackedStartEventsOfProtectionEquipmentCP56Time2a` | 1101 | `Event=SEPGeneralStart`（总启动），`Msec=100`（100ms），`Qdp=QDPGood`（品质良好） | CP56 | `iec_packed_start_event` |
-| 31 | 19 | M_EP_TC_1 | 保护输出电路，CP24 时标 | `asdu.PackedOutputCircuitInfoCP24Time2a` | 1200 | `Oci=OCIGeneralCommand`（总命令），`Msec=200`（200ms），`Qdp=QDPGood`（品质良好） | CP24 | `iec_packed_output_circuit` |
-| 32 | 40 | M_EP_TF_1 | 保护输出电路，CP56 时标 | `asdu.PackedOutputCircuitInfoCP56Time2a` | 1201 | `Oci=OCIGeneralCommand`（总命令），`Msec=200`（200ms），`Qdp=QDPGood`（品质良好） | CP56 | `iec_packed_output_circuit` |
+| 13 | 9 | M_ME_NA_1 | 归一化遥测，不带时标 | `asdu.MeasuredValueNormal` | 500 | `16384`（原始值，换算后 0.5） | 无 | `iec_measured_value_normal` |
+| 14 | 10 | M_ME_TA_1 | 归一化遥测，CP24 时标 | `asdu.MeasuredValueNormalCP24Time2a` | 501 | `16384`（原始值，换算后 0.5） | CP24 | `iec_measured_value_normal` |
+| 15 | 34 | M_ME_TD_1 | 归一化遥测，CP56 时标 | `asdu.MeasuredValueNormalCP56Time2a` | 502 | `16384`（原始值，换算后 0.5） | CP56 | `iec_measured_value_normal` |
+| 16 | 21 | M_ME_ND_1 | 归一化遥测，无品质描述 | `asdu.MeasuredValueNormalNoQuality` | 503 | `16384`（原始值，换算后 0.5） | 无 | `iec_measured_value_normal` |
+| 17 | 11 | M_ME_NB_1 | 标度化遥测，不带时标 | `asdu.MeasuredValueScaled` | 600 | `100`（标度值） | 无 | `iec_measured_value_scaled` |
+| 18 | 12 | M_ME_TB_1 | 标度化遥测，CP24 时标 | `asdu.MeasuredValueScaledCP24Time2a` | 601 | `100`（标度值） | CP24 | `iec_measured_value_scaled` |
+| 19 | 35 | M_ME_TE_1 | 标度化遥测，CP56 时标 | `asdu.MeasuredValueScaledCP56Time2a` | 602 | `100`（标度值） | CP56 | `iec_measured_value_scaled` |
+| 20 | 13 | M_ME_NC_1 | 短浮点遥测，不带时标 | `asdu.MeasuredValueFloat` | 700 | `220`（工程值，不写小数） | 无 | `iec_measured_value_float` |
+| 21 | 14 | M_ME_TC_1 | 短浮点遥测，CP24 时标 | `asdu.MeasuredValueFloatCP24Time2a` | 701 | `220`（工程值，不写小数） | CP24 | `iec_measured_value_float` |
+| 22 | 36 | M_ME_TF_1 | 短浮点遥测，CP56 时标 | `asdu.MeasuredValueFloatCP56Time2a` | 702 | `220`（工程值，不写小数） | CP56 | `iec_measured_value_float` |
+| 23 | 15 | M_IT_NA_1 | 累计量，不带时标 | `asdu.IntegratedTotals` | 800 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | 无 | `iec_integrated_totals` |
+| 24 | 16 | M_IT_TA_1 | 累计量，CP24 时标 | `asdu.IntegratedTotalsCP24Time2a` | 801 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | CP24 | `iec_integrated_totals` |
+| 25 | 37 | M_IT_TB_1 | 累计量，CP56 时标 | `asdu.IntegratedTotalsCP56Time2a` | 802 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | CP56 | `iec_integrated_totals` |
+| 26 | 20 | M_PS_NA_1 | 带变位检出的成组单点 | `asdu.PackedSinglePointWithSCD` | 900 | `Scd=0x01`（状态+变位掩码），`Qds=QDSGood`（品质良好） | 无 | `iec_packed_single_point_with_scd` |
+| 27 | 17 | M_EP_TA_1 | 保护事件，CP24 时标 | `asdu.EventOfProtectionEquipmentCP24Time2a` | 1000 | `Event=SEDeterminedOff`（确定分闸），`Msec=500`（动作相对时间 500ms），`Qdp=QDPGood`（品质良好） | CP24 | `iec_event_of_protection_equipment` |
+| 28 | 38 | M_EP_TD_1 | 保护事件，CP56 时标 | `asdu.EventOfProtectionEquipmentCP56Time2a` | 1001 | `Event=SEDeterminedOff`（确定分闸），`Msec=500`（动作相对时间 500ms），`Qdp=QDPGood`（品质良好） | CP56 | `iec_event_of_protection_equipment` |
+| 29 | 18 | M_EP_TB_1 | 保护成组启动，CP24 时标 | `asdu.PackedStartEventsOfProtectionEquipmentCP24Time2a` | 1100 | `Event=SEPGeneralStart`（总启动），`Msec=100`（100ms），`Qdp=QDPGood`（品质良好） | CP24 | `iec_packed_start_events_of_protection_equipment` |
+| 30 | 39 | M_EP_TE_1 | 保护成组启动，CP56 时标 | `asdu.PackedStartEventsOfProtectionEquipmentCP56Time2a` | 1101 | `Event=SEPGeneralStart`（总启动），`Msec=100`（100ms），`Qdp=QDPGood`（品质良好） | CP56 | `iec_packed_start_events_of_protection_equipment` |
+| 31 | 19 | M_EP_TC_1 | 保护输出电路，CP24 时标 | `asdu.PackedOutputCircuitInfoCP24Time2a` | 1200 | `Oci=OCIGeneralCommand`（总命令），`Msec=200`（200ms），`Qdp=QDPGood`（品质良好） | CP24 | `iec_packed_output_circuit_info` |
+| 32 | 40 | M_EP_TF_1 | 保护输出电路，CP56 时标 | `asdu.PackedOutputCircuitInfoCP56Time2a` | 1201 | `Oci=OCIGeneralCommand`（总命令），`Msec=200`（200ms），`Qdp=QDPGood`（品质良好） | CP56 | `iec_packed_output_circuit_info` |
 
 ## 枚举与字段说明
 
@@ -75,16 +75,16 @@
 ```sql
 SELECT COUNT(*) FROM iec104.iec_single_point;          -- 3
 SELECT COUNT(*) FROM iec104.iec_double_point;          -- 3
-SELECT COUNT(*) FROM iec104.iec_measured_scaled;       -- 3
-SELECT COUNT(*) FROM iec104.iec_measured_normal;       -- 4
+SELECT COUNT(*) FROM iec104.iec_measured_value_scaled;       -- 3
+SELECT COUNT(*) FROM iec104.iec_measured_value_normal;       -- 4
 SELECT COUNT(*) FROM iec104.iec_step_position;         -- 3
 SELECT COUNT(*) FROM iec104.iec_bit_string32;          -- 3
-SELECT COUNT(*) FROM iec104.iec_measured_float;        -- 3
-SELECT COUNT(*) FROM iec104.iec_counter;               -- 3
-SELECT COUNT(*) FROM iec104.iec_protection_event;      -- 2
-SELECT COUNT(*) FROM iec104.iec_packed_start_event;    -- 2
-SELECT COUNT(*) FROM iec104.iec_packed_output_circuit; -- 2
-SELECT COUNT(*) FROM iec104.iec_packed_single_point;   -- 1
+SELECT COUNT(*) FROM iec104.iec_measured_value_float;        -- 3
+SELECT COUNT(*) FROM iec104.iec_integrated_totals;               -- 3
+SELECT COUNT(*) FROM iec104.iec_event_of_protection_equipment;      -- 2
+SELECT COUNT(*) FROM iec104.iec_packed_start_events_of_protection_equipment;    -- 2
+SELECT COUNT(*) FROM iec104.iec_packed_output_circuit_info; -- 2
+SELECT COUNT(*) FROM iec104.iec_packed_single_point_with_scd;   -- 1
 ```
 
 按点位核对：

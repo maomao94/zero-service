@@ -25,37 +25,39 @@ import (
 )
 
 // 超表名，与 model/sql/tdengine.sql 一一对应。
+// 命名规则：超表名 = iec_ + asdutype.DataType 名称的 snake_case，
+// 保证协议类型、Go 常量与超表名三者同一口径，新增类型时按此推导。
 const (
-	StableSinglePoint         = "iec_single_point"
-	StableDoublePoint         = "iec_double_point"
-	StableMeasuredScaled      = "iec_measured_scaled"
-	StableMeasuredNormal      = "iec_measured_normal"
-	StableStepPosition        = "iec_step_position"
-	StableBitString32         = "iec_bit_string32"
-	StableMeasuredFloat       = "iec_measured_float"
-	StableCounter             = "iec_counter"
-	StableProtectionEvent     = "iec_protection_event"
-	StablePackedStartEvent    = "iec_packed_start_event"
-	StablePackedOutputCircuit = "iec_packed_output_circuit"
-	StablePackedSinglePoint   = "iec_packed_single_point"
-	StableUnknown             = "iec_unknown"
+	StableSinglePoint                            = "iec_single_point"
+	StableDoublePoint                            = "iec_double_point"
+	StableMeasuredValueScaled                    = "iec_measured_value_scaled"
+	StableMeasuredValueNormal                    = "iec_measured_value_normal"
+	StableStepPosition                           = "iec_step_position"
+	StableBitString32                            = "iec_bit_string32"
+	StableMeasuredValueFloat                     = "iec_measured_value_float"
+	StableIntegratedTotals                       = "iec_integrated_totals"
+	StableEventOfProtectionEquipment             = "iec_event_of_protection_equipment"
+	StablePackedStartEventsOfProtectionEquipment = "iec_packed_start_events_of_protection_equipment"
+	StablePackedOutputCircuitInfo                = "iec_packed_output_circuit_info"
+	StablePackedSinglePointWithSCD               = "iec_packed_single_point_with_scd"
+	StableUnknown                                = "iec_unknown"
 )
 
 // 子表前缀。TDengine 表名库级唯一，不同超表下不能重名，因此每张超表独立前缀。
 const (
-	PrefixSinglePoint         = "sp"
-	PrefixDoublePoint         = "dp"
-	PrefixMeasuredScaled      = "ms"
-	PrefixMeasuredNormal      = "mn"
-	PrefixStepPosition        = "stp"
-	PrefixBitString32         = "bo"
-	PrefixMeasuredFloat       = "mf"
-	PrefixCounter             = "ctr"
-	PrefixProtectionEvent     = "ep"
-	PrefixPackedStartEvent    = "eps"
-	PrefixPackedOutputCircuit = "epo"
-	PrefixPackedSinglePoint   = "ps"
-	PrefixUnknown             = "unk"
+	PrefixSinglePoint                            = "sp"
+	PrefixDoublePoint                            = "dp"
+	PrefixMeasuredValueScaled                    = "ms"
+	PrefixMeasuredValueNormal                    = "mn"
+	PrefixStepPosition                           = "stp"
+	PrefixBitString32                            = "bo"
+	PrefixMeasuredValueFloat                     = "mf"
+	PrefixIntegratedTotals                       = "ctr"
+	PrefixEventOfProtectionEquipment             = "ep"
+	PrefixPackedStartEventsOfProtectionEquipment = "eps"
+	PrefixPackedOutputCircuitInfo                = "epo"
+	PrefixPackedSinglePointWithSCD               = "ps"
+	PrefixUnknown                                = "unk"
 )
 
 // tableSpec 一张超表的落库定义：稳定名、子表前缀、主值列、列结构与取值函数。
@@ -124,7 +126,7 @@ func init() {
 			stable:      StableSinglePoint,
 			prefix:      PrefixSinglePoint,
 			valueColumn: "ioa_value",
-			comment:     "单点信息（M_SP_NA_1 / M_SP_TA_1 / M_SP_TB_1）",
+			comment:     "单点遥信（M_SP_NA_1=1 / M_SP_TA_1=2 / M_SP_TB_1=30）",
 			valueCols: append([]tsdbx.Column{
 				{Name: "ioa_value", Kind: tsdbx.KindBool, Comment: "单点状态：true=合/动作，false=分/未动作"},
 			}, qdsColumns()...),
@@ -137,7 +139,7 @@ func init() {
 			stable:      StableDoublePoint,
 			prefix:      PrefixDoublePoint,
 			valueColumn: "ioa_value",
-			comment:     "双点信息（M_DP_NA_1 / M_DP_TA_1 / M_DP_TB_1）",
+			comment:     "双点遥信（M_DP_NA_1=3 / M_DP_TA_1=4 / M_DP_TB_1=31）",
 			valueCols: append([]tsdbx.Column{
 				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "双点状态：0=中间/不确定，1=开，2=合，3=不确定"},
 			}, qdsColumns()...),
@@ -147,12 +149,12 @@ func init() {
 		},
 		{
 			dataType:    asdutype.MeasuredValueScaled,
-			stable:      StableMeasuredScaled,
-			prefix:      PrefixMeasuredScaled,
+			stable:      StableMeasuredValueScaled,
+			prefix:      PrefixMeasuredValueScaled,
 			valueColumn: "ioa_value",
-			comment:     "标度化测量值（M_ME_NA_1 / M_ME_TA_1 / M_ME_TD_1）",
+			comment:     "标度化遥测值（M_ME_NB_1=11 / M_ME_TB_1=12 / M_ME_TE_1=35）",
 			valueCols: append([]tsdbx.Column{
-				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "标度化测量值（原始整数，按业务系数换算）"},
+				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "标度化遥测值（原始整数，按业务系数换算）"},
 			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
@@ -160,12 +162,12 @@ func init() {
 		},
 		{
 			dataType:    asdutype.MeasuredValueNormal,
-			stable:      StableMeasuredNormal,
-			prefix:      PrefixMeasuredNormal,
+			stable:      StableMeasuredValueNormal,
+			prefix:      PrefixMeasuredValueNormal,
 			valueColumn: "ioa_value",
-			comment:     "归一化测量值（M_ME_NB_1 / M_ME_TB_1 / M_ME_TE_1）",
+			comment:     "归一化遥测值（M_ME_NA_1=9 / M_ME_TA_1=10 / M_ME_ND_1=21 / M_ME_TD_1=34）",
 			valueCols: append([]tsdbx.Column{
-				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "归一化测量值（-32768~32767 归一化整数）"},
+				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "归一化遥测值（-32768~32767 归一化整数）"},
 			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"])}, qdsValues(body)...)
@@ -176,10 +178,10 @@ func init() {
 			stable:      StableStepPosition,
 			prefix:      PrefixStepPosition,
 			valueColumn: "ioa_value",
-			comment:     "步位置信息（M_ST_NA_1 / M_ST_TA_1 / M_ST_TB_1）",
+			comment:     "步位置信息（M_ST_NA_1=5 / M_ST_TA_1=6 / M_ST_TB_1=32）",
 			valueCols: append([]tsdbx.Column{
 				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "步位置值（-64~63）"},
-				{Name: "has_transient", Kind: tsdbx.KindBool, Comment: "是否处于暂态（transient）"},
+				{Name: "has_transient", Kind: tsdbx.KindBool, Comment: "是否处于瞬变状态（transient）"},
 			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				value := mapValue(body, "value")
@@ -192,10 +194,10 @@ func init() {
 			stable:      StableBitString32,
 			prefix:      PrefixBitString32,
 			valueColumn: "ioa_value",
-			comment:     "32 位状态（M_BO_NA_1 / M_BO_TA_1 / M_BO_TB_1）",
+			comment:     "32 位比特串（M_BO_NA_1=7 / M_BO_TA_1=8 / M_BO_TB_1=33）",
 			valueCols: append([]tsdbx.Column{
-				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "32 位状态字（按位解释）"},
-				{Name: "bsi", Kind: tsdbx.KindString, Comment: "32 位状态字的二进制串（由 value 派生，固定 32 位、最左 bit31）"},
+				{Name: "ioa_value", Kind: tsdbx.KindInt, Comment: "32 位比特串原始值（按位解释）"},
+				{Name: "bsi", Kind: tsdbx.KindString, Comment: "由 value 派生的 32 位二进制串（固定 32 位、最左 bit31）"},
 			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{intValue(body["value"]), stringValue(body["bsi"])}, qdsValues(body)...)
@@ -203,12 +205,12 @@ func init() {
 		},
 		{
 			dataType:    asdutype.MeasuredValueFloat,
-			stable:      StableMeasuredFloat,
-			prefix:      PrefixMeasuredFloat,
+			stable:      StableMeasuredValueFloat,
+			prefix:      PrefixMeasuredValueFloat,
 			valueColumn: "ioa_value",
-			comment:     "短浮点测量值（M_ME_NC_1 / M_ME_TC_1 / M_ME_TF_1）",
+			comment:     "短浮点遥测值（M_ME_NC_1=13 / M_ME_TC_1=14 / M_ME_TF_1=36）",
 			valueCols: append([]tsdbx.Column{
-				{Name: "ioa_value", Kind: tsdbx.KindFloat, Comment: "短浮点测量值（IEEE 754 单精度）"},
+				{Name: "ioa_value", Kind: tsdbx.KindFloat, Comment: "短浮点遥测值（IEEE 754 单精度）"},
 			}, qdsColumns()...),
 			buildValues: func(body map[string]any) []any {
 				return append([]any{floatValue(body["value"])}, qdsValues(body)...)
@@ -216,15 +218,15 @@ func init() {
 		},
 		{
 			dataType:    asdutype.IntegratedTotals,
-			stable:      StableCounter,
-			prefix:      PrefixCounter,
+			stable:      StableIntegratedTotals,
+			prefix:      PrefixIntegratedTotals,
 			valueColumn: "counter_reading",
-			comment:     "累计量（M_IT_NA_1 / M_IT_TA_1 / M_IT_TB_1）",
+			comment:     "累计量（M_IT_NA_1=15 / M_IT_TA_1=16 / M_IT_TB_1=37）",
 			valueCols: []tsdbx.Column{
 				{Name: "counter_reading", Kind: tsdbx.KindInt, Comment: "累计量读数"},
-				{Name: "seq_number", Kind: tsdbx.KindInt, Comment: "累计量序号"},
-				{Name: "has_carry", Kind: tsdbx.KindBool, Comment: "是否进位"},
-				{Name: "is_adjusted", Kind: tsdbx.KindBool, Comment: "是否被调整"},
+				{Name: "seq_number", Kind: tsdbx.KindInt, Comment: "累计量顺序号"},
+				{Name: "has_carry", Kind: tsdbx.KindBool, Comment: "是否进位或溢出"},
+				{Name: "is_adjusted", Kind: tsdbx.KindBool, Comment: "是否人工调整"},
 				{Name: "is_invalid", Kind: tsdbx.KindBool, Comment: "是否无效"},
 			},
 			buildValues: func(body map[string]any) []any {
@@ -240,51 +242,51 @@ func init() {
 		},
 		{
 			dataType:    asdutype.EventOfProtectionEquipment,
-			stable:      StableProtectionEvent,
-			prefix:      PrefixProtectionEvent,
+			stable:      StableEventOfProtectionEquipment,
+			prefix:      PrefixEventOfProtectionEquipment,
 			valueColumn: "event",
-			comment:     "保护设备事件（M_EP_TA_1 / M_EP_TB_1 / M_EP_TC_1）",
+			comment:     "继电保护事件（M_EP_TA_1=17 / M_EP_TD_1=38）",
 			valueCols: append(append([]tsdbx.Column{
-				{Name: "event", Kind: tsdbx.KindInt, Comment: "保护事件值"},
-			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件毫秒偏移"}),
+				{Name: "event", Kind: tsdbx.KindInt, Comment: "事件状态"},
+			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件经过时间，单位毫秒"}),
 			buildValues: func(body map[string]any) []any {
 				return append(append([]any{intValue(body["event"])}, qdpValues(body)...), intValue(body["msec"]))
 			},
 		},
 		{
 			dataType:    asdutype.PackedStartEventsOfProtectionEquipment,
-			stable:      StablePackedStartEvent,
-			prefix:      PrefixPackedStartEvent,
+			stable:      StablePackedStartEventsOfProtectionEquipment,
+			prefix:      PrefixPackedStartEventsOfProtectionEquipment,
 			valueColumn: "event",
-			comment:     "打包保护启动事件（M_EP_TD_1）",
+			comment:     "继电保护成组启动事件（M_EP_TB_1=18 / M_EP_TE_1=39）",
 			valueCols: append(append([]tsdbx.Column{
-				{Name: "event", Kind: tsdbx.KindInt, Comment: "保护启动事件值"},
-			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件毫秒偏移"}),
+				{Name: "event", Kind: tsdbx.KindInt, Comment: "成组启动事件位串，按设备点表解释"},
+			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件经过时间，单位毫秒"}),
 			buildValues: func(body map[string]any) []any {
 				return append(append([]any{intValue(body["event"])}, qdpValues(body)...), intValue(body["msec"]))
 			},
 		},
 		{
 			dataType:    asdutype.PackedOutputCircuitInfo,
-			stable:      StablePackedOutputCircuit,
-			prefix:      PrefixPackedOutputCircuit,
+			stable:      StablePackedOutputCircuitInfo,
+			prefix:      PrefixPackedOutputCircuitInfo,
 			valueColumn: "oci",
-			comment:     "打包输出回路信息（M_EP_TE_1）",
+			comment:     "继电保护成组输出电路信息（M_EP_TC_1=19 / M_EP_TF_1=40）",
 			valueCols: append(append([]tsdbx.Column{
-				{Name: "oci", Kind: tsdbx.KindInt, Comment: "输出回路信息（OCI）"},
-			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件毫秒偏移"}),
+				{Name: "oci", Kind: tsdbx.KindInt, Comment: "输出电路信息位串（OCI）"},
+			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件经过时间，单位毫秒"}),
 			buildValues: func(body map[string]any) []any {
 				return append(append([]any{intValue(body["oci"])}, qdpValues(body)...), intValue(body["msec"]))
 			},
 		},
 		{
 			dataType:    asdutype.PackedSinglePointWithSCD,
-			stable:      StablePackedSinglePoint,
-			prefix:      PrefixPackedSinglePoint,
+			stable:      StablePackedSinglePointWithSCD,
+			prefix:      PrefixPackedSinglePointWithSCD,
 			valueColumn: "scd",
-			comment:     "打包单点信息（M_PS_NA_1）",
+			comment:     "带变位检出的成组单点信息（M_PS_NA_1=20）",
 			valueCols: append([]tsdbx.Column{
-				{Name: "scd", Kind: tsdbx.KindInt, Comment: "带 SCD 的单点状态字"},
+				{Name: "scd", Kind: tsdbx.KindInt, Comment: "状态和状态变位检出（SCD）"},
 				{Name: "st", Kind: tsdbx.KindString, Comment: "scd 低 16 位状态字串（由 scd 派生）"},
 				{Name: "cd", Kind: tsdbx.KindString, Comment: "scd 高 16 位变位检出串（由 scd 派生）"},
 			}, qdsColumns()...),
@@ -311,7 +313,7 @@ func init() {
 		stable:      StableUnknown,
 		prefix:      PrefixUnknown,
 		valueColumn: "",
-		comment:     "未知 ASDU 兜底表：新类型未建模时落此表，避免丢数据",
+		comment:     "未知 ASDU 兜底表：未建模 asduTypeId 落此表，避免丢数据（pointType 20）",
 		buildValues: func(map[string]any) []any { return nil },
 		schema:      newSchema(StableUnknown, "", "未知 ASDU 兜底表：新类型未建模时落此表，避免丢数据", nil),
 	}
@@ -552,7 +554,7 @@ func qdsColumns() []tsdbx.Column {
 func qdpColumns() []tsdbx.Column {
 	return []tsdbx.Column{
 		{Name: "qdp", Kind: tsdbx.KindInt, Comment: "品质描述字（QDP）"},
-		{Name: "ei", Kind: tsdbx.KindBool, Comment: "事件标志（EI）"},
+		{Name: "ei", Kind: tsdbx.KindBool, Comment: "动作时间无效标志（EI）"},
 		{Name: "bl", Kind: tsdbx.KindBool, Comment: "闭锁标志"},
 		{Name: "sb", Kind: tsdbx.KindBool, Comment: "取代标志"},
 		{Name: "nt", Kind: tsdbx.KindBool, Comment: "非当前值标志"},

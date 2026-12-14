@@ -4678,7 +4678,7 @@ func (x *QueryPointStatsRes) GetNextPageToken() string {
 
 // QueryConsumptionReq 累计量统计请求（聚合级）。
 //
-// 只统计累计量点位（iec_counter 超表），无需指定 point_type。
+// 只统计累计量点位（iec_integrated_totals 超表），无需指定 point_type。
 // 窗口差值 = LAST(counter_reading) - FIRST(counter_reading)；
 // 发生复位（差值为负）、进位或人工调整的窗口差值丢弃，并置 counter_reset。
 // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
@@ -5579,7 +5579,7 @@ func (x *QueryCountStatsRes) GetSamples() []*CountSample {
 
 // QueryPointConsumptionReq 点位级累计量统计请求。
 //
-// 只统计累计量点位（iec_counter 超表），无需指定 point_type。
+// 只统计累计量点位（iec_integrated_totals 超表），无需指定 point_type。
 // 窗口差值 = LAST(counter_reading) - FIRST(counter_reading)；
 // 发生复位（差值为负）、进位或人工调整的窗口差值丢弃，并置 counter_reset。
 // scope.point_ids 必填且最多 200 个；返回结果为每点位每窗口一行。
@@ -7280,7 +7280,7 @@ func (x *ListTablesRes) GetTables() []*TableSummary {
 // TableSummary 超表摘要，用于对象树首屏展示。
 type TableSummary struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 超表名，例如 iec_measured_float。
+	// 超表名，例如 iec_measured_value_float。
 	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
 	// 超表业务说明，例如「短浮点测量值」。
 	Comment string `protobuf:"bytes,2,opt,name=comment,proto3" json:"comment,omitempty"`
@@ -7575,7 +7575,7 @@ func (x *TableColumn) GetIsValue() bool {
 // 需要每个超表的数据量与首末时间时，显式开启 include_data_metrics。
 type GetStorageStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 可选精确超表过滤，例如 iec_measured_float；空表示全部超表。
+	// 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
 	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
 	// 是否统计数据行数与首末时间。
 	//

@@ -25,7 +25,7 @@ func TestCategories(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
-	if got := PointTypeNameZh(0); got != "单点信息" {
+	if got := PointTypeNameZh(0); got != "单点遥信" {
 		t.Fatalf("PointTypeNameZh(0) = %q", got)
 	}
 	if got := ASDUTypeNameZh(13); got != "短浮点测量值" {
@@ -77,7 +77,7 @@ func TestAllPointTypeCh(t *testing.T) {
 		t.Fatalf("monitoring count = %d, want 12 (0~11)", monitoring)
 	}
 	// 单点覆盖 3 种时标变体，且是可查询的监视方向。
-	if got := byType[0]; !got.Monitoring || got.AsduTypeCount != 3 || got.Name != "SinglePoint" || got.NameZh != "单点信息" {
+	if got := byType[0]; !got.Monitoring || got.AsduTypeCount != 3 || got.Name != "SinglePoint" || got.NameZh != "单点遥信" {
 		t.Fatalf("pointType 0 = %+v, want monitoring single point with 3 ASDU variants", got)
 	}
 	// 累计量同样 3 种时标变体。
