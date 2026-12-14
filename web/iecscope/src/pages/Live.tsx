@@ -178,6 +178,31 @@ export function LivePage(props: Props) {
     updateFilter(tabId, 'pageSize', size)
   }
 
+  // 写入过滤条件并清空结果：游标只对产生它的那组条件成立，
+  // 条件变了必须连结果和游标一起清掉，否则「加载更多」会拿新条件
+  // 去续旧边界，翻出重复行或中间断层。
+  const updateFilterAndReset = (tabId: string, patch: Partial<TabData>) => {
+    setTabData((prev) => {
+      const next = new Map(prev)
+      const data = next.get(tabId)
+      if (!data) return prev
+      next.set(tabId, { ...data, ...patch, items: [], nextToken: '' })
+      return next
+    })
+  }
+
+  // 场站变化后装置、点位、设备都已失效，统一清空各 Tab 的结果与游标。
+  const resetAllTabs = () => {
+    setLinkIds([])
+    setTabData((prev) => {
+      const next = new Map(prev)
+      for (const [id, tab] of next) {
+        next.set(id, { ...tab, pointIds: [], deviceIds: [], items: [], nextToken: '' })
+      }
+      return next
+    })
+  }
+
   // 生成表格列
   const generateColumns = (pointType: PointType): ColumnsType<LatestItem> => {
     const columns: ColumnsType<LatestItem> = []
@@ -368,7 +393,7 @@ export function LivePage(props: Props) {
               stationId={props.stationId}
               linkIds={linkIds}
               value={data.pointIds}
-              onChange={(val) => updateFilter(tabId, 'pointIds', Array.isArray(val) ? val : (val ? [val] : []))}
+              onChange={(val) => updateFilterAndReset(tabId, { pointIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               placeholder="选择点位（可多选）"
               style={{ width: 300 }}
@@ -377,7 +402,7 @@ export function LivePage(props: Props) {
               settings={props.settings}
               stationId={props.stationId}
               value={data.deviceIds}
-              onChange={(val) => updateFilter(tabId, 'deviceIds', Array.isArray(val) ? val : (val ? [val] : []))}
+              onChange={(val) => updateFilterAndReset(tabId, { deviceIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               placeholder="选择设备"
               style={{ width: 250 }}
@@ -385,7 +410,7 @@ export function LivePage(props: Props) {
             <BusinessTypeSelect
               settings={props.settings}
               value={data.businessTypes}
-              onChange={(val) => updateFilter(tabId, 'businessTypes', Array.isArray(val) ? val : (val ? [val] : []))}
+              onChange={(val) => updateFilterAndReset(tabId, { businessTypes: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               style={{ width: 200 }}
             />
@@ -457,7 +482,11 @@ export function LivePage(props: Props) {
           <StationSelect
             settings={props.settings}
             value={props.stationId}
-            onChange={(val) => props.onStationChange(Array.isArray(val) ? val[0] || '' : val || '')}
+            onChange={(val) => {
+              props.onStationChange(Array.isArray(val) ? val[0] || '' : val || '')
+              // 场站变化后原装置不再有效，清空装置选择与各 Tab 的结果。
+              resetAllTabs()
+            }}
             style={{ width: 200 }}
           />
           <LinkSelect

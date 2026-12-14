@@ -64,6 +64,19 @@ export function RecordsPage(props: Props) {
     setActiveTabs((prev) => prev.map((t) => ({ ...t, pointType: PointType.UNKNOWN })))
   }
 
+  // 写入查询条件并清空结果：游标只对产生它的那组条件成立，
+  // 条件变了必须连结果和游标一起清掉，否则「加载更多」会拿新条件
+  // 去续旧边界，翻出重复行或中间断层。
+  const updateFilterAndReset = (tabId: string, patch: Partial<TabData>) => {
+    setTabData((prev) => {
+      const next = new Map(prev)
+      const data = next.get(tabId)
+      if (!data) return prev
+      next.set(tabId, { ...data, ...patch, records: [], nextToken: '' })
+      return next
+    })
+  }
+
   // 初始化 tab 数据
   const initTabData = (): TabData => {
     return {
@@ -198,14 +211,9 @@ export function RecordsPage(props: Props) {
     setTabData(updatedData)
   }
 
-  // 同时更新时间范围：连续两次 updateFilter 会基于同一份旧状态互相覆盖，这里一次性写入。
+  // 同时更新时间范围：起止时间一次性写入，避免两次 setState 基于同一份旧状态互相覆盖。
   const updateTimeRange = (tabId: string, start: dayjs.Dayjs, end: dayjs.Dayjs) => {
-    const data = tabData.get(tabId)
-    if (!data) return
-
-    const updatedData = new Map(tabData)
-    updatedData.set(tabId, { ...data, startTime: start, endTime: end })
-    setTabData(updatedData)
+    updateFilterAndReset(tabId, { startTime: start, endTime: end })
   }
 
   // 切换分页大小
@@ -413,7 +421,7 @@ export function RecordsPage(props: Props) {
                 linkIds={linkIds}
                 businessType={businessType || undefined}
                 value={data.pointId}
-                onChange={(val: string | string[]) => updateFilter(tabId, 'pointId', typeof val === 'string' ? val : '')}
+                onChange={(val: string | string[]) => updateFilterAndReset(tabId, { pointId: typeof val === 'string' ? val : '' })}
                 placeholder="选择点位"
                 style={{ width: 350 }}
                 disabled={!stationId}
@@ -448,7 +456,7 @@ export function RecordsPage(props: Props) {
             )}
             <Select
               value={data.desc ? 'desc' : 'asc'}
-              onChange={(val) => updateFilter(tabId, 'desc', val === 'desc')}
+              onChange={(val) => updateFilterAndReset(tabId, { desc: val === 'desc' })}
               style={{ width: 100 }}
               options={[
                 { label: '降序', value: 'desc' },
