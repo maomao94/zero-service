@@ -6,16 +6,18 @@
 
 - **连接设置**：Base URL 支持当前站点同源、本地直连和自定义环境；实时验证 `/v1/health`。
 - **网关状态**：顶栏实时显示网关可达性与耗时，点击可重新检测。
-- **接口测试**：按服务选择接口，展开能力分组，或直接跨服务搜索。选中接口后可查看请求与响应契约、编辑 JSON，并用 Ctrl/⌘ + Enter 执行请求。修改类接口保留二次确认。
+- **接口测试**：按服务选择接口，展开能力分组，或直接跨服务搜索。选中接口后可查看请求与响应契约、编辑 JSON，并用 Ctrl/⌘ + Enter 执行请求。修改类接口保留二次确认；内部运维方法额外展示「内部」标记与风险横幅。
 - **响应面板**：HTTP 状态、业务错误码、耗时、大小、`X-Request-Id`；数据/原始响应/错误说明/请求回显四个视图，JSON 语法高亮。
 - **请求历史**：最近 50 条，支持搜索、method 与状态过滤、回填重放；只存 method、data、状态等，不存 secret。
 - **应用管理**：JWT 鉴权，创建应用、启停、重置密钥、分页查询；secret 仅在创建/重置后展示一次，开启签名的应用在服务端 `SignKeyRevealEnabled=true` 时可审计查看当前 signKey。
 - **错误码速查**：BC=30 开放平台与常用 extproto 错误码、语义 HTTP 映射、处理建议和基础设施折叠规则。
 
-目录收录 62 个接口，包括 Podman 15 个、Modbus 23 个和 GIS 24 个。统一通过 `POST /v1/gateway` 执行。实际可调用的方法由当前环境配置决定。
+目录收录 114 个接口，包括 Podman 15 个、Modbus 23 个、GIS 24 个、IECScope 22 个和 IECCaller 30 个。统一通过 `POST /v1/gateway` 执行。实际可调用的方法由当前环境配置决定。
 
 - Modbus 支持 15 个 I/O 方法、3 个寄存器换算方法和 5 个链路配置管理方法。
 - GIS 的 24 个方法通过 `GisConf` 接入 GIS 服务。
+- IECScope 覆盖动环目录、时序查询、统计聚合、字典与存储运维；`queryRaw`、`deletePointSubtable`、`clearStableData` 等内部运维方法在目录中带「内部」标记和风险横幅。
+- IECCaller 覆盖 IEC 104 控制指令、点位映射、设备维护与字典查询。
 
 ## 技术栈与端口
 
@@ -82,10 +84,11 @@ bash deploy/nginx/build-web.sh openapi
 
 ## 开发约束
 
-1. `src/lib/methods.ts` 的 method 清单必须与 `app/openapi/internal/dispatch/registry.go` 人工同步。
+1. method 清单分文件维护：Podman / Modbus 在 `src/lib/methods.ts`，GIS 在 `src/lib/gisMethods.ts`，IECScope 在 `src/lib/iecscopeMethods.ts`，IECCaller 在 `src/lib/ieccallerMethods.ts`，均需与 `app/openapi/internal/dispatch` 人工同步。
 2. `src/lib/errors.ts` 必须与 `third_party/extproto.proto`、`common/errx/codec.go` 同步。
 3. 路径型站点不能按端口推导地址，生产访问必须使用 `/openapi/`；工作台通过 `VITE_OPENAPI_URL` 覆盖开发地址。
 4. 跨域直连需要 opengtw 开启 CORS；本地开发优先使用 Vite 同源代理。
+5. proto 注释标注「仅限内部运维 / 禁止通过开放网关对外暴露」的方法，目录保留调试入口但必须设置 `risk` 文案，页面会展示「内部运维」标记、风险横幅和独立确认弹窗。
 
 ## 目录
 
@@ -100,7 +103,10 @@ web/openapi/
     ├── pages/              # 应用管理、错误码速查
     ├── lib/
     │   ├── http.ts         # Basic/Bearer 请求、信封解析、健康检查
-    │   ├── methods.ts      # method 清单与示例（需与后端同步）
+    │   ├── methods.ts      # Podman / Modbus method 清单与示例（需与后端同步）
+    │   ├── gisMethods.ts   # GIS 24 个方法
+    │   ├── iecscopeMethods.ts  # IECScope 22 个方法
+    │   ├── ieccallerMethods.ts # IECCaller 30 个方法
     │   ├── errors.ts       # 错误码表
     │   ├── storage.ts      # localStorage 设置与历史
     │   └── format.ts       # 时间/大小/JSON 辅助

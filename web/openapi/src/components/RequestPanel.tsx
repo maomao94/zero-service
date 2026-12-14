@@ -1,4 +1,4 @@
-import { AlertTriangle, Braces, CheckCircle2, Eraser, Fingerprint, LoaderCircle, Play, RotateCcw, Wand2 } from 'lucide-react'
+import { AlertTriangle, Braces, CheckCircle2, Eraser, Fingerprint, LoaderCircle, Play, RotateCcw, ShieldAlert, Wand2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { minifyJsonText, parseJsonObject, prettyJsonText } from '../lib/format'
 import type { MethodDefinition, ToastKind } from '../types'
@@ -64,6 +64,7 @@ export default function RequestPanel({
             <span className="method-key">{method.key}</span>
             <h2>{method.label}</h2>
             {method.write && <span className="write-badge">写操作</span>}
+            {method.risk && <span className="internal-badge">内部运维</span>}
             {signed && <span className="sign-badge"><Fingerprint size={11} /> 请求签名</span>}
           </div>
           <p className="request-desc">{method.description}</p>
@@ -71,6 +72,12 @@ export default function RequestPanel({
             <div className="write-warning">
               <AlertTriangle size={15} />
               <span>该请求可能修改数据或设备状态，执行前需要确认。</span>
+            </div>
+          )}
+          {method.risk && (
+            <div className="write-warning danger">
+              <ShieldAlert size={15} />
+              <span>{method.risk}</span>
             </div>
           )}
         </div>
