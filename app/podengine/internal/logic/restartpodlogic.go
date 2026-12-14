@@ -5,12 +5,11 @@ import (
 
 	"zero-service/app/podengine/internal/svc"
 	"zero-service/app/podengine/podengine"
-	"zero-service/common/dockerx"
 	"zero-service/common/errx"
 	"zero-service/third_party/extproto"
 
+	"github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
-	"github.com/dromara/carbon/v2"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
@@ -38,8 +37,17 @@ func (l *RestartPodLogic) RestartPod(in *podengine.RestartPodReq) (*podengine.Re
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_RECORD_NOT_EXIST, "node: "+in.Node)
 	}
 
-	err = dockerClient.ContainerRestart(l.ctx, in.Id, container.StopOptions{})
+	options := container.StopOptions{}
+	if in.TimeoutSeconds > 0 {
+		timeout := int(in.TimeoutSeconds)
+		options.Timeout = &timeout
+	}
+
+	err = dockerClient.ContainerRestart(l.ctx, in.Id, options)
 	if err != nil {
+		if errdefs.IsNotFound(err) {
+			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_RECORD_NOT_EXIST, "container: %s 不存在", in.Id)
+		}
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_THIRD_PARTY, err, "failed to restart container")
 	}
 
@@ -48,37 +56,7 @@ func (l *RestartPodLogic) RestartPod(in *podengine.RestartPodReq) (*podengine.Re
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_THIRD_PARTY, err, "failed to inspect container after restart")
 	}
 
-	pod := &podengine.PodPb{
-		Id:    containerInfo.ID,
-		Name:  containerInfo.Name[1:], // Remove leading slash
-		Phase: podengine.PodPhasePb_POD_PHASE_RUNNING,
-		Containers: []*podengine.ContainerPb{
-			{
-				Name:  containerInfo.Name[1:],
-				Image: containerInfo.Config.Image,
-				State: &podengine.ContainerStatePb{
-					Running:      true,
-					Terminated:   false,
-					Waiting:      false,
-					Reason:       containerInfo.State.Status,
-					Message:      "",
-					StartedTime:  carbon.Parse(containerInfo.State.StartedAt).ToDateTimeString(),
-					FinishedTime: "",
-					ExitCode:     "0",
-				},
-				Ports:        dockerx.ExtractContainerPorts(containerInfo.NetworkSettings),
-				Env:          dockerx.ParseContainerEnv(containerInfo.Config.Env),
-				Args:         containerInfo.Config.Cmd,
-				Resources:    dockerx.ParseContainerResources(containerInfo.HostConfig.Resources),
-				VolumeMounts: dockerx.ExtractContainerVolumeMounts(containerInfo.Mounts),
-			},
-		},
-		Labels:       containerInfo.Config.Labels,
-		CreationTime: carbon.Parse(containerInfo.Created).ToDateTimeString(),
-		StartTime:    carbon.Parse(containerInfo.State.StartedAt).ToDateTimeString(),
-	}
-
 	return &podengine.RestartPodRes{
-		Pod: pod,
+		Pod: buildPodFromInspect(containerInfo, resolveNodeName(in.Node)),
 	}, nil
 }

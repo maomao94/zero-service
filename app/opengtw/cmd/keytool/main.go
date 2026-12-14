@@ -62,7 +62,7 @@ func usage() {
 用法:
   keytool reveal -f app/opengtw/etc/opengtw.yaml -app app_xxx
   keytool sign   -f app/opengtw/etc/opengtw.yaml -app app_xxx \
-                 -method pod.list -data '{"limit":10,"offset":0}' \
+                 -method pod.list -data '{"pageSize":10,"pageNum":1}' \
                  [-secret sec_xxx] [-send]
 
 子命令:

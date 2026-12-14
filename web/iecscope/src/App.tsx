@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, X } from 'lucide-react'
+import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, X } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
 import { useTheme } from './hooks/useTheme'
@@ -19,9 +19,10 @@ import { DictionaryPage } from './pages/Dictionary'
 import { CommandsPage } from './pages/Commands'
 import { BusinessTypesPage } from './pages/BusinessTypes'
 import { StoragePage } from './pages/Storage'
+import { ServiceManagementPage } from './pages/ServiceManagement'
 import { ErrorAlert } from './components/ErrorAlert'
 
-type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'sql' | 'dict' | 'commands' | 'businesstypes'
+type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'services' | 'sql' | 'dict' | 'commands' | 'businesstypes'
 
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   { key: 'records' as const, label: '原始记录', icon: FileText },
   { key: 'stats' as const, label: '统计分析', icon: BarChart3 },
   { key: 'storage' as const, label: '存储运维', icon: Database },
+  { key: 'services' as const, label: '服务管理', icon: Container },
   { key: 'sql' as const, label: 'SQL 管理器', icon: Terminal },
   { key: 'dict' as const, label: '数据字典', icon: BookOpen },
 ]
@@ -181,6 +183,8 @@ export function App() {
         return <SqlConsolePage settings={settings} onError={handleError} />
       case 'storage':
         return <StoragePage settings={settings} onError={handleError} />
+      case 'services':
+        return <ServiceManagementPage settings={settings} onError={handleError} />
       case 'dict':
         return <DictionaryPage settings={settings} onError={handleError} />
       case 'commands':

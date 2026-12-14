@@ -22,13 +22,15 @@ const (
 	// information_schema.ins_disk_usage）。不实现旧版本系统表缺失时的兼容/降级路径，
 	// 磁盘统计查询失败会让整个请求失败。
 	// defaultMetricsTimeout 单张超表数据指标默认超时。
-	// 实测 1 万子表、1400 万行约 4s，留出余量并保持在服务端 10s Timeout 之内。
-	defaultMetricsTimeout = 8 * time.Second
+	// 实测 1.1 万子表、3000 万行冷扫描约 22s（数据块未命中缓存），
+	// 须大于该耗时且小于服务端总体 30s Timeout，否则 COUNT(*) 结果会被判超时。
+	defaultMetricsTimeout = 25 * time.Second
 	// maxMetricsTimeout 单张超表数据指标最大超时，必须小于服务端总体 Timeout。
-	maxMetricsTimeout = 9 * time.Second
+	maxMetricsTimeout = 25 * time.Second
 	// metricsConcurrency 数据指标并发上限：COUNT/FIRST/LAST 会扫描数据块，
-	// 并发过高会同时给多个 vgroup 施压，4 路可覆盖 13 张超表且耗时可接受。
-	metricsConcurrency = 4
+	// 并发过高会同时给多个 vgroup 施压；8 路可让 13 张超表两批跑完，
+	// 同时保留连接池余量（taos 默认 MaxOpenConns=16）。
+	metricsConcurrency = 8
 )
 
 // stableNamePattern 校验超表名，只允许字母、数字与下划线，且不能以数字开头。

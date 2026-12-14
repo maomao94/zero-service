@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
 	"zero-service/app/podengine/internal/svc"
 	"zero-service/app/podengine/podengine"
 	"zero-service/common/dockerx"
@@ -11,10 +12,7 @@ import (
 	"zero-service/third_party/extproto"
 
 	"github.com/docker/docker/api/types/container"
-	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/network"
-	"github.com/docker/go-connections/nat"
-	"github.com/dromara/carbon/v2"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
@@ -33,8 +31,7 @@ func NewCreatePodLogic(ctx context.Context, svcCtx *svc.ServiceContext) *CreateP
 }
 
 func (l *CreatePodLogic) CreatePod(in *podengine.CreatePodReq) (*podengine.CreatePodRes, error) {
-	err := in.Validate()
-	if err != nil {
+	if err := in.Validate(); err != nil {
 		return nil, err
 	}
 	if len(in.Spec.Containers) == 0 {
@@ -47,143 +44,90 @@ func (l *CreatePodLogic) CreatePod(in *podengine.CreatePodReq) (*podengine.Creat
 
 	containerSpec := in.Spec.Containers[0]
 
+	restartPolicy := strings.ToLower(strings.TrimSpace(in.Spec.RestartPolicy))
+	if restartPolicy == "" {
+		restartPolicy = "no"
+	}
+	if _, ok := validRestartPolicies[restartPolicy]; !ok {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "不支持的重启策略: %s", in.Spec.RestartPolicy)
+	}
+
+	networkMode := strings.ToLower(strings.TrimSpace(in.Spec.NetworkMode))
+	if networkMode == "" {
+		networkMode = "bridge"
+	}
+	if _, ok := validNetworkModes[networkMode]; !ok {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "不支持的网络模式: %s", in.Spec.NetworkMode)
+	}
+
+	// 自定义网络名优先于 network_mode。
+	actualNetworkMode := networkMode
+	if name := strings.TrimSpace(in.Spec.NetworkName); name != "" {
+		actualNetworkMode = name
+	}
+	if (actualNetworkMode == "host" || actualNetworkMode == "none") && len(containerSpec.Ports) > 0 {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "host/none 网络模式不支持端口映射")
+	}
+
+	terminationGracePeriodSeconds := int(in.Spec.TerminationGracePeriodSeconds)
+	if terminationGracePeriodSeconds <= 0 {
+		terminationGracePeriodSeconds = 60
+	}
+
 	config := &container.Config{
 		Image:        containerSpec.Image,
 		Env:          dockerx.BuildEnvList(containerSpec.Env),
 		Cmd:          containerSpec.Args,
+		Entrypoint:   containerSpec.Entrypoint,
+		WorkingDir:   containerSpec.WorkingDir,
+		User:         containerSpec.User,
+		Hostname:     containerSpec.Hostname,
+		Tty:          containerSpec.Tty,
 		Labels:       in.Spec.Labels,
 		AttachStdin:  false,
 		AttachStdout: false,
 		AttachStderr: false,
-		Tty:          false,
 		OpenStdin:    false,
 		StdinOnce:    false,
 	}
-
-	networkMode := in.Spec.NetworkMode
-	if networkMode == "" {
-		networkMode = "bridge"
-	}
-
-	// Use NetworkName if provided
-	actualNetworkMode := networkMode
-	if in.Spec.NetworkName != "" {
-		actualNetworkMode = in.Spec.NetworkName
-	}
-
-	var portBindings nat.PortMap
-	if actualNetworkMode != "host" && actualNetworkMode != "none" {
-		portBindings = parsePorts(containerSpec.Ports)
-	}
-
-	// Parse resource limits
-	resources := parseResources(containerSpec.Resources)
-
-	// Parse volume mounts
-	mounts := parseVolumeMounts(containerSpec.VolumeMounts)
-
-	// Set termination grace period
-	terminationGracePeriodSeconds := int(in.Spec.TerminationGracePeriodSeconds)
-	if terminationGracePeriodSeconds <= 0 {
-		terminationGracePeriodSeconds = 60 // Default 10 seconds
-	}
+	config.StopTimeout = &terminationGracePeriodSeconds
 
 	hostConfig := &container.HostConfig{
-		PortBindings:  portBindings,
-		RestartPolicy: parseRestartPolicy(in.Spec.RestartPolicy),
+		PortBindings:  buildPortBindings(containerSpec.Ports),
+		RestartPolicy: parseRestartPolicy(restartPolicy),
 		AutoRemove:    false,
 		NetworkMode:   container.NetworkMode(actualNetworkMode),
 		Privileged:    false,
-		Resources:     resources,
-		Mounts:        mounts,
+		Resources:     parseResources(containerSpec.Resources),
+		Mounts:        buildMounts(containerSpec.Mounts),
 	}
 
-	// Set termination grace period in config
-	config.StopTimeout = &terminationGracePeriodSeconds
-
-	networkConfig := &network.NetworkingConfig{}
-
 	containerName := fmt.Sprintf("%s-%s", in.Name, strings.ToLower(containerSpec.Name))
-	resp, err := dockerClient.ContainerCreate(l.ctx, config, hostConfig, networkConfig, nil, containerName)
+	resp, err := dockerClient.ContainerCreate(l.ctx, config, hostConfig, &network.NetworkingConfig{}, nil, containerName)
 	if err != nil {
 		l.Errorf("Failed to create container: %v", err)
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_THIRD_PARTY, err, "failed to create container")
 	}
 
-	// Inspect the container to get information
 	containerInfo, err := dockerClient.ContainerInspect(l.ctx, resp.ID)
 	if err != nil {
 		l.Errorf("Failed to inspect container %s: %v", resp.ID, err)
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_THIRD_PARTY, err, "failed to inspect container")
 	}
 
-	pod := &podengine.PodPb{
-		Id:    containerInfo.ID,
-		Name:  in.Name,
-		Phase: podengine.PodPhasePb_POD_PHASE_PENDING,
-		Containers: []*podengine.ContainerPb{
-			{
-				Name:  containerSpec.Name,
-				Image: containerSpec.Image,
-				State: &podengine.ContainerStatePb{
-					Running:      false,
-					Terminated:   false,
-					Waiting:      true,
-					Reason:       containerInfo.State.Status,
-					Message:      "Container created but not started",
-					StartedTime:  "",
-					FinishedTime: "",
-					ExitCode:     "0",
-				},
-				Env:          containerSpec.Env,
-				Args:         containerSpec.Args,
-				Resources:    containerSpec.Resources,
-				VolumeMounts: containerSpec.VolumeMounts,
-			},
-		},
-		Labels:       in.Spec.Labels,
-		Annotations:  in.Spec.Annotations,
-		CreationTime: carbon.Parse(containerInfo.Created).ToDateTimeString(),
-		StartTime:    "",
-	}
-
 	return &podengine.CreatePodRes{
-		Pod: pod,
+		Pod: buildPodFromInspect(containerInfo, resolveNodeName(in.Node)),
 	}, nil
-}
-
-func parsePorts(ports []string) nat.PortMap {
-	portMap := make(nat.PortMap)
-	for _, port := range ports {
-		parts := strings.Split(port, ":")
-		if len(parts) == 2 {
-			hostPort := parts[0]
-			containerPort := parts[1]
-			portMap[nat.Port(containerPort+"/tcp")] = []nat.PortBinding{
-				{
-					HostIP:   "0.0.0.0",
-					HostPort: hostPort,
-				},
-			}
-		}
-	}
-	return portMap
 }
 
 func parseRestartPolicy(policy string) container.RestartPolicy {
 	switch strings.ToLower(policy) {
 	case "always":
-		return container.RestartPolicy{
-			Name: "always",
-		}
+		return container.RestartPolicy{Name: "always"}
 	case "onfailure":
-		return container.RestartPolicy{
-			Name: "on-failure",
-		}
+		return container.RestartPolicy{Name: "on-failure"}
 	default:
-		return container.RestartPolicy{
-			Name: "no",
-		}
+		return container.RestartPolicy{Name: "no"}
 	}
 }
 
@@ -263,26 +207,4 @@ func parseCpuShares(cpuRequest string) int64 {
 		return 0
 	}
 	return int64(cpu * 1024)
-}
-
-func parseVolumeMounts(volumeMounts []string) []mount.Mount {
-	var mounts []mount.Mount
-	for _, mountStr := range volumeMounts {
-		parts := strings.Split(mountStr, ":")
-		if len(parts) >= 2 {
-			hostPath := parts[0]
-			containerPath := parts[1]
-			readOnly := false
-			if len(parts) == 3 && parts[2] == "ro" {
-				readOnly = true
-			}
-			mounts = append(mounts, mount.Mount{
-				Type:     mount.TypeBind,
-				Source:   hostPath,
-				Target:   containerPath,
-				ReadOnly: readOnly,
-			})
-		}
-	}
-	return mounts
 }

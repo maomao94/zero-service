@@ -47,7 +47,7 @@ func TestRegistryUnknownMethod(t *testing.T) {
 
 func TestRegistryInvalidData(t *testing.T) {
 	registry := NewRegistry(&fakePodEngine{}, nil, nil, nil, nil)
-	for _, data := range []string{`{"limit":"abc"}`, `{`} {
+	for _, data := range []string{`{"pageSize":"abc"}`, `{`} {
 		_, err := registry.Invoke(context.Background(), MethodPodList, data)
 		if !errx.IsErrorByPbCode(err, extproto.Code__1_00_PARAM) {
 			t.Fatalf("data %s error = %v, want 100020", data, err)
@@ -59,7 +59,7 @@ func TestRegistryInvalidData(t *testing.T) {
 // 既不报错，也不会透传给下游（proto 消息无对应槽位）。
 func TestRegistryIgnoresUnknownFields(t *testing.T) {
 	registry := NewRegistry(&fakePodEngine{listRes: &podengine.ListPodsRes{}}, nil, nil, nil, nil)
-	if _, err := registry.Invoke(context.Background(), MethodPodList, `{"unknownField":1,"limit":10}`); err != nil {
+	if _, err := registry.Invoke(context.Background(), MethodPodList, `{"unknownField":1,"legacyLimit":10}`); err != nil {
 		t.Fatalf("unknown field should be ignored, got error: %v", err)
 	}
 }
@@ -77,7 +77,7 @@ func TestRegistryEmptyData(t *testing.T) {
 
 func TestRegistryRelaysPodList(t *testing.T) {
 	registry := NewRegistry(&fakePodEngine{listRes: &podengine.ListPodsRes{Total: 1}}, nil, nil, nil, nil)
-	msg, err := registry.Invoke(context.Background(), MethodPodList, `{"limit":100}`)
+	msg, err := registry.Invoke(context.Background(), MethodPodList, `{"pageSize":100}`)
 	if err != nil {
 		t.Fatalf("invoke error = %v", err)
 	}
@@ -90,6 +90,36 @@ func TestRegistryPropagatesDownstreamError(t *testing.T) {
 	registry := NewRegistry(&fakePodEngine{listErr: errors.New("boom")}, nil, nil, nil, nil)
 	if _, err := registry.Invoke(context.Background(), MethodPodList, `{}`); err == nil {
 		t.Fatal("expected downstream error")
+	}
+}
+
+func TestRegistryRelaysPodLifecycle(t *testing.T) {
+	conn := &recordingConn{}
+	registry := NewRegistry(podengine.NewPodEngineClient(conn), nil, nil, nil, nil)
+	for _, tc := range []struct {
+		method string
+		data   string
+		rpc    string
+	}{
+		{MethodPodCreate, `{"name":"demo","spec":{"containers":[{"name":"app","image":"nginx"}],"restartPolicy":"no","networkMode":"bridge"}}`, "/podengine.PodEngine/CreatePod"},
+		{MethodPodListNodes, `{"includeStats":true}`, "/podengine.PodEngine/ListNodes"},
+		{MethodPodStart, `{"id":"abc"}`, "/podengine.PodEngine/StartPod"},
+		{MethodPodStop, `{"id":"abc"}`, "/podengine.PodEngine/StopPod"},
+		{MethodPodRestart, `{"id":"abc"}`, "/podengine.PodEngine/RestartPod"},
+		{MethodPodPause, `{"id":"abc"}`, "/podengine.PodEngine/PausePod"},
+		{MethodPodUnpause, `{"id":"abc"}`, "/podengine.PodEngine/UnpausePod"},
+		{MethodPodLogs, `{"id":"abc","tail":100}`, "/podengine.PodEngine/GetPodLogs"},
+		{MethodPodDelete, `{"id":"abc"}`, "/podengine.PodEngine/DeletePod"},
+		{MethodImagePull, `{"reference":"nginx:1.27"}`, "/podengine.PodEngine/PullImage"},
+		{MethodImageRemove, `{"id":"abc"}`, "/podengine.PodEngine/RemoveImage"},
+	} {
+		conn.method = ""
+		if _, err := registry.Invoke(context.Background(), tc.method, tc.data); err != nil {
+			t.Fatalf("%s: invoke error = %v", tc.method, err)
+		}
+		if conn.method != tc.rpc {
+			t.Fatalf("%s: downstream = %s, want %s", tc.method, conn.method, tc.rpc)
+		}
 	}
 }
 
@@ -122,4 +152,51 @@ func TestRegistryRelaysModbusWrite(t *testing.T) {
 	if string(res.Results) != string([]byte{0xFF, 0x00}) {
 		t.Fatalf("unexpected response: %v", res)
 	}
+}
+
+func TestPodmanRoutesCoverAllRPCs(t *testing.T) {
+	conn := &recordingConn{}
+	registry := NewRegistry(podengine.NewPodEngineClient(conn), nil, nil, nil, nil)
+	service := podengine.File_podengine_proto.Services().ByName("PodEngine")
+	if service == nil {
+		t.Fatal("PodEngine service descriptor not found")
+	}
+	for i := 0; i < service.Methods().Len(); i++ {
+		rpc := service.Methods().Get(i)
+		key := podMethodKey(string(rpc.Name()))
+		t.Run(key, func(t *testing.T) {
+			conn.method = ""
+			if _, err := registry.Invoke(context.Background(), key, `{}`); err != nil {
+				t.Fatalf("method %s not routed: %v", key, err)
+			}
+			want := "/podengine.PodEngine/" + string(rpc.Name())
+			if conn.method != want {
+				t.Fatalf("method %s routed to %s, want %s", key, conn.method, want)
+			}
+		})
+	}
+}
+
+// podMethodKeys 显式维护 RPC 到开放 method 的映射；
+// 新增 RPC 时若忘记注册路由，TestPodmanRoutesCoverAllRPCs 会直接失败。
+var podMethodKeys = map[string]string{
+	"CreatePod":   MethodPodCreate,
+	"ListPods":    MethodPodList,
+	"GetPod":      MethodPodGet,
+	"GetPodStats": MethodPodStats,
+	"GetPodLogs":  MethodPodLogs,
+	"StartPod":    MethodPodStart,
+	"StopPod":     MethodPodStop,
+	"RestartPod":  MethodPodRestart,
+	"PausePod":    MethodPodPause,
+	"UnpausePod":  MethodPodUnpause,
+	"DeletePod":   MethodPodDelete,
+	"ListNodes":   MethodPodListNodes,
+	"ListImages":  MethodImageList,
+	"PullImage":   MethodImagePull,
+	"RemoveImage": MethodImageRemove,
+}
+
+func podMethodKey(name string) string {
+	return podMethodKeys[name]
 }

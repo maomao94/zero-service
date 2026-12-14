@@ -74,7 +74,7 @@ export default function MethodPicker({ methods, activeKey, onSelect }: MethodPic
                     setExpanded({})
                   }}
                 >
-                  <span className="method-copy"><b>{method.label}</b><small>{method.key}</small></span>
+                  <span className="method-copy"><b>{method.label}{method.risk && <em className="method-risk">内部</em>}</b><small>{method.key}</small></span>
                 </button>
               ))}
             </details>

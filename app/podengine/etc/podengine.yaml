@@ -16,5 +16,9 @@ NacosConfig:
   PassWord: nacos
   NamespaceId: public
   ServiceName: pod-engine
-DockerConfig:
-  config_1: tcp://127.0.0.1:2375
+# Docker 节点注册表 pod_node 关系库配置。
+# 未配置 DB 时仅支持 local 节点；配置后按 nodeSyncInterval（30s）热加载，
+# 节点增删改无需重启服务。local 节点由运行环境提供，不要写入 pod_node 表。
+# DB:
+#   DataSource: postgres://user:pass@127.0.0.1:5432/zero?sslmode=disable&TimeZone=Asia/Shanghai
+#   LogLevel: error

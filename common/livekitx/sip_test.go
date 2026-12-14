@@ -98,9 +98,9 @@ func TestSIPTrunkCRUD(t *testing.T) {
 
 	// 3. 列出 trunk
 	t.Log("列出 trunk...")
-	listRes, err := sip.ListSIPTrunk(ctx, &livekit.ListSIPTrunkRequest{})
+	listRes, err := sip.ListSIPInboundTrunk(ctx, &livekit.ListSIPInboundTrunkRequest{})
 	if err != nil {
-		t.Fatalf("ListSIPTrunk: %v", err)
+		t.Fatalf("ListSIPInboundTrunk: %v", err)
 	}
 	t.Logf("trunk count: %d", len(listRes.Items))
 	for _, trunk := range listRes.Items {
@@ -145,15 +145,17 @@ func TestSIPDispatchRuleCRUD(t *testing.T) {
 	// 2. 创建 dispatch rule（fixed 模式，所有来电进入 sip-test-room）
 	t.Log("创建 dispatch rule...")
 	ruleRes, err := sip.CreateSIPDispatchRule(ctx, &livekit.CreateSIPDispatchRuleRequest{
-		Rule: &livekit.SIPDispatchRule{
-			Rule: &livekit.SIPDispatchRule_DispatchRuleDirect{
-				DispatchRuleDirect: &livekit.SIPDispatchRuleDirect{
-					RoomName: "sip-test-room",
+		DispatchRule: &livekit.SIPDispatchRuleInfo{
+			Rule: &livekit.SIPDispatchRule{
+				Rule: &livekit.SIPDispatchRule_DispatchRuleDirect{
+					DispatchRuleDirect: &livekit.SIPDispatchRuleDirect{
+						RoomName: "sip-test-room",
+					},
 				},
 			},
+			TrunkIds: []string{trunkRes.SipTrunkId},
+			Name:     "test-dispatch-rule",
 		},
-		TrunkIds: []string{trunkRes.SipTrunkId},
-		Name:     "test-dispatch-rule",
 	})
 	if err != nil {
 		t.Fatalf("CreateSIPDispatchRule: %v", err)

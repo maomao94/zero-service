@@ -1,18 +1,18 @@
 package logic
 
 import (
+	"cmp"
 	"context"
-	"fmt"
+	"slices"
 	"strings"
+
 	"zero-service/app/podengine/internal/svc"
 	"zero-service/app/podengine/podengine"
-	"zero-service/common/dockerx"
 	"zero-service/common/errx"
 	"zero-service/third_party/extproto"
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/filters"
-	"github.com/dromara/carbon/v2"
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
@@ -58,7 +58,19 @@ func (l *ListPodsLogic) ListPods(in *podengine.ListPodsReq) (*podengine.ListPods
 
 	// Add label filters if provided
 	for key, value := range in.Labels {
-		filter.Add("label", fmt.Sprintf("%s=%s", key, value))
+		filter.Add("label", key+"="+value)
+	}
+
+	// Add state filters if provided
+	for _, state := range in.States {
+		state = strings.ToLower(strings.TrimSpace(state))
+		if state == "" {
+			continue
+		}
+		if _, ok := validContainerStates[state]; !ok {
+			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "不支持的容器状态: %s", state)
+		}
+		filter.Add("status", state)
 	}
 
 	containers, err := dockerClient.ContainerList(l.ctx, container.ListOptions{
@@ -70,70 +82,61 @@ func (l *ListPodsLogic) ListPods(in *podengine.ListPodsReq) (*podengine.ListPods
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_THIRD_PARTY, err, "failed to list containers")
 	}
 
-	var items []*podengine.ListPodItemPb
-	for _, container := range containers {
-		containerName := strings.TrimPrefix(container.Names[0], "/")
-		phase := getPodPhaseFromStatus(container.State)
+	// 列表默认按创建时间倒序，最新创建的容器排在最前面。
+	slices.SortFunc(containers, func(a, b container.Summary) int {
+		return cmp.Compare(b.Created, a.Created)
+	})
 
-		// 构建端口字符串
-		var ports []string
-		for _, port := range container.Ports {
-			if port.PublicPort > 0 {
-				ports = append(ports, fmt.Sprintf("%s:%d->%d/%s", port.IP, port.PublicPort, port.PrivatePort, port.Type))
-			} else {
-				ports = append(ports, fmt.Sprintf("%d/%s", port.PrivatePort, port.Type))
+	node := resolveNodeName(in.Node)
+	keyword := strings.ToLower(strings.TrimSpace(in.Keyword))
+	items := make([]*podengine.ListPodItemPb, 0, len(containers))
+	for _, item := range containers {
+		name := containerName(item.Names, item.ID)
+		if keyword != "" &&
+			!strings.Contains(strings.ToLower(name), keyword) &&
+			!strings.Contains(strings.ToLower(item.Image), keyword) &&
+			!strings.Contains(strings.ToLower(item.ID), keyword) {
+			continue
+		}
+
+		networkMode := ""
+		if item.HostConfig.NetworkMode != "" {
+			networkMode = item.HostConfig.NetworkMode
+		}
+
+		exitCode := int32(0)
+		if item.State == container.StateExited {
+			if code, ok := parseExitCodeFromStatus(item.Status); ok {
+				exitCode = code
 			}
 		}
 
-		item := &podengine.ListPodItemPb{
-			Id:          container.ID,
-			Name:        containerName,
-			Phase:       phase,
-			Image:       container.Image,
-			ImageId:     container.ImageID,
-			Command:     container.Command,
-			Ports:       ports,
-			SizeRw:      container.SizeRw,
-			SizeRootFs:  container.SizeRootFs,
-			Labels:      container.Labels,
-			State:       container.State,
-			Status:      container.Status,
-			NetworkMode: container.HostConfig.NetworkMode,
-			Mounts:      dockerx.ExtractContainerVolumeMounts(container.Mounts),
-		}
-		if container.Created > 0 {
-			createTime := carbon.CreateFromTimestamp(container.Created)
-			if createTime.IsValid() {
-				item.CreateTime = createTime.ToDateTimeString()
-			}
-		}
-		items = append(items, item)
-	}
-	total := len(items)
-	if in.Offset > int32(total) {
-		items = []*podengine.ListPodItemPb{}
-	} else {
-		end := min(in.Offset+in.Limit, int32(total))
-		items = items[in.Offset:end]
+		items = append(items, &podengine.ListPodItemPb{
+			Id:          item.ID,
+			Name:        name,
+			Node:        node,
+			Phase:       podPhaseFromSummary(item.State, item.Status),
+			CreateTime:  formatUnixTime(item.Created),
+			Image:       item.Image,
+			ImageId:     item.ImageID,
+			Command:     item.Command,
+			Ports:       portBindingsFromSummary(item.Ports),
+			Labels:      item.Labels,
+			State:       string(item.State),
+			Status:      item.Status,
+			NetworkMode: networkMode,
+			Mounts:      mountsFromContainer(item.Mounts),
+			ExitCode:    exitCode,
+		})
 	}
 
+	pageSize, pageNum := normalizePage(in.PageSize, in.PageNum, 100)
+	paged := pageItems(items, pageSize, pageNum)
+	if in.IncludeStats {
+		enrichPodStats(l.ctx, dockerClient, paged)
+	}
 	return &podengine.ListPodsRes{
-		Items: items,
-		Total: int32(total),
+		Items: paged,
+		Total: int64(len(items)),
 	}, nil
-}
-
-func getPodPhaseFromStatus(state string) podengine.PodPhasePb {
-	switch state {
-	case "running":
-		return podengine.PodPhasePb_POD_PHASE_RUNNING
-	case "exited":
-		return podengine.PodPhasePb_POD_PHASE_SUCCEEDED
-	case "created":
-		return podengine.PodPhasePb_POD_PHASE_PENDING
-	case "stopped":
-		return podengine.PodPhasePb_POD_PHASE_STOPPED
-	default:
-		return podengine.PodPhasePb_POD_PHASE_UNKNOWN
-	}
 }

@@ -8,6 +8,7 @@ import (
 	"zero-service/common/errx"
 	"zero-service/third_party/extproto"
 
+	"github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
 	"github.com/zeromicro/go-zero/core/logx"
 )
@@ -43,6 +44,9 @@ func (l *DeletePodLogic) DeletePod(in *podengine.DeletePodReq) (*podengine.Delet
 
 	err = dockerClient.ContainerRemove(l.ctx, in.Id, removeOptions)
 	if err != nil {
+		if errdefs.IsNotFound(err) {
+			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_RECORD_NOT_EXIST, "container: %s 不存在", in.Id)
+		}
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_THIRD_PARTY, err, "failed to delete container")
 	}
 
