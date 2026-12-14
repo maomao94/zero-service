@@ -33,9 +33,35 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// errKindIECRejected IEC104 从站命令拒绝的错误类别（wire 值）。
+// errKindIEC* IEC104 业务错误类别（wire 值）。
 // 业务错误类别由 app 注册（不在 mqttx/broadcast SDK 内置），此处保持迁移前 wire 语义不变。
-const errKindIECRejected = "iec_rejected"
+const (
+	// errKindIECRejected 从站否定确认。
+	errKindIECRejected = "iec_rejected"
+	// errKindIECNotConnected 客户端未连接（链路未建立或已断开）。
+	errKindIECNotConnected = "iec_not_connected"
+	// errKindIECNotStarted 链路已连接但数据传输未激活（未收到 START_DT 确认）。
+	errKindIECNotStarted = "iec_not_started"
+)
+
+// registerBroadcastErrorKinds 注册 IEC104 业务错误类别：输出侧把错误归一为 kind，
+// 输入侧按 kind 还原为同一个领域错误，保证跨节点 errors.Is 判定仍然成立。
+func registerBroadcastErrorKinds() {
+	broadcast.RegisterErrorKind(&client.CommandRejectedError{}, errKindIECRejected, func(msg string) error {
+		return &client.CommandRejectedError{
+			Cot:        extractCotFromError(msg),
+			IsNegative: true,
+			Status:     client.AckRejected,
+		}
+	})
+	// 链路状态错误的原因文案由 DescribeSendError 统一生成，还原为哨兵即可，无需重复携带文本。
+	broadcast.RegisterErrorKind(client.NotConnected, errKindIECNotConnected, func(string) error {
+		return client.NotConnected
+	})
+	broadcast.RegisterErrorKind(client.NotStarted, errKindIECNotStarted, func(string) error {
+		return client.NotStarted
+	})
+}
 
 type ServiceContext struct {
 	Config              config.Config
@@ -86,14 +112,8 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		svcCtx.MqttClient = mqttx.MustNewClient(cfg)
 		svcCtx.Broadcaster = broadcast.NewBroadcaster(svcCtx.MqttClient, svcCtx.broadcastInstanceId,
 			broadcast.WithPrefix(svcCtx.broadcastPrefix))
-		// 注册 ieccaller 业务错误类别：IEC104 从站命令拒绝（输出/输入双向映射）
-		broadcast.RegisterErrorKind(&client.CommandRejectedError{}, errKindIECRejected, func(msg string) error {
-			return &client.CommandRejectedError{
-				Cot:        extractCotFromError(msg),
-				IsNegative: true,
-				Status:     client.AckRejected,
-			}
-		})
+		// 注册 ieccaller 业务错误类别：IEC104 从站命令拒绝、链路未连接、数据传输未激活（输出/输入双向映射）
+		registerBroadcastErrorKinds()
 		// 闭环：注册业务 executor（minimal 依赖不注入 ServiceContext）并挂载广播消费
 		// （防回环 + method→executor 路由 + ack 回发由 broadcast SDK 骨架负责）
 		iecmqtt.NewBroadcast(svcCtx.ClientManager, svcCtx.DevicePointMappingStore).RegisterExecutors(svcCtx.Broadcaster)

@@ -305,13 +305,19 @@ gRPC 调用失败时，返回的错误码和 HTTP 状态码如下：
 | 同一点位重复下发 | 100142 | 409 | Aborted | 同一控制点已有未完成命令 |
 | 找不到 IEC 客户端 | 100180 | 503 | Unavailable | 未连接到目标从站 |
 | 获取客户端失败 | 100180 | 503 | Unavailable | ClientManager 返回错误 |
+| 链路未连接/未激活 | 100183 | 503 | Unavailable | msg 携带具体原因，如客户端未连接、未收到 START_DT 确认 |
 | 第三方服务异常 | 100183 | 503 | Unavailable | 其他 IEC 协议层错误 |
 
 错误消息格式示例：
 
 ```
 IEC命令被设备拒绝: command rejected: cot=UnknownTypeID isNegative=true typeId=46 coa=1 ioa=1001
+IEC发送总召唤失败(10.0.0.10:2404): IEC客户端未连接，目标链路未建立或已断开
 ```
+
+控制类指令（测试、总召唤、累计量召唤、读命令、通用命令，以及 7 个带类型命令）失败时，`msg` 会携带目标链路 `host:port` 与协议栈返回的具体原因，无需查服务端日志即可判断是链路未连接、数据传输未激活、ASDU 参数越界还是从站拒绝。
+
+集群模式下，执行节点还会通过 ACK 的 `errorKind` 回传业务错误类别：`iec_not_connected`、`iec_not_started` 会让请求节点还原出同一个 `client.NotConnected` / `client.NotStarted` 错误，可直接用 `errors.Is` 判断；从站拒绝仍为 `iec_rejected`。跨进程无法传递原始 error 对象，其余错误以 `errorKind=unknown` + `error` 文本回传。
 
 ## 14. 全量 TypeId 双向对照表
 
@@ -375,7 +381,7 @@ IEC命令被设备拒绝: command rejected: cot=UnknownTypeID isNegative=true ty
 
 ---
 
-- **文档版本**：v2.1.0（2026-12-10）
+- **文档版本**：v2.1.1（2026-12-14）
 - **协议版本**：IEC 60870-5-104
 
 相关文档：

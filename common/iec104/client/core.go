@@ -305,6 +305,8 @@ func (c *Client) sendWithAck(ctx context.Context, coa uint16, typeId asdu.TypeID
 			return nil, err
 		}
 		if err = c.doSend(cmd); err != nil {
+			// 发送阶段就失败时释放占位，避免同一点位下次下发被误判为重复命令（100142）。
+			c.cmdReplyPool.Reject(key, err)
 			return nil, err
 		}
 		return promise.Await(ctx)
