@@ -35,7 +35,7 @@ func (s *CronService) Start() {
 					).Errorf("get iec104 client failed | 获取 IEC104 客户端失败, error: %v", err)
 					continue
 				}
-				if !cli.IsConnected() {
+				if !cli.IsRunning() {
 					continue
 				}
 				for _, v := range serverCfg.IcCoaList {
@@ -72,7 +72,7 @@ func (s *CronService) Start() {
 					).Errorf("get iec104 client failed | 获取 IEC104 客户端失败, error: %v", err)
 					continue
 				}
-				if !cli.IsConnected() {
+				if !cli.IsRunning() {
 					continue
 				}
 				for _, v := range serverCfg.CcCoaList {

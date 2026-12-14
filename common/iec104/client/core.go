@@ -177,8 +177,11 @@ func (c *Client) initClient104() (*cs104.Client, error) {
 	client104.SetLogProvider(iec104.NewLogProvider(ctx))
 
 	// 设置连接事件处理器
+	// running 表示“数据传输已激活”而非“TCP 已连接”：
+	// TCP 建立后只发起 START_DT 握手，收到 START_DT_CONFIRM 后才置 running，
+	// 避免握手窗口内被下游误认为可以下发命令。
 	client104.SetOnConnectHandler(func(_ *cs104.Client) {
-		c.running.Store(true)
+		c.running.Store(false)
 		// 发送START_DT帧，建立数据传输
 		client104.SendStartDt()
 		c.onConnectionEvent(EventConnected)
@@ -189,7 +192,12 @@ func (c *Client) initClient104() (*cs104.Client, error) {
 		c.onConnectionEvent(EventDisconnected)
 	})
 
-	client104.SetServerActiveHandler(func(_ *cs104.Client) {
+	client104.SetServerActiveHandler(func(cli *cs104.Client) {
+		// 库在收到 START_DT_CONFIRM 后置 isActive=active 并异步回调本处理器；
+		// 若回调时链路已断开则忽略，避免旧连接的确认把 running 提前置位。
+		if cli.IsConnected() {
+			c.running.Store(true)
+		}
 		c.onConnectionEvent(EventServerActive)
 	})
 
@@ -215,7 +223,10 @@ func (c *Client) Connect() error {
 // Close 关闭客户端连接
 func (c *Client) Close() error {
 	c.cmdReplyPool.Close()
-	c.client104.SendStopDt()
+	// 仅在线路仍连接时发送 STOP_DT，断链后投递的 U 帧不会被发送出去
+	if c.IsConnected() {
+		c.client104.SendStopDt()
+	}
 	return c.client104.Close()
 }
 
@@ -224,7 +235,7 @@ func (c *Client) IsConnected() bool {
 	return c.client104.IsConnected()
 }
 
-// IsRunning 检查客户端是否运行
+// IsRunning 检查数据传输是否已激活（已收到 START_DT_CONFIRM）
 func (c *Client) IsRunning() bool {
 	return c.running.Load()
 }
@@ -444,6 +455,10 @@ type command struct {
 func (c *Client) doSend(cmd *command) error {
 	if !c.IsConnected() {
 		return NotConnected
+	}
+	// 库层也会以 ErrNotActive 拦截未激活的 ASDU，这里提前返回可重试语义错误
+	if !c.running.Load() {
+		return NotStarted
 	}
 
 	coa := activationCoa()

@@ -7,6 +7,9 @@ import (
 
 var (
 	NotConnected = errors.New("the service request can not be executed because the client is not yet connected")
+	// NotStarted 表示 TCP 已连接但数据传输尚未激活（未收到 START_DT_CONFIRM），
+	// 属于可重试的临时状态，通常出现在链路重连后的握手窗口内。
+	NotStarted = errors.New("the service request can not be executed because the client has not activated data transfer")
 )
 
 // CommandRejectedError represents an IEC 104 command rejection from the slave station.
