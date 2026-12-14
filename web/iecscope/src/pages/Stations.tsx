@@ -1,10 +1,18 @@
 import { useState } from 'react'
 import { Card, Table, Button, Input, Space, Statistic, Row, Col, message } from 'antd'
-import { SearchOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons'
+import {
+  SearchOutlined,
+  ReloadOutlined,
+  LinkOutlined,
+  ThunderboltOutlined,
+  SendOutlined,
+} from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { StationItem } from '../types'
+import { LinkCommandModal, LINK_COMMAND_DEFS } from '../components'
+import type { LinkCommandDef } from '../components'
 
 interface Props {
   settings: Settings
@@ -12,10 +20,18 @@ interface Props {
   onOpenLinks: (stationId: string) => void
 }
 
+interface PendingCommand {
+  def: LinkCommandDef
+  station: StationItem
+}
+
 export function StationsPage(props: Props) {
   const [stationId, setStationId] = useState('')
   const [items, setItems] = useState<StationItem[]>([])
   const [loading, setLoading] = useState(false)
+
+  // 场站只是命令入口，弹窗内必须先选择该场站下的装置
+  const [pending, setPending] = useState<PendingCommand | null>(null)
 
   async function query() {
     setLoading(true)
@@ -43,7 +59,7 @@ export function StationsPage(props: Props) {
       title: '场站标识',
       dataIndex: 'stationId',
       key: 'stationId',
-      width: 200,
+      width: 180,
       fixed: 'left',
       render: (text) => <strong style={{ color: '#1890ff' }}>{text}</strong>,
     },
@@ -66,17 +82,37 @@ export function StationsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 120,
+      width: 300,
       fixed: 'right',
       render: (_, record) => (
-        <Button
-          type="link"
-          size="small"
-          icon={<LinkOutlined />}
-          onClick={() => props.onOpenLinks(record.stationId)}
-        >
-          查看装置
-        </Button>
+        <Space size={0}>
+          <Button
+            type="link"
+            size="small"
+            icon={<LinkOutlined />}
+            onClick={() => props.onOpenLinks(record.stationId)}
+          >
+            查看装置
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<ThunderboltOutlined />}
+            disabled={record.linkCount < 1}
+            onClick={() => setPending({ def: LINK_COMMAND_DEFS.test, station: record })}
+          >
+            测试命令
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<SendOutlined />}
+            disabled={record.linkCount < 1}
+            onClick={() => setPending({ def: LINK_COMMAND_DEFS.interrogation, station: record })}
+          >
+            总召唤
+          </Button>
+        </Space>
       ),
     },
   ]
@@ -86,7 +122,7 @@ export function StationsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>场站概览</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          查询已映射的场站及其装置、点位统计
+          查询已映射的场站及其装置、点位统计；下发链路命令前先选择装置
         </p>
       </div>
 
@@ -143,9 +179,21 @@ export function StationsPage(props: Props) {
             pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
           }}
           locale={{ emptyText: '点击「查询场站」加载目录' }}
-          scroll={{ x: 600 }}
+          scroll={{ x: 800 }}
         />
       </Card>
+
+      {pending && (
+        <LinkCommandModal
+          open
+          settings={props.settings}
+          def={pending.def}
+          stationId={pending.station.stationId}
+          onClose={() => setPending(null)}
+          onError={props.onError}
+          onSent={() => props.onError('')}
+        />
+      )}
     </div>
   )
 }

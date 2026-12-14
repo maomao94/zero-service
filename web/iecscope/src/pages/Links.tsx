@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Card, Table, Button, Space, Statistic, Row, Col, message } from 'antd'
-import { SearchOutlined, ReloadOutlined, LinkOutlined } from '@ant-design/icons'
+import { SearchOutlined, ReloadOutlined, LinkOutlined, ThunderboltOutlined, SendOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
-import { StationSelect } from '../components'
+import { LinkCommandModal, LINK_COMMAND_DEFS, StationSelect } from '../components'
+import type { LinkCommandDef } from '../components'
 
 interface Props {
   settings: Settings
@@ -18,6 +19,9 @@ interface Props {
 export function LinksPage(props: Props) {
   const [items, setItems] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)
+
+  // 装置目录每行就是目标装置，命令弹窗无需再选择装置
+  const [pending, setPending] = useState<{ def: LinkCommandDef; link: LinkItem } | null>(null)
 
   async function query() {
     setLoading(true)
@@ -78,17 +82,37 @@ export function LinksPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 120,
+      width: 300,
       fixed: 'right',
       render: (_, record) => (
-        <Button
-          type="link"
-          size="small"
-          icon={<LinkOutlined />}
-          onClick={() => props.onOpenPoints(record.stationId, record.linkId)}
-        >
-          查看点位
-        </Button>
+        <Space size={0}>
+          <Button
+            type="link"
+            size="small"
+            icon={<LinkOutlined />}
+            onClick={() => props.onOpenPoints(record.stationId, record.linkId)}
+          >
+            查看点位
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<ThunderboltOutlined />}
+            disabled={!record.host}
+            onClick={() => setPending({ def: LINK_COMMAND_DEFS.test, link: record })}
+          >
+            测试命令
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            icon={<SendOutlined />}
+            disabled={!record.host}
+            onClick={() => setPending({ def: LINK_COMMAND_DEFS.interrogation, link: record })}
+          >
+            总召唤
+          </Button>
+        </Space>
       ),
     },
   ]
@@ -148,9 +172,21 @@ export function LinksPage(props: Props) {
             pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
           }}
           locale={{ emptyText: '点击「查询装置」加载目录' }}
-          scroll={{ x: 800 }}
+          scroll={{ x: 1000 }}
         />
       </Card>
+
+      {pending && (
+        <LinkCommandModal
+          open
+          settings={props.settings}
+          def={pending.def}
+          link={pending.link}
+          onClose={() => setPending(null)}
+          onError={props.onError}
+          onSent={() => props.onError('')}
+        />
+      )}
     </div>
   )
 }
