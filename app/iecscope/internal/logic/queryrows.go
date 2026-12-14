@@ -72,8 +72,6 @@ type pointRecordRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
-	// DeviceName 设备名称快照，可能为 NULL；查询侧会用关系库当前名称覆盖。
-	DeviceName any `db:"device_name"`
 
 	// Ts 记录时间；QueryLatest 为 LAST_ROW(ts)。
 	Ts time.Time `db:"ts"`

@@ -200,7 +200,7 @@
 
 #### `ClearPointMappingCache`
 
-清除点位映射缓存，支持按点位或按设备批量清理。修改设备名称、业务类型或点位映射后调用，确保采集侧立即读到最新配置。
+清除点位映射缓存，支持按点位或按设备批量清理。修改设备名称、点位名称、业务类型或点位映射后调用，确保采集侧立即读到最新配置。
 
 **请求**：
 
@@ -248,8 +248,8 @@
 
 | RPC | 说明 |
 | --- | --- |
-| `CreatePointMapping` / `UpdatePointMapping` | 创建 / 更新点位映射；不提供删除，停推用 `enable_push=0`。 |
-| `PageListPointMapping` | 分页查询映射，分页字段为 `pageNum` / `pageSize`，支持 `deviceIds`、`pointIds`、`businessType` 等过滤。 |
+| `CreatePointMapping` / `UpdatePointMapping` | 创建 / 更新点位映射；创建时可传 `pointName`，更新时可维护 `deviceId`、`pointName`（整字段覆盖，不传或传空串都会清空）、`businessType`、`enablePush`、`description`、`ext1`~`ext5`；不提供删除，停推用 `enable_push=0`。 |
+| `PageListPointMapping` | 分页查询映射，分页字段为 `pageNum` / `pageSize`，支持 `deviceIds`、`pointIds`、`businessType` 等过滤；返回的 `PbDevicePointMapping` 含 `pointName`。 |
 | `QueryPointMappingById` | 按映射主键查询，`id` 为字符串 UUID。 |
 | `QueryPointMappingByKey` | 按 `pointId` 或 `linkId` + `coa` / `ioa` 查询。 |
 | `ListDevices` / `CreateDevice` / `UpdateDevice` / `DeleteDevice` / `QueryDeviceById` | 业务设备下拉与维护，`(station, deviceId)` 站点内唯一；存在关联点位时拒绝删除。 |

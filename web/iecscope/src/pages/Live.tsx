@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LatestItem, PointType } from '../types'
+import type { BodyFieldDef } from '../types'
 import { BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, ColumnTitle } from '../components'
 import { useCotDict } from '../hooks/useCotDict'
@@ -206,6 +207,18 @@ export function LivePage(props: Props) {
   // 生成表格列
   const generateColumns = (pointType: PointType): ColumnsType<LatestItem> => {
     const columns: ColumnsType<LatestItem> = []
+    const bodyKey = getBodyKey(pointType)
+    const bodyFieldDefs = BODY_FIELDS[pointType] || []
+
+    // 渲染 information body 中的单个字段，主值与后续信息体列共用。
+    const renderBodyField = (item: LatestItem, fieldDef: BodyFieldDef) => {
+      if (!item.record || !bodyKey) return '-'
+      const body = (item.record as any)[bodyKey]
+      if (!body) return '-'
+      const value = body[fieldDef.key]
+      if (value === undefined || value === null) return '-'
+      return fieldDef.render ? fieldDef.render(value) : String(value)
+    }
 
     // 记录时间（固定）
     columns.push({
@@ -236,6 +249,37 @@ export function LivePage(props: Props) {
       ellipsis: true,
       render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
     })
+
+    // 点位名称：关系库维护，改名后历史记录按当前名称展示。
+    columns.push({
+      title: '点位名称',
+      dataIndex: ['record', 'pointName'],
+      key: 'pointName',
+      width: 180,
+      fixed: 'left',
+      ellipsis: true,
+      render: (value?: string) => value || '',
+    })
+
+    // 主值前置：不同点位类型的主值字段不同，统一放在基础头之前，
+    // 避免查看主值需要横向滚动到信息体列。
+    const primaryField = bodyFieldDefs[1]
+    if (primaryField) {
+      columns.push({
+        title: (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+            <Tag color="blue" style={{ margin: 0, fontSize: 10, lineHeight: '16px' }}>主值</Tag>
+            <ColumnTitle label={primaryField.label} field={primaryField.jsonKey ?? primaryField.key} />
+          </span>
+        ),
+        key: `primary-${primaryField.key}`,
+        width: primaryField.width ?? 150,
+        className: primaryField.className,
+        render: (_, item) => (
+          <span className="cell-primary-value">{renderBodyField(item, primaryField)}</span>
+        ),
+      })
+    }
 
     // 基础头：传送原因、应用数据类型、信息体时标、业务类型，统一前置。
     columns.push({
@@ -325,24 +369,15 @@ export function LivePage(props: Props) {
       render: (value) => (value === undefined || value === null ? '-' : value),
     })
 
-    // 信息体字段（根据用户选择）
-    const bodyKey = getBodyKey(pointType)
-    const bodyFieldDefs = BODY_FIELDS[pointType] || []
-
-    for (const fieldDef of bodyFieldDefs) {
+    // 信息体字段（根据用户选择）；主值已前置，这里跳过避免重复。
+    for (const [index, fieldDef] of bodyFieldDefs.entries()) {
+      if (index === 1) continue
       columns.push({
         title: <ColumnTitle label={fieldDef.label} field={fieldDef.jsonKey ?? fieldDef.key} />,
         key: fieldDef.key,
         className: fieldDef.className,
         width: fieldDef.width ?? 120,
-        render: (_, item) => {
-          if (!item.record || !bodyKey) return '-'
-          const body = (item.record as any)[bodyKey]
-          if (!body) return '-'
-          const value = body[fieldDef.key]
-          if (value === undefined || value === null) return '-'
-          return fieldDef.render ? fieldDef.render(value) : String(value)
-        },
+        render: (_, item) => renderBodyField(item, fieldDef),
       })
     }
 

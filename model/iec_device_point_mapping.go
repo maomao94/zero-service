@@ -41,13 +41,16 @@ type IecDevicePointMapping struct {
 	Ioa          int            `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
 	DeviceId     string         `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
 	BusinessType string         `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
-	EnablePush   int            `gorm:"column:enable_push;not null;default:1;comment:是否允许caller服务推送数据：0-不允许，1-允许" json:"enable_push"`
-	Description  sql.NullString `gorm:"column:description;size:256;default:'';comment:备注信息" json:"description"`
-	Ext1         sql.NullString `gorm:"column:ext_1;size:64;default:'';comment:扩展字段1，如：alarm, normal, control等，用于主题拆分" json:"ext_1"`
-	Ext2         sql.NullString `gorm:"column:ext_2;size:64;default:'';comment:扩展字段2" json:"ext_2"`
-	Ext3         sql.NullString `gorm:"column:ext_3;size:64;default:'';comment:扩展字段3" json:"ext_3"`
-	Ext4         sql.NullString `gorm:"column:ext_4;size:64;default:'';comment:扩展字段4" json:"ext_4"`
-	Ext5         sql.NullString `gorm:"column:ext_5;size:64;default:'';comment:扩展字段5" json:"ext_5"`
+	// PointName 点位名称，通过点位维护接口（UpdatePointMapping）维护。
+	// 仅存关系库，不落时序库：改名属于常态，写快照会让同一份历史数据前后名称不一致。
+	PointName   string         `gorm:"column:point_name;size:128;default:'';comment:点位名称，监控平台维护" json:"point_name"`
+	EnablePush  int            `gorm:"column:enable_push;not null;default:1;comment:是否允许caller服务推送数据：0-不允许，1-允许" json:"enable_push"`
+	Description sql.NullString `gorm:"column:description;size:256;default:'';comment:备注信息" json:"description"`
+	Ext1        sql.NullString `gorm:"column:ext_1;size:64;default:'';comment:扩展字段1，如：alarm, normal, control等，用于主题拆分" json:"ext_1"`
+	Ext2        sql.NullString `gorm:"column:ext_2;size:64;default:'';comment:扩展字段2" json:"ext_2"`
+	Ext3        sql.NullString `gorm:"column:ext_3;size:64;default:'';comment:扩展字段3" json:"ext_3"`
+	Ext4        sql.NullString `gorm:"column:ext_4;size:64;default:'';comment:扩展字段4" json:"ext_4"`
+	Ext5        sql.NullString `gorm:"column:ext_5;size:64;default:'';comment:扩展字段5" json:"ext_5"`
 
 	// Device 所属设备；(station, device_id) 联合关联。
 	// 设备名称、机构等属性统一从设备表读取，映射表不再冗余存储。
@@ -69,6 +72,7 @@ func (m *IecDevicePointMapping) HasDeviceConfigured() bool {
 // BeforeSave 统一推导 link_id 与 point_id，并补齐未配置的设备/业务类型默认值。
 func (m *IecDevicePointMapping) BeforeSave(tx *gorm.DB) error {
 	m.normalizeAddr()
+	m.PointName = strings.TrimSpace(m.PointName)
 	m.applyAssignmentDefaults()
 	return nil
 }
@@ -170,6 +174,46 @@ func (s *DevicePointMappingStore) FindOneByPointID(ctx context.Context, pointID 
 	return &mapping, nil
 }
 
+// FindPointNamesByPointIDs 批量查询点位名称，返回 point_id → point_name。
+//
+// 点位名称只存关系库，查询结果按页去重后一次查询；未配置名称的点位
+// 不出现在结果中，调用方按空字符串处理即可。
+func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, pointIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(pointIDs))
+	if len(pointIDs) == 0 {
+		return out, nil
+	}
+	seen := make(map[string]struct{}, len(pointIDs))
+	ids := make([]string, 0, len(pointIDs))
+	for _, pointID := range pointIDs {
+		pointID = strings.TrimSpace(pointID)
+		if pointID == "" {
+			continue
+		}
+		if _, ok := seen[pointID]; ok {
+			continue
+		}
+		seen[pointID] = struct{}{}
+		ids = append(ids, pointID)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []IecDevicePointMapping
+	if err := s.db.WithContext(ctx).
+		Select("point_id", "point_name").
+		Where("point_id IN ?", ids).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		if rows[i].PointId.Valid {
+			out[rows[i].PointId.String] = rows[i].PointName
+		}
+	}
+	return out, nil
+}
+
 func (s *DevicePointMappingStore) FindOneByAddr(ctx context.Context, linkID string, coa, ioa int) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
 	err := s.db.WithContext(ctx).
@@ -223,9 +267,9 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 		db = db.Where("point_id IN ?", filter.PointIds)
 	} else if filter.Keyword != "" {
 		like := "%" + strings.TrimSpace(filter.Keyword) + "%"
-		db = db.Where("point_id LIKE ? OR device_id LIKE ? OR EXISTS ("+
+		db = db.Where("point_id LIKE ? OR point_name LIKE ? OR device_id LIKE ? OR EXISTS ("+
 			"SELECT 1 FROM iec_device AS d WHERE d.station = iec_device_point_mapping.station "+
-			"AND d.device_id = iec_device_point_mapping.device_id AND d.device_name LIKE ?)", like, like, like)
+			"AND d.device_id = iec_device_point_mapping.device_id AND d.device_name LIKE ?)", like, like, like, like)
 	}
 
 	var mappings []IecDevicePointMapping
@@ -540,6 +584,7 @@ func (m *IecDevicePointMapping) ToPointMapping() *types.PointMapping {
 	return &types.PointMapping{
 		DeviceId:     mapping.DeviceId,
 		DeviceName:   deviceName,
+		PointName:    mapping.PointName,
 		BusinessType: mapping.BusinessType,
 		Ext1:         mapping.Ext1.String,
 		Ext2:         mapping.Ext2.String,
@@ -577,7 +622,7 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 
 	// 只允许更新指定字段
 	allowedFields := map[string]bool{
-		"device_id": true, "business_type": true, "enable_push": true, "description": true,
+		"device_id": true, "business_type": true, "point_name": true, "enable_push": true, "description": true,
 		"ext1": true, "ext2": true, "ext3": true, "ext4": true, "ext5": true, "update_user": true,
 	}
 	filtered := make(map[string]interface{})

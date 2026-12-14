@@ -1366,6 +1366,8 @@ func (m *PointMapping) validate(all bool) error {
 
 	// no validation rules for DeviceName
 
+	// no validation rules for PointName
+
 	// no validation rules for BusinessType
 
 	// no validation rules for Ext1

@@ -96,8 +96,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   iv           BOOL,
   -- 原始 body JSON（MsgBody.body）
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   -- 点位映射扩展字段1，如：alarm, normal, control等
   ext_1        VARCHAR(64),
   -- 点位映射扩展字段2
@@ -150,8 +148,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -201,8 +197,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   nt            BOOL,
   iv            BOOL,
   body_raw      VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1         VARCHAR(64),
   ext_2         VARCHAR(64),
   ext_3         VARCHAR(64),
@@ -252,8 +246,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -302,8 +294,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -351,8 +341,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -400,8 +388,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -452,8 +438,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
   -- true 表示累计量无效（body.value.isInvalid）
   is_invalid       BOOL,
   body_raw         VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1            VARCHAR(64),
   ext_2            VARCHAR(64),
   ext_3            VARCHAR(64),
@@ -505,8 +489,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   -- 事件经过时间，单位毫秒（body.msec），不能当绝对时间使用
   msec         INT,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -556,8 +538,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
   iv           BOOL,
   msec         INT,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -607,8 +587,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
   iv           BOOL,
   msec         INT,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -661,8 +639,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -703,8 +679,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
 
   body_time    VARCHAR(32),
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -729,5 +703,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
 );
 
 -- 本版本不兼容旧表结构：
---   直接 DROP 13 张 iec_* 超表后重新执行本文件即可；
+--   已移除全部超表的 device_name 列（设备名称只在关系库 iec_device，查询侧按
+--   (station, device_id) 批量回填）；直接 DROP 13 张 iec_* 超表后重新执行本文件即可；
 --   如需保留历史数据，请自行按新结构迁移。

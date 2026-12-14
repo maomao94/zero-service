@@ -14,6 +14,8 @@
 --   5. 各超表的值列不同：ioa_value / counter_reading / event / oci / scd；
 --      iec_unknown 没有值列，只能看 body_raw。
 --   6. 类型中文名见 tdengine_ops.sql 第 0 节“超表字典”。
+--   7. 时序库不再存储设备名称：device_id 是 TAG，设备名称只在关系库 iec_device，
+--      查询侧按 (station, device_id) 批量回填；直接 SQL 如需展示名称，另行查关系库。
 
 -- ---------------------------------------------------------------------------
 -- 1. 点位定位
@@ -226,8 +228,7 @@ SELECT TBNAME            AS table_name,
        LAST(counter_reading)         AS last_value,
        COUNT(*)                      AS sample_count,
        MAX(CAST(has_carry AS INT))   AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
-       MAX(device_name)              AS device_name
+       MAX(CAST(is_adjusted AS INT)) AS is_adjusted
 FROM iec104.iec_counter
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
@@ -237,7 +238,6 @@ INTERVAL(1d, 16h);  -- 对齐 Asia/Shanghai 零点（UTC+8 = UTC+16h）
 
 -- 4.3 设备维度：每个设备每天平均功率
 SELECT tag_device_id AS device_id,
-       MAX(device_name) AS device_name,
        MAX(tag_business_type) AS business_type,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_power,
@@ -411,8 +411,7 @@ SELECT TBNAME            AS table_name,
        LAST(counter_reading)         AS last_value,
        COUNT(*)                      AS sample_count,
        MAX(CAST(has_carry AS INT))   AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
-       MAX(device_name)              AS device_name
+       MAX(CAST(is_adjusted AS INT)) AS is_adjusted
 FROM iec104.iec_counter
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>', '<point_id3>')
   AND ts >= '2026-12-01 00:00:00+08:00'
@@ -426,7 +425,6 @@ SELECT tag_point_id      AS point_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
-       MAX(device_name)  AS device_name,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
@@ -486,7 +484,7 @@ PARTITION BY tag_point_id, tag_station, tag_link_id
 INTERVAL(1h);
 
 -- group_by=DEVICE
-SELECT tag_device_id AS device_id, MAX(device_name) AS device_name,
+SELECT tag_device_id AS device_id,
        _wstart AS ts, COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '2026-12-04 00:00:00+08:00'

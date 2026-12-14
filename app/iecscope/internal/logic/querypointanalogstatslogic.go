@@ -93,10 +93,13 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
+	pointIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
 		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
+		pointIDs = append(pointIDs, row.PointID)
 	}
 	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
+	pointNames := pointNameMap(l.ctx, l.svcCtx, pointIDs)
 	samples := make([]*iecscope.AnalogSample, 0, len(rows))
 	for _, row := range rows {
 		ts := valueTime(row.Ts)
@@ -118,6 +121,7 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 			DeviceId:     row.DeviceID,
 			DeviceName:   names[deviceKeyOf(row.StationID, row.DeviceID)],
 			BusinessType: row.BusinessType,
+			PointName:    pointNames[row.PointID],
 		})
 	}
 	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)

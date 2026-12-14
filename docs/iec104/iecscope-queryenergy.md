@@ -131,10 +131,14 @@ message ConsumptionSample {
   string station_id = 2;
   string link_id = 3;
   string point_id = 4;
-  double consumption = 5;
-  int64 sample_count = 6;
-  int64 point_count = 7;
-  bool counter_reset = 8;
+  string point_name = 5;
+  double consumption = 6;
+  int64 sample_count = 7;
+  int64 point_count = 8;
+  bool counter_reset = 9;
+  string device_id = 10;
+  string device_name = 11;
+  string business_type = 12;
 }
 
 message AnalogSample {
@@ -142,11 +146,15 @@ message AnalogSample {
   string station_id = 2;
   string link_id = 3;
   string point_id = 4;
-  double avg = 5;
-  double max = 6;
-  double min = 7;
-  int64 sample_count = 8;
-  int64 point_count = 9;
+  string point_name = 5;
+  double avg = 6;
+  double max = 7;
+  double min = 8;
+  int64 sample_count = 9;
+  int64 point_count = 10;
+  string device_id = 11;
+  string device_name = 12;
+  string business_type = 13;
 }
 ```
 
@@ -156,6 +164,10 @@ message AnalogSample {
 | `station_id` | 站点 | `group_by=NONE` 时为空 |
 | `link_id` | 装置（链路） | `group_by=NONE/STATION` 时为空 |
 | `point_id` | 点位 | 聚合级接口为空；`QueryPointConsumption` / `QueryPointAnalogStats` 有值 |
+| `point_name` | 点位名称，按 `point_id` 从关系库 `iec_device_point_mapping` 回填 | 聚合级接口或点位未配置名称时为空 |
+| `device_id` | 业务设备 | 仅 `group_by=DEVICE` 时有值 |
+| `device_name` | 业务设备名称，按 `(station_id, device_id)` 从关系库 `iec_device` 回填 | 未分组到设备或设备未配置时为空 |
+| `business_type` | 业务类型编码 | 数据行没有业务类型标签时为空 |
 | `consumption` | 窗口用电量（累计量差值，仅 `QueryConsumption`） | 窗口内发生复位时该点位差值丢弃 |
 | `avg` | 窗口平均值（仅 `QueryAnalogStats`，按样本数加权） | 没有数据时为 0 |
 | `max` / `min` | 窗口最大/最小值（仅 `QueryAnalogStats`） | 没有数据时为 0 |
@@ -399,8 +411,8 @@ PARTITION BY tag_station
 INTERVAL(1h);
 ```
 
-`group_by=DEVICE` 时追加 `tag_device_id AS device_id`、`MAX(device_name) AS device_name`、
-`MAX(tag_business_type) AS business_type`，并 `PARTITION BY tag_device_id`。
+`group_by=DEVICE` 时追加 `tag_device_id AS device_id`、`MAX(tag_business_type) AS business_type`，
+并 `PARTITION BY tag_device_id`；设备名称由服务按 `(station, device_id)` 从关系库回填，不在 SQL 内查询。点位级接口的点位名称同样由服务按 `point_id` 从关系库 `iec_device_point_mapping` 回填；聚合级接口没有 `point_id`，`point_name` 返回空字符串。
 
 `point_count` 因 TDengine 3.3 不支持 `COUNT(DISTINCT ...)`，单独用两层查询计算：
 内层 `PARTITION BY TBNAME INTERVAL` 取每点位每窗口一行，外层按分组维度
@@ -427,7 +439,6 @@ SELECT tag_point_id      AS point_id,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
-       MAX(device_name)  AS device_name,
        tag_business_type AS business_type,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,

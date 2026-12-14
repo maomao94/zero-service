@@ -91,10 +91,12 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 			keys = append(keys, deviceKeyOf(record.GetStationId(), record.GetDeviceId()))
 		}
 		names := deviceNameMap(l.ctx, l.svcCtx, keys)
+		pointName := pointNameMap(l.ctx, l.svcCtx, []string{pointID})[pointID]
 		for _, record := range records {
 			if name, ok := names[deviceKeyOf(record.GetStationId(), record.GetDeviceId())]; ok {
 				record.DeviceName = name
 			}
+			record.PointName = pointName
 		}
 	}
 	nextPageToken := ""

@@ -76,6 +76,7 @@ func toPbDevicePointMapping(m *model.IecDevicePointMapping) *ieccaller.PbDeviceP
 		Ioa:          int64(m.Ioa),
 		DeviceId:     pm.DeviceId,
 		DeviceName:   pm.DeviceName,
+		PointName:    pm.PointName,
 		BusinessType: pm.BusinessType,
 		EnablePush:   int32(m.EnablePush),
 		Description:  m.Description.String,

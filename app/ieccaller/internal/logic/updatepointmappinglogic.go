@@ -69,6 +69,8 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	if businessType := strings.TrimSpace(in.GetBusinessType()); businessType != "" {
 		updates["business_type"] = businessType
 	}
+	// 前端整条表单提交：未传按空串覆盖，传空串即清空名称。
+	updates["point_name"] = strings.TrimSpace(in.GetPointName())
 	if in.EnablePush != nil {
 		updates["enable_push"] = int(in.GetEnablePush())
 	}

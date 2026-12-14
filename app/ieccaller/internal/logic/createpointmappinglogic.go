@@ -95,6 +95,7 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		Ioa:          int(ioa),
 		DeviceId:     deviceID,
 		BusinessType: businessType,
+		PointName:    strings.TrimSpace(in.GetPointName()),
 		EnablePush:   int(in.GetEnablePush()), // 直接使用用户传入的值，前端必传
 		Description:  sql.NullString{String: strings.TrimSpace(in.GetDescription()), Valid: in.GetDescription() != ""},
 		Ext1:         sql.NullString{String: strings.TrimSpace(in.GetExt1()), Valid: in.GetExt1() != ""},

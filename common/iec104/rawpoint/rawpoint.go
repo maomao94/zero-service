@@ -85,12 +85,11 @@ var (
 		{Name: "cot", Kind: tsdbx.KindInt, Comment: "传送原因：3=突发/自发，20=响应站召唤"},
 		{Name: "body_time", Kind: tsdbx.KindString, Comment: "信息体时标原文（body.time），无时标 ASDU 为空字符串"},
 	}
-	// 公共尾列：原始 JSON、设备名称与扩展字段。
-	// device_id / business_type 已提升为 TAG；device_name 作为冗余列保留，
-	// 由 ieccaller 从点位映射快照写入，查询侧直接读取，不回查关系库。
+	// 公共尾列：原始 JSON 与扩展字段。
+	// device_id / business_type 已提升为 TAG；设备名称只在关系库 iec_device，
+	// 不落时序库，查询侧按 (station, device_id) 批量回填。
 	commonTailColumns = []tsdbx.Column{
 		{Name: "body_raw", Kind: tsdbx.KindString, Comment: "原始 body JSON（MsgBody.body）"},
-		{Name: "device_name", Kind: tsdbx.KindString, Comment: "点位映射设备名称（冗余快照）"},
 		{Name: "ext_1", Kind: tsdbx.KindString, Comment: "点位映射扩展字段1，如 alarm/normal/control"},
 		{Name: "ext_2", Kind: tsdbx.KindString, Comment: "点位映射扩展字段2"},
 		{Name: "ext_3", Kind: tsdbx.KindString, Comment: "点位映射扩展字段3"},
@@ -605,7 +604,6 @@ func tailValues(m *streamevent.MsgBody) []any {
 	pm := m.Pm
 	return []any{
 		m.BodyRaw,
-		pm.GetDeviceName(),
 		pm.GetExt1(),
 		pm.GetExt2(),
 		pm.GetExt3(),

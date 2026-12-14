@@ -72,12 +72,13 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 		records[row.PointID] = toPointRecord(row, info)
 	}
 
-	// 设备名称统一取关系库当前名称，时序库只提供 device_id。
+	// 设备名称、点位名称统一取关系库当前值，时序库只提供 ID。
 	keys := make([]model.DeviceKey, 0, len(records))
 	for _, record := range records {
 		keys = append(keys, deviceKeyOf(record.GetStationId(), record.GetDeviceId()))
 	}
-	names := deviceNameMap(l.ctx, l.svcCtx, keys)
+	deviceNames := deviceNameMap(l.ctx, l.svcCtx, keys)
+	pointNames := pointNameMap(l.ctx, l.svcCtx, ids)
 
 	items := make([]*iecscope.LatestItem, 0, len(points))
 	for _, point := range points {
@@ -86,10 +87,13 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 			continue // 跳过时序库中无数据的点位
 		}
 		key := deviceKeyOf(record.GetStationId(), record.GetDeviceId())
-		if name, ok := names[key]; ok {
+		if name, ok := deviceNames[key]; ok {
 			point.DeviceName = name
 			record.DeviceName = name
 		}
+		pointName := pointNames[point.GetPointId()]
+		point.PointName = pointName
+		record.PointName = pointName
 		items = append(items, &iecscope.LatestItem{
 			Point:  point,
 			Record: record,

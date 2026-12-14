@@ -91,7 +91,7 @@ func TestSchemasMatchDDL(t *testing.T) {
 	wantSingle := []string{
 		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
 		"point_type", "cot", "body_time", "ioa_value", "qds", "ov", "bl", "sb", "nt", "iv",
-		"body_raw", "device_name", "ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
+		"body_raw", "ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
 	}
 	got := columnNames(schemaByStable(t, StableSinglePoint))
 	if strings.Join(got, ",") != strings.Join(wantSingle, ",") {
@@ -101,7 +101,7 @@ func TestSchemasMatchDDL(t *testing.T) {
 	wantCounter := []string{
 		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
 		"point_type", "cot", "body_time", "counter_reading", "seq_number", "has_carry",
-		"is_adjusted", "is_invalid", "body_raw", "device_name",
+		"is_adjusted", "is_invalid", "body_raw",
 		"ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
 	}
 	got = columnNames(schemaByStable(t, StableCounter))

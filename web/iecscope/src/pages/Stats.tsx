@@ -851,6 +851,7 @@ export function StatsPage(props: Props) {
 
   const pointColumns: ColumnsType<PointStat> = [
     { title: '点位 ID', dataIndex: 'pointId', fixed: 'left', width: 250, render: (value: string) => <code style={{ fontSize: 12 }}>{value}</code> },
+    { title: '点位名称', dataIndex: 'pointName', width: 180, ellipsis: true, render: (value: string) => value || '' },
     { title: '类型', dataIndex: 'pointType', width: 130, render: (value: number) => pointTypeLabel(value) },
     { title: '场站', dataIndex: 'stationId', width: 110 },
     { title: '装置', dataIndex: 'linkId', width: 110, render: (value: string) => value || '-' },
@@ -870,6 +871,7 @@ export function StatsPage(props: Props) {
     { title: '设备', key: 'device', width: 150, render: (_, row) => deviceLabel(row) },
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
+    { title: '点位名称', dataIndex: 'pointName', width: 180, ellipsis: true, render: (value: string) => value || '' },
     { title: '累计量差值', dataIndex: 'consumption', width: 140, align: 'right', render: (value: number) => fmtFixed(value) },
     { title: '样本数', dataIndex: 'sampleCount', width: 100, align: 'right', render: fmtInt },
     { title: '点位数', dataIndex: 'pointCount', width: 100, align: 'right', render: fmtInt },
@@ -888,6 +890,7 @@ export function StatsPage(props: Props) {
     { title: '设备', key: 'device', width: 150, render: (_, row) => deviceLabel(row) },
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
+    { title: '点位名称', dataIndex: 'pointName', width: 180, ellipsis: true, render: (value: string) => value || '' },
     { title: '均值', dataIndex: 'avg', width: 120, align: 'right', render: (value: number) => fmtFixed(value) },
     { title: '最大值', dataIndex: 'max', width: 120, align: 'right', render: (value: number) => fmtFixed(value) },
     { title: '最小值', dataIndex: 'min', width: 120, align: 'right', render: (value: number) => fmtFixed(value) },
@@ -902,6 +905,7 @@ export function StatsPage(props: Props) {
     { title: '装置', dataIndex: 'linkId', width: 110, render: (value: string) => value || '-' },
     { title: '设备', key: 'device', width: 150, render: (_, row) => deviceLabel(row) },
     { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
+    { title: '点位名称', dataIndex: 'pointName', width: 180, ellipsis: true, render: (value: string) => value || '' },
     { title: '记录条数', dataIndex: 'count', width: 120, align: 'right', render: fmtInt },
   ]
 
@@ -963,17 +967,17 @@ export function StatsPage(props: Props) {
     tab === 'type' ? (
       <Table columns={typeColumns} dataSource={typeStats} rowKey={(row) => row.pointType} loading={loadingKey === 'type'} pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '点击「开始统计」后展示类型统计' }} scroll={{ x: 900 }} />
     ) : tab === 'point' ? (
-      <Table columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={loadingKey === 'point'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2000 }} />
+      <Table columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={loadingKey === 'point'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
     ) : tab === 'consumption' ? (
-      <Table columns={consumptionColumns} dataSource={consumption} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1500 }} />
+      <Table columns={consumptionColumns} dataSource={consumption} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointConsumption' ? (
-      <Table columns={consumptionColumns} dataSource={consumptionPoint} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointConsumption'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1500 }} />
+      <Table columns={consumptionColumns} dataSource={consumptionPoint} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointConsumption'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'analog' ? (
-      <Table columns={analogColumns} dataSource={analog} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1500 }} />
+      <Table columns={analogColumns} dataSource={analog} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointAnalog' ? (
-      <Table columns={analogColumns} dataSource={analogPoint} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1500 }} />
+      <Table columns={analogColumns} dataSource={analogPoint} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : (
-      <Table columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1200 }} />
+      <Table columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1400 }} />
     )
 
   return (

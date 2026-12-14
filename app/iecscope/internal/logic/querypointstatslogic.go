@@ -213,6 +213,11 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 	for _, row := range rows {
 		ids = append(ids, row.stat.GetPointId())
 	}
+	// 点位名称与设备名称同源关系库，即使时序库无数据也照常返回。
+	pointNames := pointNameMap(ctx, svcCtx, ids)
+	for _, item := range rows {
+		item.stat.PointName = pointNames[item.stat.GetPointId()]
+	}
 	selects := append(pointTags(),
 		tsdbx.LastRow("ts").As("last_ts"),
 	)
