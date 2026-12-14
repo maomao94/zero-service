@@ -960,7 +960,7 @@ message QueryPointStatsRes {
 
 // QueryConsumptionReq 累计量统计请求（聚合级）。
 //
-// 只统计累计量点位（iec_counter 超表），无需指定 point_type。
+// 只统计累计量点位（iec_integrated_totals 超表），无需指定 point_type。
 // 窗口差值 = LAST(counter_reading) - FIRST(counter_reading)；
 // 发生复位（差值为负）、进位或人工调整的窗口差值丢弃，并置 counter_reset。
 // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
@@ -1143,7 +1143,7 @@ message QueryCountStatsRes {
 
 // QueryPointConsumptionReq 点位级累计量统计请求。
 //
-// 只统计累计量点位（iec_counter 超表），无需指定 point_type。
+// 只统计累计量点位（iec_integrated_totals 超表），无需指定 point_type。
 // 窗口差值 = LAST(counter_reading) - FIRST(counter_reading)；
 // 发生复位（差值为负）、进位或人工调整的窗口差值丢弃，并置 counter_reset。
 // scope.point_ids 必填且最多 200 个；返回结果为每点位每窗口一行。
@@ -1482,7 +1482,7 @@ message ListTablesRes {
 
 // TableSummary 超表摘要，用于对象树首屏展示。
 message TableSummary {
-  // 超表名，例如 iec_measured_float。
+  // 超表名，例如 iec_measured_value_float。
   string stable = 1 [json_name = "stable"];
   // 超表业务说明，例如「短浮点测量值」。
   string comment = 2 [json_name = "comment"];
@@ -1547,7 +1547,7 @@ enum DataMetricsStatus {
 // 默认只返回元数据（超表、子表数量、磁盘占用与节点状态），不扫描数据；
 // 需要每个超表的数据量与首末时间时，显式开启 include_data_metrics。
 message GetStorageStatsReq {
-  // 可选精确超表过滤，例如 iec_measured_float；空表示全部超表。
+  // 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
   string stable = 1 [json_name = "stable"];
   // 是否统计数据行数与首末时间。
   //

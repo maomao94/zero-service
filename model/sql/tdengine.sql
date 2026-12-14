@@ -27,20 +27,20 @@
 --      直接作为列名会报 syntax error。
 --   9. 设备与业务类型是 TAG，不是列；建子表前必须确定值，未匹配写 __unassigned__。
 --
--- 表与 typeId / pointType 对应关系：
---   iec_single_point            1、2、30            pointType 0
---   iec_double_point            3、4、31            pointType 1
---   iec_measured_scaled         11、12、35          pointType 2
---   iec_measured_normal         9、10、21、34       pointType 3
---   iec_step_position           5、6、32            pointType 4
---   iec_bit_string32            7、8、33            pointType 5
---   iec_measured_float          13、14、36          pointType 6
---   iec_counter                 15、16、37          pointType 7
---   iec_protection_event        17、38             pointType 8
---   iec_packed_start_event      18、39             pointType 9
---   iec_packed_output_circuit   19、40             pointType 10
---   iec_packed_single_point     20                 pointType 11
---   iec_unknown                 其他/解析失败        pointType 20
+-- 表与 typeId / pointType 对应关系（超表名 = iec_ + asdutype.DataType 的 snake_case）：
+--   iec_single_point                                     1、2、30          pointType 0
+--   iec_double_point                                     3、4、31          pointType 1
+--   iec_measured_value_scaled                            11、12、35        pointType 2
+--   iec_measured_value_normal                            9、10、21、34     pointType 3
+--   iec_step_position                                    5、6、32          pointType 4
+--   iec_bit_string32                                     7、8、33          pointType 5
+--   iec_measured_value_float                             13、14、36        pointType 6
+--   iec_integrated_totals                                15、16、37        pointType 7
+--   iec_event_of_protection_equipment                    17、38            pointType 8
+--   iec_packed_start_events_of_protection_equipment      18、39            pointType 9
+--   iec_packed_output_circuit_info                       19、40            pointType 10
+--   iec_packed_single_point_with_scd                     20                pointType 11
+--   iec_unknown                                          其他/解析失败      pointType 20
 --
 -- 子表前缀：
 --   sp_  dp_  ms_  mn_  stp_  bo_  mf_  ctr_  ep_  eps_  epo_  ps_  unk_
@@ -273,7 +273,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
 -- 5. 归一化遥测值 MeasuredValueNormalInfo：M_ME_NA_1、M_ME_TA_1、M_ME_ND_1、M_ME_TD_1
 --    body.nva 是 value/32768 的派生值，不落库。
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
+CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_normal (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -320,7 +320,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
 -- ---------------------------------------------------------------------------
 -- 6. 标度化遥测值 MeasuredValueScaledInfo：M_ME_NB_1、M_ME_TB_1、M_ME_TE_1
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
+CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_scaled (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -367,7 +367,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
 -- ---------------------------------------------------------------------------
 -- 7. 短浮点遥测值 MeasuredValueFloatInfo：M_ME_NC_1、M_ME_TC_1、M_ME_TF_1
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
+CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_float (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -415,7 +415,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
 -- 8. 累计量 BinaryCounterReadingInfo：M_IT_NA_1、M_IT_TA_1、M_IT_TB_1
 --    没有 qds，品质位在 value 内部。
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_counter (
+CREATE STABLE IF NOT EXISTS iec104.iec_integrated_totals (
   ts               TIMESTAMP,
   msg_id           VARCHAR(64),
   trace_id         VARCHAR(64),
@@ -464,7 +464,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
 -- ---------------------------------------------------------------------------
 -- 9. 继电保护事件 EventOfProtectionEquipmentInfo：M_EP_TA_1、M_EP_TD_1
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
+CREATE STABLE IF NOT EXISTS iec104.iec_event_of_protection_equipment (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -480,7 +480,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   event        SMALLINT,
   -- 保护事件品质描述字（body.qdp）
   qdp          SMALLINT,
-  -- 事件标志（body.ei）
+  -- 动作时间无效标志（body.ei）
   ei           BOOL,
   bl           BOOL,
   sb           BOOL,
@@ -516,7 +516,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
 -- 10. 继电保护成组启动事件 PackedStartEventsOfProtectionEquipmentInfo：
 --     M_EP_TB_1、M_EP_TE_1
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
+CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_events_of_protection_equipment (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -565,7 +565,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
 -- 11. 继电保护成组输出电路 PackedOutputCircuitInfoInfo：M_EP_TC_1、M_EP_TF_1
 --     body.gc/cl1/cl2/cl3 由 oci 位展开，不落库。
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
+CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit_info (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -614,7 +614,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
 -- 12. 带变位检出的成组单点信息 PackedSinglePointWithSCDInfo：M_PS_NA_1
 --     body 无 time，body_time 恒为空；body.st/cd 由 scd 拆分，落地为派生列。
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
+CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point_with_scd (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),

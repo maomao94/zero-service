@@ -32,8 +32,8 @@ func TestGenPointTypeName(t *testing.T) {
 		en string
 		zh string
 	}{
-		SinglePoint:         {"SinglePoint", "单点信息"},
-		MeasuredValueFloat:  {"MeasuredValueFloat", "短浮点测量值"},
+		SinglePoint:         {"SinglePoint", "单点遥信"},
+		MeasuredValueFloat:  {"MeasuredValueFloat", "短浮点遥测值"},
 		SetSingleCommand:    {"SetSingleCommand", "单点命令"},
 		EndOfInitialization: {"EndOfInitialization", "初始化结束"},
 	}
@@ -66,7 +66,7 @@ func TestGetAllTypeCh(t *testing.T) {
 
 	single := GetTypeCh(asdu.M_SP_NA_1)
 	if single.Asdu != "M_SP_NA_1" || single.AsduTypeCh != "单点信息" ||
-		single.PointType != int(SinglePoint) || single.PointTypeCh != "单点信息" {
+		single.PointType != int(SinglePoint) || single.PointTypeCh != "单点遥信" {
 		t.Fatalf("unexpected M_SP_NA_1 mapping: %+v", single)
 	}
 }

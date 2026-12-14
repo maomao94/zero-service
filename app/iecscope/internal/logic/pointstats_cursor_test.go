@@ -53,7 +53,7 @@ func TestBuildPointStatsKeysetHavingUsesAggregateExpressions(t *testing.T) {
 			if expr == nil {
 				t.Fatalf("期望生成 HAVING 条件，实际为 nil")
 			}
-			sql, _, err := goqu.From("iec_measured_float").
+			sql, _, err := goqu.From("iec_measured_value_float").
 				Select(goqu.L("COUNT(*)").As("data_count"), goqu.L("LAST(ts)").As("last_ts")).
 				GroupBy("tag_point_id").
 				Having(expr).
@@ -90,7 +90,7 @@ func TestBuildPointStatsHavingWithLastTsBefore(t *testing.T) {
 		PointID:   "tenant_1_2002",
 	}
 	keyset := buildPointStatsKeysetHaving(cursor, cursor.Order)
-	sql, _, err := goqu.From("iec_measured_float").
+	sql, _, err := goqu.From("iec_measured_value_float").
 		Select(goqu.L("COUNT(*)").As("data_count")).
 		Where(goqu.C("ts").Gte("2026-12-09 12:00:00")).
 		GroupBy(goqu.L("TBNAME")).
@@ -115,7 +115,7 @@ func TestBuildPointStatsDefaultOrderKeyset(t *testing.T) {
 	if where == nil {
 		t.Fatal("默认排序应生成 WHERE keyset 条件")
 	}
-	sql, _, err := goqu.From("iec_measured_float").
+	sql, _, err := goqu.From("iec_measured_value_float").
 		Select(goqu.L("COUNT(*)").As("data_count")).
 		Where(where).
 		GroupBy(goqu.L("TBNAME")).

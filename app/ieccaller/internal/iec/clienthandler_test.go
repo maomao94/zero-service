@@ -61,7 +61,7 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 		`"asduTypeCh":"单点信息"`,
 		`"pointType":0`,
 		`"pointTypeName":"SinglePoint"`,
-		`"pointTypeCh":"单点信息"`,
+		`"pointTypeCh":"单点遥信"`,
 		`"coa":7`,
 	} {
 		if !strings.Contains(got, want) {

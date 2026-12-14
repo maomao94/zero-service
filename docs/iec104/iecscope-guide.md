@@ -327,7 +327,7 @@ SELECT TBNAME            AS table_name,
        LAST_ROW(iv)           AS iv,
        LAST_ROW(ext_1)        AS ext_1
        -- 其余普通列按超表 schema 逐个 LAST_ROW(col)
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<id1>', '<id2>')
 PARTITION BY TBNAME;
 ```
@@ -345,7 +345,7 @@ PARTITION BY TBNAME;
 
 ```sql
 SELECT ts, ioa_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '<start_time>'
   AND ts <= '<end_time>'
@@ -358,7 +358,7 @@ LIMIT <page_size + 1>;
 ```sql
 SELECT _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS point_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '<start_time>'
   AND ts <= '<end_time>'
@@ -389,7 +389,7 @@ SELECT TBNAME            AS table_name,
        ioa_value, qds, ov, bl, sb, nt, iv,
        body_raw
 -- 其余 ext_1 ~ ext_5 等普通列按超表 schema 一并选择
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '<start_time>'
   AND ts <= '<end_time>'
@@ -398,7 +398,7 @@ LIMIT <page_size + 1>;
 ```
 
 `body_raw` 与其他普通列一样始终返回；它是原始报文，也是派生字段的来源。
-值列与品质列按超表不同：`iec_counter` 使用 `counter_reading`、`is_invalid`，
+值列与品质列按超表不同：`iec_integrated_totals` 使用 `counter_reading`、`is_invalid`，
 保护事件类使用 `event`/`oci`/`scd`，普通遥测/遥信使用 `ioa_value` 与 QDS 列。
 返回的每条 `PointRecord` 都带 `point_name`，服务按本次查询的 `point_id` 从关系库回填一次。
 
@@ -471,8 +471,8 @@ SELECT TBNAME            AS table_name,
        FIRST(ts) AS first_ts,
        LAST(ts)  AS last_ts,
        SUM(CASE WHEN iv THEN 1 ELSE 0 END) AS invalid_count
-       -- iec_counter 用 SUM(CASE WHEN is_invalid THEN 1 ELSE 0 END)
-FROM iec104.iec_measured_float
+       -- iec_integrated_totals 用 SUM(CASE WHEN is_invalid THEN 1 ELSE 0 END)
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '<start_time>'
   AND ts <= '<end_time>'
@@ -532,7 +532,7 @@ SELECT TBNAME            AS table_name,
        tag_business_type AS business_type,
        LAST_ROW(ts)          AS last_ts,
        LAST_ROW(ioa_value)   AS last_value   -- 值列按超表不同
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<id1>', '<id2>')
 PARTITION BY TBNAME;
 ```
@@ -543,7 +543,7 @@ PARTITION BY TBNAME;
 
 窗口统计按业务拆成四个入口：
 
-- `QueryConsumption`：累计量窗口差值（用电量等）聚合级统计，只查 `iec_counter`，无需传 `point_type`；
+- `QueryConsumption`：累计量窗口差值（用电量等）聚合级统计，只查 `iec_integrated_totals`，无需传 `point_type`；
 - `QueryAnalogStats`：模拟量窗口均值/极值/条数聚合级统计，`point_type` 必须是三种模拟量之一；
 - `QueryPointConsumption`：累计量点位级统计，`scope.point_ids` 必填，每点位每窗口一行；
 - `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 必填，每点位每窗口一行。
@@ -592,7 +592,7 @@ SELECT tag_point_id  AS point_id,
        CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
               OR MAX(CAST(has_carry AS INT)) > 0
               OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
-FROM iec104.iec_counter
+FROM iec104.iec_integrated_totals
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
 PARTITION BY TBNAME
@@ -629,7 +629,7 @@ SELECT tag_station AS station_id,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value) AS sample_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
 PARTITION BY tag_station
@@ -645,7 +645,7 @@ INTERVAL(1h);
 内层 `PARTITION BY TBNAME INTERVAL` 取每点位每窗口一行，外层按分组维度
 `GROUP BY + COUNT(*)` 即为去重点位数，中间行不出库。
 三种模拟量类型（`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT`）的值列均为
-`ioa_value`，仅稳定表不同（`iec_measured_scaled / iec_measured_normal / iec_measured_float`）。
+`ioa_value`，仅稳定表不同（`iec_measured_value_scaled / iec_measured_value_normal / iec_measured_value_float`）。
 
 点位级接口 `QueryPointAnalogStats` 固定按点位分区，每点位每窗口一行，`point_count` 恒为 1：
 
@@ -661,7 +661,7 @@ SELECT tag_point_id      AS point_id,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value)                AS sample_count,
        1                               AS point_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
 PARTITION BY TBNAME
