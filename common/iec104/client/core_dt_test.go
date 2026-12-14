@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"io"
 	"net"
 	"testing"
@@ -100,6 +101,14 @@ func TestDataTransferGate(t *testing.T) {
 	waitFor(t, 3*time.Second, func() bool { return !cli.running.Load() }, "running flag did not reset after connection lost")
 	if err := cli.SendInterrogationCmd(1); err != NotConnected {
 		t.Fatalf("want NotConnected after disconnect, got %v", err)
+	}
+
+	// 发送阶段失败时必须释放 ACK 占位，否则同一点位下次下发会被误判为重复命令（100142）。
+	if _, err := cli.SendSingleCmd(context.Background(), 1, asdu.InfoObjAddr(1001), true, false, WithAck()); err != NotConnected {
+		t.Fatalf("want NotConnected for single command after disconnect, got %v", err)
+	}
+	if cli.cmdReplyPool.Has(CommandKey(1, int(asdu.C_SC_NA_1), 1001)) {
+		t.Fatal("pending command must be released after send failure")
 	}
 }
 
