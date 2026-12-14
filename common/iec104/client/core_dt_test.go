@@ -96,6 +96,8 @@ func TestDataTransferGate(t *testing.T) {
 	if cli.IsRunning() {
 		t.Fatal("running must fall back to false after disconnect")
 	}
+	// 连接丢失回调晚于连接状态翻转，需等待内部标记复位
+	waitFor(t, 3*time.Second, func() bool { return !cli.running.Load() }, "running flag did not reset after connection lost")
 	if err := cli.SendInterrogationCmd(1); err != NotConnected {
 		t.Fatalf("want NotConnected after disconnect, got %v", err)
 	}

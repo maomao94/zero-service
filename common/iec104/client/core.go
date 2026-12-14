@@ -235,9 +235,11 @@ func (c *Client) IsConnected() bool {
 	return c.client104.IsConnected()
 }
 
-// IsRunning 检查数据传输是否已激活（已收到 START_DT_CONFIRM）
+// IsRunning 检查数据传输是否已激活（已收到 START_DT_CONFIRM 且链路仍连接）。
+// 库断链时先置连接状态为断开、随后才回调连接丢失，这里与链路状态联合判定，
+// 避免该窗口内返回已失效的 true。
 func (c *Client) IsRunning() bool {
-	return c.running.Load()
+	return c.running.Load() && c.IsConnected()
 }
 
 // SendInterrogationCmd 发送总召唤命令
