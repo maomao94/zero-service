@@ -208,7 +208,6 @@ func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord
 		StationId:    row.StationID,
 		LinkId:       row.LinkID,
 		DeviceId:     row.DeviceID,
-		DeviceName:   valueString(row.DeviceName),
 		PointType:    info.pointType,
 		Asdu:         valueString(row.Asdu),
 		AsduTypeId:   valueInt32(row.AsduTypeID),

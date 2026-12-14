@@ -35,6 +35,7 @@ type MsgBody struct {
 type PointMapping struct {
 	DeviceId     string `json:"deviceId"`     // 设备编号/ID
 	DeviceName   string `json:"deviceName"`   // 设备名称
+	PointName    string `json:"pointName"`    // 点位名称，通过点位维护接口维护
 	BusinessType string `json:"businessType"` // 业务类型编码
 	Ext1         string `json:"ext1"`         // 扩展字段1，如：alarm, normal, control等，用于主题拆分
 	Ext2         string `json:"ext2"`         // 扩展字段2

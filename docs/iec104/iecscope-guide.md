@@ -73,12 +73,14 @@
 
 `QueryLatest`、`QueryRecords` 返回的 `PointRecord` 分两段：
 
-- **公共头**：所有点位类型都有——`ts`、`point_id`、`station_id`、`link_id`、`device_id`、`coa`、`ioa`、`cot`、`asdu`、`asdu_type_id`、`body_time`、`body_raw`、`point_type`、`device_name`、`business_type`；
+- **公共头**：所有点位类型都有——`ts`、`point_id`、`station_id`、`link_id`、`device_id`、`coa`、`ioa`、`cot`、`asdu`、`asdu_type_id`、`body_time`、`body_raw`、`point_type`、`device_name`、`business_type`、`point_name`；
 - **`body`**：按 `point_type` 命中 12 个信息体之一，字段名、编号与 `facade/streamevent/streamevent.proto` 的同名 message **完全一致**（结构对等，便于一套代码解析推送报文与查询记录）。
 
-数据来源分两类：
+数据来源分三类：
 
 - **原始字段**（`ioa`、`value`、`qds`/`qdp`、品质位、`msec`、时标等）直接取自时序库落库列；
+- **设备名称**（`device_name`）不落时序库，按 `(station, device_id)` 从关系库 `iec_device` 批量回填；
+- **点位名称**（`point_name`）不落时序库，按 `point_id` 从关系库映射表 `iec_device_point_mapping` 批量回填；未配置时为空字符串；
 - **派生字段**（`qdsDesc`、`qdpDesc`、`nva`、`st`/`cd`、`gc`/`cl1`/`cl2`/`cl3`）不落时序库，从 `body_raw` 解析取用——ieccaller 推送时已经算好，查询层不重算，口径与推送报文天然一致；`bsi`、`st`/`cd` 同样以 `body_raw` 为口径，时序库另有同名派生列供 SQL 直查。
 
 因此记录类接口始终查询并返回 `body_raw`（原始报文本身只有几百字节，列宽 8KB 是上限而不是实际长度）；历史数据若 `body_raw` 为空，派生字段为空，其余字段不受影响。
@@ -241,15 +243,16 @@ LIMIT 1;
 | `point_ids` | 点位多选，最多 200 个；优先级高于 `keyword` |
 | `device_id` | 单个业务设备过滤，可选；优先级低于 `device_ids` |
 | `business_type` | 业务类型编码过滤，可选 |
-| `keyword` | 点位 ID / 设备 ID / 设备名称模糊匹配，可选 |
+| `keyword` | 点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，可选 |
 | `page_size` | 每页条数，默认 50，最大 200 |
 | `page_num` | 页码，从 1 开始 |
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`business_type`、`enable_push`、`description` 等映射全量字段。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description` 等映射全量字段。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
+- `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
 - `point_id` 允许为空（等待首个 ASDU 回填），正常情况下映射创建后即由 `link_id + coa + ioa` 推导；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
 
@@ -259,7 +262,8 @@ LIMIT 1;
 SELECT m.id, m.create_time, m.update_time,
        m.station AS station_id, m.link_key, m.link_id,
        m.host, m.port, m.point_id, m.coa, m.ioa,
-       m.device_id, d.device_name, m.business_type, m.enable_push, m.description
+       m.device_id, d.device_name, m.point_name,
+       m.business_type, m.enable_push, m.description
 FROM iec_device_point_mapping m
 LEFT JOIN iec_device d
        ON d.station = m.station AND d.device_id = m.device_id
@@ -268,7 +272,8 @@ WHERE m.station = '<station_id>'              -- 可选
   AND m.device_id IN ('<device1>', '<device2>') -- 可选，优先于单设备过滤
   AND m.point_id IN ('<id1>', '<id2>')        -- 可选，优先于 keyword
   AND m.business_type = '<type>'              -- 可选
-  AND (m.point_id LIKE '%<kw>%' OR m.device_id LIKE '%<kw>%'
+  AND (m.point_id LIKE '%<kw>%' OR m.point_name LIKE '%<kw>%'
+       OR m.device_id LIKE '%<kw>%'
        OR d.device_name LIKE '%<kw>%')        -- 可选
 ORDER BY m.id DESC
 LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
@@ -320,7 +325,6 @@ SELECT TBNAME            AS table_name,
        LAST_ROW(sb)           AS sb,
        LAST_ROW(nt)           AS nt,
        LAST_ROW(iv)           AS iv,
-       LAST_ROW(device_name)  AS device_name,
        LAST_ROW(ext_1)        AS ext_1
        -- 其余普通列按超表 schema 逐个 LAST_ROW(col)
 FROM iec104.iec_measured_float
@@ -330,6 +334,8 @@ PARTITION BY TBNAME;
 
 `body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`nva`/`st`/`cd` 等派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
 `LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。
+
+响应中 `items[].point` 与 `items[].record` 都带 `point_name`，由服务按 `point_id` 从关系库映射表回填。
 
 ## 6. 历史数据
 
@@ -381,7 +387,6 @@ SELECT TBNAME            AS table_name,
        msg_id, trace_id, host_v, port_v,
        asdu, asdu_type_id, point_type, cot, body_time,
        ioa_value, qds, ov, bl, sb, nt, iv,
-       device_name,
        body_raw
 -- 其余 ext_1 ~ ext_5 等普通列按超表 schema 一并选择
 FROM iec104.iec_measured_float
@@ -395,8 +400,11 @@ LIMIT <page_size + 1>;
 `body_raw` 与其他普通列一样始终返回；它是原始报文，也是派生字段的来源。
 值列与品质列按超表不同：`iec_counter` 使用 `counter_reading`、`is_invalid`，
 保护事件类使用 `event`/`oci`/`scd`，普通遥测/遥信使用 `ioa_value` 与 QDS 列。
+返回的每条 `PointRecord` 都带 `point_name`，服务按本次查询的 `point_id` 从关系库回填一次。
 
 ## 7. 运维统计
+
+统计结果中的 `device_name`、`point_name` 均由服务按结果行里的 `device_id` / `point_id` 从关系库批量回填，不依赖时序库冗余列；聚合维度没有 `point_id` 时 `point_name` 为空，`group_by=DEVICE` 时 `device_name` 才有值。
 
 ### 7.1 QueryTypeStats：类型统计
 
@@ -523,7 +531,6 @@ SELECT TBNAME            AS table_name,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        LAST_ROW(ts)          AS last_ts,
-       LAST_ROW(device_name) AS device_name,
        LAST_ROW(ioa_value)   AS last_value   -- 值列按超表不同
 FROM iec104.iec_measured_float
 WHERE tag_point_id IN ('<id1>', '<id2>')
@@ -647,7 +654,6 @@ SELECT tag_point_id      AS point_id,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
-       MAX(device_name)  AS device_name,
        tag_business_type AS business_type,
        _wstart           AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
@@ -728,7 +734,7 @@ PARTITION BY tag_point_id, tag_station, tag_link_id
 INTERVAL(1h);
 
 -- group_by=DEVICE
-SELECT tag_device_id AS device_id, MAX(device_name) AS device_name,
+SELECT tag_device_id AS device_id,
        _wstart AS ts, COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '<start_time>' AND ts <= '<end_time>'

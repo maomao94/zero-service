@@ -7,6 +7,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointRecord } from '../types'
 import { PointType, BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor, resolvePointType } from '../types'
+import type { BodyFieldDef } from '../types'
 import { StationSelect, LinkSelect, PointSelect, BusinessTypeSelect, CopyableText, ColumnTitle, TimeRangePicker } from '../components'
 import { useCotDict } from '../hooks/useCotDict'
 import { useAsduDict } from '../hooks/useAsduDict'
@@ -225,6 +226,19 @@ export function RecordsPage(props: Props) {
   const generateColumns = (pointType: PointType): ColumnsType<PointRecord> => {
     const columns: ColumnsType<PointRecord> = []
 
+    // 渲染 information body 中的单个字段，主值与后续信息体列共用。
+    const renderBodyField = (record: PointRecord, fieldDef: BodyFieldDef) => {
+      const recordPointType = resolvePointType(record.pointType)
+      if (!recordPointType) return '-'
+      const recordBodyKey = getBodyKey(recordPointType)
+      if (!recordBodyKey) return '-'
+      const body = (record as any)[recordBodyKey]
+      if (!body) return '-'
+      const value = body[fieldDef.key]
+      if (value === undefined || value === null) return '-'
+      return fieldDef.render ? fieldDef.render(value) : String(value)
+    }
+
     // 记录时间（固定）
     columns.push({
       title: '时间',
@@ -254,6 +268,38 @@ export function RecordsPage(props: Props) {
       ellipsis: true,
       render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
     })
+
+    // 点位名称：关系库维护，改名后历史记录按当前名称展示。
+    columns.push({
+      title: '点位名称',
+      dataIndex: 'pointName',
+      key: 'pointName',
+      width: 180,
+      fixed: 'left',
+      ellipsis: true,
+      render: (value?: string) => value || '',
+    })
+
+    // 主值前置：不同点位类型的主值字段不同，统一放在基础头之前，
+    // 避免查看主值需要横向滚动到信息体列。
+    const bodyFieldDefs = BODY_FIELDS[pointType] || []
+    const primaryField = bodyFieldDefs[1]
+    if (primaryField) {
+      columns.push({
+        title: (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+            <Tag color="blue" style={{ margin: 0, fontSize: 10, lineHeight: '16px' }}>主值</Tag>
+            <ColumnTitle label={primaryField.label} field={primaryField.jsonKey ?? primaryField.key} />
+          </span>
+        ),
+        key: `primary-${primaryField.key}`,
+        width: primaryField.width ?? 150,
+        className: primaryField.className,
+        render: (_, record) => (
+          <span className="cell-primary-value">{renderBodyField(record, primaryField)}</span>
+        ),
+      })
+    }
 
     // 基础头：传送原因、应用数据类型、信息体时标、业务类型，统一前置。
     columns.push({
@@ -343,30 +389,15 @@ export function RecordsPage(props: Props) {
       align: 'right',
     })
 
-    // 信息体字段（显示所有字段）
-    const bodyFieldDefs = BODY_FIELDS[pointType] || []
-
-    for (const fieldDef of bodyFieldDefs) {
+    // 信息体字段（显示所有字段）；主值已前置，这里跳过避免重复。
+    for (const [index, fieldDef] of bodyFieldDefs.entries()) {
+      if (index === 1) continue
       columns.push({
         title: <ColumnTitle label={fieldDef.label} field={fieldDef.jsonKey ?? fieldDef.key} />,
         key: fieldDef.key,
         className: fieldDef.className,
         width: fieldDef.width ?? 120,
-        render: (_, record) => {
-          // 从 record 自身读取并转换 pointType
-          const recordPointType = resolvePointType(record.pointType)
-          if (!recordPointType) return '-'
-
-          // 根据 record 的 pointType 获取对应的 body 字段名
-          const recordBodyKey = getBodyKey(recordPointType)
-          if (!recordBodyKey) return '-'
-
-          const body = (record as any)[recordBodyKey]
-          if (!body) return '-'
-          const value = body[fieldDef.key]
-          if (value === undefined || value === null) return '-'
-          return fieldDef.render ? fieldDef.render(value) : String(value)
-        },
+        render: (_, record) => renderBodyField(record, fieldDef),
       })
     }
 

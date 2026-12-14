@@ -15,7 +15,6 @@ func newRecordRow(pointID string) pointRecordRow {
 		LinkID:       "h1h52i5nxbw9yhfa3m90",
 		DeviceID:     "device_123",
 		BusinessType: "normal",
-		DeviceName:   "1号变压器",
 		Ts:           time.Date(2026, 12, 10, 10, 30, 0, 123456000, time.Local),
 		Asdu:         "M_SP_NA_1",
 		AsduTypeID:   int32(1),

@@ -1665,6 +1665,13 @@ code, .mono {
   color: var(--text-2);
 }
 
+/* 主值单元格：104 业务主值，用强调色和字重与品质/元数据列区分 */
+.cell-primary-value {
+  font-weight: 600;
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
 /* 表头：中文名 + 对应 JSON 字段名，两行展示，不额外占列宽 */
 .column-title {
   display: inline-flex;

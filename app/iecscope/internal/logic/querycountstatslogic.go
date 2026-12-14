@@ -37,6 +37,7 @@ type countGroup struct {
 	pointID    string
 	deviceID   string
 	deviceName string
+	pointName  string
 }
 
 // sortKey 返回分组维度的稳定排序键，供构造序生成使用。
@@ -111,25 +112,38 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 		}
 	}
 
-	// 设备名称来自关系库；按分组去重后批量查询。
+	// 设备名称、点位名称来自关系库；按分组去重后批量查询。
 	deviceKeys := make([]model.DeviceKey, 0, len(groups))
+	pointIDs := append([]string{}, filter.pointIDs...)
 	for _, g := range groups {
 		if g.deviceID != "" {
 			deviceKeys = append(deviceKeys, deviceKeyOf(g.stationID, g.deviceID))
 		}
+		if g.pointID != "" {
+			pointIDs = append(pointIDs, g.pointID)
+		}
 	}
 	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
+	pointNames := pointNameMap(l.ctx, l.svcCtx, pointIDs)
 	for key, g := range groups {
-		if g.deviceID == "" {
-			continue
+		if g.deviceID != "" {
+			g.deviceName = names[deviceKeyOf(g.stationID, g.deviceID)]
 		}
-		g.deviceName = names[deviceKeyOf(g.stationID, g.deviceID)]
+		if g.pointID != "" {
+			g.pointName = pointNames[g.pointID]
+		}
 		groups[key] = g
 	}
 
 	// 2) 补零：生成完整桶序列 × 分组，无数据桶 count=0。
 	buckets := countBuckets(start, end, granularity)
 	fillGroups := fillCountGroups(group, filter.pointIDs, groups)
+	// 无数据点位由 point_ids 补零构造，名称同样从关系库回填。
+	for i := range fillGroups {
+		if fillGroups[i].pointName == "" && fillGroups[i].pointID != "" {
+			fillGroups[i].pointName = pointNames[fillGroups[i].pointID]
+		}
+	}
 	// 3) 按构造序生成：外层时间桶升序，内层分组按组键升序，与旧排序键
 	// （时间在前、分组维度在后）语义一致，顺序确定，无需对全量样本排序。
 	sort.Slice(fillGroups, func(i, j int) bool {
@@ -147,6 +161,7 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 				PointId:    g.pointID,
 				DeviceId:   g.deviceID,
 				DeviceName: g.deviceName,
+				PointName:  g.pointName,
 				Count:      data[key],
 			})
 		}

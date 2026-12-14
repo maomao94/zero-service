@@ -136,6 +136,7 @@ export interface PointItem {
   ioa: number
   deviceId: string
   deviceName: string
+  pointName: string
   businessType: string
 }
 
@@ -157,6 +158,7 @@ export interface PointMappingItem {
   ioa: number
   deviceId: string
   deviceName: string
+  pointName: string
   businessType: string
   enablePush: number
   description: string
@@ -375,6 +377,7 @@ export interface PointRecord {
   bodyRaw: string // 始终返回，包含派生字段
   pointType: PointType
   deviceName: string
+  pointName: string
   businessType: string
 
   // ==== oneof body 分支（JSON 中只会出现其中一个）====
@@ -433,6 +436,7 @@ export interface PointStat {
   lastValue: number
   lastValueType: PointValueType
   deviceName: string
+  pointName: string
   businessType: string
 }
 
@@ -447,6 +451,7 @@ export interface ConsumptionSample {
   counterReset: boolean
   deviceId: string
   deviceName: string
+  pointName: string
   businessType: string
 }
 
@@ -462,6 +467,7 @@ export interface AnalogSample {
   pointCount: number
   deviceId: string
   deviceName: string
+  pointName: string
   businessType: string
 }
 
@@ -472,6 +478,7 @@ export interface CountSample {
   pointId: string
   deviceId: string
   deviceName: string
+  pointName: string
   count: number
   bucket: string
 }

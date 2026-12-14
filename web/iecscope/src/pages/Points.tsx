@@ -137,6 +137,7 @@ export function PointsPage(props: Props) {
         port: values.port || undefined,
         coa: values.coa,
         ioa: values.ioa,
+        pointName: values.pointName?.trim() || undefined,
         deviceId: values.deviceId || undefined,
         businessType: values.businessType || undefined,
         enablePush: values.enablePush,
@@ -164,6 +165,7 @@ export function PointsPage(props: Props) {
     try {
       await invoke(props.settings, 'ieccaller.updatePointMapping', {
         id: String(currentRecord.id),
+        pointName: values.pointName || '',
         deviceId: values.deviceId || undefined,
         businessType: values.businessType || undefined,
         enablePush: values.enablePush,
@@ -289,6 +291,7 @@ export function PointsPage(props: Props) {
     setEditMode(true)
     setCurrentRecord(record)
     form.setFieldsValue({
+      pointName: record.pointName || '',
       deviceId: record.deviceId,
       businessType: record.businessType,
       enablePush: record.enablePush,
@@ -311,6 +314,14 @@ export function PointsPage(props: Props) {
       fixed: 'left',
       ellipsis: true,
       render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
+    },
+    {
+      title: '点位名称',
+      dataIndex: 'pointName',
+      key: 'pointName',
+      width: 180,
+      ellipsis: true,
+      render: (text) => text || '',
     },
     {
       title: '场站',
@@ -518,7 +529,7 @@ export function PointsPage(props: Props) {
               maxCount={200}
             />
             <Input
-              placeholder="搜索点位ID/设备ID/设备名称"
+              placeholder="搜索点位ID/点位名称/设备ID/设备名称"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               style={{ width: 240 }}
@@ -570,7 +581,7 @@ export function PointsPage(props: Props) {
             },
           }}
           locale={{ emptyText: '暂无数据。请选择场站或输入筛选条件后点击「查询点位」' }}
-          scroll={{ x: 1400 }}
+          scroll={{ x: 1600 }}
         />
       </Card>
 
@@ -670,6 +681,13 @@ export function PointsPage(props: Props) {
               <div><strong>COA:</strong> {currentRecord?.coa} / <strong>IOA:</strong> {currentRecord?.ioa}</div>
             </div>
           )}
+          <Form.Item
+            label="点位名称（可选）"
+            name="pointName"
+            rules={[{ max: 128, message: '点位名称长度不能超过128个字符' }]}
+          >
+            <Input placeholder="用于监控平台展示与搜索" />
+          </Form.Item>
           <Form.Item
             label="设备ID（可选）"
             name="deviceId"

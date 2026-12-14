@@ -548,6 +548,14 @@ export function DevicesPage(props: Props) {
               render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
             },
             {
+              title: '点位名称',
+              dataIndex: 'pointName',
+              key: 'pointName',
+              width: 180,
+              ellipsis: true,
+              render: (text) => text || '',
+            },
+            {
               title: '点位类型',
               dataIndex: 'pointType',
               key: 'pointType',
@@ -582,7 +590,7 @@ export function DevicesPage(props: Props) {
               }
             },
           }}
-          scroll={{ x: 800 }}
+          scroll={{ x: 1000 }}
           size="small"
         />
       </Modal>
