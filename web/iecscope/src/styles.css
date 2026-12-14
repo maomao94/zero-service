@@ -1824,6 +1824,34 @@ code, .mono {
   font-variant-numeric: tabular-nums;
 }
 
+/* 容器详情：整页视图替代弹窗，图表区域使用固定高度避免窗口拉伸 */
+.svc-detail-back {
+  margin-bottom: 4px;
+  padding-inline: 0;
+}
+
+.svc-chart-title {
+  margin-bottom: 6px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.svc-chart-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.svc-chart-note {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
 /* ============ Container Logs ============ */
 
 .log-toolbar {
