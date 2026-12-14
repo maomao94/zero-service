@@ -13,6 +13,8 @@ export interface Settings {
 
 export type MethodCategory = 'podman' | 'modbus-read' | 'modbus-write' | 'modbus-config' | 'modbus-convert'
   | 'gis-grid' | 'gis-analysis' | 'gis-fence'
+  | 'iecscope-directory' | 'iecscope-data' | 'iecscope-stats' | 'iecscope-meta' | 'iecscope-ops'
+  | 'ieccaller-control' | 'ieccaller-mapping' | 'ieccaller-device' | 'ieccaller-dict'
 
 
 export interface MethodField {
@@ -33,6 +35,8 @@ export interface MethodDefinition {
   responseFields?: MethodField[]
   tips: string[]
   write?: boolean
+  /** 内部运维等需要显式提示的风险说明；存在时控制台展示独立风险横幅。 */
+  risk?: string
 }
 
 export interface GatewayEnvelope<T = unknown> {

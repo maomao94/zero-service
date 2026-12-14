@@ -58,6 +58,9 @@ export default function App() {
   const activeCall = useRef<AbortController | null>(null)
   const [inFlight, setInFlight] = useState<CallSnapshot | null>(null)
   const pendingWrite = exchange.phase === 'confirm' ? exchange.call : null
+  const pendingRisk = pendingWrite
+    ? METHODS.find((item) => item.key === pendingWrite.input.method)?.risk
+    : undefined
   const result = exchange.phase === 'done' ? exchange.result : null
   const visibleCall = exchange.phase === 'sending' || exchange.phase === 'done' ? exchange.call : null
   const lastRequest: RequestPreview | null = visibleCall && {
@@ -362,8 +365,8 @@ export default function App() {
       {pendingWrite && (
         <ConfirmDialog
           open
-          title="确认执行接口测试"
-          message="此接口可能修改数据或设备状态。请确认目标环境和请求参数。"
+          title={pendingRisk ? '确认执行内部运维请求' : '确认执行接口测试'}
+          message={pendingRisk ?? '此接口可能修改数据或设备状态。请确认目标环境和请求参数。'}
           confirmLabel="执行测试请求"
           danger
           onCancel={() => dispatchExchange({ type: 'reset' })}

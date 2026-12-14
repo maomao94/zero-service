@@ -1,8 +1,8 @@
 # 开放 API 网关
 
-`opengtw` 面向第三方应用提供统一的 HTTP/JSON 入口，负责 Basic 鉴权、按应用验签、统一响应和请求日志。`app/openapi` 按 `method` 转发到 Podman、Modbus 或 GIS，并按下游契约转换 protojson。
+`opengtw` 面向第三方应用提供统一的 HTTP/JSON 入口，负责 Basic 鉴权、按应用验签、统一响应和请求日志。`app/openapi` 按 `method` 转发到 Podman、Modbus、GIS、IECScope 或 IECCaller，并按下游契约转换 protojson。
 
-专题参考见 [凭据与请求签名协议](./signature.md)、[Modbus 方法与示例](./modbus.md)、[GIS 方法与示例](./gis.md)和 [Nacos 注册与发现](./nacos.md)。
+专题参考见 [凭据与请求签名协议](./signature.md)、[Modbus 方法与示例](./modbus.md)、[GIS 方法与示例](./gis.md)、[iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)、[IEC 104 控制指令](../iec104/iec104-command.md) 和 [Nacos 注册与发现](./nacos.md)。
 
 ## 架构与端口
 
@@ -10,7 +10,7 @@
   <img src="../images/diagrams/flow-openapi.png" alt="开放 API 架构：opengtw 鉴权后调用 app/openapi，再路由到 podengine 与 bridgemodbus" style="max-width: 88%; height: auto;" />
 </div>
 
-上图以 Podman 和 Modbus 为例，GIS 走同一条转发链路。
+上图以 Podman 和 Modbus 为例，GIS、IECScope、IECCaller 走同一条转发链路。
 
 | 服务 | 目录 | 端口 | 说明 |
 | --- | --- | --- | --- |
@@ -19,13 +19,15 @@
 | `podengine` | `app/podengine` | 21010 | 下游容器管理服务 |
 | `bridgemodbus` | `app/bridgemodbus` | 25004 | 下游 Modbus TCP 读写服务 |
 | `gis` | `app/gis` | 25006 | 下游地理信息服务 |
+| `iecscope` | `app/iecscope` | 21019 | 下游动环时序查询服务 |
+| `ieccaller` | `app/ieccaller` | 21004 | 下游 IEC 104 控制与关系库维护服务 |
 
 ## 测试控制台
 
 `web/openapi` 是配套的浏览器调试台：
 
 - 开发端口 `5181`，生产挂在 `/openapi/`。
-- 接口测试目录收录 62 个方法（Podman 15、Modbus 23、GIS 24），支持跨服务搜索、JSON 编辑、写操作确认及响应详情。实际可调用的方法以转发服务注册结果为准。
+- 接口测试目录收录 114 个方法（Podman 15、Modbus 23、GIS 24、IECScope 22、IECCaller 30），支持跨服务搜索、JSON 编辑、写操作确认及响应详情；内部运维方法带独立风险提示。实际可调用的方法以转发服务注册结果为准。
 - 应用管理：JWT 鉴权，创建、启停、重置密钥，secret 只展示一次。
 - 请求历史：最近 50 条，支持过滤与回填；不保存 secret。
 - 错误码速查：BC=30 与常用 extproto 错误码。
@@ -130,6 +132,26 @@ Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delet
 #### GIS
 
 共 24 个方法，覆盖 GeoHash、H3、围栏计算与管理、距离、坐标转换和路径优化。完整清单和示例见 [GIS 开放接口](./gis.md)。
+
+#### IECScope
+
+共 22 个方法，覆盖动环目录、时序查询、统计聚合、字典与存储运维。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
+
+| 分组 | method |
+| --- | --- |
+| 目录 | `iecscope.listStations`、`iecscope.listLinks`、`iecscope.listPoints` |
+| 数据查询 | `iecscope.queryLatest`、`iecscope.querySeries`、`iecscope.queryRecords`、`iecscope.queryCountStats` |
+| 统计聚合 | `iecscope.queryTypeStats`、`iecscope.queryPointStats`、`iecscope.queryConsumption`、`iecscope.queryPointConsumption`、`iecscope.queryAnalogStats`、`iecscope.queryPointAnalogStats` |
+| 字典与下拉 | `iecscope.getDataDictionary`、`iecscope.listBusinessTypes`、`iecscope.listDevices` |
+| 存储运维 | `iecscope.listTables`、`iecscope.describeTable`、`iecscope.getStorageStats`、`iecscope.deletePointSubtable`、`iecscope.clearStableData`、`iecscope.queryRaw` |
+
+`iecscope.queryRaw`、`iecscope.deletePointSubtable`、`iecscope.clearStableData` 在 proto 注释中标注为仅限内部运维、禁止通过开放网关对外暴露。当前网关仍注册这些方法供内部数据台使用，生产环境必须保持 `RawQueryEnabled=false`，并通过网关访问控制限制可调用应用。
+
+#### IECCaller
+
+共 30 个方法，覆盖 IEC 104 控制指令（`sendTestCmd`、`sendReadCmd`、总召唤、累积量召唤及各类遥控/设点命令）、点位映射维护、设备维护和字典查询。指令格式与 ACK 规则见 [IEC 104 控制指令](../iec104/iec104-command.md)。
+
+这些方法会直接操作 104 链路或关系库配置，全部按写操作处理；控制指令以 ieccaller 已建立的客户端连接为准，`host`/`port` 不存在的链路会返回第三方错误。
 
 未注册的 `method` 返回 `130004`。
 

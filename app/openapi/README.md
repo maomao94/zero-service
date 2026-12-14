@@ -46,8 +46,10 @@ InvokeRes {
 - Modbus 15 个 I/O 方法（读取、写入、设备标识）。
 - Modbus 3 个寄存器换算方法和 5 个链路配置管理方法。
 - GIS 24 个方法。仓库配置中的 `GisConf` 指向本机 GIS gRPC 服务。
-- `ieccaller` 控制指令、点位映射、业务类型和设备维护 RPC。
-- `iecscope` 动环查询、统计和元数据 RPC。
+- `ieccaller` 30 个方法：控制指令、点位映射、业务类型和设备维护 RPC。
+- `iecscope` 22 个方法：动环目录、时序查询、统计、字典和存储运维 RPC。
+
+`iecscope` 的 `queryRaw`、`deletePointSubtable`、`clearStableData` 在 proto 注释中标注为仅限内部运维、禁止通过开放网关对外暴露。当前路由仍为内部数据台保留这些方法，生产环境必须保持 `RawQueryEnabled=false`，并通过网关访问控制限制可调用应用。
 
 未注册 method 返回 `130004`，非法 protojson（语法错误、字段类型/枚举不合法）返回 `100020`。
 `data` 中的未知字段按 go-zero 网关惯例忽略，不会透传给下游。

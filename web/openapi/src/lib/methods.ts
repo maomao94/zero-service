@@ -1,5 +1,7 @@
 import type { MethodDefinition, MethodField } from '../types'
 import { GIS_METHODS } from './gisMethods'
+import { IECCALLER_METHODS } from './ieccallerMethods'
+import { IECSCOPE_METHODS } from './iecscopeMethods'
 
 function json(value: unknown): string {
   return JSON.stringify(value, null, 2)
@@ -100,6 +102,7 @@ export const METHODS: MethodDefinition[] = [
       { name: 'labels', type: 'map<string,string>', note: '按标签过滤，全部匹配' },
       { name: 'keyword', type: 'string', note: '名称 / 镜像 / ID 关键字，大小写不敏感' },
       { name: 'states', type: 'string[]', note: 'created / running / paused / restarting / exited / dead' },
+      { name: 'includeStats', type: 'bool', note: '是否为当前页运行中容器附带资源统计' },
     ],
     responseFields: [
       { name: 'items', type: 'ListPodItemPb[]', note: '当前页容器列表' },
@@ -717,6 +720,8 @@ export const METHODS: MethodDefinition[] = [
     tips: ['registers、bytes 和 hex 按设备顺序原样回显。wordOrder 只用于解释数值。'],
   },
   ...GIS_METHODS,
+  ...IECSCOPE_METHODS,
+  ...IECCALLER_METHODS,
 ]
 
 export const DEFAULT_METHOD = METHODS[0]
@@ -734,4 +739,13 @@ export const METHOD_GROUPS: Record<MethodDefinition['category'], { service: stri
   'gis-grid': { service: 'GIS', label: '空间网格' },
   'gis-analysis': { service: 'GIS', label: '空间分析' },
   'gis-fence': { service: 'GIS', label: '电子围栏' },
+  'iecscope-directory': { service: 'IECScope', label: '目录查询' },
+  'iecscope-data': { service: 'IECScope', label: '数据查询' },
+  'iecscope-stats': { service: 'IECScope', label: '统计聚合' },
+  'iecscope-meta': { service: 'IECScope', label: '字典与下拉' },
+  'iecscope-ops': { service: 'IECScope', label: '存储运维（内部）' },
+  'ieccaller-control': { service: 'IECCaller', label: '104 控制指令' },
+  'ieccaller-mapping': { service: 'IECCaller', label: '点位映射' },
+  'ieccaller-device': { service: 'IECCaller', label: '设备维护' },
+  'ieccaller-dict': { service: 'IECCaller', label: '字典与业务类型' },
 }
