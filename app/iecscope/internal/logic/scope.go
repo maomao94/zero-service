@@ -42,6 +42,8 @@ const (
 	// defaultRecordsPageSize / maxRecordsPageSize 原始记录分页默认值与上限。
 	defaultRecordsPageSize = 100
 	maxRecordsPageSize     = 1000
+	// maxRecordsPointIDs 原始记录单次查询允许指定的点位上限。
+	maxRecordsPointIDs = 200
 	// defaultEnergyPageSize / maxEnergyPageSize 累计量与模拟量统计分页默认值与上限。
 	defaultEnergyPageSize = 500
 	maxEnergyPageSize     = 2000
@@ -463,6 +465,47 @@ func decodeTimeToken(token string) (int64, error) {
 		return 0, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	return micro, nil
+}
+
+// recordCursor 原始记录 keyset 游标。
+//
+// 多点位查询时同一采集周期的多条记录 ts 完全相同，单靠时间无法唯一定位，
+// 因此用 (ts, point_id) 复合键；比较方向与 ORDER BY 保持一致：
+//   - 正序：ts ASC, tag_point_id ASC → ts > 游标 或 (ts = 游标 且 pid > 游标)
+//   - 倒序：ts DESC, tag_point_id DESC → ts < 游标 或 (ts = 游标 且 pid < 游标)
+type recordCursor struct {
+	// Ts 上一页最后一条记录的时间，Unix 微秒。
+	Ts int64 `json:"ts"`
+	// PointID 上一页最后一条记录的点位 ID。
+	PointID string `json:"pid"`
+}
+
+// encodeRecordCursor 编码原始记录游标。
+func encodeRecordCursor(ts int64, pointID string) (string, error) {
+	raw, err := json.Marshal(recordCursor{Ts: ts, PointID: pointID})
+	if err != nil {
+		return "", fmt.Errorf("encode record cursor: %w", err)
+	}
+	return dbx.EncodePrefixedCursor("rc:", string(raw)), nil
+}
+
+// decodeRecordCursor 解析原始记录游标，缺失或残缺一律按非法游标处理。
+func decodeRecordCursor(token string) (recordCursor, error) {
+	if token == "" {
+		return recordCursor{}, nil
+	}
+	raw, err := dbx.DecodePrefixedCursor(token, "rc:")
+	if err != nil {
+		return recordCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	var cursor recordCursor
+	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
+		return recordCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	if cursor.Ts <= 0 || !util.ValidPointID(cursor.PointID) {
+		return recordCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	return cursor, nil
 }
 
 // pointStatsCursor 点位统计 keyset 游标。

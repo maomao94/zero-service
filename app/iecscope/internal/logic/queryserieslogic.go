@@ -38,6 +38,15 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 	if !util.ValidPointID(pointID) {
 		return nil, paramInvalid("pointId 格式不合法")
 	}
+	info, err := parsePointType(in.GetPointType())
+	if err != nil {
+		return nil, err
+	}
+	// 类型由调用方显式指定，直接定位超表与主值列，不再反查点位所属超表。
+	// 点位未落库或类型选错时，按空结果返回。
+	if info.valueColumn == "" {
+		return nil, paramInvalid("pointType 不支持 UNKNOWN，无法确定主值列")
+	}
 	start, err := parseTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
@@ -53,14 +62,6 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 	cursor, err := decodeTimeToken(in.GetPageToken())
 	if err != nil {
 		return nil, err
-	}
-
-	info, found, err := resolvePointInfo(l.ctx, l.svcCtx.DB, pointID)
-	if err != nil {
-		return nil, dbError(err)
-	}
-	if !found {
-		return &iecscope.QuerySeriesRes{PointId: pointID}, nil
 	}
 
 	var (

@@ -150,7 +150,7 @@ int64 page_size = 3 [json_name = "pageSize"];
    - 验证时间戳递增
    - 降采样（已有测试覆盖）
 
-10. ✅ **QueryRecords** - 单点位原始记录
+10. ✅ **QueryRecords** - 按类型查询单/多点位原始记录
     - 倒序分页（新增）
     - 验证时间戳递减
 

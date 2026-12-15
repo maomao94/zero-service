@@ -632,13 +632,36 @@ export interface QuerySeriesReq {
   downsample?: Downsample
 }
 
+// ValueRange 主值数值区间：上下界各自可选，未传表示该侧不限。
+export interface ValueRange {
+  minValue?: number
+  /** 下界是否开区间：false=大于等于，true=严格大于。 */
+  minExclusive?: boolean
+  maxValue?: number
+  /** 上界是否开区间：false=小于等于，true=严格小于。 */
+  maxExclusive?: boolean
+}
+
+// ValueFilter 主值过滤：数值区间只对数值型点位生效；
+// boolValue 只对单点遥信生效，不传表示全部，false 表示"否"。
+export interface ValueFilter {
+  range?: ValueRange
+  boolValue?: boolean
+}
+
 export interface QueryRecordsReq {
-  pointId: string
+  /** 点位类型，必填；决定超表、主值列与列集合。 */
+  pointType: PointType
+  /** 点位集合，最多 200 个；为空表示该类型下全部点位（必须带起止时间）。 */
+  pointIds?: string[]
   startTime?: string
   endTime?: string
   pageSize?: number
   pageToken?: string
   desc?: boolean
+  valueFilter?: ValueFilter
+  /** 业务站点过滤，可选；按 tag_station 过滤，未选点位时可限定整类查询范围。 */
+  stationId?: string
 }
 
 export interface QueryTypeStatsReq {

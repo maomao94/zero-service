@@ -53,7 +53,7 @@ func (s *IecScopeServer) QuerySeries(ctx context.Context, in *iecscope.QuerySeri
 	return l.QuerySeries(in)
 }
 
-// 单点位原始记录：排查、审计、回放。
+// 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
 func (s *IecScopeServer) QueryRecords(ctx context.Context, in *iecscope.QueryRecordsReq) (*iecscope.QueryRecordsRes, error) {
 	l := logic.NewQueryRecordsLogic(ctx, s.svcCtx)
 	return l.QueryRecords(in)

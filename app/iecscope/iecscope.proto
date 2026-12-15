@@ -33,7 +33,7 @@ service IecScope {
   rpc QueryLatest(QueryLatestReq) returns (QueryLatestRes);
   // 单点位曲线：原始点或窗口降采样。
   rpc QuerySeries(QuerySeriesReq) returns (QuerySeriesRes);
-  // 单点位原始记录：排查、审计、回放。
+  // 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
   rpc QueryRecords(QueryRecordsReq) returns (QueryRecordsRes);
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
   // 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
@@ -828,25 +828,29 @@ message SeriesPoint {
 
 // QuerySeriesReq 单点位曲线请求。
 message QuerySeriesReq {
+  // 点位类型，必填；前端必须先选类型再选点位。
+  // 用于直接定位超表与主值列，服务端不再反查点位所属超表。
+  // proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+  PointType point_type = 1 [json_name = "pointType"];
   // 点位全局唯一标识。
-  string point_id = 1 [json_name = "pointId"];
+  string point_id = 2 [json_name = "pointId"];
   // 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限。
-  string start_time = 2 [json_name = "startTime"];
+  string start_time = 3 [json_name = "startTime"];
   // 结束时间，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
-  string end_time = 3 [json_name = "endTime"];
+  string end_time = 4 [json_name = "endTime"];
   // 每页点数，默认 2000，最大 10000。
-  int64 page_size = 4 [json_name = "pageSize"];
+  int64 page_size = 5 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
-  string page_token = 5 [json_name = "pageToken"];
+  string page_token = 6 [json_name = "pageToken"];
   // 是否按时间倒序。
-  bool desc = 6 [json_name = "desc"];
+  bool desc = 7 [json_name = "desc"];
   // 降采样参数。
   //
   // - 为空（null）或 interval 为空时：返回原始时序点，不聚合，适合数据点较少或需要精确值的场景；
   // - 指定 interval 和 func 时：按窗口聚合返回，大幅减少数据点数量，适合长时间范围曲线展示。
   //
   // 示例：interval="5m" func=AVG 表示每5分钟窗口取平均值。
-  Downsample downsample = 7 [json_name = "downsample"];
+  Downsample downsample = 8 [json_name = "downsample"];
 }
 
 // QuerySeriesRes 单点位曲线响应。
@@ -859,23 +863,61 @@ message QuerySeriesRes {
   string next_page_token = 3 [json_name = "nextPageToken"];
 }
 
-// QueryRecordsReq 单点位原始记录请求。
-message QueryRecordsReq {
-  // 点位全局唯一标识。
-  string point_id = 1 [json_name = "pointId"];
-  // 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限。
-  string start_time = 2 [json_name = "startTime"];
-  // 结束时间，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
-  string end_time = 3 [json_name = "endTime"];
-  // 每页条数，默认 100，最大 1000。
-  int64 page_size = 4 [json_name = "pageSize"];
-  // 上一页返回的游标，首页为空。
-  string page_token = 5 [json_name = "pageToken"];
-  // 是否按时间倒序。
-  bool desc = 6 [json_name = "desc"];
+// ValueRange 数值型主值区间过滤。
+//
+// 只对数值型点位生效：标度化/归一化/短浮点遥测、累计量。
+// 单点/双点遥信、比特串与继电保护类信息体的主值是状态或位串，不能用区间表达。
+// 上下界各自只有一个值和一个开闭选择，是否限制该侧由字段是否存在决定：
+// optional 能区分"未传"和"传了 0"，因此 0 是合法边界值。
+// 区间按落库原始值比较：标度化/归一化为协议原始整数，不含工程量系数。
+message ValueRange {
+  // 下界，不传表示不限制下界。
+  optional double min_value = 1 [json_name = "minValue"];
+  // 下界是否开区间：false=大于等于，true=严格大于。
+  bool min_exclusive = 2 [json_name = "minExclusive"];
+  // 上界，不传表示不限制上界。
+  optional double max_value = 3 [json_name = "maxValue"];
+  // 上界是否开区间：false=小于等于，true=严格小于。
+  bool max_exclusive = 4 [json_name = "maxExclusive"];
 }
 
-// QueryRecordsRes 单点位原始记录响应。
+// ValueFilter 主值过滤条件，为空表示不过滤。
+message ValueFilter {
+  // 数值区间，仅数值型点位；对不支持的主值类型传 range 返回参数错误。
+  ValueRange range = 1 [json_name = "range"];
+  // 布尔主值三态筛选，仅单点遥信：不传（null）= 全部，true = 是/合/动作，
+  // false = 否/分/未动作。三态必须依赖字段是否出现，不能用 false 当作"不过滤"。
+  optional bool bool_value = 2 [json_name = "boolValue"];
+}
+
+// QueryRecordsReq 原始记录查询请求。
+//
+// 点位类型必填：类型决定超表、主值列与返回记录的列集合，客户端必须先选类型。
+// point_ids 为空表示查询该类型下全部点位，此时必须同时指定起止时间。
+message QueryRecordsReq {
+  // 点位类型，必填；用于直接定位超表与主值列，服务端不再反查点位所属超表。
+  // proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+  PointType point_type = 1 [json_name = "pointType"];
+  // 点位集合，最多 200 个；为空表示该类型下的全部点位（整表单页扫描）。
+  repeated string point_ids = 2 [json_name = "pointIds"];
+  // 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限；point_ids 为空时必填。
+  string start_time = 3 [json_name = "startTime"];
+  // 结束时间，yyyy-MM-dd HH:mm:ss，空表示到当前时间；point_ids 为空时必填。
+  string end_time = 4 [json_name = "endTime"];
+  // 每页条数，默认 100，最大 1000。
+  int64 page_size = 5 [json_name = "pageSize"];
+  // 上一页返回的游标，首页为空；多点位时按 (ts, pointId) 复合游标翻页。
+  string page_token = 6 [json_name = "pageToken"];
+  // 是否按时间倒序。
+  bool desc = 7 [json_name = "desc"];
+  // 主值过滤，为空表示不过滤；支持布尔三态与数值开闭区间。
+  ValueFilter value_filter = 8 [json_name = "valueFilter"];
+  // 业务站点过滤，可选；按 tag_station 过滤。
+  // 不指定 point_ids 时可用来把整类查询限定在站内，避免跨站扫描。
+  string station_id = 9 [json_name = "stationId"];
+}
+
+// QueryRecordsRes 原始记录查询响应。
 message QueryRecordsRes {
   // 当前页原始记录。
   repeated PointRecord records = 1 [json_name = "records"];
