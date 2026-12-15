@@ -1,7 +1,8 @@
 -- IEC 104 TDengine 运维查询参考
 -- 与同目录 tdengine.sql（建表 DDL）配套；单点历史、最新数据等业务查询见
--- model/sql/tdengine_query.sql。本文件只包含只读查询，不修改表结构或数据。
--- 验证环境：TDengine 3.3.8.8 社区版，库名 iec104。
+-- model/sql/tdengine_query.sql（计数统计月/年自然窗口 SQL 见该文件 5.4 节）。
+-- 本文件只包含只读查询，不修改表结构或数据。
+-- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
 --
 -- 使用约定：
 --   1. 点位维度 = 子表（TBNAME），一个点位一张子表；tag_point_id 是点位全局唯一标识

@@ -76,5 +76,5 @@ server {
 - `iecscope.queryRaw` 仅在测试环境开启（`iecscope.yaml` 的 `RawQueryEnabled: true`），生产必须保持 `false`。
 - `queryRaw` 限额：默认 500 行 / 上限 5000 行，超时默认 5s / 上限 30s，单元格超过 `cellMaxChars` 裁剪；越界按上限执行，不报错。
 - `listTables` 只返回超表摘要，字段/标签与 DDL 通过 `describeTable` 按需获取。
-- 删除点表（`deletePointSubtable`）和清空超表（`clearStableData`）不可恢复，页面要求逐字输入目标名称确认；生产环境应通过网关访问控制限制可调用应用。
+- 清空点位数据（`clearPointSubtable`）、删除点表（`deletePointSubtable`）、清空超表（`clearStableData`）不可恢复，页面要求逐字输入目标名称确认；生产环境应通过网关访问控制限制可调用应用。
 - 网关的 Basic 鉴权只校验应用有效性，不区分应用可调用的 method；SQL 查询的红线由 `RawQueryEnabled` 兜底。

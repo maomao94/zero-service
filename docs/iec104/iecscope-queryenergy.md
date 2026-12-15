@@ -368,7 +368,7 @@ FROM iec104.iec_integrated_totals
 WHERE ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'
 PARTITION BY TBNAME
-INTERVAL(1h);   -- 24h 用 INTERVAL(1d, 16h)
+INTERVAL(1h);   -- 24h 用自然日 INTERVAL(1d)
 ```
 
 ```sql
@@ -387,7 +387,7 @@ LIMIT 501 OFFSET 0;
 
 - 复位点位差值不计入（`delta * (1 - is_reset)`），任意点位复位则整组 `counter_reset`（`MAX(is_reset)`）；
 - 去重点位数由 `COUNT(*)` 直接得出（内层每点位每窗口恰一行）；
-- `INTERVAL(1d, 16h)`：按 Asia/Shanghai 本地零点切天；
+- `INTERVAL(1d)`：自然日按连接时区（Asia/Shanghai）本地零点切天；
 - 小于 `24h` 的粒度用 `INTERVAL(<微秒>u)`；
 - 时间边界统一输出上海墙钟文本（`yyyy-MM-dd HH:mm:ss.xxxxxx`），不带时区偏移，
   由连接 DSN 的 `timezone=Asia%2FShanghai` 决定会话时区；
@@ -487,7 +487,7 @@ A：真实值可能就是 0；也可能是模拟量点位在窗口内只有 0 �
 
 **Q：为什么天窗口从早上 8 点开始？**
 
-A：如果实现使用 `INTERVAL(1d)`，TDengine 会按 UTC 零点对齐，在 Asia/Shanghai 下显示为 08:00。本接口对 `24h` 使用 `INTERVAL(1d, 16h)`，保证从本地零点开始。
+A：这是使用固定时长 `INTERVAL(24h)` 时的现象，它按 Unix epoch（UTC）对齐，在 Asia/Shanghai 下显示为 08:00。本接口对 `24h` 使用自然日 `INTERVAL(1d)`，在连接时区为 Asia/Shanghai 时从本地零点开始。
 
 **Q：为什么分组后的 `point_count` 比带电点位少？**
 

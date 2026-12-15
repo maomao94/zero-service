@@ -33,9 +33,6 @@ func NewListDevicesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListD
 
 // ListDevices 分页返回设备下拉项，数据来自设备表。
 func (l *ListDevicesLogic) ListDevices(in *ieccaller.ListDevicesReq) (*ieccaller.ListDevicesRes, error) {
-	if l.svcCtx.IecDeviceStore == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "device store is not initialized")
-	}
 	pageNum, pageSize, err := normalizeDevicePage(in.GetPageNum(), in.GetPageSize())
 	if err != nil {
 		return nil, err

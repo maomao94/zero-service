@@ -749,9 +749,15 @@ export interface DeletePointSubtableReq {
   pointId: string
 }
 
+export interface ClearPointSubtableReq {
+  stable: string
+  pointId: string
+}
+
 export interface ClearStableDataReq {
   stable: string
 }
+
 
 // ========================================
 // 响应类型
@@ -839,10 +845,19 @@ export interface DeletePointSubtableRes {
   existed: boolean
 }
 
+export interface ClearPointSubtableRes {
+  stable: string
+  pointId: string
+  table: string
+  existed: boolean
+  deletedRows: number
+}
+
 export interface ClearStableDataRes {
   stable: string
   deletedRows: number
 }
+
 
 // ========================================
 // UI 辅助类型

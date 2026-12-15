@@ -24,6 +24,22 @@ func TestDeletePointSubtableRejectsInvalidParams(t *testing.T) {
 	}
 }
 
+func TestClearPointSubtableRejectsInvalidParams(t *testing.T) {
+	ctx := context.Background()
+	logic := NewClearPointSubtableLogic(ctx, &svc.ServiceContext{})
+	cases := []*iecscope.ClearPointSubtableReq{
+		{},
+		{Stable: "not_a_stable", PointId: "h1_1_100"},
+		{Stable: "iec_single_point"},
+		{Stable: "iec_single_point", PointId: "bad-point-id"},
+	}
+	for i, in := range cases {
+		if _, err := logic.ClearPointSubtable(in); err == nil {
+			t.Fatalf("case %d: expected error", i)
+		}
+	}
+}
+
 func TestClearStableDataRejectsInvalidParams(t *testing.T) {
 	ctx := context.Background()
 	logic := NewClearStableDataLogic(ctx, &svc.ServiceContext{})

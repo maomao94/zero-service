@@ -74,6 +74,10 @@ service IecScope {
   // point_id=h1_1_9001 对应子表 sp_h1_1_9001。
   // 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
   rpc DeletePointSubtable(DeletePointSubtableReq) returns (DeletePointSubtableRes);
+  // 清空点位子表数据：按超表名 + point_id 执行 DELETE FROM <子表>，
+  // 删除该点位子表内的全部数据，保留子表结构与标签；子表不存在时按幂等成功返回。
+  // 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
+  rpc ClearPointSubtable(ClearPointSubtableReq) returns (ClearPointSubtableRes);
   // 清空超表数据：按超表名执行 DELETE FROM <stable>，删除该超表下所有子表的数据，
   // 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
   // 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
@@ -1580,8 +1584,8 @@ message GetStorageStatsReq {
   // 默认 false，建议前端在用户点击「刷新数据量」时按需开启，
   // 或只对单张超表（stable 非空）开启。
   bool include_data_metrics = 2 [json_name = "includeDataMetrics"];
-  // 单张超表数据指标的超时，毫秒，默认 8000，最大 9000。
-  // 需小于服务端总体 Timeout（当前 10s）；超时的超表返回
+  // 单张超表数据指标的超时，毫秒，默认 25000，最大 25000。
+  // 需小于服务端总体 Timeout（当前配置 30s）；超时的超表返回
   // DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
   int32 metrics_timeout_ms = 3 [json_name = "metricsTimeoutMs"];
 }
@@ -1697,6 +1701,31 @@ message DeletePointSubtableRes {
   string table = 3 [json_name = "table"];
   // 删除前子表是否存在；false 表示本次为空删除（幂等成功）。
   bool existed = 4 [json_name = "existed"];
+}
+
+// ClearPointSubtableReq 点位子表数据清空请求。
+//
+// 只允许清理内置超表目录中的子表：stable 必须是 rawpoint 已注册的超表，
+// point_id 必须是合法的 <linkId>_<coa>_<ioa>，服务端据此拼出唯一子表名。
+message ClearPointSubtableReq {
+  // 超表名，例如 iec_single_point。
+  string stable = 1 [json_name = "stable"];
+  // 点位全局唯一标识，例如 h1_1_9001。
+  string point_id = 2 [json_name = "pointId"];
+}
+
+// ClearPointSubtableRes 点位子表数据清空响应。
+message ClearPointSubtableRes {
+  // 超表名。
+  string stable = 1 [json_name = "stable"];
+  // 点位全局唯一标识。
+  string point_id = 2 [json_name = "pointId"];
+  // 实际清理的子表名。
+  string table = 3 [json_name = "table"];
+  // 清理前子表是否存在；false 表示本次为空操作（幂等成功）。
+  bool existed = 4 [json_name = "existed"];
+  // 实际删除的数据行数，由 TDengine DELETE 返回。
+  int64 deleted_rows = 5 [json_name = "deletedRows"];
 }
 
 // ClearStableDataReq 超表数据清空请求。

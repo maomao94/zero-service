@@ -39,6 +39,8 @@ import type {
   TableDetail,
   DeletePointSubtableReq,
   DeletePointSubtableRes,
+  ClearPointSubtableReq,
+  ClearPointSubtableRes,
   ClearStableDataReq,
   ClearStableDataRes,
 } from '../types'
@@ -213,6 +215,13 @@ export class IecScopeClient {
    */
   async deletePointSubtable(req: DeletePointSubtableReq): Promise<DeletePointSubtableRes> {
     return invoke<DeletePointSubtableRes>(this.settings, 'iecscope.deletePointSubtable', req)
+  }
+
+  /**
+   * 清空点位子表数据：单条 DELETE 清空该点位子表数据，保留子表结构与标签。
+   */
+  async clearPointSubtable(req: ClearPointSubtableReq): Promise<ClearPointSubtableRes> {
+    return invoke<ClearPointSubtableRes>(this.settings, 'iecscope.clearPointSubtable', req)
   }
 
   /**

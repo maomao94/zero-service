@@ -44,6 +44,11 @@ export function PointsPage(props: Props) {
   const [deleteStableLoading, setDeleteStableLoading] = useState(false)
   const [deleteSubmitting, setDeleteSubmitting] = useState(false)
 
+  // 清空点位子表数据状态（保留子表结构与标签）
+  const [clearRecord, setClearRecord] = useState<PointMappingItem | null>(null)
+  const [clearStable, setClearStable] = useState('')
+  const [clearSubmitting, setClearSubmitting] = useState(false)
+
   async function loadStations() {
     try {
       const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
@@ -238,6 +243,13 @@ export function PointsPage(props: Props) {
     if (deleteStables.length === 0) void loadStables()
   }
 
+  // 打开清空点位子表数据确认弹窗。
+  function openClearSubtable(record: PointMappingItem) {
+    setClearRecord(record)
+    setClearStable('')
+    if (deleteStables.length === 0) void loadStables()
+  }
+
   // 删除点位子表：后端按 <超表前缀>_<pointId> 删除，子表不存在时幂等返回。
   async function deletePointSubtable() {
     const record = deleteRecord
@@ -264,6 +276,42 @@ export function PointsPage(props: Props) {
       message.error(`删除点表失败: ${msg}`)
     } finally {
       setDeleteSubmitting(false)
+    }
+  }
+
+  // 清空点位子表数据：后端按 <超表前缀>_<pointId> 执行 DELETE，保留子表结构与标签。
+  async function clearPointSubtable() {
+    const record = clearRecord
+    if (!record || !clearStable) return
+    setClearSubmitting(true)
+    try {
+      const res = await invoke<{
+        stable: string
+        pointId: string
+        table: string
+        existed: boolean
+        deletedRows: number
+      }>(props.settings, 'iecscope.clearPointSubtable', {
+        stable: clearStable,
+        pointId: record.pointId,
+      })
+      if (!res.existed) {
+        message.warning(`${res.table} 不存在，无需清空（幂等成功）`)
+      } else {
+        const deleted = Number(res.deletedRows) || 0
+        message.success(
+          deleted > 0
+            ? `已清空子表 ${res.table}，删除 ${deleted.toLocaleString('zh-CN')} 行数据`
+            : `已清空子表 ${res.table}（无数据）`
+        )
+      }
+      setClearRecord(null)
+      setClearStable('')
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`清空点表数据失败: ${msg}`)
+    } finally {
+      setClearSubmitting(false)
     }
   }
 
@@ -432,7 +480,7 @@ export function PointsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 190,
+      width: 280,
       fixed: 'right',
       render: (_, record) => (
         <Space size={0}>
@@ -444,6 +492,18 @@ export function PointsPage(props: Props) {
           >
             编辑
           </Button>
+          <Tooltip title={record.pointId ? '清空该点位子表数据，保留子表结构与标签' : '该映射缺少点位 ID，无法定位子表'}>
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<ClearOutlined />}
+              disabled={!record.pointId}
+              onClick={() => openClearSubtable(record)}
+            >
+              清空数据
+            </Button>
+          </Tooltip>
           <Tooltip title={record.pointId ? '删除该点位在时序库中的子表及全部数据' : '该映射缺少点位 ID，无法定位子表'}>
             <Button
               type="link"
@@ -817,6 +877,61 @@ export function PointsPage(props: Props) {
               />
               <div style={{ color: '#999', fontSize: 12, marginTop: 6 }}>
                 子表名由超表前缀 + 点位 ID 生成。选错超表不会删除任何数据，并会提示子表不存在。
+              </div>
+            </div>
+          </>
+        )}
+      </DangerConfirmModal>
+
+      {/* 清空点位子表数据确认对话框 */}
+      <DangerConfirmModal
+        open={!!clearRecord}
+        title="清空点位子表数据"
+        warning={
+          <>
+            将清空点位 <code>{clearRecord?.pointId}</code> 在所选超表下的子表数据，保留子表结构与标签。
+            删除后不可恢复。
+          </>
+        }
+        target={clearRecord?.pointId ?? ''}
+        targetLabel="点位 ID"
+        okText="清空数据"
+        loading={clearSubmitting}
+        okDisabled={!clearStable}
+        onOk={clearPointSubtable}
+        onCancel={() => {
+          setClearRecord(null)
+          setClearStable('')
+        }}
+      >
+        {clearRecord && (
+          <>
+            <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px' }}>
+              <div><strong>点位ID:</strong> {clearRecord.pointId}</div>
+              <div><strong>场站:</strong> {clearRecord.stationId}</div>
+              <div><strong>装置业务键:</strong> {clearRecord.linkKey}</div>
+              <div><strong>COA:</strong> {clearRecord.coa} / <strong>IOA:</strong> {clearRecord.ioa}</div>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <div style={{ marginBottom: 6 }}>
+                所属超表 <span style={{ color: '#ff4d4f' }}>*</span>
+              </div>
+              <Select
+                style={{ width: '100%' }}
+                showSearch
+                allowClear
+                loading={deleteStableLoading}
+                value={clearStable || undefined}
+                onChange={(value) => setClearStable(value || '')}
+                placeholder="选择该点位数据所在的超表"
+                optionFilterProp="label"
+                options={deleteStables.map((item) => ({
+                  label: item.comment ? `${item.stable}（${item.comment}）` : item.stable,
+                  value: item.stable,
+                }))}
+              />
+              <div style={{ color: '#999', fontSize: 12, marginTop: 6 }}>
+                仅清空该点位子表内的数据，不删除子表结构与标签。
               </div>
             </div>
           </>

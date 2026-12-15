@@ -7,10 +7,12 @@ import (
 	"testing"
 	"time"
 	"zero-service/app/ieccaller/internal/svc"
+	"zero-service/common/gormx"
 	"zero-service/common/iec104"
 	"zero-service/common/iec104/client"
 	"zero-service/common/iec104/types"
 	"zero-service/common/iec104/util"
+	"zero-service/model"
 
 	"github.com/wendy512/go-iecp5/asdu"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -168,7 +170,16 @@ func TestClientCallTaskContextHasDeadlineAndInheritsValues(t *testing.T) {
 
 func TestClientCallPushASDUKeepsNonBlockingSemantics(t *testing.T) {
 	linkID := util.LinkIDFromKey("link-a")
-	clientCall := NewClientCall(&svc.ServiceContext{}, client.ClientConfig{Host: "127.0.0.1", Port: 2404, Station: "station-1", LinkKey: "link-a", LinkID: linkID})
+	dsn := "file:" + t.TempDir() + "/clienthandler.db?_loc=auto&parseTime=true"
+	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	svcCtx := &svc.ServiceContext{DevicePointMappingStore: model.NewDevicePointMappingStore(db)}
+	clientCall := NewClientCall(svcCtx, client.ClientConfig{Host: "127.0.0.1", Port: 2404, Station: "station-1", LinkKey: "link-a", LinkID: linkID})
 
 	err := clientCall.pushASDU(context.Background(), &types.MsgBody{
 		MsgId:   "msg-1",

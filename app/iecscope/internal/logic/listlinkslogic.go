@@ -35,9 +35,6 @@ func NewListLinksLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListLin
 // 目录是元数据口径，不再查询时序库，也不返回活跃点位/数据量/首末时间：
 // 这些指标依赖 TDengine 全表扫描，在大量子表场景下开销不可控，已从目录接口移除。
 func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLinksRes, error) {
-	if l.svcCtx.DevicePointMappingStore == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "关系库未配置，装置目录不可用")
-	}
 	station := strings.TrimSpace(in.GetStationId())
 	if station != "" && !validStation(station) {
 		return nil, paramInvalid("stationId 不合法")

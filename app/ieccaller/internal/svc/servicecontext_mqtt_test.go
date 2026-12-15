@@ -3,6 +3,7 @@ package svc
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,8 +12,11 @@ import (
 	"time"
 
 	"zero-service/app/ieccaller/internal/config"
+	"zero-service/common/gormx"
 	"zero-service/common/iec104/types"
+	"zero-service/common/iec104/util"
 	"zero-service/common/mqttx"
+	"zero-service/model"
 )
 
 const (
@@ -123,12 +127,28 @@ func (f *fakeMqttClient) maxConcurrent() int {
 // newTestServiceContext 构造只启用 MQTT 推送的 ServiceContext。
 // 默认并发度为 1（单协程串行），保证依赖发布顺序的断言稳定；并发场景用
 // newTestServiceContextWithConcurrency 显式指定。
-func newTestServiceContext(topics []string, isPush bool, client mqttx.Client) ServiceContext {
-	return newTestServiceContextWithConcurrency(topics, isPush, client, 1)
+func newTestServiceContext(t *testing.T, topics []string, isPush bool, client mqttx.Client) ServiceContext {
+	t.Helper()
+	return newTestServiceContextWithConcurrency(t, topics, isPush, client, 1)
+}
+
+// newTestMappingStore 创建每个测试独立的 SQLite 临时关系库与 Store。
+func newTestMappingStore(t *testing.T) (*gormx.DB, *model.DevicePointMappingStore) {
+	t.Helper()
+	dsn := "file:" + t.TempDir() + "/mapping.db?_loc=auto&parseTime=true"
+	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	return db, model.NewDevicePointMappingStore(db)
 }
 
 // newTestServiceContextWithConcurrency 构造指定 MQTT 发布并发度的 ServiceContext。
-func newTestServiceContextWithConcurrency(topics []string, isPush bool, client mqttx.Client, concurrency int) ServiceContext {
+func newTestServiceContextWithConcurrency(t *testing.T, topics []string, isPush bool, client mqttx.Client, concurrency int) ServiceContext {
+	t.Helper()
 	var cfg config.Config
 	cfg.MqttConfig.Topic = topics
 	cfg.MqttConfig.IsPush = isPush
@@ -136,9 +156,14 @@ func newTestServiceContextWithConcurrency(topics []string, isPush bool, client m
 	cfg.MqttAsduChunkBytes = 32 * 1024
 	cfg.MqttAsduFlushInterval = 100 * time.Millisecond
 	cfg.MqttPublishConcurrency = concurrency
+	db, store := newTestMappingStore(t)
 	svcCtx := ServiceContext{
-		Config:     cfg,
-		MqttClient: client,
+		Config:                  cfg,
+		MqttClient:              client,
+		DB:                      db,
+		DevicePointMappingStore: store,
+		IecDeviceStore:          model.NewIecDeviceStore(db),
+		BusinessTypeStore:       model.NewBusinessTypeStore(db),
 	}
 	svcCtx.compileMqttTopicTemplates()
 	if client != nil && isPush && len(topics) > 0 {
@@ -161,10 +186,16 @@ func flushMqttAsdu(svcCtx ServiceContext) {
 }
 
 func newTestMsgBody() *types.MsgBody {
+	linkKey := "link-a"
+	linkID := util.LinkIDFromKey(linkKey)
 	return &types.MsgBody{
 		MsgId:      "msg-001",
+		Station:    testStationID,
 		Host:       testHost,
 		Port:       testPort,
+		LinkKey:    linkKey,
+		LinkId:     linkID,
+		PointId:    util.PointID(linkID, 1, int64(testIoa)),
 		Asdu:       "M_SP_NA_1",
 		AsduTypeId: 1,
 		PointType:  1,
@@ -189,7 +220,7 @@ func assertTopics(t *testing.T, got, want []string) {
 // 覆盖 PushASDU 中 topic 模板的逐条生成与发布：每条模板各发一次，携带同一份报文。
 func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	fake := &fakeMqttClient{}
-	svcCtx := newTestServiceContext([]string{
+	svcCtx := newTestServiceContext(t, []string{
 		"iec/asdu",
 		"iec/asdu/{{.MetaData.stationId}}/{{.AsduTypeId}}",
 		"iec/asdu/{{.Host}}/{{.Port}}",
@@ -264,7 +295,7 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 // 多个模板渲染出相同 topic 时只发布一次，保留首次出现的顺序。
 func TestPushASDUDeduplicatesGeneratedTopics(t *testing.T) {
 	fake := &fakeMqttClient{}
-	svcCtx := newTestServiceContext([]string{
+	svcCtx := newTestServiceContext(t, []string{
 		"iec/asdu",
 		"iec/asdu/{{.Host}}",
 		"iec/asdu", // 重复静态模板
@@ -287,7 +318,7 @@ func TestPushASDUDeduplicatesGeneratedTopics(t *testing.T) {
 // 模板生成失败时只跳过该条模板，后续模板仍要发布。
 func TestPushASDUSkipsInvalidTopicPatternAndContinues(t *testing.T) {
 	fake := &fakeMqttClient{}
-	svcCtx := newTestServiceContext([]string{
+	svcCtx := newTestServiceContext(t, []string{
 		"iec/asdu/{{.host}}", // Go 模板字段大小写不匹配
 		"iec/asdu//invalid",  // 连续斜杠
 		"iec/asdu/+/invalid", // 发布侧禁止通配符
@@ -302,11 +333,11 @@ func TestPushASDUSkipsInvalidTopicPatternAndContinues(t *testing.T) {
 	assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost + "/2404"})
 }
 
-// 点位映射模板依赖 data.Pm，未命中映射时只跳过这些模板。
+// 点位映射模板依赖 data.Pm：未配置映射时自动补建默认映射，命中映射后按配置渲染。
 func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 	t.Run("without point mapping", func(t *testing.T) {
 		fake := &fakeMqttClient{}
-		svcCtx := newTestServiceContext([]string{
+		svcCtx := newTestServiceContext(t, []string{
 			"iec/asdu/device/{{.Pm.DeviceId}}",
 			"iec/asdu/ext1/{{.Pm.Ext1}}",
 			"iec/asdu/{{.Host}}",
@@ -318,18 +349,42 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 		}
 		flushMqttAsdu(svcCtx)
 
-		assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost})
+		assertTopics(t, fake.topics(), []string{
+			"iec/asdu/device/" + util.Unassigned,
+			"iec/asdu/" + testHost,
+		})
 	})
 
 	t.Run("with point mapping", func(t *testing.T) {
 		fake := &fakeMqttClient{}
-		svcCtx := newTestServiceContext([]string{
+		svcCtx := newTestServiceContext(t, []string{
 			"iec/asdu/device/{{.Pm.DeviceId}}",
 			"iec/asdu/ext1/{{.Pm.Ext1}}",
 		}, true, fake)
 
+		if _, err := svcCtx.IecDeviceStore.Create(context.Background(), &model.IecDevice{
+			Station:    testStationID,
+			DeviceId:   "device-1",
+			DeviceName: "设备1",
+		}); err != nil {
+			t.Fatalf("create device: %v", err)
+		}
+		linkKey := "link-a"
+		if _, err := svcCtx.DevicePointMappingStore.Create(context.Background(), &model.IecDevicePointMapping{
+			Station:    testStationID,
+			LinkKey:    linkKey,
+			LinkId:     util.LinkIDFromKey(linkKey),
+			Coa:        1,
+			Ioa:        int(testIoa),
+			DeviceId:   "device-1",
+			PointName:  "测试点位",
+			EnablePush: 1,
+			Ext1:       sql.NullString{String: "alarm", Valid: true},
+		}); err != nil {
+			t.Fatalf("create mapping: %v", err)
+		}
+
 		data := newTestMsgBody()
-		data.Pm = &types.PointMapping{DeviceId: "device-1", Ext1: "alarm"}
 		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
 		}
@@ -347,7 +402,7 @@ func TestPushASDUContinuesAfterPublishError(t *testing.T) {
 	fake := &fakeMqttClient{failTopic: map[string]error{
 		"iec/asdu/2": errors.New("broker rejected"),
 	}}
-	svcCtx := newTestServiceContext([]string{
+	svcCtx := newTestServiceContext(t, []string{
 		"iec/asdu/1",
 		"iec/asdu/2",
 		"iec/asdu/3",
@@ -368,7 +423,7 @@ func TestPushASDUContinuesAfterPublishError(t *testing.T) {
 func TestPushASDUSkipsWhenPushDisabledOrTopicEmpty(t *testing.T) {
 	t.Run("push disabled", func(t *testing.T) {
 		fake := &fakeMqttClient{}
-		svcCtx := newTestServiceContext([]string{"iec/asdu/{{.Host}}"}, false, fake)
+		svcCtx := newTestServiceContext(t, []string{"iec/asdu/{{.Host}}"}, false, fake)
 
 		if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
@@ -378,7 +433,7 @@ func TestPushASDUSkipsWhenPushDisabledOrTopicEmpty(t *testing.T) {
 
 	t.Run("topic empty", func(t *testing.T) {
 		fake := &fakeMqttClient{}
-		svcCtx := newTestServiceContext(nil, true, fake)
+		svcCtx := newTestServiceContext(t, nil, true, fake)
 
 		if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
@@ -389,7 +444,7 @@ func TestPushASDUSkipsWhenPushDisabledOrTopicEmpty(t *testing.T) {
 
 // topic 模板在启动期预编译；语法错误的模板在启动期丢弃，不影响其余模板。
 func TestCompileMqttTopicTemplates(t *testing.T) {
-	svcCtx := newTestServiceContext([]string{
+	svcCtx := newTestServiceContext(t, []string{
 		"iec/asdu/{{.Host}}",
 		"iec/asdu/{{.Host}",             // 模板未闭合，启动期丢弃
 		"iec/asdu/{{.Host | nopeFunc}}", // 未定义函数，启动期丢弃
@@ -413,7 +468,7 @@ func TestCompileMqttTopicTemplates(t *testing.T) {
 // MQTT 发布按 topic 分片并发：不同 topic 可同时发布，单 topic 内保持入队顺序，并发度不超过配置。
 func TestMqttPusherPublishesByTopicShard(t *testing.T) {
 	fake := &fakeMqttClient{delay: 15 * time.Millisecond}
-	svcCtx := newTestServiceContextWithConcurrency([]string{
+	svcCtx := newTestServiceContextWithConcurrency(t, []string{
 		"iec/asdu/{{.Host}}",
 		"iec/asdu/{{.Station}}/{{.AsduTypeId}}",
 		"iec/asdu/{{.Station}}/{{.Body.Ioa}}",
@@ -424,7 +479,6 @@ func TestMqttPusherPublishesByTopicShard(t *testing.T) {
 		data := newTestMsgBody()
 		data.MsgId = fmt.Sprintf("msg-%d", i)
 		data.Station = testStationID
-		data.PointId = "point-a"
 		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
 		}
@@ -473,7 +527,7 @@ func TestMqttPusherPublishesByTopicShard(t *testing.T) {
 // 并发度配置为 1 时退回单协程串行发布。
 func TestMqttPusherConcurrencyOneIsSerial(t *testing.T) {
 	fake := &fakeMqttClient{delay: 5 * time.Millisecond}
-	svcCtx := newTestServiceContextWithConcurrency([]string{
+	svcCtx := newTestServiceContextWithConcurrency(t, []string{
 		"iec/asdu/{{.Host}}",
 		"iec/asdu/{{.Station}}",
 		"iec/asdu/raw",
@@ -497,7 +551,7 @@ func TestMqttPusherConcurrencyOneIsSerial(t *testing.T) {
 // 并发度上限必须被严格遵守。
 func TestMqttPusherConcurrencyIsBounded(t *testing.T) {
 	fake := &fakeMqttClient{delay: 10 * time.Millisecond}
-	svcCtx := newTestServiceContextWithConcurrency([]string{
+	svcCtx := newTestServiceContextWithConcurrency(t, []string{
 		"iec/asdu/a", "iec/asdu/b", "iec/asdu/c", "iec/asdu/d", "iec/asdu/e", "iec/asdu/f",
 	}, true, fake, 2)
 
@@ -517,12 +571,13 @@ func TestMqttPusherConcurrencyIsBounded(t *testing.T) {
 // 同一点位在单个 topic 下串行保序，不同点位可并行：只有一个 topic 时也要能并发。
 func TestMqttPusherShardsByTopicAndPoint(t *testing.T) {
 	fake := &fakeMqttClient{delay: 10 * time.Millisecond}
-	svcCtx := newTestServiceContextWithConcurrency([]string{"iec/asdu"}, true, fake, 4)
+	svcCtx := newTestServiceContextWithConcurrency(t, []string{"iec/asdu"}, true, fake, 4)
 
 	for i := 0; i < 8; i++ {
 		data := newTestMsgBody()
 		data.MsgId = fmt.Sprintf("msg-%d", i)
-		data.PointId = fmt.Sprintf("point-%d", i)
+		data.Coa = uint(i + 1)
+		data.PointId = util.PointID(data.LinkId, uint32(data.Coa), int64(testIoa))
 		if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 			t.Fatalf("PushASDU failed: %v", err)
 		}
@@ -567,7 +622,7 @@ func BenchmarkMqttPusherPublishConcurrent4(b *testing.B) {
 
 // MQTT 客户端未初始化时只记录错误日志，不能 panic。
 func TestPushASDUNilMqttClientDoesNotPanic(t *testing.T) {
-	svcCtx := newTestServiceContext([]string{"iec/asdu/{{.Host}}"}, true, nil)
+	svcCtx := newTestServiceContext(t, []string{"iec/asdu/{{.Host}}"}, true, nil)
 
 	if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
 		t.Fatalf("PushASDU failed: %v", err)

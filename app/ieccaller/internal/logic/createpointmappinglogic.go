@@ -32,9 +32,6 @@ func NewCreatePointMappingLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 // 点位映射维护：创建（station + link_key + coa + ioa 唯一，link_id 由 link_key 自动推导）
 func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMappingReq) (*ieccaller.CreatePointMappingRes, error) {
 	store := l.svcCtx.DevicePointMappingStore
-	if store == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "point mapping store is not initialized")
-	}
 
 	// 参数验证
 	// 验证必填参数
@@ -69,7 +66,7 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	}
 
 	// 验证设备是否属于对应场站（禁止跨站绑定）
-	if deviceID != util.Unassigned && l.svcCtx.IecDeviceStore != nil {
+	if deviceID != util.Unassigned {
 		devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, station, []string{deviceID})
 		if err != nil {
 			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询设备失败")

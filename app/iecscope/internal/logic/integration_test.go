@@ -17,14 +17,17 @@ import (
 	"zero-service/model"
 )
 
-// newIntegrationContext 创建连接真实 TDengine 的测试上下文。
-// 通过 IEC_SCOPE_TEST_DSN 开启，CI 默认跳过。
-// 目录接口已改关系库，需额外设置 IEC_SCOPE_TEST_RELATION_DSN 才能跑目录相关断言。
+// newIntegrationContext 创建连接真实 TDengine 与关系库的测试上下文。
+// 需同时设置 IEC_SCOPE_TEST_DSN 与 IEC_SCOPE_TEST_RELATION_DSN，CI 默认跳过。
 func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 	t.Helper()
 	dsn := os.Getenv("IEC_SCOPE_TEST_DSN")
 	if dsn == "" {
 		t.Skip("IEC_SCOPE_TEST_DSN 未设置，跳过集成测试")
+	}
+	relationDSN := os.Getenv("IEC_SCOPE_TEST_RELATION_DSN")
+	if relationDSN == "" {
+		t.Skip("IEC_SCOPE_TEST_RELATION_DSN 未设置，跳过集成测试")
 	}
 	db, err := tsdbx.NewDB(tsdbx.Config{
 		Type:     string(tsdbx.TypeTDengine),
@@ -36,30 +39,27 @@ func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	svcCtx := &svc.ServiceContext{Config: config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true}, DB: db}
-	if relationDSN := os.Getenv("IEC_SCOPE_TEST_RELATION_DSN"); relationDSN != "" {
-		relationDB := gormx.MustOpenWithConf(gormx.Config{DataSource: relationDSN})
-		relationDB.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
-		t.Cleanup(func() {
-			if sqlDB, err := relationDB.DB.DB(); err == nil {
-				_ = sqlDB.Close()
-			}
-		})
-		svcCtx.RelationDB = relationDB
-		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(relationDB)
-		svcCtx.IecDeviceStore = model.NewIecDeviceStore(relationDB)
+	relationDB := gormx.MustOpenWithConf(gormx.Config{DataSource: relationDSN})
+	relationDB.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
+	t.Cleanup(func() {
+		if sqlDB, err := relationDB.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	return &svc.ServiceContext{
+		Config:                  config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true},
+		DB:                      db,
+		RelationDB:              relationDB,
+		BusinessTypeStore:       model.NewBusinessTypeStore(relationDB),
+		DevicePointMappingStore: model.NewDevicePointMappingStore(relationDB),
+		IecDeviceStore:          model.NewIecDeviceStore(relationDB),
 	}
-	return svcCtx
 }
 
 // TestIntegrationQueries 对真实 TDengine 跑一遍全部查询接口。
 func TestIntegrationQueries(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()
-
-	if svcCtx.DevicePointMappingStore == nil {
-		t.Skip("IEC_SCOPE_TEST_RELATION_DSN 未设置，目录接口依赖关系库，跳过集成测试")
-	}
 
 	stations, err := NewListStationsLogic(ctx, svcCtx).ListStations(&iecscope.ListStationsReq{})
 	if err != nil {

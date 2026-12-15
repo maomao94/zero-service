@@ -92,6 +92,14 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		ClientManager: client.NewClientManager(),
 	}
 	svcCtx.compileMqttTopicTemplates()
+	db := gormx.MustOpenWithConf(c.DB)
+	if c.Mode == service.DevMode || c.Mode == service.TestMode {
+		db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
+	}
+	svcCtx.DB = db
+	svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
+	svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
+	svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(db)
 	if svcCtx.IsBroadcast() && len(c.MqttConfig.Broker) == 0 {
 		logx.Must(fmt.Errorf("broadcast is enabled, but mqtt config is empty"))
 	}
@@ -148,16 +156,6 @@ func NewServiceContext(c config.Config) *ServiceContext {
 
 		svcCtx.ChunkAsduPusher = NewChunkAsduPusher(streamEventCli, c.PushAsduChunkBytes, c.PushAsduFlushInterval)
 	}
-	if len(c.DB.DataSource) > 0 {
-		db := gormx.MustOpenWithConf(c.DB)
-		if c.Mode == service.DevMode || c.Mode == service.TestMode {
-			db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
-		}
-		svcCtx.DB = db
-		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
-		svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
-		svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(db)
-	}
 	return svcCtx
 }
 
@@ -172,40 +170,38 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 	key, _ := data.GetKey()
 	data.Time = carbonx.NowDateTimeMicro()
 
-	if svc.DevicePointMappingStore != nil {
-		query, exist, err := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
+	query, exist, err := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
+	if err != nil {
+		return fmt.Errorf("point mapping cache lookup failed: %w", err)
+	}
+	if !exist {
+		// 首次遇到该点位：直接入库并写入缓存，后续推送不再查库。
+		query, err = svc.DevicePointMappingStore.CreatePm(ctx, model.PointMappingSeed{
+			Station: data.Station,
+			LinkKey: data.LinkKey,
+			LinkId:  data.LinkId,
+			Host:    data.Host,
+			Port:    data.Port,
+			Coa:     int(data.Coa),
+			Ioa:     int(ioa),
+			PointId: data.PointId,
+		})
 		if err != nil {
-			return fmt.Errorf("point mapping cache lookup failed: %w", err)
+			return fmt.Errorf("point mapping ensure failed: %w", err)
 		}
-		if !exist {
-			// 首次遇到该点位：直接入库并写入缓存，后续推送不再查库。
-			query, err = svc.DevicePointMappingStore.CreatePm(ctx, model.PointMappingSeed{
-				Station: data.Station,
-				LinkKey: data.LinkKey,
-				LinkId:  data.LinkId,
-				Host:    data.Host,
-				Port:    data.Port,
-				Coa:     int(data.Coa),
-				Ioa:     int(ioa),
-				PointId: data.PointId,
-			})
-			if err != nil {
-				return fmt.Errorf("point mapping ensure failed: %w", err)
-			}
+	}
+	if query != nil {
+		if query.EnablePush != 1 {
+			logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
+			return nil
 		}
-		if query != nil {
-			if query.EnablePush != 1 {
-				logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
-				return nil
-			}
-			// 未配置设备：直接推送，Pm 里设备信息为空。
-			// 已配置设备但设备表查不到：视为配置错误，跳过推送并打印 error。
-			if query.HasDeviceConfigured() && query.Device == nil {
-				logx.WithContext(ctx).Errorf("device not found for configured point, skip push | 点位已配置设备但设备不存在，跳过推送, pointId: %s, station: %s, deviceId: %s, msgId: %s", data.PointId, query.Station, query.DeviceId, data.MsgId)
-				return nil
-			}
-			data.Pm = query.ToPointMapping()
+		// 未配置设备：直接推送，Pm 里设备信息为空。
+		// 已配置设备但设备表查不到：视为配置错误，跳过推送并打印 error。
+		if query.HasDeviceConfigured() && query.Device == nil {
+			logx.WithContext(ctx).Errorf("device not found for configured point, skip push | 点位已配置设备但设备不存在，跳过推送, pointId: %s, station: %s, deviceId: %s, msgId: %s", data.PointId, query.Station, query.DeviceId, data.MsgId)
+			return nil
 		}
+		data.Pm = query.ToPointMapping()
 	}
 	data.TraceId = iec104.TraceIdFromContext(ctx)
 	byteData, err := jsonx.Marshal(data)

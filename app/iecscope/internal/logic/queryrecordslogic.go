@@ -11,6 +11,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // QueryRecordsLogic 单点位原始记录查询。
@@ -76,9 +77,27 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 	query = applyTimeRange(query, start, end)
 
-	var rows []pointRecordRow
-	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
-		return nil, dbError(err)
+	// 原始记录与点位名称互不依赖，并发查询减少一次串行往返。
+	var (
+		rows         []pointRecordRow
+		scanErr      error
+		pointNames   map[string]string
+		pointNameErr error
+	)
+	mr.FinishVoid(
+		func() {
+			scanErr = l.svcCtx.DB.ScanStructs(l.ctx, query, &rows)
+		},
+		func() {
+			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, []string{pointID})
+			if pointNameErr != nil {
+				// 名称只是展示增强，查询失败不阻断主流程。
+				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
+			}
+		},
+	)
+	if scanErr != nil {
+		return nil, dbError(scanErr)
 	}
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	records := make([]*iecscope.PointRecord, 0, len(rows))
@@ -86,17 +105,22 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 		records = append(records, toPointRecord(row, info))
 	}
 	if len(records) > 0 {
-		keys := make([]model.DeviceKey, 0, len(records))
+		deviceKeys := make([]model.DeviceKey, 0, len(records))
 		for _, record := range records {
-			keys = append(keys, deviceKeyOf(record.GetStationId(), record.GetDeviceId()))
+			deviceKeys = append(deviceKeys, model.DeviceKey{Station: record.GetStationId(), DeviceId: record.GetDeviceId()})
 		}
-		names := deviceNameMap(l.ctx, l.svcCtx, keys)
-		pointName := pointNameMap(l.ctx, l.svcCtx, []string{pointID})[pointID]
+		devices, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+		if deviceErr != nil {
+			// 名称只是展示增强，查询失败不阻断主流程。
+			logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+		}
+		pointName := pointNames[pointID]
 		for _, record := range records {
-			if name, ok := names[deviceKeyOf(record.GetStationId(), record.GetDeviceId())]; ok {
-				record.DeviceName = name
-			}
 			record.PointName = pointName
+			key := model.DeviceKey{Station: record.GetStationId(), DeviceId: record.GetDeviceId()}
+			if device, ok := devices[key]; ok {
+				record.DeviceName = device.DeviceName
+			}
 		}
 	}
 	nextPageToken := ""

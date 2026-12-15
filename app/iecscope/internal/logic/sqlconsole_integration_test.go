@@ -9,7 +9,6 @@ import (
 )
 
 // TestSQLConsoleCatalog 验证 SQL 管理器的目录、详情与结果单元格契约。
-// 只依赖 TDengine，关系库未配置时仍可运行。
 func TestSQLConsoleCatalog(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()

@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -259,5 +260,53 @@ func TestListLinkEndpointsTakesLatestPerLink(t *testing.T) {
 	}
 	if len(filtered) != 1 || filtered[0].LinkKey != "link-a" {
 		t.Fatalf("station filter endpoints = %+v, want only link-a", filtered)
+	}
+}
+
+func TestFindPointNamesByPointIDsChunks(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	// 超过单块上限，覆盖 stream 分块并行查询路径。
+	total := pointIDsQueryChunk + 1
+	mappings := make([]IecDevicePointMapping, 0, total)
+	for i := 0; i < total; i++ {
+		mappings = append(mappings, IecDevicePointMapping{
+			Station:   "station-1",
+			LinkKey:   "link-1",
+			Coa:       1,
+			Ioa:       i + 1,
+			DeviceId:  "dev-1",
+			PointName: fmt.Sprintf("点位%d", i+1),
+		})
+	}
+	if err := store.db.WithContext(ctx).Create(&mappings).Error; err != nil {
+		t.Fatalf("create mappings error = %v", err)
+	}
+
+	ids := make([]string, 0, len(mappings))
+	for i := range mappings {
+		if !mappings[i].PointId.Valid {
+			t.Fatalf("mapping[%d] point_id 未生成", i)
+		}
+		ids = append(ids, mappings[i].PointId.String)
+	}
+
+	// 空 ID 与重复 ID 会被过滤，不影响查全。
+	got, err := store.FindPointNamesByPointIDs(ctx, append([]string{"", ids[0]}, ids...))
+	if err != nil {
+		t.Fatalf("FindPointNamesByPointIDs error = %v", err)
+	}
+	if len(got) != total {
+		t.Fatalf("FindPointNamesByPointIDs size = %d, want %d", len(got), total)
+	}
+	for i, pointID := range ids {
+		name, ok := got[pointID]
+		if !ok {
+			t.Fatalf("point_id %s 未命中", pointID)
+		}
+		if name != fmt.Sprintf("点位%d", i+1) {
+			t.Fatalf("point_name = %q, want 点位%d", name, i+1)
+		}
 	}
 }

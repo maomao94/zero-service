@@ -31,9 +31,6 @@ func NewUpdateDeviceLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Upda
 // 设备维护：更新名称/机构（station、device_id 为业务键，不允许修改）
 func (l *UpdateDeviceLogic) UpdateDevice(in *ieccaller.UpdateDeviceReq) (*ieccaller.UpdateDeviceRes, error) {
 	store := l.svcCtx.IecDeviceStore
-	if store == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "device store is not initialized")
-	}
 	id := strings.TrimSpace(in.GetId())
 	if id == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "id 不能为空")

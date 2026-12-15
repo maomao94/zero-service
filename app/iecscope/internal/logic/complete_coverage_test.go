@@ -13,10 +13,6 @@ func TestCompleteCoverage(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()
 
-	if svcCtx.DevicePointMappingStore == nil {
-		t.Skip("IEC_SCOPE_TEST_RELATION_DSN 未设置，跳过依赖关系库的测试")
-	}
-
 	// ========== 目录与字典接口 ==========
 
 	// 1. ListStations - 站点目录

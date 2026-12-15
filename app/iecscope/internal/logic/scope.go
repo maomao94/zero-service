@@ -50,10 +50,10 @@ const (
 	// maxEnergyWindows 统计接口允许的最大窗口数，防止大范围细粒度请求
 	// 让 TDengine 一次算出海量窗口并把结果整体拉回内存。
 	maxEnergyWindows = 2000
-	// maxCountDayWindows 计数统计月/年粒度允许的最大天窗口数。
-	// 月/年粒度在 SQL 侧按天窗口（INTERVAL(1d,16h)）展开再于 Go 侧归并，
-	// 实际物化行数由天数决定；3660 天约覆盖 10 年，满足电力场景年/月报表需求。
-	maxCountDayWindows = 3660
+	// maxCountRangeDays 计数统计月/年粒度允许的最大查询天数（约覆盖 10 年）。
+	// SQL 已使用自然月/年窗口，不再按天展开；这里只限制查询跨度，
+	// 窗口数本身由真实日历窗口计算。
+	maxCountRangeDays = 3660
 	// maxEnergySamples group_by=POINT 时窗口数 × 点位数的上限。
 	maxEnergySamples = 20000
 
@@ -634,19 +634,19 @@ func partitionClause(partitionCols []string, windowClause string) string {
 	return "PARTITION BY " + strings.Join(partitionCols, ", ") + " " + windowClause
 }
 
-// countIntervalClause 生成计数统计窗口子句。
-// 小时使用标准 INTERVAL（epoch 对齐，与上海整点一致）；天使用 Asia/Shanghai
-// 本地零点对齐子句；月/年也按天窗口展开（INTERVAL(1d,16h)）后由 Go 侧归并——
-// TDengine 的 INTERVAL(1n)/INTERVAL(1y) 日历边界按服务器时区（默认 UTC）对齐，
-// 且不支持负 offset 前移 8 小时，直接使用会令月/年边界相对上海错位 8 小时。
+// countIntervalClause 生成计数统计各粒度的窗口子句。
+// 小时为固定窗口；天/月/年为自然时间单位窗口，按连接时区（Asia/Shanghai）
+// 对齐本地自然边界，无需手工 offset 或外层二次归并。
 func countIntervalClause(granularity iecscope.TimeGranularity) string {
 	switch granularity {
 	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR:
 		return "INTERVAL(1h)"
-	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
-		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
-		iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY:
 		return tsdbx.DayIntervalClause()
+	case iecscope.TimeGranularity_TIME_GRANULARITY_MONTH:
+		return "INTERVAL(1n)"
+	case iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+		return "INTERVAL(1y)"
 	default:
 		return ""
 	}
@@ -730,15 +730,15 @@ func countWindows(start, end time.Time, interval time.Duration) int {
 
 // validateCountWindows 校验计数统计窗口数量与 POINT 分组样本总量上限。
 func validateCountWindows(start, end time.Time, granularity iecscope.TimeGranularity, group iecscope.EnergyGroup, pointCount int) error {
-	windows := countWindowsForGranularity(start, end, granularity)
-	maxWindows := maxEnergyWindows
-	if granularity == iecscope.TimeGranularity_TIME_GRANULARITY_MONTH ||
-		granularity == iecscope.TimeGranularity_TIME_GRANULARITY_YEAR {
-		// 月/年粒度 SQL 侧按天窗口展开，物化行数由天数决定，上限放宽到 10 年。
-		maxWindows = maxCountDayWindows
+	if isCalendarGranularity(granularity) && end.After(start) {
+		days := int(end.Sub(start)/(24*time.Hour)) + 1
+		if days > maxCountRangeDays {
+			return paramRange("月/年粒度查询时间范围不能超过 %d 天，请缩小时间范围", maxCountRangeDays)
+		}
 	}
-	if windows > maxWindows {
-		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大粒度", maxWindows)
+	windows := countWindowsForGranularity(start, end, granularity)
+	if windows > maxEnergyWindows {
+		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大粒度", maxEnergyWindows)
 	}
 	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
 		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大粒度", maxEnergySamples)
@@ -746,9 +746,14 @@ func validateCountWindows(start, end time.Time, granularity iecscope.TimeGranula
 	return nil
 }
 
-// countWindowsForGranularity 估算时间范围内的窗口数。
-// 小时/天按时长折算；月/年粒度 SQL 侧按天窗口展开，因此也按天数折算，
-// 作为上限校验的保守口径。
+// isCalendarGranularity 判断是否为按本地日历切分的计数统计粒度。
+func isCalendarGranularity(granularity iecscope.TimeGranularity) bool {
+	return granularity == iecscope.TimeGranularity_TIME_GRANULARITY_MONTH ||
+		granularity == iecscope.TimeGranularity_TIME_GRANULARITY_YEAR
+}
+
+// countWindowsForGranularity 计算时间范围内的实际窗口数。
+// 小时/天按时长折算；月/年按 Asia/Shanghai 日历桶数计算。
 func countWindowsForGranularity(start, end time.Time, granularity iecscope.TimeGranularity) int {
 	if !end.After(start) {
 		return 0
@@ -756,10 +761,16 @@ func countWindowsForGranularity(start, end time.Time, granularity iecscope.TimeG
 	switch granularity {
 	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR:
 		return int(end.Sub(start)/time.Hour) + 1
-	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
-		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
-		iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY:
 		return int(end.Sub(start)/(24*time.Hour)) + 1
+	case iecscope.TimeGranularity_TIME_GRANULARITY_MONTH:
+		first := countBucketStart(start, granularity)
+		last := countBucketStart(end, granularity)
+		return (last.Year()-first.Year())*12 + int(last.Month()-first.Month()) + 1
+	case iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+		first := countBucketStart(start, granularity)
+		last := countBucketStart(end, granularity)
+		return last.Year() - first.Year() + 1
 	default:
 		return 0
 	}

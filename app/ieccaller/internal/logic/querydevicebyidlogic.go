@@ -31,9 +31,6 @@ func NewQueryDeviceByIdLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Q
 // 设备详情
 func (l *QueryDeviceByIdLogic) QueryDeviceById(in *ieccaller.QueryDeviceByIdReq) (*ieccaller.QueryDeviceByIdRes, error) {
 	store := l.svcCtx.IecDeviceStore
-	if store == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "device store is not initialized")
-	}
 	id := strings.TrimSpace(in.GetId())
 	if id == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "id 不能为空")

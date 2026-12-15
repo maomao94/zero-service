@@ -179,10 +179,11 @@ int64 page_size = 3 [json_name = "pageSize"];
     - 已有测试覆盖
 
 17. ✅ **QueryCountStats** - 计数统计
-    - 所有时间粒度（HOUR/DAY/MONTH）（新增）
+    - 所有时间粒度（HOUR/DAY/MONTH/YEAR）（新增）
     - 验证时间桶完整性
     - 验证时间桶递增
     - 验证 bucket 格式
+    - SQL 构造单测覆盖 5 种分组 × 4 种粒度（见 countstats_builder_test.go）
 
 18. ✅ **QueryRaw** - 自定义只读 SQL
     - 合法查询
@@ -213,6 +214,11 @@ int64 page_size = 3 [json_name = "pageSize"];
 
 #### countstats_verify_test.go
 - 计数统计验证
+
+#### countstats_builder_test.go
+- 计数统计 SQL 构造单测
+- 分组维度 SELECT / PARTITION BY 校验
+- 小时/天/月/年窗口子句校验（`INTERVAL(1h)` / `INTERVAL(1d)` / `INTERVAL(1n)` / `INTERVAL(1y)`）
 
 #### queryraw_test.go
 - 自定义 SQL 查询测试

@@ -31,9 +31,6 @@ func NewCreateDeviceLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Crea
 // 设备维护：创建（station + device_id 站点内唯一）
 func (l *CreateDeviceLogic) CreateDevice(in *ieccaller.CreateDeviceReq) (*ieccaller.CreateDeviceRes, error) {
 	store := l.svcCtx.IecDeviceStore
-	if store == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "device store is not initialized")
-	}
 	station := strings.TrimSpace(in.GetStation())
 	deviceID := strings.TrimSpace(in.GetDeviceId())
 	if station == "" {

@@ -25,6 +25,7 @@ const (
 	MethodIecScopeDescribeTable         = "iecscope.describeTable"
 	MethodIecScopeGetStorageStats       = "iecscope.getStorageStats"
 	MethodIecScopeDeletePointSubtable   = "iecscope.deletePointSubtable"
+	MethodIecScopeClearPointSubtable    = "iecscope.clearPointSubtable"
 	MethodIecScopeClearStableData       = "iecscope.clearStableData"
 )
 
@@ -51,6 +52,7 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeDescribeTable:         relay(client.DescribeTable),
 		MethodIecScopeGetStorageStats:       relay(client.GetStorageStats),
 		MethodIecScopeDeletePointSubtable:   relay(client.DeletePointSubtable),
+		MethodIecScopeClearPointSubtable:    relay(client.ClearPointSubtable),
 		MethodIecScopeClearStableData:       relay(client.ClearStableData),
 	}
 }
