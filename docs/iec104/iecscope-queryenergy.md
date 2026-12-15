@@ -215,13 +215,15 @@ min = MIN(value)
 
 | 字段 | 汇总方式 |
 | --- | --- |
-| `consumption` | 组内未复位点位的 `consumption` 求和 |
+| `consumption` | 组内未复位点位的 `consumption` 求和（`SUM(delta * (1 - is_reset))`） |
 | `avg` | `Σ(avg × sample_count) / Σ sample_count`（按样本数加权） |
 | `max` | 组内 `max` 的最大值 |
 | `min` | 组内 `min` 的最小值 |
 | `sample_count` | 组内样本数求和 |
 | `point_count` | 组内去重点位数 |
-| `counter_reset` | 组内任一复位即为 true |
+| `counter_reset` | 组内任一复位即为 true（`MAX(is_reset)`） |
+
+聚合级 `QueryConsumption` 的汇总在 TDengine 外层 SQL 完成；聚合级 `QueryAnalogStats` 的均值/极值/条数由数据库窗口直接计算。点位级接口每点位每窗口一行，其中累计量差值与复位标记在 Go 侧按当前页行计算。
 
 ## 6. 分组维度与点位级返回示例
 
@@ -454,22 +456,23 @@ PARTITION BY TBNAME
 INTERVAL(1h);
 ```
 
-### 9.4 分组汇总
+### 9.4 分组汇总位置
 
-TDengine 对嵌套聚合限制较多，`consumption` 的求和、`avg` 的加权、`max/min` 的合并都在服务层完成：
+聚合级接口的窗口聚合、分组汇总、排序与分页已整体下推 TDengine：
+
+- `QueryConsumption`：内层 `PARTITION BY TBNAME` 算每点位每窗口 `LAST - FIRST` 与 `is_reset`，外层按分组列 `GROUP BY` 汇总；
+- `QueryAnalogStats`：`PARTITION BY tag + INTERVAL` 直接计算 `AVG/MAX/MIN/COUNT`，`point_count` 由独立的两层查询补齐；
+- 点位级接口：`PARTITION BY TBNAME + INTERVAL` 直接返回每点位每窗口一行，`QueryPointConsumption` 的差值与复位标记由服务按当前页行计算，`QueryPointAnalogStats` 的均值/极值是数据库窗口聚合结果。
 
 ```text
-for each point-window:
-    if counter:  delta = last - first
-    if analog:   avg/max/min/count
-
-group by (window, group_key):
-    consumption += delta
-    avg = Σ(avg*count)/Σcount
-    max = max(max)
-    min = min(min)
-    sample_count += count
-    point_count = distinct(point_id)
+-- QueryPointConsumption 当前页每行（Go 侧计算）：
+delta = last - first
+if delta < 0 or has_carry or is_adjusted:
+    consumption = 0
+    counter_reset = true
+else:
+    consumption = delta
+    counter_reset = false
 ```
 
 ## 10. 常见问题

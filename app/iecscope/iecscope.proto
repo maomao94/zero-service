@@ -572,24 +572,40 @@ message PackedStartEventsOfProtectionEquipmentInfo {
   uint32 ioa = 1 [json_name = "ioa"];
   // 成组启动事件位串，按设备点表解释。
   uint32 event = 2 [json_name = "event"];
+  // 总启动标志，取自 body_raw。
+  bool gs = 3 [json_name = "gs"];
+  // A 相保护启动标志，取自 body_raw。
+  bool sl1 = 4 [json_name = "sl1"];
+  // B 相保护启动标志，取自 body_raw。
+  bool sl2 = 5 [json_name = "sl2"];
+  // C 相保护启动标志，取自 body_raw。
+  bool sl3 = 6 [json_name = "sl3"];
+  // 接地电流保护启动标志，取自 body_raw。
+  bool sie = 7 [json_name = "sie"];
+  // 反向保护启动标志，取自 body_raw。
+  bool srd = 8 [json_name = "srd"];
+  // 保留位 BS2[7]，取自 body_raw。
+  bool res1 = 9 [json_name = "res1"];
+  // 保留位 BS2[8]，取自 body_raw。
+  bool res2 = 10 [json_name = "res2"];
   // 保护事件品质描述字原始值。
-  uint32 qdp = 3 [json_name = "qdp"];
+  uint32 qdp = 11 [json_name = "qdp"];
   // 保护事件品质描述字符串，取自 body_raw。
-  string qdp_desc = 4 [json_name = "qdpDesc"];
+  string qdp_desc = 12 [json_name = "qdpDesc"];
   // 动作时间无效标志。
-  bool ei = 5 [json_name = "ei"];
+  bool ei = 13 [json_name = "ei"];
   // 闭锁标志。
-  bool bl = 6 [json_name = "bl"];
+  bool bl = 14 [json_name = "bl"];
   // 取代标志。
-  bool sb = 7 [json_name = "sb"];
+  bool sb = 15 [json_name = "sb"];
   // 非当前值标志。
-  bool nt = 8 [json_name = "nt"];
+  bool nt = 16 [json_name = "nt"];
   // 无效标志。
-  bool iv = 9 [json_name = "iv"];
+  bool iv = 17 [json_name = "iv"];
   // 事件经过时间，单位毫秒；不能当绝对时间使用。
-  uint32 msec = 10 [json_name = "msec"];
+  uint32 msec = 18 [json_name = "msec"];
   // 信息体时标。
-  string time = 11 [json_name = "time"];
+  string time = 19 [json_name = "time"];
 }
 
 // PackedOutputCircuitInfo 继电保护成组输出电路，适用 M_EP_TC_1、M_EP_TF_1。
@@ -606,24 +622,32 @@ message PackedOutputCircuitInfo {
   bool cl2 = 5 [json_name = "cl2"];
   // `true`=C 相保护命令输出至输出电路，取自 body_raw。
   bool cl3 = 6 [json_name = "cl3"];
+  // 保留位 BS4[5]，取自 body_raw。
+  bool res1 = 7 [json_name = "res1"];
+  // 保留位 BS4[6]，取自 body_raw。
+  bool res2 = 8 [json_name = "res2"];
+  // 保留位 BS4[7]，取自 body_raw。
+  bool res3 = 9 [json_name = "res3"];
+  // 保留位 BS4[8]，取自 body_raw。
+  bool res4 = 10 [json_name = "res4"];
   // 保护事件品质描述字原始值。
-  uint32 qdp = 7 [json_name = "qdp"];
+  uint32 qdp = 11 [json_name = "qdp"];
   // 保护事件品质描述字符串，取自 body_raw。
-  string qdp_desc = 8 [json_name = "qdpDesc"];
+  string qdp_desc = 12 [json_name = "qdpDesc"];
   // 动作时间无效标志。
-  bool ei = 9 [json_name = "ei"];
+  bool ei = 13 [json_name = "ei"];
   // 闭锁标志。
-  bool bl = 10 [json_name = "bl"];
+  bool bl = 14 [json_name = "bl"];
   // 取代标志。
-  bool sb = 11 [json_name = "sb"];
+  bool sb = 15 [json_name = "sb"];
   // 非当前值标志。
-  bool nt = 12 [json_name = "nt"];
+  bool nt = 16 [json_name = "nt"];
   // 无效标志。
-  bool iv = 13 [json_name = "iv"];
+  bool iv = 17 [json_name = "iv"];
   // 事件经过时间，单位毫秒；不能当绝对时间使用。
-  uint32 msec = 14 [json_name = "msec"];
+  uint32 msec = 18 [json_name = "msec"];
   // 信息体时标。
-  string time = 15 [json_name = "time"];
+  string time = 19 [json_name = "time"];
 }
 
 // PackedSinglePointWithSCDInfo 带变位检出的成组单点，适用 M_PS_NA_1。

@@ -52,7 +52,7 @@
 
 - `device_id` / `business_type` 未配置时统一为 `__unassigned__`（关系库映射与 TDengine 标签同一口径），不是脏数据；
 - 主值单位由业务点位映射维护，接口只返回原始数值；
-- 累计量的主值是 `body.counter.value.counterReading`，是计数器读数，不是已经换算的 kWh。
+- 累计量的主值是累计量信息体的 `value.counterReading`（推送报文为 `body.value.counterReading`，查询记录为 `counter.value.counterReading`），是计数器读数，不是已经换算的 kWh。
 
 ### 2.4 TDengine SQL 通用写法
 
@@ -76,12 +76,13 @@
 - **公共头**：所有点位类型都有——`ts`、`point_id`、`station_id`、`link_id`、`device_id`、`coa`、`ioa`、`cot`、`asdu`、`asdu_type_id`、`body_time`、`body_raw`、`point_type`、`device_name`、`business_type`、`point_name`；
 - **`body`**：按 `point_type` 命中 12 个信息体之一，字段名、编号与 `facade/streamevent/streamevent.proto` 的同名 message **完全一致**（结构对等，便于一套代码解析推送报文与查询记录）。
 
-数据来源分三类：
+数据来源与派生口径：
 
 - **原始字段**（`ioa`、`value`、`qds`/`qdp`、品质位、`msec`、时标等）直接取自时序库落库列；
 - **设备名称**（`device_name`）不落时序库，按 `(station, device_id)` 从关系库 `iec_device` 批量回填；
 - **点位名称**（`point_name`）不落时序库，按 `point_id` 从关系库映射表 `iec_device_point_mapping` 批量回填；未配置时为空字符串；
-- **派生字段**（`qdsDesc`、`qdpDesc`、`nva`、`st`/`cd`、`gc`/`cl1`/`cl2`/`cl3`）不落时序库，从 `body_raw` 解析取用——ieccaller 推送时已经算好，查询层不重算，口径与推送报文天然一致；`bsi`、`st`/`cd` 同样以 `body_raw` 为口径，时序库另有同名派生列供 SQL 直查。
+- **纯展示派生字段**（`qdsDesc`、`qdpDesc`、`nva`）不落时序库，从 `body_raw` 解析取用——ieccaller 推送时已经算好，查询层不重算，口径与推送报文天然一致；
+- **位串派生字段**（`bsi`、`st`/`cd`、成组启动事件 `gs/sl1/sl2/sl3/sie/srd/res1/res2`、输出电路 `gc/cl1/cl2/cl3/res1/res2/res3/res4`）时序库有同名落库列，查询层优先读列，列值为 `NULL` 时回退到 `body_raw` 解析；两者口径均来自 ieccaller。
 
 因此记录类接口始终查询并返回 `body_raw`（原始报文本身只有几百字节，列宽 8KB 是上限而不是实际长度）；历史数据若 `body_raw` 为空，派生字段为空，其余字段不受影响。
 
@@ -98,6 +99,32 @@
 {
   "pointType": "POINT_TYPE_COUNTER",
   "counter": { "ioa": 5001, "value": { "counterReading": 1000, "seqNumber": 5, "hasCarry": false, "isAdjusted": false, "isInvalid": false }, "time": "" }
+}
+
+// 继电保护成组启动事件（point_type=9，event 逐位展开，含保留位）
+{
+  "pointType": "POINT_TYPE_PACKED_START_EVENT",
+  "packedStartEvent": {
+    "ioa": 6002, "event": 5,
+    "gs": true, "sl1": false, "sl2": true, "sl3": false, "sie": false, "srd": false,
+    "res1": false, "res2": false,
+    "qdp": 0, "qdpDesc": "QDP(00000000)[]",
+    "ei": false, "bl": false, "sb": false, "nt": false, "iv": false,
+    "msec": 120, "time": "2026-06-05 14:30:00.000000"
+  }
+}
+
+// 继电保护成组输出电路（point_type=10，oci 逐位展开，含保留位）
+{
+  "pointType": "POINT_TYPE_PACKED_OUTPUT_CIRCUIT",
+  "packedOutputCircuit": {
+    "ioa": 6003, "oci": 10,
+    "gc": false, "cl1": true, "cl2": false, "cl3": true,
+    "res1": false, "res2": false, "res3": false, "res4": false,
+    "qdp": 0, "qdpDesc": "QDP(00000000)[]",
+    "ei": false, "bl": false, "sb": false, "nt": false, "iv": false,
+    "msec": 120, "time": "2026-06-05 14:30:00.000000"
+  }
 }
 ```
 
@@ -332,8 +359,8 @@ WHERE tag_point_id IN ('<id1>', '<id2>')
 PARTITION BY TBNAME;
 ```
 
-`body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`nva`/`st`/`cd` 等派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
-`LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。
+`body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`qdpDesc`/`nva` 等展示型派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
+`LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。位串解析列（`bsi`、`st`/`cd`、`gs/sl1/sl2/sl3/sie/srd/res1/res2`、`gc/cl1/cl2/cl3/res1/res2/res3/res4`）也随普通列一并返回，列值为空时查询层回退 `body_raw`。
 
 响应中 `items[].point` 与 `items[].record` 都带 `point_name`，由服务按 `point_id` 从关系库映射表回填。
 
@@ -397,9 +424,12 @@ ORDER BY ts DESC
 LIMIT <page_size + 1>;
 ```
 
-`body_raw` 与其他普通列一样始终返回；它是原始报文，也是派生字段的来源。
-值列与品质列按超表不同：`iec_integrated_totals` 使用 `counter_reading`、`is_invalid`，
-保护事件类使用 `event`/`oci`/`scd`，普通遥测/遥信使用 `ioa_value` 与 QDS 列。
+`body_raw` 与其他普通列一样始终返回；它是原始报文，也是 `qdsDesc`/`qdpDesc`/`nva` 等展示型派生字段的来源。
+值列与品质列按超表不同：`iec_integrated_totals` 使用 `counter_reading`、`is_invalid` 与内部品质位，
+保护事件类使用 `event`/`oci`/`scd` 与 QDP 列，普通遥测/遥信使用 `ioa_value` 与 QDS 列。
+保护事件类的位串解析列可直接从时序库读取：成组启动事件用 `gs/sl1/sl2/sl3/sie/srd/res1/res2`，
+输出电路用 `gc/cl1/cl2/cl3/res1/res2/res3/res4`，成组单点用 `st/cd`；记录接口会把这些列映射为
+`pointType=9/10/11` 信息体中的对应布尔字段或字符串字段。
 返回的每条 `PointRecord` 都带 `point_name`，服务按本次查询的 `point_id` 从关系库回填一次。
 
 ## 7. 运维统计
@@ -757,17 +787,18 @@ INTERVAL(1h);
 | 字段 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `sql` | 是 | - | 单条 `SELECT`，最大 8KB |
-| `max_rows` | 否 | 1000 | 最大 10000 |
-| `timeout_ms` | 否 | 5000 | 最大 30000 |
+| `max_rows` | 否 | 500 | 最大 5000；越界按上限执行，不报错 |
+| `timeout_ms` | 否 | 5000 | 最大 30000；越界按上限执行，不报错 |
+| `cell_max_chars` | 否 | 0（不裁剪） | 单个单元格最大字符数，最大 8000；超长单元格裁剪并标记 `RawCell.truncated` |
 
 安全限制：
 
 - 只允许 `SELECT` 开头；
 - 不允许分号、注释、多语句；
-- 禁止 `INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE/INTO` 等写操作；
-- 只允许 `iec104` 库的 `iec_*` 表；
+- 禁止 `INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/TRUNCATE/REPLACE/GRANT/REVOKE/CALL/EXEC/ATTACH/DETACH/SHOW/DESCRIBE/USE/SET/INTO` 等写操作或管理关键字；
+- 只允许配置库（默认 `iec104`）的 `iec_*` 表；
 - 禁止系统库；
-- 限制行数、超时，并记录审计日志；
+- 限制行数、超时与单元格长度，并记录审计日志；
 - **必须使用只读数据库账号**，这是最后一道防线。
 
 示例：
@@ -778,10 +809,16 @@ INTERVAL(1h);
 
 ```json
 {
+  "queryId": "raw-...",
+  "database": "iec104",
   "columns": [{"name": "c", "type": "RAW_COLUMN_TYPE_BIGINT", "typeName": "BIGINT"}],
-  "rows": [{"values": ["100"]}],
+  "rows": [{"cells": [{"value": "100", "isNull": false, "truncated": false}]}],
+  "rowCount": 1,
+  "rowLimit": 10,
   "truncated": false,
-  "elapsedMs": 3
+  "elapsedMs": 3,
+  "executedAt": "2026-12-15 12:00:00",
+  "warnings": []
 }
 ```
 
@@ -814,8 +851,8 @@ INTERVAL(1h);
 - `ListTables`：只返回超表名、业务注释、主值列、列数/标签数，供 SQL 管理器对象树首屏使用；`keyword` 可模糊匹配超表名、列名、标签名与业务注释。
 - `DescribeTable`：按 `stable` 返回列/标签定义、业务注释、主值列与 TDengine `CREATE STABLE` 原文；用于表详情与字段说明。
 - `GetStorageStats`：返回数据库概览（状态、版本、保留周期、副本数）与磁盘占用（data/wal/table_meta/cache/ss/raw），以及每张超表的子表数量。
-  - 数据行数、首末时间需要逐子表扫描，默认不计算；`include_data_metrics=true` 时才统计，建议只对单张超表（`stable` 非空）开启，或由用户点击「刷新数据量」按需触发。
-  - `metrics_timeout_ms` 默认 8000、最大 9000，需小于服务端 `Timeout`；超时的超表返回 `metrics_status=TIMEOUT`，不影响其他超表。
+  - 数据行数、首末时间需要逐子表扫描，默认不计算；`include_data_metrics=true` 时才统计，建议只对单张超表（`stable` 非空）开启，或由页面开启「统计数据量」/点击行内「统计」按需触发。
+  - `metrics_timeout_ms` 默认 25000、最大 25000，需小于服务端 `Timeout`（当前配置 `Timeout: 30000`）；超时的超表返回 `metrics_status=TIMEOUT`，不影响其他超表。
   - 任一超表数据指标超时或失败时 `partial=true`。
 
 ### 10.3 DeletePointSubtable / ClearStableData：删除子表与清空超表
@@ -892,6 +929,7 @@ INTERVAL(1h);
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
 - **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/装置过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
+- `QueryRaw` 默认返回 500 行、超时 5s；上限 5000 行、30s，单元格裁剪上限 8000 字符（默认不裁剪），越界按上限执行；`sql` 单条最大 8KB；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
 - 曲线默认每页 2000 点、原始记录默认 100 条、点位统计默认 200 条、能效统计默认 500 条；
 - 点位未落库过数据时不会出现在时序查询与统计中，但会出现在 `ListPoints` 点位映射目录；未配置 `device_id` 的点位仍然正常返回；

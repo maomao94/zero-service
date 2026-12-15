@@ -394,11 +394,28 @@ func (c *ClientCall) onPackedStartEventsOfProtectionEquipment(ctx context.Contex
 	// [M_EP_TB_1] [M_EP_TE_1] 获取继电器保护设备事件信息体
 	p := packet.GetPackedStartEventsOfProtectionEquipment()
 	msgId, _ := tool.SimpleUUID()
-	logx.WithContext(ctx).Debugf("packed start events of protection equipment | 继电保护成组启动事件, msgId: %s, ioa: %d, ioaHex: %s, event: %d, qdp: %d, mesc: %d, time: %d",
-		msgId, p.Ioa, types.IoaHexAddress(p.Ioa), p.Event, p.Qdp, p.Msec, p.Time.UnixMilli())
+	logx.WithContext(ctx).Debugf("packed start events of protection equipment | 继电保护成组启动事件, msgId: %s, ioa: %d, ioaHex: %s, event: %d, gs: %v, sl1: %v, sl2: %v, sl3: %v, sie: %v, srd: %v, res1: %v, res2: %v, qdp: %d, mesc: %d, time: %d",
+		msgId, p.Ioa, types.IoaHexAddress(p.Ioa), p.Event,
+		util.StartEventHas(p.Event, asdu.SEPGeneralStart),
+		util.StartEventHas(p.Event, asdu.SEPStartL1),
+		util.StartEventHas(p.Event, asdu.SEPStartL2),
+		util.StartEventHas(p.Event, asdu.SEPStartL3),
+		util.StartEventHas(p.Event, asdu.SEPStartEarthCurrent),
+		util.StartEventHas(p.Event, asdu.SEPStartReverseDirection),
+		util.StartEventHas(p.Event, util.SEPReserve1),
+		util.StartEventHas(p.Event, util.SEPReserve2),
+		p.Qdp, p.Msec, p.Time.UnixMilli())
 	var obj types.PackedStartEventsOfProtectionEquipmentInfo
 	//obj.Time = carbon.Now().ToDateTimeString()
 	copier.CopyWithOption(&obj, &p, copierx.Option)
+	obj.Gs = util.StartEventHas(p.Event, asdu.SEPGeneralStart)
+	obj.Sl1 = util.StartEventHas(p.Event, asdu.SEPStartL1)
+	obj.Sl2 = util.StartEventHas(p.Event, asdu.SEPStartL2)
+	obj.Sl3 = util.StartEventHas(p.Event, asdu.SEPStartL3)
+	obj.Sie = util.StartEventHas(p.Event, asdu.SEPStartEarthCurrent)
+	obj.Srd = util.StartEventHas(p.Event, asdu.SEPStartReverseDirection)
+	obj.Res1 = util.StartEventHas(p.Event, util.SEPReserve1)
+	obj.Res2 = util.StartEventHas(p.Event, util.SEPReserve2)
 	obj.QdpDesc = util.QdpString(p.Qdp)
 	obj.Ei = util.QdpIsElapsedTimeInvalid(p.Qdp)
 	obj.Bl = util.QdpIsBlocked(p.Qdp)
@@ -413,12 +430,16 @@ func (c *ClientCall) onPackedOutputCircuitInfo(ctx context.Context, packet *asdu
 	// [M_EP_TC_1] [M_EP_TF_1] 获取继电器保护设备成组输出电路信息信息体
 	p := packet.GetPackedOutputCircuitInfo()
 	msgId, _ := tool.SimpleUUID()
-	gc := (p.Oci & asdu.OCIGeneralCommand) != 0
-	cl1 := (p.Oci & asdu.OCICommandL1) != 0
-	cl2 := (p.Oci & asdu.OCICommandL2) != 0
-	cl3 := (p.Oci & asdu.OCICommandL3) != 0
-	logx.WithContext(ctx).Debugf("packed output circuit info | 继电保护成组输出电路信息, msgId: %s, ioa: %d, ioaHex: %s, qci: %d, gc: %v, cl1: %v, cl2: %v, cl3: %v, qdp: %d, mesc: %d, time: %d",
-		msgId, p.Ioa, types.IoaHexAddress(p.Ioa), p.Oci, gc, cl1, cl2, cl3, p.Qdp, p.Msec, p.Time.UnixMilli())
+	gc := util.OutputCircuitHas(p.Oci, asdu.OCIGeneralCommand)
+	cl1 := util.OutputCircuitHas(p.Oci, asdu.OCICommandL1)
+	cl2 := util.OutputCircuitHas(p.Oci, asdu.OCICommandL2)
+	cl3 := util.OutputCircuitHas(p.Oci, asdu.OCICommandL3)
+	res1 := util.OutputCircuitHas(p.Oci, util.OCIReserve1)
+	res2 := util.OutputCircuitHas(p.Oci, util.OCIReserve2)
+	res3 := util.OutputCircuitHas(p.Oci, util.OCIReserve3)
+	res4 := util.OutputCircuitHas(p.Oci, util.OCIReserve4)
+	logx.WithContext(ctx).Debugf("packed output circuit info | 继电保护成组输出电路信息, msgId: %s, ioa: %d, ioaHex: %s, qci: %d, gc: %v, cl1: %v, cl2: %v, cl3: %v, res1: %v, res2: %v, res3: %v, res4: %v, qdp: %d, mesc: %d, time: %d",
+		msgId, p.Ioa, types.IoaHexAddress(p.Ioa), p.Oci, gc, cl1, cl2, cl3, res1, res2, res3, res4, p.Qdp, p.Msec, p.Time.UnixMilli())
 	var obj types.PackedOutputCircuitInfoInfo
 	//obj.Time = carbon.Now().ToDateTimeString()
 	copier.CopyWithOption(&obj, &p, copierx.Option)
@@ -426,6 +447,10 @@ func (c *ClientCall) onPackedOutputCircuitInfo(ctx context.Context, packet *asdu
 	obj.Cl1 = cl1
 	obj.Cl2 = cl2
 	obj.Cl3 = cl3
+	obj.Res1 = res1
+	obj.Res2 = res2
+	obj.Res3 = res3
+	obj.Res4 = res4
 	obj.QdpDesc = util.QdpString(p.Qdp)
 	obj.Ei = util.QdpIsElapsedTimeInvalid(p.Qdp)
 	obj.Bl = util.QdpIsBlocked(p.Qdp)

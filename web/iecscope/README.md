@@ -8,11 +8,12 @@ IEC 104 动环数据的查询、监控与运维前端，对接 `app/iecscope` �
 - 场站 / 装置目录：按站点查看采集链路与点位规模；两个页面均可下发测试命令与总召唤（场站需先选装置，总召唤二次确认）
 - 点位映射：关系库映射分页检索、点位 ID 模糊/精确匹配、编辑、删除点表、批量清缓存
 - 设备管理 / 业务类型：设备与业务类型维护
-- 实时快照：按数据类型开 Tab，批量查看最新值与品质标志
+- 实时快照：按数据类型开 Tab，批量查看最新值与品质标志；展示主值、点位名称与全部信息体字段（成组启动事件/输出电路解析位逐列展示），支持拖拽表头调整列宽
 - 曲线分析：最多 5 个点位同图对比，原始点或窗口降采样，支持 CSV 导出
-- 原始记录：排查 / 审计 / 回放，可选返回协议 `bodyRaw`
+- 原始记录：排查 / 审计 / 回放，按记录类型动态生成列集合，支持拖拽列宽，始终返回协议 `bodyRaw`
 - 统计分析：类型统计、点位统计、累计量、模拟量、计数统计
-- 存储运维：TDengine 容量、超表 / 子表统计、按超表清空数据
+- 存储运维：TDengine 容量、超表 / 子表统计、超表数据量对比图、按超表清空数据
+- 服务管理：Docker 运行节点、容器与镜像查看、容器启停/重启/日志/详情（含 CPU/内存实时曲线与 CSV 导出）/删除容器或镜像
 - 控制指令：11 类 IEC 104 控制命令下发与本次会话记录
 - SQL 管理器：只读 SQL、对象树（`ListTables` + `DescribeTable`）、执行历史
 - 数据字典：点位类型、ASDU、品质等固定枚举
@@ -44,21 +45,31 @@ npm run dev   # http://127.0.0.1:5183
 ```bash
 cd web/iecscope
 npm run build
-# 将 dist 内容放到 nginx 的 /usr/share/nginx/html/iecscope/
+# 将 dist 内容放到 nginx 的独立站点根目录（例如 /usr/share/nginx/html/iecscope/）
+# 本地部署目录为 deploy/nginx/dist/iecscope，由 web-gateway 容器在 8092 端口托管
 ```
 
-nginx 需要两条 location：
+nginx 以独立端口根路径部署（例如 8092），产物 `base` 使用默认 `/`：
 
 ```nginx
-location ^~ /v1/ {
-    proxy_pass http://10.10.1.213:11005;
-}
+server {
+    listen 8092;
+    root /usr/share/nginx/html/iecscope;
 
-location /iecscope/ {
-    alias /usr/share/nginx/html/iecscope/;
-    try_files $uri $uri/ /iecscope/index.html;
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+    location = /index.html {
+        add_header Cache-Control "no-cache" always;
+    }
+    location /assets/ {
+        try_files $uri =404;
+        expires 7d;
+    }
 }
 ```
+
+页面通过「连接设置」里的网关地址访问 `${网关地址}/v1/gateway`；8091/8092 端口连接页默认回落到同主机 80 端口，该端口已配置 `/v1/` 反代时可直接连接。若希望 8092 同源访问 `/v1/`，在该 server 内补充 `/v1/` 反代到 opengtw 即可。测试环境访问地址为 `http://10.10.1.213:8092/`，本地为 `http://127.0.0.1:8092/`。
 
 ## 注意
 

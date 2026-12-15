@@ -64,6 +64,8 @@
 | `M_ME_ND_1`(21) | 没有品质描述，不配 `qds`，落库品质列为 `NULL`。 |
 | `M_PS_NA_1`(20) | body 没有 `time`，只配 `scd` 和 `qds`；`scd` 低 16 位是当前状态，高 16 位是变位检出。 |
 | `M_EP_*`(17/18/19/38/39/40) | `msec` 是动作相对时间，不是绝对时间，必须配置。 |
+| `M_EP_TB_1/TE_1`(18/39) | `event` 由 ieccaller 展开为 `gs/sl1/sl2/sl3/sie/srd/res1/res2` 落库，`SEPGeneralStart` 对应 `gs=true`。 |
+| `M_EP_TC_1/TF_1`(19/40) | `oci` 由 ieccaller 展开为 `gc/cl1/cl2/cl3/res1/res2/res3/res4` 落库，`OCIGeneralCommand` 对应 `gc=true`。 |
 | `M_ME_NC_1/TC/TF`(13/14/36) | 协议是短浮点，模拟器填整数 `220` 即可，落库列是 `FLOAT`。 |
 | `M_IT_*`(15/16/37) | 值是一个对象，至少配 `counterReading`（计数器读数）和 `seqNumber`（顺序号）。 |
 | `M_ST_*`(5/6/32) | `Val` 范围 -64~63；`HasTransient=true` 表示设备处于瞬变状态。 |
@@ -93,4 +95,16 @@ SELECT COUNT(*) FROM iec104.iec_packed_single_point_with_scd;   -- 1
 SELECT ts, asdu_type_id, point_type, ioa_value, qds, body_time
 FROM iec104.iec_single_point
 WHERE tag_link_id = 'h1h52i5nxbw9yhfa3tys' AND tag_coa = 1 AND tag_ioa = 100;
+```
+
+位串解析列核对：
+
+```sql
+SELECT ts, event, gs, sl1, sl2, sl3, sie, srd, res1, res2, qdp, ei, msec
+FROM iec104.iec_packed_start_events_of_protection_equipment
+WHERE tag_link_id = 'h1h52i5nxbw9yhfa3tys' AND tag_ioa = 1100;
+
+SELECT ts, oci, gc, cl1, cl2, cl3, res1, res2, res3, res4, qdp, ei, msec
+FROM iec104.iec_packed_output_circuit_info
+WHERE tag_link_id = 'h1h52i5nxbw9yhfa3tys' AND tag_ioa = 1200;
 ```

@@ -105,11 +105,19 @@ func TestFillRecordBodyProtectionEvent(t *testing.T) {
 	}
 }
 
-// TestFillRecordBodyPackedOutputCircuit 校验输出电路只返回落库的 oci 原始位串。
+// TestFillRecordBodyPackedOutputCircuit 校验输出电路返回 oci 及解析位（含保留位）。
 func TestFillRecordBodyPackedOutputCircuit(t *testing.T) {
 	row := newRecordRow("h1h52i5nxbw9yhfa3m90_1_6003")
 	row.Oci = int64(10) // 8 | 2 -> cl3 + cl1
-	row.BodyRaw = `{"oci":10,"gc":false,"cl1":true,"cl2":false,"cl3":true,"qdp":0,"qdpDesc":"QDP(00000000)[]"}`
+	row.Gc = false
+	row.Cl1 = true
+	row.Cl2 = false
+	row.Cl3 = true
+	row.Res1 = false
+	row.Res2 = true
+	row.Res3 = false
+	row.Res4 = true
+	row.BodyRaw = `{"oci":10,"gc":false,"cl1":true,"cl2":false,"cl3":true,"res1":false,"res2":true,"res3":false,"res4":true,"qdp":0,"qdpDesc":"QDP(00000000)[]"}`
 
 	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT]
 	record := toPointRecord(row, info)
@@ -123,6 +131,43 @@ func TestFillRecordBodyPackedOutputCircuit(t *testing.T) {
 	if !body.PackedOutputCircuit.GetCl1() || body.PackedOutputCircuit.GetCl2() || !body.PackedOutputCircuit.GetCl3() {
 		t.Fatalf("phase = cl1:%v cl2:%v cl3:%v, want true/false/true",
 			body.PackedOutputCircuit.GetCl1(), body.PackedOutputCircuit.GetCl2(), body.PackedOutputCircuit.GetCl3())
+	}
+	if body.PackedOutputCircuit.GetRes1() || !body.PackedOutputCircuit.GetRes2() ||
+		body.PackedOutputCircuit.GetRes3() || !body.PackedOutputCircuit.GetRes4() {
+		t.Fatalf("reserve = res1:%v res2:%v res3:%v res4:%v, want false/true/false/true",
+			body.PackedOutputCircuit.GetRes1(), body.PackedOutputCircuit.GetRes2(),
+			body.PackedOutputCircuit.GetRes3(), body.PackedOutputCircuit.GetRes4())
+	}
+}
+
+// TestFillRecordBodyPackedStartEvent 校验成组启动事件返回 event 及逐位展开字段。
+func TestFillRecordBodyPackedStartEvent(t *testing.T) {
+	row := newRecordRow("h1h52i5nxbw9yhfa3m90_1_6002")
+	row.Event = int64(5) // 4 | 1 -> sl2 + gs
+	row.Gs = true
+	row.Sl1 = false
+	row.Sl2 = true
+	row.Sl3 = false
+	row.Sie = false
+	row.Srd = false
+	row.Res1 = false
+	row.Res2 = true
+	row.BodyRaw = `{"event":5,"gs":true,"sl1":false,"sl2":true,"sl3":false,"sie":false,"srd":false,"res1":false,"res2":true,"qdp":0,"qdpDesc":"QDP(00000000)[]"}`
+
+	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_PACKED_START_EVENT]
+	record := toPointRecord(row, info)
+	body, ok := record.GetBody().(*iecscope.PointRecord_PackedStartEvent)
+	if !ok {
+		t.Fatalf("body type = %T, want PackedStartEvent", record.GetBody())
+	}
+	if body.PackedStartEvent.GetEvent() != 5 || !body.PackedStartEvent.GetGs() ||
+		body.PackedStartEvent.GetSl1() || !body.PackedStartEvent.GetSl2() ||
+		body.PackedStartEvent.GetSl3() || body.PackedStartEvent.GetSie() || body.PackedStartEvent.GetSrd() {
+		t.Fatalf("start event = %+v, want event=5 gs/sl2=true 其余 false", body.PackedStartEvent)
+	}
+	if body.PackedStartEvent.GetRes1() || !body.PackedStartEvent.GetRes2() {
+		t.Fatalf("reserve = res1:%v res2:%v, want false/true",
+			body.PackedStartEvent.GetRes1(), body.PackedStartEvent.GetRes2())
 	}
 }
 

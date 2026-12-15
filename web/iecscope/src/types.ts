@@ -314,6 +314,14 @@ export interface EventOfProtectionEquipmentInfo {
 export interface PackedStartEventsOfProtectionEquipmentInfo {
   ioa: number
   event: number
+  gs: boolean
+  sl1: boolean
+  sl2: boolean
+  sl3: boolean
+  sie: boolean
+  srd: boolean
+  res1: boolean
+  res2: boolean
   qdp: number
   qdpDesc: string
   ei: boolean
@@ -333,6 +341,10 @@ export interface PackedOutputCircuitInfo {
   cl1: boolean
   cl2: boolean
   cl3: boolean
+  res1: boolean
+  res2: boolean
+  res3: boolean
+  res4: boolean
   qdp: number
   qdpDesc: string
   ei: boolean
@@ -1126,6 +1138,14 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.PACKED_START_EVENT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
     { key: 'event', label: '启动事件', jsonKey: 'event', type: 'number', width: 110, className: 'cell-bits', render: (v) => formatBitGroups(formatBits(v, 8)) },
+    { key: 'gs', label: '总启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'sl1', label: 'A相启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'sl2', label: 'B相启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'sl3', label: 'C相启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'sie', label: '接地电流启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'srd', label: '反向启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'res1', label: '保留位1', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
+    { key: 'res2', label: '保留位2', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
     { key: 'qdp', label: '保护品质字', type: 'number' },
     { key: 'qdpDesc', label: '保护品质描述', type: 'string' },
     { key: 'ei', label: '时间无效', type: 'boolean', render: (v) => v ? '是' : '否' },
@@ -1139,10 +1159,14 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.PACKED_OUTPUT_CIRCUIT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
     { key: 'oci', label: '输出电路信息', jsonKey: 'oci', type: 'number', className: 'cell-bits', render: (v) => `0x${v.toString(16).padStart(4, '0')}` },
-    { key: 'gc', label: '总命令', type: 'boolean', render: (v) => v ? '是' : '否' },
-    { key: 'cl1', label: 'A相命令', type: 'boolean', render: (v) => v ? '是' : '否' },
-    { key: 'cl2', label: 'B相命令', type: 'boolean', render: (v) => v ? '是' : '否' },
-    { key: 'cl3', label: 'C相命令', type: 'boolean', render: (v) => v ? '是' : '否' },
+    { key: 'gc', label: '总命令', type: 'boolean', render: (v) => v ? '输出' : '未输出' },
+    { key: 'cl1', label: 'A相命令', type: 'boolean', render: (v) => v ? '输出' : '未输出' },
+    { key: 'cl2', label: 'B相命令', type: 'boolean', render: (v) => v ? '输出' : '未输出' },
+    { key: 'cl3', label: 'C相命令', type: 'boolean', render: (v) => v ? '输出' : '未输出' },
+    { key: 'res1', label: '保留位1', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
+    { key: 'res2', label: '保留位2', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
+    { key: 'res3', label: '保留位3', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
+    { key: 'res4', label: '保留位4', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
     { key: 'qdp', label: '保护品质字', type: 'number' },
     { key: 'qdpDesc', label: '保护品质描述', type: 'string' },
     { key: 'ei', label: '时间无效', type: 'boolean', render: (v) => v ? '是' : '否' },
