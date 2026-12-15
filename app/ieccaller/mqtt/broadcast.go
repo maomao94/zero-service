@@ -300,45 +300,43 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 		return nil, err
 	}
 	clearedCount := int64(0)
-	if b.store != nil {
-		if len(in.Keys) > 0 {
-			for _, key := range in.Keys {
-				if _, exists := b.store.GetCache(ctx, key); exists {
-					if err := b.store.RemoveCache(ctx, key); err != nil {
-						logx.WithContext(ctx).WithFields(
-							logx.Field("component", "broadcast"),
-							logx.Field("channel", "mqtt"),
-							logx.Field("key", key),
-							logx.Field("error", err),
-						).Errorw("remove mqtt broadcast cache failed | 移除 MQTT 广播缓存失败")
-						continue
-					}
-					clearedCount++
-				}
-			}
-		}
-		if len(in.DeviceInfos) > 0 {
-			for _, info := range in.DeviceInfos {
-				if info == nil || info.Station == "" || info.DeviceId == "" {
-					continue
-				}
-				if err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId); err != nil {
+	if len(in.Keys) > 0 {
+		for _, key := range in.Keys {
+			if _, exists := b.store.GetCache(ctx, key); exists {
+				if err := b.store.RemoveCache(ctx, key); err != nil {
 					logx.WithContext(ctx).WithFields(
 						logx.Field("component", "broadcast"),
 						logx.Field("channel", "mqtt"),
-						logx.Field("station", info.Station),
-						logx.Field("deviceId", info.DeviceId),
+						logx.Field("key", key),
 						logx.Field("error", err),
-					).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
+					).Errorw("remove mqtt broadcast cache failed | 移除 MQTT 广播缓存失败")
+					continue
 				}
+				clearedCount++
 			}
 		}
-		logx.WithContext(ctx).WithFields(
-			logx.Field("component", "broadcast"),
-			logx.Field("channel", "mqtt"),
-			logx.Field("clearedCount", clearedCount),
-		).Infow("mqtt broadcast cache cleared | MQTT 广播缓存已清除")
 	}
+	if len(in.DeviceInfos) > 0 {
+		for _, info := range in.DeviceInfos {
+			if info == nil || info.Station == "" || info.DeviceId == "" {
+				continue
+			}
+			if err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId); err != nil {
+				logx.WithContext(ctx).WithFields(
+					logx.Field("component", "broadcast"),
+					logx.Field("channel", "mqtt"),
+					logx.Field("station", info.Station),
+					logx.Field("deviceId", info.DeviceId),
+					logx.Field("error", err),
+				).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
+			}
+		}
+	}
+	logx.WithContext(ctx).WithFields(
+		logx.Field("component", "broadcast"),
+		logx.Field("channel", "mqtt"),
+		logx.Field("clearedCount", clearedCount),
+	).Infow("mqtt broadcast cache cleared | MQTT 广播缓存已清除")
 	return nil, broadcast.ErrSkipAck
 }
 

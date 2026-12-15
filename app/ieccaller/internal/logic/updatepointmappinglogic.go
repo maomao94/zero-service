@@ -30,9 +30,6 @@ func NewUpdatePointMappingLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 // 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
 func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMappingReq) (*ieccaller.UpdatePointMappingRes, error) {
 	store := l.svcCtx.DevicePointMappingStore
-	if store == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "point mapping store is not initialized")
-	}
 
 	// 参数验证
 	id := strings.TrimSpace(in.GetId())
@@ -53,7 +50,7 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 		}
 
 		// 如果不是 __unassigned__，验证设备属于该场站
-		if deviceID != util.Unassigned && l.svcCtx.IecDeviceStore != nil {
+		if deviceID != util.Unassigned {
 			devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, existing.Station, []string{deviceID})
 			if err != nil {
 				return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询设备失败")

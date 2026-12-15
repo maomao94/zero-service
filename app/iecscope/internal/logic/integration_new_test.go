@@ -2,9 +2,15 @@ package logic
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"testing"
+	"time"
 
 	"zero-service/app/iecscope/iecscope"
+	"zero-service/common/dbx"
+	"zero-service/common/iec104/rawpoint"
+	"zero-service/common/tsdbx"
 )
 
 // TestIntegrationPointLevelAndFilters 覆盖点位级统计、设备分组、过滤条件与
@@ -111,6 +117,38 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	}
 	if len(pointCount.GetSamples()) != len(floatIDs)*3 {
 		t.Fatalf("point count samples = %d, want %d", len(pointCount.GetSamples()), len(floatIDs)*3)
+	}
+
+	// 2.1) 月/年粒度使用自然时间单位窗口，汇总结果必须与小时粒度一致。
+	countTotal := func(granularity iecscope.TimeGranularity) (int64, int) {
+		res, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
+			Scope:       &iecscope.Scope{StationId: station},
+			PointType:   floatType,
+			StartTime:   startTime,
+			EndTime:     endTime,
+			Granularity: granularity,
+			GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+		})
+		if err != nil {
+			t.Fatalf("QueryCountStats(%v): %v", granularity, err)
+		}
+		var total int64
+		for _, sample := range res.GetSamples() {
+			if sample.GetBucket() == "" || sample.GetTs() == "" {
+				t.Fatalf("QueryCountStats(%v) bucket/ts empty: %+v", granularity, sample)
+			}
+			total += sample.GetCount()
+		}
+		return total, len(res.GetSamples())
+	}
+	hourTotal, _ := countTotal(iecscope.TimeGranularity_TIME_GRANULARITY_HOUR)
+	monthTotal, monthBuckets := countTotal(iecscope.TimeGranularity_TIME_GRANULARITY_MONTH)
+	yearTotal, yearBuckets := countTotal(iecscope.TimeGranularity_TIME_GRANULARITY_YEAR)
+	if monthBuckets != 1 || yearBuckets != 1 {
+		t.Fatalf("month/year buckets = %d/%d, want 1/1 for %s~%s", monthBuckets, yearBuckets, startTime, endTime)
+	}
+	if monthTotal != hourTotal || yearTotal != hourTotal {
+		t.Fatalf("month/year count total = %d/%d, want hour total %d", monthTotal, yearTotal, hourTotal)
 	}
 
 	// 3) 设备过滤：两类设备都存在，按 device_id 过滤后只能返回该设备。
@@ -246,4 +284,135 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	if matched != len(expected) {
 		t.Fatalf("desc pagination matched %d windows, want %d", matched, len(expected))
 	}
+}
+
+// TestIntegrationCountStatsCalendarBoundaries 验证自然日/月/年窗口按
+// Asia/Shanghai 本地边界切分，而不是按 UTC 或服务器时区切分。
+func TestIntegrationCountStatsCalendarBoundaries(t *testing.T) {
+	svcCtx := newIntegrationContext(t)
+	ctx := context.Background()
+
+	schema, ok := rawpoint.SchemaOf(rawpoint.StableMeasuredValueFloat)
+	if !ok {
+		t.Fatal("rawpoint schema not found for iec_measured_value_float")
+	}
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	station := "scope_boundary_" + suffix
+	tableName := "mf_scope_boundary_" + suffix
+	t.Cleanup(func() {
+		_, _ = svcCtx.DB.ExecSQL(context.Background(), "DROP TABLE IF EXISTS iec104."+tableName)
+	})
+
+	writer, err := tsdbx.New(tsdbx.Config{
+		Type:     string(tsdbx.TypeTDengine),
+		DBName:   "iec104",
+		TaosConf: dbx.TaosConf{DataSource: os.Getenv("IEC_SCOPE_TEST_DSN")},
+	}, rawpoint.Schemas()...)
+	if err != nil {
+		t.Fatalf("new tsdb writer: %v", err)
+	}
+
+	tags := []any{
+		station,
+		"h_" + suffix,
+		1,
+		1,
+		"p_" + suffix + "_1_1",
+		"__unassigned__",
+		"__unassigned__",
+	}
+	timestamps := []string{
+		"2026-11-30 23:59:59",
+		"2026-12-01 00:00:00",
+		"2025-12-31 23:59:59",
+		"2026-01-01 00:00:00",
+		"2026-12-01 23:59:59",
+		"2026-12-02 00:00:00",
+	}
+	points := make([]tsdbx.Point, 0, len(timestamps))
+	for i, ts := range timestamps {
+		values := make([]any, len(schema.Columns))
+		for j, col := range schema.Columns {
+			switch col.Name {
+			case "ts":
+				values[j] = ts
+			case "ioa_value":
+				values[j] = float64(i + 1)
+			default:
+				switch col.Kind {
+				case tsdbx.KindString:
+					values[j] = ""
+				case tsdbx.KindInt:
+					values[j] = 0
+				case tsdbx.KindFloat:
+					values[j] = 0.0
+				case tsdbx.KindBool:
+					values[j] = false
+				default:
+					t.Fatalf("unsupported schema column %s kind %s", col.Name, col.Kind)
+				}
+			}
+		}
+		points = append(points, tsdbx.Point{
+			Stable: schema.Stable,
+			Table:  tableName,
+			Tags:   append([]any(nil), tags...),
+			Values: values,
+		})
+	}
+	if _, err := writer.Write(ctx, points); err != nil {
+		_ = writer.Close()
+		t.Fatalf("write boundary points: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close tsdb writer: %v", err)
+	}
+
+	assertBuckets := func(granularity iecscope.TimeGranularity, startTime, endTime string, want map[string]int64) {
+		t.Helper()
+		res, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
+			Scope:       &iecscope.Scope{StationId: station},
+			PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+			StartTime:   startTime,
+			EndTime:     endTime,
+			Granularity: granularity,
+			GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+		})
+		if err != nil {
+			t.Fatalf("QueryCountStats(%v, %s~%s): %v", granularity, startTime, endTime, err)
+		}
+		got := make(map[string]int64, len(res.GetSamples()))
+		for _, sample := range res.GetSamples() {
+			got[sample.GetBucket()] = sample.GetCount()
+		}
+		if len(got) != len(want) {
+			t.Fatalf("QueryCountStats(%v, %s~%s) buckets = %v, want %v",
+				granularity, startTime, endTime, got, want)
+		}
+		for bucket, count := range want {
+			if got[bucket] != count {
+				t.Fatalf("QueryCountStats(%v, %s~%s) bucket %s count = %d, want %d",
+					granularity, startTime, endTime, bucket, got[bucket], count)
+			}
+		}
+	}
+
+	assertBuckets(
+		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+		"2026-11-30 23:59:59",
+		"2026-12-01 00:00:00",
+		map[string]int64{"2026-11": 1, "2026-12": 1},
+	)
+	assertBuckets(
+		iecscope.TimeGranularity_TIME_GRANULARITY_YEAR,
+		"2025-12-31 23:59:59",
+		"2026-01-01 00:00:00",
+		map[string]int64{"2025": 1, "2026": 1},
+	)
+	assertBuckets(
+		iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+		"2026-12-01 23:59:59",
+		"2026-12-02 00:00:00",
+		map[string]int64{"2026-12-01": 1, "2026-12-02": 1},
+	)
 }

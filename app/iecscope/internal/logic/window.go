@@ -45,10 +45,8 @@ var shanghaiLoc = func() *time.Location {
 
 // countBucketStart 把任意时刻截断到其所属时间桶的起点（Asia/Shanghai 日历）。
 //
-// 小时/天由 TDengine INTERVAL 直接产出正确桶起点，月/年粒度 TDengine 的
-// INTERVAL(1n/1y) 日历边界按服务器时区（UTC）对齐且不支持负 offset，无法对齐上海，
-// 因此 SQL 侧统一用天窗口（INTERVAL(1d,16h)）展开，再由本函数按上海日历归并到月/年。
-// 本函数既用于归一 TDengine 返回的窗口起点，也用于生成补零所需的完整桶序列。
+// 小时/天/月/年均由 TDengine INTERVAL 直接产出连接时区（Asia/Shanghai）下的
+// 正确桶起点。本函数用于归一 SQL 返回的桶起点，也用于生成补零所需的完整桶序列。
 func countBucketStart(ts time.Time, granularity iecscope.TimeGranularity) time.Time {
 	if ts.IsZero() {
 		return ts

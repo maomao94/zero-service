@@ -246,6 +246,101 @@ func TestCountWindows(t *testing.T) {
 	}
 }
 
+func TestCountWindowsForGranularity(t *testing.T) {
+	shanghai := shanghaiLoc
+	cases := []struct {
+		name        string
+		start       time.Time
+		end         time.Time
+		granularity iecscope.TimeGranularity
+		want        int
+	}{
+		{
+			name:        "hour",
+			start:       time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
+			end:         time.Date(2026, 12, 3, 12, 0, 0, 0, shanghai),
+			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
+			want:        3,
+		},
+		{
+			name:        "day",
+			start:       time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
+			end:         time.Date(2026, 12, 5, 10, 0, 0, 0, shanghai),
+			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+			want:        3,
+		},
+		{
+			name:        "month across year boundary",
+			start:       time.Date(2026, 11, 15, 0, 0, 0, 0, shanghai),
+			end:         time.Date(2027, 1, 10, 0, 0, 0, 0, shanghai),
+			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+			want:        3,
+		},
+		{
+			name:        "month same month",
+			start:       time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
+			end:         time.Date(2026, 12, 4, 12, 0, 0, 0, shanghai),
+			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+			want:        1,
+		},
+		{
+			name:        "year across multiple years",
+			start:       time.Date(2024, 6, 1, 0, 0, 0, 0, shanghai),
+			end:         time.Date(2026, 3, 1, 0, 0, 0, 0, shanghai),
+			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_YEAR,
+			want:        3,
+		},
+		{
+			name:        "empty range",
+			start:       time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
+			end:         time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
+			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+			want:        0,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := countWindowsForGranularity(tc.start, tc.end, tc.granularity); got != tc.want {
+				t.Fatalf("countWindowsForGranularity() = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateCountWindowsUsesCalendarBucketCount(t *testing.T) {
+	start, err := parseTimeParam("startTime", "2025-01-01 00:00:00")
+	if err != nil {
+		t.Fatalf("parse start: %v", err)
+	}
+	end, err := parseTimeParam("endTime", "2025-12-31 23:59:59")
+	if err != nil {
+		t.Fatalf("parse end: %v", err)
+	}
+	// 200 个点位 × 12 个自然月桶 = 2400，远低于 20000 样本上限；
+	// 旧实现按 366 个天窗口估算会误拒绝该请求。
+	if err := validateCountWindows(
+		start,
+		end,
+		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+		iecscope.EnergyGroup_ENERGY_GROUP_POINT,
+		200,
+	); err != nil {
+		t.Fatalf("validateCountWindows(month, 200 points) error = %v, want nil", err)
+	}
+
+	longStart, _ := parseTimeParam("startTime", "2015-01-01 00:00:00")
+	longEnd, _ := parseTimeParam("endTime", "2025-12-31 23:59:59")
+	if err := validateCountWindows(
+		longStart,
+		longEnd,
+		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+		iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+		0,
+	); err == nil || !strings.Contains(err.Error(), "不能超过 3660 天") {
+		t.Fatalf("validateCountWindows(month, >10y) error = %v, want range error", err)
+	}
+}
+
 // TestQueryConsumptionRequiresPointIDs 校验 POINT 分组必须带点位集合（无需数据库）。
 func TestQueryConsumptionRequiresPointIDs(t *testing.T) {
 	logic := NewQueryConsumptionLogic(context.Background(), &svc.ServiceContext{})
@@ -302,8 +397,8 @@ func TestQueryAnalogStatsRejectsNonAnalog(t *testing.T) {
 }
 
 func TestEnergyIntervalClause(t *testing.T) {
-	if got := energyIntervalClause(24 * time.Hour); !strings.Contains(got, "16h") {
-		t.Fatalf("energyIntervalClause(24h) = %q, want local midnight offset", got)
+	if got := energyIntervalClause(24 * time.Hour); got != "INTERVAL(1d)" {
+		t.Fatalf("energyIntervalClause(24h) = %q, want INTERVAL(1d)", got)
 	}
 	if got := energyIntervalClause(time.Hour); !strings.Contains(got, "INTERVAL(3600000000u)") {
 		t.Fatalf("energyIntervalClause(1h) = %q", got)

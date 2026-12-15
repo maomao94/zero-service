@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"zero-service/common/gormx"
@@ -13,6 +14,7 @@ import (
 	"zero-service/common/iec104/util"
 
 	"github.com/zeromicro/go-zero/core/collection"
+	"github.com/zeromicro/go-zero/core/fx"
 	"gorm.io/gorm"
 )
 
@@ -177,10 +179,19 @@ func (s *DevicePointMappingStore) FindOneByPointID(ctx context.Context, pointID 
 	return &mapping, nil
 }
 
-// FindPointNamesByPointIDs 批量查询点位名称，返回 point_id → point_name。
+const (
+	// pointIDsQueryChunk 单条 IN 查询携带的点位 ID 上限。
+	// 超过后按块并行查询，避免一次拼出过长的 IN 列表。
+	pointIDsQueryChunk = 200
+	// pointIDsQueryWorkers 并行查询点位映射的并发度。
+	pointIDsQueryWorkers = 4
+)
+
+// FindPointNamesByPointIDs 按点位 ID 批量查询点位名称，返回 point_id → point_name。
 //
-// 点位名称只存关系库，查询结果按页去重后一次查询；未配置名称的点位
-// 不出现在结果中，调用方按空字符串处理即可。
+// 点位名称只存关系库映射表；空 ID 与重复 ID 会先被过滤，未配置名称的点位
+// 不出现在结果中，调用方按空字符串处理即可。点位 ID 较多时用 go-zero stream
+// 按块并行查询，块间结果合并后一次返回。
 func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, pointIDs []string) (map[string]string, error) {
 	out := make(map[string]string, len(pointIDs))
 	if len(pointIDs) == 0 {
@@ -202,6 +213,46 @@ func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, 
 	if len(ids) == 0 {
 		return out, nil
 	}
+
+	if len(ids) <= pointIDsQueryChunk {
+		rows, err := s.findPointNamesByPointIDs(ctx, ids)
+		if err != nil {
+			return nil, err
+		}
+		mergePointNames(out, rows)
+		return out, nil
+	}
+
+	chunks := make([]any, 0, (len(ids)+pointIDsQueryChunk-1)/pointIDsQueryChunk)
+	for start := 0; start < len(ids); start += pointIDsQueryChunk {
+		end := min(start+pointIDsQueryChunk, len(ids))
+		chunks = append(chunks, ids[start:end])
+	}
+
+	var (
+		mu       sync.Mutex
+		firstErr error
+	)
+	fx.Just(chunks...).Parallel(func(item any) {
+		rows, err := s.findPointNamesByPointIDs(ctx, item.([]string))
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			return
+		}
+		mergePointNames(out, rows)
+	}, fx.WithWorkers(pointIDsQueryWorkers))
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return out, nil
+}
+
+// findPointNamesByPointIDs 查询单块点位名称。
+func (s *DevicePointMappingStore) findPointNamesByPointIDs(ctx context.Context, ids []string) ([]IecDevicePointMapping, error) {
 	var rows []IecDevicePointMapping
 	if err := s.db.WithContext(ctx).
 		Select("point_id", "point_name").
@@ -209,12 +260,16 @@ func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, 
 		Find(&rows).Error; err != nil {
 		return nil, err
 	}
+	return rows, nil
+}
+
+// mergePointNames 把批量查询结果合入 point_id → point_name，忽略无 point_id 的行。
+func mergePointNames(dst map[string]string, rows []IecDevicePointMapping) {
 	for i := range rows {
 		if rows[i].PointId.Valid {
-			out[rows[i].PointId.String] = rows[i].PointName
+			dst[rows[i].PointId.String] = rows[i].PointName
 		}
 	}
-	return out, nil
 }
 
 func (s *DevicePointMappingStore) FindOneByAddr(ctx context.Context, linkID string, coa, ioa int) (*IecDevicePointMapping, error) {

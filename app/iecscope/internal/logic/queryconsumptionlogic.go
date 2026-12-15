@@ -114,13 +114,14 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
-	pointIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
-		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
-		pointIDs = append(pointIDs, row.PointID)
+		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
 	}
-	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
-	pointNames := pointNameMap(l.ctx, l.svcCtx, pointIDs)
+	devices, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+	if deviceErr != nil {
+		// 设备名称只是展示增强，查询失败不阻断统计结果。
+		logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+	}
 	samples := make([]*iecscope.ConsumptionSample, 0, len(rows))
 	for _, row := range rows {
 		samples = append(samples, &iecscope.ConsumptionSample{
@@ -133,9 +134,8 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 			PointCount:   valueInt64(row.PointCount),
 			CounterReset: valueInt64(row.HasReset) > 0,
 			DeviceId:     row.DeviceID,
-			DeviceName:   names[deviceKeyOf(row.StationID, row.DeviceID)],
+			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
 			BusinessType: row.BusinessType,
-			PointName:    pointNames[row.PointID],
 		})
 	}
 	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)

@@ -25,13 +25,13 @@ func (d *DB) DropTable(ctx context.Context, table string) error {
 	return err
 }
 
-// ClearStableData 清空超表下所有子表数据，保留超表、子表结构与标签。
+// ClearTable 清空单张表的数据，保留表结构与标签。
 //
-// TDengine 的 DELETE FROM <stable> 作用于整张超表及其全部子表：
-// 不枚举 information_schema，避免几十万子表时产生海量查询；
-// 返回实际删除的数据行数。
-func (d *DB) ClearStableData(ctx context.Context, stable string) (int64, error) {
-	statement, err := buildClearStableSQL(d.dbName, stable)
+// table 可以是子表、普通表或超表。当 table 是超表时，TDengine 的
+// DELETE FROM <stable> 作用于整张超表及其全部子表，不枚举 information_schema。
+// 返回实际删除的数据行数。调用方必须先完成表名业务校验。
+func (d *DB) ClearTable(ctx context.Context, table string) (int64, error) {
+	statement, err := buildClearTableSQL(d.dbName, table)
 	if err != nil {
 		return 0, err
 	}
@@ -71,13 +71,13 @@ func buildDropTableSQL(dbName, table string) (string, error) {
 	return fmt.Sprintf("DROP TABLE IF EXISTS `%s`.`%s`", dbName, table), nil
 }
 
-// buildClearStableSQL 生成超表清空语句。
-func buildClearStableSQL(dbName, stable string) (string, error) {
+// buildClearTableSQL 生成表数据清空语句。
+func buildClearTableSQL(dbName, table string) (string, error) {
 	if !validIdentifier(dbName) {
-		return "", fmt.Errorf("tdengine clear stable: invalid database %q", dbName)
+		return "", fmt.Errorf("tdengine clear table: invalid database %q", dbName)
 	}
-	if !validIdentifier(stable) {
-		return "", fmt.Errorf("tdengine clear stable: invalid stable %q", stable)
+	if !validIdentifier(table) {
+		return "", fmt.Errorf("tdengine clear table: invalid table %q", table)
 	}
-	return fmt.Sprintf("DELETE FROM `%s`.`%s`", dbName, stable), nil
+	return fmt.Sprintf("DELETE FROM `%s`.`%s`", dbName, table), nil
 }

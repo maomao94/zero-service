@@ -14,6 +14,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // QueryPointStatsLogic 点位统计。
@@ -210,13 +211,10 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 	}
 	info := rows[0].info
 	ids := make([]string, 0, len(rows))
+	deviceKeys := make([]model.DeviceKey, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.stat.GetPointId())
-	}
-	// 点位名称与设备名称同源关系库，即使时序库无数据也照常返回。
-	pointNames := pointNameMap(ctx, svcCtx, ids)
-	for _, item := range rows {
-		item.stat.PointName = pointNames[item.stat.GetPointId()]
+		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.stat.GetStationId(), DeviceId: row.stat.GetDeviceId()})
 	}
 	selects := append(pointTags(),
 		tsdbx.LastRow("ts").As("last_ts"),
@@ -228,25 +226,52 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))
 	query = applyTimeRange(query, start, end)
-	var result []statRow
-	if err := svcCtx.DB.ScanStructsSuffix(ctx, query, tsdbx.PartitionByTBNameClause, &result); err != nil {
-		logx.WithContext(ctx).Errorf("fill last values | 最新值补齐查询失败, reason: %s", err.Error())
+
+	// 最新值、点位名称与设备名称互不依赖，并发查询；名称查询失败不影响主流程。
+	var (
+		result       []statRow
+		scanErr      error
+		pointNames   map[string]string
+		pointNameErr error
+		devices      map[model.DeviceKey]model.IecDevice
+		deviceErr    error
+	)
+	mr.FinishVoid(
+		func() {
+			scanErr = svcCtx.DB.ScanStructsSuffix(ctx, query, tsdbx.PartitionByTBNameClause, &result)
+		},
+		func() {
+			pointNames, pointNameErr = svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(ctx, ids)
+			if pointNameErr != nil {
+				logx.WithContext(ctx).Errorf("fill last values | 查询点位名称失败, reason: %s", pointNameErr.Error())
+			}
+		},
+		func() {
+			devices, deviceErr = svcCtx.IecDeviceStore.FindByKeys(ctx, deviceKeys)
+			if deviceErr != nil {
+				logx.WithContext(ctx).Errorf("fill last values | 查询设备名称失败, reason: %s", deviceErr.Error())
+			}
+		},
+	)
+	// 点位名称只存关系库，即使时序库无数据也照常返回。
+	for _, item := range rows {
+		item.stat.PointName = pointNames[item.stat.GetPointId()]
+	}
+	if scanErr != nil {
+		logx.WithContext(ctx).Errorf("fill last values | 最新值补齐查询失败, reason: %s", scanErr.Error())
 		return
 	}
 	byID := make(map[string]statRow, len(result))
-	deviceKeys := make([]model.DeviceKey, 0, len(result))
 	for _, row := range result {
 		byID[row.PointID] = row
-		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
 	}
-	names := deviceNameMap(ctx, svcCtx, deviceKeys)
 	for _, item := range rows {
 		row, ok := byID[item.stat.GetPointId()]
 		if !ok {
 			continue
 		}
 		item.stat.DeviceId = row.DeviceID
-		item.stat.DeviceName = names[deviceKeyOf(row.StationID, row.DeviceID)]
+		item.stat.DeviceName = devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName
 		item.stat.BusinessType = row.BusinessType
 		if info.valueColumn != "" {
 			item.stat.LastValue = valueFloat(row.LastValue)

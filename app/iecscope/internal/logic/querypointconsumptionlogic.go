@@ -12,6 +12,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // QueryPointConsumptionLogic 点位级累计量统计。
@@ -86,21 +87,39 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
 	}
 
-	rows, err := l.collect(info, filter, start, end, interval, pageSize, offset)
-	if err != nil {
-		return nil, err
+	// 时序聚合与点位名称互不依赖，并发查询；名称只做展示增强。
+	var (
+		rows         []statRow
+		rowsErr      error
+		pointNames   map[string]string
+		pointNameErr error
+	)
+	mr.FinishVoid(
+		func() {
+			rows, rowsErr = l.collect(info, filter, start, end, interval, pageSize, offset)
+		},
+		func() {
+			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, filter.pointIDs)
+			if pointNameErr != nil {
+				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
+			}
+		},
+	)
+	if rowsErr != nil {
+		return nil, rowsErr
 	}
 
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
-	pointIDs := make([]string, 0, len(rows))
 	for _, row := range rows {
-		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
-		pointIDs = append(pointIDs, row.PointID)
+		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
 	}
-	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
-	pointNames := pointNameMap(l.ctx, l.svcCtx, pointIDs)
+	devices, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+	if deviceErr != nil {
+		// 设备名称只是展示增强，查询失败不阻断统计结果。
+		logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+	}
 	samples := make([]*iecscope.ConsumptionSample, 0, len(rows))
 	for _, row := range rows {
 		first := valueFloat(row.FirstValue)
@@ -121,7 +140,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 			PointCount:   1,
 			CounterReset: reset,
 			DeviceId:     row.DeviceID,
-			DeviceName:   names[deviceKeyOf(row.StationID, row.DeviceID)],
+			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
 			BusinessType: row.BusinessType,
 			PointName:    pointNames[row.PointID],
 		})

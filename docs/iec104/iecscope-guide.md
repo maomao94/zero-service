@@ -164,6 +164,7 @@
 | `DescribeTable` | 单张超表的列/标签、业务注释与 CREATE STABLE | SQL 管理器表详情 |
 | `GetStorageStats` | 数据库容量、超表/子表数量、数据量与节点状态 | 存储运维总览 |
 | `DeletePointSubtable` | 按超表 + 点位删除单个子表及其数据 | 点位映射页「删除点表」 |
+| `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
 | `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
 
 > **单类型规则**：`QueryLatest`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` / `QueryRecords` 直接按 `point_id` 查单点位，无需 `point_type`；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
@@ -395,7 +396,7 @@ LIMIT <page_size + 1>;
 ```
 
 - `COUNT` 不做 CAST，其余函数统一 `CAST(... AS DOUBLE)`，兼容 BOOL/整型/浮点；
-- 24h 窗口使用 `INTERVAL(1d, 16h)`，按 Asia/Shanghai 本地零点对齐；
+- 24h 窗口使用自然日 `INTERVAL(1d)`，按连接时区（Asia/Shanghai）本地零点对齐；固定时长 `INTERVAL(24h)` 仍按 UTC 对齐，不能替代；
 - 原始点正序游标为 `ts + 1µs`，倒序为 `ts - 1µs`；
 - 降采样正序游标为 `窗口起点 + interval`，倒序为 `窗口起点 - 1µs`（先排除已返回窗口，再由 INTERVAL 重新对齐），避免跳过或截断紧邻窗口。
 
@@ -626,7 +627,7 @@ FROM iec104.iec_integrated_totals
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
 PARTITION BY TBNAME
-INTERVAL(1h);  -- 24h 窗口用 INTERVAL(1d, 16h)，非整小时用 INTERVAL(<微秒>u)
+INTERVAL(1h);  -- 24h 窗口用 INTERVAL(1d)，非整小时用 INTERVAL(<微秒>u)
 ```
 
 ```sql
@@ -702,13 +703,14 @@ INTERVAL(1h);
 
 - 累计量：`consumption = last - first`；`last < first`、`has_carry` 或 `is_adjusted` 时丢弃该窗口差值并标记 `counter_reset`；`QueryConsumption` 受点位数上限 500 保护，先查点位数再执行；
 - 模拟量：聚合级 NONE/STATION/LINK/DEVICE 分组在数据库侧聚合（`PARTITION BY tag + INTERVAL`）；点位级 `QueryPointAnalogStats` 使用 `PARTITION BY TBNAME`；`avg` 为窗口原生均值，`max/min` 取极值；
-- 24h 使用 `INTERVAL(1d, 16h)`，按 Asia/Shanghai 本地零点对齐。
+- 24h 使用 `INTERVAL(1d)`，按连接时区（Asia/Shanghai）本地零点对齐。
 
 ### 8.5 QueryCountStats：计数统计
 
 按时间粒度统计窗口内记录条数，用于告警、事件、报文数量等场景。与累计量/模拟量不同，
 计数是纯 `COUNT(*)`，跨维度分组直接下推 TDengine（`PARTITION BY tag + INTERVAL`），
-设备/站点/链路/点位分组都在数据库侧完成，无内存聚合、无点×窗口物化。
+设备/站点/链路/点位分组都在数据库侧完成，无内存聚合、无点×窗口物化。各时间粒度均由
+单层窗口 SQL 直接产出最终时间桶。
 
 | 参数 | 说明 |
 | --- | --- |
@@ -772,11 +774,24 @@ PARTITION BY tag_device_id
 INTERVAL(1h);
 ```
 
-时间粒度对应窗口子句：`HOUR` → `INTERVAL(1h)`（epoch 对齐，与上海整点一致），
-`DAY` → `INTERVAL(1d, 16h)`（上海本地零点对齐）。`MONTH` / `YEAR` 因 TDengine 的
-`INTERVAL(1n/1y)` 日历边界按服务器时区（默认 UTC）对齐且不支持负 offset 前移 8 小时，
-无法直接对齐上海；服务端改为按天窗口（`INTERVAL(1d, 16h)`）展开后在 Go 侧按上海日历
-归并到月/年桶，保证月/年边界与北京时间一致。无数据桶由 Go 侧补零，不在 SQL 层补齐。
+时间粒度对应窗口子句：`HOUR` → `INTERVAL(1h)`（固定窗口，与上海整点一致），
+`DAY` → `INTERVAL(1d)`、`MONTH` → `INTERVAL(1n)`、`YEAR` → `INTERVAL(1y)`。
+TDengine 3.4.2+ 的自然时间单位窗口按连接时区对齐本地自然边界，项目 DSN 固定携带
+`timezone=Asia%2FShanghai`，因此直接返回上海本地日/月/年桶起点，无需手工 offset 或外层归并。
+注意固定时长 `INTERVAL(24h)` 仍按 UTC 对齐，不能替代 `INTERVAL(1d)`。
+无数据桶仍由 Go 侧补零，名称回填与最终排序也在 Go 侧完成。
+
+```sql
+-- MONTH：自然月窗口，按连接时区（Asia/Shanghai）对齐月初零点
+SELECT tag_station AS station_id,
+       _wstart AS ts,
+       COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2026-11-01 00:00:00+08:00'
+  AND ts <= '2026-12-31 23:59:59+08:00'
+PARTITION BY tag_station
+INTERVAL(1n);
+```
 
 ## 9. 自定义 SQL（仅内部）
 
@@ -855,9 +870,15 @@ INTERVAL(1h);
   - `metrics_timeout_ms` 默认 25000、最大 25000，需小于服务端 `Timeout`（当前配置 `Timeout: 30000`）；超时的超表返回 `metrics_status=TIMEOUT`，不影响其他超表。
   - 任一超表数据指标超时或失败时 `partial=true`。
 
-### 10.3 DeletePointSubtable / ClearStableData：删除子表与清空超表
+### 10.3 点位子表与超表清理接口
 
-两个接口都是**不可恢复**的运维写操作，监控平台要求逐字输入目标名称二次确认后才允许提交。
+三个接口都是**不可恢复**的运维写操作，监控平台要求逐字输入目标名称二次确认后才允许提交。
+单个点位子表按「清空数据」与「删除子表」成对提供：
+
+| 范围 | 清空数据、保留结构 | 删除子表结构 |
+| --- | --- | --- |
+| 单个点位子表 | `ClearPointSubtable` | `DeletePointSubtable` |
+| 整张超表 | `ClearStableData`（保留超表与子表结构） | - |
 
 **DeletePointSubtable：删除单个点位子表**
 
@@ -874,6 +895,19 @@ INTERVAL(1h);
 - 只删除时序子表和其中的数据，不删除 `iec_device_point_mapping` 映射记录；
 - 子表不存在时按幂等成功返回 `existed=false`；后续采集继续上报时，TDengine 会按 `INSERT ... USING ... TAGS` 自动重建子表。
 
+**ClearPointSubtable：清空单个点位子表数据**
+
+```json
+{"stable": "iec_single_point", "pointId": "h1_1_9001"}
+```
+
+```json
+{"stable": "iec_single_point", "pointId": "h1_1_9001", "table": "sp_h1_1_9001", "existed": true, "deletedRows": 320}
+```
+
+- 执行单条 `DELETE FROM iec104.<子表>`，删除该点位子表内的全部数据；
+- 保留子表结构与标签，映射配置不受影响；子表不存在时按幂等成功返回 `existed=false`、`deletedRows=0`。
+
 **ClearStableData：清空单张超表数据**
 
 ```json
@@ -888,6 +922,7 @@ INTERVAL(1h);
 - 保留超表、子表结构、标签和映射配置，采集侧无需重启即可继续写入；
 - `deleted_rows` 是 TDengine 返回的实际删除行数（`int64`）；
 - 与「批量清空缓存」不同：后者只清 ieccaller 进程内的点位映射缓存，不删除时序数据。
+
 
 ## 11. 典型场景组合
 

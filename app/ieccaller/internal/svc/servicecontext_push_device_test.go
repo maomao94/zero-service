@@ -22,7 +22,7 @@ func newDevicePushServiceContext(t *testing.T) (ServiceContext, *fakeMqttClient,
 	})
 
 	fake := &fakeMqttClient{}
-	svcCtx := newTestServiceContext([]string{"iec/asdu/{{.Host}}"}, true, fake)
+	svcCtx := newTestServiceContext(t, []string{"iec/asdu/{{.Host}}"}, true, fake)
 	svcCtx.DB = db
 	svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
 	svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
@@ -46,6 +46,8 @@ func createTestMapping(t *testing.T, db *gormx.DB, deviceID string) {
 func newDeviceTestMsgBody() *types.MsgBody {
 	data := newTestMsgBody()
 	data.LinkKey = "link-1"
+	data.LinkId = util.LinkIDFromKey("link-1")
+	data.PointId = util.PointID(data.LinkId, uint32(data.Coa), int64(testIoa))
 	return data
 }
 

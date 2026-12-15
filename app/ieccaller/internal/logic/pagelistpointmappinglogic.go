@@ -28,9 +28,6 @@ func NewPageListPointMappingLogic(ctx context.Context, svcCtx *svc.ServiceContex
 
 // 分页查询点位绑定列表
 func (l *PageListPointMappingLogic) PageListPointMapping(in *ieccaller.PageListPointMappingReq) (*ieccaller.PageListPointMappingRes, error) {
-	if l.svcCtx.DevicePointMappingStore == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "device point mapping model is not initialized")
-	}
 	pageNum := in.GetPageNum()
 	if pageNum <= 0 {
 		pageNum = 1

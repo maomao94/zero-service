@@ -460,6 +460,27 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
   ),
   method(
     'iecscope-ops',
+    'ClearPointSubtable',
+    '清空点位子表数据',
+    '按超表名 + point_id 执行 DELETE，清空该点位子表数据，保留子表结构与标签。',
+    { stable: 'iec_single_point', pointId: 'h1_1_9001' },
+    [
+      field('stable', 'string', '超表名，如 iec_single_point', true),
+      field('pointId', 'string', '点位全局唯一标识，如 h1_1_9001', true),
+    ],
+    [
+      field('stable', 'string', '超表名'),
+      field('pointId', 'string', '点位 ID'),
+      field('table', 'string', '实际清理的子表名'),
+      field('existed', 'bool', '清理前子表是否存在；false 表示幂等空操作'),
+      field('deletedRows', 'int64', '实际删除的数据行数'),
+    ],
+    ['危险操作：proto 标注仅限内部运维、禁止通过开放网关对外暴露。仅删除该点位子表内数据，子表结构与标签保留。'],
+    true,
+    '危险操作：proto 明确禁止通过开放网关对外暴露。会删除该点位子表内的全部数据，且不可恢复。',
+  ),
+  method(
+    'iecscope-ops',
     'ClearStableData',
     '清空超表数据',
     '按超表名执行 DELETE，删除该超表下全部数据，保留超表与子表结构、标签。',

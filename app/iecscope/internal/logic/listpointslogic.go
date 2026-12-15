@@ -35,9 +35,6 @@ func NewListPointsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListPo
 // 数据来自关系库 iec_device_point_mapping，支持页码分页；与时序库解耦。
 // 时序最新值依赖 point_type 定位超表，属于后续独立能力，这里不返回。
 func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.ListPointsRes, error) {
-	if l.svcCtx.DevicePointMappingStore == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "关系库未配置，点位管理不可用")
-	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), 50, 200)
 	if err != nil {
 		return nil, err

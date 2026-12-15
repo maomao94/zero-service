@@ -49,7 +49,7 @@
 | 状态概览 | 场站/装置/点位/设备规模、场站点位分布、快捷入口 | `listStations`、`listDevices` |
 | 场站概览 | 按场站查看装置数、点位数，选装置后下发测试命令/总召唤 | `listStations`、`listLinks`、ieccaller 命令接口 |
 | 装置目录 | 按场站查看采集链路、从站地址与点位数，可直接下发测试命令/总召唤 | `listLinks`、ieccaller 命令接口 |
-| 点位映射 | 点位映射查询、编辑、设备绑定、删除点表、清缓存 | `listPoints`、`listTables`、`deletePointSubtable`、ieccaller 点位接口 |
+| 点位映射 | 点位映射查询、编辑、设备绑定、清空点位数据、删除点表、清缓存 | `listPoints`、`listTables`、`clearPointSubtable`、`deletePointSubtable`、ieccaller 点位接口 |
 | 设备管理 | 设备新增/编辑/删除、关联点位查询 | `listDevices`、`listPoints`、ieccaller 设备接口 |
 | 业务类型 | 业务类型字典维护 | `listBusinessTypes`、ieccaller 业务类型接口 |
 | 控制指令 | 11 类 IEC 104 控制命令下发 | ieccaller 命令接口 |
@@ -221,8 +221,9 @@
 
 | 操作 | 影响 | 是否可恢复 |
 | --- | --- | --- |
+| 清空点位数据（`clearPointSubtable`） | 清空单点位子表数据，保留子表结构、标签与映射 | 否 |
 | 删除点表（`deletePointSubtable`） | 删除单点位时序子表及数据，保留映射；后续上报会自动重建子表 | 否 |
-| 清空数据（`clearStableData`） | 删除单张超表下全部数据，保留结构和标签 | 否 |
+| 清空数据（`clearStableData`） | 删除单张超表下全部子表数据，保留超表、子表结构和标签 | 否 |
 | 批量清空缓存 | 只清 ieccaller 点位映射缓存，不影响数据 | 是（重新加载即可） |
 | 控制指令 | 直接操作现场设备 | 取决于设备与命令 |
 | 容器启动/停止/重启 | 启动后立即对外提供服务；停止/重启期间服务短暂不可用 | 可再次操作恢复 |

@@ -1,7 +1,7 @@
 -- IEC 104 TDengine 业务查询参考
 -- 与同目录 tdengine.sql（建表 DDL）配套；点位/数据量统计、健康检查等运维 SQL 见
 -- model/sql/tdengine_ops.sql。本文件只包含只读查询，不修改表结构或数据。
--- 验证环境：TDengine 3.3.8.8 社区版，库名 iec104。
+-- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
 --
 -- 使用约定：
 --   1. 点位维度 = 子表（TBNAME），一个点位一张子表；tag_point_id 是点位全局唯一标识
@@ -237,7 +237,7 @@ WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-08 00:00:00+08:00'
 PARTITION BY TBNAME
-INTERVAL(1d, 16h);  -- 对齐 Asia/Shanghai 零点（UTC+8 = UTC+16h）
+INTERVAL(1d);  -- 自然日按连接时区（Asia/Shanghai）本地零点对齐
 
 -- 4.3 设备维度：每个设备每天平均功率
 SELECT tag_device_id AS device_id,
@@ -250,7 +250,7 @@ WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-08 00:00:00+08:00'
 PARTITION BY tag_device_id
-INTERVAL(1d, 16h);
+INTERVAL(1d);
 
 -- 4.3b point_count 补充查询（DEVICE 分组）：TDengine 3.3 不支持
 -- COUNT(DISTINCT TBNAME)，内层按 TBNAME 取每点位每窗口一行，外层 GROUP BY 去重计数。
@@ -262,7 +262,7 @@ WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-08 00:00:00+08:00'
 PARTITION BY TBNAME
-INTERVAL(1d, 16h);
+INTERVAL(1d);
 
 -- 4.4 多级聚合：先按站点聚合再按时间窗口
 -- 多站点对比可分批请求，或在 WHERE 中用 IN 条件一次查询多个站点。
@@ -273,7 +273,7 @@ FROM iec104.iec_measured_value_float
 WHERE tag_station IN ('<station1>', '<station2>')
   AND ts >= NOW - 7d
 PARTITION BY tag_station
-INTERVAL(1d, 16h)
+INTERVAL(1d)
 ORDER BY ts, station_id;
 
 -- ---------------------------------------------------------------------------
@@ -420,7 +420,7 @@ WHERE tag_point_id IN ('<point_id1>', '<point_id2>', '<point_id3>')
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-08 00:00:00+08:00'
 PARTITION BY TBNAME
-INTERVAL(1d, 16h);
+INTERVAL(1d);
 
 -- 5.2 模拟量点位级统计：每点位每小时平均/最大/最小值
 SELECT tag_point_id      AS point_id,
@@ -446,11 +446,12 @@ INTERVAL(1h);
 -- Go 侧只裁剪 LIMIT 多取的探测行，不做内存排序与切片。
 
 -- ---------------------------------------------------------------------------
--- 5.4 计数统计（QueryCountStats，PARTITION BY tag 或 TBNAME + INTERVAL）
+-- 5.4 计数统计（QueryCountStats，PARTITION BY tag + INTERVAL）
 -- ---------------------------------------------------------------------------
 -- 计数是纯 COUNT(*)，可直接下推；时间桶由 Go 侧补零（无数据桶 count=0）。
--- HOUR 使用 INTERVAL(1h)；DAY/MONTH/YEAR 都用 INTERVAL(1d, 16h) 展开，
--- MONTH/YEAR 再由 Go 侧按 Asia/Shanghai 日历归并。
+-- HOUR 使用 INTERVAL(1h)；DAY/MONTH/YEAR 使用自然时间单位窗口
+--   INTERVAL(1d) / INTERVAL(1n) / INTERVAL(1y)，按连接时区（Asia/Shanghai）
+--   对齐本地自然边界；单层窗口 SQL 直接产出最终桶，无需手工偏移或外层归并。
 
 -- group_by=NONE
 SELECT _wstart AS ts, COUNT(*) AS cnt
@@ -495,6 +496,27 @@ WHERE ts >= '2026-12-04 00:00:00+08:00'
 PARTITION BY tag_device_id
 INTERVAL(1h);
 
+-- MONTH：自然月窗口，按连接时区（Asia/Shanghai）对齐月初零点
+-- 其他分组把 station_id 替换为对应维度列（link_id / point_id / device_id 等）
+SELECT tag_station AS station_id,
+       _wstart AS ts,
+       COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2026-11-01 00:00:00+08:00'
+  AND ts <= '2026-12-31 23:59:59+08:00'
+PARTITION BY tag_station
+INTERVAL(1n);
+
+-- YEAR：自然年窗口，按连接时区（Asia/Shanghai）对齐年初零点
+SELECT tag_station AS station_id,
+       _wstart AS ts,
+       COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2025-01-01 00:00:00+08:00'
+  AND ts <= '2026-12-31 23:59:59+08:00'
+PARTITION BY tag_station
+INTERVAL(1y);
+
 -- ---------------------------------------------------------------------------
 -- 6. 聚合级 vs 点位级选择指南
 -- ---------------------------------------------------------------------------
@@ -514,4 +536,5 @@ INTERVAL(1h);
 --   - QueryPointConsumption / QueryPointAnalogStats：点位级，每点位每窗口一行，
 --     scope.point_ids 必填且最多 200 个。
 --   - QueryCountStats：按 HOUR/DAY/MONTH/YEAR 统计记录条数，支持
---     NONE/STATION/LINK/POINT/DEVICE 分组，时间桶由 Go 侧补零。
+--     NONE/STATION/LINK/POINT/DEVICE 分组；各粒度均单层窗口 SQL 直接聚合，
+--     Go 侧只补零、回填名称和排序。

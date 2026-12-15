@@ -59,7 +59,8 @@ type Config struct {
 
 	StreamEventConf zrpc.RpcClientConf
 
-	DB gormx.Config `json:",optional"`
+	// DB 关系库连接配置，必填；点位映射、设备与业务类型维护都依赖关系库。
+	DB gormx.Config
 	// PushAsduChunkBytes 是 gRPC PushChunkAsdu 的单批字节上限；未配置时默认 1048576 字节（1MB），约 1700~2500 条 ASDU。
 	PushAsduChunkBytes int `json:",default=1048576"` // 1MB（1048576 字节）
 	// PushAsduFlushInterval 是 gRPC 最大攒批延迟；未配置时默认 200ms。

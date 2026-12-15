@@ -148,6 +148,8 @@ TaosDB:
 ```
 
 说明：
+- **部署硬性要求：所有 TDengine 连接必须显式指定上海时区 `timezone=Asia%2FShanghai`**（自然时间单位窗口、`TO_CHAR` 等时区语义依赖连接时区）；部署后需确认 `SELECT TIMEZONE();` 返回 `Asia/Shanghai`
+- **自然时间窗口要求 TDengine >= 3.4.2**：`INTERVAL(1d/1n/1y)` 按连接时区对齐本地自然日/月/年边界，不再使用 `INTERVAL(1d, 16h)` 手工偏移
 - DSN 统一使用 `taos://user:pass@host:6041/db?...` 前缀，`dbx` 内部转换为 driver-go v3 `taosWS` 驱动（WebSocket 6041）
 - 配置原则：**driver-go 原生支持的参数优先写在 URL；DSN 不支持的连接池参数才用配置项**
 - 库名直接写进 URL（`/iec104`）——驱动重连成功后会丢失连接上的当前 DB，DSN 指定库更稳；`DBName` 保留给 `INSERT ... USING` 的库前缀
@@ -162,7 +164,7 @@ TaosDB:
 
 | URL 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `timezone` | 无 | 会话时区，IANA 名称需 URL 编码，如 `Asia%2FShanghai` |
+| `timezone` | 无（部署必填） | 会话时区，部署必须配置 `Asia%2FShanghai`（IANA 名称需 URL 编码） |
 | `readTimeout` | 5m | 读超时，超时会占用一个 worker |
 | `writeTimeout` | 10s | 写超时 |
 | `autoReconnect` | false | 驱动层断线自动重连 |
@@ -273,7 +275,7 @@ services:
 
 - 社区版镜像：`tdengine/tsdb`（3.3.7.0 起由 `tdengine/tdengine` 更名）
 - 企业版镜像：`tdengine/tsdb-ee`（3.3.7.0 起由 `tdengine/tdengine-ee` 更名）
-- 当前 latest 版本：3.4.2.8
+- 当前 latest 版本：3.4.4.2
 - 支持架构：linux/amd64、linux/arm64
 
 ## 多实例部署（iecstash 直连 + streamevent）

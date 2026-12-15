@@ -12,6 +12,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // QueryCountStatsLogic 计数统计。
@@ -47,7 +48,8 @@ func (g countGroup) sortKey() string {
 
 // QueryCountStats 按时间粒度统计窗口内记录条数。
 //
-// 计数是纯 COUNT(*)，跨维度分组直接下推 TDengine（PARTITION BY tag + INTERVAL）。
+// 计数是纯 COUNT(*)，跨维度分组与时间桶（含自然月/年）直接下推 TDengine
+// （PARTITION BY tag + INTERVAL），依赖连接时区 Asia/Shanghai 对齐自然边界。
 // 结果按 [start_time, end_time] 完整铺满时间桶：无数据的桶补零返回 count=0，
 // 前端可直接画连续折线。group_by=STATION/LINK/DEVICE 的分组由数据驱动，仅填充
 // 有数据的分组；group_by=NONE/POINT 全量填充。
@@ -94,8 +96,7 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 		return nil, err
 	}
 
-	// 1) 按 (分组, 时间桶) 聚合计数，并记录去重后的分组维度。
-	// 月/年粒度 SQL 侧按天窗口展开，这里把天桶归并到月/年桶并累加计数。
+	// 1) SQL 已按最终时间桶聚合，这里只建立索引并收集分组维度，不再累加。
 	data := make(map[string]int64, len(rows))
 	groups := make(map[string]countGroup)
 	for _, row := range rows {
@@ -105,7 +106,7 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 		pointID := row.PointID
 		deviceID := row.DeviceID
 		fullKey := energyKey(ts, stationID, linkID, pointID, deviceID)
-		data[fullKey] += valueInt64(row.Cnt)
+		data[fullKey] = valueInt64(row.Cnt)
 		gk, gs, gl, gp, gd := energyGroupKey(group, stationID, linkID, pointID, deviceID)
 		if _, ok := groups[gk]; !ok {
 			groups[gk] = countGroup{stationID: gs, linkID: gl, pointID: gp, deviceID: gd}
@@ -117,17 +118,36 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	pointIDs := append([]string{}, filter.pointIDs...)
 	for _, g := range groups {
 		if g.deviceID != "" {
-			deviceKeys = append(deviceKeys, deviceKeyOf(g.stationID, g.deviceID))
+			deviceKeys = append(deviceKeys, model.DeviceKey{Station: g.stationID, DeviceId: g.deviceID})
 		}
 		if g.pointID != "" {
 			pointIDs = append(pointIDs, g.pointID)
 		}
 	}
-	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
-	pointNames := pointNameMap(l.ctx, l.svcCtx, pointIDs)
+	// 点位名称与设备名称互不依赖，并发查询关系库。
+	var (
+		pointNames   map[string]string
+		pointNameErr error
+		devices      map[model.DeviceKey]model.IecDevice
+		deviceErr    error
+	)
+	mr.FinishVoid(
+		func() {
+			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
+			if pointNameErr != nil {
+				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
+			}
+		},
+		func() {
+			devices, deviceErr = l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+			if deviceErr != nil {
+				logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+			}
+		},
+	)
 	for key, g := range groups {
 		if g.deviceID != "" {
-			g.deviceName = names[deviceKeyOf(g.stationID, g.deviceID)]
+			g.deviceName = devices[model.DeviceKey{Station: g.stationID, DeviceId: g.deviceID}].DeviceName
 		}
 		if g.pointID != "" {
 			g.pointName = pointNames[g.pointID]
@@ -138,7 +158,8 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	// 2) 补零：生成完整桶序列 × 分组，无数据桶 count=0。
 	buckets := countBuckets(start, end, granularity)
 	fillGroups := fillCountGroups(group, filter.pointIDs, groups)
-	// 无数据点位由 point_ids 补零构造，名称同样从关系库回填。
+	// group_by=POINT 会按请求的 point_ids 逐个补零构造分组：窗口内没有时序数据的
+	// 点位也会出现在结果里（每桶 count=0）。这些点位仍能查到映射记录，名称照常回填。
 	for i := range fillGroups {
 		if fillGroups[i].pointName == "" && fillGroups[i].pointID != "" {
 			fillGroups[i].pointName = pointNames[fillGroups[i].pointID]
@@ -195,46 +216,62 @@ func fillCountGroups(group iecscope.EnergyGroup, pointIDs []string, groups map[s
 	}
 }
 
-// collect 按分组维度下推 PARTITION BY tag + INTERVAL，TDengine 直接返回分组×窗口的计数。
+// collect 按分组维度下推 PARTITION BY tag + INTERVAL，返回最终时间桶计数。
 //
-// TDengine 3.x 的窗口子句不允许与 GROUP BY 组合，分组窗口聚合统一用 PARTITION BY tag。
+// 小时使用固定窗口；天/月/年使用 TDengine 自然时间单位窗口，按连接时区
+// （DSN 固定 Asia/Shanghai）直接对齐本地自然日/月/年边界。
 func (l *QueryCountStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, granularity iecscope.TimeGranularity, start, end time.Time) ([]statRow, error) {
-	selects := []any{
-		tsdbx.WStart().As("ts"),
-		goqu.L("COUNT(*)").As("cnt"),
-	}
-	var partitionCols []string
-	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
-		selects = append([]any{goqu.C("tag_station").As("station_id")}, selects...)
-		partitionCols = []string{"tag_station"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
-		selects = append([]any{
-			goqu.C("tag_station").As("station_id"),
-			goqu.C("tag_link_id").As("link_id"),
-		}, selects...)
-		partitionCols = []string{"tag_station", "tag_link_id"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_POINT:
-		selects = append([]any{
-			goqu.C("tag_point_id").As("point_id"),
-			goqu.C("tag_station").As("station_id"),
-			goqu.C("tag_link_id").As("link_id"),
-		}, selects...)
-		partitionCols = []string{"tag_point_id", "tag_station", "tag_link_id"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
-		selects = append([]any{
-			goqu.C("tag_station").As("station_id"),
-			goqu.C("tag_device_id").As("device_id"),
-		}, selects...)
-		partitionCols = []string{"tag_station", "tag_device_id"}
-	}
-
-	query := l.svcCtx.DB.From(info.stable).Select(selects...)
+	spec := buildCountStatsQuerySpec(group)
+	query := l.svcCtx.DB.From(info.stable).Select(spec.selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	var rows []statRow
-	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, partitionClause(partitionCols, countIntervalClause(granularity)), &rows); err != nil {
+	suffix := partitionClause(spec.partitionCols, countIntervalClause(granularity))
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)
 	}
 	return rows, nil
+}
+
+// countStatsQuerySpec 描述计数统计不同分组维度的查询列与分组键。
+type countStatsQuerySpec struct {
+	// selects 按时间窗口聚合的 SELECT 列。
+	selects []any
+	// partitionCols 内层 PARTITION BY 的标签列。
+	partitionCols []string
+}
+
+// buildCountStatsQuerySpec 按分组维度生成计数统计查询规格。
+func buildCountStatsQuerySpec(group iecscope.EnergyGroup) countStatsQuerySpec {
+	spec := countStatsQuerySpec{
+		selects: []any{
+			tsdbx.WStart().As("ts"),
+			goqu.L("COUNT(*)").As("cnt"),
+		},
+	}
+	switch group {
+	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+		spec.selects = append([]any{goqu.C("tag_station").As("station_id")}, spec.selects...)
+		spec.partitionCols = []string{"tag_station"}
+	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+		spec.selects = append([]any{
+			goqu.C("tag_station").As("station_id"),
+			goqu.C("tag_link_id").As("link_id"),
+		}, spec.selects...)
+		spec.partitionCols = []string{"tag_station", "tag_link_id"}
+	case iecscope.EnergyGroup_ENERGY_GROUP_POINT:
+		spec.selects = append([]any{
+			goqu.C("tag_point_id").As("point_id"),
+			goqu.C("tag_station").As("station_id"),
+			goqu.C("tag_link_id").As("link_id"),
+		}, spec.selects...)
+		spec.partitionCols = []string{"tag_point_id", "tag_station", "tag_link_id"}
+	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+		spec.selects = append([]any{
+			goqu.C("tag_station").As("station_id"),
+			goqu.C("tag_device_id").As("device_id"),
+		}, spec.selects...)
+		spec.partitionCols = []string{"tag_station", "tag_device_id"}
+	}
+	return spec
 }

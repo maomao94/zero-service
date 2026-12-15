@@ -30,9 +30,6 @@ func NewCreateBusinessTypeLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 // 业务类型维护：创建（code 唯一，一旦创建不允许修改或删除）
 func (l *CreateBusinessTypeLogic) CreateBusinessType(in *ieccaller.CreateBusinessTypeReq) (*ieccaller.CreateBusinessTypeRes, error) {
 	store := l.svcCtx.BusinessTypeStore
-	if store == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "业务类型存储未初始化")
-	}
 
 	// 参数校验
 	code := strings.TrimSpace(in.GetCode())

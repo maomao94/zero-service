@@ -10,6 +10,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // QueryLatestLogic 最新快照查询。
@@ -56,29 +57,51 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	}
 
 	ids := make([]string, 0, len(points))
+	deviceKeys := make([]model.DeviceKey, 0, len(points))
 	for _, point := range points {
 		ids = append(ids, point.GetPointId())
+		deviceKeys = append(deviceKeys, model.DeviceKey{Station: point.GetStationId(), DeviceId: point.GetDeviceId()})
 	}
 	selects := append(pointTags(), pointColumnsForLatest(info)...)
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))
-	var rows []pointRecordRow
-	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows); err != nil {
-		return nil, dbError(err)
+
+	// 时序最新记录与关系库名称互不依赖，并发拉取减少串行往返。
+	var (
+		rows         []pointRecordRow
+		scanErr      error
+		pointNames   map[string]string
+		pointNameErr error
+		devices      map[model.DeviceKey]model.IecDevice
+		deviceErr    error
+	)
+	mr.FinishVoid(
+		func() {
+			scanErr = l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows)
+		},
+		func() {
+			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, ids)
+			if pointNameErr != nil {
+				// 名称只是展示增强，查询失败不阻断主流程。
+				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
+			}
+		},
+		func() {
+			devices, deviceErr = l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+			if deviceErr != nil {
+				// 名称只是展示增强，查询失败不阻断主流程。
+				logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+			}
+		},
+	)
+	if scanErr != nil {
+		return nil, dbError(scanErr)
 	}
 	records := make(map[string]*iecscope.PointRecord, len(rows))
 	for _, row := range rows {
 		records[row.PointID] = toPointRecord(row, info)
 	}
-
-	// 设备名称、点位名称统一取关系库当前值，时序库只提供 ID。
-	keys := make([]model.DeviceKey, 0, len(records))
-	for _, record := range records {
-		keys = append(keys, deviceKeyOf(record.GetStationId(), record.GetDeviceId()))
-	}
-	deviceNames := deviceNameMap(l.ctx, l.svcCtx, keys)
-	pointNames := pointNameMap(l.ctx, l.svcCtx, ids)
 
 	items := make([]*iecscope.LatestItem, 0, len(points))
 	for _, point := range points {
@@ -86,10 +109,12 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 		if !found {
 			continue // 跳过时序库中无数据的点位
 		}
-		key := deviceKeyOf(record.GetStationId(), record.GetDeviceId())
-		if name, ok := deviceNames[key]; ok {
-			point.DeviceName = name
-			record.DeviceName = name
+		// 设备名称按记录 tag 中的 (station, device_id) 回填，保证与 DeviceId 同源；
+		// 点位名称只存关系库，按 point_id 回填。
+		key := model.DeviceKey{Station: record.GetStationId(), DeviceId: record.GetDeviceId()}
+		if device, ok := devices[key]; ok {
+			point.DeviceName = device.DeviceName
+			record.DeviceName = device.DeviceName
 		}
 		pointName := pointNames[point.GetPointId()]
 		point.PointName = pointName

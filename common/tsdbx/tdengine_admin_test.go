@@ -64,23 +64,23 @@ func TestDBDropTable(t *testing.T) {
 	}
 }
 
-func TestDBClearStableData(t *testing.T) {
-	fake := &adminFakeDB{affected: 2}
+func TestDBClearTable(t *testing.T) {
+	fake := &adminFakeDB{affected: 3}
 	db := newAdminTestDB(fake)
-	affected, err := db.ClearStableData(context.Background(), "iec_single_point")
+	affected, err := db.ClearTable(context.Background(), "sp_h1_1_9001")
 	if err != nil {
-		t.Fatalf("ClearStableData: %v", err)
+		t.Fatalf("ClearTable: %v", err)
 	}
-	if affected != 2 {
-		t.Fatalf("affected = %d, want 2", affected)
+	if affected != 3 {
+		t.Fatalf("affected = %d, want 3", affected)
 	}
-	if len(fake.queries) != 1 || fake.queries[0] != "DELETE FROM `iec104`.`iec_single_point`" {
+	if len(fake.queries) != 1 || fake.queries[0] != "DELETE FROM `iec104`.`sp_h1_1_9001`" {
 		t.Fatalf("queries = %#v", fake.queries)
 	}
-	if _, err := db.ClearStableData(context.Background(), "iec_single_point;drop"); err == nil {
-		t.Fatal("invalid stable should be rejected")
+	if _, err := db.ClearTable(context.Background(), "sp_h1_1_9001;drop"); err == nil {
+		t.Fatal("invalid table should be rejected")
 	}
 	if len(fake.queries) != 1 {
-		t.Fatalf("invalid stable should not execute SQL: %#v", fake.queries)
+		t.Fatalf("invalid table should not execute SQL: %#v", fake.queries)
 	}
 }
