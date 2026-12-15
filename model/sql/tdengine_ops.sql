@@ -35,8 +35,11 @@ UNION ALL SELECT 'iec_packed_output_circuit_info',                        '继�
 UNION ALL SELECT 'iec_packed_single_point_with_scd',                      '带变位检出的成组单点信息', 'ps_',  'scd',           '20',        11
 UNION ALL SELECT 'iec_unknown',                                           '未知类型兜底',           'unk_', '无（仅 body_raw）', '其他',      20;
 
--- 派生列补充：iec_bit_string32 的 bsi（32 位二进制串）、
---   iec_packed_single_point_with_scd 的 st/cd（scd 低/高 16 位）由写入侧计算后落库，可直接 SELECT。
+-- 派生列补充：以下列均由写入侧根据原始报文计算后落库，可直接 SELECT：
+--   iec_bit_string32：bsi（32 位二进制串）；
+--   iec_packed_single_point_with_scd：st/cd（scd 低/高 16 位状态串）；
+--   iec_packed_start_events_of_protection_equipment：gs/sl1/sl2/sl3/sie/srd/res1/res2（event 逐位展开）；
+--   iec_packed_output_circuit_info：gc/cl1/cl2/cl3/res1/res2/res3/res4（oci 逐位展开）。
 
 -- ---------------------------------------------------------------------------
 -- 1. 点位数量统计
