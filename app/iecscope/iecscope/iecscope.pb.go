@@ -3919,25 +3919,29 @@ func (x *SeriesPoint) GetValueType() PointValueType {
 // QuerySeriesReq 单点位曲线请求。
 type QuerySeriesReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// 点位类型，必填；前端必须先选类型再选点位。
+	// 用于直接定位超表与主值列，服务端不再反查点位所属超表。
+	// proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+	PointType PointType `protobuf:"varint,1,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 点位全局唯一标识。
-	PointId string `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	PointId string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限。
-	StartTime string `protobuf:"bytes,2,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// 结束时间，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
-	EndTime string `protobuf:"bytes,3,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	EndTime string `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// 每页点数，默认 2000，最大 10000。
-	PageSize int64 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageSize int64 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// 上一页返回的游标，首页为空。
-	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// 是否按时间倒序。
-	Desc bool `protobuf:"varint,6,opt,name=desc,proto3" json:"desc,omitempty"`
+	Desc bool `protobuf:"varint,7,opt,name=desc,proto3" json:"desc,omitempty"`
 	// 降采样参数。
 	//
 	// - 为空（null）或 interval 为空时：返回原始时序点，不聚合，适合数据点较少或需要精确值的场景；
 	// - 指定 interval 和 func 时：按窗口聚合返回，大幅减少数据点数量，适合长时间范围曲线展示。
 	//
 	// 示例：interval="5m" func=AVG 表示每5分钟窗口取平均值。
-	Downsample    *Downsample `protobuf:"bytes,7,opt,name=downsample,proto3" json:"downsample,omitempty"`
+	Downsample    *Downsample `protobuf:"bytes,8,opt,name=downsample,proto3" json:"downsample,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3970,6 +3974,13 @@ func (x *QuerySeriesReq) ProtoReflect() protoreflect.Message {
 // Deprecated: Use QuerySeriesReq.ProtoReflect.Descriptor instead.
 func (*QuerySeriesReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *QuerySeriesReq) GetPointType() PointType {
+	if x != nil {
+		return x.PointType
+	}
+	return PointType_POINT_TYPE_SINGLE_POINT
 }
 
 func (x *QuerySeriesReq) GetPointId() string {
@@ -8889,18 +8900,20 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x127\n" +
 	"\n" +
-	"value_type\x18\x03 \x01(\x0e2\x18.iecscope.PointValueTypeR\tvalueType\"\xeb\x01\n" +
-	"\x0eQuerySeriesReq\x12\x19\n" +
-	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x1d\n" +
+	"value_type\x18\x03 \x01(\x0e2\x18.iecscope.PointValueTypeR\tvalueType\"\x9f\x02\n" +
+	"\x0eQuerySeriesReq\x122\n" +
 	"\n" +
-	"start_time\x18\x02 \x01(\tR\tstartTime\x12\x19\n" +
-	"\bend_time\x18\x03 \x01(\tR\aendTime\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\x12\x1d\n" +
+	"point_type\x18\x01 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x19\n" +
+	"\bpoint_id\x18\x02 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x12\n" +
-	"\x04desc\x18\x06 \x01(\bR\x04desc\x124\n" +
+	"start_time\x18\x03 \x01(\tR\tstartTime\x12\x19\n" +
+	"\bend_time\x18\x04 \x01(\tR\aendTime\x12\x1b\n" +
+	"\tpage_size\x18\x05 \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"downsample\x18\a \x01(\v2\x14.iecscope.DownsampleR\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12\x12\n" +
+	"\x04desc\x18\a \x01(\bR\x04desc\x124\n" +
+	"\n" +
+	"downsample\x18\b \x01(\v2\x14.iecscope.DownsampleR\n" +
 	"downsample\"\x82\x01\n" +
 	"\x0eQuerySeriesRes\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12-\n" +
@@ -9550,102 +9563,103 @@ var file_iecscope_proto_depIdxs = []int32{
 	33, // 24: iecscope.QueryLatestRes.items:type_name -> iecscope.LatestItem
 	2,  // 25: iecscope.Downsample.func:type_name -> iecscope.AggregateFunc
 	1,  // 26: iecscope.SeriesPoint.value_type:type_name -> iecscope.PointValueType
-	36, // 27: iecscope.QuerySeriesReq.downsample:type_name -> iecscope.Downsample
-	37, // 28: iecscope.QuerySeriesRes.points:type_name -> iecscope.SeriesPoint
-	10, // 29: iecscope.QueryRecordsRes.records:type_name -> iecscope.PointRecord
-	8,  // 30: iecscope.QueryTypeStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 31: iecscope.QueryTypeStatsReq.point_types:type_name -> iecscope.PointType
-	0,  // 32: iecscope.TypeStat.point_type:type_name -> iecscope.PointType
-	43, // 33: iecscope.QueryTypeStatsRes.items:type_name -> iecscope.TypeStat
-	8,  // 34: iecscope.QueryPointStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 35: iecscope.QueryPointStatsReq.point_type:type_name -> iecscope.PointType
-	3,  // 36: iecscope.QueryPointStatsReq.order:type_name -> iecscope.PointStatsOrder
-	0,  // 37: iecscope.PointStat.point_type:type_name -> iecscope.PointType
-	1,  // 38: iecscope.PointStat.last_value_type:type_name -> iecscope.PointValueType
-	46, // 39: iecscope.QueryPointStatsRes.items:type_name -> iecscope.PointStat
-	8,  // 40: iecscope.QueryConsumptionReq.scope:type_name -> iecscope.Scope
-	4,  // 41: iecscope.QueryConsumptionReq.group_by:type_name -> iecscope.EnergyGroup
-	49, // 42: iecscope.QueryConsumptionRes.samples:type_name -> iecscope.ConsumptionSample
-	8,  // 43: iecscope.QueryAnalogStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 44: iecscope.QueryAnalogStatsReq.point_type:type_name -> iecscope.PointType
-	4,  // 45: iecscope.QueryAnalogStatsReq.group_by:type_name -> iecscope.EnergyGroup
-	52, // 46: iecscope.QueryAnalogStatsRes.samples:type_name -> iecscope.AnalogSample
-	8,  // 47: iecscope.QueryCountStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 48: iecscope.QueryCountStatsReq.point_type:type_name -> iecscope.PointType
-	5,  // 49: iecscope.QueryCountStatsReq.granularity:type_name -> iecscope.TimeGranularity
-	4,  // 50: iecscope.QueryCountStatsReq.group_by:type_name -> iecscope.EnergyGroup
-	55, // 51: iecscope.QueryCountStatsRes.samples:type_name -> iecscope.CountSample
-	8,  // 52: iecscope.QueryPointConsumptionReq.scope:type_name -> iecscope.Scope
-	49, // 53: iecscope.QueryPointConsumptionRes.samples:type_name -> iecscope.ConsumptionSample
-	8,  // 54: iecscope.QueryPointAnalogStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 55: iecscope.QueryPointAnalogStatsReq.point_type:type_name -> iecscope.PointType
-	52, // 56: iecscope.QueryPointAnalogStatsRes.samples:type_name -> iecscope.AnalogSample
-	63, // 57: iecscope.QueryRawRes.columns:type_name -> iecscope.RawColumn
-	64, // 58: iecscope.QueryRawRes.rows:type_name -> iecscope.RawRow
-	6,  // 59: iecscope.RawColumn.type:type_name -> iecscope.RawColumnType
-	65, // 60: iecscope.RawRow.cells:type_name -> iecscope.RawCell
-	68, // 61: iecscope.GetDataDictionaryRes.categories:type_name -> iecscope.DictionaryCategory
-	69, // 62: iecscope.DictionaryCategory.items:type_name -> iecscope.DictionaryItem
-	71, // 63: iecscope.ListBusinessTypesRes.items:type_name -> iecscope.BusinessTypeItem
-	74, // 64: iecscope.ListDevicesRes.items:type_name -> iecscope.DeviceItem
-	79, // 65: iecscope.ListTablesRes.tables:type_name -> iecscope.TableSummary
-	79, // 66: iecscope.DescribeTableRes.summary:type_name -> iecscope.TableSummary
-	82, // 67: iecscope.DescribeTableRes.columns:type_name -> iecscope.TableColumn
-	82, // 68: iecscope.DescribeTableRes.tags:type_name -> iecscope.TableColumn
-	85, // 69: iecscope.GetStorageStatsRes.database:type_name -> iecscope.StorageDatabase
-	86, // 70: iecscope.GetStorageStatsRes.stables:type_name -> iecscope.StableStats
-	7,  // 71: iecscope.StableStats.metrics_status:type_name -> iecscope.DataMetricsStatus
-	25, // 72: iecscope.IecScope.ListStations:input_type -> iecscope.ListStationsReq
-	28, // 73: iecscope.IecScope.ListLinks:input_type -> iecscope.ListLinksReq
-	31, // 74: iecscope.IecScope.ListPoints:input_type -> iecscope.ListPointsReq
-	34, // 75: iecscope.IecScope.QueryLatest:input_type -> iecscope.QueryLatestReq
-	38, // 76: iecscope.IecScope.QuerySeries:input_type -> iecscope.QuerySeriesReq
-	40, // 77: iecscope.IecScope.QueryRecords:input_type -> iecscope.QueryRecordsReq
-	42, // 78: iecscope.IecScope.QueryTypeStats:input_type -> iecscope.QueryTypeStatsReq
-	45, // 79: iecscope.IecScope.QueryPointStats:input_type -> iecscope.QueryPointStatsReq
-	48, // 80: iecscope.IecScope.QueryConsumption:input_type -> iecscope.QueryConsumptionReq
-	57, // 81: iecscope.IecScope.QueryPointConsumption:input_type -> iecscope.QueryPointConsumptionReq
-	51, // 82: iecscope.IecScope.QueryAnalogStats:input_type -> iecscope.QueryAnalogStatsReq
-	59, // 83: iecscope.IecScope.QueryPointAnalogStats:input_type -> iecscope.QueryPointAnalogStatsReq
-	54, // 84: iecscope.IecScope.QueryCountStats:input_type -> iecscope.QueryCountStatsReq
-	61, // 85: iecscope.IecScope.QueryRaw:input_type -> iecscope.QueryRawReq
-	66, // 86: iecscope.IecScope.GetDataDictionary:input_type -> iecscope.GetDataDictionaryReq
-	70, // 87: iecscope.IecScope.ListBusinessTypes:input_type -> iecscope.ListBusinessTypesReq
-	73, // 88: iecscope.IecScope.ListDevices:input_type -> iecscope.ListDevicesReq
-	77, // 89: iecscope.IecScope.ListTables:input_type -> iecscope.ListTablesReq
-	80, // 90: iecscope.IecScope.DescribeTable:input_type -> iecscope.DescribeTableReq
-	83, // 91: iecscope.IecScope.GetStorageStats:input_type -> iecscope.GetStorageStatsReq
-	87, // 92: iecscope.IecScope.DeletePointSubtable:input_type -> iecscope.DeletePointSubtableReq
-	89, // 93: iecscope.IecScope.ClearPointSubtable:input_type -> iecscope.ClearPointSubtableReq
-	91, // 94: iecscope.IecScope.ClearStableData:input_type -> iecscope.ClearStableDataReq
-	27, // 95: iecscope.IecScope.ListStations:output_type -> iecscope.ListStationsRes
-	30, // 96: iecscope.IecScope.ListLinks:output_type -> iecscope.ListLinksRes
-	32, // 97: iecscope.IecScope.ListPoints:output_type -> iecscope.ListPointsRes
-	35, // 98: iecscope.IecScope.QueryLatest:output_type -> iecscope.QueryLatestRes
-	39, // 99: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
-	41, // 100: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
-	44, // 101: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
-	47, // 102: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
-	50, // 103: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
-	58, // 104: iecscope.IecScope.QueryPointConsumption:output_type -> iecscope.QueryPointConsumptionRes
-	53, // 105: iecscope.IecScope.QueryAnalogStats:output_type -> iecscope.QueryAnalogStatsRes
-	60, // 106: iecscope.IecScope.QueryPointAnalogStats:output_type -> iecscope.QueryPointAnalogStatsRes
-	56, // 107: iecscope.IecScope.QueryCountStats:output_type -> iecscope.QueryCountStatsRes
-	62, // 108: iecscope.IecScope.QueryRaw:output_type -> iecscope.QueryRawRes
-	67, // 109: iecscope.IecScope.GetDataDictionary:output_type -> iecscope.GetDataDictionaryRes
-	72, // 110: iecscope.IecScope.ListBusinessTypes:output_type -> iecscope.ListBusinessTypesRes
-	75, // 111: iecscope.IecScope.ListDevices:output_type -> iecscope.ListDevicesRes
-	78, // 112: iecscope.IecScope.ListTables:output_type -> iecscope.ListTablesRes
-	81, // 113: iecscope.IecScope.DescribeTable:output_type -> iecscope.DescribeTableRes
-	84, // 114: iecscope.IecScope.GetStorageStats:output_type -> iecscope.GetStorageStatsRes
-	88, // 115: iecscope.IecScope.DeletePointSubtable:output_type -> iecscope.DeletePointSubtableRes
-	90, // 116: iecscope.IecScope.ClearPointSubtable:output_type -> iecscope.ClearPointSubtableRes
-	92, // 117: iecscope.IecScope.ClearStableData:output_type -> iecscope.ClearStableDataRes
-	95, // [95:118] is the sub-list for method output_type
-	72, // [72:95] is the sub-list for method input_type
-	72, // [72:72] is the sub-list for extension type_name
-	72, // [72:72] is the sub-list for extension extendee
-	0,  // [0:72] is the sub-list for field type_name
+	0,  // 27: iecscope.QuerySeriesReq.point_type:type_name -> iecscope.PointType
+	36, // 28: iecscope.QuerySeriesReq.downsample:type_name -> iecscope.Downsample
+	37, // 29: iecscope.QuerySeriesRes.points:type_name -> iecscope.SeriesPoint
+	10, // 30: iecscope.QueryRecordsRes.records:type_name -> iecscope.PointRecord
+	8,  // 31: iecscope.QueryTypeStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 32: iecscope.QueryTypeStatsReq.point_types:type_name -> iecscope.PointType
+	0,  // 33: iecscope.TypeStat.point_type:type_name -> iecscope.PointType
+	43, // 34: iecscope.QueryTypeStatsRes.items:type_name -> iecscope.TypeStat
+	8,  // 35: iecscope.QueryPointStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 36: iecscope.QueryPointStatsReq.point_type:type_name -> iecscope.PointType
+	3,  // 37: iecscope.QueryPointStatsReq.order:type_name -> iecscope.PointStatsOrder
+	0,  // 38: iecscope.PointStat.point_type:type_name -> iecscope.PointType
+	1,  // 39: iecscope.PointStat.last_value_type:type_name -> iecscope.PointValueType
+	46, // 40: iecscope.QueryPointStatsRes.items:type_name -> iecscope.PointStat
+	8,  // 41: iecscope.QueryConsumptionReq.scope:type_name -> iecscope.Scope
+	4,  // 42: iecscope.QueryConsumptionReq.group_by:type_name -> iecscope.EnergyGroup
+	49, // 43: iecscope.QueryConsumptionRes.samples:type_name -> iecscope.ConsumptionSample
+	8,  // 44: iecscope.QueryAnalogStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 45: iecscope.QueryAnalogStatsReq.point_type:type_name -> iecscope.PointType
+	4,  // 46: iecscope.QueryAnalogStatsReq.group_by:type_name -> iecscope.EnergyGroup
+	52, // 47: iecscope.QueryAnalogStatsRes.samples:type_name -> iecscope.AnalogSample
+	8,  // 48: iecscope.QueryCountStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 49: iecscope.QueryCountStatsReq.point_type:type_name -> iecscope.PointType
+	5,  // 50: iecscope.QueryCountStatsReq.granularity:type_name -> iecscope.TimeGranularity
+	4,  // 51: iecscope.QueryCountStatsReq.group_by:type_name -> iecscope.EnergyGroup
+	55, // 52: iecscope.QueryCountStatsRes.samples:type_name -> iecscope.CountSample
+	8,  // 53: iecscope.QueryPointConsumptionReq.scope:type_name -> iecscope.Scope
+	49, // 54: iecscope.QueryPointConsumptionRes.samples:type_name -> iecscope.ConsumptionSample
+	8,  // 55: iecscope.QueryPointAnalogStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 56: iecscope.QueryPointAnalogStatsReq.point_type:type_name -> iecscope.PointType
+	52, // 57: iecscope.QueryPointAnalogStatsRes.samples:type_name -> iecscope.AnalogSample
+	63, // 58: iecscope.QueryRawRes.columns:type_name -> iecscope.RawColumn
+	64, // 59: iecscope.QueryRawRes.rows:type_name -> iecscope.RawRow
+	6,  // 60: iecscope.RawColumn.type:type_name -> iecscope.RawColumnType
+	65, // 61: iecscope.RawRow.cells:type_name -> iecscope.RawCell
+	68, // 62: iecscope.GetDataDictionaryRes.categories:type_name -> iecscope.DictionaryCategory
+	69, // 63: iecscope.DictionaryCategory.items:type_name -> iecscope.DictionaryItem
+	71, // 64: iecscope.ListBusinessTypesRes.items:type_name -> iecscope.BusinessTypeItem
+	74, // 65: iecscope.ListDevicesRes.items:type_name -> iecscope.DeviceItem
+	79, // 66: iecscope.ListTablesRes.tables:type_name -> iecscope.TableSummary
+	79, // 67: iecscope.DescribeTableRes.summary:type_name -> iecscope.TableSummary
+	82, // 68: iecscope.DescribeTableRes.columns:type_name -> iecscope.TableColumn
+	82, // 69: iecscope.DescribeTableRes.tags:type_name -> iecscope.TableColumn
+	85, // 70: iecscope.GetStorageStatsRes.database:type_name -> iecscope.StorageDatabase
+	86, // 71: iecscope.GetStorageStatsRes.stables:type_name -> iecscope.StableStats
+	7,  // 72: iecscope.StableStats.metrics_status:type_name -> iecscope.DataMetricsStatus
+	25, // 73: iecscope.IecScope.ListStations:input_type -> iecscope.ListStationsReq
+	28, // 74: iecscope.IecScope.ListLinks:input_type -> iecscope.ListLinksReq
+	31, // 75: iecscope.IecScope.ListPoints:input_type -> iecscope.ListPointsReq
+	34, // 76: iecscope.IecScope.QueryLatest:input_type -> iecscope.QueryLatestReq
+	38, // 77: iecscope.IecScope.QuerySeries:input_type -> iecscope.QuerySeriesReq
+	40, // 78: iecscope.IecScope.QueryRecords:input_type -> iecscope.QueryRecordsReq
+	42, // 79: iecscope.IecScope.QueryTypeStats:input_type -> iecscope.QueryTypeStatsReq
+	45, // 80: iecscope.IecScope.QueryPointStats:input_type -> iecscope.QueryPointStatsReq
+	48, // 81: iecscope.IecScope.QueryConsumption:input_type -> iecscope.QueryConsumptionReq
+	57, // 82: iecscope.IecScope.QueryPointConsumption:input_type -> iecscope.QueryPointConsumptionReq
+	51, // 83: iecscope.IecScope.QueryAnalogStats:input_type -> iecscope.QueryAnalogStatsReq
+	59, // 84: iecscope.IecScope.QueryPointAnalogStats:input_type -> iecscope.QueryPointAnalogStatsReq
+	54, // 85: iecscope.IecScope.QueryCountStats:input_type -> iecscope.QueryCountStatsReq
+	61, // 86: iecscope.IecScope.QueryRaw:input_type -> iecscope.QueryRawReq
+	66, // 87: iecscope.IecScope.GetDataDictionary:input_type -> iecscope.GetDataDictionaryReq
+	70, // 88: iecscope.IecScope.ListBusinessTypes:input_type -> iecscope.ListBusinessTypesReq
+	73, // 89: iecscope.IecScope.ListDevices:input_type -> iecscope.ListDevicesReq
+	77, // 90: iecscope.IecScope.ListTables:input_type -> iecscope.ListTablesReq
+	80, // 91: iecscope.IecScope.DescribeTable:input_type -> iecscope.DescribeTableReq
+	83, // 92: iecscope.IecScope.GetStorageStats:input_type -> iecscope.GetStorageStatsReq
+	87, // 93: iecscope.IecScope.DeletePointSubtable:input_type -> iecscope.DeletePointSubtableReq
+	89, // 94: iecscope.IecScope.ClearPointSubtable:input_type -> iecscope.ClearPointSubtableReq
+	91, // 95: iecscope.IecScope.ClearStableData:input_type -> iecscope.ClearStableDataReq
+	27, // 96: iecscope.IecScope.ListStations:output_type -> iecscope.ListStationsRes
+	30, // 97: iecscope.IecScope.ListLinks:output_type -> iecscope.ListLinksRes
+	32, // 98: iecscope.IecScope.ListPoints:output_type -> iecscope.ListPointsRes
+	35, // 99: iecscope.IecScope.QueryLatest:output_type -> iecscope.QueryLatestRes
+	39, // 100: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
+	41, // 101: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
+	44, // 102: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
+	47, // 103: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
+	50, // 104: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
+	58, // 105: iecscope.IecScope.QueryPointConsumption:output_type -> iecscope.QueryPointConsumptionRes
+	53, // 106: iecscope.IecScope.QueryAnalogStats:output_type -> iecscope.QueryAnalogStatsRes
+	60, // 107: iecscope.IecScope.QueryPointAnalogStats:output_type -> iecscope.QueryPointAnalogStatsRes
+	56, // 108: iecscope.IecScope.QueryCountStats:output_type -> iecscope.QueryCountStatsRes
+	62, // 109: iecscope.IecScope.QueryRaw:output_type -> iecscope.QueryRawRes
+	67, // 110: iecscope.IecScope.GetDataDictionary:output_type -> iecscope.GetDataDictionaryRes
+	72, // 111: iecscope.IecScope.ListBusinessTypes:output_type -> iecscope.ListBusinessTypesRes
+	75, // 112: iecscope.IecScope.ListDevices:output_type -> iecscope.ListDevicesRes
+	78, // 113: iecscope.IecScope.ListTables:output_type -> iecscope.ListTablesRes
+	81, // 114: iecscope.IecScope.DescribeTable:output_type -> iecscope.DescribeTableRes
+	84, // 115: iecscope.IecScope.GetStorageStats:output_type -> iecscope.GetStorageStatsRes
+	88, // 116: iecscope.IecScope.DeletePointSubtable:output_type -> iecscope.DeletePointSubtableRes
+	90, // 117: iecscope.IecScope.ClearPointSubtable:output_type -> iecscope.ClearPointSubtableRes
+	92, // 118: iecscope.IecScope.ClearStableData:output_type -> iecscope.ClearStableDataRes
+	96, // [96:119] is the sub-list for method output_type
+	73, // [73:96] is the sub-list for method input_type
+	73, // [73:73] is the sub-list for extension type_name
+	73, // [73:73] is the sub-list for extension extendee
+	0,  // [0:73] is the sub-list for field type_name
 }
 
 func init() { file_iecscope_proto_init() }

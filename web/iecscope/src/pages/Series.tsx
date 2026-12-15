@@ -23,7 +23,7 @@ import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { SeriesPoint } from '../types'
-import { StationSelect, LinkSelect, PointSelect, TimeRangePicker } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker } from '../components'
 import {
   SERIES_INTERVALS,
   formatSpan,
@@ -49,6 +49,7 @@ interface SeriesResult {
 }
 
 interface QuerySnapshot {
+  pointType: number
   mode: DownsampleMode
   startTime: string
   endTime: string
@@ -148,6 +149,8 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
 export function SeriesPage(props: Props) {
   const [stationId, setStationId] = useState('')
   const [linkIds, setLinkIds] = useState<string[]>([])
+  // 点位类型必选：后端按类型直接定位超表与主值列，不再反查点位所属超表。
+  const [pointType, setPointType] = useState<number | undefined>(undefined)
   const [pointIds, setPointIds] = useState<string[]>([])
   // 默认查询当天全天，与 Records / Stats 页面保持一致的“当天 00:00:00 ~ 23:59:59”。
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
@@ -194,6 +197,7 @@ export function SeriesPage(props: Props) {
     pageToken: string,
   ): Promise<{ points: SeriesPoint[]; nextPageToken: string }> {
     return invoke<{ points: SeriesPoint[]; nextPageToken: string }>(props.settings, 'iecscope.querySeries', {
+      pointType: snap.pointType,
       pointId,
       startTime: snap.startTime,
       endTime: snap.endTime,
@@ -205,6 +209,10 @@ export function SeriesPage(props: Props) {
   }
 
   function buildSnapshot(runMode: DownsampleMode): QuerySnapshot | null {
+    if (pointType === undefined) {
+      message.error('请先选择数据类型')
+      return null
+    }
     if (spanMs <= 0) {
       message.error('开始时间必须早于结束时间')
       return null
@@ -227,6 +235,7 @@ export function SeriesPage(props: Props) {
       intervalLabel = manualChoice.label
     }
     return {
+      pointType,
       mode: runMode,
       startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
       endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
@@ -514,7 +523,8 @@ export function SeriesPage(props: Props) {
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>曲线分析</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          多点位曲线对比；长区间自动降采样，原始数据按游标分页加载，不会因超过单页上限而丢数据
+          先选择数据类型，再勾选该类型下的点位；多点位曲线对比，长区间自动降采样，原始数据按游标分页加载。
+          类型不匹配的点位会返回空曲线。
         </p>
       </div>
 
@@ -568,7 +578,22 @@ export function SeriesPage(props: Props) {
           </Row>
 
           <Row gutter={[16, 16]}>
-            <Col xs={24}>
+            <Col xs={24} sm={12} md={6}>
+              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
+                数据类型 <span style={{ color: '#ff4d4f' }}>*</span>
+              </div>
+              <PointTypeSelect
+                value={pointType}
+                onChange={(value) => {
+                  setPointType(value)
+                  // 点位查询按类型定位超表，切换类型后已选点位不再有效。
+                  setPointIds([])
+                }}
+                placeholder="先选择数据类型"
+                style={{ width: '100%' }}
+              />
+            </Col>
+            <Col xs={24} sm={12} md={18}>
               <TimeRangePicker
                 start={startTime}
                 end={endTime}
@@ -619,7 +644,7 @@ export function SeriesPage(props: Props) {
                 icon={<LineChartOutlined />}
                 onClick={() => void runQuery()}
                 loading={loading}
-                disabled={!planValid || pointIds.length === 0}
+                disabled={!planValid || pointIds.length === 0 || pointType === undefined}
                 block
               >
                 查询曲线

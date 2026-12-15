@@ -828,25 +828,29 @@ message SeriesPoint {
 
 // QuerySeriesReq 单点位曲线请求。
 message QuerySeriesReq {
+  // 点位类型，必填；前端必须先选类型再选点位。
+  // 用于直接定位超表与主值列，服务端不再反查点位所属超表。
+  // proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+  PointType point_type = 1 [json_name = "pointType"];
   // 点位全局唯一标识。
-  string point_id = 1 [json_name = "pointId"];
+  string point_id = 2 [json_name = "pointId"];
   // 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限。
-  string start_time = 2 [json_name = "startTime"];
+  string start_time = 3 [json_name = "startTime"];
   // 结束时间，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
-  string end_time = 3 [json_name = "endTime"];
+  string end_time = 4 [json_name = "endTime"];
   // 每页点数，默认 2000，最大 10000。
-  int64 page_size = 4 [json_name = "pageSize"];
+  int64 page_size = 5 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
-  string page_token = 5 [json_name = "pageToken"];
+  string page_token = 6 [json_name = "pageToken"];
   // 是否按时间倒序。
-  bool desc = 6 [json_name = "desc"];
+  bool desc = 7 [json_name = "desc"];
   // 降采样参数。
   //
   // - 为空（null）或 interval 为空时：返回原始时序点，不聚合，适合数据点较少或需要精确值的场景；
   // - 指定 interval 和 func 时：按窗口聚合返回，大幅减少数据点数量，适合长时间范围曲线展示。
   //
   // 示例：interval="5m" func=AVG 表示每5分钟窗口取平均值。
-  Downsample downsample = 7 [json_name = "downsample"];
+  Downsample downsample = 8 [json_name = "downsample"];
 }
 
 // QuerySeriesRes 单点位曲线响应。

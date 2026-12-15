@@ -116,6 +116,7 @@ func TestIntegrationQueries(t *testing.T) {
 	end := carbonx.FormatDateTime(now)
 
 	series, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+		PointType: floatPt,
 		PointId:   first.GetPointId(),
 		StartTime: start,
 		EndTime:   end,
@@ -208,20 +209,28 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Fatalf("ListPoints single: %v", err)
 	}
 	if len(singlePoints.GetItems()) > 0 {
-		singleDownsample, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
-			PointId:   singlePoints.GetItems()[0].GetPointId(),
-			StartTime: start,
-			EndTime:   end,
-			PageSize:  10,
-			Downsample: &iecscope.Downsample{
-				Interval: "1h",
-				Func:     iecscope.AggregateFunc_AGG_FUNC_AVG,
-			},
-		})
-		if err != nil {
-			t.Fatalf("QuerySeries single downsample: %v", err)
+		singlePointID := singlePoints.GetItems()[0].GetPointId()
+		singleInfo, singleFound, singleErr := resolvePointInfo(ctx, svcCtx.DB, singlePointID)
+		if singleErr != nil {
+			t.Fatalf("resolve single point type: %v", singleErr)
 		}
-		t.Logf("single downsample points=%d", len(singleDownsample.GetPoints()))
+		if singleFound {
+			singleDownsample, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+				PointType: singleInfo.pointType,
+				PointId:   singlePointID,
+				StartTime: start,
+				EndTime:   end,
+				PageSize:  10,
+				Downsample: &iecscope.Downsample{
+					Interval: "1h",
+					Func:     iecscope.AggregateFunc_AGG_FUNC_AVG,
+				},
+			})
+			if err != nil {
+				t.Fatalf("QuerySeries single downsample: %v", err)
+			}
+			t.Logf("single downsample points=%d", len(singleDownsample.GetPoints()))
+		}
 	}
 
 	// 第二页点位管理（常规分页）
@@ -265,6 +274,7 @@ func TestIntegrationQueries(t *testing.T) {
 	if len(floatPoints.GetItems()) > 0 {
 		floatPoint := floatPoints.GetItems()[0]
 		downsampled, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+			PointType: floatPt,
 			PointId:   floatPoint.GetPointId(),
 			StartTime: start,
 			EndTime:   end,

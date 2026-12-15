@@ -558,12 +558,17 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Skip("无点位数据")
 		}
 		pointID := points.GetItems()[0].GetPointId()
+		pointInfo, pointFound, pointErr := resolvePointInfo(ctx, svcCtx.DB, pointID)
+		if pointErr != nil || !pointFound {
+			t.Skipf("无法解析点位类型: %v", pointErr)
+		}
 
 		// 正序分页查询
 		var allPoints []*iecscope.SeriesPoint
 		pageToken := ""
 		for page := 0; page < 3; page++ {
 			res, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+				PointType: pointInfo.pointType,
 				PointId:   pointID,
 				StartTime: "2026-12-04 10:00:00",
 				EndTime:   "2026-12-04 12:00:00",

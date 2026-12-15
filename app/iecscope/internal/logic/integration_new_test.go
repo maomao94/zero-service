@@ -227,6 +227,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	// 5) 降采样倒序分页：每页 1 个窗口，翻页结果必须与一次性正序查询完全一致，
 	//    不能因游标边界把上一窗口截断成只有起点一条记录。
 	seriesBase := &iecscope.QuerySeriesReq{
+		PointType: floatType,
 		PointId:   floatIDs[0],
 		StartTime: startTime,
 		EndTime:   endTime,
@@ -252,6 +253,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	matched := 0
 	for page := 0; page < 5; page++ {
 		res, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+			PointType: floatType,
 			PointId:   floatIDs[0],
 			StartTime: startTime,
 			EndTime:   endTime,
