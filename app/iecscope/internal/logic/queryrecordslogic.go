@@ -2,9 +2,12 @@ package logic
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/carbonx"
 	"zero-service/common/dbx"
 	"zero-service/common/iec104/util"
 	"zero-service/model"
@@ -14,14 +17,14 @@ import (
 	"github.com/zeromicro/go-zero/core/mr"
 )
 
-// QueryRecordsLogic 单点位原始记录查询。
+// QueryRecordsLogic 原始记录查询。
 type QueryRecordsLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
-// NewQueryRecordsLogic 创建单点位原始记录查询。
+// NewQueryRecordsLogic 创建原始记录查询。
 func NewQueryRecordsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *QueryRecordsLogic {
 	return &QueryRecordsLogic{
 		ctx:    ctx,
@@ -30,12 +33,29 @@ func NewQueryRecordsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Quer
 	}
 }
 
-// QueryRecords 查询单点位原始记录，支持时间游标分页与正倒序。
+// QueryRecords 按点位类型查询原始记录。
+//
+// 类型决定超表与主值列，客户端必须显式指定；point_ids 为空时查询该类型下的
+// 全部点位，此时必须带起止时间，避免整表无界扫描。
 func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscope.QueryRecordsRes, error) {
-	pointID := in.GetPointId()
-	if !util.ValidPointID(pointID) {
-		return nil, paramInvalid("pointId 格式不合法")
+	info, err := parsePointType(in.GetPointType())
+	if err != nil {
+		return nil, err
 	}
+	if info.valueColumn == "" {
+		// UNKNOWN 没有主值列，无法定位数据列集合。
+		return nil, paramInvalid("pointType 不支持原始记录查询")
+	}
+
+	pointIDs, err := normalizeRecordPointIDs(in.GetPointIds())
+	if err != nil {
+		return nil, err
+	}
+	if len(pointIDs) == 0 &&
+		(strings.TrimSpace(in.GetStartTime()) == "" || strings.TrimSpace(in.GetEndTime()) == "") {
+		return nil, paramMissing("未指定 pointIds 时必须指定 startTime 和 endTime")
+	}
+
 	start, err := parseTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
@@ -48,58 +68,75 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := decodeTimeToken(in.GetPageToken())
+	cursor, err := decodeRecordCursor(in.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+	valueFilter, err := buildRecordValueFilter(info, in.GetValueFilter())
 	if err != nil {
 		return nil, err
 	}
 
-	info, found, err := resolvePointInfo(l.ctx, l.svcCtx.DB, pointID)
-	if err != nil {
-		return nil, dbError(err)
-	}
-	if !found {
-		return &iecscope.QueryRecordsRes{}, nil
-	}
-
-	start, end = applyRawCursor(start, end, cursor, in.GetDesc())
 	selects := append(pointTags(), pointColumnsForRecords(info)...)
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
-		Where(goqu.C("tag_point_id").Eq(pointID)).
-		Order(goqu.C("ts").Asc()).
+		Order(goqu.C("ts").Asc(), goqu.C("tag_point_id").Asc()).
 		Limit(uint(pageSize + 1))
 	if in.GetDesc() {
 		query = l.svcCtx.DB.From(info.stable).
 			Select(selects...).
-			Where(goqu.C("tag_point_id").Eq(pointID)).
-			Order(goqu.C("ts").Desc()).
+			Order(goqu.C("ts").Desc(), goqu.C("tag_point_id").Desc()).
 			Limit(uint(pageSize + 1))
 	}
 	query = applyTimeRange(query, start, end)
+	if stationID := strings.TrimSpace(in.GetStationId()); stationID != "" {
+		query = query.Where(goqu.C("tag_station").Eq(stationID))
+	}
+	if len(pointIDs) > 0 {
+		query = query.Where(goqu.C("tag_point_id").In(pointIDs))
+	}
+	if valueFilter.eqBool != nil {
+		// 布尔条件用 = TRUE/FALSE 字面量：goqu 的 Eq(bool) 会渲染成 IS TRUE/IS FALSE，
+		// TDengine 不支持该语法（已实测）；字面量只有两个常量，不涉及外部输入。
+		literal := "FALSE"
+		if *valueFilter.eqBool {
+			literal = "TRUE"
+		}
+		query = query.Where(goqu.L(fmt.Sprintf("%s = %s", info.valueColumn, literal)))
+	}
+	if valueFilter.rangeCond != nil {
+		query = query.Where(valueFilter.rangeCond)
+	}
+	if cursor.Ts > 0 {
+		query = query.Where(recordKeysetWhere(cursor, in.GetDesc()))
+	}
 
-	// 原始记录与点位名称互不依赖，并发查询减少一次串行往返。
 	var (
-		rows         []pointRecordRow
-		scanErr      error
-		pointNames   map[string]string
-		pointNameErr error
+		rows       []pointRecordRow
+		scanErr    error
+		pointNames map[string]string
 	)
-	mr.FinishVoid(
-		func() {
-			scanErr = l.svcCtx.DB.ScanStructs(l.ctx, query, &rows)
-		},
-		func() {
-			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, []string{pointID})
-			if pointNameErr != nil {
-				// 名称只是展示增强，查询失败不阻断主流程。
-				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
-			}
-		},
-	)
+	if len(pointIDs) > 0 {
+		// 已知点位集合时可与扫描并发回填名称，减少一次串行往返。
+		mr.FinishVoid(
+			func() { scanErr = l.svcCtx.DB.ScanStructs(l.ctx, query, &rows) },
+			func() { pointNames = l.loadPointNames(pointIDs) },
+		)
+	} else {
+		scanErr = l.svcCtx.DB.ScanStructs(l.ctx, query, &rows)
+	}
 	if scanErr != nil {
 		return nil, dbError(scanErr)
 	}
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	if len(pointIDs) == 0 {
+		// 未指定点位时点位 ID 只有扫描后才知道；Store 内部已去重并跳过空串。
+		for _, row := range rows {
+			pointIDs = append(pointIDs, row.PointID)
+		}
+		pointNames = l.loadPointNames(pointIDs)
+	}
+
 	records := make([]*iecscope.PointRecord, 0, len(rows))
 	for _, row := range rows {
 		records = append(records, toPointRecord(row, info))
@@ -114,9 +151,8 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 			// 名称只是展示增强，查询失败不阻断主流程。
 			logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
 		}
-		pointName := pointNames[pointID]
 		for _, record := range records {
-			record.PointName = pointName
+			record.PointName = pointNames[record.GetPointId()]
 			key := model.DeviceKey{Station: record.GetStationId(), DeviceId: record.GetDeviceId()}
 			if device, ok := devices[key]; ok {
 				record.DeviceName = device.DeviceName
@@ -125,10 +161,146 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {
-		nextPageToken = encodeTimeToken(rows[len(rows)-1].Ts.UnixMicro())
+		last := rows[len(rows)-1]
+		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.PointID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &iecscope.QueryRecordsRes{
 		Records:       records,
 		NextPageToken: nextPageToken,
 	}, nil
+}
+
+// loadPointNames 按点位 ID 回填名称，失败只记日志、不阻断查询。
+func (l *QueryRecordsLogic) loadPointNames(pointIDs []string) map[string]string {
+	names, err := l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
+	if err != nil {
+		logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", err)
+		return nil
+	}
+	return names
+}
+
+// normalizeRecordPointIDs 校验并去重点位集合。
+func normalizeRecordPointIDs(pointIDs []string) ([]string, error) {
+	if len(pointIDs) == 0 {
+		return nil, nil
+	}
+	if len(pointIDs) > maxRecordsPointIDs {
+		return nil, paramRange("pointIds 最多 %d 个", maxRecordsPointIDs)
+	}
+	seen := make(map[string]struct{}, len(pointIDs))
+	out := make([]string, 0, len(pointIDs))
+	for _, pointID := range pointIDs {
+		pointID = strings.TrimSpace(pointID)
+		if !util.ValidPointID(pointID) {
+			return nil, paramInvalid("pointIds 含非法点位 ID: %s", pointID)
+		}
+		if _, ok := seen[pointID]; ok {
+			continue
+		}
+		seen[pointID] = struct{}{}
+		out = append(out, pointID)
+	}
+	return out, nil
+}
+
+// recordKeysetWhere 构造 (ts, point_id) 复合键的下一页条件。
+//
+// 多点位查询时同一采集周期的多条记录 ts 完全相同，只用 ts 会跳过其余点位，
+// 因此第二排序键必须是点位 ID，且比较方向与 ORDER BY 一致。
+func recordKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
+	// 游标是 Unix 微秒，必须按业务时区格式化：驱动按 DSN 的 timezone 写库，
+	// 直接用本地时区格式化会在非上海时区的部署机上整体平移。
+	ts := carbonx.FormatUnixMicro(cursor.Ts)
+	if desc {
+		return goqu.Or(
+			goqu.C("ts").Lt(ts),
+			goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_point_id").Lt(cursor.PointID)),
+		)
+	}
+	return goqu.Or(
+		goqu.C("ts").Gt(ts),
+		goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_point_id").Gt(cursor.PointID)),
+	)
+}
+
+// recordValueFilter 主值过滤条件；零值表示不过滤。
+type recordValueFilter struct {
+	// eqBool 布尔主值筛选，仅单点遥信。
+	eqBool *bool
+	// rangeCond 数值区间条件。
+	rangeCond goqu.Expression
+}
+
+// buildRecordValueFilter 校验并构造主值过滤条件。
+//
+// 只有数值型点位支持区间：遥信/比特串/保护事件的主值是状态或位串，做大小比较
+// 没有业务含义；布尔三态只对单点遥信开放。
+func buildRecordValueFilter(info pointTypeInfo, filter *iecscope.ValueFilter) (recordValueFilter, error) {
+	var out recordValueFilter
+	if filter == nil {
+		return out, nil
+	}
+	valueRange := filter.GetRange()
+	hasBool := filter.BoolValue != nil
+	if hasBool && valueRange != nil {
+		return out, paramInvalid("valueFilter 的 boolValue 与 range 不能同时使用")
+	}
+	if hasBool {
+		if info.pointType != iecscope.PointType_POINT_TYPE_SINGLE_POINT {
+			return out, paramInvalid("boolValue 仅单点遥信支持")
+		}
+		out.eqBool = filter.BoolValue
+		return out, nil
+	}
+	if valueRange == nil {
+		return out, nil
+	}
+	if !supportsValueRange(info.pointType) {
+		return out, paramInvalid("点位类型 %s 的主值不支持区间过滤",
+			iecscope.PointType_name[int32(info.pointType)])
+	}
+	if valueRange.MinValue == nil && valueRange.MaxValue == nil {
+		return out, paramInvalid("range 至少需要 minValue 或 maxValue")
+	}
+	if valueRange.MinValue != nil && valueRange.MaxValue != nil && *valueRange.MinValue > *valueRange.MaxValue {
+		return out, paramInvalid("range 的 minValue 不能大于 maxValue")
+	}
+
+	// 用 goqu.Op 表达动态比较符，避免手工拼运算符。
+	// TDengine 会把整型主值与浮点边界按数值提升比较，无需显式 CAST。
+	conds := make([]goqu.Expression, 0, 2)
+	if valueRange.MinValue != nil {
+		op := "gte"
+		if valueRange.GetMinExclusive() {
+			op = "gt"
+		}
+		conds = append(conds, goqu.Ex{info.valueColumn: goqu.Op{op: *valueRange.MinValue}})
+	}
+	if valueRange.MaxValue != nil {
+		op := "lte"
+		if valueRange.GetMaxExclusive() {
+			op = "lt"
+		}
+		conds = append(conds, goqu.Ex{info.valueColumn: goqu.Op{op: *valueRange.MaxValue}})
+	}
+	out.rangeCond = goqu.And(conds...)
+	return out, nil
+}
+
+// supportsValueRange 判断点位类型的主值能否做数值区间比较。
+func supportsValueRange(pointType iecscope.PointType) bool {
+	switch pointType {
+	case iecscope.PointType_POINT_TYPE_MEASURED_SCALED,
+		iecscope.PointType_POINT_TYPE_MEASURED_NORMAL,
+		iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		iecscope.PointType_POINT_TYPE_COUNTER,
+		iecscope.PointType_POINT_TYPE_STEP_POSITION:
+		return true
+	default:
+		return false
+	}
 }

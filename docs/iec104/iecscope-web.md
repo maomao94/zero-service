@@ -55,7 +55,7 @@
 | 控制指令 | 11 类 IEC 104 控制命令下发 | ieccaller 命令接口 |
 | 实时快照 | 按数据类型查看最新记录，多 Tab 对比 | `queryLatest` |
 | 曲线分析 | 最多 5 个点位同图对比、降采样、CSV 导出 | `querySeries` |
-| 原始记录 | 单点位历史记录、动态列、游标分页 | `queryRecords` |
+| 原始记录 | 按类型查单/多点位历史记录、主值三态/区间筛选、动态列、游标分页 | `queryRecords` |
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
 | 存储运维 | TDengine 容量、超表/子表、数据量、清空超表 | `getStorageStats`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |

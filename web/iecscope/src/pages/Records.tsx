@@ -1,14 +1,24 @@
 import { useState } from 'react'
-import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge } from 'antd'
+import { Card, Tabs, Table, Button, Space, Select, InputNumber, Modal, message, Tag, Badge } from 'antd'
 import { FileTextOutlined, CloseOutlined, CopyOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { PointRecord } from '../types'
+import type { PointRecord, ValueFilter } from '../types'
 import { PointType, BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor, resolvePointType } from '../types'
 import type { BodyFieldDef } from '../types'
-import { StationSelect, LinkSelect, PointSelect, BusinessTypeSelect, CopyableText, ColumnTitle, TimeRangePicker, ResizableTitle } from '../components'
+import {
+  StationSelect,
+  LinkSelect,
+  PointSelect,
+  PointTypeSelect,
+  BusinessTypeSelect,
+  CopyableText,
+  ColumnTitle,
+  TimeRangePicker,
+  ResizableTitle,
+} from '../components'
 import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { useAsduDict } from '../hooks/useAsduDict'
@@ -20,28 +30,68 @@ interface Props {
   onError: (message: string) => void
 }
 
+// 布尔主值三态：全部 / 是（合、动作）/ 否（分、未动作）。
+type BoolMatch = 'all' | 'yes' | 'no'
+
 interface TabData {
   records: PointRecord[]
   nextToken: string
   loading: boolean
   pageSize: number
   // 查询条件
-  pointId: string
+  // pointType 必选：后端按类型直接定位超表与主值列，不再反查点位所属超表。
+  pointType?: PointType
+  // pointIds 为空表示查询该类型下的全部点位，此时必须带起止时间。
+  pointIds: string[]
   startTime: dayjs.Dayjs
   endTime: dayjs.Dayjs
   desc: boolean
+  // 主值过滤：boolMatch 仅单点遥信；rangeMin/rangeMax 仅数值型点位。
+  boolMatch: BoolMatch
+  rangeMin: number | null
+  rangeMinExclusive: boolean
+  rangeMax: number | null
+  rangeMaxExclusive: boolean
 }
 
 interface TabInfo {
   id: string
-  // 点位数据类型由查询结果决定：QueryRecordsReq 不带 point_type，后端按点位自身类型
-  // 选择超表并返回记录的 pointType。新建 Tab 时类型未知，首次查询成功后再回填。
-  pointType: PointType
   createTime: number
 }
 
 const DEFAULT_PAGE_SIZE = 50
+const MAX_POINT_IDS = 200
 const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
+
+// 主值可做数值区间的类型，与后端 supportsValueRange 保持一致。
+const RANGE_POINT_TYPES = new Set<PointType>([
+  PointType.MEASURED_SCALED,
+  PointType.MEASURED_NORMAL,
+  PointType.MEASURED_FLOAT,
+  PointType.COUNTER,
+  PointType.STEP_POSITION,
+])
+
+// buildValueFilter 把界面上的过滤条件转成接口字段。
+// 不支持的类型直接不传，避免后端因类型与过滤条件不匹配返回参数错误。
+function buildValueFilter(data: TabData): ValueFilter | undefined {
+  if (data.pointType === PointType.SINGLE_POINT) {
+    if (data.boolMatch === 'all') return undefined
+    return { boolValue: data.boolMatch === 'yes' }
+  }
+  if (data.pointType === undefined || !RANGE_POINT_TYPES.has(data.pointType)) {
+    return undefined
+  }
+  if (data.rangeMin === null && data.rangeMax === null) return undefined
+  return {
+    range: {
+      minValue: data.rangeMin ?? undefined,
+      minExclusive: data.rangeMin === null ? undefined : data.rangeMinExclusive,
+      maxValue: data.rangeMax ?? undefined,
+      maxExclusive: data.rangeMax === null ? undefined : data.rangeMaxExclusive,
+    },
+  }
+}
 
 export function RecordsPage(props: Props) {
   const [stationId, setStationId] = useState('')
@@ -57,15 +107,15 @@ export function RecordsPage(props: Props) {
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   // 场站/装置/业务类型变化后，各 Tab 已选点位可能不在新范围内，统一清空点位与结果。
+  // 数据类型是用户显式选择的查询条件，不受点位范围影响，保持不变。
   const resetTabPoints = () => {
     setTabData((prev) => {
       const next = new Map(prev)
       for (const [id, tab] of next) {
-        next.set(id, { ...tab, pointId: '', records: [], nextToken: '' })
+        next.set(id, { ...tab, pointIds: [], records: [], nextToken: '' })
       }
       return next
     })
-    setActiveTabs((prev) => prev.map((t) => ({ ...t, pointType: PointType.UNKNOWN })))
   }
 
   // 写入查询条件并清空结果：游标只对产生它的那组条件成立，
@@ -88,22 +138,27 @@ export function RecordsPage(props: Props) {
       nextToken: '',
       loading: false,
       pageSize: DEFAULT_PAGE_SIZE,
-      pointId: '',
+      pointType: undefined,
+      pointIds: [],
       startTime: dayjs().startOf('day'),
       endTime: dayjs().endOf('day'),
       desc: true,
+      boolMatch: 'all',
+      rangeMin: null,
+      rangeMinExclusive: false,
+      rangeMax: null,
+      rangeMaxExclusive: false,
     }
   }
 
   // 生成唯一 Tab ID
   const generateTabId = () => `tab_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 
-  // 添加新 tab：数据类型不预先选择，等查询结果回来后按记录的实际类型回填。
+  // 添加新 tab：数据类型由用户在 Tab 内选择，必选后才能查询。
   const addTab = () => {
     const tabId = generateTabId()
     const newTab: TabInfo = {
       id: tabId,
-      pointType: PointType.UNKNOWN,
       createTime: Date.now(),
     }
 
@@ -142,14 +197,19 @@ export function RecordsPage(props: Props) {
     const data = tabData.get(tabId)
     if (!data) return
 
-    if (!data.pointId) {
-      message.warning('请选择点位')
+    if (data.pointType === undefined) {
+      message.error('请先选择数据类型')
       return
     }
 
     // 时间范围必填且必须递增，否则后端只会返回空结果。
     if (!data.startTime.isBefore(data.endTime)) {
       message.error('开始时间必须早于结束时间')
+      return
+    }
+
+    if (data.rangeMin !== null && data.rangeMax !== null && data.rangeMin > data.rangeMax) {
+      message.error('主值下限不能大于上限')
       return
     }
 
@@ -163,12 +223,17 @@ export function RecordsPage(props: Props) {
         props.settings,
         'iecscope.queryRecords',
         {
-          pointId: data.pointId,
+          pointType: data.pointType,
+          // 空数组不传：后端按"该类型全部点位"处理，且要求同时带起止时间。
+          pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
+          // 站点过滤对整类查询同样生效，未选点位时用来限定站内范围。
+          stationId: stationId || undefined,
           startTime: data.startTime.format('YYYY-MM-DD HH:mm:ss'),
           endTime: data.endTime.format('YYYY-MM-DD HH:mm:ss'),
           pageSize: data.pageSize,
           pageToken: loadMore ? data.nextToken : undefined,
           desc: data.desc,
+          valueFilter: buildValueFilter(data),
         }
       )
 
@@ -181,14 +246,6 @@ export function RecordsPage(props: Props) {
         loading: false,
       })
       setTabData(updatedData)
-
-      // 数据类型以返回记录为准：QueryRecordsReq 不带 point_type，后端按点位自身类型
-      // 选超表并回填记录的 pointType，这里同步 Tab 类型，保证列集合与实际信息体一致。
-      const actualType = batch.length > 0 ? resolvePointType(batch[0].pointType) : undefined
-      const nextType = actualType ?? (loadMore ? tabInfo.pointType : PointType.UNKNOWN)
-      if (nextType !== tabInfo.pointType) {
-        setActiveTabs((prev) => prev.map((t) => (t.id === tabId ? { ...t, pointType: nextType } : t)))
-      }
 
       if (!loadMore) {
         message.success(`加载了 ${res.records?.length ?? 0} 条记录`)
@@ -223,6 +280,19 @@ export function RecordsPage(props: Props) {
   // 切换分页大小
   const changePageSize = (tabId: string, size: number) => {
     updateFilter(tabId, 'pageSize', size)
+  }
+
+  // 切换数据类型：已选点位和主值过滤都按旧类型产生，必须一起清空。
+  const changePointType = (tabId: string, pointType: number | undefined) => {
+    updateFilterAndReset(tabId, {
+      pointType: pointType as PointType | undefined,
+      pointIds: [],
+      boolMatch: 'all',
+      rangeMin: null,
+      rangeMax: null,
+      rangeMinExclusive: false,
+      rangeMaxExclusive: false,
+    })
   }
 
   // 生成表格列
@@ -433,16 +503,14 @@ export function RecordsPage(props: Props) {
 
   // 渲染单个 tab 内容
   const renderTabContent = (tabId: string) => {
-    const tabInfo = activeTabs.find(t => t.id === tabId)
-    if (!tabInfo) return null
-
     const data = tabData.get(tabId)
     if (!data) return null
 
-    // 列集合按记录的实际类型生成：同一点位的记录类型固定，拿不到记录时退回 Tab 已知类型。
-    const recordType = data.records.length > 0 ? resolvePointType(data.records[0].pointType) : undefined
-    const columnType = recordType ?? tabInfo.pointType
+    // 类型由用户选择，列集合按所选类型生成，不再依赖返回记录自动判定。
+    const columnType = data.pointType ?? PointType.UNKNOWN
     const { columns, totalWidth } = withResizableColumns(generateColumns(columnType))
+    const supportsRange = data.pointType !== undefined && RANGE_POINT_TYPES.has(data.pointType)
+    const isSinglePoint = data.pointType === PointType.SINGLE_POINT
 
     return (
       <div>
@@ -450,17 +518,36 @@ export function RecordsPage(props: Props) {
         <Card size="small" style={{ marginBottom: 16 }}>
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <Space wrap>
-              <PointSelect
-                settings={props.settings}
-                stationId={stationId}
-                linkIds={linkIds}
-                businessType={businessType || undefined}
-                value={data.pointId}
-                onChange={(val: string | string[]) => updateFilterAndReset(tabId, { pointId: typeof val === 'string' ? val : '' })}
-                placeholder="选择点位"
-                style={{ width: 350 }}
-                disabled={!stationId}
-              />
+              <Space direction="vertical" size={2}>
+                <span style={{ fontSize: 13, color: '#666' }}>
+                  数据类型 <span style={{ color: '#ff4d4f' }}>*</span>
+                </span>
+                <PointTypeSelect
+                  value={data.pointType}
+                  onChange={(value) => changePointType(tabId, value)}
+                  placeholder="先选择数据类型"
+                  style={{ width: 220 }}
+                />
+              </Space>
+              <Space direction="vertical" size={2}>
+                <span style={{ fontSize: 13, color: '#666' }}>点位（可多选，不选则查该类型全部）</span>
+                <PointSelect
+                  settings={props.settings}
+                  stationId={stationId}
+                  linkIds={linkIds}
+                  businessType={businessType || undefined}
+                  mode="multiple"
+                  maxCount={MAX_POINT_IDS}
+                  value={data.pointIds}
+                  onChange={(val) => {
+                    const list = Array.isArray(val) ? val : val ? [val] : []
+                    updateFilterAndReset(tabId, { pointIds: list.slice(0, MAX_POINT_IDS) })
+                  }}
+                  placeholder={data.pointType === undefined ? '先选择数据类型' : '不选则查询该类型全部点位'}
+                  style={{ width: 420 }}
+                  disabled={!stationId || data.pointType === undefined}
+                />
+              </Space>
             </Space>
             <Space wrap>
               <TimeRangePicker
@@ -469,6 +556,64 @@ export function RecordsPage(props: Props) {
                 onChange={(start, end) => updateTimeRange(tabId, start, end)}
               />
             </Space>
+            {isSinglePoint && (
+              <Space wrap>
+                <span style={{ fontSize: 13, color: '#666' }}>主值</span>
+                <Select
+                  value={data.boolMatch}
+                  onChange={(value) => updateFilterAndReset(tabId, { boolMatch: value as BoolMatch })}
+                  style={{ width: 180 }}
+                  options={[
+                    { label: '全部', value: 'all' },
+                    { label: '是（合/动作）', value: 'yes' },
+                    { label: '否（分/未动作）', value: 'no' },
+                  ]}
+                />
+              </Space>
+            )}
+            {supportsRange && (
+              <Space wrap>
+                <span style={{ fontSize: 13, color: '#666' }}>主值区间（按落库原始值）</span>
+                <InputNumber
+                  value={data.rangeMin}
+                  onChange={(value) => updateFilterAndReset(tabId, { rangeMin: value ?? null })}
+                  placeholder="下限不限"
+                  style={{ width: 140 }}
+                />
+                <Select
+                  value={data.rangeMinExclusive ? 'open' : 'close'}
+                  onChange={(value) => updateFilterAndReset(tabId, { rangeMinExclusive: value === 'open' })}
+                  style={{ width: 96 }}
+                  disabled={data.rangeMin === null}
+                  options={[
+                    { label: '≥ 闭', value: 'close' },
+                    { label: '> 开', value: 'open' },
+                  ]}
+                />
+                <InputNumber
+                  value={data.rangeMax}
+                  onChange={(value) => updateFilterAndReset(tabId, { rangeMax: value ?? null })}
+                  placeholder="上限不限"
+                  style={{ width: 140 }}
+                />
+                <Select
+                  value={data.rangeMaxExclusive ? 'open' : 'close'}
+                  onChange={(value) => updateFilterAndReset(tabId, { rangeMaxExclusive: value === 'open' })}
+                  style={{ width: 96 }}
+                  disabled={data.rangeMax === null}
+                  options={[
+                    { label: '≤ 闭', value: 'close' },
+                    { label: '< 开', value: 'open' },
+                  ]}
+                />
+              </Space>
+            )}
+            {data.pointType !== undefined && data.pointIds.length === 0 && (
+              <span style={{ color: '#d48806', fontSize: 13 }}>
+                未选择点位：将查询{stationId ? '当前站点' : '全部站点'}下该类型的全部点位，建议缩小时间范围；
+                装置与业务类型只用于筛选点位，未选点位时不生效。
+              </span>
+            )}
           </Space>
         </Card>
 
@@ -480,7 +625,7 @@ export function RecordsPage(props: Props) {
               icon={<FileTextOutlined />}
               onClick={() => queryRecords(tabId, false)}
               loading={data.loading}
-              disabled={!data.pointId || !data.startTime.isBefore(data.endTime)}
+              disabled={data.pointType === undefined || !data.startTime.isBefore(data.endTime)}
             >
               查询记录
             </Button>
@@ -507,6 +652,8 @@ export function RecordsPage(props: Props) {
                 { label: '50条/页', value: 50 },
                 { label: '100条/页', value: 100 },
                 { label: '200条/页', value: 200 },
+                { label: '500条/页', value: 500 },
+                { label: '1000条/页', value: 1000 },
               ]}
             />
             <span style={{ color: '#666' }}>共 {data.records.length} 条记录</span>
@@ -520,10 +667,10 @@ export function RecordsPage(props: Props) {
             components={TABLE_COMPONENTS}
             columns={columns}
             dataSource={data.records}
-            rowKey={(record, index) => `${record.ts}-${index}`}
+            rowKey={(record, index) => `${record.pointId}-${record.ts}-${index}`}
             loading={data.loading}
             pagination={false}
-            locale={{ emptyText: '选择点位并设置时间范围后查询' }}
+            locale={{ emptyText: '选择数据类型并设置时间范围后查询' }}
             scroll={{ x: totalWidth }}
             size="small"
           />
@@ -532,13 +679,12 @@ export function RecordsPage(props: Props) {
     )
   }
 
-  // 数据类型由查询结果决定，创建 Tab 不再需要预选类型。
   return (
     <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          按业务类型筛选点位，查询单点位历史记录；支持多 Tab 对比与时间游标分页。列表按返回记录的类型自动切换列集合，无需预先选择数据类型。
+          先选择数据类型，可指定多个点位或查询该类型下全部点位；支持主值三态/开闭区间筛选与时间游标分页，列集合按所选类型生成。
         </p>
       </div>
 
@@ -574,7 +720,7 @@ export function RecordsPage(props: Props) {
             value={businessType}
             onChange={(val) => {
               setBusinessType(typeof val === 'string' ? val : '')
-              // 业务类型变化后已选点位可能不在新范围内，清空点位与结果，Tab 类型也随之回到未知。
+              // 业务类型变化后已选点位可能不在新范围内，清空点位与结果。
               resetTabPoints()
             }}
             placeholder="按业务类型筛选点位"
@@ -590,8 +736,8 @@ export function RecordsPage(props: Props) {
       {activeTabs.length === 0 ? (
         <Card>
           <div style={{ textAlign: 'center', padding: '60px 0', color: '#999' }}>
-            <p style={{ fontSize: 16, marginBottom: 8 }}>选择站点并新增 Tab 开始查询</p>
-            <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件，数据类型由返回记录自动判定并动态生成列</p>
+            <p style={{ fontSize: 16, marginBottom: 8 }}>新增 Tab 开始查询</p>
+            <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件：数据类型 + 点位集合 + 时间范围 + 主值过滤</p>
           </div>
         </Card>
       ) : (
@@ -601,12 +747,13 @@ export function RecordsPage(props: Props) {
           onChange={setActiveKey}
           items={activeTabs.map(tabInfo => {
             const data = tabData.get(tabInfo.id)
-            const known = tabInfo.pointType !== PointType.UNKNOWN
-            const baseLabel = known ? pointTypeLabel(tabInfo.pointType) : '待查询'
-            const color = known ? pointTypeColor(tabInfo.pointType) : '#bfbfbf'
+            const pointType = data?.pointType
+            const known = pointType !== undefined
+            const baseLabel = known ? pointTypeLabel(pointType) : '待选类型'
+            const color = known ? pointTypeColor(pointType) : '#bfbfbf'
 
             // 计算同类型 Tab 序号
-            const sameTypeTabs = activeTabs.filter(t => t.pointType === tabInfo.pointType)
+            const sameTypeTabs = activeTabs.filter(t => tabData.get(t.id)?.pointType === pointType)
             const index = sameTypeTabs.findIndex(t => t.id === tabInfo.id)
             const label = sameTypeTabs.length > 1 ? `${baseLabel} #${index + 1}` : baseLabel
 

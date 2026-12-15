@@ -128,7 +128,8 @@ func TestIntegrationQueries(t *testing.T) {
 	t.Logf("series points=%d", len(series.GetPoints()))
 
 	records, err := NewQueryRecordsLogic(ctx, svcCtx).QueryRecords(&iecscope.QueryRecordsReq{
-		PointId:   first.GetPointId(),
+		PointType: floatPt,
+		PointIds:  []string{first.GetPointId()},
 		StartTime: start,
 		EndTime:   end,
 		PageSize:  10,

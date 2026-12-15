@@ -148,7 +148,7 @@
 | `ListPoints` | 某个站/装置/设备下的点位映射（关系库口径） | 点位选择、组态、点位管理 |
 | `QueryLatest` | 一批点位或一个装置当前最新值 | 实时监视、装置快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
-| `QueryRecords` | 单个点位的原始记录明细 | 排查、审计、回放 |
+| `QueryRecords` | 按点位类型查询单/多点位原始记录明细 | 排查、审计、回放 |
 | `QueryTypeStats` | 每种类型多少点位、多少数据、多少活跃 | 运维总览 |
 | `QueryPointStats` | 每个点位多少数据、首末时间、最新值、断流 | 点表体检、TopN |
 | `QueryConsumption` | 累计量窗口差值（用电量），按站/装置/设备汇总 | 能效分析、用电日报 |
@@ -167,11 +167,11 @@
 | `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
 | `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
 
-> **单类型规则**：`QueryLatest`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` / `QueryRecords` 直接按 `point_id` 查单点位，无需 `point_type`；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
+> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
 >
 > **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个），`ListDevices` 顶层为 `link_ids` 与 `point_ids`。
 >
-> **point_ids 规则**：`ListPoints`、`ListDevices` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
+> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
 > **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——单点 0 … 成组单点 11、未知 20。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为必填语义；proto3 零值即单点遥信（0），省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
 
@@ -418,12 +418,30 @@ SELECT TBNAME            AS table_name,
        body_raw
 -- 其余 ext_1 ~ ext_5 等普通列按超表 schema 一并选择
 FROM iec104.iec_measured_value_float
-WHERE tag_point_id = '<point_id>'
-  AND ts >= '<start_time>'
+WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
-ORDER BY ts DESC
+  AND tag_station = '<station_id>'                       -- 可选
+  AND tag_point_id IN ('<point_id_1>', '<point_id_2>')   -- point_ids 为空时省略
+  AND ioa_value > 0                                       -- 数值区间，可选
+ORDER BY ts DESC, tag_point_id DESC
 LIMIT <page_size + 1>;
 ```
+
+`point_type` 必填：类型直接决定超表与主值列，服务不再反查 `information_schema.ins_tags`。
+`point_ids` 最多 200 个，为空表示查询该类型下全部点位，此时必须同时指定起止时间，避免整表无界扫描。
+`station_id` 可选，按 `tag_station` 过滤；不指定点位时可把整类查询限定在站内，避免跨站扫描。
+
+分页游标是 `(ts, point_id)` 复合键：多点位时同一采集周期的多条记录 `ts` 相同，
+只用 `ts` 做 keyset 会跳过同时间的其他点位。正序按 `ts ASC, tag_point_id ASC` 翻页，
+倒序按 `ts DESC, tag_point_id DESC`，`page_token` 仍是不透明游标，调用方原样回传即可。
+
+主值过滤 `value_filter`：
+
+- `range`：数值开闭区间，只对数值型点位生效（标度化/归一化/短浮点遥测、累计量、步位置）；
+  `min_value` / `max_value` 用 `optional` 表达"是否限制该侧"，`0` 是合法边界；
+  标度化/归一化是协议原始整数，区间按落库原始值比较，不含工程量系数；
+  整型主值与浮点边界由 TDengine 直接按数值提升比较，不需要 CAST；
+- `bool_value`：单点遥信三态，不传表示全部，`true` 表示合/动作，`false` 表示分/未动作。
 
 `body_raw` 与其他普通列一样始终返回；它是原始报文，也是 `qdsDesc`/`qdpDesc`/`nva` 等展示型派生字段的来源。
 值列与品质列按超表不同：`iec_integrated_totals` 使用 `counter_reading`、`is_invalid` 与内部品质位，
@@ -431,7 +449,7 @@ LIMIT <page_size + 1>;
 保护事件类的位串解析列可直接从时序库读取：成组启动事件用 `gs/sl1/sl2/sl3/sie/srd/res1/res2`，
 输出电路用 `gc/cl1/cl2/cl3/res1/res2/res3/res4`，成组单点用 `st/cd`；记录接口会把这些列映射为
 `pointType=9/10/11` 信息体中的对应布尔字段或字符串字段。
-返回的每条 `PointRecord` 都带 `point_name`，服务按本次查询的 `point_id` 从关系库回填一次。
+返回的每条 `PointRecord` 都带 `point_name`，服务按本次结果行里的 `point_id` 从关系库批量回填。
 
 ## 7. 运维统计
 

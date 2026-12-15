@@ -74,7 +74,7 @@ type IecScopeClient interface {
 	QueryLatest(ctx context.Context, in *QueryLatestReq, opts ...grpc.CallOption) (*QueryLatestRes, error)
 	// 单点位曲线：原始点或窗口降采样。
 	QuerySeries(ctx context.Context, in *QuerySeriesReq, opts ...grpc.CallOption) (*QuerySeriesRes, error)
-	// 单点位原始记录：排查、审计、回放。
+	// 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
 	QueryRecords(ctx context.Context, in *QueryRecordsReq, opts ...grpc.CallOption) (*QueryRecordsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
@@ -393,7 +393,7 @@ type IecScopeServer interface {
 	QueryLatest(context.Context, *QueryLatestReq) (*QueryLatestRes, error)
 	// 单点位曲线：原始点或窗口降采样。
 	QuerySeries(context.Context, *QuerySeriesReq) (*QuerySeriesRes, error)
-	// 单点位原始记录：排查、审计、回放。
+	// 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
 	QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
