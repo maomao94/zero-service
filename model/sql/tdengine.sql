@@ -16,9 +16,10 @@
 --      host/port 变更不影响 linkId。station 是业务标签，不参与唯一键，同一站点可以有多条从站链路。
 --      TDengine 表名是库级唯一，不同超表下不能重名，因此每张表有独立前缀。
 --   4. 只落协议层字段，不做业务归类；展示型派生字段不落库：
---      qdsDesc、qdpDesc、nva、gc、cl1、cl2、cl3 均可由原始字段派生，
---      需要时从 qds/qdp/value/oci 计算，或从 body_raw 还原；
---      bsi、st、cd 因查询按位使用频繁，作为解析后的派生列单独落库。
+--      qdsDesc、qdpDesc、nva 均可由原始字段派生，需要时从 qds/qdp/value 计算，
+--      或从 body_raw 还原；bsi、st、cd、成组启动事件 gs/sl1/sl2/sl3/sie/srd/res1/res2、
+--      输出电路 gc/cl1/cl2/cl3/res1/res2/res3/res4 因查询按位/列使用频繁，
+--      作为解析后的派生列单独落库。
 --   5. body_raw 保留完整原始 JSON，用于回放、审计和未知字段兜底。
 --   6. ts 是推送时间（MsgBody.time），body_time 是信息体时标（body.time）原文；
 --      无时标 ASDU 的 body_time 为空字符串。
@@ -530,6 +531,15 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_events_of_protection_equipme
   body_time    VARCHAR(32),
   -- 成组启动事件位串（body.event），按设备点表解释
   event        SMALLINT,
+  -- 成组启动事件解析位（由 body.event 展开，body 同时推送 gs/sl1/sl2/sl3/sie/srd/res1/res2）
+  gs           BOOL,
+  sl1          BOOL,
+  sl2          BOOL,
+  sl3          BOOL,
+  sie          BOOL,
+  srd          BOOL,
+  res1         BOOL,
+  res2         BOOL,
   qdp          SMALLINT,
   ei           BOOL,
   bl           BOOL,
@@ -563,7 +573,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_events_of_protection_equipme
 
 -- ---------------------------------------------------------------------------
 -- 11. 继电保护成组输出电路 PackedOutputCircuitInfoInfo：M_EP_TC_1、M_EP_TF_1
---     body.gc/cl1/cl2/cl3 由 oci 位展开，不落库。
+--     body.gc/cl1/cl2/cl3/res1/res2/res3/res4 由 oci 位展开并落派生列。
 -- ---------------------------------------------------------------------------
 CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit_info (
   ts           TIMESTAMP,
@@ -579,6 +589,15 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit_info (
   body_time    VARCHAR(32),
   -- 输出电路信息位串（body.oci）
   oci          SMALLINT,
+  -- 输出电路信息解析位（由 body.oci 展开，body 同时推送 gc/cl1/cl2/cl3/res1/res2/res3/res4）
+  gc           BOOL,
+  cl1          BOOL,
+  cl2          BOOL,
+  cl3          BOOL,
+  res1         BOOL,
+  res2         BOOL,
+  res3         BOOL,
+  res4         BOOL,
   qdp          SMALLINT,
   ei           BOOL,
   bl           BOOL,

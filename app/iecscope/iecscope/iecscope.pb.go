@@ -2516,24 +2516,40 @@ type PackedStartEventsOfProtectionEquipmentInfo struct {
 	Ioa uint32 `protobuf:"varint,1,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 成组启动事件位串，按设备点表解释。
 	Event uint32 `protobuf:"varint,2,opt,name=event,proto3" json:"event,omitempty"`
+	// 总启动标志，取自 body_raw。
+	Gs bool `protobuf:"varint,3,opt,name=gs,proto3" json:"gs,omitempty"`
+	// A 相保护启动标志，取自 body_raw。
+	Sl1 bool `protobuf:"varint,4,opt,name=sl1,proto3" json:"sl1,omitempty"`
+	// B 相保护启动标志，取自 body_raw。
+	Sl2 bool `protobuf:"varint,5,opt,name=sl2,proto3" json:"sl2,omitempty"`
+	// C 相保护启动标志，取自 body_raw。
+	Sl3 bool `protobuf:"varint,6,opt,name=sl3,proto3" json:"sl3,omitempty"`
+	// 接地电流保护启动标志，取自 body_raw。
+	Sie bool `protobuf:"varint,7,opt,name=sie,proto3" json:"sie,omitempty"`
+	// 反向保护启动标志，取自 body_raw。
+	Srd bool `protobuf:"varint,8,opt,name=srd,proto3" json:"srd,omitempty"`
+	// 保留位 BS2[7]，取自 body_raw。
+	Res1 bool `protobuf:"varint,9,opt,name=res1,proto3" json:"res1,omitempty"`
+	// 保留位 BS2[8]，取自 body_raw。
+	Res2 bool `protobuf:"varint,10,opt,name=res2,proto3" json:"res2,omitempty"`
 	// 保护事件品质描述字原始值。
-	Qdp uint32 `protobuf:"varint,3,opt,name=qdp,proto3" json:"qdp,omitempty"`
+	Qdp uint32 `protobuf:"varint,11,opt,name=qdp,proto3" json:"qdp,omitempty"`
 	// 保护事件品质描述字符串，取自 body_raw。
-	QdpDesc string `protobuf:"bytes,4,opt,name=qdp_desc,json=qdpDesc,proto3" json:"qdp_desc,omitempty"`
+	QdpDesc string `protobuf:"bytes,12,opt,name=qdp_desc,json=qdpDesc,proto3" json:"qdp_desc,omitempty"`
 	// 动作时间无效标志。
-	Ei bool `protobuf:"varint,5,opt,name=ei,proto3" json:"ei,omitempty"`
+	Ei bool `protobuf:"varint,13,opt,name=ei,proto3" json:"ei,omitempty"`
 	// 闭锁标志。
-	Bl bool `protobuf:"varint,6,opt,name=bl,proto3" json:"bl,omitempty"`
+	Bl bool `protobuf:"varint,14,opt,name=bl,proto3" json:"bl,omitempty"`
 	// 取代标志。
-	Sb bool `protobuf:"varint,7,opt,name=sb,proto3" json:"sb,omitempty"`
+	Sb bool `protobuf:"varint,15,opt,name=sb,proto3" json:"sb,omitempty"`
 	// 非当前值标志。
-	Nt bool `protobuf:"varint,8,opt,name=nt,proto3" json:"nt,omitempty"`
+	Nt bool `protobuf:"varint,16,opt,name=nt,proto3" json:"nt,omitempty"`
 	// 无效标志。
-	Iv bool `protobuf:"varint,9,opt,name=iv,proto3" json:"iv,omitempty"`
+	Iv bool `protobuf:"varint,17,opt,name=iv,proto3" json:"iv,omitempty"`
 	// 事件经过时间，单位毫秒；不能当绝对时间使用。
-	Msec uint32 `protobuf:"varint,10,opt,name=msec,proto3" json:"msec,omitempty"`
+	Msec uint32 `protobuf:"varint,18,opt,name=msec,proto3" json:"msec,omitempty"`
 	// 信息体时标。
-	Time          string `protobuf:"bytes,11,opt,name=time,proto3" json:"time,omitempty"`
+	Time          string `protobuf:"bytes,19,opt,name=time,proto3" json:"time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2580,6 +2596,62 @@ func (x *PackedStartEventsOfProtectionEquipmentInfo) GetEvent() uint32 {
 		return x.Event
 	}
 	return 0
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetGs() bool {
+	if x != nil {
+		return x.Gs
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSl1() bool {
+	if x != nil {
+		return x.Sl1
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSl2() bool {
+	if x != nil {
+		return x.Sl2
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSl3() bool {
+	if x != nil {
+		return x.Sl3
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSie() bool {
+	if x != nil {
+		return x.Sie
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSrd() bool {
+	if x != nil {
+		return x.Srd
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetRes1() bool {
+	if x != nil {
+		return x.Res1
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetRes2() bool {
+	if x != nil {
+		return x.Res2
+	}
+	return false
 }
 
 func (x *PackedStartEventsOfProtectionEquipmentInfo) GetQdp() uint32 {
@@ -2660,24 +2732,32 @@ type PackedOutputCircuitInfo struct {
 	Cl2 bool `protobuf:"varint,5,opt,name=cl2,proto3" json:"cl2,omitempty"`
 	// `true`=C 相保护命令输出至输出电路，取自 body_raw。
 	Cl3 bool `protobuf:"varint,6,opt,name=cl3,proto3" json:"cl3,omitempty"`
+	// 保留位 BS4[5]，取自 body_raw。
+	Res1 bool `protobuf:"varint,7,opt,name=res1,proto3" json:"res1,omitempty"`
+	// 保留位 BS4[6]，取自 body_raw。
+	Res2 bool `protobuf:"varint,8,opt,name=res2,proto3" json:"res2,omitempty"`
+	// 保留位 BS4[7]，取自 body_raw。
+	Res3 bool `protobuf:"varint,9,opt,name=res3,proto3" json:"res3,omitempty"`
+	// 保留位 BS4[8]，取自 body_raw。
+	Res4 bool `protobuf:"varint,10,opt,name=res4,proto3" json:"res4,omitempty"`
 	// 保护事件品质描述字原始值。
-	Qdp uint32 `protobuf:"varint,7,opt,name=qdp,proto3" json:"qdp,omitempty"`
+	Qdp uint32 `protobuf:"varint,11,opt,name=qdp,proto3" json:"qdp,omitempty"`
 	// 保护事件品质描述字符串，取自 body_raw。
-	QdpDesc string `protobuf:"bytes,8,opt,name=qdp_desc,json=qdpDesc,proto3" json:"qdp_desc,omitempty"`
+	QdpDesc string `protobuf:"bytes,12,opt,name=qdp_desc,json=qdpDesc,proto3" json:"qdp_desc,omitempty"`
 	// 动作时间无效标志。
-	Ei bool `protobuf:"varint,9,opt,name=ei,proto3" json:"ei,omitempty"`
+	Ei bool `protobuf:"varint,13,opt,name=ei,proto3" json:"ei,omitempty"`
 	// 闭锁标志。
-	Bl bool `protobuf:"varint,10,opt,name=bl,proto3" json:"bl,omitempty"`
+	Bl bool `protobuf:"varint,14,opt,name=bl,proto3" json:"bl,omitempty"`
 	// 取代标志。
-	Sb bool `protobuf:"varint,11,opt,name=sb,proto3" json:"sb,omitempty"`
+	Sb bool `protobuf:"varint,15,opt,name=sb,proto3" json:"sb,omitempty"`
 	// 非当前值标志。
-	Nt bool `protobuf:"varint,12,opt,name=nt,proto3" json:"nt,omitempty"`
+	Nt bool `protobuf:"varint,16,opt,name=nt,proto3" json:"nt,omitempty"`
 	// 无效标志。
-	Iv bool `protobuf:"varint,13,opt,name=iv,proto3" json:"iv,omitempty"`
+	Iv bool `protobuf:"varint,17,opt,name=iv,proto3" json:"iv,omitempty"`
 	// 事件经过时间，单位毫秒；不能当绝对时间使用。
-	Msec uint32 `protobuf:"varint,14,opt,name=msec,proto3" json:"msec,omitempty"`
+	Msec uint32 `protobuf:"varint,18,opt,name=msec,proto3" json:"msec,omitempty"`
 	// 信息体时标。
-	Time          string `protobuf:"bytes,15,opt,name=time,proto3" json:"time,omitempty"`
+	Time          string `protobuf:"bytes,19,opt,name=time,proto3" json:"time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2750,6 +2830,34 @@ func (x *PackedOutputCircuitInfo) GetCl2() bool {
 func (x *PackedOutputCircuitInfo) GetCl3() bool {
 	if x != nil {
 		return x.Cl3
+	}
+	return false
+}
+
+func (x *PackedOutputCircuitInfo) GetRes1() bool {
+	if x != nil {
+		return x.Res1
+	}
+	return false
+}
+
+func (x *PackedOutputCircuitInfo) GetRes2() bool {
+	if x != nil {
+		return x.Res2
+	}
+	return false
+}
+
+func (x *PackedOutputCircuitInfo) GetRes3() bool {
+	if x != nil {
+		return x.Res3
+	}
+	return false
+}
+
+func (x *PackedOutputCircuitInfo) GetRes4() bool {
+	if x != nil {
+		return x.Res4
 	}
 	return false
 }
@@ -8519,37 +8627,49 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x02iv\x18\t \x01(\bR\x02iv\x12\x12\n" +
 	"\x04msec\x18\n" +
 	" \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\v \x01(\tR\x04time\"\xf9\x01\n" +
+	"\x04time\x18\v \x01(\tR\x04time\"\x8b\x03\n" +
 	"*PackedStartEventsOfProtectionEquipmentInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
-	"\x05event\x18\x02 \x01(\rR\x05event\x12\x10\n" +
-	"\x03qdp\x18\x03 \x01(\rR\x03qdp\x12\x19\n" +
-	"\bqdp_desc\x18\x04 \x01(\tR\aqdpDesc\x12\x0e\n" +
-	"\x02ei\x18\x05 \x01(\bR\x02ei\x12\x0e\n" +
-	"\x02bl\x18\x06 \x01(\bR\x02bl\x12\x0e\n" +
-	"\x02sb\x18\a \x01(\bR\x02sb\x12\x0e\n" +
-	"\x02nt\x18\b \x01(\bR\x02nt\x12\x0e\n" +
-	"\x02iv\x18\t \x01(\bR\x02iv\x12\x12\n" +
-	"\x04msec\x18\n" +
-	" \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\v \x01(\tR\x04time\"\xa8\x02\n" +
+	"\x05event\x18\x02 \x01(\rR\x05event\x12\x0e\n" +
+	"\x02gs\x18\x03 \x01(\bR\x02gs\x12\x10\n" +
+	"\x03sl1\x18\x04 \x01(\bR\x03sl1\x12\x10\n" +
+	"\x03sl2\x18\x05 \x01(\bR\x03sl2\x12\x10\n" +
+	"\x03sl3\x18\x06 \x01(\bR\x03sl3\x12\x10\n" +
+	"\x03sie\x18\a \x01(\bR\x03sie\x12\x10\n" +
+	"\x03srd\x18\b \x01(\bR\x03srd\x12\x12\n" +
+	"\x04res1\x18\t \x01(\bR\x04res1\x12\x12\n" +
+	"\x04res2\x18\n" +
+	" \x01(\bR\x04res2\x12\x10\n" +
+	"\x03qdp\x18\v \x01(\rR\x03qdp\x12\x19\n" +
+	"\bqdp_desc\x18\f \x01(\tR\aqdpDesc\x12\x0e\n" +
+	"\x02ei\x18\r \x01(\bR\x02ei\x12\x0e\n" +
+	"\x02bl\x18\x0e \x01(\bR\x02bl\x12\x0e\n" +
+	"\x02sb\x18\x0f \x01(\bR\x02sb\x12\x0e\n" +
+	"\x02nt\x18\x10 \x01(\bR\x02nt\x12\x0e\n" +
+	"\x02iv\x18\x11 \x01(\bR\x02iv\x12\x12\n" +
+	"\x04msec\x18\x12 \x01(\rR\x04msec\x12\x12\n" +
+	"\x04time\x18\x13 \x01(\tR\x04time\"\xf8\x02\n" +
 	"\x17PackedOutputCircuitInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x10\n" +
 	"\x03oci\x18\x02 \x01(\rR\x03oci\x12\x0e\n" +
 	"\x02gc\x18\x03 \x01(\bR\x02gc\x12\x10\n" +
 	"\x03cl1\x18\x04 \x01(\bR\x03cl1\x12\x10\n" +
 	"\x03cl2\x18\x05 \x01(\bR\x03cl2\x12\x10\n" +
-	"\x03cl3\x18\x06 \x01(\bR\x03cl3\x12\x10\n" +
-	"\x03qdp\x18\a \x01(\rR\x03qdp\x12\x19\n" +
-	"\bqdp_desc\x18\b \x01(\tR\aqdpDesc\x12\x0e\n" +
-	"\x02ei\x18\t \x01(\bR\x02ei\x12\x0e\n" +
-	"\x02bl\x18\n" +
-	" \x01(\bR\x02bl\x12\x0e\n" +
-	"\x02sb\x18\v \x01(\bR\x02sb\x12\x0e\n" +
-	"\x02nt\x18\f \x01(\bR\x02nt\x12\x0e\n" +
-	"\x02iv\x18\r \x01(\bR\x02iv\x12\x12\n" +
-	"\x04msec\x18\x0e \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\x0f \x01(\tR\x04time\"\xdf\x01\n" +
+	"\x03cl3\x18\x06 \x01(\bR\x03cl3\x12\x12\n" +
+	"\x04res1\x18\a \x01(\bR\x04res1\x12\x12\n" +
+	"\x04res2\x18\b \x01(\bR\x04res2\x12\x12\n" +
+	"\x04res3\x18\t \x01(\bR\x04res3\x12\x12\n" +
+	"\x04res4\x18\n" +
+	" \x01(\bR\x04res4\x12\x10\n" +
+	"\x03qdp\x18\v \x01(\rR\x03qdp\x12\x19\n" +
+	"\bqdp_desc\x18\f \x01(\tR\aqdpDesc\x12\x0e\n" +
+	"\x02ei\x18\r \x01(\bR\x02ei\x12\x0e\n" +
+	"\x02bl\x18\x0e \x01(\bR\x02bl\x12\x0e\n" +
+	"\x02sb\x18\x0f \x01(\bR\x02sb\x12\x0e\n" +
+	"\x02nt\x18\x10 \x01(\bR\x02nt\x12\x0e\n" +
+	"\x02iv\x18\x11 \x01(\bR\x02iv\x12\x12\n" +
+	"\x04msec\x18\x12 \x01(\rR\x04msec\x12\x12\n" +
+	"\x04time\x18\x13 \x01(\tR\x04time\"\xdf\x01\n" +
 	"\x1cPackedSinglePointWithSCDInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x10\n" +
 	"\x03scd\x18\x02 \x01(\rR\x03scd\x12\x0e\n" +

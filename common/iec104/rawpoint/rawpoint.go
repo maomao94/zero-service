@@ -260,10 +260,29 @@ func init() {
 			valueColumn: "event",
 			comment:     "继电保护成组启动事件（M_EP_TB_1=18 / M_EP_TE_1=39）",
 			valueCols: append(append([]tsdbx.Column{
-				{Name: "event", Kind: tsdbx.KindInt, Comment: "成组启动事件位串，按设备点表解释"},
+				{Name: "event", Kind: tsdbx.KindInt, Comment: "成组启动事件位串（body.event），按设备点表解释"},
+				{Name: "gs", Kind: tsdbx.KindBool, Comment: "总启动（BS1[1]）"},
+				{Name: "sl1", Kind: tsdbx.KindBool, Comment: "A相保护启动（BS1[2]）"},
+				{Name: "sl2", Kind: tsdbx.KindBool, Comment: "B相保护启动（BS1[3]）"},
+				{Name: "sl3", Kind: tsdbx.KindBool, Comment: "C相保护启动（BS1[4]）"},
+				{Name: "sie", Kind: tsdbx.KindBool, Comment: "接地电流保护启动（BS1[5]）"},
+				{Name: "srd", Kind: tsdbx.KindBool, Comment: "反向保护启动（BS1[6]）"},
+				{Name: "res1", Kind: tsdbx.KindBool, Comment: "保留位 BS2[7]"},
+				{Name: "res2", Kind: tsdbx.KindBool, Comment: "保留位 BS2[8]"},
 			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件经过时间，单位毫秒"}),
 			buildValues: func(body map[string]any) []any {
-				return append(append([]any{intValue(body["event"])}, qdpValues(body)...), intValue(body["msec"]))
+				values := []any{
+					intValue(body["event"]),
+					boolValue(body["gs"]),
+					boolValue(body["sl1"]),
+					boolValue(body["sl2"]),
+					boolValue(body["sl3"]),
+					boolValue(body["sie"]),
+					boolValue(body["srd"]),
+					boolValue(body["res1"]),
+					boolValue(body["res2"]),
+				}
+				return append(append(values, qdpValues(body)...), intValue(body["msec"]))
 			},
 		},
 		{
@@ -274,9 +293,28 @@ func init() {
 			comment:     "继电保护成组输出电路信息（M_EP_TC_1=19 / M_EP_TF_1=40）",
 			valueCols: append(append([]tsdbx.Column{
 				{Name: "oci", Kind: tsdbx.KindInt, Comment: "输出电路信息位串（OCI）"},
+				{Name: "gc", Kind: tsdbx.KindBool, Comment: "总命令输出至输出电路（BS1[1]）"},
+				{Name: "cl1", Kind: tsdbx.KindBool, Comment: "A相保护命令输出至输出电路（BS1[2]）"},
+				{Name: "cl2", Kind: tsdbx.KindBool, Comment: "B相保护命令输出至输出电路（BS1[3]）"},
+				{Name: "cl3", Kind: tsdbx.KindBool, Comment: "C相保护命令输出至输出电路（BS1[4]）"},
+				{Name: "res1", Kind: tsdbx.KindBool, Comment: "保留位 BS4[5]"},
+				{Name: "res2", Kind: tsdbx.KindBool, Comment: "保留位 BS4[6]"},
+				{Name: "res3", Kind: tsdbx.KindBool, Comment: "保留位 BS4[7]"},
+				{Name: "res4", Kind: tsdbx.KindBool, Comment: "保留位 BS4[8]"},
 			}, qdpColumns()...), tsdbx.Column{Name: "msec", Kind: tsdbx.KindInt, Comment: "事件经过时间，单位毫秒"}),
 			buildValues: func(body map[string]any) []any {
-				return append(append([]any{intValue(body["oci"])}, qdpValues(body)...), intValue(body["msec"]))
+				values := []any{
+					intValue(body["oci"]),
+					boolValue(body["gc"]),
+					boolValue(body["cl1"]),
+					boolValue(body["cl2"]),
+					boolValue(body["cl3"]),
+					boolValue(body["res1"]),
+					boolValue(body["res2"]),
+					boolValue(body["res3"]),
+					boolValue(body["res4"]),
+				}
+				return append(append(values, qdpValues(body)...), intValue(body["msec"]))
 			},
 		},
 		{

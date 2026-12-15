@@ -249,21 +249,24 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		},
 		{
 			name: "packed start event", typeID: 18, pointType: 9, asdu: "M_EP_TB_1",
-			body:   `{"ioa":100,"event":5,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
+			body:   `{"ioa":100,"event":5,"gs":true,"sl1":false,"sl2":true,"sl3":false,"sie":false,"srd":false,"res1":false,"res2":false,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StablePackedStartEventsOfProtectionEquipment, prefix: PrefixPackedStartEventsOfProtectionEquipment,
 			check: func(t *testing.T, v []any) {
-				if v[10] != int64(5) || v[17] != int64(120) {
-					t.Fatalf("unexpected packed start values %#v", v[10:18])
+				if v[10] != int64(5) || v[11] != true || v[12] != false || v[13] != true ||
+					v[14] != false || v[15] != false || v[16] != false || v[17] != false || v[18] != false ||
+					v[25] != int64(120) {
+					t.Fatalf("unexpected packed start values %#v", v[10:26])
 				}
 			},
 		},
 		{
 			name: "output circuit", typeID: 19, pointType: 10, asdu: "M_EP_TC_1",
-			body:   `{"ioa":100,"oci":10,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
+			body:   `{"ioa":100,"oci":10,"gc":false,"cl1":true,"cl2":false,"cl3":true,"res1":false,"res2":false,"res3":false,"res4":false,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StablePackedOutputCircuitInfo, prefix: PrefixPackedOutputCircuitInfo,
 			check: func(t *testing.T, v []any) {
-				if v[10] != int64(10) || v[17] != int64(120) {
-					t.Fatalf("unexpected output circuit values %#v", v[10:18])
+				if v[10] != int64(10) || v[11] != false || v[12] != true || v[13] != false || v[14] != true ||
+					v[15] != false || v[16] != false || v[17] != false || v[18] != false || v[25] != int64(120) {
+					t.Fatalf("unexpected output circuit values %#v", v[10:26])
 				}
 			},
 		},
