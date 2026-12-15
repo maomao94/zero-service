@@ -6,9 +6,10 @@ import dayjs from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointRecord } from '../types'
-import { PointType, BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor, resolvePointType } from '../types'
+import { PointType, BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor, resolvePointType } from '../types'
 import type { BodyFieldDef } from '../types'
-import { StationSelect, LinkSelect, PointSelect, BusinessTypeSelect, CopyableText, ColumnTitle, TimeRangePicker } from '../components'
+import { StationSelect, LinkSelect, PointSelect, BusinessTypeSelect, CopyableText, ColumnTitle, TimeRangePicker, ResizableTitle } from '../components'
+import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -40,6 +41,7 @@ interface TabInfo {
 }
 
 const DEFAULT_PAGE_SIZE = 50
+const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 
 export function RecordsPage(props: Props) {
   const [stationId, setStationId] = useState('')
@@ -51,6 +53,7 @@ export function RecordsPage(props: Props) {
   const [selected, setSelected] = useState<PointRecord | null>(null)
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
+  const { withResizableColumns } = useResizableColumns()
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   // 场站/装置/业务类型变化后，各 Tab 已选点位可能不在新范围内，统一清空点位与结果。
@@ -234,7 +237,7 @@ export function RecordsPage(props: Props) {
       if (!recordBodyKey) return '-'
       const body = (record as any)[recordBodyKey]
       if (!body) return '-'
-      const value = body[fieldDef.key]
+      const value = getBodyFieldValue(body, fieldDef.key)
       if (value === undefined || value === null) return '-'
       return fieldDef.render ? fieldDef.render(value) : String(value)
     }
@@ -293,7 +296,7 @@ export function RecordsPage(props: Props) {
           </span>
         ),
         key: `primary-${primaryField.key}`,
-        width: primaryField.width ?? 150,
+        width: primaryField.width ?? 200,
         className: primaryField.className,
         render: (_, record) => (
           <span className="cell-primary-value">{renderBodyField(record, primaryField)}</span>
@@ -439,6 +442,7 @@ export function RecordsPage(props: Props) {
     // 列集合按记录的实际类型生成：同一点位的记录类型固定，拿不到记录时退回 Tab 已知类型。
     const recordType = data.records.length > 0 ? resolvePointType(data.records[0].pointType) : undefined
     const columnType = recordType ?? tabInfo.pointType
+    const { columns, totalWidth } = withResizableColumns(generateColumns(columnType))
 
     return (
       <div>
@@ -513,13 +517,14 @@ export function RecordsPage(props: Props) {
         <Card>
           <Table
             className="fixed-left-table"
-            columns={generateColumns(columnType)}
+            components={TABLE_COMPONENTS}
+            columns={columns}
             dataSource={data.records}
             rowKey={(record, index) => `${record.ts}-${index}`}
             loading={data.loading}
             pagination={false}
             locale={{ emptyText: '选择点位并设置时间范围后查询' }}
-            scroll={{ x: 2800 }}
+            scroll={{ x: totalWidth }}
             size="small"
           />
         </Card>
