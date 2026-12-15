@@ -261,6 +261,29 @@ func TestPushASDUPublishesEachGeneratedTopic(t *testing.T) {
 	}
 }
 
+// 多个模板渲染出相同 topic 时只发布一次，保留首次出现的顺序。
+func TestPushASDUDeduplicatesGeneratedTopics(t *testing.T) {
+	fake := &fakeMqttClient{}
+	svcCtx := newTestServiceContext([]string{
+		"iec/asdu",
+		"iec/asdu/{{.Host}}",
+		"iec/asdu", // 重复静态模板
+		"iec/asdu/{{.Host}}/{{.Port}}",
+		"iec/asdu/{{.Host}}", // 动态渲染后与前面重复
+	}, true, fake)
+
+	if err := svcCtx.PushASDU(context.Background(), newTestMsgBody(), testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	assertTopics(t, fake.topics(), []string{
+		"iec/asdu",
+		"iec/asdu/" + testHost,
+		"iec/asdu/" + testHost + "/2404",
+	})
+}
+
 // 模板生成失败时只跳过该条模板，后续模板仍要发布。
 func TestPushASDUSkipsInvalidTopicPatternAndContinues(t *testing.T) {
 	fake := &fakeMqttClient{}

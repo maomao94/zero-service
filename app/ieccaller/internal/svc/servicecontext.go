@@ -250,12 +250,18 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			}
 
 			topics := make([]string, 0, len(topicTemplates))
+			seenTopics := make(map[string]struct{}, len(topicTemplates))
 			for _, topicTemplate := range topicTemplates {
 				topic, genErr := topicTemplate.Generate(data)
 				if genErr != nil {
 					logx.WithContext(mqttCtx).Debugf("generate MQTT topic failed | 生成 MQTT topic 失败, pattern: %s, error: %v", topicTemplate.Pattern(), genErr)
 					continue
 				}
+				// 多个模板可能渲染出相同 topic，按首次出现顺序去重，避免重复发布同一份报文。
+				if _, exists := seenTopics[topic]; exists {
+					continue
+				}
+				seenTopics[topic] = struct{}{}
 				topics = append(topics, topic)
 			}
 			if len(topics) == 0 {
