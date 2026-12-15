@@ -173,41 +173,38 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 	data.Time = carbonx.NowDateTimeMicro()
 
 	if svc.DevicePointMappingStore != nil {
-		query, exist, cacheErr := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
-		if cacheErr != nil {
-			logx.WithContext(ctx).Errorf("point mapping cache lookup failed | 点位映射缓存查询失败, error: %v, msgId: %s", cacheErr, data.MsgId)
-			// 继续推送
-		} else {
-			if !exist {
-				// 首次遇到该点位：补建映射后入缓存，后续推送不再查库。
-				query, cacheErr = svc.DevicePointMappingStore.EnsureByAddr(ctx, model.PointMappingSeed{
-					Station: data.Station,
-					LinkKey: data.LinkKey,
-					LinkId:  data.LinkId,
-					Host:    data.Host,
-					Port:    data.Port,
-					Coa:     int(data.Coa),
-					Ioa:     int(ioa),
-					PointId: data.PointId,
-				})
-				if cacheErr != nil {
-					logx.WithContext(ctx).Errorf("point mapping ensure failed, skip push | 点位映射补建失败，跳过推送, error: %v, pointId: %s, msgId: %s", cacheErr, data.PointId, data.MsgId)
-					return nil
-				}
+		query, exist, err := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
+		if err != nil {
+			return fmt.Errorf("point mapping cache lookup failed: %w", err)
+		}
+		if !exist {
+			// 首次遇到该点位：直接入库并写入缓存，后续推送不再查库。
+			query, err = svc.DevicePointMappingStore.CreatePm(ctx, model.PointMappingSeed{
+				Station: data.Station,
+				LinkKey: data.LinkKey,
+				LinkId:  data.LinkId,
+				Host:    data.Host,
+				Port:    data.Port,
+				Coa:     int(data.Coa),
+				Ioa:     int(ioa),
+				PointId: data.PointId,
+			})
+			if err != nil {
+				return fmt.Errorf("point mapping ensure failed: %w", err)
 			}
-			if query != nil {
-				if query.EnablePush != 1 {
-					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
-					return nil
-				}
-				// 未配置设备：直接推送，Pm 里设备信息为空。
-				// 已配置设备但设备表查不到：视为配置错误，跳过推送并打印 error。
-				if query.HasDeviceConfigured() && query.Device == nil {
-					logx.WithContext(ctx).Errorf("device not found for configured point, skip push | 点位已配置设备但设备不存在，跳过推送, pointId: %s, station: %s, deviceId: %s, msgId: %s", data.PointId, query.Station, query.DeviceId, data.MsgId)
-					return nil
-				}
-				data.Pm = query.ToPointMapping()
+		}
+		if query != nil {
+			if query.EnablePush != 1 {
+				logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
+				return nil
 			}
+			// 未配置设备：直接推送，Pm 里设备信息为空。
+			// 已配置设备但设备表查不到：视为配置错误，跳过推送并打印 error。
+			if query.HasDeviceConfigured() && query.Device == nil {
+				logx.WithContext(ctx).Errorf("device not found for configured point, skip push | 点位已配置设备但设备不存在，跳过推送, pointId: %s, station: %s, deviceId: %s, msgId: %s", data.PointId, query.Station, query.DeviceId, data.MsgId)
+				return nil
+			}
+			data.Pm = query.ToPointMapping()
 		}
 	}
 	data.TraceId = iec104.TraceIdFromContext(ctx)
