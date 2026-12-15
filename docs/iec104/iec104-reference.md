@@ -56,14 +56,21 @@ statusChange := (scd >> 16) & 0xFFFF
 
 ### 附录 D：输出电路信息
 
-`oci` 是 8 位比特掩码。ieccaller 会按以下位掩码展开为 `gc`、`cl1`、`cl2`、`cl3`。
+`oci` 是 8 位比特掩码。ieccaller 会按以下位掩码展开为 `gc`、`cl1`、`cl2`、`cl3`、`res1`、`res2`、`res3`、`res4`。
 
 | 掩码值 | 字段 | 说明 |
 | --- | --- | --- |
-| 1 | `gc` | 总命令输出至输出电路。 |
-| 2 | `cl1` | A 相保护命令输出至输出电路。 |
-| 4 | `cl2` | B 相保护命令输出至输出电路。 |
-| 8 | `cl3` | C 相保护命令输出至输出电路。 |
+| 1 | `gc` | 总命令输出至输出电路（BS1[1]）。 |
+| 2 | `cl1` | A 相保护命令输出至输出电路（BS1[2]）。 |
+| 4 | `cl2` | B 相保护命令输出至输出电路（BS1[3]）。 |
+| 8 | `cl3` | C 相保护命令输出至输出电路（BS1[4]）。 |
+| 16 | `res1` | 保留位 BS4[5]。 |
+| 32 | `res2` | 保留位 BS4[6]。 |
+| 64 | `res3` | 保留位 BS4[7]。 |
+| 128 | `res4` | 保留位 BS4[8]。 |
+
+示例：`oci = 10`（二进制 `00001010`）对应 `gc=false`、`cl1=true`、`cl2=false`、`cl3=true`、`res1` 至 `res4` 均为 `false`。
+TDengine `iec_packed_output_circuit_info` 表同时落 `oci` 与以上 8 个布尔派生列。
 
 ### 附录 E：公共地址规则
 
@@ -123,6 +130,24 @@ statusChange := (scd >> 16) & 0xFFFF
 | `DOOR_STATUS` | 门禁状态 | 0、1 | 机柜门状态。 |
 | `COMMUNICATION` | 通信状态 | 0、1 | 通信链路。 |
 | `NONE` | 无单位 | 空 | 预留。 |
+
+### 附录 G：成组启动事件
+
+`event` 是 8 位比特掩码。ieccaller 会按以下位掩码展开为 `gs`、`sl1`、`sl2`、`sl3`、`sie`、`srd`、`res1`、`res2`。
+
+| 掩码值 | 字段 | 说明 |
+| --- | --- | --- |
+| 1 | `gs` | 总启动（General start of operation，BS1[1]）。 |
+| 2 | `sl1` | A 相保护启动（Start of operation phase L1，BS1[2]）。 |
+| 4 | `sl2` | B 相保护启动（Start of operation phase L2，BS1[3]）。 |
+| 8 | `sl3` | C 相保护启动（Start of operation phase L3，BS1[4]）。 |
+| 16 | `sie` | 接地电流保护启动（Start of operation IE，BS1[5]）。 |
+| 32 | `srd` | 反向保护启动（Start of operation in reverse direction，BS1[6]）。 |
+| 64 | `res1` | 保留位 BS2[7]。 |
+| 128 | `res2` | 保留位 BS2[8]。 |
+
+示例：`event = 5`（二进制 `00000101`）对应 `gs=true`、`sl1=false`、`sl2=true`、`sl3=false`、`sie=false`、`srd=false`、`res1=false`、`res2=false`。
+TDengine `iec_packed_start_events_of_protection_equipment` 表同时落 `event` 与以上 8 个布尔派生列。
 
 ## 数据消费指南
 
