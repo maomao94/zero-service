@@ -16,12 +16,15 @@ import (
 	"gorm.io/gorm"
 )
 
-const devicePointMappingCacheExpiration = 24 * time.Hour
+const (
+	devicePointMappingCacheExpiration = 24 * time.Hour
+	pointMappingCacheKeyPrefix        = "pm:"
+)
 
 // IecDevicePointMapping maps the iec_device_point_mapping table.
 //
 // 设计约束：
-//   - 业务唯一键是 (link_id, coa, ioa)，point_id 由 host/port + coa/ioa 推导；
+//   - 业务唯一键是 (link_id, coa, ioa)，point_id 由 link_id + coa/ioa 推导；
 //   - point_id 允许 NULL：批量导入可以不维护它，首个 ASDU 到达时自动回填；
 //   - device_id / business_type 由业务维护，自动建映射时绝不覆盖。
 type IecDevicePointMapping struct {
@@ -33,7 +36,7 @@ type IecDevicePointMapping struct {
 
 	Station      string         `gorm:"column:station;size:64;not null;default:'';index:idx_iec_device_point_mapping_station;comment:业务站点标识，仅用于筛选" json:"station"`
 	LinkKey      string         `gorm:"column:link_key;size:64;not null;default:'';index:idx_iec_device_point_mapping_link_key;comment:链路业务键，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
-	LinkId       string         `gorm:"column:link_id;size:64;not null;default:'';index:idx_iec_device_point_mapping_link_id;comment:链路技术标识，由 link_key 派生：h + base36(link_key)" json:"link_id"`
+	LinkId       string         `gorm:"column:link_id;size:64;not null;default:'';uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;comment:链路技术标识，由 link_key 派生：h + base36(link_key)" json:"link_id"`
 	Host         string         `gorm:"column:host;size:64;not null;default:'';index:idx_iec_device_point_mapping_link,priority:1;comment:从站 IP 或域名" json:"host"`
 	Port         int            `gorm:"column:port;not null;default:0;index:idx_iec_device_point_mapping_link,priority:2;comment:从站端口" json:"port"`
 	PointId      sql.NullString `gorm:"column:point_id;size:80;uniqueIndex:uk_iec_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
@@ -217,6 +220,7 @@ func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, 
 func (s *DevicePointMappingStore) FindOneByAddr(ctx context.Context, linkID string, coa, ioa int) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
 	err := s.db.WithContext(ctx).
+		Preload("Device").
 		Where("link_id = ? AND coa = ? AND ioa = ?", linkID, coa, ioa).
 		First(&mapping).Error
 	if err != nil {
@@ -381,13 +385,11 @@ func (s *DevicePointMappingStore) ListLinkEndpoints(ctx context.Context, station
 	return endpoints, nil
 }
 
-// EnsureByAddr 首次 ASDU 到达时补建映射。
+// CreatePm 首次 ASDU 到达时创建点位映射。
 //
-// 语义：
-//   - 已存在：只补空字段（point_id/host/port/station），绝不覆盖 device_id/business_type/enable_push；
-//   - 不存在：创建 enable_push=1、device_id/business_type=__unassigned__ 的映射；
-//   - 并发：依赖 (link_id, coa, ioa) 唯一键，重复创建后回查。
-func (s *DevicePointMappingStore) EnsureByAddr(ctx context.Context, seed PointMappingSeed) (*IecDevicePointMapping, error) {
+// 调用方已确认该地址的映射不存在，这里直接入库并写入缓存。
+// 创建失败直接返回错误，本轮 ASDU 跳过，下次 ASDU 到达时重试。
+func (s *DevicePointMappingStore) CreatePm(ctx context.Context, seed PointMappingSeed) (*IecDevicePointMapping, error) {
 	linkID := strings.TrimSpace(seed.LinkId)
 	linkKey := strings.TrimSpace(seed.LinkKey)
 	host := strings.TrimSpace(seed.Host)
@@ -406,18 +408,6 @@ func (s *DevicePointMappingStore) EnsureByAddr(ctx context.Context, seed PointMa
 		return nil, fmt.Errorf("invalid point_id %q (coa=%d ioa=%d)", pointID, seed.Coa, seed.Ioa)
 	}
 
-	queryCtx := gormx.WithoutSQLTrace(gormx.WithoutRecordNotFound(ctx))
-	existing, err := s.FindOneByAddr(queryCtx, linkID, seed.Coa, seed.Ioa)
-	if err == nil {
-		s.patchEmpty(ctx, existing, seed, linkID, pointID)
-		existing.Device = s.loadDevice(ctx, existing)
-		s.cacheSet(existing)
-		return existing, nil
-	}
-	if !errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, err
-	}
-
 	mapping := &IecDevicePointMapping{
 		Station:      seed.Station,
 		LinkKey:      linkKey,
@@ -434,71 +424,8 @@ func (s *DevicePointMappingStore) EnsureByAddr(ctx context.Context, seed PointMa
 	if err := s.db.WithContext(ctx).Create(mapping).Error; err != nil {
 		return nil, err
 	}
-	mapping.Device = s.loadDevice(ctx, mapping)
 	s.cacheSet(mapping)
 	return mapping, nil
-}
-
-// loadDevice 按 (station, device_id) 读取设备实体，未配置设备时返回 nil。
-// 点位首次落库属于冷路径，这里多一次索引查询可以接受。
-func (s *DevicePointMappingStore) loadDevice(ctx context.Context, mapping *IecDevicePointMapping) *IecDevice {
-	if mapping == nil || mapping.Station == "" || mapping.DeviceId == "" ||
-		mapping.DeviceId == util.Unassigned {
-		return nil
-	}
-	var device IecDevice
-	err := s.db.WithContext(gormx.WithoutSQLTrace(gormx.WithoutRecordNotFound(ctx))).
-		Where("station = ? AND device_id = ?", mapping.Station, mapping.DeviceId).
-		First(&device).Error
-	if err != nil {
-		return nil
-	}
-	return &device
-}
-
-func (s *DevicePointMappingStore) patchEmpty(ctx context.Context, mapping *IecDevicePointMapping, seed PointMappingSeed, linkID, pointID string) {
-	if mapping == nil {
-		return
-	}
-	updates := map[string]any{}
-	if !mapping.PointId.Valid || mapping.PointId.String == "" {
-		updates["point_id"] = pointID
-		mapping.PointId = sql.NullString{String: pointID, Valid: true}
-	}
-	if mapping.Host == "" && seed.Host != "" {
-		updates["host"] = seed.Host
-		mapping.Host = seed.Host
-	}
-	if mapping.Port == 0 && seed.Port > 0 {
-		updates["port"] = seed.Port
-		mapping.Port = seed.Port
-	}
-	if mapping.Station == "" && seed.Station != "" {
-		updates["station"] = seed.Station
-		mapping.Station = seed.Station
-	}
-	if mapping.LinkKey == "" && seed.LinkKey != "" {
-		updates["link_key"] = seed.LinkKey
-		mapping.LinkKey = seed.LinkKey
-	}
-	if mapping.LinkId == "" && linkID != "" {
-		updates["link_id"] = linkID
-		mapping.LinkId = linkID
-	}
-	if len(updates) == 0 {
-		return
-	}
-	if err := s.db.WithContext(ctx).Model(mapping).Updates(updates).Error; err != nil {
-		// 补字段失败不阻断推送；下次 ASDU 或人工修复即可。
-		return
-	}
-}
-
-func (s *DevicePointMappingStore) RemoveCache(ctx context.Context, keys ...string) error {
-	for _, key := range keys {
-		s.cache.Del(key)
-	}
-	return nil
 }
 
 // RemoveCacheByDevice 清除某设备下所有点位的映射缓存。
@@ -524,12 +451,32 @@ func (s *DevicePointMappingStore) RemoveCacheByDevice(ctx context.Context, stati
 	return nil
 }
 
-func (s *DevicePointMappingStore) GetCache(ctx context.Context, key string) (any, bool) {
-	return s.cache.Get(key)
+// RemoveCache 按 point_id 清除点位映射缓存；入参可传裸 point_id 或已带前缀的缓存 key。
+func (s *DevicePointMappingStore) RemoveCache(ctx context.Context, keys ...string) error {
+	for _, key := range keys {
+		if normalized := s.GenerateCacheKey(key); normalized != "" {
+			s.cache.Del(normalized)
+		}
+	}
+	return nil
 }
 
+// GetCache 按 point_id 查询点位映射缓存；入参可传裸 point_id 或已带前缀的缓存 key。
+func (s *DevicePointMappingStore) GetCache(ctx context.Context, key string) (any, bool) {
+	normalized := s.GenerateCacheKey(key)
+	if normalized == "" {
+		return nil, false
+	}
+	return s.cache.Get(normalized)
+}
+
+// GenerateCacheKey 生成点位映射缓存 key，对已带前缀的入参保持幂等。
 func (s *DevicePointMappingStore) GenerateCacheKey(pointID string) string {
-	return "pm:" + pointID
+	pointID = strings.TrimSpace(pointID)
+	if pointID == "" || strings.HasPrefix(pointID, pointMappingCacheKeyPrefix) {
+		return pointID
+	}
+	return pointMappingCacheKeyPrefix + pointID
 }
 
 // FindCacheOneByPointID 查询点位映射缓存。
@@ -541,23 +488,30 @@ func (s *DevicePointMappingStore) FindCacheOneByPointID(ctx context.Context, poi
 		return nil, false, nil
 	}
 	key := s.GenerateCacheKey(pointID)
-	if val, ok := s.cache.Get(key); ok {
-		if entry, ok := val.(CacheEntry[IecDevicePointMapping]); ok && entry.Valid {
-			data := entry.Data
-			return &data, true, nil
+	val, err := s.cache.Take(key, func() (any, error) {
+		queryCtx := gormx.WithoutSQLTrace(gormx.WithoutRecordNotFound(ctx))
+		mapping, err := s.FindOneByPointID(queryCtx, pointID)
+		if err != nil {
+			// 未找到或查询出错均返回 error，Take 不写缓存。
+			return nil, err
 		}
-	}
-
-	queryCtx := gormx.WithoutSQLTrace(gormx.WithoutRecordNotFound(ctx))
-	mapping, err := s.FindOneByPointID(queryCtx, pointID)
+		return CacheEntry[IecDevicePointMapping]{
+			Data:  *mapping,
+			Valid: true,
+		}, nil
+	})
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, false, nil
 		}
 		return nil, false, err
 	}
-	s.cacheSet(mapping)
-	return mapping, true, nil
+	entry, ok := val.(CacheEntry[IecDevicePointMapping])
+	if !ok || !entry.Valid {
+		return nil, false, nil
+	}
+	data := entry.Data
+	return &data, true, nil
 }
 
 func (s *DevicePointMappingStore) cacheSet(mapping *IecDevicePointMapping) {
@@ -594,7 +548,7 @@ func (m *IecDevicePointMapping) ToPointMapping() *types.PointMapping {
 	}
 }
 
-// Create 创建点位映射；(station, link_id, coa, ioa) 冲突由唯一索引兜底。
+// Create 创建点位映射；(link_id, coa, ioa) 冲突由唯一索引兜底。
 func (s *DevicePointMappingStore) Create(ctx context.Context, mapping *IecDevicePointMapping) (*IecDevicePointMapping, error) {
 	if mapping == nil {
 		return nil, fmt.Errorf("iec_device_point_mapping: mapping 不能为空")
@@ -623,7 +577,7 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 	// 只允许更新指定字段
 	allowedFields := map[string]bool{
 		"device_id": true, "business_type": true, "point_name": true, "enable_push": true, "description": true,
-		"ext1": true, "ext2": true, "ext3": true, "ext4": true, "ext5": true, "update_user": true,
+		"ext_1": true, "ext_2": true, "ext_3": true, "ext_4": true, "ext_5": true, "update_user": true,
 	}
 	filtered := make(map[string]interface{})
 	for k, v := range updates {

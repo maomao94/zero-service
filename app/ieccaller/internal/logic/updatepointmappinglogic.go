@@ -78,19 +78,19 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 		updates["description"] = description
 	}
 	if ext1 := strings.TrimSpace(in.GetExt1()); ext1 != "" {
-		updates["ext1"] = ext1
+		updates["ext_1"] = ext1
 	}
 	if ext2 := strings.TrimSpace(in.GetExt2()); ext2 != "" {
-		updates["ext2"] = ext2
+		updates["ext_2"] = ext2
 	}
 	if ext3 := strings.TrimSpace(in.GetExt3()); ext3 != "" {
-		updates["ext3"] = ext3
+		updates["ext_3"] = ext3
 	}
 	if ext4 := strings.TrimSpace(in.GetExt4()); ext4 != "" {
-		updates["ext4"] = ext4
+		updates["ext_4"] = ext4
 	}
 	if ext5 := strings.TrimSpace(in.GetExt5()); ext5 != "" {
-		updates["ext5"] = ext5
+		updates["ext_5"] = ext5
 	}
 	// 更新人取自调用上下文（用户或开放平台应用），不接受客户端入参。
 	if updateUser := currentOperator(l.ctx); updateUser != "" {
