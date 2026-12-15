@@ -1005,6 +1005,14 @@ export interface BodyFieldDef {
   render?: (value: any) => string
 }
 
+// 读取信息体字段值，key 支持 value.counterReading 这类嵌套路径。
+export function getBodyFieldValue(body: any, key: string): any {
+  return key.split('.').reduce((current, part) => {
+    if (current === undefined || current === null) return undefined
+    return current[part]
+  }, body)
+}
+
 // 每个数据类型的信息体字段定义
 export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.SINGLE_POINT]: [
@@ -1095,13 +1103,11 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   ],
   [PointType.COUNTER]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
-    { key: 'value', label: '累计量值', jsonKey: 'value.counterReading', type: 'object', render: (v) => {
-      const flags = []
-      if (v?.hasCarry) flags.push('进位')
-      if (v?.isAdjusted) flags.push('调整')
-      if (v?.isInvalid) flags.push('无效')
-      return `${v?.counterReading ?? 0} (序号:${v?.seqNumber ?? 0}${flags.length ? ', ' + flags.join('/') : ''})`
-    }},
+    { key: 'value.counterReading', label: '累计量值', jsonKey: 'value.counterReading', type: 'number' },
+    { key: 'value.seqNumber', label: '顺序号', jsonKey: 'value.seqNumber', type: 'number' },
+    { key: 'value.hasCarry', label: '进位', jsonKey: 'value.hasCarry', type: 'boolean', render: (v) => v ? '是' : '否' },
+    { key: 'value.isAdjusted', label: '调整', jsonKey: 'value.isAdjusted', type: 'boolean', render: (v) => v ? '是' : '否' },
+    { key: 'value.isInvalid', label: '无效', jsonKey: 'value.isInvalid', type: 'boolean', render: (v) => v ? '是' : '否' },
     { key: 'time', label: '时标', jsonKey: 'time', type: 'string' },
   ],
   [PointType.PROTECTION_EVENT]: [

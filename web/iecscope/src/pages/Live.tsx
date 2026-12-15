@@ -6,8 +6,9 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LatestItem, PointType } from '../types'
 import type { BodyFieldDef } from '../types'
-import { BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, ColumnTitle } from '../components'
+import { BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor } from '../types'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, ColumnTitle, ResizableTitle } from '../components'
+import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { useAsduDict } from '../hooks/useAsduDict'
@@ -40,6 +41,7 @@ interface TabInfo {
 }
 
 const DEFAULT_PAGE_SIZE = 50
+const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 
 export function LivePage(props: Props) {
   const [activeTabs, setActiveTabs] = useState<TabInfo[]>([])
@@ -51,6 +53,7 @@ export function LivePage(props: Props) {
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
+  const { withResizableColumns } = useResizableColumns()
 
   // 初始化 tab 数据
   const initTabData = (_pointType: PointType): TabData => {
@@ -215,7 +218,7 @@ export function LivePage(props: Props) {
       if (!item.record || !bodyKey) return '-'
       const body = (item.record as any)[bodyKey]
       if (!body) return '-'
-      const value = body[fieldDef.key]
+      const value = getBodyFieldValue(body, fieldDef.key)
       if (value === undefined || value === null) return '-'
       return fieldDef.render ? fieldDef.render(value) : String(value)
     }
@@ -273,7 +276,7 @@ export function LivePage(props: Props) {
           </span>
         ),
         key: `primary-${primaryField.key}`,
-        width: primaryField.width ?? 150,
+        width: primaryField.width ?? 200,
         className: primaryField.className,
         render: (_, item) => (
           <span className="cell-primary-value">{renderBodyField(item, primaryField)}</span>
@@ -417,6 +420,7 @@ export function LivePage(props: Props) {
     if (!data) return null
 
     const pointType = tabInfo.pointType
+    const { columns, totalWidth } = withResizableColumns(generateColumns(pointType))
 
     return (
       <div>
@@ -488,13 +492,14 @@ export function LivePage(props: Props) {
         <Card>
           <Table
             className="fixed-left-table"
-            columns={generateColumns(pointType)}
+            components={TABLE_COMPONENTS}
+            columns={columns}
             dataSource={data.items}
             rowKey={(item, index) => `${item.point.pointId}-${index}`}
             loading={data.loading}
             pagination={false}
             locale={{ emptyText: '选择站点后点击刷新快照' }}
-            scroll={{ x: 2800 }}
+            scroll={{ x: totalWidth }}
             size="small"
           />
         </Card>
