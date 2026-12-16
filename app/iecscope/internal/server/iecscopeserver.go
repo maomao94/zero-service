@@ -35,6 +35,18 @@ func (s *IecScopeServer) ListLinks(ctx context.Context, in *iecscope.ListLinksRe
 	return l.ListLinks(in)
 }
 
+// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+func (s *IecScopeServer) GetStationDetail(ctx context.Context, in *iecscope.GetStationDetailReq) (*iecscope.GetStationDetailRes, error) {
+	l := logic.NewGetStationDetailLogic(ctx, s.svcCtx)
+	return l.GetStationDetail(in)
+}
+
+// 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+func (s *IecScopeServer) GetLinkDetail(ctx context.Context, in *iecscope.GetLinkDetailReq) (*iecscope.GetLinkDetailRes, error) {
+	l := logic.NewGetLinkDetailLogic(ctx, s.svcCtx)
+	return l.GetLinkDetail(in)
+}
+
 // 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 func (s *IecScopeServer) ListPoints(ctx context.Context, in *iecscope.ListPointsReq) (*iecscope.ListPointsRes, error) {
 	l := logic.NewListPointsLogic(ctx, s.svcCtx)

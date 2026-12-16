@@ -97,6 +97,18 @@ export function PointsPage(props: Props) {
     void loadLinks(props.stationId)
   }, [props.stationId])
 
+  // 场站/装置筛选变化时重置子筛选并自动查询当前范围（含从站点/装置详情跳转）。
+  React.useEffect(() => {
+    setDeviceIds([])
+    setPointIds([])
+    setSelectedRowKeys([])
+    setPageNum(1)
+    if (props.stationId || props.linkId) {
+      void query(1)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.stationId, props.linkId])
+
   async function query(page: number, size?: number) {
     const actualSize = size ?? pageSize
     setLoading(true)

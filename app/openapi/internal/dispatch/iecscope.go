@@ -6,6 +6,8 @@ import "zero-service/app/iecscope/iecscope"
 const (
 	MethodIecScopeListStations          = "iecscope.listStations"
 	MethodIecScopeListLinks             = "iecscope.listLinks"
+	MethodIecScopeGetStationDetail      = "iecscope.getStationDetail"
+	MethodIecScopeGetLinkDetail         = "iecscope.getLinkDetail"
 	MethodIecScopeListPoints            = "iecscope.listPoints"
 	MethodIecScopeQueryLatest           = "iecscope.queryLatest"
 	MethodIecScopeQuerySeries           = "iecscope.querySeries"
@@ -33,6 +35,8 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 	return map[string]Handler{
 		MethodIecScopeListStations:          relay(client.ListStations),
 		MethodIecScopeListLinks:             relay(client.ListLinks),
+		MethodIecScopeGetStationDetail:      relay(client.GetStationDetail),
+		MethodIecScopeGetLinkDetail:         relay(client.GetLinkDetail),
 		MethodIecScopeListPoints:            relay(client.ListPoints),
 		MethodIecScopeQueryLatest:           relay(client.QueryLatest),
 		MethodIecScopeQuerySeries:           relay(client.QuerySeries),

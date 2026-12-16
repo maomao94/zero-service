@@ -36,15 +36,15 @@ type IecDevicePointMapping struct {
 	UpdateUser string `gorm:"column:update_user;size:64;default:'';comment:更新人" json:"update_user"`
 	DeptCode   string `gorm:"column:dept_code;size:64;default:'';comment:机构code" json:"dept_code"`
 
-	Station      string         `gorm:"column:station;size:64;not null;default:'';index:idx_iec_device_point_mapping_station;comment:业务站点标识，仅用于筛选" json:"station"`
-	LinkKey      string         `gorm:"column:link_key;size:64;not null;default:'';index:idx_iec_device_point_mapping_link_key;comment:链路业务键，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
-	LinkId       string         `gorm:"column:link_id;size:64;not null;default:'';uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;comment:链路技术标识，由 link_key 派生：h + base36(link_key)" json:"link_id"`
+	Station      string         `gorm:"column:station;size:64;not null;default:'';index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;comment:业务站点标识，仅用于筛选" json:"station"`
+	LinkKey      string         `gorm:"column:link_key;size:64;not null;default:'';index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;comment:链路业务键，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
+	LinkId       string         `gorm:"column:link_id;size:64;not null;default:'';uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;index:idx_iec_device_point_mapping_station_binding,priority:3;comment:链路技术标识，由 link_key 派生：h + base36(link_key)" json:"link_id"`
 	Host         string         `gorm:"column:host;size:64;not null;default:'';index:idx_iec_device_point_mapping_link,priority:1;comment:从站 IP 或域名" json:"host"`
 	Port         int            `gorm:"column:port;not null;default:0;index:idx_iec_device_point_mapping_link,priority:2;comment:从站端口" json:"port"`
 	PointId      sql.NullString `gorm:"column:point_id;size:80;uniqueIndex:uk_iec_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
 	Coa          int            `gorm:"column:coa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:2;comment:与 TDengine coa 对应" json:"coa"`
 	Ioa          int            `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
-	DeviceId     string         `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
+	DeviceId     string         `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;index:idx_iec_device_point_mapping_station_binding,priority:4;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
 	BusinessType string         `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
 	// PointName 点位名称，通过点位维护接口（UpdatePointMapping）维护。
 	// 仅存关系库，不落时序库：改名属于常态，写快照会让同一份历史数据前后名称不一致。
@@ -385,6 +385,102 @@ func (s *DevicePointMappingStore) ListLinkStats(ctx context.Context, stationID, 
 		return nil, err
 	}
 	return stats, nil
+}
+
+// StationBindingStat 站点绑定统计（关系库口径）。
+type StationBindingStat struct {
+	LinkCount                     int64 `gorm:"column:link_count"`
+	PointCount                    int64 `gorm:"column:point_count"`
+	BoundPointCount               int64 `gorm:"column:bound_point_count"`
+	UnboundPointCount             int64 `gorm:"column:unbound_point_count"`
+	BusinessTypeBoundPointCount   int64 `gorm:"column:business_type_bound_point_count"`
+	BusinessTypeUnboundPointCount int64 `gorm:"column:business_type_unbound_point_count"`
+}
+
+// GetStationBindingStat 统计单站点下的链路数与点位绑定计数。
+// stationID 必须非空，避免退化为全库聚合。
+func (s *DevicePointMappingStore) GetStationBindingStat(ctx context.Context, stationID string) (StationBindingStat, error) {
+	var stat StationBindingStat
+	err := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Select(
+			"COUNT(DISTINCT link_key) AS link_count, "+
+				"COUNT(*) AS point_count, "+
+				"COALESCE(SUM(CASE WHEN device_id <> '' AND device_id <> ? THEN 1 ELSE 0 END), 0) AS bound_point_count, "+
+				"COALESCE(SUM(CASE WHEN device_id = '' OR device_id = ? THEN 1 ELSE 0 END), 0) AS unbound_point_count, "+
+				"COALESCE(SUM(CASE WHEN business_type <> '' AND business_type <> ? THEN 1 ELSE 0 END), 0) AS business_type_bound_point_count, "+
+				"COALESCE(SUM(CASE WHEN business_type = '' OR business_type = ? THEN 1 ELSE 0 END), 0) AS business_type_unbound_point_count",
+			util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned,
+		).
+		Where("station = ?", stationID).
+		Scan(&stat).Error
+	return stat, err
+}
+
+// LinkBindingStat 装置绑定统计（关系库口径）。
+type LinkBindingStat struct {
+	StationId                     string `gorm:"column:station_id"`
+	LinkKey                       string `gorm:"column:link_key"`
+	LinkId                        string `gorm:"column:link_id"`
+	Host                          string `gorm:"column:host"`
+	Port                          int    `gorm:"column:port"`
+	PointCount                    int64  `gorm:"column:point_count"`
+	BoundPointCount               int64  `gorm:"column:bound_point_count"`
+	UnboundPointCount             int64  `gorm:"column:unbound_point_count"`
+	BoundDeviceCount              int64  `gorm:"column:bound_device_count"`
+	BusinessTypeBoundPointCount   int64  `gorm:"column:business_type_bound_point_count"`
+	BusinessTypeUnboundPointCount int64  `gorm:"column:business_type_unbound_point_count"`
+}
+
+// GetLinkBindingStat 统计单站点下指定装置的点位/设备/业务类型绑定计数。
+// stationID 必填，linkKey / linkID 至少传一个用于收敛到单装置。
+func (s *DevicePointMappingStore) GetLinkBindingStat(ctx context.Context, stationID, linkKey, linkID string) (LinkBindingStat, error) {
+	applyScope := func(db *gorm.DB) *gorm.DB {
+		db = db.Where("station = ?", stationID)
+		if linkKey != "" {
+			db = db.Where("link_key = ?", linkKey)
+		}
+		if linkID != "" {
+			db = db.Where("link_id = ?", linkID)
+		}
+		return db
+	}
+
+	var stat LinkBindingStat
+	if err := applyScope(s.db.WithContext(ctx).Model(&IecDevicePointMapping{})).
+		Select(
+			"COUNT(*) AS point_count, "+
+				"COALESCE(SUM(CASE WHEN device_id <> '' AND device_id <> ? THEN 1 ELSE 0 END), 0) AS bound_point_count, "+
+				"COALESCE(SUM(CASE WHEN device_id = '' OR device_id = ? THEN 1 ELSE 0 END), 0) AS unbound_point_count, "+
+				"COUNT(DISTINCT CASE WHEN device_id <> '' AND device_id <> ? THEN device_id END) AS bound_device_count, "+
+				"COALESCE(SUM(CASE WHEN business_type <> '' AND business_type <> ? THEN 1 ELSE 0 END), 0) AS business_type_bound_point_count, "+
+				"COALESCE(SUM(CASE WHEN business_type = '' OR business_type = ? THEN 1 ELSE 0 END), 0) AS business_type_unbound_point_count",
+			util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned,
+		).
+		Scan(&stat).Error; err != nil {
+		return LinkBindingStat{}, err
+	}
+
+	var endpoint struct {
+		StationId string `gorm:"column:station_id"`
+		LinkKey   string `gorm:"column:link_key"`
+		LinkId    string `gorm:"column:link_id"`
+		Host      string `gorm:"column:host"`
+		Port      int    `gorm:"column:port"`
+	}
+	if err := applyScope(s.db.WithContext(ctx).Model(&IecDevicePointMapping{})).
+		Select("station AS station_id, link_key, link_id, host, port").
+		Order("update_time DESC").Order("id DESC").Limit(1).
+		Scan(&endpoint).Error; err != nil {
+		return LinkBindingStat{}, err
+	}
+	if endpoint.LinkKey != "" || endpoint.LinkId != "" {
+		stat.StationId = endpoint.StationId
+		stat.LinkKey = endpoint.LinkKey
+		stat.LinkId = endpoint.LinkId
+		stat.Host = endpoint.Host
+		stat.Port = endpoint.Port
+	}
+	return stat, nil
 }
 
 // LinkEndpoint 装置（链路）当前展示用的从站地址。

@@ -109,6 +109,43 @@ export interface StationItem {
   stationId: string
   linkCount: number
   pointCount: number
+  /** 设备数量，来自关系库 iec_device */
+  deviceCount: number
+}
+
+export interface StationDetail {
+  stationId: string
+  linkCount: number
+  pointCount: number
+  deviceCount: number
+  /** 已绑定设备数：至少关联 1 个点位的设备数 */
+  boundDeviceCount: number
+  /** 未绑定设备数 */
+  unboundDeviceCount: number
+  /** 已绑定点位数 */
+  boundPointCount: number
+  /** 未绑定点位数 */
+  unboundPointCount: number
+  /** 已绑定业务类型的点位数 */
+  businessTypeBoundPointCount: number
+  /** 未绑定业务类型的点位数 */
+  businessTypeUnboundPointCount: number
+}
+
+export interface LinkDetail {
+  stationId: string
+  linkKey: string
+  linkId: string
+  host: string
+  port: number
+  pointCount: number
+  boundPointCount: number
+  unboundPointCount: number
+  /** 已绑定设备数：装置下点位关联的去重设备数 */
+  deviceCount: number
+  businessTypeBoundPointCount: number
+  /** 未绑定业务类型的点位数 */
+  businessTypeUnboundPointCount: number
 }
 
 export interface LinkItem {
@@ -602,6 +639,20 @@ export interface ListLinksReq {
   linkKey?: string
 }
 
+export interface GetStationDetailReq {
+  /** 业务站点标识，必填 */
+  stationId: string
+}
+
+export interface GetLinkDetailReq {
+  /** 业务站点标识，必填 */
+  stationId: string
+  /** 装置业务键，与 linkId 至少传一个 */
+  linkKey?: string
+  /** 装置技术标识，与 linkKey 至少传一个 */
+  linkId?: string
+}
+
 export interface ListPointsReq {
   stationId?: string
   /** 装置（链路）技术标识多选过滤；单装置时传长度为 1 的数组。 */
@@ -800,6 +851,10 @@ export interface ListStationsRes {
 export interface ListLinksRes {
   items: LinkItem[]
 }
+
+export type GetStationDetailRes = StationDetail
+
+export type GetLinkDetailRes = LinkDetail
 
 export interface ListPointsRes {
   items: PointMappingItem[]

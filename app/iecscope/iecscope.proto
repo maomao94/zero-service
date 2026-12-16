@@ -26,6 +26,10 @@ service IecScope {
   rpc ListStations(ListStationsReq) returns (ListStationsRes);
   // 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
   rpc ListLinks(ListLinksReq) returns (ListLinksRes);
+  // 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+  rpc GetStationDetail(GetStationDetailReq) returns (GetStationDetailRes);
+  // 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+  rpc GetLinkDetail(GetLinkDetailReq) returns (GetLinkDetailRes);
   // 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
   // 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
   rpc ListPoints(ListPointsReq) returns (ListPointsRes);
@@ -688,7 +692,7 @@ message ListStationsReq {
   string station_id = 1 [json_name = "stationId"];
 }
 
-// StationItem 站点目录项。点位数/链路数来自关系库点位映射表，不含时序指标。
+// StationItem 站点目录项。点位数/链路数来自关系库点位映射表，设备数来自设备表，不含时序指标。
 message StationItem {
   // 业务站点标识。
   string station_id = 1 [json_name = "stationId"];
@@ -696,6 +700,8 @@ message StationItem {
   int64 link_count = 2 [json_name = "linkCount"];
   // 点位数量。
   int64 point_count = 3 [json_name = "pointCount"];
+  // 设备数量（关系库 iec_device 中该站点的设备数）。
+  int64 device_count = 4 [json_name = "deviceCount"];
 }
 
 // ListStationsRes 站点目录响应。
@@ -739,6 +745,72 @@ message LinkItem {
 message ListLinksRes {
   // 全部装置。
   repeated LinkItem items = 1 [json_name = "items"];
+}
+
+// GetStationDetailReq 站点详情请求。
+message GetStationDetailReq {
+  // 业务站点标识，必填；用于把统计范围收敛到单站点。
+  string station_id = 1 [json_name = "stationId"];
+}
+
+// GetStationDetailRes 站点详情响应（关系库元数据口径）。
+message GetStationDetailRes {
+  // 业务站点标识。
+  string station_id = 1 [json_name = "stationId"];
+  // 装置（链路）数量。
+  int64 link_count = 2 [json_name = "linkCount"];
+  // 点位映射总数。
+  int64 point_count = 3 [json_name = "pointCount"];
+  // 设备总数（iec_device 中该站点的设备数）。
+  int64 device_count = 4 [json_name = "deviceCount"];
+  // 已绑定设备数：在 iec_device 中存在且至少关联 1 个点位的设备数。
+  int64 bound_device_count = 5 [json_name = "boundDeviceCount"];
+  // 未绑定设备数：设备表中没有任何关联点位的设备数。
+  int64 unbound_device_count = 6 [json_name = "unboundDeviceCount"];
+  // 已绑定点位数：device_id 非空且不是 __unassigned__ 的点位数。
+  int64 bound_point_count = 7 [json_name = "boundPointCount"];
+  // 未绑定点位数：device_id 为空或为 __unassigned__ 的点位数。
+  int64 unbound_point_count = 8 [json_name = "unboundPointCount"];
+  // 已绑定业务类型的点位数：business_type 非空且不是 __unassigned__ 的点位数。
+  int64 business_type_bound_point_count = 9 [json_name = "businessTypeBoundPointCount"];
+  // 未绑定业务类型的点位数：business_type 为空或为 __unassigned__ 的点位数。
+  int64 business_type_unbound_point_count = 10 [json_name = "businessTypeUnboundPointCount"];
+}
+
+// GetLinkDetailReq 装置详情请求。
+message GetLinkDetailReq {
+  // 业务站点标识，必填；用于把统计范围收敛到单站点。
+  string station_id = 1 [json_name = "stationId"];
+  // 装置（链路）业务键，可选；与 link_id 至少传一个。
+  string link_key = 2 [json_name = "linkKey"];
+  // 装置（链路）技术标识，可选；与 link_key 至少传一个。
+  string link_id = 3 [json_name = "linkId"];
+}
+
+// GetLinkDetailRes 装置详情响应（关系库元数据口径）。
+message GetLinkDetailRes {
+  // 业务站点标识。
+  string station_id = 1 [json_name = "stationId"];
+  // 装置（链路）业务键。
+  string link_key = 2 [json_name = "linkKey"];
+  // 装置（链路）技术标识。
+  string link_id = 3 [json_name = "linkId"];
+  // 从站 IP 或域名，取该链路最近一次更新的映射记录，仅用于展示。
+  string host = 4 [json_name = "host"];
+  // 从站端口，与 host 取自同一条映射记录。
+  int32 port = 5 [json_name = "port"];
+  // 点位映射总数。
+  int64 point_count = 6 [json_name = "pointCount"];
+  // 已绑定点位数。
+  int64 bound_point_count = 7 [json_name = "boundPointCount"];
+  // 未绑定点位数。
+  int64 unbound_point_count = 8 [json_name = "unboundPointCount"];
+  // 已绑定设备数：该装置下点位关联的去重设备数（排除未分配设备）。
+  int64 device_count = 9 [json_name = "deviceCount"];
+  // 已绑定业务类型的点位数。
+  int64 business_type_bound_point_count = 10 [json_name = "businessTypeBoundPointCount"];
+  // 未绑定业务类型的点位数。
+  int64 business_type_unbound_point_count = 11 [json_name = "businessTypeUnboundPointCount"];
 }
 
 // ListPointsReq 点位管理请求（关系库映射表，常规分页）。
