@@ -121,11 +121,11 @@
 选择场站、数据类型（可选装置/点位/设备/业务类型过滤）后点击「刷新快照」。每种数据类型是一个独立 Tab，可同时打开多个 Tab 对比；列表默认 50 条/页，支持「加载更多」。
 
 <div align="center">
-  <img src="../images/iecscope/live-snapshot.png" alt="实时快照：成组启动事件按数据类型开 Tab，展示 event 位串及启动/未启动、保留位置位/未置位" style="max-width: 92%; height: auto;" />
+  <img src="../images/iecscope/live-snapshot.png" alt="实时快照：双点遥信与短浮点遥测值按数据类型开 Tab，对比主值、传送原因与点位信息" style="max-width: 92%; height: auto;" />
 </div>
 
 <div align="center">
-  <img src="../images/iecscope/live-snapshot-output.png" alt="实时快照：成组输出电路信息展示 oci、输出/未输出与 4 个保留位" style="max-width: 92%; height: auto;" />
+  <img src="../images/iecscope/live-snapshot-output.png" alt="实时快照：带变位检出的成组单点信息展示状态变位检出（scd）、传送原因与点位映射信息" style="max-width: 92%; height: auto;" />
 </div>
 
 - 「详情」查看该条记录的完整字段；
