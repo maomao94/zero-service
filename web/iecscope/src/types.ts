@@ -758,6 +758,7 @@ export interface ListBusinessTypesReq {
 export interface ListDevicesReq {
   stationId?: string
   linkIds?: string[]
+  deviceIds?: string[]
   keyword?: string
   pageSize?: number
   pageNum?: number

@@ -230,15 +230,19 @@ type DeviceOption struct {
 	PointCount int64 `gorm:"column:point_count" json:"point_count"`
 }
 
-// ListDevices 分页查询设备项，直接读取 iec_device。
+// ListDevices 分页查询设备项，直接读取 iec_device；deviceIDs 按设备 ID 多选过滤，
+// linkIDs / pointIDs 通过关联点位映射表过滤。
 // 点位数单独按当前页设备聚合一次，避免 join + group by 的复杂 SQL。
-func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station string, linkIDs, pointIDs []string, keyword string, pageNum, pageSize int64) ([]DeviceOption, int64, error) {
+func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station string, deviceIDs, linkIDs, pointIDs []string, keyword string, pageNum, pageSize int64) ([]DeviceOption, int64, error) {
 	db := s.db.WithContext(ctx).Model(&IecDevice{})
 	if deptCode != "" {
 		db = db.Where("dept_code = ?", deptCode)
 	}
 	if station != "" {
 		db = db.Where("station = ?", station)
+	}
+	if len(deviceIDs) > 0 {
+		db = db.Where("device_id IN ?", deviceIDs)
 	}
 	if len(linkIDs) > 0 || len(pointIDs) > 0 {
 		sub := "SELECT 1 FROM iec_device_point_mapping AS x " +

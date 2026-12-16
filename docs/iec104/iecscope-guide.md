@@ -159,7 +159,7 @@
 | `QueryRaw` | 自定义只读 SQL（仅内部） | 运维排查、临时分析 |
 | `GetDataDictionary` | 点位类型/ASDU/品质/状态/命令等固定枚举 | 前端下拉、指令展示、枚举翻译 |
 | `ListBusinessTypes` | 业务类型字典（来自关系库） | 业务类型下拉 |
-| `ListDevices` | 设备下拉，按点位映射聚合 | 设备筛选、分项计量 |
+| `ListDevices` | 设备下拉与设备管理分页，按设备表分页并回填关联点位数 | 设备筛选、分项计量 |
 | `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
 | `DescribeTable` | 单张超表的列/标签、业务注释与 CREATE STABLE | SQL 管理器表详情 |
 | `GetStorageStats` | 数据库容量、超表/子表数量、数据量与节点状态 | 存储运维总览 |
@@ -169,7 +169,7 @@
 
 > **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
 >
-> **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个），`ListDevices` 顶层为 `link_ids` 与 `point_ids`。
+> **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
 > **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
@@ -882,8 +882,8 @@ INTERVAL(1n);
 ### 10.1 业务类型与设备下拉
 
 - `ListBusinessTypes`：默认返回 `iec_business_type` 启用项，`include_disabled=true` 时包含停用项（`code` / `name` / `sort` / `enabled`），数据量小，不分页。
-- `ListDevices`：设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_num`（从 1 开始）常规分页，响应返回 `total`；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_ids` / `dept_code` / `point_ids` 可选过滤。
-- 设备数据来自独立设备表 `iec_device` 分页查询，不返回全量设备；`link_ids` / `point_ids` 通过 `EXISTS` 子查询关联点位映射表过滤，关联点位数再从映射表聚合回填。前端下拉应传 `keyword` 缩小范围，并按 `page_num` 继续加载。
+- `ListDevices`：设备下拉与设备管理列表共用，设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_num`（从 1 开始）常规分页，响应返回 `total`；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_ids` / `dept_code` / `point_ids` / `device_ids`（最多 100 个）可选过滤。
+- 设备数据来自独立设备表 `iec_device` 分页查询，不返回全量设备；`device_ids` 按设备 ID 多选过滤；`link_ids` / `point_ids` 通过 `EXISTS` 子查询关联点位映射表过滤，关联点位数再从映射表聚合回填。前端下拉应传 `keyword` 缩小范围，并按 `page_num` 继续加载；设备管理页使用同一接口做服务端分页与组合筛选。
 
 ### 10.2 存储运维接口
 
