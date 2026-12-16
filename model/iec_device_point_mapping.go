@@ -483,27 +483,34 @@ func (s *DevicePointMappingStore) CreatePm(ctx context.Context, seed PointMappin
 	return mapping, nil
 }
 
-// RemoveCacheByDevice 清除某设备下所有点位的映射缓存。
+// RemoveCacheByDevice 清除某设备下所有点位的映射缓存，返回实际清除的缓存条数。
 // 设备新增/改名/删除后调用，保证推送链路立即读取到最新设备信息。
-func (s *DevicePointMappingStore) RemoveCacheByDevice(ctx context.Context, station, deviceID string) error {
+func (s *DevicePointMappingStore) RemoveCacheByDevice(ctx context.Context, station, deviceID string) (int64, error) {
 	station = strings.TrimSpace(station)
 	deviceID = strings.TrimSpace(deviceID)
 	if station == "" || deviceID == "" {
-		return nil
+		return 0, nil
 	}
 	var pointIDs []string
 	if err := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
 		Where("station = ? AND device_id = ?", station, deviceID).
 		Pluck("point_id", &pointIDs).Error; err != nil {
-		return err
+		return 0, err
 	}
+	var clearedCount int64
 	for _, pointID := range pointIDs {
+		pointID = strings.TrimSpace(pointID)
 		if pointID == "" {
 			continue
 		}
-		s.cache.Del(s.GenerateCacheKey(pointID))
+		key := s.GenerateCacheKey(pointID)
+		if _, exists := s.cache.Get(key); !exists {
+			continue
+		}
+		s.cache.Del(key)
+		clearedCount++
 	}
-	return nil
+	return clearedCount, nil
 }
 
 // RemoveCache 按 point_id 清除点位映射缓存；入参可传裸 point_id 或已带前缀的缓存 key。

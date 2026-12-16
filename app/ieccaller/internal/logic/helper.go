@@ -111,7 +111,7 @@ func clearDeviceMappingCache(ctx context.Context, svcCtx *svc.ServiceContext, de
 	if device == nil {
 		return
 	}
-	if err := svcCtx.DevicePointMappingStore.RemoveCacheByDevice(ctx, device.Station, device.DeviceId); err != nil {
+	if _, err := svcCtx.DevicePointMappingStore.RemoveCacheByDevice(ctx, device.Station, device.DeviceId); err != nil {
 		logx.WithContext(ctx).Errorf("clear device mapping cache failed | 清理设备点位缓存失败, error: %v, station: %s, deviceId: %s", err, device.Station, device.DeviceId)
 	}
 }
