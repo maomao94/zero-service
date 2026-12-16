@@ -36,6 +36,9 @@ type BoolMatch = 'all' | 'yes' | 'no'
 
 interface TabData {
   records: PointRecord[]
+  // pageTokens[i] 为获取第 i 页（0 基）所用的游标，第 0 页为空。
+  pageTokens: string[]
+  page: number
   nextToken: string
   loading: boolean
   pageSize: number
@@ -60,11 +63,8 @@ interface TabData {
   rangeMaxExclusive: boolean
   // 传送原因多选过滤，空表示全部。
   cots: number[]
-  // 上一次真正执行查询时冻结的条件快照：游标和结果绑定它，
-  // 修改草稿条件不会清空列表，「加载更多」仍按旧快照续页。
+  // 当前页对应的查询快照：翻页沿用该快照与游标栈。
   lastQuery?: QuerySnapshot
-  // 草稿条件是否已偏离上次查询快照，用于提示需重新查询才生效。
-  dirty?: boolean
 }
 
 // QuerySnapshot 一次查询的完整请求参数快照。
@@ -159,22 +159,45 @@ export function RecordsPage(props: Props) {
   const { withResizableColumns } = useResizableColumns()
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
-  // 更新筛选项但不影响已展示结果：结果和游标只在点击「查询记录」时按新快照替换，
-  // 避免用户只是调整条件、还没查询就把列表清空。
+  // 条件是否可执行查询（自动重查前校验，不弹错误提示）。
+  const canQuery = (data: TabData): boolean => {
+    if (data.pointType === undefined) return false
+    if (!data.startTime.isBefore(data.endTime)) return false
+    if (RANGE_POINT_TYPES.has(data.pointType) && rangeFilterError(data)) return false
+    return true
+  }
+
+  // 条件变更：清空当前游标与结果，可查询时自动从第一页重新查询。
   const patchFilter = (tabId: string, patch: Partial<TabData>) => {
+    const cur = tabData.get(tabId)
+    if (!cur) return
+    const nextData: TabData = {
+      ...cur,
+      ...patch,
+      loading: false,
+      records: [],
+      pageTokens: [''],
+      page: 0,
+      nextToken: '',
+      lastQuery: undefined,
+    }
     setTabData((prev) => {
       const next = new Map(prev)
-      const data = next.get(tabId)
-      if (!data) return prev
-      next.set(tabId, { ...data, ...patch, dirty: true })
+      if (!next.get(tabId)) return prev
+      next.set(tabId, nextData)
       return next
     })
+    if (canQuery(nextData)) {
+      void queryRecords(tabId, 0, nextData)
+    }
   }
 
   // 初始化 tab 数据
   const initTabData = (): TabData => {
     return {
       records: [],
+      pageTokens: [''],
+      page: 0,
       nextToken: '',
       loading: false,
       pageSize: DEFAULT_PAGE_SIZE,
@@ -233,16 +256,16 @@ export function RecordsPage(props: Props) {
     }
   }
 
-  // 查询记录：首次查询按当前草稿条件生成快照；加载更多沿用上次查询的快照。
-  const queryRecords = async (tabId: string, loadMore = false) => {
-    const data = tabData.get(tabId)
+  // 游标分页：第 0 页按当前条件生成新快照；翻页沿用上次查询快照与游标栈，
+  // 表格只保留当前页数据。
+  const queryRecords = async (tabId: string, targetPage: number, overrideData?: TabData) => {
+    const data = overrideData ?? tabData.get(tabId)
     if (!data) return
 
     let snapshot: QuerySnapshot
-    if (loadMore) {
-      if (!data.lastQuery || !data.nextToken) return
-      snapshot = data.lastQuery
-    } else {
+    let pageToken = ''
+    let pageTokens: string[] = ['']
+    if (targetPage === 0) {
       if (data.pointType === undefined) {
         message.error('请先选择数据类型')
         return
@@ -260,6 +283,20 @@ export function RecordsPage(props: Props) {
         }
       }
       snapshot = buildQuerySnapshot(data)
+    } else {
+      if (!data.lastQuery) return
+      snapshot = data.lastQuery
+      if (targetPage === data.page + 1) {
+        if (!data.nextToken) return
+        pageTokens = [...data.pageTokens]
+        pageTokens[targetPage] = data.nextToken
+        pageToken = data.nextToken
+      } else if (targetPage === data.page - 1 && targetPage >= 0) {
+        pageTokens = data.pageTokens
+        pageToken = data.pageTokens[targetPage] ?? ''
+      } else {
+        return
+      }
     }
 
     const runId = (requestSeqRef.current.get(tabId) ?? 0) + 1
@@ -278,7 +315,7 @@ export function RecordsPage(props: Props) {
         'iecscope.queryRecords',
         {
           ...snapshot,
-          pageToken: loadMore ? data.nextToken : undefined,
+          pageToken: targetPage > 0 ? pageToken || undefined : undefined,
         }
       )
 
@@ -290,17 +327,17 @@ export function RecordsPage(props: Props) {
         if (!cur) return prev
         next.set(tabId, {
           ...cur,
-          // 首次查询替换结果并更新快照；加载更多追加到同一快照的结果集。
-          records: loadMore ? [...cur.records, ...batch] : batch,
+          records: batch,
+          pageTokens,
+          page: targetPage,
           nextToken: res.nextPageToken ?? '',
           loading: false,
-          lastQuery: loadMore ? cur.lastQuery : snapshot,
-          dirty: loadMore ? cur.dirty : false,
+          lastQuery: targetPage === 0 ? snapshot : cur.lastQuery,
         })
         return next
       })
 
-      if (!loadMore) {
+      if (targetPage === 0) {
         message.success(`加载了 ${res.records?.length ?? 0} 条记录`)
       }
       props.onError('')
@@ -754,17 +791,26 @@ export function RecordsPage(props: Props) {
             <Button
               type="primary"
               icon={<FileTextOutlined />}
-              onClick={() => queryRecords(tabId, false)}
+              onClick={() => queryRecords(tabId, 0)}
               loading={data.loading}
               disabled={data.pointType === undefined || !data.startTime.isBefore(data.endTime)}
             >
               查询记录
             </Button>
-            {data.nextToken && (
-              <Button onClick={() => queryRecords(tabId, true)} loading={data.loading}>
-                加载更多
-              </Button>
-            )}
+            <Button
+              onClick={() => queryRecords(tabId, data.page - 1)}
+              loading={data.loading}
+              disabled={data.page === 0}
+            >
+              上一页
+            </Button>
+            <Button
+              onClick={() => queryRecords(tabId, data.page + 1)}
+              loading={data.loading}
+              disabled={!data.nextToken}
+            >
+              下一页
+            </Button>
             <Select
               value={data.desc ? 'desc' : 'asc'}
               onChange={(val) => patchFilter(tabId, { desc: val === 'desc' })}
@@ -783,14 +829,11 @@ export function RecordsPage(props: Props) {
                 { label: '50条/页', value: 50 },
                 { label: '100条/页', value: 100 },
                 { label: '200条/页', value: 200 },
-                { label: '500条/页', value: 500 },
-                { label: '1000条/页', value: 1000 },
               ]}
             />
-            <span style={{ color: '#666' }}>共 {data.records.length} 条记录</span>
-            {data.dirty && data.records.length > 0 && (
-              <Tag color="orange">筛选条件已修改，点击「查询记录」后生效</Tag>
-            )}
+            <span style={{ color: '#666' }}>
+              第 {data.page + 1} 页 · 本页 {data.records.length} 条
+            </span>
           </Space>
         </Card>
 
@@ -840,6 +883,7 @@ export function RecordsPage(props: Props) {
           type="card"
           activeKey={activeKey}
           onChange={setActiveKey}
+          destroyOnHidden
           items={activeTabs.map(tabInfo => {
             const data = tabData.get(tabInfo.id)
             const pointType = data?.pointType

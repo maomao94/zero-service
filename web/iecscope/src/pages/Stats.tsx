@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import {
@@ -90,10 +90,8 @@ const ACTIVITY_WINDOWS = [
   { label: '1 小时', value: '1h' },
 ]
 
-// 后端 queryPointStats 单页最大 1000，默认 200。
-const POINT_PAGE_SIZE = 500
-// 点位统计前端最多加载行数，避免一次性渲染过万行。
-const POINT_MAX_LOAD = 10000
+// 点位统计默认每页条数，用户可在 20/50/100/200 间调整。
+const DEFAULT_POINT_PAGE_SIZE = 50
 // 累计量/模拟量单页最大 2000。
 const ENERGY_PAGE_SIZE = 2000
 // 后端累计量/模拟量样本总量上限。
@@ -113,6 +111,9 @@ interface SampleRowBase {
 
 interface PagingEntry {
   params: Record<string, unknown>
+  // pageTokens[i] 为获取第 i 页（0 基）所用的游标，第 0 页为空。
+  pageTokens: string[]
+  page: number
   nextToken: string
 }
 
@@ -361,12 +362,26 @@ export function StatsPage(props: Props) {
   const [countStats, setCountStats] = useState<CountSample[]>([])
 
   const [loadingKey, setLoadingKey] = useState('')
-  const [moreKey, setMoreKey] = useState('')
   const [loadedInfo, setLoadedInfo] = useState<Partial<Record<TabKey, LoadedInfo>>>({})
+  const [pointPageSize, setPointPageSize] = useState(DEFAULT_POINT_PAGE_SIZE)
 
   const pagingRef = useRef<Record<string, PagingEntry>>({})
   const requestSeq = useRef(0)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
+
+  // 点位统计条件变更：清空游标与当前页结果，下次查询从第一页开始。
+  useEffect(() => {
+    requestSeq.current += 1
+    delete pagingRef.current.point
+    setPointStats([])
+    setLoadingKey((prev) => (prev === 'point' ? '' : prev))
+    setLoadedInfo((prev) => {
+      if (!('point' in prev)) return prev
+      const next = { ...prev }
+      delete next.point
+      return next
+    })
+  }, [props.stationId, props.linkId, startTime, endTime, pointTypeStats, pointOrder, staleBefore, pointIds, pointPageSize])
 
   const spanMs = Math.max(0, endTime.diff(startTime))
   const requirePoint = tab === 'pointConsumption' || tab === 'pointAnalog'
@@ -466,86 +481,59 @@ export function StatsPage(props: Props) {
     }
   }
 
-  // ---------- 点位统计（keyset 游标） ----------
-  async function queryPointStats(append = false) {
+  // ---------- 点位统计（keyset 游标：上一页/下一页，仅保留当前页） ----------
+  async function queryPointStats(targetPage: number) {
     const key = 'point'
-    if (!append && !checkRange()) return
     const stored = pagingRef.current[key]
-    const params = append
-      ? stored?.params
-      : {
-          scope: scopeWithPoints(),
-          pointType: pointTypeStats,
-          ...timeParams(),
-          order: pointOrder,
-          pageSize: POINT_PAGE_SIZE,
-          lastTsBefore: staleBefore ? staleBefore.format('YYYY-MM-DD HH:mm:ss') : undefined,
-        }
-    if (!params) return
+    let params: Record<string, unknown>
+    let pageToken = ''
+    let pageTokens: string[] = ['']
+    if (targetPage === 0) {
+      if (!checkRange()) return
+      params = {
+        scope: scopeWithPoints(),
+        pointType: pointTypeStats,
+        ...timeParams(),
+        order: pointOrder,
+        pageSize: pointPageSize,
+        lastTsBefore: staleBefore ? staleBefore.format('YYYY-MM-DD HH:mm:ss') : undefined,
+      }
+    } else {
+      if (!stored) return
+      params = stored.params
+      if (targetPage === stored.page + 1) {
+        if (!stored.nextToken) return
+        pageTokens = [...stored.pageTokens]
+        pageTokens[targetPage] = stored.nextToken
+        pageToken = stored.nextToken
+      } else if (targetPage === stored.page - 1 && targetPage >= 0) {
+        pageTokens = stored.pageTokens
+        pageToken = stored.pageTokens[targetPage] ?? ''
+      } else {
+        return
+      }
+    }
     const runId = ++requestSeq.current
-    if (append) setMoreKey('point-more')
-    else setLoadingKey(key)
+    setLoadingKey(key)
     try {
       const res = await invoke<{ items: PointStat[]; nextPageToken: string }>(props.settings, 'iecscope.queryPointStats', {
         ...params,
-        pageToken: append ? stored?.nextToken : undefined,
+        pageToken: targetPage > 0 ? pageToken || undefined : undefined,
       })
       if (runId !== requestSeq.current) return
       const items = res.items ?? []
       const nextToken = res.nextPageToken ?? ''
-      const nextRows = append ? pointStats.length + items.length : items.length
-      pagingRef.current[key] = { params, nextToken }
-      setPointStats((prev) => (append ? [...prev, ...items] : items))
-      markLoaded(key, !nextToken, append ? (loadedInfo.point?.pages ?? 1) + 1 : 1, nextRows)
-      if (!append) {
-        message.success(`加载了 ${items.length} 个点位${nextToken ? '（可继续加载）' : ''}`)
+      pagingRef.current[key] = { params, pageTokens, page: targetPage, nextToken }
+      setPointStats(items)
+      markLoaded(key, true, targetPage + 1, items.length)
+      if (targetPage === 0) {
+        message.success(`加载了 ${items.length} 个点位${nextToken ? '（可翻下一页）' : ''}`)
         props.onError('')
       }
     } catch (error) {
       if (runId === requestSeq.current) showError(error)
     } finally {
-      if (runId === requestSeq.current) {
-        if (append) setMoreKey('')
-        else setLoadingKey('')
-      }
-    }
-  }
-
-  // loadAllPointStats 连续拉取点位统计，直到无游标或触达前端上限。
-  async function loadAllPointStats() {
-    const stored = pagingRef.current.point
-    if (!stored?.nextToken || moreKey) return
-    const runId = ++requestSeq.current
-    setMoreKey('point-all')
-    let rows = [...pointStats]
-    let pages = loadedInfo.point?.pages ?? 1
-    let token = stored.nextToken
-    try {
-      while (token && rows.length < POINT_MAX_LOAD) {
-        const res = await invoke<{ items: PointStat[]; nextPageToken: string }>(props.settings, 'iecscope.queryPointStats', {
-          ...stored.params,
-          pageToken: token,
-        })
-        if (runId !== requestSeq.current) return
-        const items = res.items ?? []
-        if (items.length === 0) break
-        rows = [...rows, ...items]
-        pages += 1
-        token = res.nextPageToken ?? ''
-        pagingRef.current.point = { params: stored.params, nextToken: token }
-        setPointStats(rows)
-        markLoaded('point', !token, pages, rows.length)
-      }
-      if (runId !== requestSeq.current) return
-      if (token) {
-        message.warning(`已加载 ${rows.length.toLocaleString()} 个点位，达到前端上限 ${POINT_MAX_LOAD.toLocaleString()}`)
-      } else {
-        message.success(`已加载全部 ${rows.length.toLocaleString()} 个点位`)
-      }
-    } catch (error) {
-      if (runId === requestSeq.current) showError(error)
-    } finally {
-      if (runId === requestSeq.current) setMoreKey('')
+      if (runId === requestSeq.current) setLoadingKey('')
     }
   }
 
@@ -711,7 +699,7 @@ export function StatsPage(props: Props) {
         void queryTypeStats()
         break
       case 'point':
-        void queryPointStats(false)
+        void queryPointStats(0)
         break
       case 'consumption':
         void queryConsumption()
@@ -953,7 +941,7 @@ export function StatsPage(props: Props) {
 
   const activeInfo = loadedInfo[tab]
   const activeIncomplete = !!activeInfo && !activeInfo.complete
-  const pointBusy = moreKey.startsWith('point')
+  const pointPaging = pagingRef.current.point
 
   const completenessTag =
     currentRowsCount === 0 ? null : activeIncomplete ? (
@@ -966,7 +954,7 @@ export function StatsPage(props: Props) {
     tab === 'type' ? (
       <ResizableTable columns={typeColumns} dataSource={typeStats} rowKey={(row) => row.pointType} loading={loadingKey === 'type'} pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '点击「开始统计」后展示类型统计' }} scroll={{ x: 900 }} />
     ) : tab === 'point' ? (
-      <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={loadingKey === 'point'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
+      <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={loadingKey === 'point'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
     ) : tab === 'consumption' ? (
       <ResizableTable columns={consumptionColumns} dataSource={consumption} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointConsumption' ? (
@@ -1267,7 +1255,7 @@ export function StatsPage(props: Props) {
             <Alert
               type="info"
               showIcon
-              message={`点位统计按 keyset 游标分页，每页 ${POINT_PAGE_SIZE} 个点位；默认先加载第一页，可继续加载或一次加载到 ${POINT_MAX_LOAD.toLocaleString()} 个点位。`}
+              message="点位统计按 keyset 游标分页，仅保留当前页；可通过上一页/下一页翻页，并按 20/50/100/200 调整每页条数。"
             />
           )}
 
@@ -1323,13 +1311,13 @@ export function StatsPage(props: Props) {
               {tab === 'point' && (
                 <>
                   <Col xs={12} md={8}>
-                    <Statistic title="已加载点位" value={pointStats.length} />
+                    <Statistic title="本页点位数" value={pointStats.length} />
                   </Col>
                   <Col xs={12} md={8}>
-                    <Statistic title="数据量合计（已加载）" value={pointSummary.data} />
+                    <Statistic title="本页数据量合计" value={pointSummary.data} />
                   </Col>
                   <Col xs={12} md={8}>
-                    <Statistic title="无效记录合计（已加载）" value={pointSummary.invalid} valueStyle={{ color: '#fa541c' }} />
+                    <Statistic title="本页无效记录合计" value={pointSummary.invalid} valueStyle={{ color: '#fa541c' }} />
                   </Col>
                 </>
               )}
@@ -1406,15 +1394,37 @@ export function StatsPage(props: Props) {
         )}
         {activeTable}
 
-        {tab === 'point' && activeIncomplete && (
-          <div style={{ marginTop: 16, textAlign: 'center' }}>
-            <Space>
-              <Button onClick={() => void queryPointStats(true)} loading={moreKey === 'point-more'} disabled={pointBusy}>
-                加载更多（每页 {POINT_PAGE_SIZE}）
+        {tab === 'point' && (
+          <div style={{ marginTop: 12 }}>
+            <Space wrap>
+              <Button
+                onClick={() => void queryPointStats((pointPaging?.page ?? 0) - 1)}
+                loading={loadingKey === 'point'}
+                disabled={!pointPaging || pointPaging.page === 0}
+              >
+                上一页
               </Button>
-              <Button type="primary" onClick={() => void loadAllPointStats()} loading={moreKey === 'point-all'} disabled={pointBusy}>
-                加载全部（最多 {POINT_MAX_LOAD.toLocaleString()} 个点位）
+              <Button
+                onClick={() => void queryPointStats((pointPaging?.page ?? 0) + 1)}
+                loading={loadingKey === 'point'}
+                disabled={!pointPaging?.nextToken}
+              >
+                下一页
               </Button>
+              <Select
+                value={pointPageSize}
+                onChange={(size) => setPointPageSize(size)}
+                style={{ width: 120 }}
+                options={[
+                  { label: '20条/页', value: 20 },
+                  { label: '50条/页', value: 50 },
+                  { label: '100条/页', value: 100 },
+                  { label: '200条/页', value: 200 },
+                ]}
+              />
+              <span style={{ color: '#666' }}>
+                第 {(pointPaging?.page ?? 0) + 1} 页 · 本页 {pointStats.length} 条
+              </span>
             </Space>
           </div>
         )}

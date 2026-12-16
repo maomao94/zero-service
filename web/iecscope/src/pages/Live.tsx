@@ -25,18 +25,18 @@ interface Props {
 
 interface TabData {
   items: LatestItem[]
+  // pageTokens[i] 为获取第 i 页（0 基）所用的游标，第 0 页为空。
+  pageTokens: string[]
+  page: number
   nextToken: string
   loading: boolean
   pageSize: number
-  // 过滤条件（草稿）
+  // 过滤条件
   pointIds: string[]
   deviceIds: string[]
   businessTypes: string[]
-  // 上一次真正执行查询时冻结的请求快照：修改草稿不清空结果，
-  // 「加载更多」始终沿用该快照续页。
+  // 当前页对应的查询快照：翻页沿用该快照与游标栈。
   lastQuery?: LatestQuerySnapshot
-  // 草稿条件是否已偏离上次查询快照。
-  dirty?: boolean
 }
 
 interface LatestQuerySnapshot {
@@ -78,6 +78,8 @@ export function LivePage(props: Props) {
   const initTabData = (_pointType: PointType): TabData => {
     return {
       items: [],
+      pageTokens: [''],
+      page: 0,
       nextToken: '',
       loading: false,
       pageSize: DEFAULT_PAGE_SIZE,
@@ -126,33 +128,54 @@ export function LivePage(props: Props) {
     }
   }
 
-  // 查询数据：首次查询按当前草稿条件生成快照；加载更多沿用上次查询快照。
-  const queryData = async (tabId: string, loadMore = false) => {
+  // 游标分页：第 0 页按当前条件生成新快照；翻页沿用上次查询快照与游标栈，
+  // 表格只保留当前页数据，避免累积行数拖垮渲染。
+  const queryData = async (
+    tabId: string,
+    targetPage: number,
+    overrideData?: TabData,
+    scopeOverride?: { stationId?: string; linkIds?: string[] },
+  ) => {
     const tabInfo = activeTabs.find(t => t.id === tabId)
     if (!tabInfo) return
 
-    const data = tabData.get(tabId)
+    const data = overrideData ?? tabData.get(tabId)
     if (!data) return
 
     let snapshot: LatestQuerySnapshot
-    if (loadMore) {
-      if (!data.lastQuery || !data.nextToken) return
-      snapshot = data.lastQuery
-    } else {
-      if (!props.stationId) {
+    let pageToken = ''
+    let pageTokens: string[] = ['']
+    if (targetPage === 0) {
+      const stationId = scopeOverride?.stationId ?? props.stationId
+      if (!stationId) {
         message.warning('请先选择站点')
         return
       }
+      const scopeLinkIds = scopeOverride?.linkIds ?? linkIds
       snapshot = {
         scope: {
-          stationId: props.stationId || undefined,
-          linkIds: linkIds.length > 0 ? linkIds : undefined,
+          stationId: stationId || undefined,
+          linkIds: scopeLinkIds.length > 0 ? scopeLinkIds : undefined,
           pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
           deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
           businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
         },
         pointType: tabInfo.pointType,
         pageSize: data.pageSize,
+      }
+    } else {
+      if (!data.lastQuery) return
+      snapshot = data.lastQuery
+      if (targetPage === data.page + 1) {
+        if (!data.nextToken) return
+        pageTokens = [...data.pageTokens]
+        pageTokens[targetPage] = data.nextToken
+        pageToken = data.nextToken
+      } else if (targetPage === data.page - 1 && targetPage >= 0) {
+        pageTokens = data.pageTokens
+        pageToken = data.pageTokens[targetPage] ?? ''
+      } else {
+        return
       }
     }
 
@@ -172,7 +195,7 @@ export function LivePage(props: Props) {
         'iecscope.queryLatest',
         {
           ...snapshot,
-          pageToken: loadMore ? data.nextToken : undefined,
+          pageToken: targetPage > 0 ? pageToken || undefined : undefined,
         }
       )
       if (requestSeqRef.current.get(tabId) !== runId) return
@@ -183,16 +206,17 @@ export function LivePage(props: Props) {
         if (!cur) return prev
         next.set(tabId, {
           ...cur,
-          items: loadMore ? [...cur.items, ...(res.items ?? [])] : (res.items ?? []),
+          items: res.items ?? [],
+          pageTokens,
+          page: targetPage,
           nextToken: res.nextPageToken ?? '',
           loading: false,
-          lastQuery: loadMore ? cur.lastQuery : snapshot,
-          dirty: loadMore ? cur.dirty : false,
+          lastQuery: targetPage === 0 ? snapshot : cur.lastQuery,
         })
         return next
       })
 
-      if (!loadMore) {
+      if (targetPage === 0) {
         message.success(`加载了 ${res.items?.length ?? 0} 条记录`)
       }
       props.onError('')
@@ -212,15 +236,29 @@ export function LivePage(props: Props) {
     }
   }
 
-  // 更新过滤条件草稿：不清空已有结果，点击「刷新快照」才替换结果。
+  // 条件变更：清空当前游标与结果，从第一页重新查询。
   const patchFilter = (tabId: string, patch: Partial<TabData>) => {
+    const cur = tabData.get(tabId)
+    if (!cur) return
+    const nextData: TabData = {
+      ...cur,
+      ...patch,
+      loading: false,
+      items: [],
+      pageTokens: [''],
+      page: 0,
+      nextToken: '',
+      lastQuery: undefined,
+    }
     setTabData((prev) => {
       const next = new Map(prev)
-      const data = next.get(tabId)
-      if (!data) return prev
-      next.set(tabId, { ...data, ...patch, dirty: true })
+      if (!next.get(tabId)) return prev
+      next.set(tabId, nextData)
       return next
     })
+    if (props.stationId) {
+      void queryData(tabId, 0, nextData)
+    }
   }
 
   // 切换分页大小
@@ -228,16 +266,56 @@ export function LivePage(props: Props) {
     patchFilter(tabId, { pageSize: size })
   }
 
-  // 场站变化后装置、点位、设备草稿都已失效；已有结果保留到下次刷新快照。
-  const resetAllTabs = () => {
+  // 场站变化后装置、点位、设备均已失效：清空筛选与游标，按新场站重查第一页。
+  const changeStation = (value: string) => {
+    props.onStationChange(value)
     setLinkIds([])
-    setTabData((prev) => {
-      const next = new Map(prev)
-      for (const [id, tab] of next) {
-        next.set(id, { ...tab, pointIds: [], deviceIds: [], dirty: true })
-      }
-      return next
-    })
+    const entries = [...tabData.entries()]
+    const nextMap = new Map(tabData)
+    for (const [id, tab] of entries) {
+      nextMap.set(id, {
+        ...tab,
+        loading: false,
+        pointIds: [],
+        deviceIds: [],
+        items: [],
+        pageTokens: [''],
+        page: 0,
+        nextToken: '',
+        lastQuery: undefined,
+      })
+    }
+    setTabData(nextMap)
+    if (!value) return
+    for (const [id] of entries) {
+      const nextData = nextMap.get(id)
+      if (nextData) void queryData(id, 0, nextData, { stationId: value, linkIds: [] })
+    }
+  }
+
+  // 装置变化后点位失效：清空各 Tab 点位与游标，按新装置重查第一页。
+  const changeLinks = (value: string[]) => {
+    setLinkIds(value)
+    const entries = [...tabData.entries()]
+    const nextMap = new Map(tabData)
+    for (const [id, tab] of entries) {
+      nextMap.set(id, {
+        ...tab,
+        loading: false,
+        pointIds: [],
+        items: [],
+        pageTokens: [''],
+        page: 0,
+        nextToken: '',
+        lastQuery: undefined,
+      })
+    }
+    setTabData(nextMap)
+    if (!props.stationId) return
+    for (const [id] of entries) {
+      const nextData = nextMap.get(id)
+      if (nextData) void queryData(id, 0, nextData, { stationId: props.stationId, linkIds: value })
+    }
   }
 
   // 生成表格列
@@ -502,17 +580,26 @@ export function LivePage(props: Props) {
             <Button
               type="primary"
               icon={<ThunderboltOutlined />}
-              onClick={() => queryData(tabId, false)}
+              onClick={() => queryData(tabId, 0)}
               loading={data.loading}
               disabled={!props.stationId}
             >
               刷新快照
             </Button>
-            {data.nextToken && (
-              <Button onClick={() => queryData(tabId, true)} loading={data.loading}>
-                加载更多
-              </Button>
-            )}
+            <Button
+              onClick={() => queryData(tabId, data.page - 1)}
+              loading={data.loading}
+              disabled={data.page === 0}
+            >
+              上一页
+            </Button>
+            <Button
+              onClick={() => queryData(tabId, data.page + 1)}
+              loading={data.loading}
+              disabled={!data.nextToken}
+            >
+              下一页
+            </Button>
             <Select
               value={data.pageSize}
               onChange={(size) => changePageSize(tabId, size)}
@@ -524,10 +611,9 @@ export function LivePage(props: Props) {
                 { label: '200条/页', value: 200 },
               ]}
             />
-            <span style={{ color: '#666' }}>共 {data.items.length} 条记录</span>
-            {data.dirty && data.items.length > 0 && (
-              <Tag color="orange">筛选条件已修改，点击「刷新快照」后生效</Tag>
-            )}
+            <span style={{ color: '#666' }}>
+              第 {data.page + 1} 页 · 本页 {data.items.length} 条
+            </span>
           </Space>
         </Card>
 
@@ -566,9 +652,7 @@ export function LivePage(props: Props) {
             settings={props.settings}
             value={props.stationId}
             onChange={(val) => {
-              props.onStationChange(Array.isArray(val) ? val[0] || '' : val || '')
-              // 场站变化后原装置不再有效，清空装置与点位草稿；已有结果保留到下次刷新快照。
-              resetAllTabs()
+              changeStation(Array.isArray(val) ? val[0] || '' : val || '')
             }}
             style={{ width: 200 }}
           />
@@ -579,15 +663,7 @@ export function LivePage(props: Props) {
             mode="multiple"
             placeholder="选择装置（可多选）"
             onChange={(val) => {
-              setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
-              // 装置变化后各 Tab 已选点位可能不在范围内，清空点位草稿；已有结果保留。
-              setTabData((prev) => {
-                const next = new Map(prev)
-                for (const [id, tab] of next) {
-                  next.set(id, { ...tab, pointIds: [], dirty: true })
-                }
-                return next
-              })
+              changeLinks(Array.isArray(val) ? val : val ? [val] : [])
             }}
             style={{ width: 400 }}
           />
@@ -613,6 +689,7 @@ export function LivePage(props: Props) {
           type="card"
           activeKey={activeKey}
           onChange={setActiveKey}
+          destroyOnHidden
           items={activeTabs.map(tabInfo => {
             const data = tabData.get(tabInfo.id)
             const baseLabel = pointTypeLabel(tabInfo.pointType)
