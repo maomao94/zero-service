@@ -37,58 +37,51 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "id 不能为空")
 	}
 
-	// 构造更新字段 map（只包含非空字段）
-	updates := make(map[string]interface{})
+	// 采集侧整条表单提交：所有可编辑字段（device_id/business_type/point_name/
+	// description/ext1~ext5）都整字段覆盖，留空即清空/恢复未分配默认值。
+	updates := make(map[string]any)
 
-	// 允许显式设置为 __unassigned__（取消设备绑定），支持未配置点位直接推送
-	// 如果更新了 device_id，验证设备是否属于对应场站（禁止跨站绑定）
-	if deviceID := strings.TrimSpace(in.GetDeviceId()); deviceID != "" {
+	// 设备留空时恢复 __unassigned__（取消设备绑定），支持未配置点位直接推送。
+	deviceID := strings.TrimSpace(in.GetDeviceId())
+	if deviceID == "" {
+		deviceID = util.Unassigned
+	}
+	// 非未分配设备时验证设备是否属于对应场站（禁止跨站绑定）。
+	if deviceID != util.Unassigned {
 		// 先查询出原有记录，获取其 station
 		existing, err := store.FindOne(l.ctx, id)
 		if err != nil {
 			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询点位映射失败")
 		}
-
-		// 如果不是 __unassigned__，验证设备属于该场站
-		if deviceID != util.Unassigned {
-			devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, existing.Station, []string{deviceID})
-			if err != nil {
-				return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询设备失败")
-			}
-			if _, exists := devices[deviceID]; !exists {
-				return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID,
-					"设备 "+deviceID+" 在场站 "+existing.Station+" 中不存在，不允许跨站绑定设备")
-			}
+		devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, existing.Station, []string{deviceID})
+		if err != nil {
+			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询设备失败")
 		}
+		if _, exists := devices[deviceID]; !exists {
+			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID,
+				"设备 "+deviceID+" 在场站 "+existing.Station+" 中不存在，不允许跨站绑定设备")
+		}
+	}
+	updates["device_id"] = deviceID
 
-		updates["device_id"] = deviceID
+	// 业务类型留空时恢复 __unassigned__。
+	businessType := strings.TrimSpace(in.GetBusinessType())
+	if businessType == "" {
+		businessType = util.Unassigned
 	}
-	if businessType := strings.TrimSpace(in.GetBusinessType()); businessType != "" {
-		updates["business_type"] = businessType
-	}
-	// 前端整条表单提交：未传按空串覆盖，传空串即清空名称。
+	updates["business_type"] = businessType
+
+	// 点位名称、备注与扩展字段整字段覆盖，留空即清空。
 	updates["point_name"] = strings.TrimSpace(in.GetPointName())
 	if in.EnablePush != nil {
 		updates["enable_push"] = int(in.GetEnablePush())
 	}
-	if description := strings.TrimSpace(in.GetDescription()); description != "" {
-		updates["description"] = description
-	}
-	if ext1 := strings.TrimSpace(in.GetExt1()); ext1 != "" {
-		updates["ext_1"] = ext1
-	}
-	if ext2 := strings.TrimSpace(in.GetExt2()); ext2 != "" {
-		updates["ext_2"] = ext2
-	}
-	if ext3 := strings.TrimSpace(in.GetExt3()); ext3 != "" {
-		updates["ext_3"] = ext3
-	}
-	if ext4 := strings.TrimSpace(in.GetExt4()); ext4 != "" {
-		updates["ext_4"] = ext4
-	}
-	if ext5 := strings.TrimSpace(in.GetExt5()); ext5 != "" {
-		updates["ext_5"] = ext5
-	}
+	updates["description"] = strings.TrimSpace(in.GetDescription())
+	updates["ext_1"] = strings.TrimSpace(in.GetExt1())
+	updates["ext_2"] = strings.TrimSpace(in.GetExt2())
+	updates["ext_3"] = strings.TrimSpace(in.GetExt3())
+	updates["ext_4"] = strings.TrimSpace(in.GetExt4())
+	updates["ext_5"] = strings.TrimSpace(in.GetExt5())
 	// 更新人取自调用上下文（用户或开放平台应用），不接受客户端入参。
 	if updateUser := currentOperator(l.ctx); updateUser != "" {
 		updates["update_user"] = updateUser

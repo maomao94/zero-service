@@ -292,7 +292,7 @@ func (r *MeetingRepo) CountRecordingsByMeetings(ctx context.Context, meetingNos 
 		Select("meeting_no, COUNT(*) AS count").
 		Where("meeting_no IN ?", meetingNos).
 		Group("meeting_no").
-		Scan(&rows).Error; err != nil {
+		Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range rows {

@@ -4,7 +4,7 @@ import { ReloadOutlined, ThunderboltOutlined, LineChartOutlined, BarChartOutline
 import ReactECharts from 'echarts-for-react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { StationItem, DeviceItem } from '../types'
+import type { StationItem } from '../types'
 
 interface Props {
   settings: Settings
@@ -15,37 +15,13 @@ interface Props {
 export function Dashboard({ settings, onNavigate, onError }: Props) {
   const [loading, setLoading] = useState(true)
   const [stations, setStations] = useState<StationItem[]>([])
-  const [devices, setDevices] = useState<DeviceItem[]>([])
   const [loadedAt, setLoadedAt] = useState('')
 
   async function load() {
     setLoading(true)
     try {
-      // 加载所有设备（listDevices 为常规分页，使用 pageNum/total）
-      const loadAllDevices = async (): Promise<DeviceItem[]> => {
-        const allDevices: DeviceItem[] = []
-        let pageNum = 1
-        let total = 0
-        do {
-          const res = await invoke<{ items: DeviceItem[]; total: number }>(
-            settings,
-            'iecscope.listDevices',
-            { pageSize: 200, pageNum }
-          )
-          allDevices.push(...(res.items ?? []))
-          total = res.total ?? 0
-          pageNum++
-        } while (allDevices.length < total)
-        return allDevices
-      }
-
-      const [stns, devs] = await Promise.all([
-        invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {}),
-        loadAllDevices(),
-      ])
-
+      const stns = await invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {})
       setStations(stns.items ?? [])
-      setDevices(devs)
       setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
       onError('')
     } catch (error) {
@@ -71,7 +47,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   const totalStations = stations.length
   const totalLinks = stations.reduce((sum, s) => sum + (Number(s.linkCount) || 0), 0)
   const totalPoints = stations.reduce((sum, s) => sum + (Number(s.pointCount) || 0), 0)
-  const totalDevices = devices.length
+  const totalDevices = stations.reduce((sum, s) => sum + (Number(s.deviceCount) || 0), 0)
 
   // 点位类型统计（从站点数据汇总）
   const stationChartOption = {

@@ -122,7 +122,18 @@ export function App() {
             onError={handleError}
             onOpenLinks={(id) => {
               setStationId(id)
+              setLinkId('')
               openPage('links')
+            }}
+            onOpenPoints={(id) => {
+              setStationId(id)
+              setLinkId('')
+              openPage('points')
+            }}
+            onOpenDevices={(id) => {
+              setStationId(id)
+              setLinkId('')
+              openPage('devices')
             }}
           />
         )
@@ -131,12 +142,20 @@ export function App() {
           <LinksPage
             settings={settings}
             stationId={stationId}
-            onStationChange={setStationId}
+            onStationChange={(value) => {
+              setStationId(value)
+              setLinkId('')
+            }}
             onError={handleError}
             onOpenPoints={(station, link) => {
               setStationId(station)
               setLinkId(link)
               openPage('points')
+            }}
+            onOpenDevices={(station, link) => {
+              setStationId(station)
+              setLinkId(link)
+              openPage('devices')
             }}
           />
         )
@@ -152,7 +171,18 @@ export function App() {
           />
         )
       case 'devices':
-        return <DevicesPage settings={settings} onError={handleError} />
+        return (
+          <DevicesPage
+            settings={settings}
+            stationId={stationId}
+            linkId={linkId}
+            onStationChange={(value) => {
+              setStationId(value)
+              setLinkId('')
+            }}
+            onError={handleError}
+          />
+        )
       case 'live':
         return (
           <LivePage

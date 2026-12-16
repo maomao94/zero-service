@@ -92,10 +92,10 @@ err := db.WithContext(ctx).Create(&device).Error
 
 ```go
 err := db.WithTenant(ctx).Find(&devices).Error
-err := db.Scopes(gormx.TenantScopeStrict(ctx)).Find(&devices).Error
+err := db.Scopes(gormx.TenantStrict(ctx)).Find(&devices).Error
 ```
 
-`TenantScope` 没有租户上下文时不过滤；`TenantScopeStrict` 没有租户上下文时返回空结果。
+`Tenant` 没有租户上下文时不过滤；`TenantStrict` 没有租户上下文时返回空结果；`TenantUnscoped` 同时放开软删除过滤并按租户条件限定。
 
 ## 常用操作
 

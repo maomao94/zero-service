@@ -1,4 +1,5 @@
 import { Descriptions, Modal } from 'antd'
+import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { PointMappingItem } from '../types'
 
 interface Props {
@@ -12,6 +13,7 @@ export function PointMappingDetailModal(props: Props) {
   const { record, onClose, businessTypeLabel } = props
   const bizLabel = (code?: string) => {
     if (!code) return '-'
+    if (code === UNASSIGNED_CODE) return '未分配'
     return businessTypeLabel ? businessTypeLabel(code) : code
   }
 
@@ -33,8 +35,8 @@ export function PointMappingDetailModal(props: Props) {
             { key: 'pointName', label: '点位名称', children: record.pointName || '-', span: 2 },
             { key: 'stationId', label: '场站', children: record.stationId || '-' },
             { key: 'linkKey', label: '装置业务键', children: <code>{record.linkKey || '-'}</code> },
-            { key: 'deviceId', label: '设备ID', children: record.deviceId || '-' },
-            { key: 'deviceName', label: '设备名称', children: record.deviceName || '-' },
+            { key: 'deviceId', label: '设备ID', children: displayUnassigned(record.deviceId) },
+            { key: 'deviceName', label: '设备名称', children: displayUnassigned(record.deviceName) },
             { key: 'businessType', label: '业务类型', children: bizLabel(record.businessType) },
             {
               key: 'enablePush',

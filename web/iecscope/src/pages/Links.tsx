@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Card, Button, Space, Statistic, Row, Col, Tooltip, message } from 'antd'
-import { SearchOutlined, LinkOutlined, ThunderboltOutlined, SendOutlined } from '@ant-design/icons'
+import { SearchOutlined, LinkOutlined, ThunderboltOutlined, SendOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
-import { LinkCommandModal, LINK_COMMAND_DEFS, StationSelect, ResizableTable } from '../components'
+import { LinkCommandModal, LINK_COMMAND_DEFS, LinkDetailModal, StationSelect, ResizableTable } from '../components'
 import type { LinkCommandDef } from '../components'
 
 interface Props {
@@ -14,6 +14,7 @@ interface Props {
   onStationChange: (value: string) => void
   onError: (message: string) => void
   onOpenPoints: (stationId: string, linkId: string) => void
+  onOpenDevices?: (stationId: string, linkId: string) => void
 }
 
 export function LinksPage(props: Props) {
@@ -22,6 +23,7 @@ export function LinksPage(props: Props) {
 
   // 装置目录每行就是目标装置，命令弹窗无需再选择装置
   const [pending, setPending] = useState<{ def: LinkCommandDef; link: LinkItem } | null>(null)
+  const [detailLink, setDetailLink] = useState<LinkItem | null>(null)
 
   async function query() {
     setLoading(true)
@@ -82,10 +84,19 @@ export function LinksPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 112,
+      width: 148,
       fixed: 'right',
       render: (_, record) => (
         <Space size={4}>
+          <Tooltip title="装置详情">
+            <Button
+              type="text"
+              aria-label="装置详情"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => setDetailLink(record)}
+            />
+          </Tooltip>
           <Tooltip title="查看点位">
             <Button
               type="text"
@@ -185,6 +196,30 @@ export function LinksPage(props: Props) {
           onClose={() => setPending(null)}
           onError={props.onError}
           onSent={() => props.onError('')}
+        />
+      )}
+
+      {detailLink && (
+        <LinkDetailModal
+          open
+          settings={props.settings}
+          stationId={detailLink.stationId}
+          linkKey={detailLink.linkKey}
+          linkId={detailLink.linkId}
+          onClose={() => setDetailLink(null)}
+          onError={props.onError}
+          onOpenPoints={(stationId, linkId) => {
+            setDetailLink(null)
+            props.onOpenPoints(stationId, linkId)
+          }}
+          onOpenDevices={
+            props.onOpenDevices
+              ? (stationId, linkId) => {
+                  setDetailLink(null)
+                  props.onOpenDevices?.(stationId, linkId)
+                }
+              : undefined
+          }
         />
       )}
     </div>

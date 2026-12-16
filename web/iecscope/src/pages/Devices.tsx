@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
@@ -10,15 +10,25 @@ import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
   settings: Settings
+  stationId: string
+  linkId: string
+  onStationChange: (value: string) => void
   onError: (message: string) => void
+}
+
+interface DeviceQueryOverrides {
+  stationId?: string
+  linkIds?: string[]
+  deviceIds?: string[]
+  pointIds?: string[]
 }
 
 export function DevicesPage(props: Props) {
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   // 筛选条件
-  const [stationId, setStationId] = useState('')
-  const [linkIds, setLinkIds] = useState<string[]>([])
+  const stationId = props.stationId
+  const [linkIds, setLinkIds] = useState<string[]>(props.linkId ? [props.linkId] : [])
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
@@ -49,17 +59,21 @@ export function DevicesPage(props: Props) {
   const [pointDetailRecord, setPointDetailRecord] = useState<PointMappingItem | null>(null)
 
   // 查询设备列表（常规分页）
-  async function queryDevices(page: number, size: number) {
+  async function queryDevices(page: number, size: number, overrides: DeviceQueryOverrides = {}) {
     setLoading(true)
+    const queryStationId = overrides.stationId ?? stationId
+    const queryLinkIds = overrides.linkIds ?? linkIds
+    const queryDeviceIds = overrides.deviceIds ?? deviceIds
+    const queryPointIds = overrides.pointIds ?? pointIds
     try {
       const res = await invoke<{ items: DeviceItem[]; total: number; pageNum: number; pageSize: number }>(
         props.settings,
         'iecscope.listDevices',
         {
-          stationId: stationId || undefined,
-          linkIds: linkIds.length > 0 ? linkIds : undefined,
-          deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
-          pointIds: pointIds.length > 0 ? pointIds : undefined,
+          stationId: queryStationId || undefined,
+          linkIds: queryLinkIds.length > 0 ? queryLinkIds : undefined,
+          deviceIds: queryDeviceIds.length > 0 ? queryDeviceIds : undefined,
+          pointIds: queryPointIds.length > 0 ? queryPointIds : undefined,
           keyword: keyword || undefined,
           pageSize: size,
           pageNum: page,
@@ -78,6 +92,24 @@ export function DevicesPage(props: Props) {
       setLoading(false)
     }
   }
+
+  // 从站点/装置详情跳转进入时，同步外部筛选条件并自动查询当前范围。
+  useEffect(() => {
+    const nextLinkIds = props.linkId ? [props.linkId] : []
+    setLinkIds(nextLinkIds)
+    setDeviceIds([])
+    setPointIds([])
+    setPageNum(1)
+    if (props.stationId || props.linkId) {
+      void queryDevices(1, pageSize, {
+        stationId: props.stationId,
+        linkIds: nextLinkIds,
+        deviceIds: [],
+        pointIds: [],
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.stationId, props.linkId])
 
   // 加载设备绑定的点位列表
   async function loadDevicePoints(device: DeviceItem, page: number, size: number) {
@@ -362,7 +394,7 @@ export function DevicesPage(props: Props) {
             <StationSelect
               settings={props.settings}
               value={stationId}
-              onChange={(val) => { setStationId(val || ''); setPageNum(1); }}
+              onChange={(val) => { props.onStationChange(val || ''); setPageNum(1); }}
               style={{ width: 200 }}
               placeholder="选择场站"
               allowClear

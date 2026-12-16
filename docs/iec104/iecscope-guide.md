@@ -143,8 +143,10 @@
 
 | 接口 | 解决的问题 | 典型使用者 |
 | --- | --- | --- |
-| `ListStations` | 有哪些站、每站装置数/点位数 | 首页、站点选择器 |
-| `ListLinks` | 某个站有哪些装置、每台装置点位数 | 装置列表、装置详情 |
+| `ListStations` | 有哪些站、每站装置数/点位数/设备数 | 首页、站点选择器 |
+| `ListLinks` | 某个站有哪些装置、每台装置点位数 | 装置列表 |
+| `GetStationDetail` | 单站点点位/设备/业务类型绑定计数 | 站点详情 |
+| `GetLinkDetail` | 单装置点位/设备/业务类型绑定计数 | 装置详情 |
 | `ListPoints` | 某个站/装置/设备下的点位映射（关系库口径） | 点位选择、组态、点位管理 |
 | `QueryLatest` | 一批点位或一个装置当前最新值 | 实时监视、装置快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
@@ -195,7 +197,7 @@
 
 **返回**
 
-`StationItem`：`station_id`、`link_count`、`point_count`。
+`StationItem`：`station_id`、`link_count`、`point_count`、`device_count`。
 
 > 站点目录是整体聚合结果，一次性返回全部站点，不分页。
 
@@ -209,6 +211,12 @@ FROM iec_device_point_mapping
 WHERE station <> ''
 GROUP BY station
 ORDER BY station;
+
+-- 设备数按站点从设备表汇总后合并
+SELECT station, COUNT(*) AS cnt
+FROM iec_device
+WHERE is_deleted = 0 AND station IN (...)
+GROUP BY station;
 ```
 
 ### 4.2 ListLinks：装置目录
@@ -251,6 +259,33 @@ LIMIT 1;
 ```
 
 
+### 4.2.1 GetStationDetail / GetLinkDetail：站点 / 装置详情
+
+**能做什么**
+
+- 站点详情/装置详情页展示点位、设备、业务类型的绑定情况，以及未绑定数量；
+- `station_id` 必填，装置详情还要求 `link_key` / `link_id` 至少传一个，统计始终收敛在单站点或单装置内，避免大站全表聚合。
+
+**计数口径**
+
+| 字段 | 口径 |
+| --- | --- |
+| `point_count` | 点位映射总数 |
+| `bound_point_count` | `device_id` 非空且不是 `__unassigned__` 的点位数 |
+| `unbound_point_count` | `device_id` 为空或为 `__unassigned__` 的点位数 |
+| `business_type_bound_point_count` | `business_type` 非空且不是 `__unassigned__` 的点位数 |
+| `business_type_unbound_point_count` | `business_type` 为空或为 `__unassigned__` 的点位数 |
+| 站点 `device_count` | `iec_device` 中该站点的设备总数 |
+| 站点 `bound_device_count` / `unbound_device_count` | 设备表中至少关联 1 个点位的设备数 / 没有任何关联点位的设备数 |
+| 装置 `device_count` | 该装置下点位关联的去重设备数（排除未分配设备） |
+
+**返回**
+
+- `GetStationDetailRes`：`station_id`、`link_count`、`point_count`、`device_count`、`bound_device_count`、`unbound_device_count`、`bound_point_count`、`unbound_point_count`、`business_type_bound_point_count`、`business_type_unbound_point_count`；
+- `GetLinkDetailRes`：`station_id`、`link_key`、`link_id`、`host`、`port`、`point_count`、`bound_point_count`、`unbound_point_count`、`device_count`、`business_type_bound_point_count`、`business_type_unbound_point_count`。
+
+> 点位映射表已增加联合索引 `idx_iec_device_point_mapping_station_binding (station, link_key, link_id, device_id)`，单站/单装置统计走索引范围扫描；已有生产库需执行对应 `CREATE INDEX` 迁移。
+
 ### 4.3 ListPoints：点位映射目录
 
 **能做什么**
@@ -277,7 +312,7 @@ LIMIT 1;
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description` 等映射全量字段。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
@@ -291,7 +326,8 @@ SELECT m.id, m.create_time, m.update_time,
        m.station AS station_id, m.link_key, m.link_id,
        m.host, m.port, m.point_id, m.coa, m.ioa,
        m.device_id, d.device_name, m.point_name,
-       m.business_type, m.enable_push, m.description
+       m.business_type, m.enable_push, m.description,
+       m.ext_1, m.ext_2, m.ext_3, m.ext_4, m.ext_5
 FROM iec_device_point_mapping m
 LEFT JOIN iec_device d
        ON d.station = m.station AND d.device_id = m.device_id

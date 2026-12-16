@@ -2,6 +2,7 @@ import { Select, Segmented, Tag, message } from 'antd'
 import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { displayUnassigned } from '../lib/format'
 import type { PointMappingItem } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { DetailCard, useDetailCard } from './DetailCard'
@@ -213,8 +214,8 @@ export function PointSelect(props: PointSelectProps) {
                       <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
                       <div><strong>所属站点：</strong>{p.stationId}</div>
                       <div><strong>所属装置：</strong>{p.linkKey}</div>
-                      <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
-                      <div><strong>设备名称：</strong>{p.deviceName || '-'}</div>
+                      <div><strong>设备ID：</strong>{displayUnassigned(p.deviceId)}</div>
+                      <div><strong>设备名称：</strong>{displayUnassigned(p.deviceName)}</div>
                       <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
                     </div>
                   ),

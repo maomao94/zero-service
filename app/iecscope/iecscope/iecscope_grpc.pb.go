@@ -21,6 +21,8 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	IecScope_ListStations_FullMethodName          = "/iecscope.IecScope/ListStations"
 	IecScope_ListLinks_FullMethodName             = "/iecscope.IecScope/ListLinks"
+	IecScope_GetStationDetail_FullMethodName      = "/iecscope.IecScope/GetStationDetail"
+	IecScope_GetLinkDetail_FullMethodName         = "/iecscope.IecScope/GetLinkDetail"
 	IecScope_ListPoints_FullMethodName            = "/iecscope.IecScope/ListPoints"
 	IecScope_QueryLatest_FullMethodName           = "/iecscope.IecScope/QueryLatest"
 	IecScope_QuerySeries_FullMethodName           = "/iecscope.IecScope/QuerySeries"
@@ -67,6 +69,10 @@ type IecScopeClient interface {
 	ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error)
+	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	GetStationDetail(ctx context.Context, in *GetStationDetailReq, opts ...grpc.CallOption) (*GetStationDetailRes, error)
+	// 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	GetLinkDetail(ctx context.Context, in *GetLinkDetailReq, opts ...grpc.CallOption) (*GetLinkDetailRes, error)
 	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(ctx context.Context, in *ListPointsReq, opts ...grpc.CallOption) (*ListPointsRes, error)
@@ -147,6 +153,26 @@ func (c *iecScopeClient) ListLinks(ctx context.Context, in *ListLinksReq, opts .
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListLinksRes)
 	err := c.cc.Invoke(ctx, IecScope_ListLinks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetStationDetail(ctx context.Context, in *GetStationDetailReq, opts ...grpc.CallOption) (*GetStationDetailRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetStationDetailRes)
+	err := c.cc.Invoke(ctx, IecScope_GetStationDetail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetLinkDetail(ctx context.Context, in *GetLinkDetailReq, opts ...grpc.CallOption) (*GetLinkDetailRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetLinkDetailRes)
+	err := c.cc.Invoke(ctx, IecScope_GetLinkDetail_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -386,6 +412,10 @@ type IecScopeServer interface {
 	ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error)
+	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	GetStationDetail(context.Context, *GetStationDetailReq) (*GetStationDetailRes, error)
+	// 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	GetLinkDetail(context.Context, *GetLinkDetailReq) (*GetLinkDetailRes, error)
 	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error)
@@ -457,6 +487,12 @@ func (UnimplementedIecScopeServer) ListStations(context.Context, *ListStationsRe
 }
 func (UnimplementedIecScopeServer) ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLinks not implemented")
+}
+func (UnimplementedIecScopeServer) GetStationDetail(context.Context, *GetStationDetailReq) (*GetStationDetailRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetStationDetail not implemented")
+}
+func (UnimplementedIecScopeServer) GetLinkDetail(context.Context, *GetLinkDetailReq) (*GetLinkDetailRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetLinkDetail not implemented")
 }
 func (UnimplementedIecScopeServer) ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPoints not implemented")
@@ -574,6 +610,42 @@ func _IecScope_ListLinks_Handler(srv interface{}, ctx context.Context, dec func(
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).ListLinks(ctx, req.(*ListLinksReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetStationDetail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStationDetailReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetStationDetail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetStationDetail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetStationDetail(ctx, req.(*GetStationDetailReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetLinkDetail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLinkDetailReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetLinkDetail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetLinkDetail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetLinkDetail(ctx, req.(*GetLinkDetailReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -970,6 +1042,14 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListLinks",
 			Handler:    _IecScope_ListLinks_Handler,
+		},
+		{
+			MethodName: "GetStationDetail",
+			Handler:    _IecScope_GetStationDetail_Handler,
+		},
+		{
+			MethodName: "GetLinkDetail",
+			Handler:    _IecScope_GetLinkDetail_Handler,
 		},
 		{
 			MethodName: "ListPoints",
