@@ -6992,23 +6992,25 @@ func (x *ListBusinessTypesRes) GetItems() []*BusinessTypeItem {
 	return nil
 }
 
-// ListDevicesReq 设备下拉请求。
+// ListDevicesReq 设备下拉与设备管理分页请求。
 type ListDevicesReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 组织编码过滤，可选。
 	DeptCode string `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
 	// 业务站点过滤，可选。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）过滤，可选，支持多选。
+	// 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
 	LinkIds []string `protobuf:"bytes,3,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
-	// 设备 ID / 名称关键字，可选。
+	// 设备 ID / 设备名称模糊匹配关键字，可选。
 	Keyword string `protobuf:"bytes,4,opt,name=keyword,proto3" json:"keyword,omitempty"`
-	// 每页条数，默认 50，最大 200。
+	// 每页条数，默认 50，最大 200；下拉按页继续加载、设备管理列表均使用常规分页。
 	PageSize int64 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// 页码，从 1 开始。
 	PageNum int64 `protobuf:"varint,6,opt,name=page_num,json=pageNum,proto3" json:"page_num,omitempty"`
-	// 点位过滤，可选：只返回包含这些点位的设备。
-	PointIds      []string `protobuf:"bytes,7,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
+	// 点位过滤，可选，支持多选：只返回包含这些点位的设备。
+	PointIds []string `protobuf:"bytes,7,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
+	// 业务设备标识过滤，可选，支持多选，最多 100 个。
+	DeviceIds     []string `protobuf:"bytes,8,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7088,6 +7090,13 @@ func (x *ListDevicesReq) GetPageNum() int64 {
 func (x *ListDevicesReq) GetPointIds() []string {
 	if x != nil {
 		return x.PointIds
+	}
+	return nil
+}
+
+func (x *ListDevicesReq) GetDeviceIds() []string {
+	if x != nil {
+		return x.DeviceIds
 	}
 	return nil
 }
@@ -7200,12 +7209,12 @@ func (x *DeviceItem) GetPointCount() int64 {
 	return 0
 }
 
-// ListDevicesRes 设备下拉响应。
+// ListDevicesRes 设备下拉与设备管理分页响应。
 type ListDevicesRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 设备项集合。
+	// 当前页设备项集合。
 	Items []*DeviceItem `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	// 满足条件的总条数。
+	// 满足筛选条件的总条数。
 	Total int64 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
 	// 当前页码。
 	PageNum int64 `protobuf:"varint,3,opt,name=page_num,json=pageNum,proto3" json:"page_num,omitempty"`
@@ -9377,7 +9386,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04sort\x18\x03 \x01(\x05R\x04sort\x12\x18\n" +
 	"\aenabled\x18\x04 \x01(\bR\aenabled\"H\n" +
 	"\x14ListBusinessTypesRes\x120\n" +
-	"\x05items\x18\x01 \x03(\v2\x1a.iecscope.BusinessTypeItemR\x05items\"\xd6\x01\n" +
+	"\x05items\x18\x01 \x03(\v2\x1a.iecscope.BusinessTypeItemR\x05items\"\xf5\x01\n" +
 	"\x0eListDevicesReq\x12\x1b\n" +
 	"\tdept_code\x18\x01 \x01(\tR\bdeptCode\x12\x1d\n" +
 	"\n" +
@@ -9386,7 +9395,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\akeyword\x18\x04 \x01(\tR\akeyword\x12\x1b\n" +
 	"\tpage_size\x18\x05 \x01(\x03R\bpageSize\x12\x19\n" +
 	"\bpage_num\x18\x06 \x01(\x03R\apageNum\x12\x1b\n" +
-	"\tpoint_ids\x18\a \x03(\tR\bpointIds\"\xf9\x01\n" +
+	"\tpoint_ids\x18\a \x03(\tR\bpointIds\x12\x1d\n" +
+	"\n" +
+	"device_ids\x18\b \x03(\tR\tdeviceIds\"\xf9\x01\n" +
 	"\n" +
 	"DeviceItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +

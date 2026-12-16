@@ -82,7 +82,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	}
 
 	store := NewIecDeviceStore(db)
-	options, _, err := store.ListDevices(ctx, "", "S1", nil, nil, "", 1, 10)
+	options, _, err := store.ListDevices(ctx, "", "S1", nil, nil, nil, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices: %v", err)
 	}
@@ -100,8 +100,17 @@ func TestIecDeviceListDevices(t *testing.T) {
 		t.Fatalf("D2 point_count = %d, want 1", byID["D2"].PointCount)
 	}
 
+	// 设备过滤：按设备 ID 多选。
+	options, _, err = store.ListDevices(ctx, "", "S1", []string{"D1"}, nil, nil, "", 1, 10)
+	if err != nil {
+		t.Fatalf("ListDevices by device: %v", err)
+	}
+	if len(options) != 1 || options[0].DeviceId != "D1" {
+		t.Fatalf("ListDevices by device = %+v, want D1", options)
+	}
+
 	// 点位过滤：只返回包含该点位的设备。
-	options, _, err = store.ListDevices(ctx, "", "S1", nil, []string{"p1"}, "", 1, 10)
+	options, _, err = store.ListDevices(ctx, "", "S1", nil, nil, []string{"p1"}, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices by point: %v", err)
 	}
@@ -110,7 +119,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	}
 
 	// 链路过滤：多选链路。
-	options, _, err = store.ListDevices(ctx, "", "S1", []string{"link-2"}, nil, "", 1, 10)
+	options, _, err = store.ListDevices(ctx, "", "S1", nil, []string{"link-2"}, nil, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices by link: %v", err)
 	}

@@ -279,6 +279,22 @@ func TestCompleteCoverage(t *testing.T) {
 		}
 		t.Logf("✓ 设备数: %d", devices.GetTotal())
 
+		// 按 device_ids 过滤（只返回这些设备）
+		deviceIDs := []string{devices.GetItems()[0].GetDeviceId()}
+		filteredDevices, err := NewListDevicesLogic(ctx, svcCtx).ListDevices(&iecscope.ListDevicesReq{
+			StationId: stationID,
+			DeviceIds: deviceIDs,
+			PageSize:  10,
+		})
+		if err != nil {
+			t.Fatalf("ListDevices(device_ids) failed: %v", err)
+		}
+		if filteredDevices.GetTotal() != 1 || len(filteredDevices.GetItems()) != 1 ||
+			filteredDevices.GetItems()[0].GetDeviceId() != deviceIDs[0] {
+			t.Fatalf("按设备过滤结果异常: %+v", filteredDevices)
+		}
+		t.Logf("✓ 按设备过滤: %d 条", filteredDevices.GetTotal())
+
 		// 关键字搜索
 		if len(devices.GetItems()) > 0 {
 			keyword := devices.GetItems()[0].GetDeviceId()[:5]

@@ -5,7 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem, PointMappingItem } from '../types'
-import { StationSelect, LinkSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -19,6 +19,7 @@ export function DevicesPage(props: Props) {
   // 筛选条件
   const [stationId, setStationId] = useState('')
   const [linkIds, setLinkIds] = useState<string[]>([])
+  const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
 
@@ -57,6 +58,7 @@ export function DevicesPage(props: Props) {
         {
           stationId: stationId || undefined,
           linkIds: linkIds.length > 0 ? linkIds : undefined,
+          deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
           pointIds: pointIds.length > 0 ? pointIds : undefined,
           keyword: keyword || undefined,
           pageSize: size,
@@ -375,9 +377,22 @@ export function DevicesPage(props: Props) {
               style={{ width: 360 }}
               allowClear
             />
+            <DeviceSelect
+              settings={props.settings}
+              stationId={stationId}
+              linkIds={linkIds}
+              value={deviceIds}
+              onChange={(val) => { setDeviceIds(val as string[]); setPageNum(1); }}
+              mode="tags"
+              placeholder="选择设备（可多选）"
+              style={{ width: 300 }}
+              allowClear
+            />
             <PointSelect
               settings={props.settings}
               stationId={stationId}
+              linkIds={linkIds}
+              deviceIds={deviceIds}
               value={pointIds}
               onChange={(val) => { setPointIds(val as string[]); setPageNum(1); }}
               mode="tags"

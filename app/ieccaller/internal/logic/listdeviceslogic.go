@@ -14,8 +14,11 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
-// maxFilterIDs 设备下拉链路/点位过滤的最大数量，与 iecscope Scope 保持一致。
+// maxFilterIDs 设备下拉链路/点位过滤的最大数量，与 iecscope ListDevices 保持一致。
 const maxFilterIDs = 200
+
+// maxDeviceFilterIDs 设备下拉设备 ID 过滤的最大数量，与 iecscope ListDevices 保持一致。
+const maxDeviceFilterIDs = 100
 
 type ListDevicesLogic struct {
 	ctx    context.Context
@@ -31,7 +34,7 @@ func NewListDevicesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListD
 	}
 }
 
-// ListDevices 分页返回设备下拉项，数据来自设备表。
+// ListDevices 分页返回设备项，供设备下拉与设备管理列表共用。
 func (l *ListDevicesLogic) ListDevices(in *ieccaller.ListDevicesReq) (*ieccaller.ListDevicesRes, error) {
 	pageNum, pageSize, err := normalizeDevicePage(in.GetPageNum(), in.GetPageSize())
 	if err != nil {
@@ -45,9 +48,14 @@ func (l *ListDevicesLogic) ListDevices(in *ieccaller.ListDevicesReq) (*ieccaller
 	if err != nil {
 		return nil, err
 	}
+	deviceIDs, err := normalizeFilterDeviceIDs(in.GetDeviceIds())
+	if err != nil {
+		return nil, err
+	}
 	items, total, err := l.svcCtx.IecDeviceStore.ListDevices(l.ctx,
 		strings.TrimSpace(in.GetDeptCode()),
 		strings.TrimSpace(in.GetStationId()),
+		deviceIDs,
 		linkIDs,
 		pointIDs,
 		strings.TrimSpace(in.GetKeyword()),
@@ -87,6 +95,30 @@ func normalizeDevicePage(page, size int64) (int64, int64, error) {
 		return 0, 0, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_RANGE, "pageSize 最大为 %d", maxSize)
 	}
 	return page, size, nil
+}
+
+// normalizeFilterDeviceIDs 与 iecscope 口径一致：去空白、去重、校验长度，最多 100 个。
+func normalizeFilterDeviceIDs(values []string) ([]string, error) {
+	if len(values) > maxDeviceFilterIDs {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_RANGE, "deviceIds 最多 %d 个", maxDeviceFilterIDs)
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if len(value) > util.DeviceIDMaxBytes {
+			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "deviceIds 单项长度不能超过 %d", util.DeviceIDMaxBytes)
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out, nil
 }
 
 // normalizeFilterLinkIDs 与 iecscope 口径一致：去空白、去重、校验格式，最多 200 个。

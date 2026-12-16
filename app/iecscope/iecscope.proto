@@ -61,7 +61,7 @@ service IecScope {
   rpc GetDataDictionary(GetDataDictionaryReq) returns (GetDataDictionaryRes);
   // 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
   rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
-  // 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
   // 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
   rpc ListTables(ListTablesReq) returns (ListTablesRes);
@@ -1450,22 +1450,24 @@ message ListBusinessTypesRes {
   repeated BusinessTypeItem items = 1 [json_name = "items"];
 }
 
-// ListDevicesReq 设备下拉请求。
+// ListDevicesReq 设备下拉与设备管理分页请求。
 message ListDevicesReq {
   // 组织编码过滤，可选。
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选，支持多选。
+  // 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
   repeated string link_ids = 3 [json_name = "linkIds"];
-  // 设备 ID / 名称关键字，可选。
+  // 设备 ID / 设备名称模糊匹配关键字，可选。
   string keyword = 4 [json_name = "keyword"];
-  // 每页条数，默认 50，最大 200。
+  // 每页条数，默认 50，最大 200；下拉按页继续加载、设备管理列表均使用常规分页。
   int64 page_size = 5 [json_name = "pageSize"];
   // 页码，从 1 开始。
   int64 page_num = 6 [json_name = "pageNum"];
-  // 点位过滤，可选：只返回包含这些点位的设备。
+  // 点位过滤，可选，支持多选：只返回包含这些点位的设备。
   repeated string point_ids = 7 [json_name = "pointIds"];
+  // 业务设备标识过滤，可选，支持多选，最多 100 个。
+  repeated string device_ids = 8 [json_name = "deviceIds"];
 }
 
 message DeviceItem {
@@ -1487,11 +1489,11 @@ message DeviceItem {
   int64 point_count = 8 [json_name = "pointCount"];
 }
 
-// ListDevicesRes 设备下拉响应。
+// ListDevicesRes 设备下拉与设备管理分页响应。
 message ListDevicesRes {
-  // 设备项集合。
+  // 当前页设备项集合。
   repeated DeviceItem items = 1 [json_name = "items"];
-  // 满足条件的总条数。
+  // 满足筛选条件的总条数。
   int64 total = 2 [json_name = "total"];
   // 当前页码。
   int64 page_num = 3 [json_name = "pageNum"];

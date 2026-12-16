@@ -102,7 +102,7 @@ type IecScopeClient interface {
 	GetDataDictionary(ctx context.Context, in *GetDataDictionaryReq, opts ...grpc.CallOption) (*GetDataDictionaryRes, error)
 	// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
 	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
-	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
 	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 	ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error)
@@ -421,7 +421,7 @@ type IecScopeServer interface {
 	GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error)
 	// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
 	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
-	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
 	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 	ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error)

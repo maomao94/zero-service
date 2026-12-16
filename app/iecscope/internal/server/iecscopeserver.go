@@ -119,7 +119,7 @@ func (s *IecScopeServer) ListBusinessTypes(ctx context.Context, in *iecscope.Lis
 	return l.ListBusinessTypes(in)
 }
 
-// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
 func (s *IecScopeServer) ListDevices(ctx context.Context, in *iecscope.ListDevicesReq) (*iecscope.ListDevicesRes, error) {
 	l := logic.NewListDevicesLogic(ctx, s.svcCtx)
 	return l.ListDevices(in)
