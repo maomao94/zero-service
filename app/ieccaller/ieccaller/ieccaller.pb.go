@@ -1616,22 +1616,23 @@ func (x *SendBitstringCommandReq) GetWithTime() bool {
 }
 
 type PbDevicePointMapping struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Id         int64                  `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
-	CreateTime string                 `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
-	UpdateTime string                 `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	CreateUser string                 `protobuf:"bytes,4,opt,name=create_user,json=createUser,proto3" json:"create_user,omitempty"`
-	UpdateUser string                 `protobuf:"bytes,5,opt,name=update_user,json=updateUser,proto3" json:"update_user,omitempty"`
-	DeptCode   string                 `protobuf:"bytes,6,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
-	Station    string                 `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
-	LinkId     string                 `protobuf:"bytes,8,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	Host       string                 `protobuf:"bytes,9,opt,name=host,proto3" json:"host,omitempty"`
-	Port       int64                  `protobuf:"varint,10,opt,name=port,proto3" json:"port,omitempty"`
-	PointId    string                 `protobuf:"bytes,11,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
-	Coa        int64                  `protobuf:"varint,12,opt,name=coa,proto3" json:"coa,omitempty"`
-	Ioa        int64                  `protobuf:"varint,13,opt,name=ioa,proto3" json:"ioa,omitempty"`
-	DeviceId   string                 `protobuf:"bytes,14,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	DeviceName string                 `protobuf:"bytes,15,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 主键 ID，关系库字符串 UUID。
+	Id         string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	CreateTime string `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	UpdateTime string `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	CreateUser string `protobuf:"bytes,4,opt,name=create_user,json=createUser,proto3" json:"create_user,omitempty"`
+	UpdateUser string `protobuf:"bytes,5,opt,name=update_user,json=updateUser,proto3" json:"update_user,omitempty"`
+	DeptCode   string `protobuf:"bytes,6,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	Station    string `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
+	LinkId     string `protobuf:"bytes,8,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	Host       string `protobuf:"bytes,9,opt,name=host,proto3" json:"host,omitempty"`
+	Port       int64  `protobuf:"varint,10,opt,name=port,proto3" json:"port,omitempty"`
+	PointId    string `protobuf:"bytes,11,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	Coa        int64  `protobuf:"varint,12,opt,name=coa,proto3" json:"coa,omitempty"`
+	Ioa        int64  `protobuf:"varint,13,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	DeviceId   string `protobuf:"bytes,14,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName string `protobuf:"bytes,15,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 点位名称，来自 iec_device_point_mapping.point_name；未配置为空。
 	PointName string `protobuf:"bytes,16,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务类型编码，来自 iec_business_type.code。
@@ -1677,11 +1678,11 @@ func (*PbDevicePointMapping) Descriptor() ([]byte, []int) {
 	return file_ieccaller_proto_rawDescGZIP(), []int{26}
 }
 
-func (x *PbDevicePointMapping) GetId() int64 {
+func (x *PbDevicePointMapping) GetId() string {
 	if x != nil {
 		return x.Id
 	}
-	return 0
+	return ""
 }
 
 func (x *PbDevicePointMapping) GetCreateTime() string {
@@ -4541,7 +4542,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x05value\x18\x05 \x01(\x04R\x05value\x12\x1b\n" +
 	"\twith_time\x18\x06 \x01(\bR\bwithTime\"\x8a\x05\n" +
 	"\x14PbDevicePointMapping\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\x03R\x02id\x12\x1f\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcreate_time\x18\x02 \x01(\tR\n" +
 	"createTime\x12\x1f\n" +
 	"\vupdate_time\x18\x03 \x01(\tR\n" +
