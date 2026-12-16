@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	// 存储统计以最新版 TDengine 为唯一基线（当前 3.4；测试环境 3.3.8.8 已提供
+	// 存储统计以最新版 TDengine 为唯一基线（当前 3.4.4.2；3.3.8.8 起已提供
 	// information_schema.ins_disk_usage）。不实现旧版本系统表缺失时的兼容/降级路径，
 	// 磁盘统计查询失败会让整个请求失败。
 	// defaultMetricsTimeout 单张超表数据指标默认超时。

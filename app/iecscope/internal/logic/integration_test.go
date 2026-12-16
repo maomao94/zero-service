@@ -17,14 +17,17 @@ import (
 	"zero-service/model"
 )
 
-// newIntegrationContext 创建连接真实 TDengine 的测试上下文。
-// 通过 IEC_SCOPE_TEST_DSN 开启，CI 默认跳过。
-// 目录接口已改关系库，需额外设置 IEC_SCOPE_TEST_RELATION_DSN 才能跑目录相关断言。
+// newIntegrationContext 创建连接真实 TDengine 与关系库的测试上下文。
+// 需同时设置 IEC_SCOPE_TEST_DSN 与 IEC_SCOPE_TEST_RELATION_DSN，CI 默认跳过。
 func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 	t.Helper()
 	dsn := os.Getenv("IEC_SCOPE_TEST_DSN")
 	if dsn == "" {
 		t.Skip("IEC_SCOPE_TEST_DSN 未设置，跳过集成测试")
+	}
+	relationDSN := os.Getenv("IEC_SCOPE_TEST_RELATION_DSN")
+	if relationDSN == "" {
+		t.Skip("IEC_SCOPE_TEST_RELATION_DSN 未设置，跳过集成测试")
 	}
 	db, err := tsdbx.NewDB(tsdbx.Config{
 		Type:     string(tsdbx.TypeTDengine),
@@ -36,30 +39,27 @@ func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 
-	svcCtx := &svc.ServiceContext{Config: config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true}, DB: db}
-	if relationDSN := os.Getenv("IEC_SCOPE_TEST_RELATION_DSN"); relationDSN != "" {
-		relationDB := gormx.MustOpenWithConf(gormx.Config{DataSource: relationDSN})
-		relationDB.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
-		t.Cleanup(func() {
-			if sqlDB, err := relationDB.DB.DB(); err == nil {
-				_ = sqlDB.Close()
-			}
-		})
-		svcCtx.RelationDB = relationDB
-		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(relationDB)
-		svcCtx.IecDeviceStore = model.NewIecDeviceStore(relationDB)
+	relationDB := gormx.MustOpenWithConf(gormx.Config{DataSource: relationDSN})
+	relationDB.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
+	t.Cleanup(func() {
+		if sqlDB, err := relationDB.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	return &svc.ServiceContext{
+		Config:                  config.Config{Tsdb: tsdbx.Config{DBName: "iec104"}, RawQueryEnabled: true},
+		DB:                      db,
+		RelationDB:              relationDB,
+		BusinessTypeStore:       model.NewBusinessTypeStore(relationDB),
+		DevicePointMappingStore: model.NewDevicePointMappingStore(relationDB),
+		IecDeviceStore:          model.NewIecDeviceStore(relationDB),
 	}
-	return svcCtx
 }
 
 // TestIntegrationQueries 对真实 TDengine 跑一遍全部查询接口。
 func TestIntegrationQueries(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()
-
-	if svcCtx.DevicePointMappingStore == nil {
-		t.Skip("IEC_SCOPE_TEST_RELATION_DSN 未设置，目录接口依赖关系库，跳过集成测试")
-	}
 
 	stations, err := NewListStationsLogic(ctx, svcCtx).ListStations(&iecscope.ListStationsReq{})
 	if err != nil {
@@ -116,6 +116,7 @@ func TestIntegrationQueries(t *testing.T) {
 	end := carbonx.FormatDateTime(now)
 
 	series, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+		PointType: floatPt,
 		PointId:   first.GetPointId(),
 		StartTime: start,
 		EndTime:   end,
@@ -127,7 +128,8 @@ func TestIntegrationQueries(t *testing.T) {
 	t.Logf("series points=%d", len(series.GetPoints()))
 
 	records, err := NewQueryRecordsLogic(ctx, svcCtx).QueryRecords(&iecscope.QueryRecordsReq{
-		PointId:   first.GetPointId(),
+		PointType: floatPt,
+		PointIds:  []string{first.GetPointId()},
 		StartTime: start,
 		EndTime:   end,
 		PageSize:  10,
@@ -208,20 +210,28 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Fatalf("ListPoints single: %v", err)
 	}
 	if len(singlePoints.GetItems()) > 0 {
-		singleDownsample, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
-			PointId:   singlePoints.GetItems()[0].GetPointId(),
-			StartTime: start,
-			EndTime:   end,
-			PageSize:  10,
-			Downsample: &iecscope.Downsample{
-				Interval: "1h",
-				Func:     iecscope.AggregateFunc_AGG_FUNC_AVG,
-			},
-		})
-		if err != nil {
-			t.Fatalf("QuerySeries single downsample: %v", err)
+		singlePointID := singlePoints.GetItems()[0].GetPointId()
+		singleInfo, singleFound, singleErr := resolvePointInfo(ctx, svcCtx.DB, singlePointID)
+		if singleErr != nil {
+			t.Fatalf("resolve single point type: %v", singleErr)
 		}
-		t.Logf("single downsample points=%d", len(singleDownsample.GetPoints()))
+		if singleFound {
+			singleDownsample, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+				PointType: singleInfo.pointType,
+				PointId:   singlePointID,
+				StartTime: start,
+				EndTime:   end,
+				PageSize:  10,
+				Downsample: &iecscope.Downsample{
+					Interval: "1h",
+					Func:     iecscope.AggregateFunc_AGG_FUNC_AVG,
+				},
+			})
+			if err != nil {
+				t.Fatalf("QuerySeries single downsample: %v", err)
+			}
+			t.Logf("single downsample points=%d", len(singleDownsample.GetPoints()))
+		}
 	}
 
 	// 第二页点位管理（常规分页）
@@ -265,6 +275,7 @@ func TestIntegrationQueries(t *testing.T) {
 	if len(floatPoints.GetItems()) > 0 {
 		floatPoint := floatPoints.GetItems()[0]
 		downsampled, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+			PointType: floatPt,
 			PointId:   floatPoint.GetPointId(),
 			StartTime: start,
 			EndTime:   end,

@@ -710,24 +710,26 @@ type PointItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 点位全局唯一标识。
 	PointId string `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 点位名称，来自关系库 iec_device_point_mapping；未配置为空。
+	PointName string `protobuf:"bytes,2,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务站点标识。
-	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	StationId string `protobuf:"bytes,3,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// 装置（采集链路）技术标识，由 link_key 派生。
-	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 点位业务分类。
-	PointType PointType `protobuf:"varint,4,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
+	PointType PointType `protobuf:"varint,5,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 主值类型。
-	ValueType PointValueType `protobuf:"varint,5,opt,name=value_type,json=valueType,proto3,enum=iecscope.PointValueType" json:"value_type,omitempty"`
+	ValueType PointValueType `protobuf:"varint,6,opt,name=value_type,json=valueType,proto3,enum=iecscope.PointValueType" json:"value_type,omitempty"`
 	// 104 公共地址。
-	Coa uint32 `protobuf:"varint,6,opt,name=coa,proto3" json:"coa,omitempty"`
+	Coa uint32 `protobuf:"varint,7,opt,name=coa,proto3" json:"coa,omitempty"`
 	// 104 信息对象地址。
-	Ioa uint32 `protobuf:"varint,7,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	Ioa uint32 `protobuf:"varint,8,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 业务设备标识，未配置为 __unassigned__。
-	DeviceId string `protobuf:"bytes,8,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,9,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 业务设备名称，未配置为空。
-	DeviceName string `protobuf:"bytes,9,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,10,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务类型编码，未配置为 __unassigned__。
-	BusinessType  string `protobuf:"bytes,10,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType  string `protobuf:"bytes,11,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -765,6 +767,13 @@ func (*PointItem) Descriptor() ([]byte, []int) {
 func (x *PointItem) GetPointId() string {
 	if x != nil {
 		return x.PointId
+	}
+	return ""
+}
+
+func (x *PointItem) GetPointName() string {
+	if x != nil {
+		return x.PointName
 	}
 	return ""
 }
@@ -835,7 +844,7 @@ func (x *PointItem) GetBusinessType() string {
 // PointRecord 一条点位记录：公共头 + 类型专属信息体。
 //
 // 数据类查询一次只查一种 point_type，记录内容由 point_type 决定：
-//   - 公共头字段（1~15）所有类型都有；
+//   - 公共头字段（1~16）所有类型都有；
 //   - body 按 point_type 命中 12 个信息体之一，字段名、编号与
 //     facade/streamevent/streamevent.proto 的同名 message 完全一致。
 //
@@ -857,33 +866,35 @@ type PointRecord struct {
 	Ts string `protobuf:"bytes,1,opt,name=ts,proto3" json:"ts,omitempty"`
 	// 点位全局唯一标识。
 	PointId string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 点位名称，来自关系库 iec_device_point_mapping；未配置为空。
+	PointName string `protobuf:"bytes,3,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务站点标识。
-	StationId string `protobuf:"bytes,3,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	StationId string `protobuf:"bytes,4,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// 装置（采集链路）技术标识，由 link_key 派生。
-	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	LinkId string `protobuf:"bytes,5,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 业务设备标识，未配置时为空。
-	DeviceId string `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 104 公共地址。
-	Coa uint32 `protobuf:"varint,6,opt,name=coa,proto3" json:"coa,omitempty"`
+	Coa uint32 `protobuf:"varint,7,opt,name=coa,proto3" json:"coa,omitempty"`
 	// 104 信息对象地址。
-	Ioa uint32 `protobuf:"varint,7,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	Ioa uint32 `protobuf:"varint,8,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 传送原因 (Cause of Transmission)，取值 1~47。
-	Cot int32 `protobuf:"varint,8,opt,name=cot,proto3" json:"cot,omitempty"`
+	Cot int32 `protobuf:"varint,9,opt,name=cot,proto3" json:"cot,omitempty"`
 	// IEC 104 类型英文名。
-	Asdu string `protobuf:"bytes,9,opt,name=asdu,proto3" json:"asdu,omitempty"`
+	Asdu string `protobuf:"bytes,10,opt,name=asdu,proto3" json:"asdu,omitempty"`
 	// IEC 104 类型标识符。
-	AsduTypeId int32 `protobuf:"varint,10,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
+	AsduTypeId int32 `protobuf:"varint,11,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
 	// 信息体时标原文，无时标 ASDU 为空。
-	BodyTime string `protobuf:"bytes,11,opt,name=body_time,json=bodyTime,proto3" json:"body_time,omitempty"`
+	BodyTime string `protobuf:"bytes,12,opt,name=body_time,json=bodyTime,proto3" json:"body_time,omitempty"`
 	// 完整协议 body JSON（采集侧原始报文，含派生字段）。
 	// 派生字段需要从它解析，因此记录类接口始终返回。
-	BodyRaw string `protobuf:"bytes,12,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
+	BodyRaw string `protobuf:"bytes,13,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
 	// 点位业务分类，同时决定 body 的取值分支。
-	PointType PointType `protobuf:"varint,13,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
+	PointType PointType `protobuf:"varint,14,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 业务设备名称，未配置为空。
-	DeviceName string `protobuf:"bytes,14,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,15,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务类型编码，未配置为 __unassigned__。
-	BusinessType string `protobuf:"bytes,15,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType string `protobuf:"bytes,16,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// ==== 类型专属信息体 ====
 	// 按 point_type 命中一个分支，与 body_raw 解析出的结构等价。
 	//
@@ -946,6 +957,13 @@ func (x *PointRecord) GetTs() string {
 func (x *PointRecord) GetPointId() string {
 	if x != nil {
 		return x.PointId
+	}
+	return ""
+}
+
+func (x *PointRecord) GetPointName() string {
+	if x != nil {
+		return x.PointName
 	}
 	return ""
 }
@@ -1162,62 +1180,62 @@ type isPointRecord_Body interface {
 
 type PointRecord_SinglePoint struct {
 	// 单点遥信，point_type 0。
-	SinglePoint *SinglePointInfo `protobuf:"bytes,16,opt,name=single_point,json=singlePoint,proto3,oneof"`
+	SinglePoint *SinglePointInfo `protobuf:"bytes,17,opt,name=single_point,json=singlePoint,proto3,oneof"`
 }
 
 type PointRecord_DoublePoint struct {
 	// 双点遥信，point_type 1。
-	DoublePoint *DoublePointInfo `protobuf:"bytes,17,opt,name=double_point,json=doublePoint,proto3,oneof"`
+	DoublePoint *DoublePointInfo `protobuf:"bytes,18,opt,name=double_point,json=doublePoint,proto3,oneof"`
 }
 
 type PointRecord_MeasuredScaled struct {
 	// 标度化遥测，point_type 2。
-	MeasuredScaled *MeasuredValueScaledInfo `protobuf:"bytes,18,opt,name=measured_scaled,json=measuredScaled,proto3,oneof"`
+	MeasuredScaled *MeasuredValueScaledInfo `protobuf:"bytes,19,opt,name=measured_scaled,json=measuredScaled,proto3,oneof"`
 }
 
 type PointRecord_MeasuredNormal struct {
 	// 归一化遥测，point_type 3。
-	MeasuredNormal *MeasuredValueNormalInfo `protobuf:"bytes,19,opt,name=measured_normal,json=measuredNormal,proto3,oneof"`
+	MeasuredNormal *MeasuredValueNormalInfo `protobuf:"bytes,20,opt,name=measured_normal,json=measuredNormal,proto3,oneof"`
 }
 
 type PointRecord_StepPosition struct {
 	// 步位置，point_type 4。
-	StepPosition *StepPositionInfo `protobuf:"bytes,20,opt,name=step_position,json=stepPosition,proto3,oneof"`
+	StepPosition *StepPositionInfo `protobuf:"bytes,21,opt,name=step_position,json=stepPosition,proto3,oneof"`
 }
 
 type PointRecord_BitString32 struct {
 	// 32 位比特串，point_type 5。
-	BitString32 *BitString32Info `protobuf:"bytes,21,opt,name=bit_string32,json=bitString32,proto3,oneof"`
+	BitString32 *BitString32Info `protobuf:"bytes,22,opt,name=bit_string32,json=bitString32,proto3,oneof"`
 }
 
 type PointRecord_MeasuredFloat struct {
 	// 短浮点遥测，point_type 6。
-	MeasuredFloat *MeasuredValueFloatInfo `protobuf:"bytes,22,opt,name=measured_float,json=measuredFloat,proto3,oneof"`
+	MeasuredFloat *MeasuredValueFloatInfo `protobuf:"bytes,23,opt,name=measured_float,json=measuredFloat,proto3,oneof"`
 }
 
 type PointRecord_Counter struct {
 	// 累计量，point_type 7。
-	Counter *BinaryCounterReadingInfo `protobuf:"bytes,23,opt,name=counter,proto3,oneof"`
+	Counter *BinaryCounterReadingInfo `protobuf:"bytes,24,opt,name=counter,proto3,oneof"`
 }
 
 type PointRecord_ProtectionEvent struct {
 	// 继电保护事件，point_type 8。
-	ProtectionEvent *EventOfProtectionEquipmentInfo `protobuf:"bytes,24,opt,name=protection_event,json=protectionEvent,proto3,oneof"`
+	ProtectionEvent *EventOfProtectionEquipmentInfo `protobuf:"bytes,25,opt,name=protection_event,json=protectionEvent,proto3,oneof"`
 }
 
 type PointRecord_PackedStartEvent struct {
 	// 继电保护成组启动事件，point_type 9。
-	PackedStartEvent *PackedStartEventsOfProtectionEquipmentInfo `protobuf:"bytes,25,opt,name=packed_start_event,json=packedStartEvent,proto3,oneof"`
+	PackedStartEvent *PackedStartEventsOfProtectionEquipmentInfo `protobuf:"bytes,26,opt,name=packed_start_event,json=packedStartEvent,proto3,oneof"`
 }
 
 type PointRecord_PackedOutputCircuit struct {
 	// 继电保护成组输出电路，point_type 10。
-	PackedOutputCircuit *PackedOutputCircuitInfo `protobuf:"bytes,26,opt,name=packed_output_circuit,json=packedOutputCircuit,proto3,oneof"`
+	PackedOutputCircuit *PackedOutputCircuitInfo `protobuf:"bytes,27,opt,name=packed_output_circuit,json=packedOutputCircuit,proto3,oneof"`
 }
 
 type PointRecord_PackedSinglePoint struct {
 	// 带变位检出的成组单点，point_type 11。
-	PackedSinglePoint *PackedSinglePointWithSCDInfo `protobuf:"bytes,27,opt,name=packed_single_point,json=packedSinglePoint,proto3,oneof"`
+	PackedSinglePoint *PackedSinglePointWithSCDInfo `protobuf:"bytes,28,opt,name=packed_single_point,json=packedSinglePoint,proto3,oneof"`
 }
 
 func (*PointRecord_SinglePoint) isPointRecord_Body() {}
@@ -2498,24 +2516,40 @@ type PackedStartEventsOfProtectionEquipmentInfo struct {
 	Ioa uint32 `protobuf:"varint,1,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 成组启动事件位串，按设备点表解释。
 	Event uint32 `protobuf:"varint,2,opt,name=event,proto3" json:"event,omitempty"`
+	// 总启动标志，取自 body_raw。
+	Gs bool `protobuf:"varint,3,opt,name=gs,proto3" json:"gs,omitempty"`
+	// A 相保护启动标志，取自 body_raw。
+	Sl1 bool `protobuf:"varint,4,opt,name=sl1,proto3" json:"sl1,omitempty"`
+	// B 相保护启动标志，取自 body_raw。
+	Sl2 bool `protobuf:"varint,5,opt,name=sl2,proto3" json:"sl2,omitempty"`
+	// C 相保护启动标志，取自 body_raw。
+	Sl3 bool `protobuf:"varint,6,opt,name=sl3,proto3" json:"sl3,omitempty"`
+	// 接地电流保护启动标志，取自 body_raw。
+	Sie bool `protobuf:"varint,7,opt,name=sie,proto3" json:"sie,omitempty"`
+	// 反向保护启动标志，取自 body_raw。
+	Srd bool `protobuf:"varint,8,opt,name=srd,proto3" json:"srd,omitempty"`
+	// 保留位 BS2[7]，取自 body_raw。
+	Res1 bool `protobuf:"varint,9,opt,name=res1,proto3" json:"res1,omitempty"`
+	// 保留位 BS2[8]，取自 body_raw。
+	Res2 bool `protobuf:"varint,10,opt,name=res2,proto3" json:"res2,omitempty"`
 	// 保护事件品质描述字原始值。
-	Qdp uint32 `protobuf:"varint,3,opt,name=qdp,proto3" json:"qdp,omitempty"`
+	Qdp uint32 `protobuf:"varint,11,opt,name=qdp,proto3" json:"qdp,omitempty"`
 	// 保护事件品质描述字符串，取自 body_raw。
-	QdpDesc string `protobuf:"bytes,4,opt,name=qdp_desc,json=qdpDesc,proto3" json:"qdp_desc,omitempty"`
+	QdpDesc string `protobuf:"bytes,12,opt,name=qdp_desc,json=qdpDesc,proto3" json:"qdp_desc,omitempty"`
 	// 动作时间无效标志。
-	Ei bool `protobuf:"varint,5,opt,name=ei,proto3" json:"ei,omitempty"`
+	Ei bool `protobuf:"varint,13,opt,name=ei,proto3" json:"ei,omitempty"`
 	// 闭锁标志。
-	Bl bool `protobuf:"varint,6,opt,name=bl,proto3" json:"bl,omitempty"`
+	Bl bool `protobuf:"varint,14,opt,name=bl,proto3" json:"bl,omitempty"`
 	// 取代标志。
-	Sb bool `protobuf:"varint,7,opt,name=sb,proto3" json:"sb,omitempty"`
+	Sb bool `protobuf:"varint,15,opt,name=sb,proto3" json:"sb,omitempty"`
 	// 非当前值标志。
-	Nt bool `protobuf:"varint,8,opt,name=nt,proto3" json:"nt,omitempty"`
+	Nt bool `protobuf:"varint,16,opt,name=nt,proto3" json:"nt,omitempty"`
 	// 无效标志。
-	Iv bool `protobuf:"varint,9,opt,name=iv,proto3" json:"iv,omitempty"`
+	Iv bool `protobuf:"varint,17,opt,name=iv,proto3" json:"iv,omitempty"`
 	// 事件经过时间，单位毫秒；不能当绝对时间使用。
-	Msec uint32 `protobuf:"varint,10,opt,name=msec,proto3" json:"msec,omitempty"`
+	Msec uint32 `protobuf:"varint,18,opt,name=msec,proto3" json:"msec,omitempty"`
 	// 信息体时标。
-	Time          string `protobuf:"bytes,11,opt,name=time,proto3" json:"time,omitempty"`
+	Time          string `protobuf:"bytes,19,opt,name=time,proto3" json:"time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2562,6 +2596,62 @@ func (x *PackedStartEventsOfProtectionEquipmentInfo) GetEvent() uint32 {
 		return x.Event
 	}
 	return 0
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetGs() bool {
+	if x != nil {
+		return x.Gs
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSl1() bool {
+	if x != nil {
+		return x.Sl1
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSl2() bool {
+	if x != nil {
+		return x.Sl2
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSl3() bool {
+	if x != nil {
+		return x.Sl3
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSie() bool {
+	if x != nil {
+		return x.Sie
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetSrd() bool {
+	if x != nil {
+		return x.Srd
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetRes1() bool {
+	if x != nil {
+		return x.Res1
+	}
+	return false
+}
+
+func (x *PackedStartEventsOfProtectionEquipmentInfo) GetRes2() bool {
+	if x != nil {
+		return x.Res2
+	}
+	return false
 }
 
 func (x *PackedStartEventsOfProtectionEquipmentInfo) GetQdp() uint32 {
@@ -2642,24 +2732,32 @@ type PackedOutputCircuitInfo struct {
 	Cl2 bool `protobuf:"varint,5,opt,name=cl2,proto3" json:"cl2,omitempty"`
 	// `true`=C 相保护命令输出至输出电路，取自 body_raw。
 	Cl3 bool `protobuf:"varint,6,opt,name=cl3,proto3" json:"cl3,omitempty"`
+	// 保留位 BS4[5]，取自 body_raw。
+	Res1 bool `protobuf:"varint,7,opt,name=res1,proto3" json:"res1,omitempty"`
+	// 保留位 BS4[6]，取自 body_raw。
+	Res2 bool `protobuf:"varint,8,opt,name=res2,proto3" json:"res2,omitempty"`
+	// 保留位 BS4[7]，取自 body_raw。
+	Res3 bool `protobuf:"varint,9,opt,name=res3,proto3" json:"res3,omitempty"`
+	// 保留位 BS4[8]，取自 body_raw。
+	Res4 bool `protobuf:"varint,10,opt,name=res4,proto3" json:"res4,omitempty"`
 	// 保护事件品质描述字原始值。
-	Qdp uint32 `protobuf:"varint,7,opt,name=qdp,proto3" json:"qdp,omitempty"`
+	Qdp uint32 `protobuf:"varint,11,opt,name=qdp,proto3" json:"qdp,omitempty"`
 	// 保护事件品质描述字符串，取自 body_raw。
-	QdpDesc string `protobuf:"bytes,8,opt,name=qdp_desc,json=qdpDesc,proto3" json:"qdp_desc,omitempty"`
+	QdpDesc string `protobuf:"bytes,12,opt,name=qdp_desc,json=qdpDesc,proto3" json:"qdp_desc,omitempty"`
 	// 动作时间无效标志。
-	Ei bool `protobuf:"varint,9,opt,name=ei,proto3" json:"ei,omitempty"`
+	Ei bool `protobuf:"varint,13,opt,name=ei,proto3" json:"ei,omitempty"`
 	// 闭锁标志。
-	Bl bool `protobuf:"varint,10,opt,name=bl,proto3" json:"bl,omitempty"`
+	Bl bool `protobuf:"varint,14,opt,name=bl,proto3" json:"bl,omitempty"`
 	// 取代标志。
-	Sb bool `protobuf:"varint,11,opt,name=sb,proto3" json:"sb,omitempty"`
+	Sb bool `protobuf:"varint,15,opt,name=sb,proto3" json:"sb,omitempty"`
 	// 非当前值标志。
-	Nt bool `protobuf:"varint,12,opt,name=nt,proto3" json:"nt,omitempty"`
+	Nt bool `protobuf:"varint,16,opt,name=nt,proto3" json:"nt,omitempty"`
 	// 无效标志。
-	Iv bool `protobuf:"varint,13,opt,name=iv,proto3" json:"iv,omitempty"`
+	Iv bool `protobuf:"varint,17,opt,name=iv,proto3" json:"iv,omitempty"`
 	// 事件经过时间，单位毫秒；不能当绝对时间使用。
-	Msec uint32 `protobuf:"varint,14,opt,name=msec,proto3" json:"msec,omitempty"`
+	Msec uint32 `protobuf:"varint,18,opt,name=msec,proto3" json:"msec,omitempty"`
 	// 信息体时标。
-	Time          string `protobuf:"bytes,15,opt,name=time,proto3" json:"time,omitempty"`
+	Time          string `protobuf:"bytes,19,opt,name=time,proto3" json:"time,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2732,6 +2830,34 @@ func (x *PackedOutputCircuitInfo) GetCl2() bool {
 func (x *PackedOutputCircuitInfo) GetCl3() bool {
 	if x != nil {
 		return x.Cl3
+	}
+	return false
+}
+
+func (x *PackedOutputCircuitInfo) GetRes1() bool {
+	if x != nil {
+		return x.Res1
+	}
+	return false
+}
+
+func (x *PackedOutputCircuitInfo) GetRes2() bool {
+	if x != nil {
+		return x.Res2
+	}
+	return false
+}
+
+func (x *PackedOutputCircuitInfo) GetRes3() bool {
+	if x != nil {
+		return x.Res3
+	}
+	return false
+}
+
+func (x *PackedOutputCircuitInfo) GetRes4() bool {
+	if x != nil {
+		return x.Res4
 	}
 	return false
 }
@@ -3307,7 +3433,7 @@ type ListPointsReq struct {
 	DeviceId string `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 业务类型编码过滤，可选。
 	BusinessType string `protobuf:"bytes,6,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
-	// 关键字：点位 ID / 设备 ID / 设备名称模糊匹配，可选，优先级低于 point_ids。
+	// 关键字：点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，可选，优先级低于 point_ids。
 	Keyword string `protobuf:"bytes,7,opt,name=keyword,proto3" json:"keyword,omitempty"`
 	// 每页条数，默认 50，最大 200。
 	PageSize int64 `protobuf:"varint,100,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -3793,25 +3919,29 @@ func (x *SeriesPoint) GetValueType() PointValueType {
 // QuerySeriesReq 单点位曲线请求。
 type QuerySeriesReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// 点位类型，必填；前端必须先选类型再选点位。
+	// 用于直接定位超表与主值列，服务端不再反查点位所属超表。
+	// proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+	PointType PointType `protobuf:"varint,1,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 点位全局唯一标识。
-	PointId string `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	PointId string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限。
-	StartTime string `protobuf:"bytes,2,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// 结束时间，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
-	EndTime string `protobuf:"bytes,3,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	EndTime string `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// 每页点数，默认 2000，最大 10000。
-	PageSize int64 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageSize int64 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// 上一页返回的游标，首页为空。
-	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// 是否按时间倒序。
-	Desc bool `protobuf:"varint,6,opt,name=desc,proto3" json:"desc,omitempty"`
+	Desc bool `protobuf:"varint,7,opt,name=desc,proto3" json:"desc,omitempty"`
 	// 降采样参数。
 	//
 	// - 为空（null）或 interval 为空时：返回原始时序点，不聚合，适合数据点较少或需要精确值的场景；
 	// - 指定 interval 和 func 时：按窗口聚合返回，大幅减少数据点数量，适合长时间范围曲线展示。
 	//
 	// 示例：interval="5m" func=AVG 表示每5分钟窗口取平均值。
-	Downsample    *Downsample `protobuf:"bytes,7,opt,name=downsample,proto3" json:"downsample,omitempty"`
+	Downsample    *Downsample `protobuf:"bytes,8,opt,name=downsample,proto3" json:"downsample,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3844,6 +3974,13 @@ func (x *QuerySeriesReq) ProtoReflect() protoreflect.Message {
 // Deprecated: Use QuerySeriesReq.ProtoReflect.Descriptor instead.
 func (*QuerySeriesReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *QuerySeriesReq) GetPointType() PointType {
+	if x != nil {
+		return x.PointType
+	}
+	return PointType_POINT_TYPE_SINGLE_POINT
 }
 
 func (x *QuerySeriesReq) GetPointId() string {
@@ -3959,28 +4096,181 @@ func (x *QuerySeriesRes) GetNextPageToken() string {
 	return ""
 }
 
-// QueryRecordsReq 单点位原始记录请求。
+// ValueRange 数值型主值区间过滤。
+//
+// 只对数值型点位生效：标度化/归一化/短浮点遥测、累计量。
+// 单点/双点遥信、比特串与继电保护类信息体的主值是状态或位串，不能用区间表达。
+// 上下界各自只有一个值和一个开闭选择，是否限制该侧由字段是否存在决定：
+// optional 能区分"未传"和"传了 0"，因此 0 是合法边界值。
+// 区间按落库原始值比较：标度化/归一化为协议原始整数，不含工程量系数。
+type ValueRange struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 下界，不传表示不限制下界。
+	MinValue *float64 `protobuf:"fixed64,1,opt,name=min_value,json=minValue,proto3,oneof" json:"min_value,omitempty"`
+	// 下界是否开区间：false=大于等于，true=严格大于。
+	MinExclusive bool `protobuf:"varint,2,opt,name=min_exclusive,json=minExclusive,proto3" json:"min_exclusive,omitempty"`
+	// 上界，不传表示不限制上界。
+	MaxValue *float64 `protobuf:"fixed64,3,opt,name=max_value,json=maxValue,proto3,oneof" json:"max_value,omitempty"`
+	// 上界是否开区间：false=小于等于，true=严格小于。
+	MaxExclusive  bool `protobuf:"varint,4,opt,name=max_exclusive,json=maxExclusive,proto3" json:"max_exclusive,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ValueRange) Reset() {
+	*x = ValueRange{}
+	mi := &file_iecscope_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ValueRange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ValueRange) ProtoMessage() {}
+
+func (x *ValueRange) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ValueRange.ProtoReflect.Descriptor instead.
+func (*ValueRange) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ValueRange) GetMinValue() float64 {
+	if x != nil && x.MinValue != nil {
+		return *x.MinValue
+	}
+	return 0
+}
+
+func (x *ValueRange) GetMinExclusive() bool {
+	if x != nil {
+		return x.MinExclusive
+	}
+	return false
+}
+
+func (x *ValueRange) GetMaxValue() float64 {
+	if x != nil && x.MaxValue != nil {
+		return *x.MaxValue
+	}
+	return 0
+}
+
+func (x *ValueRange) GetMaxExclusive() bool {
+	if x != nil {
+		return x.MaxExclusive
+	}
+	return false
+}
+
+// ValueFilter 主值过滤条件，为空表示不过滤。
+type ValueFilter struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 数值区间，仅数值型点位；对不支持的主值类型传 range 返回参数错误。
+	Range *ValueRange `protobuf:"bytes,1,opt,name=range,proto3" json:"range,omitempty"`
+	// 布尔主值三态筛选，仅单点遥信：不传（null）= 全部，true = 是/合/动作，
+	// false = 否/分/未动作。三态必须依赖字段是否出现，不能用 false 当作"不过滤"。
+	BoolValue     *bool `protobuf:"varint,2,opt,name=bool_value,json=boolValue,proto3,oneof" json:"bool_value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ValueFilter) Reset() {
+	*x = ValueFilter{}
+	mi := &file_iecscope_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ValueFilter) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ValueFilter) ProtoMessage() {}
+
+func (x *ValueFilter) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ValueFilter.ProtoReflect.Descriptor instead.
+func (*ValueFilter) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ValueFilter) GetRange() *ValueRange {
+	if x != nil {
+		return x.Range
+	}
+	return nil
+}
+
+func (x *ValueFilter) GetBoolValue() bool {
+	if x != nil && x.BoolValue != nil {
+		return *x.BoolValue
+	}
+	return false
+}
+
+// QueryRecordsReq 原始记录查询请求。
+//
+// 点位类型必填：类型决定超表、主值列与返回记录的列集合，客户端必须先选类型。
+// point_ids 为空表示查询该类型下全部点位，此时必须同时指定起止时间。
 type QueryRecordsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 点位全局唯一标识。
-	PointId string `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
-	// 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限。
-	StartTime string `protobuf:"bytes,2,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
-	// 结束时间，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
-	EndTime string `protobuf:"bytes,3,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
+	// 点位类型，必填；用于直接定位超表与主值列，服务端不再反查点位所属超表。
+	// proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+	PointType PointType `protobuf:"varint,1,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
+	// 点位集合，最多 200 个；为空表示该类型下的全部点位（整表单页扫描）。
+	PointIds []string `protobuf:"bytes,2,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
+	// 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限；point_ids 为空时必填。
+	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
+	// 结束时间，yyyy-MM-dd HH:mm:ss，空表示到当前时间；point_ids 为空时必填。
+	EndTime string `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// 每页条数，默认 100，最大 1000。
-	PageSize int64 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	// 上一页返回的游标，首页为空。
-	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	PageSize int64 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	// 上一页返回的游标，首页为空；多点位时按 (ts, pointId) 复合游标翻页。
+	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// 是否按时间倒序。
-	Desc          bool `protobuf:"varint,6,opt,name=desc,proto3" json:"desc,omitempty"`
+	Desc bool `protobuf:"varint,7,opt,name=desc,proto3" json:"desc,omitempty"`
+	// 主值过滤，为空表示不过滤；支持布尔三态与数值开闭区间。
+	ValueFilter *ValueFilter `protobuf:"bytes,8,opt,name=value_filter,json=valueFilter,proto3" json:"value_filter,omitempty"`
+	// 业务站点过滤，可选；按 tag_station 过滤。
+	// 不指定 point_ids 时可用来把整类查询限定在站内，避免跨站扫描。
+	StationId string `protobuf:"bytes,9,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	// 传送原因多选过滤，可选；取值 0~47，空表示不过滤。
+	// 传原始数值列表，选项与展示文案由前端字典自行定义。
+	Cots []int32 `protobuf:"varint,10,rep,packed,name=cots,proto3" json:"cots,omitempty"`
+	// 装置（链路）技术标识多选过滤，可选，最多 100 个；按 tag_link_id 过滤。
+	LinkIds []string `protobuf:"bytes,11,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
+	// 业务类型编码多选过滤，可选，最多 50 个；按 tag_business_type 过滤。
+	BusinessTypes []string `protobuf:"bytes,12,rep,name=business_types,json=businessTypes,proto3" json:"business_types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *QueryRecordsReq) Reset() {
 	*x = QueryRecordsReq{}
-	mi := &file_iecscope_proto_msgTypes[32]
+	mi := &file_iecscope_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3992,7 +4282,7 @@ func (x *QueryRecordsReq) String() string {
 func (*QueryRecordsReq) ProtoMessage() {}
 
 func (x *QueryRecordsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[32]
+	mi := &file_iecscope_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4005,14 +4295,21 @@ func (x *QueryRecordsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryRecordsReq.ProtoReflect.Descriptor instead.
 func (*QueryRecordsReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{32}
+	return file_iecscope_proto_rawDescGZIP(), []int{34}
 }
 
-func (x *QueryRecordsReq) GetPointId() string {
+func (x *QueryRecordsReq) GetPointType() PointType {
 	if x != nil {
-		return x.PointId
+		return x.PointType
 	}
-	return ""
+	return PointType_POINT_TYPE_SINGLE_POINT
+}
+
+func (x *QueryRecordsReq) GetPointIds() []string {
+	if x != nil {
+		return x.PointIds
+	}
+	return nil
 }
 
 func (x *QueryRecordsReq) GetStartTime() string {
@@ -4050,7 +4347,42 @@ func (x *QueryRecordsReq) GetDesc() bool {
 	return false
 }
 
-// QueryRecordsRes 单点位原始记录响应。
+func (x *QueryRecordsReq) GetValueFilter() *ValueFilter {
+	if x != nil {
+		return x.ValueFilter
+	}
+	return nil
+}
+
+func (x *QueryRecordsReq) GetStationId() string {
+	if x != nil {
+		return x.StationId
+	}
+	return ""
+}
+
+func (x *QueryRecordsReq) GetCots() []int32 {
+	if x != nil {
+		return x.Cots
+	}
+	return nil
+}
+
+func (x *QueryRecordsReq) GetLinkIds() []string {
+	if x != nil {
+		return x.LinkIds
+	}
+	return nil
+}
+
+func (x *QueryRecordsReq) GetBusinessTypes() []string {
+	if x != nil {
+		return x.BusinessTypes
+	}
+	return nil
+}
+
+// QueryRecordsRes 原始记录查询响应。
 type QueryRecordsRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 当前页原始记录。
@@ -4063,7 +4395,7 @@ type QueryRecordsRes struct {
 
 func (x *QueryRecordsRes) Reset() {
 	*x = QueryRecordsRes{}
-	mi := &file_iecscope_proto_msgTypes[33]
+	mi := &file_iecscope_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4075,7 +4407,7 @@ func (x *QueryRecordsRes) String() string {
 func (*QueryRecordsRes) ProtoMessage() {}
 
 func (x *QueryRecordsRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[33]
+	mi := &file_iecscope_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4088,7 +4420,7 @@ func (x *QueryRecordsRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryRecordsRes.ProtoReflect.Descriptor instead.
 func (*QueryRecordsRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{33}
+	return file_iecscope_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *QueryRecordsRes) GetRecords() []*PointRecord {
@@ -4124,7 +4456,7 @@ type QueryTypeStatsReq struct {
 
 func (x *QueryTypeStatsReq) Reset() {
 	*x = QueryTypeStatsReq{}
-	mi := &file_iecscope_proto_msgTypes[34]
+	mi := &file_iecscope_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4136,7 +4468,7 @@ func (x *QueryTypeStatsReq) String() string {
 func (*QueryTypeStatsReq) ProtoMessage() {}
 
 func (x *QueryTypeStatsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[34]
+	mi := &file_iecscope_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4149,7 +4481,7 @@ func (x *QueryTypeStatsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryTypeStatsReq.ProtoReflect.Descriptor instead.
 func (*QueryTypeStatsReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{34}
+	return file_iecscope_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *QueryTypeStatsReq) GetScope() *Scope {
@@ -4208,7 +4540,7 @@ type TypeStat struct {
 
 func (x *TypeStat) Reset() {
 	*x = TypeStat{}
-	mi := &file_iecscope_proto_msgTypes[35]
+	mi := &file_iecscope_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4220,7 +4552,7 @@ func (x *TypeStat) String() string {
 func (*TypeStat) ProtoMessage() {}
 
 func (x *TypeStat) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[35]
+	mi := &file_iecscope_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4233,7 +4565,7 @@ func (x *TypeStat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TypeStat.ProtoReflect.Descriptor instead.
 func (*TypeStat) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{35}
+	return file_iecscope_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *TypeStat) GetPointType() PointType {
@@ -4289,7 +4621,7 @@ type QueryTypeStatsRes struct {
 
 func (x *QueryTypeStatsRes) Reset() {
 	*x = QueryTypeStatsRes{}
-	mi := &file_iecscope_proto_msgTypes[36]
+	mi := &file_iecscope_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4301,7 +4633,7 @@ func (x *QueryTypeStatsRes) String() string {
 func (*QueryTypeStatsRes) ProtoMessage() {}
 
 func (x *QueryTypeStatsRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[36]
+	mi := &file_iecscope_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4314,7 +4646,7 @@ func (x *QueryTypeStatsRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryTypeStatsRes.ProtoReflect.Descriptor instead.
 func (*QueryTypeStatsRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{36}
+	return file_iecscope_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *QueryTypeStatsRes) GetItems() []*TypeStat {
@@ -4356,7 +4688,7 @@ type QueryPointStatsReq struct {
 
 func (x *QueryPointStatsReq) Reset() {
 	*x = QueryPointStatsReq{}
-	mi := &file_iecscope_proto_msgTypes[37]
+	mi := &file_iecscope_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4368,7 +4700,7 @@ func (x *QueryPointStatsReq) String() string {
 func (*QueryPointStatsReq) ProtoMessage() {}
 
 func (x *QueryPointStatsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[37]
+	mi := &file_iecscope_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4381,7 +4713,7 @@ func (x *QueryPointStatsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPointStatsReq.ProtoReflect.Descriptor instead.
 func (*QueryPointStatsReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{37}
+	return file_iecscope_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *QueryPointStatsReq) GetScope() *Scope {
@@ -4445,37 +4777,39 @@ type PointStat struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 点位全局唯一标识。
 	PointId string `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 点位名称，来自关系库 iec_device_point_mapping；未配置为空。
+	PointName string `protobuf:"bytes,2,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务站点标识。
-	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	StationId string `protobuf:"bytes,3,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// 装置（采集链路）技术标识，由 link_key 派生。
-	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 业务设备标识，未配置时为空。
-	DeviceId string `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 点位业务分类。
-	PointType PointType `protobuf:"varint,5,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
+	PointType PointType `protobuf:"varint,6,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 统计窗口内数据条数。
-	DataCount int64 `protobuf:"varint,6,opt,name=data_count,json=dataCount,proto3" json:"data_count,omitempty"`
+	DataCount int64 `protobuf:"varint,7,opt,name=data_count,json=dataCount,proto3" json:"data_count,omitempty"`
 	// 统计窗口内无效记录条数。
-	InvalidCount int64 `protobuf:"varint,7,opt,name=invalid_count,json=invalidCount,proto3" json:"invalid_count,omitempty"`
+	InvalidCount int64 `protobuf:"varint,8,opt,name=invalid_count,json=invalidCount,proto3" json:"invalid_count,omitempty"`
 	// 统计窗口内最早记录时间，yyyy-MM-dd HH:mm:ss。
-	FirstTs string `protobuf:"bytes,8,opt,name=first_ts,json=firstTs,proto3" json:"first_ts,omitempty"`
+	FirstTs string `protobuf:"bytes,9,opt,name=first_ts,json=firstTs,proto3" json:"first_ts,omitempty"`
 	// 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
-	LastTs string `protobuf:"bytes,9,opt,name=last_ts,json=lastTs,proto3" json:"last_ts,omitempty"`
+	LastTs string `protobuf:"bytes,10,opt,name=last_ts,json=lastTs,proto3" json:"last_ts,omitempty"`
 	// 统计窗口内最新主值。
-	LastValue float64 `protobuf:"fixed64,10,opt,name=last_value,json=lastValue,proto3" json:"last_value,omitempty"`
+	LastValue float64 `protobuf:"fixed64,11,opt,name=last_value,json=lastValue,proto3" json:"last_value,omitempty"`
 	// 统计窗口内最新主值类型。
-	LastValueType PointValueType `protobuf:"varint,11,opt,name=last_value_type,json=lastValueType,proto3,enum=iecscope.PointValueType" json:"last_value_type,omitempty"`
+	LastValueType PointValueType `protobuf:"varint,12,opt,name=last_value_type,json=lastValueType,proto3,enum=iecscope.PointValueType" json:"last_value_type,omitempty"`
 	// 业务设备名称，未配置为空。
-	DeviceName string `protobuf:"bytes,12,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,13,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务类型编码，未配置为 __unassigned__。
-	BusinessType  string `protobuf:"bytes,13,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType  string `protobuf:"bytes,14,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PointStat) Reset() {
 	*x = PointStat{}
-	mi := &file_iecscope_proto_msgTypes[38]
+	mi := &file_iecscope_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4487,7 +4821,7 @@ func (x *PointStat) String() string {
 func (*PointStat) ProtoMessage() {}
 
 func (x *PointStat) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[38]
+	mi := &file_iecscope_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4500,12 +4834,19 @@ func (x *PointStat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PointStat.ProtoReflect.Descriptor instead.
 func (*PointStat) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{38}
+	return file_iecscope_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *PointStat) GetPointId() string {
 	if x != nil {
 		return x.PointId
+	}
+	return ""
+}
+
+func (x *PointStat) GetPointName() string {
+	if x != nil {
+		return x.PointName
 	}
 	return ""
 }
@@ -4607,7 +4948,7 @@ type QueryPointStatsRes struct {
 
 func (x *QueryPointStatsRes) Reset() {
 	*x = QueryPointStatsRes{}
-	mi := &file_iecscope_proto_msgTypes[39]
+	mi := &file_iecscope_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4619,7 +4960,7 @@ func (x *QueryPointStatsRes) String() string {
 func (*QueryPointStatsRes) ProtoMessage() {}
 
 func (x *QueryPointStatsRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[39]
+	mi := &file_iecscope_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4632,7 +4973,7 @@ func (x *QueryPointStatsRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPointStatsRes.ProtoReflect.Descriptor instead.
 func (*QueryPointStatsRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{39}
+	return file_iecscope_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *QueryPointStatsRes) GetItems() []*PointStat {
@@ -4651,7 +4992,7 @@ func (x *QueryPointStatsRes) GetNextPageToken() string {
 
 // QueryConsumptionReq 累计量统计请求（聚合级）。
 //
-// 只统计累计量点位（iec_counter 超表），无需指定 point_type。
+// 只统计累计量点位（iec_integrated_totals 超表），无需指定 point_type。
 // 窗口差值 = LAST(counter_reading) - FIRST(counter_reading)；
 // 发生复位（差值为负）、进位或人工调整的窗口差值丢弃，并置 counter_reset。
 // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
@@ -4678,7 +5019,7 @@ type QueryConsumptionReq struct {
 
 func (x *QueryConsumptionReq) Reset() {
 	*x = QueryConsumptionReq{}
-	mi := &file_iecscope_proto_msgTypes[40]
+	mi := &file_iecscope_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4690,7 +5031,7 @@ func (x *QueryConsumptionReq) String() string {
 func (*QueryConsumptionReq) ProtoMessage() {}
 
 func (x *QueryConsumptionReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[40]
+	mi := &file_iecscope_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4703,7 +5044,7 @@ func (x *QueryConsumptionReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryConsumptionReq.ProtoReflect.Descriptor instead.
 func (*QueryConsumptionReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{40}
+	return file_iecscope_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *QueryConsumptionReq) GetScope() *Scope {
@@ -4767,27 +5108,29 @@ type ConsumptionSample struct {
 	// 点位全局唯一标识。QueryPointConsumption 中恒有值（每点位每窗口一行）；
 	// QueryConsumption 中恒为空（不支持 group_by=POINT）。
 	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 点位名称，来自关系库 iec_device_point_mapping；point_id 为空或未配置时为空。
+	PointName string `protobuf:"bytes,5,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 窗口内累计量差值；复位窗口不参与合计。
-	Consumption float64 `protobuf:"fixed64,5,opt,name=consumption,proto3" json:"consumption,omitempty"`
+	Consumption float64 `protobuf:"fixed64,6,opt,name=consumption,proto3" json:"consumption,omitempty"`
 	// 参与统计的记录条数。
-	SampleCount int64 `protobuf:"varint,6,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
+	SampleCount int64 `protobuf:"varint,7,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
 	// 参与统计的点位数量。
-	PointCount int64 `protobuf:"varint,7,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	PointCount int64 `protobuf:"varint,8,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
 	// 窗口内累计量是否发生复位 / 溢出 / 人工调整。
-	CounterReset bool `protobuf:"varint,8,opt,name=counter_reset,json=counterReset,proto3" json:"counter_reset,omitempty"`
+	CounterReset bool `protobuf:"varint,9,opt,name=counter_reset,json=counterReset,proto3" json:"counter_reset,omitempty"`
 	// 业务设备标识，group_by=DEVICE 时有值。
-	DeviceId string `protobuf:"bytes,9,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,10,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 业务设备名称，未配置为空。
-	DeviceName string `protobuf:"bytes,10,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,11,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务类型编码，未配置为 __unassigned__。
-	BusinessType  string `protobuf:"bytes,11,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType  string `protobuf:"bytes,12,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ConsumptionSample) Reset() {
 	*x = ConsumptionSample{}
-	mi := &file_iecscope_proto_msgTypes[41]
+	mi := &file_iecscope_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4799,7 +5142,7 @@ func (x *ConsumptionSample) String() string {
 func (*ConsumptionSample) ProtoMessage() {}
 
 func (x *ConsumptionSample) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[41]
+	mi := &file_iecscope_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4812,7 +5155,7 @@ func (x *ConsumptionSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConsumptionSample.ProtoReflect.Descriptor instead.
 func (*ConsumptionSample) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{41}
+	return file_iecscope_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *ConsumptionSample) GetTs() string {
@@ -4839,6 +5182,13 @@ func (x *ConsumptionSample) GetLinkId() string {
 func (x *ConsumptionSample) GetPointId() string {
 	if x != nil {
 		return x.PointId
+	}
+	return ""
+}
+
+func (x *ConsumptionSample) GetPointName() string {
+	if x != nil {
+		return x.PointName
 	}
 	return ""
 }
@@ -4905,7 +5255,7 @@ type QueryConsumptionRes struct {
 
 func (x *QueryConsumptionRes) Reset() {
 	*x = QueryConsumptionRes{}
-	mi := &file_iecscope_proto_msgTypes[42]
+	mi := &file_iecscope_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4917,7 +5267,7 @@ func (x *QueryConsumptionRes) String() string {
 func (*QueryConsumptionRes) ProtoMessage() {}
 
 func (x *QueryConsumptionRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[42]
+	mi := &file_iecscope_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4930,7 +5280,7 @@ func (x *QueryConsumptionRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryConsumptionRes.ProtoReflect.Descriptor instead.
 func (*QueryConsumptionRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{42}
+	return file_iecscope_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *QueryConsumptionRes) GetSamples() []*ConsumptionSample {
@@ -4977,7 +5327,7 @@ type QueryAnalogStatsReq struct {
 
 func (x *QueryAnalogStatsReq) Reset() {
 	*x = QueryAnalogStatsReq{}
-	mi := &file_iecscope_proto_msgTypes[43]
+	mi := &file_iecscope_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4989,7 +5339,7 @@ func (x *QueryAnalogStatsReq) String() string {
 func (*QueryAnalogStatsReq) ProtoMessage() {}
 
 func (x *QueryAnalogStatsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[43]
+	mi := &file_iecscope_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5002,7 +5352,7 @@ func (x *QueryAnalogStatsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryAnalogStatsReq.ProtoReflect.Descriptor instead.
 func (*QueryAnalogStatsReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{43}
+	return file_iecscope_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *QueryAnalogStatsReq) GetScope() *Scope {
@@ -5073,29 +5423,31 @@ type AnalogSample struct {
 	// 点位全局唯一标识。QueryPointAnalogStats 中恒有值（每点位每窗口一行）；
 	// QueryAnalogStats 中恒为空（不支持 group_by=POINT）。
 	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 点位名称，来自关系库 iec_device_point_mapping；point_id 为空或未配置时为空。
+	PointName string `protobuf:"bytes,5,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 窗口平均值（按样本数加权）。
-	Avg float64 `protobuf:"fixed64,5,opt,name=avg,proto3" json:"avg,omitempty"`
+	Avg float64 `protobuf:"fixed64,6,opt,name=avg,proto3" json:"avg,omitempty"`
 	// 窗口最大值。
-	Max float64 `protobuf:"fixed64,6,opt,name=max,proto3" json:"max,omitempty"`
+	Max float64 `protobuf:"fixed64,7,opt,name=max,proto3" json:"max,omitempty"`
 	// 窗口最小值。
-	Min float64 `protobuf:"fixed64,7,opt,name=min,proto3" json:"min,omitempty"`
+	Min float64 `protobuf:"fixed64,8,opt,name=min,proto3" json:"min,omitempty"`
 	// 参与统计的记录条数。
-	SampleCount int64 `protobuf:"varint,8,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
+	SampleCount int64 `protobuf:"varint,9,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
 	// 参与统计的点位数量。
-	PointCount int64 `protobuf:"varint,9,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	PointCount int64 `protobuf:"varint,10,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
 	// 业务设备标识，group_by=DEVICE 时有值。
-	DeviceId string `protobuf:"bytes,10,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,11,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 业务设备名称，未配置为空。
-	DeviceName string `protobuf:"bytes,11,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,12,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务类型编码，未配置为 __unassigned__。
-	BusinessType  string `protobuf:"bytes,12,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType  string `protobuf:"bytes,13,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AnalogSample) Reset() {
 	*x = AnalogSample{}
-	mi := &file_iecscope_proto_msgTypes[44]
+	mi := &file_iecscope_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5107,7 +5459,7 @@ func (x *AnalogSample) String() string {
 func (*AnalogSample) ProtoMessage() {}
 
 func (x *AnalogSample) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[44]
+	mi := &file_iecscope_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5120,7 +5472,7 @@ func (x *AnalogSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AnalogSample.ProtoReflect.Descriptor instead.
 func (*AnalogSample) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{44}
+	return file_iecscope_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *AnalogSample) GetTs() string {
@@ -5147,6 +5499,13 @@ func (x *AnalogSample) GetLinkId() string {
 func (x *AnalogSample) GetPointId() string {
 	if x != nil {
 		return x.PointId
+	}
+	return ""
+}
+
+func (x *AnalogSample) GetPointName() string {
+	if x != nil {
+		return x.PointName
 	}
 	return ""
 }
@@ -5220,7 +5579,7 @@ type QueryAnalogStatsRes struct {
 
 func (x *QueryAnalogStatsRes) Reset() {
 	*x = QueryAnalogStatsRes{}
-	mi := &file_iecscope_proto_msgTypes[45]
+	mi := &file_iecscope_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5232,7 +5591,7 @@ func (x *QueryAnalogStatsRes) String() string {
 func (*QueryAnalogStatsRes) ProtoMessage() {}
 
 func (x *QueryAnalogStatsRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[45]
+	mi := &file_iecscope_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5245,7 +5604,7 @@ func (x *QueryAnalogStatsRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryAnalogStatsRes.ProtoReflect.Descriptor instead.
 func (*QueryAnalogStatsRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{45}
+	return file_iecscope_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *QueryAnalogStatsRes) GetSamples() []*AnalogSample {
@@ -5292,7 +5651,7 @@ type QueryCountStatsReq struct {
 
 func (x *QueryCountStatsReq) Reset() {
 	*x = QueryCountStatsReq{}
-	mi := &file_iecscope_proto_msgTypes[46]
+	mi := &file_iecscope_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5304,7 +5663,7 @@ func (x *QueryCountStatsReq) String() string {
 func (*QueryCountStatsReq) ProtoMessage() {}
 
 func (x *QueryCountStatsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[46]
+	mi := &file_iecscope_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5317,7 +5676,7 @@ func (x *QueryCountStatsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryCountStatsReq.ProtoReflect.Descriptor instead.
 func (*QueryCountStatsReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{46}
+	return file_iecscope_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *QueryCountStatsReq) GetScope() *Scope {
@@ -5377,23 +5736,25 @@ type CountSample struct {
 	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 点位全局唯一标识，group_by=POINT 时有值。
 	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 点位名称，来自关系库 iec_device_point_mapping；point_id 为空或未配置时为空。
+	PointName string `protobuf:"bytes,5,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务设备标识，group_by=DEVICE 时有值。
-	DeviceId string `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 业务设备名称，group_by=DEVICE 时有值。
-	DeviceName string `protobuf:"bytes,6,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 时间桶内记录条数；无数据桶为 0。
-	Count int64 `protobuf:"varint,7,opt,name=count,proto3" json:"count,omitempty"`
+	Count int64 `protobuf:"varint,8,opt,name=count,proto3" json:"count,omitempty"`
 	// 时间桶标签，按 granularity 预格式化，前端可直接用于坐标轴：
 	//
 	//	YEAR → "2021"，MONTH → "2021-01"，DAY → "2021-01-01"，HOUR → "2021-01-01 14:00:00"。
-	Bucket        string `protobuf:"bytes,8,opt,name=bucket,proto3" json:"bucket,omitempty"`
+	Bucket        string `protobuf:"bytes,9,opt,name=bucket,proto3" json:"bucket,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CountSample) Reset() {
 	*x = CountSample{}
-	mi := &file_iecscope_proto_msgTypes[47]
+	mi := &file_iecscope_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5405,7 +5766,7 @@ func (x *CountSample) String() string {
 func (*CountSample) ProtoMessage() {}
 
 func (x *CountSample) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[47]
+	mi := &file_iecscope_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5418,7 +5779,7 @@ func (x *CountSample) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CountSample.ProtoReflect.Descriptor instead.
 func (*CountSample) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{47}
+	return file_iecscope_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *CountSample) GetTs() string {
@@ -5445,6 +5806,13 @@ func (x *CountSample) GetLinkId() string {
 func (x *CountSample) GetPointId() string {
 	if x != nil {
 		return x.PointId
+	}
+	return ""
+}
+
+func (x *CountSample) GetPointName() string {
+	if x != nil {
+		return x.PointName
 	}
 	return ""
 }
@@ -5488,7 +5856,7 @@ type QueryCountStatsRes struct {
 
 func (x *QueryCountStatsRes) Reset() {
 	*x = QueryCountStatsRes{}
-	mi := &file_iecscope_proto_msgTypes[48]
+	mi := &file_iecscope_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5500,7 +5868,7 @@ func (x *QueryCountStatsRes) String() string {
 func (*QueryCountStatsRes) ProtoMessage() {}
 
 func (x *QueryCountStatsRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[48]
+	mi := &file_iecscope_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5513,7 +5881,7 @@ func (x *QueryCountStatsRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryCountStatsRes.ProtoReflect.Descriptor instead.
 func (*QueryCountStatsRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{48}
+	return file_iecscope_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *QueryCountStatsRes) GetSamples() []*CountSample {
@@ -5525,7 +5893,7 @@ func (x *QueryCountStatsRes) GetSamples() []*CountSample {
 
 // QueryPointConsumptionReq 点位级累计量统计请求。
 //
-// 只统计累计量点位（iec_counter 超表），无需指定 point_type。
+// 只统计累计量点位（iec_integrated_totals 超表），无需指定 point_type。
 // 窗口差值 = LAST(counter_reading) - FIRST(counter_reading)；
 // 发生复位（差值为负）、进位或人工调整的窗口差值丢弃，并置 counter_reset。
 // scope.point_ids 必填且最多 200 个；返回结果为每点位每窗口一行。
@@ -5549,7 +5917,7 @@ type QueryPointConsumptionReq struct {
 
 func (x *QueryPointConsumptionReq) Reset() {
 	*x = QueryPointConsumptionReq{}
-	mi := &file_iecscope_proto_msgTypes[49]
+	mi := &file_iecscope_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5561,7 +5929,7 @@ func (x *QueryPointConsumptionReq) String() string {
 func (*QueryPointConsumptionReq) ProtoMessage() {}
 
 func (x *QueryPointConsumptionReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[49]
+	mi := &file_iecscope_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5574,7 +5942,7 @@ func (x *QueryPointConsumptionReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPointConsumptionReq.ProtoReflect.Descriptor instead.
 func (*QueryPointConsumptionReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{49}
+	return file_iecscope_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *QueryPointConsumptionReq) GetScope() *Scope {
@@ -5632,7 +6000,7 @@ type QueryPointConsumptionRes struct {
 
 func (x *QueryPointConsumptionRes) Reset() {
 	*x = QueryPointConsumptionRes{}
-	mi := &file_iecscope_proto_msgTypes[50]
+	mi := &file_iecscope_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5644,7 +6012,7 @@ func (x *QueryPointConsumptionRes) String() string {
 func (*QueryPointConsumptionRes) ProtoMessage() {}
 
 func (x *QueryPointConsumptionRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[50]
+	mi := &file_iecscope_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5657,7 +6025,7 @@ func (x *QueryPointConsumptionRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPointConsumptionRes.ProtoReflect.Descriptor instead.
 func (*QueryPointConsumptionRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{50}
+	return file_iecscope_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *QueryPointConsumptionRes) GetSamples() []*ConsumptionSample {
@@ -5701,7 +6069,7 @@ type QueryPointAnalogStatsReq struct {
 
 func (x *QueryPointAnalogStatsReq) Reset() {
 	*x = QueryPointAnalogStatsReq{}
-	mi := &file_iecscope_proto_msgTypes[51]
+	mi := &file_iecscope_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5713,7 +6081,7 @@ func (x *QueryPointAnalogStatsReq) String() string {
 func (*QueryPointAnalogStatsReq) ProtoMessage() {}
 
 func (x *QueryPointAnalogStatsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[51]
+	mi := &file_iecscope_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5726,7 +6094,7 @@ func (x *QueryPointAnalogStatsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPointAnalogStatsReq.ProtoReflect.Descriptor instead.
 func (*QueryPointAnalogStatsReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{51}
+	return file_iecscope_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *QueryPointAnalogStatsReq) GetScope() *Scope {
@@ -5791,7 +6159,7 @@ type QueryPointAnalogStatsRes struct {
 
 func (x *QueryPointAnalogStatsRes) Reset() {
 	*x = QueryPointAnalogStatsRes{}
-	mi := &file_iecscope_proto_msgTypes[52]
+	mi := &file_iecscope_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5803,7 +6171,7 @@ func (x *QueryPointAnalogStatsRes) String() string {
 func (*QueryPointAnalogStatsRes) ProtoMessage() {}
 
 func (x *QueryPointAnalogStatsRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[52]
+	mi := &file_iecscope_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5816,7 +6184,7 @@ func (x *QueryPointAnalogStatsRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryPointAnalogStatsRes.ProtoReflect.Descriptor instead.
 func (*QueryPointAnalogStatsRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{52}
+	return file_iecscope_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *QueryPointAnalogStatsRes) GetSamples() []*AnalogSample {
@@ -5855,7 +6223,7 @@ type QueryRawReq struct {
 
 func (x *QueryRawReq) Reset() {
 	*x = QueryRawReq{}
-	mi := &file_iecscope_proto_msgTypes[53]
+	mi := &file_iecscope_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5867,7 +6235,7 @@ func (x *QueryRawReq) String() string {
 func (*QueryRawReq) ProtoMessage() {}
 
 func (x *QueryRawReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[53]
+	mi := &file_iecscope_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5880,7 +6248,7 @@ func (x *QueryRawReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryRawReq.ProtoReflect.Descriptor instead.
 func (*QueryRawReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{53}
+	return file_iecscope_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *QueryRawReq) GetSql() string {
@@ -5940,7 +6308,7 @@ type QueryRawRes struct {
 
 func (x *QueryRawRes) Reset() {
 	*x = QueryRawRes{}
-	mi := &file_iecscope_proto_msgTypes[54]
+	mi := &file_iecscope_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5952,7 +6320,7 @@ func (x *QueryRawRes) String() string {
 func (*QueryRawRes) ProtoMessage() {}
 
 func (x *QueryRawRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[54]
+	mi := &file_iecscope_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5965,7 +6333,7 @@ func (x *QueryRawRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryRawRes.ProtoReflect.Descriptor instead.
 func (*QueryRawRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{54}
+	return file_iecscope_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *QueryRawRes) GetQueryId() string {
@@ -6053,7 +6421,7 @@ type RawColumn struct {
 
 func (x *RawColumn) Reset() {
 	*x = RawColumn{}
-	mi := &file_iecscope_proto_msgTypes[55]
+	mi := &file_iecscope_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6065,7 +6433,7 @@ func (x *RawColumn) String() string {
 func (*RawColumn) ProtoMessage() {}
 
 func (x *RawColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[55]
+	mi := &file_iecscope_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6078,7 +6446,7 @@ func (x *RawColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RawColumn.ProtoReflect.Descriptor instead.
 func (*RawColumn) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{55}
+	return file_iecscope_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *RawColumn) GetName() string {
@@ -6113,7 +6481,7 @@ type RawRow struct {
 
 func (x *RawRow) Reset() {
 	*x = RawRow{}
-	mi := &file_iecscope_proto_msgTypes[56]
+	mi := &file_iecscope_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6125,7 +6493,7 @@ func (x *RawRow) String() string {
 func (*RawRow) ProtoMessage() {}
 
 func (x *RawRow) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[56]
+	mi := &file_iecscope_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6138,7 +6506,7 @@ func (x *RawRow) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RawRow.ProtoReflect.Descriptor instead.
 func (*RawRow) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{56}
+	return file_iecscope_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *RawRow) GetCells() []*RawCell {
@@ -6163,7 +6531,7 @@ type RawCell struct {
 
 func (x *RawCell) Reset() {
 	*x = RawCell{}
-	mi := &file_iecscope_proto_msgTypes[57]
+	mi := &file_iecscope_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6175,7 +6543,7 @@ func (x *RawCell) String() string {
 func (*RawCell) ProtoMessage() {}
 
 func (x *RawCell) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[57]
+	mi := &file_iecscope_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6188,7 +6556,7 @@ func (x *RawCell) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RawCell.ProtoReflect.Descriptor instead.
 func (*RawCell) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{57}
+	return file_iecscope_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *RawCell) GetValue() string {
@@ -6223,7 +6591,7 @@ type GetDataDictionaryReq struct {
 
 func (x *GetDataDictionaryReq) Reset() {
 	*x = GetDataDictionaryReq{}
-	mi := &file_iecscope_proto_msgTypes[58]
+	mi := &file_iecscope_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6235,7 +6603,7 @@ func (x *GetDataDictionaryReq) String() string {
 func (*GetDataDictionaryReq) ProtoMessage() {}
 
 func (x *GetDataDictionaryReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[58]
+	mi := &file_iecscope_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6248,7 +6616,7 @@ func (x *GetDataDictionaryReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDataDictionaryReq.ProtoReflect.Descriptor instead.
 func (*GetDataDictionaryReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{58}
+	return file_iecscope_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *GetDataDictionaryReq) GetCategoryCodes() []string {
@@ -6269,7 +6637,7 @@ type GetDataDictionaryRes struct {
 
 func (x *GetDataDictionaryRes) Reset() {
 	*x = GetDataDictionaryRes{}
-	mi := &file_iecscope_proto_msgTypes[59]
+	mi := &file_iecscope_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6281,7 +6649,7 @@ func (x *GetDataDictionaryRes) String() string {
 func (*GetDataDictionaryRes) ProtoMessage() {}
 
 func (x *GetDataDictionaryRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[59]
+	mi := &file_iecscope_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6294,7 +6662,7 @@ func (x *GetDataDictionaryRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDataDictionaryRes.ProtoReflect.Descriptor instead.
 func (*GetDataDictionaryRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{59}
+	return file_iecscope_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *GetDataDictionaryRes) GetCategories() []*DictionaryCategory {
@@ -6319,7 +6687,7 @@ type DictionaryCategory struct {
 
 func (x *DictionaryCategory) Reset() {
 	*x = DictionaryCategory{}
-	mi := &file_iecscope_proto_msgTypes[60]
+	mi := &file_iecscope_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6331,7 +6699,7 @@ func (x *DictionaryCategory) String() string {
 func (*DictionaryCategory) ProtoMessage() {}
 
 func (x *DictionaryCategory) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[60]
+	mi := &file_iecscope_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6344,7 +6712,7 @@ func (x *DictionaryCategory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DictionaryCategory.ProtoReflect.Descriptor instead.
 func (*DictionaryCategory) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{60}
+	return file_iecscope_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *DictionaryCategory) GetCode() string {
@@ -6389,7 +6757,7 @@ type DictionaryItem struct {
 
 func (x *DictionaryItem) Reset() {
 	*x = DictionaryItem{}
-	mi := &file_iecscope_proto_msgTypes[61]
+	mi := &file_iecscope_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6401,7 +6769,7 @@ func (x *DictionaryItem) String() string {
 func (*DictionaryItem) ProtoMessage() {}
 
 func (x *DictionaryItem) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[61]
+	mi := &file_iecscope_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6414,7 +6782,7 @@ func (x *DictionaryItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DictionaryItem.ProtoReflect.Descriptor instead.
 func (*DictionaryItem) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{61}
+	return file_iecscope_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *DictionaryItem) GetCode() string {
@@ -6470,7 +6838,7 @@ type ListBusinessTypesReq struct {
 
 func (x *ListBusinessTypesReq) Reset() {
 	*x = ListBusinessTypesReq{}
-	mi := &file_iecscope_proto_msgTypes[62]
+	mi := &file_iecscope_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6482,7 +6850,7 @@ func (x *ListBusinessTypesReq) String() string {
 func (*ListBusinessTypesReq) ProtoMessage() {}
 
 func (x *ListBusinessTypesReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[62]
+	mi := &file_iecscope_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6495,7 +6863,7 @@ func (x *ListBusinessTypesReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBusinessTypesReq.ProtoReflect.Descriptor instead.
 func (*ListBusinessTypesReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{62}
+	return file_iecscope_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *ListBusinessTypesReq) GetIncludeDisabled() bool {
@@ -6522,7 +6890,7 @@ type BusinessTypeItem struct {
 
 func (x *BusinessTypeItem) Reset() {
 	*x = BusinessTypeItem{}
-	mi := &file_iecscope_proto_msgTypes[63]
+	mi := &file_iecscope_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6534,7 +6902,7 @@ func (x *BusinessTypeItem) String() string {
 func (*BusinessTypeItem) ProtoMessage() {}
 
 func (x *BusinessTypeItem) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[63]
+	mi := &file_iecscope_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6547,7 +6915,7 @@ func (x *BusinessTypeItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BusinessTypeItem.ProtoReflect.Descriptor instead.
 func (*BusinessTypeItem) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{63}
+	return file_iecscope_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *BusinessTypeItem) GetCode() string {
@@ -6589,7 +6957,7 @@ type ListBusinessTypesRes struct {
 
 func (x *ListBusinessTypesRes) Reset() {
 	*x = ListBusinessTypesRes{}
-	mi := &file_iecscope_proto_msgTypes[64]
+	mi := &file_iecscope_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6601,7 +6969,7 @@ func (x *ListBusinessTypesRes) String() string {
 func (*ListBusinessTypesRes) ProtoMessage() {}
 
 func (x *ListBusinessTypesRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[64]
+	mi := &file_iecscope_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6614,7 +6982,7 @@ func (x *ListBusinessTypesRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListBusinessTypesRes.ProtoReflect.Descriptor instead.
 func (*ListBusinessTypesRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{64}
+	return file_iecscope_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *ListBusinessTypesRes) GetItems() []*BusinessTypeItem {
@@ -6647,7 +7015,7 @@ type ListDevicesReq struct {
 
 func (x *ListDevicesReq) Reset() {
 	*x = ListDevicesReq{}
-	mi := &file_iecscope_proto_msgTypes[65]
+	mi := &file_iecscope_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6659,7 +7027,7 @@ func (x *ListDevicesReq) String() string {
 func (*ListDevicesReq) ProtoMessage() {}
 
 func (x *ListDevicesReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[65]
+	mi := &file_iecscope_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6672,7 +7040,7 @@ func (x *ListDevicesReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDevicesReq.ProtoReflect.Descriptor instead.
 func (*ListDevicesReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{65}
+	return file_iecscope_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *ListDevicesReq) GetDeptCode() string {
@@ -6748,7 +7116,7 @@ type DeviceItem struct {
 
 func (x *DeviceItem) Reset() {
 	*x = DeviceItem{}
-	mi := &file_iecscope_proto_msgTypes[66]
+	mi := &file_iecscope_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6760,7 +7128,7 @@ func (x *DeviceItem) String() string {
 func (*DeviceItem) ProtoMessage() {}
 
 func (x *DeviceItem) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[66]
+	mi := &file_iecscope_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6773,7 +7141,7 @@ func (x *DeviceItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceItem.ProtoReflect.Descriptor instead.
 func (*DeviceItem) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{66}
+	return file_iecscope_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *DeviceItem) GetId() string {
@@ -6849,7 +7217,7 @@ type ListDevicesRes struct {
 
 func (x *ListDevicesRes) Reset() {
 	*x = ListDevicesRes{}
-	mi := &file_iecscope_proto_msgTypes[67]
+	mi := &file_iecscope_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6861,7 +7229,7 @@ func (x *ListDevicesRes) String() string {
 func (*ListDevicesRes) ProtoMessage() {}
 
 func (x *ListDevicesRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[67]
+	mi := &file_iecscope_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6874,7 +7242,7 @@ func (x *ListDevicesRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDevicesRes.ProtoReflect.Descriptor instead.
 func (*ListDevicesRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{67}
+	return file_iecscope_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *ListDevicesRes) GetItems() []*DeviceItem {
@@ -6940,19 +7308,21 @@ type PointMappingItem struct {
 	DeviceId string `protobuf:"bytes,15,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 业务设备名称。
 	DeviceName string `protobuf:"bytes,16,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 点位名称，来自点位映射；未配置为空。
+	PointName string `protobuf:"bytes,17,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务类型编码。
-	BusinessType string `protobuf:"bytes,17,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType string `protobuf:"bytes,18,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// 是否允许推送：0-不允许，1-允许。
-	EnablePush int32 `protobuf:"varint,18,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
+	EnablePush int32 `protobuf:"varint,19,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
 	// 备注。
-	Description   string `protobuf:"bytes,19,opt,name=description,proto3" json:"description,omitempty"`
+	Description   string `protobuf:"bytes,20,opt,name=description,proto3" json:"description,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PointMappingItem) Reset() {
 	*x = PointMappingItem{}
-	mi := &file_iecscope_proto_msgTypes[68]
+	mi := &file_iecscope_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6964,7 +7334,7 @@ func (x *PointMappingItem) String() string {
 func (*PointMappingItem) ProtoMessage() {}
 
 func (x *PointMappingItem) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[68]
+	mi := &file_iecscope_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6977,7 +7347,7 @@ func (x *PointMappingItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PointMappingItem.ProtoReflect.Descriptor instead.
 func (*PointMappingItem) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{68}
+	return file_iecscope_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *PointMappingItem) GetId() string {
@@ -7092,6 +7462,13 @@ func (x *PointMappingItem) GetDeviceName() string {
 	return ""
 }
 
+func (x *PointMappingItem) GetPointName() string {
+	if x != nil {
+		return x.PointName
+	}
+	return ""
+}
+
 func (x *PointMappingItem) GetBusinessType() string {
 	if x != nil {
 		return x.BusinessType
@@ -7124,7 +7501,7 @@ type ListTablesReq struct {
 
 func (x *ListTablesReq) Reset() {
 	*x = ListTablesReq{}
-	mi := &file_iecscope_proto_msgTypes[69]
+	mi := &file_iecscope_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7136,7 +7513,7 @@ func (x *ListTablesReq) String() string {
 func (*ListTablesReq) ProtoMessage() {}
 
 func (x *ListTablesReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[69]
+	mi := &file_iecscope_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7149,7 +7526,7 @@ func (x *ListTablesReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTablesReq.ProtoReflect.Descriptor instead.
 func (*ListTablesReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{69}
+	return file_iecscope_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *ListTablesReq) GetKeyword() string {
@@ -7172,7 +7549,7 @@ type ListTablesRes struct {
 
 func (x *ListTablesRes) Reset() {
 	*x = ListTablesRes{}
-	mi := &file_iecscope_proto_msgTypes[70]
+	mi := &file_iecscope_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7184,7 +7561,7 @@ func (x *ListTablesRes) String() string {
 func (*ListTablesRes) ProtoMessage() {}
 
 func (x *ListTablesRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[70]
+	mi := &file_iecscope_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7197,7 +7574,7 @@ func (x *ListTablesRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTablesRes.ProtoReflect.Descriptor instead.
 func (*ListTablesRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{70}
+	return file_iecscope_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *ListTablesRes) GetDatabase() string {
@@ -7217,7 +7594,7 @@ func (x *ListTablesRes) GetTables() []*TableSummary {
 // TableSummary 超表摘要，用于对象树首屏展示。
 type TableSummary struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 超表名，例如 iec_measured_float。
+	// 超表名，例如 iec_measured_value_float。
 	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
 	// 超表业务说明，例如「短浮点测量值」。
 	Comment string `protobuf:"bytes,2,opt,name=comment,proto3" json:"comment,omitempty"`
@@ -7233,7 +7610,7 @@ type TableSummary struct {
 
 func (x *TableSummary) Reset() {
 	*x = TableSummary{}
-	mi := &file_iecscope_proto_msgTypes[71]
+	mi := &file_iecscope_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7245,7 +7622,7 @@ func (x *TableSummary) String() string {
 func (*TableSummary) ProtoMessage() {}
 
 func (x *TableSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[71]
+	mi := &file_iecscope_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7258,7 +7635,7 @@ func (x *TableSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TableSummary.ProtoReflect.Descriptor instead.
 func (*TableSummary) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{71}
+	return file_iecscope_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *TableSummary) GetStable() string {
@@ -7307,7 +7684,7 @@ type DescribeTableReq struct {
 
 func (x *DescribeTableReq) Reset() {
 	*x = DescribeTableReq{}
-	mi := &file_iecscope_proto_msgTypes[72]
+	mi := &file_iecscope_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7319,7 +7696,7 @@ func (x *DescribeTableReq) String() string {
 func (*DescribeTableReq) ProtoMessage() {}
 
 func (x *DescribeTableReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[72]
+	mi := &file_iecscope_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7332,7 +7709,7 @@ func (x *DescribeTableReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeTableReq.ProtoReflect.Descriptor instead.
 func (*DescribeTableReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{72}
+	return file_iecscope_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *DescribeTableReq) GetStable() string {
@@ -7361,7 +7738,7 @@ type DescribeTableRes struct {
 
 func (x *DescribeTableRes) Reset() {
 	*x = DescribeTableRes{}
-	mi := &file_iecscope_proto_msgTypes[73]
+	mi := &file_iecscope_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7373,7 +7750,7 @@ func (x *DescribeTableRes) String() string {
 func (*DescribeTableRes) ProtoMessage() {}
 
 func (x *DescribeTableRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[73]
+	mi := &file_iecscope_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7386,7 +7763,7 @@ func (x *DescribeTableRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DescribeTableRes.ProtoReflect.Descriptor instead.
 func (*DescribeTableRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{73}
+	return file_iecscope_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *DescribeTableRes) GetDatabase() string {
@@ -7443,7 +7820,7 @@ type TableColumn struct {
 
 func (x *TableColumn) Reset() {
 	*x = TableColumn{}
-	mi := &file_iecscope_proto_msgTypes[74]
+	mi := &file_iecscope_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7455,7 +7832,7 @@ func (x *TableColumn) String() string {
 func (*TableColumn) ProtoMessage() {}
 
 func (x *TableColumn) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[74]
+	mi := &file_iecscope_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7468,7 +7845,7 @@ func (x *TableColumn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TableColumn.ProtoReflect.Descriptor instead.
 func (*TableColumn) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{74}
+	return file_iecscope_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *TableColumn) GetName() string {
@@ -7512,7 +7889,7 @@ func (x *TableColumn) GetIsValue() bool {
 // 需要每个超表的数据量与首末时间时，显式开启 include_data_metrics。
 type GetStorageStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 可选精确超表过滤，例如 iec_measured_float；空表示全部超表。
+	// 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
 	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
 	// 是否统计数据行数与首末时间。
 	//
@@ -7521,8 +7898,8 @@ type GetStorageStatsReq struct {
 	// 默认 false，建议前端在用户点击「刷新数据量」时按需开启，
 	// 或只对单张超表（stable 非空）开启。
 	IncludeDataMetrics bool `protobuf:"varint,2,opt,name=include_data_metrics,json=includeDataMetrics,proto3" json:"include_data_metrics,omitempty"`
-	// 单张超表数据指标的超时，毫秒，默认 8000，最大 9000。
-	// 需小于服务端总体 Timeout（当前 10s）；超时的超表返回
+	// 单张超表数据指标的超时，毫秒，默认 25000，最大 25000。
+	// 需小于服务端总体 Timeout（当前配置 30s）；超时的超表返回
 	// DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
 	MetricsTimeoutMs int32 `protobuf:"varint,3,opt,name=metrics_timeout_ms,json=metricsTimeoutMs,proto3" json:"metrics_timeout_ms,omitempty"`
 	unknownFields    protoimpl.UnknownFields
@@ -7531,7 +7908,7 @@ type GetStorageStatsReq struct {
 
 func (x *GetStorageStatsReq) Reset() {
 	*x = GetStorageStatsReq{}
-	mi := &file_iecscope_proto_msgTypes[75]
+	mi := &file_iecscope_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7543,7 +7920,7 @@ func (x *GetStorageStatsReq) String() string {
 func (*GetStorageStatsReq) ProtoMessage() {}
 
 func (x *GetStorageStatsReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[75]
+	mi := &file_iecscope_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7556,7 +7933,7 @@ func (x *GetStorageStatsReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStorageStatsReq.ProtoReflect.Descriptor instead.
 func (*GetStorageStatsReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{75}
+	return file_iecscope_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *GetStorageStatsReq) GetStable() string {
@@ -7597,7 +7974,7 @@ type GetStorageStatsRes struct {
 
 func (x *GetStorageStatsRes) Reset() {
 	*x = GetStorageStatsRes{}
-	mi := &file_iecscope_proto_msgTypes[76]
+	mi := &file_iecscope_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7609,7 +7986,7 @@ func (x *GetStorageStatsRes) String() string {
 func (*GetStorageStatsRes) ProtoMessage() {}
 
 func (x *GetStorageStatsRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[76]
+	mi := &file_iecscope_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7622,7 +7999,7 @@ func (x *GetStorageStatsRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetStorageStatsRes.ProtoReflect.Descriptor instead.
 func (*GetStorageStatsRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{76}
+	return file_iecscope_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *GetStorageStatsRes) GetDatabase() *StorageDatabase {
@@ -7708,7 +8085,7 @@ type StorageDatabase struct {
 
 func (x *StorageDatabase) Reset() {
 	*x = StorageDatabase{}
-	mi := &file_iecscope_proto_msgTypes[77]
+	mi := &file_iecscope_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7720,7 +8097,7 @@ func (x *StorageDatabase) String() string {
 func (*StorageDatabase) ProtoMessage() {}
 
 func (x *StorageDatabase) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[77]
+	mi := &file_iecscope_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7733,7 +8110,7 @@ func (x *StorageDatabase) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StorageDatabase.ProtoReflect.Descriptor instead.
 func (*StorageDatabase) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{77}
+	return file_iecscope_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *StorageDatabase) GetName() string {
@@ -7930,7 +8307,7 @@ type StableStats struct {
 
 func (x *StableStats) Reset() {
 	*x = StableStats{}
-	mi := &file_iecscope_proto_msgTypes[78]
+	mi := &file_iecscope_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7942,7 +8319,7 @@ func (x *StableStats) String() string {
 func (*StableStats) ProtoMessage() {}
 
 func (x *StableStats) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[78]
+	mi := &file_iecscope_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7955,7 +8332,7 @@ func (x *StableStats) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StableStats.ProtoReflect.Descriptor instead.
 func (*StableStats) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{78}
+	return file_iecscope_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *StableStats) GetStable() string {
@@ -8058,7 +8435,7 @@ type DeletePointSubtableReq struct {
 
 func (x *DeletePointSubtableReq) Reset() {
 	*x = DeletePointSubtableReq{}
-	mi := &file_iecscope_proto_msgTypes[79]
+	mi := &file_iecscope_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8070,7 +8447,7 @@ func (x *DeletePointSubtableReq) String() string {
 func (*DeletePointSubtableReq) ProtoMessage() {}
 
 func (x *DeletePointSubtableReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[79]
+	mi := &file_iecscope_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8083,7 +8460,7 @@ func (x *DeletePointSubtableReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePointSubtableReq.ProtoReflect.Descriptor instead.
 func (*DeletePointSubtableReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{79}
+	return file_iecscope_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *DeletePointSubtableReq) GetStable() string {
@@ -8117,7 +8494,7 @@ type DeletePointSubtableRes struct {
 
 func (x *DeletePointSubtableRes) Reset() {
 	*x = DeletePointSubtableRes{}
-	mi := &file_iecscope_proto_msgTypes[80]
+	mi := &file_iecscope_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8129,7 +8506,7 @@ func (x *DeletePointSubtableRes) String() string {
 func (*DeletePointSubtableRes) ProtoMessage() {}
 
 func (x *DeletePointSubtableRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[80]
+	mi := &file_iecscope_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8142,7 +8519,7 @@ func (x *DeletePointSubtableRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePointSubtableRes.ProtoReflect.Descriptor instead.
 func (*DeletePointSubtableRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{80}
+	return file_iecscope_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *DeletePointSubtableRes) GetStable() string {
@@ -8173,6 +8550,146 @@ func (x *DeletePointSubtableRes) GetExisted() bool {
 	return false
 }
 
+// ClearPointSubtableReq 点位子表数据清空请求。
+//
+// 只允许清理内置超表目录中的子表：stable 必须是 rawpoint 已注册的超表，
+// point_id 必须是合法的 <linkId>_<coa>_<ioa>，服务端据此拼出唯一子表名。
+type ClearPointSubtableReq struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 超表名，例如 iec_single_point。
+	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	// 点位全局唯一标识，例如 h1_1_9001。
+	PointId       string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearPointSubtableReq) Reset() {
+	*x = ClearPointSubtableReq{}
+	mi := &file_iecscope_proto_msgTypes[83]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearPointSubtableReq) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearPointSubtableReq) ProtoMessage() {}
+
+func (x *ClearPointSubtableReq) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[83]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearPointSubtableReq.ProtoReflect.Descriptor instead.
+func (*ClearPointSubtableReq) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{83}
+}
+
+func (x *ClearPointSubtableReq) GetStable() string {
+	if x != nil {
+		return x.Stable
+	}
+	return ""
+}
+
+func (x *ClearPointSubtableReq) GetPointId() string {
+	if x != nil {
+		return x.PointId
+	}
+	return ""
+}
+
+// ClearPointSubtableRes 点位子表数据清空响应。
+type ClearPointSubtableRes struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// 超表名。
+	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	// 点位全局唯一标识。
+	PointId string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 实际清理的子表名。
+	Table string `protobuf:"bytes,3,opt,name=table,proto3" json:"table,omitempty"`
+	// 清理前子表是否存在；false 表示本次为空操作（幂等成功）。
+	Existed bool `protobuf:"varint,4,opt,name=existed,proto3" json:"existed,omitempty"`
+	// 实际删除的数据行数，由 TDengine DELETE 返回。
+	DeletedRows   int64 `protobuf:"varint,5,opt,name=deleted_rows,json=deletedRows,proto3" json:"deleted_rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearPointSubtableRes) Reset() {
+	*x = ClearPointSubtableRes{}
+	mi := &file_iecscope_proto_msgTypes[84]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearPointSubtableRes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearPointSubtableRes) ProtoMessage() {}
+
+func (x *ClearPointSubtableRes) ProtoReflect() protoreflect.Message {
+	mi := &file_iecscope_proto_msgTypes[84]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearPointSubtableRes.ProtoReflect.Descriptor instead.
+func (*ClearPointSubtableRes) Descriptor() ([]byte, []int) {
+	return file_iecscope_proto_rawDescGZIP(), []int{84}
+}
+
+func (x *ClearPointSubtableRes) GetStable() string {
+	if x != nil {
+		return x.Stable
+	}
+	return ""
+}
+
+func (x *ClearPointSubtableRes) GetPointId() string {
+	if x != nil {
+		return x.PointId
+	}
+	return ""
+}
+
+func (x *ClearPointSubtableRes) GetTable() string {
+	if x != nil {
+		return x.Table
+	}
+	return ""
+}
+
+func (x *ClearPointSubtableRes) GetExisted() bool {
+	if x != nil {
+		return x.Existed
+	}
+	return false
+}
+
+func (x *ClearPointSubtableRes) GetDeletedRows() int64 {
+	if x != nil {
+		return x.DeletedRows
+	}
+	return 0
+}
+
 // ClearStableDataReq 超表数据清空请求。
 type ClearStableDataReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -8184,7 +8701,7 @@ type ClearStableDataReq struct {
 
 func (x *ClearStableDataReq) Reset() {
 	*x = ClearStableDataReq{}
-	mi := &file_iecscope_proto_msgTypes[81]
+	mi := &file_iecscope_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8196,7 +8713,7 @@ func (x *ClearStableDataReq) String() string {
 func (*ClearStableDataReq) ProtoMessage() {}
 
 func (x *ClearStableDataReq) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[81]
+	mi := &file_iecscope_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8209,7 +8726,7 @@ func (x *ClearStableDataReq) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearStableDataReq.ProtoReflect.Descriptor instead.
 func (*ClearStableDataReq) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{81}
+	return file_iecscope_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *ClearStableDataReq) GetStable() string {
@@ -8232,7 +8749,7 @@ type ClearStableDataRes struct {
 
 func (x *ClearStableDataRes) Reset() {
 	*x = ClearStableDataRes{}
-	mi := &file_iecscope_proto_msgTypes[82]
+	mi := &file_iecscope_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8244,7 +8761,7 @@ func (x *ClearStableDataRes) String() string {
 func (*ClearStableDataRes) ProtoMessage() {}
 
 func (x *ClearStableDataRes) ProtoReflect() protoreflect.Message {
-	mi := &file_iecscope_proto_msgTypes[82]
+	mi := &file_iecscope_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8257,7 +8774,7 @@ func (x *ClearStableDataRes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearStableDataRes.ProtoReflect.Descriptor instead.
 func (*ClearStableDataRes) Descriptor() ([]byte, []int) {
-	return file_iecscope_proto_rawDescGZIP(), []int{82}
+	return file_iecscope_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ClearStableDataRes) GetStable() string {
@@ -8286,57 +8803,61 @@ const file_iecscope_proto_rawDesc = "" +
 	"\tpoint_ids\x18\x03 \x03(\tR\bpointIds\x12\x1d\n" +
 	"\n" +
 	"device_ids\x18\x04 \x03(\tR\tdeviceIds\x12%\n" +
-	"\x0ebusiness_types\x18\x05 \x03(\tR\rbusinessTypes\"\xd2\x02\n" +
+	"\x0ebusiness_types\x18\x05 \x03(\tR\rbusinessTypes\"\xf1\x02\n" +
 	"\tPointItem\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
-	"station_id\x18\x02 \x01(\tR\tstationId\x12\x17\n" +
-	"\alink_id\x18\x03 \x01(\tR\x06linkId\x122\n" +
+	"point_name\x18\x02 \x01(\tR\tpointName\x12\x1d\n" +
 	"\n" +
-	"point_type\x18\x04 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x127\n" +
+	"station_id\x18\x03 \x01(\tR\tstationId\x12\x17\n" +
+	"\alink_id\x18\x04 \x01(\tR\x06linkId\x122\n" +
 	"\n" +
-	"value_type\x18\x05 \x01(\x0e2\x18.iecscope.PointValueTypeR\tvalueType\x12\x10\n" +
-	"\x03coa\x18\x06 \x01(\rR\x03coa\x12\x10\n" +
-	"\x03ioa\x18\a \x01(\rR\x03ioa\x12\x1b\n" +
-	"\tdevice_id\x18\b \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vdevice_name\x18\t \x01(\tR\n" +
+	"point_type\x18\x05 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x127\n" +
+	"\n" +
+	"value_type\x18\x06 \x01(\x0e2\x18.iecscope.PointValueTypeR\tvalueType\x12\x10\n" +
+	"\x03coa\x18\a \x01(\rR\x03coa\x12\x10\n" +
+	"\x03ioa\x18\b \x01(\rR\x03ioa\x12\x1b\n" +
+	"\tdevice_id\x18\t \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\n" +
+	" \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\n" +
-	" \x01(\tR\fbusinessType\"\xcd\n" +
+	"\rbusiness_type\x18\v \x01(\tR\fbusinessType\"\xec\n" +
 	"\n" +
 	"\vPointRecord\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x19\n" +
 	"\bpoint_id\x18\x02 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
-	"station_id\x18\x03 \x01(\tR\tstationId\x12\x17\n" +
-	"\alink_id\x18\x04 \x01(\tR\x06linkId\x12\x1b\n" +
-	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\x12\x10\n" +
-	"\x03coa\x18\x06 \x01(\rR\x03coa\x12\x10\n" +
-	"\x03ioa\x18\a \x01(\rR\x03ioa\x12\x10\n" +
-	"\x03cot\x18\b \x01(\x05R\x03cot\x12\x12\n" +
-	"\x04asdu\x18\t \x01(\tR\x04asdu\x12 \n" +
-	"\fasdu_type_id\x18\n" +
-	" \x01(\x05R\n" +
-	"asduTypeId\x12\x1b\n" +
-	"\tbody_time\x18\v \x01(\tR\bbodyTime\x12\x19\n" +
-	"\bbody_raw\x18\f \x01(\tR\abodyRaw\x122\n" +
+	"point_name\x18\x03 \x01(\tR\tpointName\x12\x1d\n" +
 	"\n" +
-	"point_type\x18\r \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x1f\n" +
-	"\vdevice_name\x18\x0e \x01(\tR\n" +
+	"station_id\x18\x04 \x01(\tR\tstationId\x12\x17\n" +
+	"\alink_id\x18\x05 \x01(\tR\x06linkId\x12\x1b\n" +
+	"\tdevice_id\x18\x06 \x01(\tR\bdeviceId\x12\x10\n" +
+	"\x03coa\x18\a \x01(\rR\x03coa\x12\x10\n" +
+	"\x03ioa\x18\b \x01(\rR\x03ioa\x12\x10\n" +
+	"\x03cot\x18\t \x01(\x05R\x03cot\x12\x12\n" +
+	"\x04asdu\x18\n" +
+	" \x01(\tR\x04asdu\x12 \n" +
+	"\fasdu_type_id\x18\v \x01(\x05R\n" +
+	"asduTypeId\x12\x1b\n" +
+	"\tbody_time\x18\f \x01(\tR\bbodyTime\x12\x19\n" +
+	"\bbody_raw\x18\r \x01(\tR\abodyRaw\x122\n" +
+	"\n" +
+	"point_type\x18\x0e \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x1f\n" +
+	"\vdevice_name\x18\x0f \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\x0f \x01(\tR\fbusinessType\x12>\n" +
-	"\fsingle_point\x18\x10 \x01(\v2\x19.iecscope.SinglePointInfoH\x00R\vsinglePoint\x12>\n" +
-	"\fdouble_point\x18\x11 \x01(\v2\x19.iecscope.DoublePointInfoH\x00R\vdoublePoint\x12L\n" +
-	"\x0fmeasured_scaled\x18\x12 \x01(\v2!.iecscope.MeasuredValueScaledInfoH\x00R\x0emeasuredScaled\x12L\n" +
-	"\x0fmeasured_normal\x18\x13 \x01(\v2!.iecscope.MeasuredValueNormalInfoH\x00R\x0emeasuredNormal\x12A\n" +
-	"\rstep_position\x18\x14 \x01(\v2\x1a.iecscope.StepPositionInfoH\x00R\fstepPosition\x12>\n" +
-	"\fbit_string32\x18\x15 \x01(\v2\x19.iecscope.BitString32InfoH\x00R\vbitString32\x12I\n" +
-	"\x0emeasured_float\x18\x16 \x01(\v2 .iecscope.MeasuredValueFloatInfoH\x00R\rmeasuredFloat\x12>\n" +
-	"\acounter\x18\x17 \x01(\v2\".iecscope.BinaryCounterReadingInfoH\x00R\acounter\x12U\n" +
-	"\x10protection_event\x18\x18 \x01(\v2(.iecscope.EventOfProtectionEquipmentInfoH\x00R\x0fprotectionEvent\x12d\n" +
-	"\x12packed_start_event\x18\x19 \x01(\v24.iecscope.PackedStartEventsOfProtectionEquipmentInfoH\x00R\x10packedStartEvent\x12W\n" +
-	"\x15packed_output_circuit\x18\x1a \x01(\v2!.iecscope.PackedOutputCircuitInfoH\x00R\x13packedOutputCircuit\x12X\n" +
-	"\x13packed_single_point\x18\x1b \x01(\v2&.iecscope.PackedSinglePointWithSCDInfoH\x00R\x11packedSinglePointB\x06\n" +
+	"\rbusiness_type\x18\x10 \x01(\tR\fbusinessType\x12>\n" +
+	"\fsingle_point\x18\x11 \x01(\v2\x19.iecscope.SinglePointInfoH\x00R\vsinglePoint\x12>\n" +
+	"\fdouble_point\x18\x12 \x01(\v2\x19.iecscope.DoublePointInfoH\x00R\vdoublePoint\x12L\n" +
+	"\x0fmeasured_scaled\x18\x13 \x01(\v2!.iecscope.MeasuredValueScaledInfoH\x00R\x0emeasuredScaled\x12L\n" +
+	"\x0fmeasured_normal\x18\x14 \x01(\v2!.iecscope.MeasuredValueNormalInfoH\x00R\x0emeasuredNormal\x12A\n" +
+	"\rstep_position\x18\x15 \x01(\v2\x1a.iecscope.StepPositionInfoH\x00R\fstepPosition\x12>\n" +
+	"\fbit_string32\x18\x16 \x01(\v2\x19.iecscope.BitString32InfoH\x00R\vbitString32\x12I\n" +
+	"\x0emeasured_float\x18\x17 \x01(\v2 .iecscope.MeasuredValueFloatInfoH\x00R\rmeasuredFloat\x12>\n" +
+	"\acounter\x18\x18 \x01(\v2\".iecscope.BinaryCounterReadingInfoH\x00R\acounter\x12U\n" +
+	"\x10protection_event\x18\x19 \x01(\v2(.iecscope.EventOfProtectionEquipmentInfoH\x00R\x0fprotectionEvent\x12d\n" +
+	"\x12packed_start_event\x18\x1a \x01(\v24.iecscope.PackedStartEventsOfProtectionEquipmentInfoH\x00R\x10packedStartEvent\x12W\n" +
+	"\x15packed_output_circuit\x18\x1b \x01(\v2!.iecscope.PackedOutputCircuitInfoH\x00R\x13packedOutputCircuit\x12X\n" +
+	"\x13packed_single_point\x18\x1c \x01(\v2&.iecscope.PackedSinglePointWithSCDInfoH\x00R\x11packedSinglePointB\x06\n" +
 	"\x04body\"\xca\x01\n" +
 	"\x0fSinglePointInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
@@ -8452,37 +8973,49 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x02iv\x18\t \x01(\bR\x02iv\x12\x12\n" +
 	"\x04msec\x18\n" +
 	" \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\v \x01(\tR\x04time\"\xf9\x01\n" +
+	"\x04time\x18\v \x01(\tR\x04time\"\x8b\x03\n" +
 	"*PackedStartEventsOfProtectionEquipmentInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x14\n" +
-	"\x05event\x18\x02 \x01(\rR\x05event\x12\x10\n" +
-	"\x03qdp\x18\x03 \x01(\rR\x03qdp\x12\x19\n" +
-	"\bqdp_desc\x18\x04 \x01(\tR\aqdpDesc\x12\x0e\n" +
-	"\x02ei\x18\x05 \x01(\bR\x02ei\x12\x0e\n" +
-	"\x02bl\x18\x06 \x01(\bR\x02bl\x12\x0e\n" +
-	"\x02sb\x18\a \x01(\bR\x02sb\x12\x0e\n" +
-	"\x02nt\x18\b \x01(\bR\x02nt\x12\x0e\n" +
-	"\x02iv\x18\t \x01(\bR\x02iv\x12\x12\n" +
-	"\x04msec\x18\n" +
-	" \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\v \x01(\tR\x04time\"\xa8\x02\n" +
+	"\x05event\x18\x02 \x01(\rR\x05event\x12\x0e\n" +
+	"\x02gs\x18\x03 \x01(\bR\x02gs\x12\x10\n" +
+	"\x03sl1\x18\x04 \x01(\bR\x03sl1\x12\x10\n" +
+	"\x03sl2\x18\x05 \x01(\bR\x03sl2\x12\x10\n" +
+	"\x03sl3\x18\x06 \x01(\bR\x03sl3\x12\x10\n" +
+	"\x03sie\x18\a \x01(\bR\x03sie\x12\x10\n" +
+	"\x03srd\x18\b \x01(\bR\x03srd\x12\x12\n" +
+	"\x04res1\x18\t \x01(\bR\x04res1\x12\x12\n" +
+	"\x04res2\x18\n" +
+	" \x01(\bR\x04res2\x12\x10\n" +
+	"\x03qdp\x18\v \x01(\rR\x03qdp\x12\x19\n" +
+	"\bqdp_desc\x18\f \x01(\tR\aqdpDesc\x12\x0e\n" +
+	"\x02ei\x18\r \x01(\bR\x02ei\x12\x0e\n" +
+	"\x02bl\x18\x0e \x01(\bR\x02bl\x12\x0e\n" +
+	"\x02sb\x18\x0f \x01(\bR\x02sb\x12\x0e\n" +
+	"\x02nt\x18\x10 \x01(\bR\x02nt\x12\x0e\n" +
+	"\x02iv\x18\x11 \x01(\bR\x02iv\x12\x12\n" +
+	"\x04msec\x18\x12 \x01(\rR\x04msec\x12\x12\n" +
+	"\x04time\x18\x13 \x01(\tR\x04time\"\xf8\x02\n" +
 	"\x17PackedOutputCircuitInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x10\n" +
 	"\x03oci\x18\x02 \x01(\rR\x03oci\x12\x0e\n" +
 	"\x02gc\x18\x03 \x01(\bR\x02gc\x12\x10\n" +
 	"\x03cl1\x18\x04 \x01(\bR\x03cl1\x12\x10\n" +
 	"\x03cl2\x18\x05 \x01(\bR\x03cl2\x12\x10\n" +
-	"\x03cl3\x18\x06 \x01(\bR\x03cl3\x12\x10\n" +
-	"\x03qdp\x18\a \x01(\rR\x03qdp\x12\x19\n" +
-	"\bqdp_desc\x18\b \x01(\tR\aqdpDesc\x12\x0e\n" +
-	"\x02ei\x18\t \x01(\bR\x02ei\x12\x0e\n" +
-	"\x02bl\x18\n" +
-	" \x01(\bR\x02bl\x12\x0e\n" +
-	"\x02sb\x18\v \x01(\bR\x02sb\x12\x0e\n" +
-	"\x02nt\x18\f \x01(\bR\x02nt\x12\x0e\n" +
-	"\x02iv\x18\r \x01(\bR\x02iv\x12\x12\n" +
-	"\x04msec\x18\x0e \x01(\rR\x04msec\x12\x12\n" +
-	"\x04time\x18\x0f \x01(\tR\x04time\"\xdf\x01\n" +
+	"\x03cl3\x18\x06 \x01(\bR\x03cl3\x12\x12\n" +
+	"\x04res1\x18\a \x01(\bR\x04res1\x12\x12\n" +
+	"\x04res2\x18\b \x01(\bR\x04res2\x12\x12\n" +
+	"\x04res3\x18\t \x01(\bR\x04res3\x12\x12\n" +
+	"\x04res4\x18\n" +
+	" \x01(\bR\x04res4\x12\x10\n" +
+	"\x03qdp\x18\v \x01(\rR\x03qdp\x12\x19\n" +
+	"\bqdp_desc\x18\f \x01(\tR\aqdpDesc\x12\x0e\n" +
+	"\x02ei\x18\r \x01(\bR\x02ei\x12\x0e\n" +
+	"\x02bl\x18\x0e \x01(\bR\x02bl\x12\x0e\n" +
+	"\x02sb\x18\x0f \x01(\bR\x02sb\x12\x0e\n" +
+	"\x02nt\x18\x10 \x01(\bR\x02nt\x12\x0e\n" +
+	"\x02iv\x18\x11 \x01(\bR\x02iv\x12\x12\n" +
+	"\x04msec\x18\x12 \x01(\rR\x04msec\x12\x12\n" +
+	"\x04time\x18\x13 \x01(\tR\x04time\"\xdf\x01\n" +
 	"\x1cPackedSinglePointWithSCDInfo\x12\x10\n" +
 	"\x03ioa\x18\x01 \x01(\rR\x03ioa\x12\x10\n" +
 	"\x03scd\x18\x02 \x01(\rR\x03scd\x12\x0e\n" +
@@ -8562,32 +9095,58 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x127\n" +
 	"\n" +
-	"value_type\x18\x03 \x01(\x0e2\x18.iecscope.PointValueTypeR\tvalueType\"\xeb\x01\n" +
-	"\x0eQuerySeriesReq\x12\x19\n" +
-	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x1d\n" +
+	"value_type\x18\x03 \x01(\x0e2\x18.iecscope.PointValueTypeR\tvalueType\"\x9f\x02\n" +
+	"\x0eQuerySeriesReq\x122\n" +
 	"\n" +
-	"start_time\x18\x02 \x01(\tR\tstartTime\x12\x19\n" +
-	"\bend_time\x18\x03 \x01(\tR\aendTime\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\x12\x1d\n" +
+	"point_type\x18\x01 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x19\n" +
+	"\bpoint_id\x18\x02 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x12\n" +
-	"\x04desc\x18\x06 \x01(\bR\x04desc\x124\n" +
+	"start_time\x18\x03 \x01(\tR\tstartTime\x12\x19\n" +
+	"\bend_time\x18\x04 \x01(\tR\aendTime\x12\x1b\n" +
+	"\tpage_size\x18\x05 \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"downsample\x18\a \x01(\v2\x14.iecscope.DownsampleR\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12\x12\n" +
+	"\x04desc\x18\a \x01(\bR\x04desc\x124\n" +
+	"\n" +
+	"downsample\x18\b \x01(\v2\x14.iecscope.DownsampleR\n" +
 	"downsample\"\x82\x01\n" +
 	"\x0eQuerySeriesRes\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12-\n" +
 	"\x06points\x18\x02 \x03(\v2\x15.iecscope.SeriesPointR\x06points\x12&\n" +
 	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\xb6\x01\n" +
-	"\x0fQueryRecordsReq\x12\x19\n" +
-	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
-	"start_time\x18\x02 \x01(\tR\tstartTime\x12\x19\n" +
-	"\bend_time\x18\x03 \x01(\tR\aendTime\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\x12\x1d\n" +
+	"ValueRange\x12 \n" +
+	"\tmin_value\x18\x01 \x01(\x01H\x00R\bminValue\x88\x01\x01\x12#\n" +
+	"\rmin_exclusive\x18\x02 \x01(\bR\fminExclusive\x12 \n" +
+	"\tmax_value\x18\x03 \x01(\x01H\x01R\bmaxValue\x88\x01\x01\x12#\n" +
+	"\rmax_exclusive\x18\x04 \x01(\bR\fmaxExclusiveB\f\n" +
 	"\n" +
-	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x12\n" +
-	"\x04desc\x18\x06 \x01(\bR\x04desc\"j\n" +
+	"_min_valueB\f\n" +
+	"\n" +
+	"_max_value\"l\n" +
+	"\vValueFilter\x12*\n" +
+	"\x05range\x18\x01 \x01(\v2\x14.iecscope.ValueRangeR\x05range\x12\"\n" +
+	"\n" +
+	"bool_value\x18\x02 \x01(\bH\x00R\tboolValue\x88\x01\x01B\r\n" +
+	"\v_bool_value\"\x9b\x03\n" +
+	"\x0fQueryRecordsReq\x122\n" +
+	"\n" +
+	"point_type\x18\x01 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x1b\n" +
+	"\tpoint_ids\x18\x02 \x03(\tR\bpointIds\x12\x1d\n" +
+	"\n" +
+	"start_time\x18\x03 \x01(\tR\tstartTime\x12\x19\n" +
+	"\bend_time\x18\x04 \x01(\tR\aendTime\x12\x1b\n" +
+	"\tpage_size\x18\x05 \x01(\x03R\bpageSize\x12\x1d\n" +
+	"\n" +
+	"page_token\x18\x06 \x01(\tR\tpageToken\x12\x12\n" +
+	"\x04desc\x18\a \x01(\bR\x04desc\x128\n" +
+	"\fvalue_filter\x18\b \x01(\v2\x15.iecscope.ValueFilterR\vvalueFilter\x12\x1d\n" +
+	"\n" +
+	"station_id\x18\t \x01(\tR\tstationId\x12\x12\n" +
+	"\x04cots\x18\n" +
+	" \x03(\x05R\x04cots\x12\x19\n" +
+	"\blink_ids\x18\v \x03(\tR\alinkIds\x12%\n" +
+	"\x0ebusiness_types\x18\f \x03(\tR\rbusinessTypes\"j\n" +
 	"\x0fQueryRecordsRes\x12/\n" +
 	"\arecords\x18\x01 \x03(\v2\x15.iecscope.PointRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xcf\x01\n" +
@@ -8622,27 +9181,29 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x05order\x18\x06 \x01(\x0e2\x19.iecscope.PointStatsOrderR\x05order\x12\x1b\n" +
 	"\tpage_size\x18\a \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\b \x01(\tR\tpageToken\"\xce\x03\n" +
+	"page_token\x18\b \x01(\tR\tpageToken\"\xed\x03\n" +
 	"\tPointStat\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
-	"station_id\x18\x02 \x01(\tR\tstationId\x12\x17\n" +
-	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x1b\n" +
-	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x122\n" +
+	"point_name\x18\x02 \x01(\tR\tpointName\x12\x1d\n" +
 	"\n" +
-	"point_type\x18\x05 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x1d\n" +
+	"station_id\x18\x03 \x01(\tR\tstationId\x12\x17\n" +
+	"\alink_id\x18\x04 \x01(\tR\x06linkId\x12\x1b\n" +
+	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\x122\n" +
 	"\n" +
-	"data_count\x18\x06 \x01(\x03R\tdataCount\x12#\n" +
-	"\rinvalid_count\x18\a \x01(\x03R\finvalidCount\x12\x19\n" +
-	"\bfirst_ts\x18\b \x01(\tR\afirstTs\x12\x17\n" +
-	"\alast_ts\x18\t \x01(\tR\x06lastTs\x12\x1d\n" +
+	"point_type\x18\x06 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x1d\n" +
 	"\n" +
-	"last_value\x18\n" +
-	" \x01(\x01R\tlastValue\x12@\n" +
-	"\x0flast_value_type\x18\v \x01(\x0e2\x18.iecscope.PointValueTypeR\rlastValueType\x12\x1f\n" +
-	"\vdevice_name\x18\f \x01(\tR\n" +
+	"data_count\x18\a \x01(\x03R\tdataCount\x12#\n" +
+	"\rinvalid_count\x18\b \x01(\x03R\finvalidCount\x12\x19\n" +
+	"\bfirst_ts\x18\t \x01(\tR\afirstTs\x12\x17\n" +
+	"\alast_ts\x18\n" +
+	" \x01(\tR\x06lastTs\x12\x1d\n" +
+	"\n" +
+	"last_value\x18\v \x01(\x01R\tlastValue\x12@\n" +
+	"\x0flast_value_type\x18\f \x01(\x0e2\x18.iecscope.PointValueTypeR\rlastValueType\x12\x1f\n" +
+	"\vdevice_name\x18\r \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\r \x01(\tR\fbusinessType\"g\n" +
+	"\rbusiness_type\x18\x0e \x01(\tR\fbusinessType\"g\n" +
 	"\x12QueryPointStatsRes\x12)\n" +
 	"\x05items\x18\x01 \x03(\v2\x13.iecscope.PointStatR\x05items\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x80\x02\n" +
@@ -8655,23 +9216,25 @@ const file_iecscope_proto_rawDesc = "" +
 	"\bgroup_by\x18\x05 \x01(\x0e2\x15.iecscope.EnergyGroupR\agroupBy\x12\x1b\n" +
 	"\tpage_size\x18\x06 \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\a \x01(\tR\tpageToken\"\xe4\x02\n" +
+	"page_token\x18\a \x01(\tR\tpageToken\"\x83\x03\n" +
 	"\x11ConsumptionSample\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x02 \x01(\tR\tstationId\x12\x17\n" +
 	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x19\n" +
-	"\bpoint_id\x18\x04 \x01(\tR\apointId\x12 \n" +
-	"\vconsumption\x18\x05 \x01(\x01R\vconsumption\x12!\n" +
-	"\fsample_count\x18\x06 \x01(\x03R\vsampleCount\x12\x1f\n" +
-	"\vpoint_count\x18\a \x01(\x03R\n" +
+	"\bpoint_id\x18\x04 \x01(\tR\apointId\x12\x1d\n" +
+	"\n" +
+	"point_name\x18\x05 \x01(\tR\tpointName\x12 \n" +
+	"\vconsumption\x18\x06 \x01(\x01R\vconsumption\x12!\n" +
+	"\fsample_count\x18\a \x01(\x03R\vsampleCount\x12\x1f\n" +
+	"\vpoint_count\x18\b \x01(\x03R\n" +
 	"pointCount\x12#\n" +
-	"\rcounter_reset\x18\b \x01(\bR\fcounterReset\x12\x1b\n" +
-	"\tdevice_id\x18\t \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vdevice_name\x18\n" +
-	" \x01(\tR\n" +
+	"\rcounter_reset\x18\t \x01(\bR\fcounterReset\x12\x1b\n" +
+	"\tdevice_id\x18\n" +
+	" \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\v \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\v \x01(\tR\fbusinessType\"t\n" +
+	"\rbusiness_type\x18\f \x01(\tR\fbusinessType\"t\n" +
 	"\x13QueryConsumptionRes\x125\n" +
 	"\asamples\x18\x01 \x03(\v2\x1b.iecscope.ConsumptionSampleR\asamples\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xb4\x02\n" +
@@ -8686,24 +9249,26 @@ const file_iecscope_proto_rawDesc = "" +
 	"\bgroup_by\x18\x06 \x01(\x0e2\x15.iecscope.EnergyGroupR\agroupBy\x12\x1b\n" +
 	"\tpage_size\x18\a \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\b \x01(\tR\tpageToken\"\xce\x02\n" +
+	"page_token\x18\b \x01(\tR\tpageToken\"\xed\x02\n" +
 	"\fAnalogSample\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x02 \x01(\tR\tstationId\x12\x17\n" +
 	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x19\n" +
-	"\bpoint_id\x18\x04 \x01(\tR\apointId\x12\x10\n" +
-	"\x03avg\x18\x05 \x01(\x01R\x03avg\x12\x10\n" +
-	"\x03max\x18\x06 \x01(\x01R\x03max\x12\x10\n" +
-	"\x03min\x18\a \x01(\x01R\x03min\x12!\n" +
-	"\fsample_count\x18\b \x01(\x03R\vsampleCount\x12\x1f\n" +
-	"\vpoint_count\x18\t \x01(\x03R\n" +
+	"\bpoint_id\x18\x04 \x01(\tR\apointId\x12\x1d\n" +
+	"\n" +
+	"point_name\x18\x05 \x01(\tR\tpointName\x12\x10\n" +
+	"\x03avg\x18\x06 \x01(\x01R\x03avg\x12\x10\n" +
+	"\x03max\x18\a \x01(\x01R\x03max\x12\x10\n" +
+	"\x03min\x18\b \x01(\x01R\x03min\x12!\n" +
+	"\fsample_count\x18\t \x01(\x03R\vsampleCount\x12\x1f\n" +
+	"\vpoint_count\x18\n" +
+	" \x01(\x03R\n" +
 	"pointCount\x12\x1b\n" +
-	"\tdevice_id\x18\n" +
-	" \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vdevice_name\x18\v \x01(\tR\n" +
+	"\tdevice_id\x18\v \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\f \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\f \x01(\tR\fbusinessType\"o\n" +
+	"\rbusiness_type\x18\r \x01(\tR\fbusinessType\"o\n" +
 	"\x13QueryAnalogStatsRes\x120\n" +
 	"\asamples\x18\x01 \x03(\v2\x16.iecscope.AnalogSampleR\asamples\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x98\x02\n" +
@@ -8715,18 +9280,20 @@ const file_iecscope_proto_rawDesc = "" +
 	"start_time\x18\x03 \x01(\tR\tstartTime\x12\x19\n" +
 	"\bend_time\x18\x04 \x01(\tR\aendTime\x12;\n" +
 	"\vgranularity\x18\x05 \x01(\x0e2\x19.iecscope.TimeGranularityR\vgranularity\x120\n" +
-	"\bgroup_by\x18\x06 \x01(\x0e2\x15.iecscope.EnergyGroupR\agroupBy\"\xdc\x01\n" +
+	"\bgroup_by\x18\x06 \x01(\x0e2\x15.iecscope.EnergyGroupR\agroupBy\"\xfb\x01\n" +
 	"\vCountSample\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x02 \x01(\tR\tstationId\x12\x17\n" +
 	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x19\n" +
-	"\bpoint_id\x18\x04 \x01(\tR\apointId\x12\x1b\n" +
-	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vdevice_name\x18\x06 \x01(\tR\n" +
+	"\bpoint_id\x18\x04 \x01(\tR\apointId\x12\x1d\n" +
+	"\n" +
+	"point_name\x18\x05 \x01(\tR\tpointName\x12\x1b\n" +
+	"\tdevice_id\x18\x06 \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\a \x01(\tR\n" +
 	"deviceName\x12\x14\n" +
-	"\x05count\x18\a \x01(\x03R\x05count\x12\x16\n" +
-	"\x06bucket\x18\b \x01(\tR\x06bucket\"E\n" +
+	"\x05count\x18\b \x01(\x03R\x05count\x12\x16\n" +
+	"\x06bucket\x18\t \x01(\tR\x06bucket\"E\n" +
 	"\x12QueryCountStatsRes\x12/\n" +
 	"\asamples\x18\x01 \x03(\v2\x15.iecscope.CountSampleR\asamples\"\xd3\x01\n" +
 	"\x18QueryPointConsumptionReq\x12%\n" +
@@ -8839,7 +9406,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x05items\x18\x01 \x03(\v2\x14.iecscope.DeviceItemR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x19\n" +
 	"\bpage_num\x18\x03 \x01(\x03R\apageNum\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xa3\x04\n" +
+	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xc2\x04\n" +
 	"\x10PointMappingItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcreate_time\x18\x02 \x01(\tR\n" +
@@ -8863,11 +9430,13 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x03ioa\x18\x0e \x01(\x05R\x03ioa\x12\x1b\n" +
 	"\tdevice_id\x18\x0f \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x10 \x01(\tR\n" +
-	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\x11 \x01(\tR\fbusinessType\x12\x1f\n" +
-	"\venable_push\x18\x12 \x01(\x05R\n" +
+	"deviceName\x12\x1d\n" +
+	"\n" +
+	"point_name\x18\x11 \x01(\tR\tpointName\x12#\n" +
+	"\rbusiness_type\x18\x12 \x01(\tR\fbusinessType\x12\x1f\n" +
+	"\venable_push\x18\x13 \x01(\x05R\n" +
 	"enablePush\x12 \n" +
-	"\vdescription\x18\x13 \x01(\tR\vdescription\")\n" +
+	"\vdescription\x18\x14 \x01(\tR\vdescription\")\n" +
 	"\rListTablesReq\x12\x18\n" +
 	"\akeyword\x18\x01 \x01(\tR\akeyword\"[\n" +
 	"\rListTablesRes\x12\x1a\n" +
@@ -8957,7 +9526,16 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x19\n" +
 	"\bpoint_id\x18\x02 \x01(\tR\apointId\x12\x14\n" +
 	"\x05table\x18\x03 \x01(\tR\x05table\x12\x18\n" +
-	"\aexisted\x18\x04 \x01(\bR\aexisted\",\n" +
+	"\aexisted\x18\x04 \x01(\bR\aexisted\"J\n" +
+	"\x15ClearPointSubtableReq\x12\x16\n" +
+	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x19\n" +
+	"\bpoint_id\x18\x02 \x01(\tR\apointId\"\x9d\x01\n" +
+	"\x15ClearPointSubtableRes\x12\x16\n" +
+	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x19\n" +
+	"\bpoint_id\x18\x02 \x01(\tR\apointId\x12\x14\n" +
+	"\x05table\x18\x03 \x01(\tR\x05table\x12\x18\n" +
+	"\aexisted\x18\x04 \x01(\bR\aexisted\x12!\n" +
+	"\fdeleted_rows\x18\x05 \x01(\x03R\vdeletedRows\",\n" +
 	"\x12ClearStableDataReq\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\"O\n" +
 	"\x12ClearStableDataRes\x12\x16\n" +
@@ -9037,7 +9615,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x1bDATA_METRICS_STATUS_SKIPPED\x10\x01\x12\x1a\n" +
 	"\x16DATA_METRICS_STATUS_OK\x10\x02\x12\x1f\n" +
 	"\x1bDATA_METRICS_STATUS_TIMEOUT\x10\x03\x12\x1d\n" +
-	"\x19DATA_METRICS_STATUS_ERROR\x10\x042\x92\r\n" +
+	"\x19DATA_METRICS_STATUS_ERROR\x10\x042\xea\r\n" +
 	"\bIecScope\x12D\n" +
 	"\fListStations\x12\x19.iecscope.ListStationsReq\x1a\x19.iecscope.ListStationsRes\x12;\n" +
 	"\tListLinks\x12\x16.iecscope.ListLinksReq\x1a\x16.iecscope.ListLinksRes\x12>\n" +
@@ -9061,7 +9639,8 @@ const file_iecscope_proto_rawDesc = "" +
 	"ListTables\x12\x17.iecscope.ListTablesReq\x1a\x17.iecscope.ListTablesRes\x12G\n" +
 	"\rDescribeTable\x12\x1a.iecscope.DescribeTableReq\x1a\x1a.iecscope.DescribeTableRes\x12M\n" +
 	"\x0fGetStorageStats\x12\x1c.iecscope.GetStorageStatsReq\x1a\x1c.iecscope.GetStorageStatsRes\x12Y\n" +
-	"\x13DeletePointSubtable\x12 .iecscope.DeletePointSubtableReq\x1a .iecscope.DeletePointSubtableRes\x12M\n" +
+	"\x13DeletePointSubtable\x12 .iecscope.DeletePointSubtableReq\x1a .iecscope.DeletePointSubtableRes\x12V\n" +
+	"\x12ClearPointSubtable\x12\x1f.iecscope.ClearPointSubtableReq\x1a\x1f.iecscope.ClearPointSubtableRes\x12M\n" +
 	"\x0fClearStableData\x12\x1c.iecscope.ClearStableDataReq\x1a\x1c.iecscope.ClearStableDataResB7\n" +
 	"\x18com.github.iecscope.grpcB\rIecScopeProtoP\x01Z\n" +
 	"./iecscopeb\x06proto3"
@@ -9079,7 +9658,7 @@ func file_iecscope_proto_rawDescGZIP() []byte {
 }
 
 var file_iecscope_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_iecscope_proto_msgTypes = make([]protoimpl.MessageInfo, 83)
+var file_iecscope_proto_msgTypes = make([]protoimpl.MessageInfo, 87)
 var file_iecscope_proto_goTypes = []any{
 	(PointType)(0),                                     // 0: iecscope.PointType
 	(PointValueType)(0),                                // 1: iecscope.PointValueType
@@ -9121,57 +9700,61 @@ var file_iecscope_proto_goTypes = []any{
 	(*SeriesPoint)(nil),                                // 37: iecscope.SeriesPoint
 	(*QuerySeriesReq)(nil),                             // 38: iecscope.QuerySeriesReq
 	(*QuerySeriesRes)(nil),                             // 39: iecscope.QuerySeriesRes
-	(*QueryRecordsReq)(nil),                            // 40: iecscope.QueryRecordsReq
-	(*QueryRecordsRes)(nil),                            // 41: iecscope.QueryRecordsRes
-	(*QueryTypeStatsReq)(nil),                          // 42: iecscope.QueryTypeStatsReq
-	(*TypeStat)(nil),                                   // 43: iecscope.TypeStat
-	(*QueryTypeStatsRes)(nil),                          // 44: iecscope.QueryTypeStatsRes
-	(*QueryPointStatsReq)(nil),                         // 45: iecscope.QueryPointStatsReq
-	(*PointStat)(nil),                                  // 46: iecscope.PointStat
-	(*QueryPointStatsRes)(nil),                         // 47: iecscope.QueryPointStatsRes
-	(*QueryConsumptionReq)(nil),                        // 48: iecscope.QueryConsumptionReq
-	(*ConsumptionSample)(nil),                          // 49: iecscope.ConsumptionSample
-	(*QueryConsumptionRes)(nil),                        // 50: iecscope.QueryConsumptionRes
-	(*QueryAnalogStatsReq)(nil),                        // 51: iecscope.QueryAnalogStatsReq
-	(*AnalogSample)(nil),                               // 52: iecscope.AnalogSample
-	(*QueryAnalogStatsRes)(nil),                        // 53: iecscope.QueryAnalogStatsRes
-	(*QueryCountStatsReq)(nil),                         // 54: iecscope.QueryCountStatsReq
-	(*CountSample)(nil),                                // 55: iecscope.CountSample
-	(*QueryCountStatsRes)(nil),                         // 56: iecscope.QueryCountStatsRes
-	(*QueryPointConsumptionReq)(nil),                   // 57: iecscope.QueryPointConsumptionReq
-	(*QueryPointConsumptionRes)(nil),                   // 58: iecscope.QueryPointConsumptionRes
-	(*QueryPointAnalogStatsReq)(nil),                   // 59: iecscope.QueryPointAnalogStatsReq
-	(*QueryPointAnalogStatsRes)(nil),                   // 60: iecscope.QueryPointAnalogStatsRes
-	(*QueryRawReq)(nil),                                // 61: iecscope.QueryRawReq
-	(*QueryRawRes)(nil),                                // 62: iecscope.QueryRawRes
-	(*RawColumn)(nil),                                  // 63: iecscope.RawColumn
-	(*RawRow)(nil),                                     // 64: iecscope.RawRow
-	(*RawCell)(nil),                                    // 65: iecscope.RawCell
-	(*GetDataDictionaryReq)(nil),                       // 66: iecscope.GetDataDictionaryReq
-	(*GetDataDictionaryRes)(nil),                       // 67: iecscope.GetDataDictionaryRes
-	(*DictionaryCategory)(nil),                         // 68: iecscope.DictionaryCategory
-	(*DictionaryItem)(nil),                             // 69: iecscope.DictionaryItem
-	(*ListBusinessTypesReq)(nil),                       // 70: iecscope.ListBusinessTypesReq
-	(*BusinessTypeItem)(nil),                           // 71: iecscope.BusinessTypeItem
-	(*ListBusinessTypesRes)(nil),                       // 72: iecscope.ListBusinessTypesRes
-	(*ListDevicesReq)(nil),                             // 73: iecscope.ListDevicesReq
-	(*DeviceItem)(nil),                                 // 74: iecscope.DeviceItem
-	(*ListDevicesRes)(nil),                             // 75: iecscope.ListDevicesRes
-	(*PointMappingItem)(nil),                           // 76: iecscope.PointMappingItem
-	(*ListTablesReq)(nil),                              // 77: iecscope.ListTablesReq
-	(*ListTablesRes)(nil),                              // 78: iecscope.ListTablesRes
-	(*TableSummary)(nil),                               // 79: iecscope.TableSummary
-	(*DescribeTableReq)(nil),                           // 80: iecscope.DescribeTableReq
-	(*DescribeTableRes)(nil),                           // 81: iecscope.DescribeTableRes
-	(*TableColumn)(nil),                                // 82: iecscope.TableColumn
-	(*GetStorageStatsReq)(nil),                         // 83: iecscope.GetStorageStatsReq
-	(*GetStorageStatsRes)(nil),                         // 84: iecscope.GetStorageStatsRes
-	(*StorageDatabase)(nil),                            // 85: iecscope.StorageDatabase
-	(*StableStats)(nil),                                // 86: iecscope.StableStats
-	(*DeletePointSubtableReq)(nil),                     // 87: iecscope.DeletePointSubtableReq
-	(*DeletePointSubtableRes)(nil),                     // 88: iecscope.DeletePointSubtableRes
-	(*ClearStableDataReq)(nil),                         // 89: iecscope.ClearStableDataReq
-	(*ClearStableDataRes)(nil),                         // 90: iecscope.ClearStableDataRes
+	(*ValueRange)(nil),                                 // 40: iecscope.ValueRange
+	(*ValueFilter)(nil),                                // 41: iecscope.ValueFilter
+	(*QueryRecordsReq)(nil),                            // 42: iecscope.QueryRecordsReq
+	(*QueryRecordsRes)(nil),                            // 43: iecscope.QueryRecordsRes
+	(*QueryTypeStatsReq)(nil),                          // 44: iecscope.QueryTypeStatsReq
+	(*TypeStat)(nil),                                   // 45: iecscope.TypeStat
+	(*QueryTypeStatsRes)(nil),                          // 46: iecscope.QueryTypeStatsRes
+	(*QueryPointStatsReq)(nil),                         // 47: iecscope.QueryPointStatsReq
+	(*PointStat)(nil),                                  // 48: iecscope.PointStat
+	(*QueryPointStatsRes)(nil),                         // 49: iecscope.QueryPointStatsRes
+	(*QueryConsumptionReq)(nil),                        // 50: iecscope.QueryConsumptionReq
+	(*ConsumptionSample)(nil),                          // 51: iecscope.ConsumptionSample
+	(*QueryConsumptionRes)(nil),                        // 52: iecscope.QueryConsumptionRes
+	(*QueryAnalogStatsReq)(nil),                        // 53: iecscope.QueryAnalogStatsReq
+	(*AnalogSample)(nil),                               // 54: iecscope.AnalogSample
+	(*QueryAnalogStatsRes)(nil),                        // 55: iecscope.QueryAnalogStatsRes
+	(*QueryCountStatsReq)(nil),                         // 56: iecscope.QueryCountStatsReq
+	(*CountSample)(nil),                                // 57: iecscope.CountSample
+	(*QueryCountStatsRes)(nil),                         // 58: iecscope.QueryCountStatsRes
+	(*QueryPointConsumptionReq)(nil),                   // 59: iecscope.QueryPointConsumptionReq
+	(*QueryPointConsumptionRes)(nil),                   // 60: iecscope.QueryPointConsumptionRes
+	(*QueryPointAnalogStatsReq)(nil),                   // 61: iecscope.QueryPointAnalogStatsReq
+	(*QueryPointAnalogStatsRes)(nil),                   // 62: iecscope.QueryPointAnalogStatsRes
+	(*QueryRawReq)(nil),                                // 63: iecscope.QueryRawReq
+	(*QueryRawRes)(nil),                                // 64: iecscope.QueryRawRes
+	(*RawColumn)(nil),                                  // 65: iecscope.RawColumn
+	(*RawRow)(nil),                                     // 66: iecscope.RawRow
+	(*RawCell)(nil),                                    // 67: iecscope.RawCell
+	(*GetDataDictionaryReq)(nil),                       // 68: iecscope.GetDataDictionaryReq
+	(*GetDataDictionaryRes)(nil),                       // 69: iecscope.GetDataDictionaryRes
+	(*DictionaryCategory)(nil),                         // 70: iecscope.DictionaryCategory
+	(*DictionaryItem)(nil),                             // 71: iecscope.DictionaryItem
+	(*ListBusinessTypesReq)(nil),                       // 72: iecscope.ListBusinessTypesReq
+	(*BusinessTypeItem)(nil),                           // 73: iecscope.BusinessTypeItem
+	(*ListBusinessTypesRes)(nil),                       // 74: iecscope.ListBusinessTypesRes
+	(*ListDevicesReq)(nil),                             // 75: iecscope.ListDevicesReq
+	(*DeviceItem)(nil),                                 // 76: iecscope.DeviceItem
+	(*ListDevicesRes)(nil),                             // 77: iecscope.ListDevicesRes
+	(*PointMappingItem)(nil),                           // 78: iecscope.PointMappingItem
+	(*ListTablesReq)(nil),                              // 79: iecscope.ListTablesReq
+	(*ListTablesRes)(nil),                              // 80: iecscope.ListTablesRes
+	(*TableSummary)(nil),                               // 81: iecscope.TableSummary
+	(*DescribeTableReq)(nil),                           // 82: iecscope.DescribeTableReq
+	(*DescribeTableRes)(nil),                           // 83: iecscope.DescribeTableRes
+	(*TableColumn)(nil),                                // 84: iecscope.TableColumn
+	(*GetStorageStatsReq)(nil),                         // 85: iecscope.GetStorageStatsReq
+	(*GetStorageStatsRes)(nil),                         // 86: iecscope.GetStorageStatsRes
+	(*StorageDatabase)(nil),                            // 87: iecscope.StorageDatabase
+	(*StableStats)(nil),                                // 88: iecscope.StableStats
+	(*DeletePointSubtableReq)(nil),                     // 89: iecscope.DeletePointSubtableReq
+	(*DeletePointSubtableRes)(nil),                     // 90: iecscope.DeletePointSubtableRes
+	(*ClearPointSubtableReq)(nil),                      // 91: iecscope.ClearPointSubtableReq
+	(*ClearPointSubtableRes)(nil),                      // 92: iecscope.ClearPointSubtableRes
+	(*ClearStableDataReq)(nil),                         // 93: iecscope.ClearStableDataReq
+	(*ClearStableDataRes)(nil),                         // 94: iecscope.ClearStableDataRes
 }
 var file_iecscope_proto_depIdxs = []int32{
 	0,  // 0: iecscope.PointItem.point_type:type_name -> iecscope.PointType
@@ -9193,7 +9776,7 @@ var file_iecscope_proto_depIdxs = []int32{
 	20, // 16: iecscope.BinaryCounterReadingInfo.value:type_name -> iecscope.BinaryCounterReading
 	26, // 17: iecscope.ListStationsRes.items:type_name -> iecscope.StationItem
 	29, // 18: iecscope.ListLinksRes.items:type_name -> iecscope.LinkItem
-	76, // 19: iecscope.ListPointsRes.items:type_name -> iecscope.PointMappingItem
+	78, // 19: iecscope.ListPointsRes.items:type_name -> iecscope.PointMappingItem
 	9,  // 20: iecscope.LatestItem.point:type_name -> iecscope.PointItem
 	10, // 21: iecscope.LatestItem.record:type_name -> iecscope.PointRecord
 	8,  // 22: iecscope.QueryLatestReq.scope:type_name -> iecscope.Scope
@@ -9201,100 +9784,106 @@ var file_iecscope_proto_depIdxs = []int32{
 	33, // 24: iecscope.QueryLatestRes.items:type_name -> iecscope.LatestItem
 	2,  // 25: iecscope.Downsample.func:type_name -> iecscope.AggregateFunc
 	1,  // 26: iecscope.SeriesPoint.value_type:type_name -> iecscope.PointValueType
-	36, // 27: iecscope.QuerySeriesReq.downsample:type_name -> iecscope.Downsample
-	37, // 28: iecscope.QuerySeriesRes.points:type_name -> iecscope.SeriesPoint
-	10, // 29: iecscope.QueryRecordsRes.records:type_name -> iecscope.PointRecord
-	8,  // 30: iecscope.QueryTypeStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 31: iecscope.QueryTypeStatsReq.point_types:type_name -> iecscope.PointType
-	0,  // 32: iecscope.TypeStat.point_type:type_name -> iecscope.PointType
-	43, // 33: iecscope.QueryTypeStatsRes.items:type_name -> iecscope.TypeStat
-	8,  // 34: iecscope.QueryPointStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 35: iecscope.QueryPointStatsReq.point_type:type_name -> iecscope.PointType
-	3,  // 36: iecscope.QueryPointStatsReq.order:type_name -> iecscope.PointStatsOrder
-	0,  // 37: iecscope.PointStat.point_type:type_name -> iecscope.PointType
-	1,  // 38: iecscope.PointStat.last_value_type:type_name -> iecscope.PointValueType
-	46, // 39: iecscope.QueryPointStatsRes.items:type_name -> iecscope.PointStat
-	8,  // 40: iecscope.QueryConsumptionReq.scope:type_name -> iecscope.Scope
-	4,  // 41: iecscope.QueryConsumptionReq.group_by:type_name -> iecscope.EnergyGroup
-	49, // 42: iecscope.QueryConsumptionRes.samples:type_name -> iecscope.ConsumptionSample
-	8,  // 43: iecscope.QueryAnalogStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 44: iecscope.QueryAnalogStatsReq.point_type:type_name -> iecscope.PointType
-	4,  // 45: iecscope.QueryAnalogStatsReq.group_by:type_name -> iecscope.EnergyGroup
-	52, // 46: iecscope.QueryAnalogStatsRes.samples:type_name -> iecscope.AnalogSample
-	8,  // 47: iecscope.QueryCountStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 48: iecscope.QueryCountStatsReq.point_type:type_name -> iecscope.PointType
-	5,  // 49: iecscope.QueryCountStatsReq.granularity:type_name -> iecscope.TimeGranularity
-	4,  // 50: iecscope.QueryCountStatsReq.group_by:type_name -> iecscope.EnergyGroup
-	55, // 51: iecscope.QueryCountStatsRes.samples:type_name -> iecscope.CountSample
-	8,  // 52: iecscope.QueryPointConsumptionReq.scope:type_name -> iecscope.Scope
-	49, // 53: iecscope.QueryPointConsumptionRes.samples:type_name -> iecscope.ConsumptionSample
-	8,  // 54: iecscope.QueryPointAnalogStatsReq.scope:type_name -> iecscope.Scope
-	0,  // 55: iecscope.QueryPointAnalogStatsReq.point_type:type_name -> iecscope.PointType
-	52, // 56: iecscope.QueryPointAnalogStatsRes.samples:type_name -> iecscope.AnalogSample
-	63, // 57: iecscope.QueryRawRes.columns:type_name -> iecscope.RawColumn
-	64, // 58: iecscope.QueryRawRes.rows:type_name -> iecscope.RawRow
-	6,  // 59: iecscope.RawColumn.type:type_name -> iecscope.RawColumnType
-	65, // 60: iecscope.RawRow.cells:type_name -> iecscope.RawCell
-	68, // 61: iecscope.GetDataDictionaryRes.categories:type_name -> iecscope.DictionaryCategory
-	69, // 62: iecscope.DictionaryCategory.items:type_name -> iecscope.DictionaryItem
-	71, // 63: iecscope.ListBusinessTypesRes.items:type_name -> iecscope.BusinessTypeItem
-	74, // 64: iecscope.ListDevicesRes.items:type_name -> iecscope.DeviceItem
-	79, // 65: iecscope.ListTablesRes.tables:type_name -> iecscope.TableSummary
-	79, // 66: iecscope.DescribeTableRes.summary:type_name -> iecscope.TableSummary
-	82, // 67: iecscope.DescribeTableRes.columns:type_name -> iecscope.TableColumn
-	82, // 68: iecscope.DescribeTableRes.tags:type_name -> iecscope.TableColumn
-	85, // 69: iecscope.GetStorageStatsRes.database:type_name -> iecscope.StorageDatabase
-	86, // 70: iecscope.GetStorageStatsRes.stables:type_name -> iecscope.StableStats
-	7,  // 71: iecscope.StableStats.metrics_status:type_name -> iecscope.DataMetricsStatus
-	25, // 72: iecscope.IecScope.ListStations:input_type -> iecscope.ListStationsReq
-	28, // 73: iecscope.IecScope.ListLinks:input_type -> iecscope.ListLinksReq
-	31, // 74: iecscope.IecScope.ListPoints:input_type -> iecscope.ListPointsReq
-	34, // 75: iecscope.IecScope.QueryLatest:input_type -> iecscope.QueryLatestReq
-	38, // 76: iecscope.IecScope.QuerySeries:input_type -> iecscope.QuerySeriesReq
-	40, // 77: iecscope.IecScope.QueryRecords:input_type -> iecscope.QueryRecordsReq
-	42, // 78: iecscope.IecScope.QueryTypeStats:input_type -> iecscope.QueryTypeStatsReq
-	45, // 79: iecscope.IecScope.QueryPointStats:input_type -> iecscope.QueryPointStatsReq
-	48, // 80: iecscope.IecScope.QueryConsumption:input_type -> iecscope.QueryConsumptionReq
-	57, // 81: iecscope.IecScope.QueryPointConsumption:input_type -> iecscope.QueryPointConsumptionReq
-	51, // 82: iecscope.IecScope.QueryAnalogStats:input_type -> iecscope.QueryAnalogStatsReq
-	59, // 83: iecscope.IecScope.QueryPointAnalogStats:input_type -> iecscope.QueryPointAnalogStatsReq
-	54, // 84: iecscope.IecScope.QueryCountStats:input_type -> iecscope.QueryCountStatsReq
-	61, // 85: iecscope.IecScope.QueryRaw:input_type -> iecscope.QueryRawReq
-	66, // 86: iecscope.IecScope.GetDataDictionary:input_type -> iecscope.GetDataDictionaryReq
-	70, // 87: iecscope.IecScope.ListBusinessTypes:input_type -> iecscope.ListBusinessTypesReq
-	73, // 88: iecscope.IecScope.ListDevices:input_type -> iecscope.ListDevicesReq
-	77, // 89: iecscope.IecScope.ListTables:input_type -> iecscope.ListTablesReq
-	80, // 90: iecscope.IecScope.DescribeTable:input_type -> iecscope.DescribeTableReq
-	83, // 91: iecscope.IecScope.GetStorageStats:input_type -> iecscope.GetStorageStatsReq
-	87, // 92: iecscope.IecScope.DeletePointSubtable:input_type -> iecscope.DeletePointSubtableReq
-	89, // 93: iecscope.IecScope.ClearStableData:input_type -> iecscope.ClearStableDataReq
-	27, // 94: iecscope.IecScope.ListStations:output_type -> iecscope.ListStationsRes
-	30, // 95: iecscope.IecScope.ListLinks:output_type -> iecscope.ListLinksRes
-	32, // 96: iecscope.IecScope.ListPoints:output_type -> iecscope.ListPointsRes
-	35, // 97: iecscope.IecScope.QueryLatest:output_type -> iecscope.QueryLatestRes
-	39, // 98: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
-	41, // 99: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
-	44, // 100: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
-	47, // 101: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
-	50, // 102: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
-	58, // 103: iecscope.IecScope.QueryPointConsumption:output_type -> iecscope.QueryPointConsumptionRes
-	53, // 104: iecscope.IecScope.QueryAnalogStats:output_type -> iecscope.QueryAnalogStatsRes
-	60, // 105: iecscope.IecScope.QueryPointAnalogStats:output_type -> iecscope.QueryPointAnalogStatsRes
-	56, // 106: iecscope.IecScope.QueryCountStats:output_type -> iecscope.QueryCountStatsRes
-	62, // 107: iecscope.IecScope.QueryRaw:output_type -> iecscope.QueryRawRes
-	67, // 108: iecscope.IecScope.GetDataDictionary:output_type -> iecscope.GetDataDictionaryRes
-	72, // 109: iecscope.IecScope.ListBusinessTypes:output_type -> iecscope.ListBusinessTypesRes
-	75, // 110: iecscope.IecScope.ListDevices:output_type -> iecscope.ListDevicesRes
-	78, // 111: iecscope.IecScope.ListTables:output_type -> iecscope.ListTablesRes
-	81, // 112: iecscope.IecScope.DescribeTable:output_type -> iecscope.DescribeTableRes
-	84, // 113: iecscope.IecScope.GetStorageStats:output_type -> iecscope.GetStorageStatsRes
-	88, // 114: iecscope.IecScope.DeletePointSubtable:output_type -> iecscope.DeletePointSubtableRes
-	90, // 115: iecscope.IecScope.ClearStableData:output_type -> iecscope.ClearStableDataRes
-	94, // [94:116] is the sub-list for method output_type
-	72, // [72:94] is the sub-list for method input_type
-	72, // [72:72] is the sub-list for extension type_name
-	72, // [72:72] is the sub-list for extension extendee
-	0,  // [0:72] is the sub-list for field type_name
+	0,  // 27: iecscope.QuerySeriesReq.point_type:type_name -> iecscope.PointType
+	36, // 28: iecscope.QuerySeriesReq.downsample:type_name -> iecscope.Downsample
+	37, // 29: iecscope.QuerySeriesRes.points:type_name -> iecscope.SeriesPoint
+	40, // 30: iecscope.ValueFilter.range:type_name -> iecscope.ValueRange
+	0,  // 31: iecscope.QueryRecordsReq.point_type:type_name -> iecscope.PointType
+	41, // 32: iecscope.QueryRecordsReq.value_filter:type_name -> iecscope.ValueFilter
+	10, // 33: iecscope.QueryRecordsRes.records:type_name -> iecscope.PointRecord
+	8,  // 34: iecscope.QueryTypeStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 35: iecscope.QueryTypeStatsReq.point_types:type_name -> iecscope.PointType
+	0,  // 36: iecscope.TypeStat.point_type:type_name -> iecscope.PointType
+	45, // 37: iecscope.QueryTypeStatsRes.items:type_name -> iecscope.TypeStat
+	8,  // 38: iecscope.QueryPointStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 39: iecscope.QueryPointStatsReq.point_type:type_name -> iecscope.PointType
+	3,  // 40: iecscope.QueryPointStatsReq.order:type_name -> iecscope.PointStatsOrder
+	0,  // 41: iecscope.PointStat.point_type:type_name -> iecscope.PointType
+	1,  // 42: iecscope.PointStat.last_value_type:type_name -> iecscope.PointValueType
+	48, // 43: iecscope.QueryPointStatsRes.items:type_name -> iecscope.PointStat
+	8,  // 44: iecscope.QueryConsumptionReq.scope:type_name -> iecscope.Scope
+	4,  // 45: iecscope.QueryConsumptionReq.group_by:type_name -> iecscope.EnergyGroup
+	51, // 46: iecscope.QueryConsumptionRes.samples:type_name -> iecscope.ConsumptionSample
+	8,  // 47: iecscope.QueryAnalogStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 48: iecscope.QueryAnalogStatsReq.point_type:type_name -> iecscope.PointType
+	4,  // 49: iecscope.QueryAnalogStatsReq.group_by:type_name -> iecscope.EnergyGroup
+	54, // 50: iecscope.QueryAnalogStatsRes.samples:type_name -> iecscope.AnalogSample
+	8,  // 51: iecscope.QueryCountStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 52: iecscope.QueryCountStatsReq.point_type:type_name -> iecscope.PointType
+	5,  // 53: iecscope.QueryCountStatsReq.granularity:type_name -> iecscope.TimeGranularity
+	4,  // 54: iecscope.QueryCountStatsReq.group_by:type_name -> iecscope.EnergyGroup
+	57, // 55: iecscope.QueryCountStatsRes.samples:type_name -> iecscope.CountSample
+	8,  // 56: iecscope.QueryPointConsumptionReq.scope:type_name -> iecscope.Scope
+	51, // 57: iecscope.QueryPointConsumptionRes.samples:type_name -> iecscope.ConsumptionSample
+	8,  // 58: iecscope.QueryPointAnalogStatsReq.scope:type_name -> iecscope.Scope
+	0,  // 59: iecscope.QueryPointAnalogStatsReq.point_type:type_name -> iecscope.PointType
+	54, // 60: iecscope.QueryPointAnalogStatsRes.samples:type_name -> iecscope.AnalogSample
+	65, // 61: iecscope.QueryRawRes.columns:type_name -> iecscope.RawColumn
+	66, // 62: iecscope.QueryRawRes.rows:type_name -> iecscope.RawRow
+	6,  // 63: iecscope.RawColumn.type:type_name -> iecscope.RawColumnType
+	67, // 64: iecscope.RawRow.cells:type_name -> iecscope.RawCell
+	70, // 65: iecscope.GetDataDictionaryRes.categories:type_name -> iecscope.DictionaryCategory
+	71, // 66: iecscope.DictionaryCategory.items:type_name -> iecscope.DictionaryItem
+	73, // 67: iecscope.ListBusinessTypesRes.items:type_name -> iecscope.BusinessTypeItem
+	76, // 68: iecscope.ListDevicesRes.items:type_name -> iecscope.DeviceItem
+	81, // 69: iecscope.ListTablesRes.tables:type_name -> iecscope.TableSummary
+	81, // 70: iecscope.DescribeTableRes.summary:type_name -> iecscope.TableSummary
+	84, // 71: iecscope.DescribeTableRes.columns:type_name -> iecscope.TableColumn
+	84, // 72: iecscope.DescribeTableRes.tags:type_name -> iecscope.TableColumn
+	87, // 73: iecscope.GetStorageStatsRes.database:type_name -> iecscope.StorageDatabase
+	88, // 74: iecscope.GetStorageStatsRes.stables:type_name -> iecscope.StableStats
+	7,  // 75: iecscope.StableStats.metrics_status:type_name -> iecscope.DataMetricsStatus
+	25, // 76: iecscope.IecScope.ListStations:input_type -> iecscope.ListStationsReq
+	28, // 77: iecscope.IecScope.ListLinks:input_type -> iecscope.ListLinksReq
+	31, // 78: iecscope.IecScope.ListPoints:input_type -> iecscope.ListPointsReq
+	34, // 79: iecscope.IecScope.QueryLatest:input_type -> iecscope.QueryLatestReq
+	38, // 80: iecscope.IecScope.QuerySeries:input_type -> iecscope.QuerySeriesReq
+	42, // 81: iecscope.IecScope.QueryRecords:input_type -> iecscope.QueryRecordsReq
+	44, // 82: iecscope.IecScope.QueryTypeStats:input_type -> iecscope.QueryTypeStatsReq
+	47, // 83: iecscope.IecScope.QueryPointStats:input_type -> iecscope.QueryPointStatsReq
+	50, // 84: iecscope.IecScope.QueryConsumption:input_type -> iecscope.QueryConsumptionReq
+	59, // 85: iecscope.IecScope.QueryPointConsumption:input_type -> iecscope.QueryPointConsumptionReq
+	53, // 86: iecscope.IecScope.QueryAnalogStats:input_type -> iecscope.QueryAnalogStatsReq
+	61, // 87: iecscope.IecScope.QueryPointAnalogStats:input_type -> iecscope.QueryPointAnalogStatsReq
+	56, // 88: iecscope.IecScope.QueryCountStats:input_type -> iecscope.QueryCountStatsReq
+	63, // 89: iecscope.IecScope.QueryRaw:input_type -> iecscope.QueryRawReq
+	68, // 90: iecscope.IecScope.GetDataDictionary:input_type -> iecscope.GetDataDictionaryReq
+	72, // 91: iecscope.IecScope.ListBusinessTypes:input_type -> iecscope.ListBusinessTypesReq
+	75, // 92: iecscope.IecScope.ListDevices:input_type -> iecscope.ListDevicesReq
+	79, // 93: iecscope.IecScope.ListTables:input_type -> iecscope.ListTablesReq
+	82, // 94: iecscope.IecScope.DescribeTable:input_type -> iecscope.DescribeTableReq
+	85, // 95: iecscope.IecScope.GetStorageStats:input_type -> iecscope.GetStorageStatsReq
+	89, // 96: iecscope.IecScope.DeletePointSubtable:input_type -> iecscope.DeletePointSubtableReq
+	91, // 97: iecscope.IecScope.ClearPointSubtable:input_type -> iecscope.ClearPointSubtableReq
+	93, // 98: iecscope.IecScope.ClearStableData:input_type -> iecscope.ClearStableDataReq
+	27, // 99: iecscope.IecScope.ListStations:output_type -> iecscope.ListStationsRes
+	30, // 100: iecscope.IecScope.ListLinks:output_type -> iecscope.ListLinksRes
+	32, // 101: iecscope.IecScope.ListPoints:output_type -> iecscope.ListPointsRes
+	35, // 102: iecscope.IecScope.QueryLatest:output_type -> iecscope.QueryLatestRes
+	39, // 103: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
+	43, // 104: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
+	46, // 105: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
+	49, // 106: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
+	52, // 107: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
+	60, // 108: iecscope.IecScope.QueryPointConsumption:output_type -> iecscope.QueryPointConsumptionRes
+	55, // 109: iecscope.IecScope.QueryAnalogStats:output_type -> iecscope.QueryAnalogStatsRes
+	62, // 110: iecscope.IecScope.QueryPointAnalogStats:output_type -> iecscope.QueryPointAnalogStatsRes
+	58, // 111: iecscope.IecScope.QueryCountStats:output_type -> iecscope.QueryCountStatsRes
+	64, // 112: iecscope.IecScope.QueryRaw:output_type -> iecscope.QueryRawRes
+	69, // 113: iecscope.IecScope.GetDataDictionary:output_type -> iecscope.GetDataDictionaryRes
+	74, // 114: iecscope.IecScope.ListBusinessTypes:output_type -> iecscope.ListBusinessTypesRes
+	77, // 115: iecscope.IecScope.ListDevices:output_type -> iecscope.ListDevicesRes
+	80, // 116: iecscope.IecScope.ListTables:output_type -> iecscope.ListTablesRes
+	83, // 117: iecscope.IecScope.DescribeTable:output_type -> iecscope.DescribeTableRes
+	86, // 118: iecscope.IecScope.GetStorageStats:output_type -> iecscope.GetStorageStatsRes
+	90, // 119: iecscope.IecScope.DeletePointSubtable:output_type -> iecscope.DeletePointSubtableRes
+	92, // 120: iecscope.IecScope.ClearPointSubtable:output_type -> iecscope.ClearPointSubtableRes
+	94, // 121: iecscope.IecScope.ClearStableData:output_type -> iecscope.ClearStableDataRes
+	99, // [99:122] is the sub-list for method output_type
+	76, // [76:99] is the sub-list for method input_type
+	76, // [76:76] is the sub-list for extension type_name
+	76, // [76:76] is the sub-list for extension extendee
+	0,  // [0:76] is the sub-list for field type_name
 }
 
 func init() { file_iecscope_proto_init() }
@@ -9316,13 +9905,15 @@ func file_iecscope_proto_init() {
 		(*PointRecord_PackedOutputCircuit)(nil),
 		(*PointRecord_PackedSinglePoint)(nil),
 	}
+	file_iecscope_proto_msgTypes[32].OneofWrappers = []any{}
+	file_iecscope_proto_msgTypes[33].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_iecscope_proto_rawDesc), len(file_iecscope_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   83,
+			NumMessages:   87,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

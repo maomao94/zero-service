@@ -337,7 +337,7 @@ MINUTELY + interval 的三种实际效果（以 `start_time` 分钟为 00 为例
 
 | 字段 | 语义 |
 | --- | --- |
-| `task_code` | 调用方提供的全局唯一稳定业务编码，最长 64 字符；与 Trigger 生成的 `job_id` 不是同一个标识 |
+| `task_code` | 调用方提供的全局唯一稳定业务编码，最长 128 字符；与 Trigger 生成的 `job_id` 不是同一个标识 |
 | `task_name` | 任务名称，必填，最长 128 字符 |
 | `type` | 业务任务类型，必填，最长 64 字符 |
 | `group_id` | 稳定业务分组 ID，最长 64 字符；创建时为空由 Trigger 生成 UUID，更新已有任务时不可修改 |

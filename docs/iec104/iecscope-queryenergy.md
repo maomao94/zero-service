@@ -20,13 +20,13 @@
 
 | 数据 | 表 | 列 |
 | --- | --- | --- |
-| 累计量（电能等） | `iec_counter` | `counter_reading`、`has_carry`、`is_adjusted` |
-| 模拟量（功率/电压/电流等） | `iec_measured_scaled`、`iec_measured_normal`、`iec_measured_float` | `ioa_value` |
+| 累计量（电能等） | `iec_integrated_totals` | `counter_reading`、`has_carry`、`is_adjusted` |
+| 模拟量（功率/电压/电流等） | `iec_measured_value_scaled`、`iec_measured_value_normal`、`iec_measured_value_float` | `ioa_value` |
 | 点位标签 | 所有超表 | `tag_station`、`tag_link_id`、`tag_point_id`、`tag_device_id`、`tag_business_type` |
 
 累计量和模拟量是两类不同点位，分别由两个接口覆盖：
 
-- `QueryConsumption` 只查累计量（`iec_counter`），调用方不需要也不能传 `point_type`；
+- `QueryConsumption` 只查累计量（`iec_integrated_totals`），调用方不需要也不能传 `point_type`；
 - `QueryAnalogStats` 只查模拟量，`point_type` 必须是 `MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT` 之一；
 - 其它类型（遥信、保护事件等）不参与统计。
 
@@ -39,18 +39,18 @@ message QueryConsumptionReq {
   string end_time = 3;
   string interval = 4;
   EnergyGroup group_by = 5;
-  int32 page_size = 6;
+  int64 page_size = 6;
   string page_token = 7;
 }
 
 message QueryAnalogStatsReq {
   Scope scope = 1;
-  optional PointType point_type = 2;
+  PointType point_type = 2;
   string start_time = 3;
   string end_time = 4;
   string interval = 5;
   EnergyGroup group_by = 6;
-  int32 page_size = 7;
+  int64 page_size = 7;
   string page_token = 8;
 }
 ```
@@ -68,7 +68,7 @@ message QueryAnalogStatsReq {
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
 | `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `POINT_TYPE_MEASURED_FLOAT` |
 
-字段之间是 **AND**。例如同时给 `station_id` 和 `point_type=COUNTER`，表示“这个站点的累计量点位”。
+字段之间是 **AND**。例如同时给 `station_id` 和 `business_types`，表示“这个站点下指定业务类型的点位”；累计量接口固定只查累计量，不需要也不能传 `point_type`。
 
 ### 3.2 start_time / end_time
 
@@ -81,7 +81,7 @@ message QueryAnalogStatsReq {
 - 格式：Go duration 文本，例如 `1m`、`5m`、`1h`、`24h`；
 - **必填**，范围 `1m ~ 24h`；
 - `24h` 按本地零点对齐；其它粒度按自然粒度对齐；
-- 窗口数量 = `(end_time - start_time) / interval` 向上取整。
+- 窗口数量按 `⌊(end_time - start_time) / interval⌋ + 1` 计算（含起止两端窗口）。
 
 ### 3.4 上限保护
 
@@ -89,7 +89,7 @@ message QueryAnalogStatsReq {
 
 为防止大范围细粒度请求把窗口数放大到不可控，服务端直接拒绝以下请求：
 
-- 统计窗口数（`(end_time - start_time) / interval` 向上取整）超过 **2000**；
+- 统计窗口数（`⌊(end_time - start_time) / interval⌋ + 1`，含首尾窗口）超过 **2000**；
 - `QueryConsumption` 范围内点位数超过 **500**；
 - 窗口数 × 点位数超过 **20000**（聚合级累计量与两个点位级接口都适用）。
 
@@ -131,10 +131,14 @@ message ConsumptionSample {
   string station_id = 2;
   string link_id = 3;
   string point_id = 4;
-  double consumption = 5;
-  int64 sample_count = 6;
-  int64 point_count = 7;
-  bool counter_reset = 8;
+  string point_name = 5;
+  double consumption = 6;
+  int64 sample_count = 7;
+  int64 point_count = 8;
+  bool counter_reset = 9;
+  string device_id = 10;
+  string device_name = 11;
+  string business_type = 12;
 }
 
 message AnalogSample {
@@ -142,11 +146,15 @@ message AnalogSample {
   string station_id = 2;
   string link_id = 3;
   string point_id = 4;
-  double avg = 5;
-  double max = 6;
-  double min = 7;
-  int64 sample_count = 8;
-  int64 point_count = 9;
+  string point_name = 5;
+  double avg = 6;
+  double max = 7;
+  double min = 8;
+  int64 sample_count = 9;
+  int64 point_count = 10;
+  string device_id = 11;
+  string device_name = 12;
+  string business_type = 13;
 }
 ```
 
@@ -156,6 +164,10 @@ message AnalogSample {
 | `station_id` | 站点 | `group_by=NONE` 时为空 |
 | `link_id` | 装置（链路） | `group_by=NONE/STATION` 时为空 |
 | `point_id` | 点位 | 聚合级接口为空；`QueryPointConsumption` / `QueryPointAnalogStats` 有值 |
+| `point_name` | 点位名称，按 `point_id` 从关系库 `iec_device_point_mapping` 回填 | 聚合级接口或点位未配置名称时为空 |
+| `device_id` | 业务设备 | 仅 `group_by=DEVICE` 时有值 |
+| `device_name` | 业务设备名称，按 `(station_id, device_id)` 从关系库 `iec_device` 回填 | 未分组到设备或设备未配置时为空 |
+| `business_type` | 业务类型编码 | 数据行没有业务类型标签时为空 |
 | `consumption` | 窗口用电量（累计量差值，仅 `QueryConsumption`） | 窗口内发生复位时该点位差值丢弃 |
 | `avg` | 窗口平均值（仅 `QueryAnalogStats`，按样本数加权） | 没有数据时为 0 |
 | `max` / `min` | 窗口最大/最小值（仅 `QueryAnalogStats`） | 没有数据时为 0 |
@@ -203,13 +215,15 @@ min = MIN(value)
 
 | 字段 | 汇总方式 |
 | --- | --- |
-| `consumption` | 组内未复位点位的 `consumption` 求和 |
+| `consumption` | 组内未复位点位的 `consumption` 求和（`SUM(delta * (1 - is_reset))`） |
 | `avg` | `Σ(avg × sample_count) / Σ sample_count`（按样本数加权） |
 | `max` | 组内 `max` 的最大值 |
 | `min` | 组内 `min` 的最小值 |
 | `sample_count` | 组内样本数求和 |
 | `point_count` | 组内去重点位数 |
-| `counter_reset` | 组内任一复位即为 true |
+| `counter_reset` | 组内任一复位即为 true（`MAX(is_reset)`） |
+
+聚合级 `QueryConsumption` 的汇总在 TDengine 外层 SQL 完成；聚合级 `QueryAnalogStats` 的均值/极值/条数由数据库窗口直接计算。点位级接口每点位每窗口一行，其中累计量差值与复位标记在 Go 侧按当前页行计算。
 
 ## 6. 分组维度与点位级返回示例
 
@@ -307,7 +321,7 @@ min = MIN(value)
 }
 ```
 
-返回 3 天 × 各站点。
+按 24h 自然日窗口返回各站点的用电量（起止边界与数据覆盖决定实际窗口数）。
 
 ### 8.2 某装置 1 小时用电量（QueryConsumption）
 
@@ -350,11 +364,11 @@ SELECT tag_point_id AS point_id,
        CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
               OR MAX(CAST(has_carry AS INT)) > 0
               OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
-FROM iec104.iec_counter
+FROM iec104.iec_integrated_totals
 WHERE ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'
 PARTITION BY TBNAME
-INTERVAL(1h);   -- 24h 用 INTERVAL(1d, 16h)
+INTERVAL(1h);   -- 24h 用自然日 INTERVAL(1d)
 ```
 
 ```sql
@@ -373,7 +387,7 @@ LIMIT 501 OFFSET 0;
 
 - 复位点位差值不计入（`delta * (1 - is_reset)`），任意点位复位则整组 `counter_reset`（`MAX(is_reset)`）；
 - 去重点位数由 `COUNT(*)` 直接得出（内层每点位每窗口恰一行）；
-- `INTERVAL(1d, 16h)`：按 Asia/Shanghai 本地零点切天；
+- `INTERVAL(1d)`：自然日按连接时区（Asia/Shanghai）本地零点切天；
 - 小于 `24h` 的粒度用 `INTERVAL(<微秒>u)`；
 - 时间边界统一输出上海墙钟文本（`yyyy-MM-dd HH:mm:ss.xxxxxx`），不带时区偏移，
   由连接 DSN 的 `timezone=Asia%2FShanghai` 决定会话时区；
@@ -392,15 +406,15 @@ SELECT tag_station AS station_id,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value)               AS sample_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'
 PARTITION BY tag_station
 INTERVAL(1h);
 ```
 
-`group_by=DEVICE` 时追加 `tag_device_id AS device_id`、`MAX(device_name) AS device_name`、
-`MAX(tag_business_type) AS business_type`，并 `PARTITION BY tag_device_id`。
+`group_by=DEVICE` 时追加 `tag_device_id AS device_id`、`MAX(tag_business_type) AS business_type`，
+并 `PARTITION BY tag_device_id`；设备名称由服务按 `(station, device_id)` 从关系库回填，不在 SQL 内查询。点位级接口的点位名称同样由服务按 `point_id` 从关系库 `iec_device_point_mapping` 回填；聚合级接口没有 `point_id`，`point_name` 返回空字符串。
 
 `point_count` 因 TDengine 3.3 不支持 `COUNT(DISTINCT ...)`，单独用两层查询计算：
 内层 `PARTITION BY TBNAME INTERVAL` 取每点位每窗口一行，外层按分组维度
@@ -412,7 +426,7 @@ SELECT tag_station AS station_id,
        COUNT(*) AS point_count
 FROM (
   SELECT tag_point_id, tag_station, _wstart AS ts, COUNT(*) AS cnt
-  FROM iec104.iec_measured_float
+  FROM iec104.iec_measured_value_float
   WHERE ts >= '2026-12-01 00:00:00'
     AND ts <= '2026-12-04 00:00:00'
   PARTITION BY TBNAME
@@ -427,7 +441,6 @@ SELECT tag_point_id      AS point_id,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
-       MAX(device_name)  AS device_name,
        tag_business_type AS business_type,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
@@ -435,7 +448,7 @@ SELECT tag_point_id      AS point_id,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value)               AS sample_count,
        1                              AS point_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
   AND ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'
@@ -443,22 +456,23 @@ PARTITION BY TBNAME
 INTERVAL(1h);
 ```
 
-### 9.4 分组汇总
+### 9.4 分组汇总位置
 
-TDengine 对嵌套聚合限制较多，`consumption` 的求和、`avg` 的加权、`max/min` 的合并都在服务层完成：
+聚合级接口的窗口聚合、分组汇总、排序与分页已整体下推 TDengine：
+
+- `QueryConsumption`：内层 `PARTITION BY TBNAME` 算每点位每窗口 `LAST - FIRST` 与 `is_reset`，外层按分组列 `GROUP BY` 汇总；
+- `QueryAnalogStats`：`PARTITION BY tag + INTERVAL` 直接计算 `AVG/MAX/MIN/COUNT`，`point_count` 由独立的两层查询补齐；
+- 点位级接口：`PARTITION BY TBNAME + INTERVAL` 直接返回每点位每窗口一行，`QueryPointConsumption` 的差值与复位标记由服务按当前页行计算，`QueryPointAnalogStats` 的均值/极值是数据库窗口聚合结果。
 
 ```text
-for each point-window:
-    if counter:  delta = last - first
-    if analog:   avg/max/min/count
-
-group by (window, group_key):
-    consumption += delta
-    avg = Σ(avg*count)/Σcount
-    max = max(max)
-    min = min(min)
-    sample_count += count
-    point_count = distinct(point_id)
+-- QueryPointConsumption 当前页每行（Go 侧计算）：
+delta = last - first
+if delta < 0 or has_carry or is_adjusted:
+    consumption = 0
+    counter_reset = true
+else:
+    consumption = delta
+    counter_reset = false
 ```
 
 ## 10. 常见问题
@@ -473,7 +487,7 @@ A：真实值可能就是 0；也可能是模拟量点位在窗口内只有 0 �
 
 **Q：为什么天窗口从早上 8 点开始？**
 
-A：如果实现使用 `INTERVAL(1d)`，TDengine 会按 UTC 零点对齐，在 Asia/Shanghai 下显示为 08:00。本接口对 `24h` 使用 `INTERVAL(1d, 16h)`，保证从本地零点开始。
+A：这是使用固定时长 `INTERVAL(24h)` 时的现象，它按 Unix epoch（UTC）对齐，在 Asia/Shanghai 下显示为 08:00。本接口对 `24h` 使用自然日 `INTERVAL(1d)`，在连接时区为 Asia/Shanghai 时从本地零点开始。
 
 **Q：为什么分组后的 `point_count` 比带电点位少？**
 

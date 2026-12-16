@@ -41,6 +41,7 @@ func FromJSON(raw string) *streamevent.MsgBody {
 		item.Pm = &streamevent.PointMapping{
 			DeviceId:     pm.Get("deviceId").String(),
 			DeviceName:   pm.Get("deviceName").String(),
+			PointName:    pm.Get("pointName").String(),
 			BusinessType: pm.Get("businessType").String(),
 			Ext1:         pm.Get("ext1").String(),
 			Ext2:         pm.Get("ext2").String(),

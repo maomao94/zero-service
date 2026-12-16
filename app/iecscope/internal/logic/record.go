@@ -59,7 +59,7 @@ func buildPointColumns(info pointTypeInfo, useLastRow bool) []any {
 
 // recordDerived 采集侧已经算好的派生字段，查询层直接从 body_raw 解析复用、不重新计算，
 // 保证接口输出与推送报文一致（格式化口径只有 ieccaller 一份）。
-// 其中 bsi、st、cd 时序库另有同名派生列，供 SQL 直查；接口仍以 body_raw 为唯一口径。
+// 其中 bsi、st、cd、成组启动事件/输出电路解析位在时序库另有同名派生列，供 SQL 直查。
 type recordDerived struct {
 	// qdsDesc QDS 品质描述字符串。
 	qdsDesc string
@@ -81,6 +81,26 @@ type recordDerived struct {
 	cl2 bool
 	// cl3 C 相保护命令输出至输出电路。
 	cl3 bool
+	// res1 保留位：输出电路 BS4[5] / 成组启动事件 BS2[7]。
+	res1 bool
+	// res2 保留位：输出电路 BS4[6] / 成组启动事件 BS2[8]。
+	res2 bool
+	// res3 输出电路信息：保留位 BS4[7]。
+	res3 bool
+	// res4 输出电路信息：保留位 BS4[8]。
+	res4 bool
+	// gs 成组启动事件：总启动。
+	gs bool
+	// sl1 成组启动事件：A 相保护启动。
+	sl1 bool
+	// sl2 成组启动事件：B 相保护启动。
+	sl2 bool
+	// sl3 成组启动事件：C 相保护启动。
+	sl3 bool
+	// sie 成组启动事件：接地电流保护启动。
+	sie bool
+	// srd 成组启动事件：反向保护启动。
+	srd bool
 }
 
 // parseRecordDerived 从 body_raw 解析派生字段。
@@ -100,6 +120,16 @@ func parseRecordDerived(bodyRaw string) recordDerived {
 		Cl1     bool    `json:"cl1"`
 		Cl2     bool    `json:"cl2"`
 		Cl3     bool    `json:"cl3"`
+		Res1    bool    `json:"res1"`
+		Res2    bool    `json:"res2"`
+		Res3    bool    `json:"res3"`
+		Res4    bool    `json:"res4"`
+		Gs      bool    `json:"gs"`
+		Sl1     bool    `json:"sl1"`
+		Sl2     bool    `json:"sl2"`
+		Sl3     bool    `json:"sl3"`
+		Sie     bool    `json:"sie"`
+		Srd     bool    `json:"srd"`
 	}
 	if err := json.Unmarshal([]byte(bodyRaw), &body); err != nil {
 		return recordDerived{}
@@ -115,7 +145,25 @@ func parseRecordDerived(bodyRaw string) recordDerived {
 		cl1:     body.Cl1,
 		cl2:     body.Cl2,
 		cl3:     body.Cl3,
+		res1:    body.Res1,
+		res2:    body.Res2,
+		res3:    body.Res3,
+		res4:    body.Res4,
+		gs:      body.Gs,
+		sl1:     body.Sl1,
+		sl2:     body.Sl2,
+		sl3:     body.Sl3,
+		sie:     body.Sie,
+		srd:     body.Srd,
 	}
+}
+
+// boolFieldOr 读取落库派生列；列值为 NULL（历史数据/迁移前）时回退到 body_raw 解析值。
+func boolFieldOr(value any, fallback bool) bool {
+	if value == nil {
+		return fallback
+	}
+	return valueBool(value)
 }
 
 // qdsFields 一组 QDS 品质字段，状态量与模拟量共用。
@@ -208,7 +256,6 @@ func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord
 		StationId:    row.StationID,
 		LinkId:       row.LinkID,
 		DeviceId:     row.DeviceID,
-		DeviceName:   valueString(row.DeviceName),
 		PointType:    info.pointType,
 		Asdu:         valueString(row.Asdu),
 		AsduTypeId:   valueInt32(row.AsduTypeID),
@@ -226,9 +273,9 @@ func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord
 
 // fillRecordBody 按点位类型装配类型专属信息体。
 //
-// 原始字段取自落库列，派生字段取自 body_raw：
-// qdsDesc、qdpDesc、nva、st/cd、bsi、gc/cl1/cl2/cl3 不参与查询层计算，
-// ieccaller 推送时已经算好并写进 body，这里直接复用，查询层不重算。
+// 原始字段取自落库列，派生字段取自 body_raw 或同名派生列：
+// qdsDesc、qdpDesc、nva、st/cd、bsi、gc/cl1/cl2/cl3、gs/sl1/sl2/sl3/sie/srd、res1~res4
+// 不参与查询层计算，ieccaller 推送时已经算好并写进 body，这里直接复用，查询层不重算。
 func fillRecordBody(record *iecscope.PointRecord, row pointRecordRow, info pointTypeInfo, derived recordDerived) {
 	ioa := valueUint32(row.Ioa)
 	bodyTime := valueString(row.BodyTime)
@@ -314,6 +361,10 @@ func fillRecordBody(record *iecscope.PointRecord, row pointRecordRow, info point
 		q := row.qdp(info)
 		record.Body = &iecscope.PointRecord_PackedStartEvent{PackedStartEvent: &iecscope.PackedStartEventsOfProtectionEquipmentInfo{
 			Ioa: ioa, Event: valueUint32(row.Event),
+			Gs: boolFieldOr(row.Gs, derived.gs), Sl1: boolFieldOr(row.Sl1, derived.sl1),
+			Sl2: boolFieldOr(row.Sl2, derived.sl2), Sl3: boolFieldOr(row.Sl3, derived.sl3),
+			Sie: boolFieldOr(row.Sie, derived.sie), Srd: boolFieldOr(row.Srd, derived.srd),
+			Res1: boolFieldOr(row.Res1, derived.res1), Res2: boolFieldOr(row.Res2, derived.res2),
 			Qdp: q.qdp, QdpDesc: derived.qdpDesc,
 			Ei: q.ei, Bl: q.bl, Sb: q.sb, Nt: q.nt, Iv: q.iv,
 			Msec: valueUint32(row.Msec), Time: bodyTime,
@@ -322,7 +373,10 @@ func fillRecordBody(record *iecscope.PointRecord, row pointRecordRow, info point
 		q := row.qdp(info)
 		record.Body = &iecscope.PointRecord_PackedOutputCircuit{PackedOutputCircuit: &iecscope.PackedOutputCircuitInfo{
 			Ioa: ioa, Oci: valueUint32(row.Oci),
-			Gc: derived.gc, Cl1: derived.cl1, Cl2: derived.cl2, Cl3: derived.cl3,
+			Gc: boolFieldOr(row.Gc, derived.gc), Cl1: boolFieldOr(row.Cl1, derived.cl1),
+			Cl2: boolFieldOr(row.Cl2, derived.cl2), Cl3: boolFieldOr(row.Cl3, derived.cl3),
+			Res1: boolFieldOr(row.Res1, derived.res1), Res2: boolFieldOr(row.Res2, derived.res2),
+			Res3: boolFieldOr(row.Res3, derived.res3), Res4: boolFieldOr(row.Res4, derived.res4),
 			Qdp: q.qdp, QdpDesc: derived.qdpDesc,
 			Ei: q.ei, Bl: q.bl, Sb: q.sb, Nt: q.nt, Iv: q.iv,
 			Msec: valueUint32(row.Msec), Time: bodyTime,

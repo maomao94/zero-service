@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge } from 'antd'
 import { ThunderboltOutlined, CloseOutlined, CopyOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LatestItem, PointType } from '../types'
-import { BODY_FIELDS, getBodyKey, pointTypeLabel, pointTypeColor } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, ColumnTitle } from '../components'
+import type { BodyFieldDef } from '../types'
+import { BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor } from '../types'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, ColumnTitle, ResizableTitle } from '../components'
+import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { useAsduDict } from '../hooks/useAsduDict'
@@ -26,10 +28,27 @@ interface TabData {
   nextToken: string
   loading: boolean
   pageSize: number
-  // 过滤条件
+  // 过滤条件（草稿）
   pointIds: string[]
   deviceIds: string[]
   businessTypes: string[]
+  // 上一次真正执行查询时冻结的请求快照：修改草稿不清空结果，
+  // 「加载更多」始终沿用该快照续页。
+  lastQuery?: LatestQuerySnapshot
+  // 草稿条件是否已偏离上次查询快照。
+  dirty?: boolean
+}
+
+interface LatestQuerySnapshot {
+  scope: {
+    stationId?: string
+    linkIds?: string[]
+    pointIds?: string[]
+    deviceIds?: string[]
+    businessTypes?: string[]
+  }
+  pointType: PointType
+  pageSize: number
 }
 
 interface TabInfo {
@@ -39,6 +58,7 @@ interface TabInfo {
 }
 
 const DEFAULT_PAGE_SIZE = 50
+const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 
 export function LivePage(props: Props) {
   const [activeTabs, setActiveTabs] = useState<TabInfo[]>([])
@@ -47,9 +67,12 @@ export function LivePage(props: Props) {
   const [selected, setSelected] = useState<LatestItem | null>(null)
   // 装置支持多选：一个场站通常对接多个从站，联动筛选点位与时序查询范围。
   const [linkIds, setLinkIds] = useState<string[]>(() => (props.linkId ? [props.linkId] : []))
+  // 每个 Tab 独立请求序号，丢弃旧条件/旧游标的迟到响应，避免结果串页。
+  const requestSeqRef = useRef<Map<string, number>>(new Map())
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
+  const { withResizableColumns } = useResizableColumns()
 
   // 初始化 tab 数据
   const initTabData = (_pointType: PointType): TabData => {
@@ -103,84 +126,135 @@ export function LivePage(props: Props) {
     }
   }
 
-  // 查询数据
+  // 查询数据：首次查询按当前草稿条件生成快照；加载更多沿用上次查询快照。
   const queryData = async (tabId: string, loadMore = false) => {
-    if (!props.stationId) {
-      message.warning('请先选择站点')
-      return
-    }
-
     const tabInfo = activeTabs.find(t => t.id === tabId)
     if (!tabInfo) return
 
     const data = tabData.get(tabId)
     if (!data) return
 
-    // 更新 loading 状态
-    const newData = new Map(tabData)
-    newData.set(tabId, { ...data, loading: true })
-    setTabData(newData)
+    let snapshot: LatestQuerySnapshot
+    if (loadMore) {
+      if (!data.lastQuery || !data.nextToken) return
+      snapshot = data.lastQuery
+    } else {
+      if (!props.stationId) {
+        message.warning('请先选择站点')
+        return
+      }
+      snapshot = {
+        scope: {
+          stationId: props.stationId || undefined,
+          linkIds: linkIds.length > 0 ? linkIds : undefined,
+          pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
+          deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
+          businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
+        },
+        pointType: tabInfo.pointType,
+        pageSize: data.pageSize,
+      }
+    }
+
+    const runId = (requestSeqRef.current.get(tabId) ?? 0) + 1
+    requestSeqRef.current.set(tabId, runId)
+    setTabData((prev) => {
+      const next = new Map(prev)
+      const cur = next.get(tabId)
+      if (!cur) return prev
+      next.set(tabId, { ...cur, loading: true })
+      return next
+    })
 
     try {
       const res = await invoke<{ items: LatestItem[]; nextPageToken: string }>(
         props.settings,
         'iecscope.queryLatest',
         {
-          scope: {
-            stationId: props.stationId || undefined,
-            linkIds: linkIds.length > 0 ? linkIds : undefined,
-            pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
-            deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
-            businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
-          },
-          pointType: tabInfo.pointType,
-          pageSize: data.pageSize,
+          ...snapshot,
           pageToken: loadMore ? data.nextToken : undefined,
         }
       )
+      if (requestSeqRef.current.get(tabId) !== runId) return
 
-      const updatedData = new Map(tabData)
-      updatedData.set(tabId, {
-        ...data,
-        items: loadMore ? [...data.items, ...(res.items ?? [])] : (res.items ?? []),
-        nextToken: res.nextPageToken ?? '',
-        loading: false,
+      setTabData((prev) => {
+        const next = new Map(prev)
+        const cur = next.get(tabId)
+        if (!cur) return prev
+        next.set(tabId, {
+          ...cur,
+          items: loadMore ? [...cur.items, ...(res.items ?? [])] : (res.items ?? []),
+          nextToken: res.nextPageToken ?? '',
+          loading: false,
+          lastQuery: loadMore ? cur.lastQuery : snapshot,
+          dirty: loadMore ? cur.dirty : false,
+        })
+        return next
       })
-      setTabData(updatedData)
 
       if (!loadMore) {
         message.success(`加载了 ${res.items?.length ?? 0} 条记录`)
       }
       props.onError('')
     } catch (error) {
+      if (requestSeqRef.current.get(tabId) !== runId) return
       const msg = error instanceof Error ? error.message : String(error)
       props.onError(msg)
       message.error(msg)
 
-      const updatedData = new Map(tabData)
-      updatedData.set(tabId, { ...data, loading: false })
-      setTabData(updatedData)
+      setTabData((prev) => {
+        const next = new Map(prev)
+        const cur = next.get(tabId)
+        if (!cur) return prev
+        next.set(tabId, { ...cur, loading: false })
+        return next
+      })
     }
   }
 
-  // 更新过滤条件
-  const updateFilter = (tabId: string, field: keyof TabData, value: any) => {
-    const data = tabData.get(tabId)
-    if (!data) return
-
-    const updatedData = new Map(tabData)
-    updatedData.set(tabId, { ...data, [field]: value })
-    setTabData(updatedData)
+  // 更新过滤条件草稿：不清空已有结果，点击「刷新快照」才替换结果。
+  const patchFilter = (tabId: string, patch: Partial<TabData>) => {
+    setTabData((prev) => {
+      const next = new Map(prev)
+      const data = next.get(tabId)
+      if (!data) return prev
+      next.set(tabId, { ...data, ...patch, dirty: true })
+      return next
+    })
   }
 
   // 切换分页大小
   const changePageSize = (tabId: string, size: number) => {
-    updateFilter(tabId, 'pageSize', size)
+    patchFilter(tabId, { pageSize: size })
+  }
+
+  // 场站变化后装置、点位、设备草稿都已失效；已有结果保留到下次刷新快照。
+  const resetAllTabs = () => {
+    setLinkIds([])
+    setTabData((prev) => {
+      const next = new Map(prev)
+      for (const [id, tab] of next) {
+        next.set(id, { ...tab, pointIds: [], deviceIds: [], dirty: true })
+      }
+      return next
+    })
   }
 
   // 生成表格列
   const generateColumns = (pointType: PointType): ColumnsType<LatestItem> => {
     const columns: ColumnsType<LatestItem> = []
+    const bodyKey = getBodyKey(pointType)
+    const bodyFieldDefs = BODY_FIELDS[pointType] || []
+
+    // 渲染 information body 中的单个字段，主值与后续信息体列共用。
+    const renderBodyField = (item: LatestItem, fieldDef: BodyFieldDef) => {
+      if (!item.record || !bodyKey) return '-'
+      const body = (item.record as any)[bodyKey]
+      if (!body) return '-'
+      const value = getBodyFieldValue(body, fieldDef.key)
+      if (value === undefined || value === null) return '-'
+      return fieldDef.render ? fieldDef.render(value) : String(value)
+    }
 
     // 记录时间（固定）
     columns.push({
@@ -211,6 +285,37 @@ export function LivePage(props: Props) {
       ellipsis: true,
       render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
     })
+
+    // 点位名称：关系库维护，改名后历史记录按当前名称展示。
+    columns.push({
+      title: '点位名称',
+      dataIndex: ['record', 'pointName'],
+      key: 'pointName',
+      width: 180,
+      fixed: 'left',
+      ellipsis: true,
+      render: (value?: string) => value || '',
+    })
+
+    // 主值前置：不同点位类型的主值字段不同，统一放在基础头之前，
+    // 避免查看主值需要横向滚动到信息体列。
+    const primaryField = bodyFieldDefs[1]
+    if (primaryField) {
+      columns.push({
+        title: (
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
+            <Tag color="blue" style={{ margin: 0, fontSize: 10, lineHeight: '16px' }}>主值</Tag>
+            <ColumnTitle label={primaryField.label} field={primaryField.jsonKey ?? primaryField.key} />
+          </span>
+        ),
+        key: `primary-${primaryField.key}`,
+        width: primaryField.width ?? 200,
+        className: primaryField.className,
+        render: (_, item) => (
+          <span className="cell-primary-value">{renderBodyField(item, primaryField)}</span>
+        ),
+      })
+    }
 
     // 基础头：传送原因、应用数据类型、信息体时标、业务类型，统一前置。
     columns.push({
@@ -300,24 +405,15 @@ export function LivePage(props: Props) {
       render: (value) => (value === undefined || value === null ? '-' : value),
     })
 
-    // 信息体字段（根据用户选择）
-    const bodyKey = getBodyKey(pointType)
-    const bodyFieldDefs = BODY_FIELDS[pointType] || []
-
-    for (const fieldDef of bodyFieldDefs) {
+    // 信息体字段（根据用户选择）；主值已前置，这里跳过避免重复。
+    for (const [index, fieldDef] of bodyFieldDefs.entries()) {
+      if (index === 1) continue
       columns.push({
         title: <ColumnTitle label={fieldDef.label} field={fieldDef.jsonKey ?? fieldDef.key} />,
         key: fieldDef.key,
         className: fieldDef.className,
         width: fieldDef.width ?? 120,
-        render: (_, item) => {
-          if (!item.record || !bodyKey) return '-'
-          const body = (item.record as any)[bodyKey]
-          if (!body) return '-'
-          const value = body[fieldDef.key]
-          if (value === undefined || value === null) return '-'
-          return fieldDef.render ? fieldDef.render(value) : String(value)
-        },
+        render: (_, item) => renderBodyField(item, fieldDef),
       })
     }
 
@@ -357,6 +453,7 @@ export function LivePage(props: Props) {
     if (!data) return null
 
     const pointType = tabInfo.pointType
+    const { columns, totalWidth } = withResizableColumns(generateColumns(pointType))
 
     return (
       <div>
@@ -368,7 +465,7 @@ export function LivePage(props: Props) {
               stationId={props.stationId}
               linkIds={linkIds}
               value={data.pointIds}
-              onChange={(val) => updateFilter(tabId, 'pointIds', Array.isArray(val) ? val : (val ? [val] : []))}
+              onChange={(val) => patchFilter(tabId, { pointIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               placeholder="选择点位（可多选）"
               style={{ width: 300 }}
@@ -377,7 +474,7 @@ export function LivePage(props: Props) {
               settings={props.settings}
               stationId={props.stationId}
               value={data.deviceIds}
-              onChange={(val) => updateFilter(tabId, 'deviceIds', Array.isArray(val) ? val : (val ? [val] : []))}
+              onChange={(val) => patchFilter(tabId, { deviceIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               placeholder="选择设备"
               style={{ width: 250 }}
@@ -385,7 +482,7 @@ export function LivePage(props: Props) {
             <BusinessTypeSelect
               settings={props.settings}
               value={data.businessTypes}
-              onChange={(val) => updateFilter(tabId, 'businessTypes', Array.isArray(val) ? val : (val ? [val] : []))}
+              onChange={(val) => patchFilter(tabId, { businessTypes: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               style={{ width: 200 }}
             />
@@ -421,6 +518,9 @@ export function LivePage(props: Props) {
               ]}
             />
             <span style={{ color: '#666' }}>共 {data.items.length} 条记录</span>
+            {data.dirty && data.items.length > 0 && (
+              <Tag color="orange">筛选条件已修改，点击「刷新快照」后生效</Tag>
+            )}
           </Space>
         </Card>
 
@@ -428,13 +528,14 @@ export function LivePage(props: Props) {
         <Card>
           <Table
             className="fixed-left-table"
-            columns={generateColumns(pointType)}
+            components={TABLE_COMPONENTS}
+            columns={columns}
             dataSource={data.items}
             rowKey={(item, index) => `${item.point.pointId}-${index}`}
             loading={data.loading}
             pagination={false}
             locale={{ emptyText: '选择站点后点击刷新快照' }}
-            scroll={{ x: 2800 }}
+            scroll={{ x: totalWidth }}
             size="small"
           />
         </Card>
@@ -457,7 +558,11 @@ export function LivePage(props: Props) {
           <StationSelect
             settings={props.settings}
             value={props.stationId}
-            onChange={(val) => props.onStationChange(Array.isArray(val) ? val[0] || '' : val || '')}
+            onChange={(val) => {
+              props.onStationChange(Array.isArray(val) ? val[0] || '' : val || '')
+              // 场站变化后原装置不再有效，清空装置与点位草稿；已有结果保留到下次刷新快照。
+              resetAllTabs()
+            }}
             style={{ width: 200 }}
           />
           <LinkSelect
@@ -468,11 +573,11 @@ export function LivePage(props: Props) {
             placeholder="选择装置（可多选）"
             onChange={(val) => {
               setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
-              // 装置变化后各 Tab 已选点位可能不在范围内，清空点位与结果。
+              // 装置变化后各 Tab 已选点位可能不在范围内，清空点位草稿；已有结果保留。
               setTabData((prev) => {
                 const next = new Map(prev)
                 for (const [id, tab] of next) {
-                  next.set(id, { ...tab, pointIds: [], items: [], nextToken: '' })
+                  next.set(id, { ...tab, pointIds: [], dirty: true })
                 }
                 return next
               })

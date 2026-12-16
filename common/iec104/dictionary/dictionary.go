@@ -69,13 +69,13 @@ var allTypeIDs = []asdu.TypeID{
 
 // pointTypeNames 业务分类中英文名称。
 var pointTypeNames = map[int][2]string{
-	0:  {"SinglePoint", "单点信息"},
-	1:  {"DoublePoint", "双点信息"},
-	2:  {"MeasuredValueScaled", "标度化测量值"},
-	3:  {"MeasuredValueNormal", "归一化测量值"},
+	0:  {"SinglePoint", "单点遥信"},
+	1:  {"DoublePoint", "双点遥信"},
+	2:  {"MeasuredValueScaled", "标度化遥测值"},
+	3:  {"MeasuredValueNormal", "归一化遥测值"},
 	4:  {"StepPosition", "步位置信息"},
-	5:  {"BitString32", "32位位串"},
-	6:  {"MeasuredValueFloat", "短浮点测量值"},
+	5:  {"BitString32", "32 位比特串"},
+	6:  {"MeasuredValueFloat", "短浮点遥测值"},
 	7:  {"IntegratedTotals", "累计量"},
 	8:  {"EventOfProtectionEquipment", "继电保护事件"},
 	9:  {"PackedStartEventsOfProtectionEquipment", "继电保护成组启动事件"},

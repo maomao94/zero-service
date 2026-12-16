@@ -35,6 +35,7 @@ type MsgBody struct {
 type PointMapping struct {
 	DeviceId     string `json:"deviceId"`     // 设备编号/ID
 	DeviceName   string `json:"deviceName"`   // 设备名称
+	PointName    string `json:"pointName"`    // 点位名称，通过点位维护接口维护
 	BusinessType string `json:"businessType"` // 业务类型编码
 	Ext1         string `json:"ext1"`         // 扩展字段1，如：alarm, normal, control等，用于主题拆分
 	Ext2         string `json:"ext2"`         // 扩展字段2
@@ -265,8 +266,17 @@ func (s *EventOfProtectionEquipmentInfo) GetIoa() uint {
 // asdu.M_EP_TB_1, asdu.M_EP_TE_1
 // 继电器保护设备成组启动事件
 type PackedStartEventsOfProtectionEquipmentInfo struct {
-	Ioa     uint   `json:"ioa"` // 信息对象地址
+	Ioa uint `json:"ioa"` // 信息对象地址
+	// Event 成组启动事件位串，按设备点表解释；解析位见 gs/sl1/sl2/sl3/sie/srd。
 	Event   byte   `json:"event"`
+	Gs      bool   `json:"gs"`   // 总启动（BS1 bit0）
+	Sl1     bool   `json:"sl1"`  // A 相保护启动（BS1 bit1）
+	Sl2     bool   `json:"sl2"`  // B 相保护启动（BS1 bit2）
+	Sl3     bool   `json:"sl3"`  // C 相保护启动（BS1 bit3）
+	Sie     bool   `json:"sie"`  // 接地电流保护启动（BS1 bit4）
+	Srd     bool   `json:"srd"`  // 反向保护启动（BS1 bit5）
+	Res1    bool   `json:"res1"` // 保留位 BS2[7]
+	Res2    bool   `json:"res2"` // 保留位 BS2[8]
 	Qdp     byte   `json:"qdp"`
 	QdpDesc string `json:"qdpDesc"`
 	Ei      bool   `json:"ei"`
@@ -287,10 +297,14 @@ func (s *PackedStartEventsOfProtectionEquipmentInfo) GetIoa() uint {
 type PackedOutputCircuitInfoInfo struct {
 	Ioa     uint   `json:"ioa"` // 信息对象地址
 	Oci     byte   `json:"oci"`
-	Gc      bool   `json:"gc"`
-	Cl1     bool   `json:"cl1"`
-	Cl2     bool   `json:"cl2"`
-	Cl3     bool   `json:"cl3"`
+	Gc      bool   `json:"gc"`   // 总命令输出至输出电路（BS1 bit0）
+	Cl1     bool   `json:"cl1"`  // A 相保护命令输出至输出电路（BS1 bit1）
+	Cl2     bool   `json:"cl2"`  // B 相保护命令输出至输出电路（BS1 bit2）
+	Cl3     bool   `json:"cl3"`  // C 相保护命令输出至输出电路（BS1 bit3）
+	Res1    bool   `json:"res1"` // 保留位 BS4[5]
+	Res2    bool   `json:"res2"` // 保留位 BS4[6]
+	Res3    bool   `json:"res3"` // 保留位 BS4[7]
+	Res4    bool   `json:"res4"` // 保留位 BS4[8]
 	Qdp     byte   `json:"qdp"`
 	QdpDesc string `json:"qdpDesc"`
 	Ei      bool   `json:"ei"`

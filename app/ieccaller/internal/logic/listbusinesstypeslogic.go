@@ -27,9 +27,6 @@ func NewListBusinessTypesLogic(ctx context.Context, svcCtx *svc.ServiceContext) 
 
 // ListBusinessTypes 返回业务类型字典，供前端下拉。
 func (l *ListBusinessTypesLogic) ListBusinessTypes(in *ieccaller.ListBusinessTypesReq) (*ieccaller.ListBusinessTypesRes, error) {
-	if l.svcCtx.BusinessTypeStore == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "business type model is not initialized")
-	}
 	items, err := l.svcCtx.BusinessTypeStore.List(l.ctx, in.GetIncludeDisabled())
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询业务类型字典失败")

@@ -3,7 +3,6 @@ package logic
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 
 	"zero-service/app/ieccaller/ieccaller"
@@ -58,10 +57,9 @@ func toPbDevicePointMapping(m *model.IecDevicePointMapping) *ieccaller.PbDeviceP
 	if m == nil {
 		return nil
 	}
-	id, _ := strconv.ParseInt(m.Id, 10, 64)
 	pm := m.ToPointMapping()
 	return &ieccaller.PbDevicePointMapping{
-		Id:           id,
+		Id:           m.Id,
 		CreateTime:   carbonx.FormatDateTimeMicro(m.CreateTime),
 		UpdateTime:   carbonx.FormatDateTimeMicro(m.UpdateTime),
 		CreateUser:   m.CreateUser,
@@ -76,6 +74,7 @@ func toPbDevicePointMapping(m *model.IecDevicePointMapping) *ieccaller.PbDeviceP
 		Ioa:          int64(m.Ioa),
 		DeviceId:     pm.DeviceId,
 		DeviceName:   pm.DeviceName,
+		PointName:    pm.PointName,
 		BusinessType: pm.BusinessType,
 		EnablePush:   int32(m.EnablePush),
 		Description:  m.Description.String,
@@ -109,7 +108,7 @@ func toPbDevice(d *model.IecDevice, pointCount int64) *ieccaller.PbDevice {
 // clearDeviceMappingCache 清除设备下所有点位的映射缓存。
 // 设备名称变化后，推送链路需要立即读到新名称，失败只记录日志不阻断维护操作。
 func clearDeviceMappingCache(ctx context.Context, svcCtx *svc.ServiceContext, device *model.IecDevice) {
-	if device == nil || svcCtx == nil || svcCtx.DevicePointMappingStore == nil {
+	if device == nil {
 		return
 	}
 	if err := svcCtx.DevicePointMappingStore.RemoveCacheByDevice(ctx, device.Station, device.DeviceId); err != nil {

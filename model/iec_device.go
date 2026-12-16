@@ -4,11 +4,23 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"zero-service/common/gormx"
 
+	"github.com/zeromicro/go-zero/core/fx"
 	"gorm.io/gorm"
+)
+
+const (
+	// deviceIDsQueryChunk 单条 IN 查询携带的设备 ID 上限。
+	// 超过后按块并行查询，避免一次拼出过长的 IN 列表。
+	deviceIDsQueryChunk = 200
+	// deviceIDsQueryWorkers 并行查询设备的并发度。
+	deviceIDsQueryWorkers = 4
+	// deviceKeysQueryWorkers 按站点并行查询设备的并发度。
+	deviceKeysQueryWorkers = 4
 )
 
 // IecDevice 业务设备实体。
@@ -102,6 +114,43 @@ func (s *IecDeviceStore) FindByStationDeviceIDs(ctx context.Context, station str
 		return map[string]IecDevice{}, nil
 	}
 
+	if len(ids) <= deviceIDsQueryChunk {
+		return s.findByStationDeviceIDs(ctx, station, ids)
+	}
+
+	chunks := make([]any, 0, (len(ids)+deviceIDsQueryChunk-1)/deviceIDsQueryChunk)
+	for start := 0; start < len(ids); start += deviceIDsQueryChunk {
+		end := min(start+deviceIDsQueryChunk, len(ids))
+		chunks = append(chunks, ids[start:end])
+	}
+
+	var (
+		mu       sync.Mutex
+		out      = make(map[string]IecDevice, len(ids))
+		firstErr error
+	)
+	fx.Just(chunks...).Parallel(func(item any) {
+		items, err := s.findByStationDeviceIDs(ctx, station, item.([]string))
+		mu.Lock()
+		defer mu.Unlock()
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			return
+		}
+		for deviceID, device := range items {
+			out[deviceID] = device
+		}
+	}, fx.WithWorkers(deviceIDsQueryWorkers))
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return out, nil
+}
+
+// findByStationDeviceIDs 查询单块设备。
+func (s *IecDeviceStore) findByStationDeviceIDs(ctx context.Context, station string, ids []string) (map[string]IecDevice, error) {
 	var items []IecDevice
 	if err := s.db.WithContext(ctx).
 		Where("station = ? AND device_id IN ?", station, ids).
@@ -117,7 +166,7 @@ func (s *IecDeviceStore) FindByStationDeviceIDs(ctx context.Context, station str
 
 // FindByKeys 按 (station, device_id) 组合批量取设备。
 //
-// 设备键是联合唯一索引，按站点分组后逐站一次 IN 查询：
+// 设备键是联合唯一索引，按站点分组后并行查询：
 // 既避免跨站同名设备互相覆盖，也不依赖数据库的行构造器语法。
 // 一页结果通常只涉及少量站点，查询次数可控。
 func (s *IecDeviceStore) FindByKeys(ctx context.Context, keys []DeviceKey) (map[DeviceKey]IecDevice, error) {
@@ -134,15 +183,32 @@ func (s *IecDeviceStore) FindByKeys(ctx context.Context, keys []DeviceKey) (map[
 		return map[DeviceKey]IecDevice{}, nil
 	}
 
-	out := make(map[DeviceKey]IecDevice, len(keys))
-	for station, deviceIDs := range grouped {
-		items, err := s.FindByStationDeviceIDs(ctx, station, deviceIDs)
+	stations := make([]any, 0, len(grouped))
+	for station := range grouped {
+		stations = append(stations, station)
+	}
+	var (
+		mu       sync.Mutex
+		out      = make(map[DeviceKey]IecDevice, len(keys))
+		firstErr error
+	)
+	fx.Just(stations...).Parallel(func(item any) {
+		station := item.(string)
+		items, err := s.FindByStationDeviceIDs(ctx, station, grouped[station])
+		mu.Lock()
+		defer mu.Unlock()
 		if err != nil {
-			return nil, err
+			if firstErr == nil {
+				firstErr = err
+			}
+			return
 		}
-		for deviceID, item := range items {
-			out[DeviceKey{Station: station, DeviceId: deviceID}] = item
+		for deviceID, device := range items {
+			out[DeviceKey{Station: station, DeviceId: deviceID}] = device
 		}
+	}, fx.WithWorkers(deviceKeysQueryWorkers))
+	if firstErr != nil {
+		return nil, firstErr
 	}
 	return out, nil
 }

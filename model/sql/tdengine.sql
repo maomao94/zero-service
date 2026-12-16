@@ -16,9 +16,10 @@
 --      host/port 变更不影响 linkId。station 是业务标签，不参与唯一键，同一站点可以有多条从站链路。
 --      TDengine 表名是库级唯一，不同超表下不能重名，因此每张表有独立前缀。
 --   4. 只落协议层字段，不做业务归类；展示型派生字段不落库：
---      qdsDesc、qdpDesc、nva、gc、cl1、cl2、cl3 均可由原始字段派生，
---      需要时从 qds/qdp/value/oci 计算，或从 body_raw 还原；
---      bsi、st、cd 因查询按位使用频繁，作为解析后的派生列单独落库。
+--      qdsDesc、qdpDesc、nva 均可由原始字段派生，需要时从 qds/qdp/value 计算，
+--      或从 body_raw 还原；bsi、st、cd、成组启动事件 gs/sl1/sl2/sl3/sie/srd/res1/res2、
+--      输出电路 gc/cl1/cl2/cl3/res1/res2/res3/res4 因查询按位/列使用频繁，
+--      作为解析后的派生列单独落库。
 --   5. body_raw 保留完整原始 JSON，用于回放、审计和未知字段兜底。
 --   6. ts 是推送时间（MsgBody.time），body_time 是信息体时标（body.time）原文；
 --      无时标 ASDU 的 body_time 为空字符串。
@@ -27,20 +28,20 @@
 --      直接作为列名会报 syntax error。
 --   9. 设备与业务类型是 TAG，不是列；建子表前必须确定值，未匹配写 __unassigned__。
 --
--- 表与 typeId / pointType 对应关系：
---   iec_single_point            1、2、30            pointType 0
---   iec_double_point            3、4、31            pointType 1
---   iec_measured_scaled         11、12、35          pointType 2
---   iec_measured_normal         9、10、21、34       pointType 3
---   iec_step_position           5、6、32            pointType 4
---   iec_bit_string32            7、8、33            pointType 5
---   iec_measured_float          13、14、36          pointType 6
---   iec_counter                 15、16、37          pointType 7
---   iec_protection_event        17、38             pointType 8
---   iec_packed_start_event      18、39             pointType 9
---   iec_packed_output_circuit   19、40             pointType 10
---   iec_packed_single_point     20                 pointType 11
---   iec_unknown                 其他/解析失败        pointType 20
+-- 表与 typeId / pointType 对应关系（超表名 = iec_ + asdutype.DataType 的 snake_case）：
+--   iec_single_point                                     1、2、30          pointType 0
+--   iec_double_point                                     3、4、31          pointType 1
+--   iec_measured_value_scaled                            11、12、35        pointType 2
+--   iec_measured_value_normal                            9、10、21、34     pointType 3
+--   iec_step_position                                    5、6、32          pointType 4
+--   iec_bit_string32                                     7、8、33          pointType 5
+--   iec_measured_value_float                             13、14、36        pointType 6
+--   iec_integrated_totals                                15、16、37        pointType 7
+--   iec_event_of_protection_equipment                    17、38            pointType 8
+--   iec_packed_start_events_of_protection_equipment      18、39            pointType 9
+--   iec_packed_output_circuit_info                       19、40            pointType 10
+--   iec_packed_single_point_with_scd                     20                pointType 11
+--   iec_unknown                                          其他/解析失败      pointType 20
 --
 -- 子表前缀：
 --   sp_  dp_  ms_  mn_  stp_  bo_  mf_  ctr_  ep_  eps_  epo_  ps_  unk_
@@ -96,8 +97,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   iv           BOOL,
   -- 原始 body JSON（MsgBody.body）
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   -- 点位映射扩展字段1，如：alarm, normal, control等
   ext_1        VARCHAR(64),
   -- 点位映射扩展字段2
@@ -150,8 +149,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -201,8 +198,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   nt            BOOL,
   iv            BOOL,
   body_raw      VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1         VARCHAR(64),
   ext_2         VARCHAR(64),
   ext_3         VARCHAR(64),
@@ -252,8 +247,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -281,7 +274,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
 -- 5. 归一化遥测值 MeasuredValueNormalInfo：M_ME_NA_1、M_ME_TA_1、M_ME_ND_1、M_ME_TD_1
 --    body.nva 是 value/32768 的派生值，不落库。
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
+CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_normal (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -302,8 +295,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -330,7 +321,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_normal (
 -- ---------------------------------------------------------------------------
 -- 6. 标度化遥测值 MeasuredValueScaledInfo：M_ME_NB_1、M_ME_TB_1、M_ME_TE_1
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
+CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_scaled (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -351,8 +342,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -379,7 +368,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_scaled (
 -- ---------------------------------------------------------------------------
 -- 7. 短浮点遥测值 MeasuredValueFloatInfo：M_ME_NC_1、M_ME_TC_1、M_ME_TF_1
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
+CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_float (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -400,8 +389,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -429,7 +416,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_float (
 -- 8. 累计量 BinaryCounterReadingInfo：M_IT_NA_1、M_IT_TA_1、M_IT_TB_1
 --    没有 qds，品质位在 value 内部。
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_counter (
+CREATE STABLE IF NOT EXISTS iec104.iec_integrated_totals (
   ts               TIMESTAMP,
   msg_id           VARCHAR(64),
   trace_id         VARCHAR(64),
@@ -452,8 +439,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
   -- true 表示累计量无效（body.value.isInvalid）
   is_invalid       BOOL,
   body_raw         VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1            VARCHAR(64),
   ext_2            VARCHAR(64),
   ext_3            VARCHAR(64),
@@ -480,7 +465,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_counter (
 -- ---------------------------------------------------------------------------
 -- 9. 继电保护事件 EventOfProtectionEquipmentInfo：M_EP_TA_1、M_EP_TD_1
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
+CREATE STABLE IF NOT EXISTS iec104.iec_event_of_protection_equipment (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -496,7 +481,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   event        SMALLINT,
   -- 保护事件品质描述字（body.qdp）
   qdp          SMALLINT,
-  -- 事件标志（body.ei）
+  -- 动作时间无效标志（body.ei）
   ei           BOOL,
   bl           BOOL,
   sb           BOOL,
@@ -505,8 +490,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
   -- 事件经过时间，单位毫秒（body.msec），不能当绝对时间使用
   msec         INT,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -534,7 +517,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_protection_event (
 -- 10. 继电保护成组启动事件 PackedStartEventsOfProtectionEquipmentInfo：
 --     M_EP_TB_1、M_EP_TE_1
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
+CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_events_of_protection_equipment (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -548,6 +531,15 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
   body_time    VARCHAR(32),
   -- 成组启动事件位串（body.event），按设备点表解释
   event        SMALLINT,
+  -- 成组启动事件解析位（由 body.event 展开，body 同时推送 gs/sl1/sl2/sl3/sie/srd/res1/res2）
+  gs           BOOL,
+  sl1          BOOL,
+  sl2          BOOL,
+  sl3          BOOL,
+  sie          BOOL,
+  srd          BOOL,
+  res1         BOOL,
+  res2         BOOL,
   qdp          SMALLINT,
   ei           BOOL,
   bl           BOOL,
@@ -556,8 +548,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
   iv           BOOL,
   msec         INT,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -583,9 +573,9 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_event (
 
 -- ---------------------------------------------------------------------------
 -- 11. 继电保护成组输出电路 PackedOutputCircuitInfoInfo：M_EP_TC_1、M_EP_TF_1
---     body.gc/cl1/cl2/cl3 由 oci 位展开，不落库。
+--     body.gc/cl1/cl2/cl3/res1/res2/res3/res4 由 oci 位展开并落派生列。
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
+CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit_info (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -599,6 +589,15 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
   body_time    VARCHAR(32),
   -- 输出电路信息位串（body.oci）
   oci          SMALLINT,
+  -- 输出电路信息解析位（由 body.oci 展开，body 同时推送 gc/cl1/cl2/cl3/res1/res2/res3/res4）
+  gc           BOOL,
+  cl1          BOOL,
+  cl2          BOOL,
+  cl3          BOOL,
+  res1         BOOL,
+  res2         BOOL,
+  res3         BOOL,
+  res4         BOOL,
   qdp          SMALLINT,
   ei           BOOL,
   bl           BOOL,
@@ -607,8 +606,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
   iv           BOOL,
   msec         INT,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -636,7 +633,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit (
 -- 12. 带变位检出的成组单点信息 PackedSinglePointWithSCDInfo：M_PS_NA_1
 --     body 无 time，body_time 恒为空；body.st/cd 由 scd 拆分，落地为派生列。
 -- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
+CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point_with_scd (
   ts           TIMESTAMP,
   msg_id       VARCHAR(64),
   trace_id     VARCHAR(64),
@@ -661,8 +658,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point (
   nt           BOOL,
   iv           BOOL,
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -703,8 +698,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
 
   body_time    VARCHAR(32),
   body_raw     VARCHAR(8192),
-  -- 点位映射设备名称（冗余快照）
-  device_name  VARCHAR(128),
   ext_1        VARCHAR(64),
   ext_2        VARCHAR(64),
   ext_3        VARCHAR(64),
@@ -729,5 +722,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
 );
 
 -- 本版本不兼容旧表结构：
---   直接 DROP 13 张 iec_* 超表后重新执行本文件即可；
+--   已移除全部超表的 device_name 列（设备名称只在关系库 iec_device，查询侧按
+--   (station, device_id) 批量回填）；直接 DROP 13 张 iec_* 超表后重新执行本文件即可；
 --   如需保留历史数据，请自行按新结构迁移。

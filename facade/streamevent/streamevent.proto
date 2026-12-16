@@ -148,18 +148,20 @@ message PointMapping {
   string device_id = 1 [json_name = "deviceId"];
   // 设备名称
   string device_name = 2 [json_name = "deviceName"];
+  // 点位名称，来自 iec_device_point_mapping.point_name；未配置为空。
+  string point_name = 3 [json_name = "pointName"];
   // 业务类型编码，来自 iec_device_point_mapping.business_type；未配置为空。
-  string business_type = 3 [json_name = "businessType"];
+  string business_type = 4 [json_name = "businessType"];
   // 扩展字段1，如：alarm, normal, control等，用于主题拆分
-  string ext1 = 4 [json_name = "ext1"];
+  string ext1 = 5 [json_name = "ext1"];
   // 扩展字段2
-  string ext2 = 5 [json_name = "ext2"];
+  string ext2 = 6 [json_name = "ext2"];
   // 扩展字段3
-  string ext3 = 6 [json_name = "ext3"];
+  string ext3 = 7 [json_name = "ext3"];
   // 扩展字段4
-  string ext4 = 7 [json_name = "ext4"];
+  string ext4 = 8 [json_name = "ext4"];
   // 扩展字段5
-  string ext5 = 8 [json_name = "ext5"];
+  string ext5 = 9 [json_name = "ext5"];
 }
 
 // -------------------- 104 点位数据模型 --------------------
@@ -416,26 +418,42 @@ message EventOfProtectionEquipmentInfo {
 message PackedStartEventsOfProtectionEquipmentInfo {
   // 信息对象地址
   uint32 ioa = 1 [json_name = "ioa"];
-  // 事件类型
+  // 成组启动事件位串，按设备点表解释
   uint32 event = 2 [json_name = "event"];
+  // GeneralStart `true`=总启动,`false`=无总启动
+  bool gs = 3 [json_name = "gs"];
+  // StartL1 `true`=A相保护启动,`false`=A相保护未启动
+  bool sl1 = 4 [json_name = "sl1"];
+  // StartL2 `true`=B相保护启动,`false`=B相保护未启动
+  bool sl2 = 5 [json_name = "sl2"];
+  // StartL3 `true`=C相保护启动,`false`=C相保护未启动
+  bool sl3 = 6 [json_name = "sl3"];
+  // StartEarthCurrent `true`=接地电流保护启动,`false`=接地电流保护未启动
+  bool sie = 7 [json_name = "sie"];
+  // StartReverseDirection `true`=反向保护启动,`false`=反向保护未启动
+  bool srd = 8 [json_name = "srd"];
+  // Reserve1 保留位 BS2[7]
+  bool res1 = 9 [json_name = "res1"];
+  // Reserve2 保留位 BS2[8]
+  bool res2 = 10 [json_name = "res2"];
   // 保护事件品质
-  uint32 qdp = 3 [json_name = "qdp"];
+  uint32 qdp = 11 [json_name = "qdp"];
   // 保护事件品质描述
-  string qdp_desc = 4 [json_name = "qdpDesc"];
+  string qdp_desc = 12 [json_name = "qdpDesc"];
   // ElapsedTimeInvalid `true`=动作时间无效,`false`=动作时间有效
-  bool ei = 5 [json_name = "ei"];
+  bool ei = 13 [json_name = "ei"];
   // Blocked `true`=闭锁,`false`=未闭锁
-  bool bl = 6 [json_name = "bl"];
+  bool bl = 14 [json_name = "bl"];
   // Substituted `true`=取代,`false`=未取代
-  bool sb = 7 [json_name = "sb"];
+  bool sb = 15 [json_name = "sb"];
   // NotTopical `true`=非当前值,`false`=当前值
-  bool nt = 8 [json_name = "nt"];
+  bool nt = 16 [json_name = "nt"];
   // Invalid `true`=无效,`false`=有效
-  bool iv = 9 [json_name = "iv"];
+  bool iv = 17 [json_name = "iv"];
   // 事件发生的毫秒时间戳（范围：`0`-`59999`）
-  uint32 msec = 10 [json_name = "msec"];
+  uint32 msec = 18 [json_name = "msec"];
   // 时标（仅带时标的ASDU类型包含此字段）
-  string time = 11 [json_name = "time"];
+  string time = 19 [json_name = "time"];
 }
 
 // 保护事件模型：继电器保护设备成组输出电路信息（成组模板，oci 展开为 gc/cl1/cl2/cl3）
@@ -452,24 +470,32 @@ message PackedOutputCircuitInfo {
   bool cl2 = 5 [json_name = "cl2"];
   // `true`=命令输出至C相输出电路,`false`=无命令输出至C相输出电路
   bool cl3 = 6 [json_name = "cl3"];
+  // Reserve1 保留位 BS4[5]
+  bool res1 = 7 [json_name = "res1"];
+  // Reserve2 保留位 BS4[6]
+  bool res2 = 8 [json_name = "res2"];
+  // Reserve3 保留位 BS4[7]
+  bool res3 = 9 [json_name = "res3"];
+  // Reserve4 保留位 BS4[8]
+  bool res4 = 10 [json_name = "res4"];
   // 保护事件品质
-  uint32 qdp = 7 [json_name = "qdp"];
+  uint32 qdp = 11 [json_name = "qdp"];
   // 保护事件品质描述
-  string qdp_desc = 8 [json_name = "qdpDesc"];
+  string qdp_desc = 12 [json_name = "qdpDesc"];
   // ElapsedTimeInvalid `true`=动作时间无效,`false`=动作时间有效
-  bool ei = 9 [json_name = "ei"];
+  bool ei = 13 [json_name = "ei"];
   // Blocked `true`=闭锁,`false`=未闭锁
-  bool bl = 10 [json_name = "bl"];
+  bool bl = 14 [json_name = "bl"];
   // Substituted `true`=取代,`false`=未取代
-  bool sb = 11 [json_name = "sb"];
+  bool sb = 15 [json_name = "sb"];
   // NotTopical `true`=非当前值,`false`=当前值
-  bool nt = 12 [json_name = "nt"];
+  bool nt = 16 [json_name = "nt"];
   // Invalid `true`=无效,`false`=有效
-  bool iv = 13 [json_name = "iv"];
+  bool iv = 17 [json_name = "iv"];
   // 事件发生的毫秒时间戳（范围：`0`-`59999`）
-  uint32 msec = 14 [json_name = "msec"];
+  uint32 msec = 18 [json_name = "msec"];
   // 时标（仅带时标的ASDU类型包含此字段）
-  string time = 15 [json_name = "time"];
+  string time = 19 [json_name = "time"];
 }
 
 // 状态量模型：带变位检出的成组单点信息（成组模板，scd 展开为 st/cd，无 time）

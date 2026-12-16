@@ -32,9 +32,6 @@ func NewListDevicesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListD
 
 // ListDevices 分页返回设备下拉项，数据来自点位映射表。
 func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.ListDevicesRes, error) {
-	if l.svcCtx.IecDeviceStore == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "未配置关系库，无法查询设备下拉")
-	}
 	pageNum, pageSize, err := normalizePage(in.GetPageNum(), in.GetPageSize(), 50, 200)
 	if err != nil {
 		return nil, err

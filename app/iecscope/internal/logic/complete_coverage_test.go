@@ -13,10 +13,6 @@ func TestCompleteCoverage(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()
 
-	if svcCtx.DevicePointMappingStore == nil {
-		t.Skip("IEC_SCOPE_TEST_RELATION_DSN 未设置，跳过依赖关系库的测试")
-	}
-
 	// ========== 目录与字典接口 ==========
 
 	// 1. ListStations - 站点目录
@@ -562,12 +558,17 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Skip("无点位数据")
 		}
 		pointID := points.GetItems()[0].GetPointId()
+		pointInfo, pointFound, pointErr := resolvePointInfo(ctx, svcCtx.DB, pointID)
+		if pointErr != nil || !pointFound {
+			t.Skipf("无法解析点位类型: %v", pointErr)
+		}
 
 		// 正序分页查询
 		var allPoints []*iecscope.SeriesPoint
 		pageToken := ""
 		for page := 0; page < 3; page++ {
 			res, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
+				PointType: pointInfo.pointType,
 				PointId:   pointID,
 				StartTime: "2026-12-04 10:00:00",
 				EndTime:   "2026-12-04 12:00:00",
@@ -604,13 +605,18 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Skip("无点位数据")
 		}
 		pointID := points.GetItems()[0].GetPointId()
+		pointInfo, pointFound, pointErr := resolvePointInfo(ctx, svcCtx.DB, pointID)
+		if pointErr != nil || !pointFound {
+			t.Skipf("无法解析点位类型: %v", pointErr)
+		}
 
 		// 倒序分页查询
 		var allRecords []*iecscope.PointRecord
 		pageToken := ""
 		for page := 0; page < 3; page++ {
 			res, err := NewQueryRecordsLogic(ctx, svcCtx).QueryRecords(&iecscope.QueryRecordsReq{
-				PointId:   pointID,
+				PointType: pointInfo.pointType,
+				PointIds:  []string{pointID},
 				StartTime: "2026-12-04 10:00:00",
 				EndTime:   "2026-12-04 12:00:00",
 				PageSize:  10,

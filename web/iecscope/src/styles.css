@@ -1665,6 +1665,13 @@ code, .mono {
   color: var(--text-2);
 }
 
+/* 主值单元格：104 业务主值，用强调色和字重与品质/元数据列区分 */
+.cell-primary-value {
+  font-weight: 600;
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
 /* 表头：中文名 + 对应 JSON 字段名，两行展示，不额外占列宽 */
 .column-title {
   display: inline-flex;
@@ -1714,6 +1721,47 @@ code, .mono {
 /* 固定列与滚动区分隔线，横向滚动时也能看清固定区域边界 */
 .fixed-left-table .ant-table-cell-fix-start-shadow {
   border-right: 1px solid var(--border);
+}
+
+/* 表头列宽拖拽：单元格作为定位容器，右侧边缘提供拖拽热区 */
+.column-resize-cell {
+  position: relative;
+}
+
+.column-resize-cell.ant-table-cell-fix-start,
+.column-resize-cell.ant-table-cell-fix-end {
+  position: sticky;
+}
+
+.column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 2;
+}
+
+.column-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 20%;
+  bottom: 20%;
+  left: 50%;
+  width: 1px;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+
+.column-resize-handle:hover::after,
+body.column-resizing .column-resize-handle::after {
+  background: var(--accent);
+}
+
+body.column-resizing {
+  cursor: col-resize;
+  user-select: none;
 }
 
 /* ============ Service Management ============ */

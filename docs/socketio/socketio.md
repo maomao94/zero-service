@@ -20,6 +20,38 @@
   <img src="../images/diagrams/socketio-architecture.png" alt="SocketIO 双向通信架构：socketgtw 负责连接与房间，socketpush 负责 Token 与推送" style="max-width: 82%; height: auto;" />
 </div>
 
+## 联调工具（web/socketio）
+
+`web/socketio` 是 socketgtw 的浏览器调试控制台：本地 nginx 以 `8090` 端口托管构建产物，`/socket.io/` 反代到 socketgtw 的 HTTP 端口（默认 `11003`），因此页面默认连接同源地址即可，不需要额外配置跨域。
+
+左侧「连接配置」填写网关地址与 JWT：Token 可直接粘贴，也可以用「本地签发 Token」按用户/设备、有效期和 `AccessSecret` 在浏览器内用 HS256 生成（不请求后端）；粘贴后右侧 `Token Claims` 会就地解析权限声明。
+
+<div align="center">
+  <img src="../images/socketio/socketio-console.png" alt="SocketIO 调试控制台：连接配置、Token Claims 解析与本地签发 Token" style="max-width: 92%; height: auto;" />
+</div>
+
+其余三个工作区与文档章节一一对应，用来验证契约而不是替代客户端实现：
+
+| 工作区 | 用途 | 对应事件 |
+| --- | --- | --- |
+| 消息发送 | 发送上行消息、房间广播、全局广播，`ACK` 与接收事件写入底部控制台 | `__up__`、`__room_broadcast_up__`、`__global_broadcast_up__` |
+| 房间管理 | 加入/离开指定房间，查询当前连接的房间列表（固定第 1 页、每页 20 条） | `__join_room_up__`、`__leave_room_up__`、`__rooms_page_up__` |
+| 事件监听 | 注册自定义事件并累计接收次数 | 业务自定义事件 |
+
+<div align="center">
+  <img src="../images/socketio/socketio-send.png" alt="消息发送：上行消息、房间广播与全局广播，事件名与载荷可切换纯文本/JSON" style="max-width: 92%; height: auto;" />
+</div>
+
+<div align="center">
+  <img src="../images/socketio/socketio-rooms.png" alt="房间管理：加入、离开房间与查询房间列表" style="max-width: 92%; height: auto;" />
+</div>
+
+<div align="center">
+  <img src="../images/socketio/socketio-events.png" alt="事件监听：注册自定义事件并统计本次会话的接收事件" style="max-width: 92%; height: auto;" />
+</div>
+
+`__down__`、`__stat_down__` 两个内置事件在连接时自动监听，不需要手动注册；底部控制台保留本次会话的收发记录，刷新页面即清空。
+
 ## 连接与鉴权
 
 ### 基本连接

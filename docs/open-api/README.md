@@ -27,7 +27,7 @@
 `web/openapi` 是配套的浏览器调试台：
 
 - 开发端口 `5181`，生产挂在 `/openapi/`。
-- 接口测试目录收录 114 个方法（Podman 15、Modbus 23、GIS 24、IECScope 22、IECCaller 30），支持跨服务搜索、JSON 编辑、写操作确认及响应详情；内部运维方法带独立风险提示。实际可调用的方法以转发服务注册结果为准。
+- 接口测试目录收录 115 个方法（Podman 15、Modbus 23、GIS 24、IECScope 23、IECCaller 30），支持跨服务搜索、JSON 编辑、写操作确认及响应详情；内部运维方法带独立风险提示。实际可调用的方法以转发服务注册结果为准。
 - 应用管理：JWT 鉴权，创建、启停、重置密钥，secret 只展示一次。
 - 请求历史：最近 50 条，支持过滤与回填；不保存 secret。
 - 错误码速查：BC=30 与常用 extproto 错误码。
@@ -135,7 +135,7 @@ Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delet
 
 #### IECScope
 
-共 22 个方法，覆盖动环目录、时序查询、统计聚合、字典与存储运维。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
+共 23 个方法，覆盖动环目录、时序查询、统计聚合、字典与存储运维。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
 
 | 分组 | method |
 | --- | --- |
@@ -143,9 +143,9 @@ Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delet
 | 数据查询 | `iecscope.queryLatest`、`iecscope.querySeries`、`iecscope.queryRecords`、`iecscope.queryCountStats` |
 | 统计聚合 | `iecscope.queryTypeStats`、`iecscope.queryPointStats`、`iecscope.queryConsumption`、`iecscope.queryPointConsumption`、`iecscope.queryAnalogStats`、`iecscope.queryPointAnalogStats` |
 | 字典与下拉 | `iecscope.getDataDictionary`、`iecscope.listBusinessTypes`、`iecscope.listDevices` |
-| 存储运维 | `iecscope.listTables`、`iecscope.describeTable`、`iecscope.getStorageStats`、`iecscope.deletePointSubtable`、`iecscope.clearStableData`、`iecscope.queryRaw` |
+| 存储运维 | `iecscope.listTables`、`iecscope.describeTable`、`iecscope.getStorageStats`、`iecscope.deletePointSubtable`、`iecscope.clearPointSubtable`、`iecscope.clearStableData`、`iecscope.queryRaw` |
 
-`iecscope.queryRaw`、`iecscope.deletePointSubtable`、`iecscope.clearStableData` 在 proto 注释中标注为仅限内部运维、禁止通过开放网关对外暴露。当前网关仍注册这些方法供内部数据台使用，生产环境必须保持 `RawQueryEnabled=false`，并通过网关访问控制限制可调用应用。
+`iecscope.queryRaw`、`iecscope.deletePointSubtable`、`iecscope.clearPointSubtable`、`iecscope.clearStableData` 在 proto 注释中标注为仅限内部运维、禁止通过开放网关对外暴露。当前网关仍注册这些方法供内部数据台使用，生产环境必须保持 `RawQueryEnabled=false`，并通过网关访问控制限制可调用应用。
 
 #### IECCaller
 
@@ -258,6 +258,8 @@ cd app/opengtw && go run . -f etc/opengtw.yaml
 - `PodEngineConf`：podengine 地址与超时（默认 120s）。
 - `BridgeModbusConf`：bridgemodbus 地址与超时（默认 120s）。
 - `GisConf`：GIS gRPC 地址，仓库配置默认使用 `127.0.0.1:25006`。省略该配置时不注册 GIS 方法。
+- `IecScopeConf`：iecscope gRPC 地址，仓库配置默认使用 `127.0.0.1:21019`。省略该配置时不注册 IECScope 方法。
+- `IecCallerConf`：ieccaller gRPC 地址，仓库示例使用 `10.10.1.213:21004`（按部署环境替换为实际地址/Nacos）。省略该配置时不注册 IECCaller 方法。
 
 `app/opengtw/etc/opengtw.yaml`：
 
@@ -288,7 +290,7 @@ ALTER TABLE open_app_secret ADD COLUMN sign_key_cipher text;
 
 ## 风险与边界
 
-- Podman、Modbus 和 GIS 的 proto 字段及枚举都是开放契约的一部分，变更前需检查调用方兼容性。
+- Podman、Modbus、GIS、IECScope 与 IECCaller 的 proto 字段及枚举都是开放契约的一部分，变更前需检查调用方兼容性。
 - 管理面与开放面同端口，部署时必须确认 nginx 没有转发 `/open-admin/`。
 - 仓库配置中的网关与 RPC 超时为 120 秒。部署时应协调客户端、网关与反向代理的超时设置。
 - Modbus 写入和链路配置变更，以及 GIS 围栏新增、修改、删除，都会改变下游状态。开放面当前按应用验凭据，部署时应按调用方信任范围控制入口访问。

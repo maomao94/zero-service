@@ -621,7 +621,9 @@ if (resp.code() != 0) {                 // 只认 code
 | `livegtw` 统一信封与 `code=0` | 已对齐：鉴权、参数、下游错误均返回六位码 |
 | `livegtw` webhook | 保持状态码语义（协议例外） |
 | `gtw`（BFF） | 成功信封、错误码归一化与 `Error.Fold` 配置均已具备 |
-| 其余网关（`aigtw`/`ssegtw`/`oryxgtw`/`bridgegtw`） | 待按第 7 节接入 |
+| `aigtw` | 协议例外：已接入 OpenAI 兼容错误结构，不套统一信封 |
+| `ssegtw` | 部分/例外：启动模板与 `/ping` 已走统一信封，SSE 流式响应不套信封 |
+| `oryxgtw` / `bridgegtw` | 待按第 7 节接入 |
 
 | 文件 | 作用 |
 | --- | --- |

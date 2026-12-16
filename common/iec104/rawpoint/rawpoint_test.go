@@ -77,10 +77,10 @@ func TestSchemasMatchDDL(t *testing.T) {
 	}
 
 	wantStables := []string{
-		StableSinglePoint, StableDoublePoint, StableMeasuredScaled, StableMeasuredNormal,
-		StableStepPosition, StableBitString32, StableMeasuredFloat, StableCounter,
-		StableProtectionEvent, StablePackedStartEvent, StablePackedOutputCircuit,
-		StablePackedSinglePoint, StableUnknown,
+		StableSinglePoint, StableDoublePoint, StableMeasuredValueScaled, StableMeasuredValueNormal,
+		StableStepPosition, StableBitString32, StableMeasuredValueFloat, StableIntegratedTotals,
+		StableEventOfProtectionEquipment, StablePackedStartEventsOfProtectionEquipment, StablePackedOutputCircuitInfo,
+		StablePackedSinglePointWithSCD, StableUnknown,
 	}
 	for _, stable := range wantStables {
 		if !seen[stable] {
@@ -91,7 +91,7 @@ func TestSchemasMatchDDL(t *testing.T) {
 	wantSingle := []string{
 		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
 		"point_type", "cot", "body_time", "ioa_value", "qds", "ov", "bl", "sb", "nt", "iv",
-		"body_raw", "device_name", "ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
+		"body_raw", "ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
 	}
 	got := columnNames(schemaByStable(t, StableSinglePoint))
 	if strings.Join(got, ",") != strings.Join(wantSingle, ",") {
@@ -101,10 +101,10 @@ func TestSchemasMatchDDL(t *testing.T) {
 	wantCounter := []string{
 		"ts", "msg_id", "trace_id", "host_v", "port_v", "asdu", "asdu_type_id",
 		"point_type", "cot", "body_time", "counter_reading", "seq_number", "has_carry",
-		"is_adjusted", "is_invalid", "body_raw", "device_name",
+		"is_adjusted", "is_invalid", "body_raw",
 		"ext_1", "ext_2", "ext_3", "ext_4", "ext_5",
 	}
-	got = columnNames(schemaByStable(t, StableCounter))
+	got = columnNames(schemaByStable(t, StableIntegratedTotals))
 	if strings.Join(got, ",") != strings.Join(wantCounter, ",") {
 		t.Fatalf("counter columns:\n got %v\nwant %v", got, wantCounter)
 	}
@@ -177,7 +177,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		{
 			name: "measured scaled", typeID: 11, pointType: 2, asdu: "M_ME_NB_1",
 			body:   `{"ioa":100,"value":500,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
-			stable: StableMeasuredScaled, prefix: PrefixMeasuredScaled,
+			stable: StableMeasuredValueScaled, prefix: PrefixMeasuredValueScaled,
 			check: func(t *testing.T, v []any) {
 				if v[10] != int64(500) {
 					t.Fatalf("unexpected scaled value %#v", v[10])
@@ -187,7 +187,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		{
 			name: "measured normal", typeID: 9, pointType: 3, asdu: "M_ME_NA_1",
 			body:   `{"ioa":100,"value":16384,"nva":0.5,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
-			stable: StableMeasuredNormal, prefix: PrefixMeasuredNormal,
+			stable: StableMeasuredValueNormal, prefix: PrefixMeasuredValueNormal,
 			check: func(t *testing.T, v []any) {
 				if v[10] != int64(16384) {
 					t.Fatalf("unexpected normal value %#v", v[10])
@@ -220,7 +220,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		{
 			name: "measured float", typeID: 13, pointType: 6, asdu: "M_ME_NC_1",
 			body:   `{"ioa":100,"value":220.5,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
-			stable: StableMeasuredFloat, prefix: PrefixMeasuredFloat,
+			stable: StableMeasuredValueFloat, prefix: PrefixMeasuredValueFloat,
 			check: func(t *testing.T, v []any) {
 				if v[10] != 220.5 {
 					t.Fatalf("unexpected float value %#v", v[10])
@@ -230,7 +230,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		{
 			name: "counter", typeID: 15, pointType: 7, asdu: "M_IT_NA_1",
 			body:   `{"ioa":100,"value":{"counterReading":1000,"seqNumber":5,"hasCarry":true,"isAdjusted":false,"isInvalid":false},"time":""}`,
-			stable: StableCounter, prefix: PrefixCounter,
+			stable: StableIntegratedTotals, prefix: PrefixIntegratedTotals,
 			check: func(t *testing.T, v []any) {
 				if v[10] != int64(1000) || v[11] != int64(5) || v[12] != true || v[13] != false || v[14] != false {
 					t.Fatalf("unexpected counter values %#v", v[10:15])
@@ -240,7 +240,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		{
 			name: "protection event", typeID: 17, pointType: 8, asdu: "M_EP_TA_1",
 			body:   `{"ioa":100,"event":1,"qdp":145,"ei":false,"bl":true,"sb":false,"nt":false,"iv":true,"msec":500,"time":"2026-12-01 09:59:59.000000"}`,
-			stable: StableProtectionEvent, prefix: PrefixProtectionEvent,
+			stable: StableEventOfProtectionEquipment, prefix: PrefixEventOfProtectionEquipment,
 			check: func(t *testing.T, v []any) {
 				if v[10] != int64(1) || v[11] != int64(145) || v[13] != true || v[16] != true || v[17] != int64(500) {
 					t.Fatalf("unexpected event values %#v", v[10:18])
@@ -249,28 +249,31 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		},
 		{
 			name: "packed start event", typeID: 18, pointType: 9, asdu: "M_EP_TB_1",
-			body:   `{"ioa":100,"event":5,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
-			stable: StablePackedStartEvent, prefix: PrefixPackedStartEvent,
+			body:   `{"ioa":100,"event":5,"gs":true,"sl1":false,"sl2":true,"sl3":false,"sie":false,"srd":false,"res1":false,"res2":false,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
+			stable: StablePackedStartEventsOfProtectionEquipment, prefix: PrefixPackedStartEventsOfProtectionEquipment,
 			check: func(t *testing.T, v []any) {
-				if v[10] != int64(5) || v[17] != int64(120) {
-					t.Fatalf("unexpected packed start values %#v", v[10:18])
+				if v[10] != int64(5) || v[11] != true || v[12] != false || v[13] != true ||
+					v[14] != false || v[15] != false || v[16] != false || v[17] != false || v[18] != false ||
+					v[25] != int64(120) {
+					t.Fatalf("unexpected packed start values %#v", v[10:26])
 				}
 			},
 		},
 		{
 			name: "output circuit", typeID: 19, pointType: 10, asdu: "M_EP_TC_1",
-			body:   `{"ioa":100,"oci":10,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
-			stable: StablePackedOutputCircuit, prefix: PrefixPackedOutputCircuit,
+			body:   `{"ioa":100,"oci":10,"gc":false,"cl1":true,"cl2":false,"cl3":true,"res1":false,"res2":false,"res3":false,"res4":false,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
+			stable: StablePackedOutputCircuitInfo, prefix: PrefixPackedOutputCircuitInfo,
 			check: func(t *testing.T, v []any) {
-				if v[10] != int64(10) || v[17] != int64(120) {
-					t.Fatalf("unexpected output circuit values %#v", v[10:18])
+				if v[10] != int64(10) || v[11] != false || v[12] != true || v[13] != false || v[14] != true ||
+					v[15] != false || v[16] != false || v[17] != false || v[18] != false || v[25] != int64(120) {
+					t.Fatalf("unexpected output circuit values %#v", v[10:26])
 				}
 			},
 		},
 		{
 			name: "packed single point", typeID: 20, pointType: 11, asdu: "M_PS_NA_1",
 			body:   `{"ioa":100,"scd":65295,"st":"1111111100001111","cd":"0000000000000000","qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false}`,
-			stable: StablePackedSinglePoint, prefix: PrefixPackedSinglePoint,
+			stable: StablePackedSinglePointWithSCD, prefix: PrefixPackedSinglePointWithSCD,
 			check: func(t *testing.T, v []any) {
 				if v[10] != int64(65295) {
 					t.Fatalf("unexpected scd value %#v", v[10])

@@ -136,6 +136,7 @@ export interface PointItem {
   ioa: number
   deviceId: string
   deviceName: string
+  pointName: string
   businessType: string
 }
 
@@ -157,6 +158,7 @@ export interface PointMappingItem {
   ioa: number
   deviceId: string
   deviceName: string
+  pointName: string
   businessType: string
   enablePush: number
   description: string
@@ -312,6 +314,14 @@ export interface EventOfProtectionEquipmentInfo {
 export interface PackedStartEventsOfProtectionEquipmentInfo {
   ioa: number
   event: number
+  gs: boolean
+  sl1: boolean
+  sl2: boolean
+  sl3: boolean
+  sie: boolean
+  srd: boolean
+  res1: boolean
+  res2: boolean
   qdp: number
   qdpDesc: string
   ei: boolean
@@ -331,6 +341,10 @@ export interface PackedOutputCircuitInfo {
   cl1: boolean
   cl2: boolean
   cl3: boolean
+  res1: boolean
+  res2: boolean
+  res3: boolean
+  res4: boolean
   qdp: number
   qdpDesc: string
   ei: boolean
@@ -375,6 +389,7 @@ export interface PointRecord {
   bodyRaw: string // 始终返回，包含派生字段
   pointType: PointType
   deviceName: string
+  pointName: string
   businessType: string
 
   // ==== oneof body 分支（JSON 中只会出现其中一个）====
@@ -433,6 +448,7 @@ export interface PointStat {
   lastValue: number
   lastValueType: PointValueType
   deviceName: string
+  pointName: string
   businessType: string
 }
 
@@ -447,6 +463,7 @@ export interface ConsumptionSample {
   counterReset: boolean
   deviceId: string
   deviceName: string
+  pointName: string
   businessType: string
 }
 
@@ -462,6 +479,7 @@ export interface AnalogSample {
   pointCount: number
   deviceId: string
   deviceName: string
+  pointName: string
   businessType: string
 }
 
@@ -472,6 +490,7 @@ export interface CountSample {
   pointId: string
   deviceId: string
   deviceName: string
+  pointName: string
   count: number
   bucket: string
 }
@@ -613,13 +632,42 @@ export interface QuerySeriesReq {
   downsample?: Downsample
 }
 
+// ValueRange 主值数值区间：上下界各自可选，未传表示该侧不限。
+export interface ValueRange {
+  minValue?: number
+  /** 下界是否开区间：false=大于等于，true=严格大于。 */
+  minExclusive?: boolean
+  maxValue?: number
+  /** 上界是否开区间：false=小于等于，true=严格小于。 */
+  maxExclusive?: boolean
+}
+
+// ValueFilter 主值过滤：数值区间只对数值型点位生效；
+// boolValue 只对单点遥信生效，不传表示全部，false 表示"否"。
+export interface ValueFilter {
+  range?: ValueRange
+  boolValue?: boolean
+}
+
 export interface QueryRecordsReq {
-  pointId: string
+  /** 点位类型，必填；决定超表、主值列与列集合。 */
+  pointType: PointType
+  /** 点位集合，最多 200 个；为空表示该类型下全部点位（必须带起止时间）。 */
+  pointIds?: string[]
   startTime?: string
   endTime?: string
   pageSize?: number
   pageToken?: string
   desc?: boolean
+  valueFilter?: ValueFilter
+  /** 业务站点过滤，可选；按 tag_station 过滤，未选点位时可限定整类查询范围。 */
+  stationId?: string
+  /** 传送原因多选过滤，取值 0~47，空表示全部。 */
+  cots?: number[]
+  /** 装置（链路）技术标识多选过滤，最多 100 个。 */
+  linkIds?: string[]
+  /** 业务类型编码多选过滤，最多 50 个。 */
+  businessTypes?: string[]
 }
 
 export interface QueryTypeStatsReq {
@@ -730,9 +778,15 @@ export interface DeletePointSubtableReq {
   pointId: string
 }
 
+export interface ClearPointSubtableReq {
+  stable: string
+  pointId: string
+}
+
 export interface ClearStableDataReq {
   stable: string
 }
+
 
 // ========================================
 // 响应类型
@@ -820,10 +874,19 @@ export interface DeletePointSubtableRes {
   existed: boolean
 }
 
+export interface ClearPointSubtableRes {
+  stable: string
+  pointId: string
+  table: string
+  existed: boolean
+  deletedRows: number
+}
+
 export interface ClearStableDataRes {
   stable: string
   deletedRows: number
 }
+
 
 // ========================================
 // UI 辅助类型
@@ -834,16 +897,16 @@ export interface ClearStableDataRes {
 export const POINT_TYPE_LABELS: Record<PointType, { label: string; short: string; en: string; color: string }> = {
   [PointType.SINGLE_POINT]: { label: '单点遥信', short: 'YX', en: 'SinglePoint', color: '#3b82f6' },
   [PointType.DOUBLE_POINT]: { label: '双点遥信', short: 'YX2', en: 'DoublePoint', color: '#6366f1' },
-  [PointType.MEASURED_SCALED]: { label: '标度化遥测', short: 'YC', en: 'MeasuredValueScaled', color: '#8b5cf6' },
-  [PointType.MEASURED_NORMAL]: { label: '归一化遥测', short: 'YCN', en: 'MeasuredValueNormal', color: '#a855f7' },
-  [PointType.STEP_POSITION]: { label: '步位置', short: 'STEP', en: 'StepPosition', color: '#d946ef' },
-  [PointType.BIT_STRING32]: { label: '32位状态', short: 'BIT32', en: 'BitString32', color: '#ec4899' },
-  [PointType.MEASURED_FLOAT]: { label: '短浮点遥测', short: 'YCF', en: 'MeasuredValueFloat', color: '#f43f5e' },
+  [PointType.MEASURED_SCALED]: { label: '标度化遥测值', short: 'YC', en: 'MeasuredValueScaled', color: '#8b5cf6' },
+  [PointType.MEASURED_NORMAL]: { label: '归一化遥测值', short: 'YCN', en: 'MeasuredValueNormal', color: '#a855f7' },
+  [PointType.STEP_POSITION]: { label: '步位置信息', short: 'STEP', en: 'StepPosition', color: '#d946ef' },
+  [PointType.BIT_STRING32]: { label: '32 位比特串', short: 'BIT32', en: 'BitString32', color: '#ec4899' },
+  [PointType.MEASURED_FLOAT]: { label: '短浮点遥测值', short: 'YCF', en: 'MeasuredValueFloat', color: '#f43f5e' },
   [PointType.COUNTER]: { label: '累计量', short: 'KWH', en: 'IntegratedTotals', color: '#f59e0b' },
   [PointType.PROTECTION_EVENT]: { label: '继电保护事件', short: 'EVT', en: 'EventOfProtectionEquipment', color: '#eab308' },
-  [PointType.PACKED_START_EVENT]: { label: '成组启动事件', short: 'PEVT', en: 'PackedStartEventsOfProtectionEquipment', color: '#84cc16' },
-  [PointType.PACKED_OUTPUT_CIRCUIT]: { label: '成组输出电路', short: 'OCI', en: 'PackedOutputCircuitInfo', color: '#22c55e' },
-  [PointType.PACKED_SINGLE_POINT]: { label: '成组单点', short: 'SCD', en: 'PackedSinglePointWithSCD', color: '#10b981' },
+  [PointType.PACKED_START_EVENT]: { label: '继电保护成组启动事件', short: 'PEVT', en: 'PackedStartEventsOfProtectionEquipment', color: '#84cc16' },
+  [PointType.PACKED_OUTPUT_CIRCUIT]: { label: '继电保护成组输出电路信息', short: 'OCI', en: 'PackedOutputCircuitInfo', color: '#22c55e' },
+  [PointType.PACKED_SINGLE_POINT]: { label: '带变位检出的成组单点信息', short: 'SCD', en: 'PackedSinglePointWithSCD', color: '#10b981' },
   [PointType.UNKNOWN]: { label: '未知类型', short: 'UNK', en: 'UNKNOWN', color: '#6b7280' },
 }
 
@@ -998,6 +1061,14 @@ export interface BodyFieldDef {
   render?: (value: any) => string
 }
 
+// 读取信息体字段值，key 支持 value.counterReading 这类嵌套路径。
+export function getBodyFieldValue(body: any, key: string): any {
+  return key.split('.').reduce((current, part) => {
+    if (current === undefined || current === null) return undefined
+    return current[part]
+  }, body)
+}
+
 // 每个数据类型的信息体字段定义
 export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.SINGLE_POINT]: [
@@ -1088,13 +1159,11 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   ],
   [PointType.COUNTER]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
-    { key: 'value', label: '累计量值', jsonKey: 'value.counterReading', type: 'object', render: (v) => {
-      const flags = []
-      if (v?.hasCarry) flags.push('进位')
-      if (v?.isAdjusted) flags.push('调整')
-      if (v?.isInvalid) flags.push('无效')
-      return `${v?.counterReading ?? 0} (序号:${v?.seqNumber ?? 0}${flags.length ? ', ' + flags.join('/') : ''})`
-    }},
+    { key: 'value.counterReading', label: '累计量值', jsonKey: 'value.counterReading', type: 'number' },
+    { key: 'value.seqNumber', label: '顺序号', jsonKey: 'value.seqNumber', type: 'number' },
+    { key: 'value.hasCarry', label: '进位', jsonKey: 'value.hasCarry', type: 'boolean', render: (v) => v ? '是' : '否' },
+    { key: 'value.isAdjusted', label: '调整', jsonKey: 'value.isAdjusted', type: 'boolean', render: (v) => v ? '是' : '否' },
+    { key: 'value.isInvalid', label: '无效', jsonKey: 'value.isInvalid', type: 'boolean', render: (v) => v ? '是' : '否' },
     { key: 'time', label: '时标', jsonKey: 'time', type: 'string' },
   ],
   [PointType.PROTECTION_EVENT]: [
@@ -1113,6 +1182,14 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.PACKED_START_EVENT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
     { key: 'event', label: '启动事件', jsonKey: 'event', type: 'number', width: 110, className: 'cell-bits', render: (v) => formatBitGroups(formatBits(v, 8)) },
+    { key: 'gs', label: '总启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'sl1', label: 'A相启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'sl2', label: 'B相启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'sl3', label: 'C相启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'sie', label: '接地电流启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'srd', label: '反向启动', type: 'boolean', render: (v) => v ? '启动' : '未启动' },
+    { key: 'res1', label: '保留位1', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
+    { key: 'res2', label: '保留位2', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
     { key: 'qdp', label: '保护品质字', type: 'number' },
     { key: 'qdpDesc', label: '保护品质描述', type: 'string' },
     { key: 'ei', label: '时间无效', type: 'boolean', render: (v) => v ? '是' : '否' },
@@ -1126,10 +1203,14 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.PACKED_OUTPUT_CIRCUIT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
     { key: 'oci', label: '输出电路信息', jsonKey: 'oci', type: 'number', className: 'cell-bits', render: (v) => `0x${v.toString(16).padStart(4, '0')}` },
-    { key: 'gc', label: '总命令', type: 'boolean', render: (v) => v ? '是' : '否' },
-    { key: 'cl1', label: 'A相命令', type: 'boolean', render: (v) => v ? '是' : '否' },
-    { key: 'cl2', label: 'B相命令', type: 'boolean', render: (v) => v ? '是' : '否' },
-    { key: 'cl3', label: 'C相命令', type: 'boolean', render: (v) => v ? '是' : '否' },
+    { key: 'gc', label: '总命令', type: 'boolean', render: (v) => v ? '输出' : '未输出' },
+    { key: 'cl1', label: 'A相命令', type: 'boolean', render: (v) => v ? '输出' : '未输出' },
+    { key: 'cl2', label: 'B相命令', type: 'boolean', render: (v) => v ? '输出' : '未输出' },
+    { key: 'cl3', label: 'C相命令', type: 'boolean', render: (v) => v ? '输出' : '未输出' },
+    { key: 'res1', label: '保留位1', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
+    { key: 'res2', label: '保留位2', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
+    { key: 'res3', label: '保留位3', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
+    { key: 'res4', label: '保留位4', type: 'boolean', render: (v) => v ? '置位' : '未置位' },
     { key: 'qdp', label: '保护品质字', type: 'number' },
     { key: 'qdpDesc', label: '保护品质描述', type: 'string' },
     { key: 'ei', label: '时间无效', type: 'boolean', render: (v) => v ? '是' : '否' },

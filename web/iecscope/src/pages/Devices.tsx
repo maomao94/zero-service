@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Card, Table, Button, Input, Space, Modal, Form, message } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ReloadOutlined, ClearOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -401,13 +401,6 @@ export function DevicesPage(props: Props) {
               查询
             </Button>
             <Button
-              icon={<ReloadOutlined />}
-              onClick={() => void queryDevices(pageNum, pageSize)}
-              loading={loading}
-            >
-              刷新
-            </Button>
-            <Button
               type="primary"
               icon={<PlusOutlined />}
               onClick={openCreateModal}
@@ -548,6 +541,14 @@ export function DevicesPage(props: Props) {
               render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
             },
             {
+              title: '点位名称',
+              dataIndex: 'pointName',
+              key: 'pointName',
+              width: 180,
+              ellipsis: true,
+              render: (text) => text || '',
+            },
+            {
               title: '点位类型',
               dataIndex: 'pointType',
               key: 'pointType',
@@ -582,7 +583,7 @@ export function DevicesPage(props: Props) {
               }
             },
           }}
-          scroll={{ x: 800 }}
+          scroll={{ x: 1000 }}
           size="small"
         />
       </Modal>

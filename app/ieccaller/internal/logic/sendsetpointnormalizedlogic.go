@@ -5,9 +5,7 @@ import (
 
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/svc"
-	"zero-service/common/errx"
 	"zero-service/common/iec104/client"
-	"zero-service/third_party/extproto"
 
 	"github.com/wendy512/go-iecp5/asdu"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -30,25 +28,25 @@ func NewSendSetpointNormalizedLogic(ctx context.Context, svcCtx *svc.ServiceCont
 func (l *SendSetpointNormalizedLogic) SendSetpointNormalized(in *ieccaller.SendSetpointNormalizedReq) (*ieccaller.SendSetpointNormalizedRes, error) {
 	cli, err := l.svcCtx.ClientManager.GetClientOrNil(in.Host, int(in.Port))
 	if err != nil {
-		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_RPC, err, "获取IEC客户端失败")
+		return nil, wrapIecClientLookupError(err)
 	}
 	if cli == nil && l.svcCtx.IsBroadcast() {
 		var res ieccaller.SendSetpointNormalizedRes
 		err = l.svcCtx.PushPbBroadcastWithAck(l.ctx, ieccaller.IecCaller_SendSetpointNormalized_FullMethodName, in, &res)
 		if err != nil {
-			return nil, wrapCommandAckError(err, "集群推送ACK失败")
+			return nil, wrapIecAckError(err, "IEC命令集群执行失败")
 		}
 		return &res, nil
 	} else if cli != nil {
 		ack, err := cli.SendSetpointNormalizedCmd(l.ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), int16(in.Value), in.WithTime, client.WithAck())
 		if err != nil {
-			return nil, wrapCommandAckError(err, "IEC发送归一化设点命令失败")
+			return nil, wrapIecAckError(err, "IEC发送归一化设点命令失败")
 		}
 		value, err := ackSetpointNormalizedValue(ack.Value)
 		if err != nil {
-			return nil, wrapCommandAckError(err, "IEC归一化设点ACK解析失败")
+			return nil, wrapIecAckError(err, "IEC归一化设点ACK解析失败")
 		}
 		return &ieccaller.SendSetpointNormalizedRes{Value: int32(value)}, nil
 	}
-	return nil, errx.NewErrorByPbCode(extproto.Code__1_00_RPC, "IEC客户端不存在: %s:%d", in.Host, in.Port)
+	return nil, newIecClientNotFoundError(in.Host, in.Port)
 }

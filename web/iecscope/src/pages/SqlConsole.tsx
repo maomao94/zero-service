@@ -39,7 +39,7 @@ interface QueryHistoryItem {
 
 // 默认示例 SQL：使用真实换行，且不写死库名（后端会校验库名与连接配置一致）。
 const SAMPLE_SQL = `SELECT ts, tag_station, tag_link_id, tag_point_id, ioa_value
-FROM iec_measured_float
+FROM iec_measured_value_float
 WHERE ts >= NOW - 1h
 LIMIT 100`
 const HISTORY_KEY = 'iecscope_sql_history'
@@ -212,9 +212,19 @@ export function SqlConsolePage(props: Props) {
       return {
         key: `table:${table.stable}`,
         title: (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Tooltip title={table.comment || undefined}>
-              <span style={{ fontWeight: 600 }}>{table.stable}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, maxWidth: '100%' }}>
+            <Tooltip title={table.comment ? `${table.stable} — ${table.comment}` : table.stable}>
+              <span
+                style={{
+                  fontWeight: 600,
+                  maxWidth: 240,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {table.stable}
+              </span>
             </Tooltip>
             <PlayCircleOutlined
               style={{ fontSize: 12, color: '#1677ff' }}

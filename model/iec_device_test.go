@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"testing"
 
 	"zero-service/common/gormx"
@@ -156,5 +157,76 @@ func TestIecDeviceMaintenance(t *testing.T) {
 	}
 	if total != 1 || len(records) != 1 || records[0].PointCount != 1 {
 		t.Fatalf("PageList total=%d records=%+v", total, records)
+	}
+}
+
+func TestFindByKeysChunksDeviceIDs(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	ctx := context.Background()
+
+	total := deviceIDsQueryChunk + 1
+	devices := make([]IecDevice, 0, total)
+	for i := 0; i < total; i++ {
+		devices = append(devices, IecDevice{
+			Station:    "S1",
+			DeviceId:   fmt.Sprintf("D%03d", i+1),
+			DeviceName: fmt.Sprintf("设备%d", i+1),
+		})
+	}
+	if err := db.WithContext(ctx).Create(&devices).Error; err != nil {
+		t.Fatalf("create devices: %v", err)
+	}
+
+	keys := make([]DeviceKey, 0, total+1)
+	keys = append(keys, DeviceKey{Station: "S1", DeviceId: ""})
+	for i := range devices {
+		keys = append(keys, DeviceKey{Station: "S1", DeviceId: devices[i].DeviceId})
+	}
+
+	got, err := NewIecDeviceStore(db).FindByKeys(ctx, keys)
+	if err != nil {
+		t.Fatalf("FindByKeys: %v", err)
+	}
+	if len(got) != total {
+		t.Fatalf("FindByKeys size = %d, want %d", len(got), total)
+	}
+	for i := range devices {
+		key := DeviceKey{Station: "S1", DeviceId: devices[i].DeviceId}
+		if got[key].DeviceName != devices[i].DeviceName {
+			t.Fatalf("%v = %+v, want %s", key, got[key], devices[i].DeviceName)
+		}
+	}
+}
+
+func TestFindByKeysAcrossStations(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	ctx := context.Background()
+
+	devices := []IecDevice{
+		{Station: "S1", DeviceId: "D1", DeviceName: "S1设备1"},
+		{Station: "S2", DeviceId: "D1", DeviceName: "S2设备1"},
+		{Station: "S2", DeviceId: "D2", DeviceName: "S2设备2"},
+	}
+	if err := db.WithContext(ctx).Create(&devices).Error; err != nil {
+		t.Fatalf("create devices: %v", err)
+	}
+
+	got, err := NewIecDeviceStore(db).FindByKeys(ctx, []DeviceKey{
+		{Station: "S1", DeviceId: "D1"},
+		{Station: "S2", DeviceId: "D1"},
+		{Station: "S2", DeviceId: "D2"},
+		{Station: "S3", DeviceId: "D1"},
+	})
+	if err != nil {
+		t.Fatalf("FindByKeys: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("FindByKeys size = %d, want 3", len(got))
+	}
+	for _, device := range devices {
+		key := DeviceKey{Station: device.Station, DeviceId: device.DeviceId}
+		if got[key].DeviceName != device.DeviceName {
+			t.Fatalf("%v = %+v, want %s", key, got[key], device.DeviceName)
+		}
 	}
 }

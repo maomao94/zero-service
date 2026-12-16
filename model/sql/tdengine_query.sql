@@ -1,7 +1,7 @@
 -- IEC 104 TDengine 业务查询参考
 -- 与同目录 tdengine.sql（建表 DDL）配套；点位/数据量统计、健康检查等运维 SQL 见
 -- model/sql/tdengine_ops.sql。本文件只包含只读查询，不修改表结构或数据。
--- 验证环境：TDengine 3.3.8.8 社区版，库名 iec104。
+-- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
 --
 -- 使用约定：
 --   1. 点位维度 = 子表（TBNAME），一个点位一张子表；tag_point_id 是点位全局唯一标识
@@ -13,7 +13,12 @@
 --   4. COUNT(*) 统计的是时间戳条数：相同 ts 覆盖写，不代表写入次数。
 --   5. 各超表的值列不同：ioa_value / counter_reading / event / oci / scd；
 --      iec_unknown 没有值列，只能看 body_raw。
+--      位串解析列已落库可直接 SELECT：iec_bit_string32.bsi；iec_packed_single_point_with_scd.st/cd；
+--      iec_packed_start_events_of_protection_equipment.gs/sl1/sl2/sl3/sie/srd/res1/res2；
+--      iec_packed_output_circuit_info.gc/cl1/cl2/cl3/res1/res2/res3/res4。
 --   6. 类型中文名见 tdengine_ops.sql 第 0 节“超表字典”。
+--   7. 时序库不再存储设备名称：device_id 是 TAG，设备名称只在关系库 iec_device，
+--      查询侧按 (station, device_id) 批量回填；直接 SQL 如需展示名称，另行查关系库。
 
 -- ---------------------------------------------------------------------------
 -- 1. 点位定位
@@ -22,14 +27,14 @@
 -- 1.1 按站点 + ioa 定位子表名与全局 point_id（先定位再查历史/最新）
 SELECT DISTINCT TBNAME AS table_name,
        tag_station, tag_link_id, tag_coa, tag_ioa, tag_point_id
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND tag_ioa = <ioa>;
 
 -- 1.2 只知道 point_id 时，按超表逐个反查（没有跨超表统一视图，按点位类型选一张表）
 SELECT DISTINCT TBNAME AS table_name,
        tag_station, tag_link_id, tag_coa, tag_ioa, tag_point_id
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>';
 
 -- ---------------------------------------------------------------------------
@@ -38,7 +43,7 @@ WHERE tag_point_id = '<point_id>';
 
 -- 2.1 按 point_id + 绝对时间范围查明细（注意时间带 +08:00 偏移）
 SELECT ts, ioa_value, qds, ov, bl, sb, nt, iv, asdu, asdu_type_id, body_time
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '2026-12-03 00:00:00+08:00'
   AND ts <  '2026-12-04 00:00:00+08:00'
@@ -47,7 +52,7 @@ LIMIT 1000;
 
 -- 2.2 不知道 point_id 时，用 站点 + coa + ioa 查询（相对时间）
 SELECT ts, ioa_value, qds, nt, iv
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND tag_coa = <coa>
   AND tag_ioa = <ioa>
@@ -57,14 +62,14 @@ LIMIT 200;
 
 -- 2.3 某个点位最新 N 条
 SELECT ts, ioa_value, qds, nt, iv
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
 ORDER BY ts DESC
 LIMIT 100;
 
 -- 2.4 分页（游标方式）：把上一页最后一条的 ts 填到 <last_ts>
 SELECT ts, ioa_value, qds, nt, iv
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts < '<last_ts>'
 ORDER BY ts DESC
@@ -75,7 +80,7 @@ SELECT COUNT(*) AS data_cnt,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1d;
 
@@ -85,14 +90,14 @@ SELECT _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
 INTERVAL(1m);
 
 -- 2.7 相邻数据变化量（数值型点位，必须 PARTITION BY TBNAME）
 SELECT TBNAME, ts, ioa_value, DIFF(CAST(ioa_value AS DOUBLE)) AS delta
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
 PARTITION BY TBNAME;
@@ -111,7 +116,7 @@ LIMIT 1000;
 
 -- 3.1 单个点位最新一行（整行字段）
 SELECT LAST_ROW(*)
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>';
 
 -- 3.2 单个点位最新值（按需取列）
@@ -120,14 +125,14 @@ SELECT LAST_ROW(ts)        AS last_ts,
        LAST_ROW(qds)       AS qds,
        LAST_ROW(nt)        AS nt,
        LAST_ROW(iv)        AS iv
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>';
 
 -- 3.3 一组点位的最新数据（同类型，按 ioa 列举）
 SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id, tag_coa, tag_ioa,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND tag_ioa IN (<ioa1>, <ioa2>, <ioa3>)
 PARTITION BY TBNAME
@@ -137,7 +142,7 @@ ORDER BY last_ts DESC;
 SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id, tag_coa, tag_ioa,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
 PARTITION BY TBNAME
 ORDER BY last_ts DESC;
@@ -146,7 +151,7 @@ ORDER BY last_ts DESC;
 SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id, tag_coa, tag_ioa,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 PARTITION BY TBNAME
 ORDER BY last_ts DESC;
 
@@ -164,7 +169,7 @@ SELECT '短浮点遥测值', TBNAME,
        tag_point_id, tag_station, tag_coa, tag_ioa,
        LAST_ROW(ts),
        CAST(LAST_ROW(ioa_value) AS VARCHAR(64))
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>' AND tag_ioa IN (<ioa3>, <ioa4>)
 PARTITION BY TBNAME
 UNION ALL
@@ -172,7 +177,7 @@ SELECT '累计量', TBNAME,
        tag_point_id, tag_station, tag_coa, tag_ioa,
        LAST_ROW(ts),
        CAST(LAST_ROW(counter_reading) AS VARCHAR(64))
-FROM iec104.iec_counter
+FROM iec104.iec_integrated_totals
 WHERE tag_station = '<station>' AND tag_ioa IN (<ioa5>)
 PARTITION BY TBNAME
 ORDER BY last_ts DESC;
@@ -203,7 +208,7 @@ SELECT tag_station AS station_id,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value) AS sample_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-02 00:00:00+08:00'
@@ -226,51 +231,49 @@ SELECT TBNAME            AS table_name,
        LAST(counter_reading)         AS last_value,
        COUNT(*)                      AS sample_count,
        MAX(CAST(has_carry AS INT))   AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
-       MAX(device_name)              AS device_name
-FROM iec104.iec_counter
+       MAX(CAST(is_adjusted AS INT)) AS is_adjusted
+FROM iec104.iec_integrated_totals
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-08 00:00:00+08:00'
 PARTITION BY TBNAME
-INTERVAL(1d, 16h);  -- 对齐 Asia/Shanghai 零点（UTC+8 = UTC+16h）
+INTERVAL(1d);  -- 自然日按连接时区（Asia/Shanghai）本地零点对齐
 
 -- 4.3 设备维度：每个设备每天平均功率
 SELECT tag_device_id AS device_id,
-       MAX(device_name) AS device_name,
        MAX(tag_business_type) AS business_type,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_power,
        COUNT(ioa_value) AS sample_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-08 00:00:00+08:00'
 PARTITION BY tag_device_id
-INTERVAL(1d, 16h);
+INTERVAL(1d);
 
 -- 4.3b point_count 补充查询（DEVICE 分组）：TDengine 3.3 不支持
 -- COUNT(DISTINCT TBNAME)，内层按 TBNAME 取每点位每窗口一行，外层 GROUP BY 去重计数。
 SELECT tag_device_id AS device_id,
        _wstart AS ts,
        COUNT(*) AS cnt
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-08 00:00:00+08:00'
 PARTITION BY TBNAME
-INTERVAL(1d, 16h);
+INTERVAL(1d);
 
 -- 4.4 多级聚合：先按站点聚合再按时间窗口
 -- 多站点对比可分批请求，或在 WHERE 中用 IN 条件一次查询多个站点。
 SELECT tag_station AS station_id,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station IN ('<station1>', '<station2>')
   AND ts >= NOW - 7d
 PARTITION BY tag_station
-INTERVAL(1d, 16h)
+INTERVAL(1d)
 ORDER BY ts, station_id;
 
 -- ---------------------------------------------------------------------------
@@ -299,7 +302,7 @@ SELECT TBNAME AS table_name,
        FIRST(ts) AS first_ts,
        LAST(ts) AS last_ts,
        SUM(CASE WHEN iv THEN 1 ELSE 0 END) AS invalid_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
@@ -312,7 +315,7 @@ SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
        COUNT(*) AS data_count,
        LAST(ts) AS last_ts
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
@@ -327,7 +330,7 @@ SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
        COUNT(*) AS data_count,
        LAST(ts) AS last_ts
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
@@ -342,7 +345,7 @@ SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
        COUNT(*) AS data_count,
        LAST(ts) AS last_ts
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
@@ -355,7 +358,7 @@ LIMIT 201;
 -- 默认排序（按 point_id 升序）：排序值是 tag 列，可以直接在 WHERE 上做 keyset，
 -- 不需要 HAVING（查询性能最好，同时支持断流过滤 last_ts_before 走 HAVING）。
 SELECT TBNAME AS table_name, tag_point_id AS point_id, COUNT(*) AS data_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
@@ -377,7 +380,7 @@ SELECT TBNAME AS table_name,
        tag_business_type AS business_type,
        LAST_ROW(ts)          AS last_ts,
        LAST_ROW(ioa_value)   AS last_value
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
@@ -411,14 +414,13 @@ SELECT TBNAME            AS table_name,
        LAST(counter_reading)         AS last_value,
        COUNT(*)                      AS sample_count,
        MAX(CAST(has_carry AS INT))   AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted,
-       MAX(device_name)              AS device_name
-FROM iec104.iec_counter
+       MAX(CAST(is_adjusted AS INT)) AS is_adjusted
+FROM iec104.iec_integrated_totals
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>', '<point_id3>')
   AND ts >= '2026-12-01 00:00:00+08:00'
   AND ts <  '2026-12-08 00:00:00+08:00'
 PARTITION BY TBNAME
-INTERVAL(1d, 16h);
+INTERVAL(1d);
 
 -- 5.2 模拟量点位级统计：每点位每小时平均/最大/最小值
 SELECT tag_point_id      AS point_id,
@@ -426,13 +428,12 @@ SELECT tag_point_id      AS point_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
-       MAX(device_name)  AS device_name,
        _wstart AS ts,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        COUNT(ioa_value)               AS sample_count
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
   AND ts >= '2026-12-03 00:00:00+08:00'
   AND ts <  '2026-12-04 00:00:00+08:00'
@@ -445,11 +446,12 @@ INTERVAL(1h);
 -- Go 侧只裁剪 LIMIT 多取的探测行，不做内存排序与切片。
 
 -- ---------------------------------------------------------------------------
--- 5.4 计数统计（QueryCountStats，PARTITION BY tag 或 TBNAME + INTERVAL）
+-- 5.4 计数统计（QueryCountStats，PARTITION BY tag + INTERVAL）
 -- ---------------------------------------------------------------------------
 -- 计数是纯 COUNT(*)，可直接下推；时间桶由 Go 侧补零（无数据桶 count=0）。
--- HOUR 使用 INTERVAL(1h)；DAY/MONTH/YEAR 都用 INTERVAL(1d, 16h) 展开，
--- MONTH/YEAR 再由 Go 侧按 Asia/Shanghai 日历归并。
+-- HOUR 使用 INTERVAL(1h)；DAY/MONTH/YEAR 使用自然时间单位窗口
+--   INTERVAL(1d) / INTERVAL(1n) / INTERVAL(1y)，按连接时区（Asia/Shanghai）
+--   对齐本地自然边界；单层窗口 SQL 直接产出最终桶，无需手工偏移或外层归并。
 
 -- group_by=NONE
 SELECT _wstart AS ts, COUNT(*) AS cnt
@@ -486,13 +488,34 @@ PARTITION BY tag_point_id, tag_station, tag_link_id
 INTERVAL(1h);
 
 -- group_by=DEVICE
-SELECT tag_device_id AS device_id, MAX(device_name) AS device_name,
+SELECT tag_device_id AS device_id,
        _wstart AS ts, COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '2026-12-04 00:00:00+08:00'
   AND ts <= '2026-12-04 23:59:59+08:00'
 PARTITION BY tag_device_id
 INTERVAL(1h);
+
+-- MONTH：自然月窗口，按连接时区（Asia/Shanghai）对齐月初零点
+-- 其他分组把 station_id 替换为对应维度列（link_id / point_id / device_id 等）
+SELECT tag_station AS station_id,
+       _wstart AS ts,
+       COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2026-11-01 00:00:00+08:00'
+  AND ts <= '2026-12-31 23:59:59+08:00'
+PARTITION BY tag_station
+INTERVAL(1n);
+
+-- YEAR：自然年窗口，按连接时区（Asia/Shanghai）对齐年初零点
+SELECT tag_station AS station_id,
+       _wstart AS ts,
+       COUNT(*) AS cnt
+FROM iec104.iec_single_point
+WHERE ts >= '2025-01-01 00:00:00+08:00'
+  AND ts <= '2026-12-31 23:59:59+08:00'
+PARTITION BY tag_station
+INTERVAL(1y);
 
 -- ---------------------------------------------------------------------------
 -- 6. 聚合级 vs 点位级选择指南
@@ -513,4 +536,5 @@ INTERVAL(1h);
 --   - QueryPointConsumption / QueryPointAnalogStats：点位级，每点位每窗口一行，
 --     scope.point_ids 必填且最多 200 个。
 --   - QueryCountStats：按 HOUR/DAY/MONTH/YEAR 统计记录条数，支持
---     NONE/STATION/LINK/POINT/DEVICE 分组，时间桶由 Go 侧补零。
+--     NONE/STATION/LINK/POINT/DEVICE 分组；各粒度均单层窗口 SQL 直接聚合，
+--     Go 侧只补零、回填名称和排序。

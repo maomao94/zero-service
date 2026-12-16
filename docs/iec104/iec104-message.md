@@ -36,7 +36,7 @@
     "ioa": 2001,
     "value": true,
     "qds": 0,
-    "qdsDesc": "QDS(00000000)[]",
+    "qdsDesc": "QDS(00000000)[QDSGood]",
     "ov": false,
     "bl": false,
     "sb": false,
@@ -52,6 +52,7 @@
   "pm": {
     "deviceId": "device_123",
     "deviceName": "测试设备",
+    "pointName": "1号主变温度",
     "businessType": "alarm",
     "ext1": "alarm",
     "ext2": "",
@@ -74,12 +75,12 @@
 | `asdu` | string | 104 类型英文名，例如 `M_SP_NA_1`。 |
 | `asduTypeId` | int | 104 类型标识符，例如 `1`。完整映射见[第 2 节](#2-asdu-类型映射表)。 |
 | `pointType` | int | 业务汇总分类编号，例如 `0`。 |
-| `coa` | uint | 公共地址，范围通常为 1 至 65534，65535 为全局地址。 |
+| `coa` | uint | 公共地址，有效范围 1 至 65535；0 为无效公共地址会被拒绝，65535 通常用作全局地址。 |
 | `cot` | int | 传送原因（COT），直接取自 ASDU 报文，不做名称映射；`3`=突发/自发（真实变化），`20`=响应站召唤（总召唤快照）。 |
 | `body` | object | 信息体对象，结构随 `asduTypeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
 | `time` | string | ieccaller 推送时间，由服务端写入。 |
 | `metaData` | object | 应用级元数据，键名由 `IecServerConfig[].MetaData` 自定义（示例 `deptCode`）；仅透传，不参与点位唯一键。 |
-| `pm` | object | 点位映射信息。未配置映射或映射禁用时可能缺省。 |
+| `pm` | object | 点位映射信息，包含 `deviceId`、`deviceName`、`pointName`、`businessType`、`ext1`~`ext5`；未配置映射或映射禁用时可能缺省。 |
 
 > 业务侧如需中文类型名，调用 `IecCaller.ListTypeCh` 一次拉取全量 `asduTypeId/asdu/asduTypeCh/pointType/pointTypeName/pointTypeCh` 并缓存；消息体本身不携带中文名，避免每条报文增加 20~40 字节。需要 pointType 维度本身的下拉/多选枚举时，调用 `IecCaller.ListPointTypeCh`，其 `pointType` 编号与消息体、iecscope 查询参数同一套，可直接回传。需要 COT 中英文名时调用 `IecCaller.ListCotCh`，按消息体 `cot` 编码翻译。
 
@@ -141,12 +142,13 @@
 
 ### 1.3 PointMapping 结构
 
-PointMapping 来自点位映射表 `iec_device_point_mapping`（`deviceName` 关联设备表 `iec_device`），用于设备识别、动态 MQTT Topic 生成和业务侧点位归类。
+PointMapping 来自点位映射表 `iec_device_point_mapping`（`deviceName` 关联设备表 `iec_device`），用于设备识别、动态 MQTT Topic 生成和业务侧点位归类。`pointName` 直接取映射表的 `point_name`，不参与点位唯一键，也不落时序库；未配置映射或尚未维护时为空字符串。点位名称修改后，后续推送的 `pm.pointName` 与查询接口展示会使用最新值，历史消息和时序库数据不被改写。
 
 ```json
 {
   "deviceId": "device_123",
   "deviceName": "测试设备",
+  "pointName": "1号主变温度",
   "businessType": "alarm",
   "ext1": "alarm",
   "ext2": "",
@@ -160,6 +162,7 @@ PointMapping 来自点位映射表 `iec_device_point_mapping`（`deviceName` 关
 | --- | --- | --- |
 | `deviceId` | string | 设备唯一标识。 |
 | `deviceName` | string | 设备名称。 |
+| `pointName` | string | 点位名称，来自映射表 `point_name`；未维护时为空字符串。 |
 | `businessType` | string | 业务类型编码，来自 `iec_business_type.code`；未配置时为 `__unassigned__`。 |
 | `ext1` 至 `ext5` | string | 扩展字段，用于 Topic 拆分和业务透传。 |
 
@@ -196,7 +199,7 @@ device_123/alarm/M_SP_NA_1
 | `delete_time` / `is_deleted` | timestamp / int | 旧系统兼容软删除字段，查询只返回 `is_deleted=0` 的记录。 |
 | `create_user` / `update_user` / `dept_code` | string | 审计与机构字段。创建/更新时 `create_user`、`update_user` 由服务端从 gRPC metadata 身份自动写入（`user-id`，开放平台经 opengtw/openapi 调用时为 `app-id`），删除时写入 `update_user`；`dept_code` 由调用方传入。 |
 | `station` | string | 业务站点标识，仅用于筛选/展示，不参与唯一键。 |
-| `link_key` | string | 链路业务键，用户手动维护的稳定身份锚点；由 `EnsureByAddr` 从首条 ASDU 的 `linkKey` 回填。 |
+| `link_key` | string | 链路业务键，用户手动维护的稳定身份锚点；首次收到该点位 ASDU 时由采集侧从首条 ASDU 的 `linkKey` 补建映射。 |
 | `link_id` | string | 链路技术标识，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
 | `host` | string | 从站 IP 或域名。 |
 | `port` | int | 从站端口。 |
@@ -204,6 +207,7 @@ device_123/alarm/M_SP_NA_1
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。 |
+| `point_name` | string | 点位名称，映射到 `pm.pointName`；由点位维护接口维护，仅存关系库，不落时序库；最长 128 字符；iecscope `ListPoints` 的 `keyword` 会同时匹配该字段，记录与统计接口按 `point_id` 实时回填。未配置时为空字符串。 |
 | `business_type` | string | 业务类型编码，关联 `iec_business_type.code`，映射到 `pm.businessType` 与 TDengine `tag_business_type`；未配置时统一补为 `__unassigned__`。 |
 | `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送；推送出去的数据统一由 streamevent 写入 TDengine。 |
 | `description` | string | 点位描述信息。 |
@@ -212,11 +216,11 @@ device_123/alarm/M_SP_NA_1
 唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
-业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`；已存在行不会被覆盖。
+业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `point_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`、`point_name` 为空；已存在行不会被覆盖。
 
-设备名称与机构维护在独立表 `iec_device`，`(station, device_id)` 站点内唯一；映射表只保存 `device_id`，`pm.deviceName` 在读取映射时按 `(station, device_id)` 关联设备表获取，并随每条数据冗余写入 TDengine `device_name` 列。业务类型维护在 `iec_business_type`，`code` 唯一，创建后不可改码或删除，只能启停。
+设备名称与机构维护在独立表 `iec_device`，`(station, device_id)` 站点内唯一；映射表只保存 `device_id`，`pm.deviceName` 在读取映射时按 `(station, device_id)` 关联设备表获取，不落入时序库。点位名称维护在映射表 `point_name`，同样不落时序库：消息 `pm.pointName` 与 iecscope 查询结果都实时读取关系库当前值，改名不改写时序库历史列。业务类型维护在 `iec_business_type`，`code` 唯一，创建后不可改码或删除，只能启停。
 
-> **升级说明**：本版本不兼容旧表，`iec_device_point_mapping` 直接删除重建即可；旧表可改名为 `device_point_mapping_bak_<日期>` 留档。
+> **升级说明**：本版本不兼容旧表，`iec_device_point_mapping` 直接删除重建即可；旧表可改名为 `device_point_mapping_bak_<日期>` 留档。若在既有表上直接升级，AutoMigrate 会自动补出 `point_name` 列，历史行为空字符串，可按需批量回填。
 
 ### 1.5 三条通道的字段映射
 
@@ -276,8 +280,8 @@ device_123/alarm/M_SP_NA_1
 | 归一化 | 标量骨架 + nva | MeasuredValueNormalInfo | nva 为 value/32768 的派生值，两个字段同时给出。 |
 | 嵌套值 | ioa + value{val,hasTransient} + qds 品质 + time | StepPositionInfo | value 是对象，不是标量。 |
 | 计数器 | ioa + value{counterReading,seqNumber,hasCarry,isAdjusted,isInvalid} + time | BinaryCounterReadingInfo | 没有 qds，品质位在 value 内部。 |
-| 事件 | ioa + event + qdp/qdpDesc + ei/bl/sb/nt/iv + msec + time | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo | 用 QDP，没有 qds；msec 是动作相对时间。 |
-| 成组 | ioa + 位掩码 + 展开位 + 品质 + time | PackedOutputCircuitInfo、PackedSinglePointWithSCDInfo | 输出电路把 oci 展开为 gc/cl1/cl2/cl3；成组单点给出 scd 与 st/cd，且没有 time。 |
+| 事件 | ioa + event + qdp/qdpDesc + ei/bl/sb/nt/iv + msec + time | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo | 用 QDP，没有 qds；msec 是动作相对时间。PackedStartEventsOfProtectionEquipmentInfo 额外把 event 展开为 gs/sl1/sl2/sl3/sie/srd/res1/res2。 |
+| 成组 | ioa + 位掩码 + 展开位 + 品质 + time | PackedOutputCircuitInfo、PackedSinglePointWithSCDInfo | 输出电路把 oci 展开为 gc/cl1/cl2/cl3/res1/res2/res3/res4；成组单点给出 scd 与 st/cd，且没有 time。 |
 
 #### 2.1.3 时标形态
 
@@ -295,7 +299,7 @@ device_123/alarm/M_SP_NA_1
 
 1. 解析先按 `asduTypeId` 选结构体，再按 `pointType` 归类，不要用 `asdu` 字符串做分支。
 2. 品质字按模型族处理：状态量和模拟量用 QDS（`ov/bl/sb/nt/iv`），保护事件用 QDP（`ei/bl/sb/nt/iv`），累计量的 `isInvalid`、`hasCarry`、`isAdjusted` 在 `value` 内部。
-3. 位串类（`BitString32Info`、`PackedSinglePointWithSCDInfo`、`PackedOutputCircuitInfo`）平台只做字段展开，不拆成多条消息；`BitString32Info` 已给出 `bsi`，`PackedSinglePointWithSCDInfo` 已给出 `st`/`cd`，消费方直接使用字符串视图即可，需要原始掩码时再用 `value`/`scd`。
+3. 位串类（`BitString32Info`、`PackedSinglePointWithSCDInfo`、`PackedOutputCircuitInfo`、`PackedStartEventsOfProtectionEquipmentInfo`；Body 结构体对应 `PackedOutputCircuitInfoInfo`）平台只做字段展开，不拆成多条消息；`BitString32Info` 已给出 `bsi`，`PackedSinglePointWithSCDInfo` 已给出 `st`/`cd`，`PackedOutputCircuitInfo` 已给出 `gc/cl1/cl2/cl3/res1/res2/res3/res4`，`PackedStartEventsOfProtectionEquipmentInfo` 已给出 `gs/sl1/sl2/sl3/sie/srd/res1/res2`，消费方直接读取展开字段即可，需要原始掩码时再用 `value`/`scd`/`oci`/`event`。
 4. 中文名不进入消息体，业务侧调用 `ListTypeCh` 拉取全量映射后，按 `asduTypeId` 或 `pointType` 查表；类型下拉/多选直接用 `ListPointTypeCh` 的 pointType 维度枚举（含 monitoring 标记与 ASDU 覆盖数）。
 
 ### 2.2 类型明细
@@ -386,7 +390,7 @@ device_123/alarm/M_SP_NA_1
   "ioa": 2002,
   "value": 2,
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -417,7 +421,7 @@ device_123/alarm/M_SP_NA_1
     "hasTransient": false
   },
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -446,7 +450,7 @@ device_123/alarm/M_SP_NA_1
   "value": 16384,
   "nva": 0.5,
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -474,7 +478,7 @@ device_123/alarm/M_SP_NA_1
   "ioa": 4002,
   "value": 500,
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -502,7 +506,7 @@ device_123/alarm/M_SP_NA_1
   "value": 220,
   "bsi": "00000000000000000000000011011100",
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -535,7 +539,7 @@ device_123/alarm/M_SP_NA_1
   "ioa": 4004,
   "value": 220.5,
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -581,6 +585,8 @@ device_123/alarm/M_SP_NA_1
 | `value.isInvalid` | bool | `true` 表示累计量无效。 |
 | `time` | string | 信息体时标。不带时标 ASDU 为空字符串。 |
 
+> `BinaryCounterReadingInfo` 对应累计量信息体，`value` 是 `BinaryCounterReading` 对象；TDengine `iec_integrated_totals` 表把 `value` 内的字段平铺为 `counter_reading`、`seq_number`、`has_carry`、`is_adjusted`、`is_invalid` 列，便于 SQL 直接查询。
+
 ### 3.9 继电保护事件 `EventOfProtectionEquipmentInfo`
 
 适用 ASDU：`M_EP_TA_1`、`M_EP_TD_1`。
@@ -619,8 +625,16 @@ device_123/alarm/M_SP_NA_1
 {
   "ioa": 6002,
   "event": 5,
+  "gs": true,
+  "sl1": false,
+  "sl2": true,
+  "sl3": false,
+  "sie": false,
+  "srd": false,
+  "res1": false,
+  "res2": false,
   "qdp": 0,
-  "qdpDesc": "QDP(00000000)[]",
+  "qdpDesc": "QDP(00000000)[QDPGood]",
   "ei": false,
   "bl": false,
   "sb": false,
@@ -634,13 +648,23 @@ device_123/alarm/M_SP_NA_1
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `ioa` | uint | 信息对象地址。 |
-| `event` | byte | 成组启动事件位串，按设备点表解释。 |
+| `event` | byte | 成组启动事件位串，按设备点表解释；位含义见[附录 G](./iec104-reference.md#附录-g成组启动事件)。 |
+| `gs` | bool | 总启动，`event` 位 0（BS1[1]）。 |
+| `sl1` | bool | A 相保护启动，`event` 位 1（BS1[2]）。 |
+| `sl2` | bool | B 相保护启动，`event` 位 2（BS1[3]）。 |
+| `sl3` | bool | C 相保护启动，`event` 位 3（BS1[4]）。 |
+| `sie` | bool | 接地电流保护启动，`event` 位 4（BS1[5]）。 |
+| `srd` | bool | 反向保护启动，`event` 位 5（BS1[6]）。 |
+| `res1` | bool | 保留位 BS2[7]，`event` 位 6。 |
+| `res2` | bool | 保留位 BS2[8]，`event` 位 7。 |
 | `qdp`、`qdpDesc` | byte、string | 保护事件品质描述。 |
 | `ei`、`bl`、`sb`、`nt`、`iv` | bool | QDP 品质位，见[附录 A](./iec104-reference.md#附录-a品质描述)。 |
 | `msec` | uint16 | 事件经过时间，单位毫秒。 |
 | `time` | string | 信息体时标。 |
 
-> `event` 为 8 位位串，十进制 `5` 展开为 `00000101`，每一位对应的启动事件以设备点表为准。
+> `event` 为 8 位位串，十进制 `5` 展开为 `00000101`：`gs=true`、`sl1=false`、`sl2=true`，其余展开位为 `false`。
+> `gs/sl1/sl2/sl3/sie/srd/res1/res2` 是 `event` 的逐位展开结果，由 ieccaller 计算并随消息推送，消费方无需自行按位解析。
+> TDengine `iec_packed_start_events_of_protection_equipment` 表同时落 `event`、`gs`、`sl1`、`sl2`、`sl3`、`sie`、`srd`、`res1`、`res2` 列，便于 SQL 直接按列查询。
 
 ### 3.11 继电保护成组输出电路信息 `PackedOutputCircuitInfoInfo`
 
@@ -654,8 +678,12 @@ device_123/alarm/M_SP_NA_1
   "cl1": true,
   "cl2": false,
   "cl3": true,
+  "res1": false,
+  "res2": false,
+  "res3": false,
+  "res4": false,
   "qdp": 0,
-  "qdpDesc": "QDP(00000000)[]",
+  "qdpDesc": "QDP(00000000)[QDPGood]",
   "ei": false,
   "bl": false,
   "sb": false,
@@ -670,14 +698,21 @@ device_123/alarm/M_SP_NA_1
 | --- | --- | --- |
 | `ioa` | uint | 信息对象地址。 |
 | `oci` | byte | 输出电路信息位串，见[附录 D](./iec104-reference.md#附录-d输出电路信息)。 |
-| `gc` | bool | 总命令输出至输出电路。 |
-| `cl1` | bool | A 相保护命令输出至输出电路。 |
-| `cl2` | bool | B 相保护命令输出至输出电路。 |
-| `cl3` | bool | C 相保护命令输出至输出电路。 |
+| `gc` | bool | 总命令输出至输出电路，`oci` 位 0（BS1[1]）。 |
+| `cl1` | bool | A 相保护命令输出至输出电路，`oci` 位 1（BS1[2]）。 |
+| `cl2` | bool | B 相保护命令输出至输出电路，`oci` 位 2（BS1[3]）。 |
+| `cl3` | bool | C 相保护命令输出至输出电路，`oci` 位 3（BS1[4]）。 |
+| `res1` | bool | 保留位 BS4[5]，`oci` 位 4。 |
+| `res2` | bool | 保留位 BS4[6]，`oci` 位 5。 |
+| `res3` | bool | 保留位 BS4[7]，`oci` 位 6。 |
+| `res4` | bool | 保留位 BS4[8]，`oci` 位 7。 |
 | `qdp`、`qdpDesc` | byte、string | 保护事件品质描述。 |
 | `ei`、`bl`、`sb`、`nt`、`iv` | bool | QDP 品质位，见[附录 A](./iec104-reference.md#附录-a品质描述)。 |
 | `msec` | uint16 | 事件经过时间，单位毫秒。 |
 | `time` | string | 信息体时标。 |
+
+> `gc/cl1/cl2/cl3/res1/res2/res3/res4` 是 `oci` 的逐位展开结果，由 ieccaller 计算并随消息推送。
+> TDengine `iec_packed_output_circuit_info` 表同时落 `oci`、`gc`、`cl1`、`cl2`、`cl3`、`res1`、`res2`、`res3`、`res4` 列，便于 SQL 直接按列查询。
 
 ### 3.12 带变位检出的成组单点信息 `PackedSinglePointWithSCDInfo`
 
@@ -690,7 +725,7 @@ device_123/alarm/M_SP_NA_1
   "st": "1111111100001111",
   "cd": "0000000000000000",
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -709,7 +744,7 @@ device_123/alarm/M_SP_NA_1
 | `ov`、`bl`、`sb`、`nt`、`iv` | bool | 品质位，见[附录 A](./iec104-reference.md#附录-a品质描述)。 |
 
 > `st`/`cd` 已经是 `scd` 的解析结果：`st` 对应低 16 位当前状态，`cd` 对应高 16 位变位检出，业务侧直接按字符串逐位读取即可。
-> 需要原始掩码时用 `scd`；TDengine `iec_packed_single_point` 表同时落 `scd`、`st`、`cd` 三列。
+> 需要原始掩码时用 `scd`；TDengine `iec_packed_single_point_with_scd` 表同时落 `scd`、`st`、`cd` 三列。
 
 ## 相关文档
 

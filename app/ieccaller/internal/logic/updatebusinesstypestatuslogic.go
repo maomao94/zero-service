@@ -29,9 +29,6 @@ func NewUpdateBusinessTypeStatusLogic(ctx context.Context, svcCtx *svc.ServiceCo
 // UpdateBusinessTypeStatus 更新业务类型启用状态；仅允许修改 enabled 字段。
 func (l *UpdateBusinessTypeStatusLogic) UpdateBusinessTypeStatus(in *ieccaller.UpdateBusinessTypeStatusReq) (*ieccaller.UpdateBusinessTypeStatusRes, error) {
 	store := l.svcCtx.BusinessTypeStore
-	if store == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "业务类型存储未初始化")
-	}
 
 	// 参数校验
 	code := strings.TrimSpace(in.GetCode())

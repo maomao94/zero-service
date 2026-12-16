@@ -26,7 +26,7 @@
 | `SendStepCommand` | `StepCommandValue` | 47 `C_RC_NA_1` | 60 `C_RC_TA_1` | QOC 无附加定义，直接执行。 |
 | `SendSetpointNormalized` | int32 | 48 `C_SE_NA_1` | 61 `C_SE_TA_1` | QOS `Qual=0`，直接执行。 |
 | `SendSetpointScaled` | int32 | 49 `C_SE_NB_1` | 62 `C_SE_TB_1` | QOS `Qual=0`，直接执行。 |
-| `SendSetpointFloat` | float | 50 `C_SE_NC_1` | 63 `C_SE_TC_1` | QOS `Qual=0`，直接执行。 |
+| `SendSetpointFloat` | string | 50 `C_SE_NC_1` | 63 `C_SE_TC_1` | QOS `Qual=0`，直接执行。 |
 | `SendBitstringCommand` | uint64 | 51 `C_BO_NA_1` | 64 `C_BO_TA_1` | 无限定词字段。 |
 
 `withTime=true` 时，服务端使用当前时间填充 CP56Time2a 时标。所有带类型接口都采用直接执行，未启用选择执行。
@@ -139,14 +139,14 @@
   "port": 2404,
   "coa": 1,
   "ioa": 4003,
-  "value": 220.5,
+  "value": "220.5",
   "withTime": false
 }
 ```
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `value` | float | IEEE 754 单精度浮点数，直接映射 IEC 104 短浮点值。 |
+| `value` | string | 数字字符串（如 `"220.5"`），服务端校验为合法数字并解析为 float32 后下发；有效数字超过 7 位会返回参数/业务错误。 |
 
 ## 10. 32 位位串命令 `SendBitstringCommand`
 
@@ -200,7 +200,7 @@
 
 #### `ClearPointMappingCache`
 
-清除点位映射缓存，支持按点位或按设备批量清理。修改设备名称、业务类型或点位映射后调用，确保采集侧立即读到最新配置。
+清除点位映射缓存，支持按点位或按设备批量清理。修改设备名称、点位名称、业务类型或点位映射后调用，确保采集侧立即读到最新配置。
 
 **请求**：
 
@@ -248,9 +248,9 @@
 
 | RPC | 说明 |
 | --- | --- |
-| `CreatePointMapping` / `UpdatePointMapping` | 创建 / 更新点位映射；不提供删除，停推用 `enable_push=0`。 |
-| `PageListPointMapping` | 分页查询映射，分页字段为 `pageNum` / `pageSize`，支持 `deviceIds`、`pointIds`、`businessType` 等过滤。 |
-| `QueryPointMappingById` | 按映射主键查询，`id` 为字符串 UUID。 |
+| `CreatePointMapping` / `UpdatePointMapping` | 创建 / 更新点位映射；创建时可传 `pointName`，更新时可维护 `deviceId`、`pointName`（整字段覆盖，不传或传空串都会清空）、`businessType`、`enablePush`、`description`、`ext1`~`ext5`；不提供删除，停推用 `enable_push=0`。 |
+| `PageListPointMapping` | 分页查询映射，分页字段为 `pageNum` / `pageSize`，支持 `deviceIds`、`pointIds`、`businessType` 等过滤；返回的 `PbDevicePointMapping` 含 `pointName`。 |
+| `QueryPointMappingById` | 按映射主键查询，请求与 `PbDevicePointMapping.id` 均为字符串 UUID。 |
 | `QueryPointMappingByKey` | 按 `pointId` 或 `linkId` + `coa` / `ioa` 查询。 |
 | `ListDevices` / `CreateDevice` / `UpdateDevice` / `DeleteDevice` / `QueryDeviceById` | 业务设备下拉与维护，`(station, deviceId)` 站点内唯一；存在关联点位时拒绝删除。 |
 | `ListBusinessTypes` / `CreateBusinessType` / `UpdateBusinessTypeStatus` | 业务类型字典与维护，`code` 唯一；创建后不可改码或删除，只能启停。 |
@@ -268,7 +268,7 @@
 | `SendStepCommand` | `SendStepCommandRes` | `int32 value` - 从站回显的档位调节命令值 |
 | `SendSetpointNormalized` | `SendSetpointNormalizedRes` | `int32 value` - 从站回显的归一化设点值 |
 | `SendSetpointScaled` | `SendSetpointScaledRes` | `int32 value` - 从站回显的标度化设点值 |
-| `SendSetpointFloat` | `SendSetpointFloatRes` | `float value` - 从站回显的短浮点设点值 |
+| `SendSetpointFloat` | `SendSetpointFloatRes` | `string value` - 从站回显的短浮点设点值（格式化为字符串） |
 | `SendBitstringCommand` | `SendBitstringCommandRes` | `uint64 value` - 从站回显的32位位串命令值 |
 
 IEC 104 控制命令有两类后续反馈：
@@ -305,13 +305,19 @@ gRPC 调用失败时，返回的错误码和 HTTP 状态码如下：
 | 同一点位重复下发 | 100142 | 409 | Aborted | 同一控制点已有未完成命令 |
 | 找不到 IEC 客户端 | 100180 | 503 | Unavailable | 未连接到目标从站 |
 | 获取客户端失败 | 100180 | 503 | Unavailable | ClientManager 返回错误 |
+| 链路未连接/未激活 | 100183 | 503 | Unavailable | msg 携带具体原因，如客户端未连接、未收到 START_DT 确认 |
 | 第三方服务异常 | 100183 | 503 | Unavailable | 其他 IEC 协议层错误 |
 
 错误消息格式示例：
 
 ```
 IEC命令被设备拒绝: command rejected: cot=UnknownTypeID isNegative=true typeId=46 coa=1 ioa=1001
+IEC发送总召唤失败(10.0.0.10:2404): IEC客户端未连接，目标链路未建立或已断开
 ```
+
+控制类指令（测试、总召唤、累计量召唤、读命令、通用命令，以及 7 个带类型命令）失败时，`msg` 会携带目标链路 `host:port` 与协议栈返回的具体原因，无需查服务端日志即可判断是链路未连接、数据传输未激活、ASDU 参数越界还是从站拒绝。
+
+集群模式下，执行节点还会通过 ACK 的 `errorKind` 回传业务错误类别：`iec_not_connected`、`iec_not_started` 会让请求节点还原出同一个 `client.NotConnected` / `client.NotStarted` 错误，可直接用 `errors.Is` 判断；从站拒绝仍为 `iec_rejected`。跨进程无法传递原始 error 对象，其余错误以 `errorKind=unknown` + `error` 文本回传。
 
 ## 14. 全量 TypeId 双向对照表
 
@@ -375,7 +381,7 @@ IEC命令被设备拒绝: command rejected: cot=UnknownTypeID isNegative=true ty
 
 ---
 
-- **文档版本**：v2.1.0（2026-12-10）
+- **文档版本**：v2.1.2（2026-12-16）
 - **协议版本**：IEC 60870-5-104
 
 相关文档：

@@ -72,8 +72,6 @@ type pointRecordRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
-	// DeviceName 设备名称快照，可能为 NULL；查询侧会用关系库当前名称覆盖。
-	DeviceName any `db:"device_name"`
 
 	// Ts 记录时间；QueryLatest 为 LAST_ROW(ts)。
 	Ts time.Time `db:"ts"`
@@ -126,6 +124,34 @@ type pointRecordRow struct {
 	Event any `db:"event"`
 	// Oci 成组输出电路信息值。
 	Oci any `db:"oci"`
+	// Gc 总命令输出至输出电路。
+	Gc any `db:"gc"`
+	// Cl1 A 相保护命令输出至输出电路。
+	Cl1 any `db:"cl1"`
+	// Cl2 B 相保护命令输出至输出电路。
+	Cl2 any `db:"cl2"`
+	// Cl3 C 相保护命令输出至输出电路。
+	Cl3 any `db:"cl3"`
+	// Res1 保留位：输出电路 BS4[5] / 成组启动事件 BS2[7]。
+	Res1 any `db:"res1"`
+	// Res2 保留位：输出电路 BS4[6] / 成组启动事件 BS2[8]。
+	Res2 any `db:"res2"`
+	// Res3 输出电路信息：保留位 BS4[7]。
+	Res3 any `db:"res3"`
+	// Res4 输出电路信息：保留位 BS4[8]。
+	Res4 any `db:"res4"`
+	// Gs 成组启动事件：总启动。
+	Gs any `db:"gs"`
+	// Sl1 成组启动事件：A 相保护启动。
+	Sl1 any `db:"sl1"`
+	// Sl2 成组启动事件：B 相保护启动。
+	Sl2 any `db:"sl2"`
+	// Sl3 成组启动事件：C 相保护启动。
+	Sl3 any `db:"sl3"`
+	// Sie 成组启动事件：接地电流保护启动。
+	Sie any `db:"sie"`
+	// Srd 成组启动事件：反向保护启动。
+	Srd any `db:"srd"`
 	// Scd 带变位检出的成组单点值。
 	Scd any `db:"scd"`
 	// Bsi 32 位比特串的二进制视图。

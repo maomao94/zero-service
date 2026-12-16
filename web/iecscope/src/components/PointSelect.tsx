@@ -125,13 +125,27 @@ export function PointSelect(props: PointSelectProps) {
     }
   }, [props.stationId, linkIdsKey, props.deviceIds, props.businessType])
 
+  // tags 模式允许手动输入完整点位 ID；搜索关键字不能作为点位值写入，
+  // 否则筛选条件里会出现 "2001" 这类非法标签。
+  function handleChange(value: string | string[]) {
+    if (!props.onChange) return
+    if (props.mode !== 'tags') {
+      props.onChange(value)
+      return
+    }
+    const list = (Array.isArray(value) ? value : [value]).filter(
+      (item) => points.some((p) => p.pointId === item) || looksLikePointID(item)
+    )
+    props.onChange(list)
+  }
+
   return (
     <>
       <Select
         mode={props.mode}
         placeholder={props.placeholder || '选择点位'}
         value={props.value || undefined}
-        onChange={props.onChange}
+        onChange={handleChange}
         style={props.style || { width: 300 }}
         allowClear={props.allowClear !== false}
         showSearch
@@ -175,7 +189,17 @@ export function PointSelect(props: PointSelectProps) {
           </div>
         )}
         options={points.map((p) => ({
-          label: (
+          value: p.pointId,
+          // 选中后的标签保持紧凑；完整信息由 optionRender 与详情浮层展示。
+          label: p.pointName || p.pointId,
+          point: p,
+        }))}
+        optionRender={(option) => {
+          const p = (option.data as { point?: PointMappingItem }).point
+          if (!p) {
+            return <div>{String(option.value ?? '')}</div>
+          }
+          return (
             <div
               style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
               onMouseEnter={(event) => {
@@ -186,6 +210,7 @@ export function PointSelect(props: PointSelectProps) {
                   content: (
                     <div>
                       <div><strong>点位ID：</strong>{p.pointId}</div>
+                      <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
                       <div><strong>所属站点：</strong>{p.stationId}</div>
                       <div><strong>所属装置：</strong>{p.linkKey}</div>
                       <div><strong>设备ID：</strong>{p.deviceId || '-'}</div>
@@ -198,7 +223,24 @@ export function PointSelect(props: PointSelectProps) {
               onMouseLeave={detailCard.scheduleHide}
             >
               <div>{p.pointId}</div>
-              <div style={{ display: 'flex', gap: '4px' }}>
+              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                {p.pointName ? (
+                  <Tag
+                    color="gold"
+                    style={{
+                      margin: 0,
+                      fontSize: '11px',
+                      lineHeight: '18px',
+                      maxWidth: 280,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title={p.pointName}
+                  >
+                    点位名称：{p.pointName}
+                  </Tag>
+                ) : null}
                 <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
                   站点：{p.stationId}
                 </Tag>
@@ -207,9 +249,8 @@ export function PointSelect(props: PointSelectProps) {
                 </Tag>
               </div>
             </div>
-          ),
-          value: p.pointId,
-        }))}
+          )
+        }}
       />
       <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
     </>

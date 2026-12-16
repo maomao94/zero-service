@@ -1,7 +1,8 @@
 -- IEC 104 TDengine 运维查询参考
 -- 与同目录 tdengine.sql（建表 DDL）配套；单点历史、最新数据等业务查询见
--- model/sql/tdengine_query.sql。本文件只包含只读查询，不修改表结构或数据。
--- 验证环境：TDengine 3.3.8.8 社区版，库名 iec104。
+-- model/sql/tdengine_query.sql（计数统计月/年自然窗口 SQL 见该文件 5.4 节）。
+-- 本文件只包含只读查询，不修改表结构或数据。
+-- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
 --
 -- 使用约定：
 --   1. 点位维度 = 子表（TBNAME），一个点位一张子表；tag_point_id 是点位全局唯一标识
@@ -21,22 +22,25 @@
 -- 0. 超表字典：类型中文名、子表前缀、值列
 --    point_type 取值见 tdengine.sql 头部注释；asdu_type_ids 为 104 类型标识符。
 -- ---------------------------------------------------------------------------
-SELECT 'iec_single_point'           AS stable_name, '单点信息'             AS type_name, 'sp_'  AS table_prefix, 'ioa_value'      AS value_column, '1,2,30'    AS asdu_type_ids, 0  AS point_type
-UNION ALL SELECT 'iec_double_point',           '双点信息',               'dp_',  'ioa_value',      '3,4,31',    1
-UNION ALL SELECT 'iec_step_position',          '步位置信息',             'stp_', 'ioa_value',      '5,6,32',    4
-UNION ALL SELECT 'iec_bit_string32',           '比特位串信息',           'bo_',  'ioa_value',      '7,8,33',    5
-UNION ALL SELECT 'iec_measured_normal',        '归一化遥测值',           'mn_',  'ioa_value',      '9,10,21,34', 3
-UNION ALL SELECT 'iec_measured_scaled',        '标度化遥测值',           'ms_',  'ioa_value',      '11,12,35',  2
-UNION ALL SELECT 'iec_measured_float',         '短浮点遥测值',           'mf_',  'ioa_value',      '13,14,36',  6
-UNION ALL SELECT 'iec_counter',                '累计量',                 'ctr_', 'counter_reading', '15,16,37', 7
-UNION ALL SELECT 'iec_protection_event',       '继电保护事件',           'ep_',  'event',          '17,38',     8
-UNION ALL SELECT 'iec_packed_start_event',     '继电保护成组启动事件',   'eps_', 'event',          '18,39',     9
-UNION ALL SELECT 'iec_packed_output_circuit',  '继电保护成组输出电路',   'epo_', 'oci',            '19,40',     10
-UNION ALL SELECT 'iec_packed_single_point',    '带变位检出的成组单点',   'ps_',  'scd',            '20',        11
-UNION ALL SELECT 'iec_unknown',                '未知类型兜底',           'unk_', '无（仅 body_raw）', '其他',  20;
+SELECT 'iec_single_point'                                      AS stable_name, '单点遥信'               AS type_name, 'sp_'  AS table_prefix, 'ioa_value'       AS value_column, '1,2,30'      AS asdu_type_ids, 0  AS point_type
+UNION ALL SELECT 'iec_double_point',                                      '双点遥信',               'dp_',  'ioa_value',       '3,4,31',    1
+UNION ALL SELECT 'iec_step_position',                                     '步位置信息',             'stp_', 'ioa_value',       '5,6,32',    4
+UNION ALL SELECT 'iec_bit_string32',                                      '32 位比特串',            'bo_',  'ioa_value',       '7,8,33',    5
+UNION ALL SELECT 'iec_measured_value_normal',                             '归一化遥测值',           'mn_',  'ioa_value',       '9,10,21,34', 3
+UNION ALL SELECT 'iec_measured_value_scaled',                             '标度化遥测值',           'ms_',  'ioa_value',       '11,12,35',  2
+UNION ALL SELECT 'iec_measured_value_float',                              '短浮点遥测值',           'mf_',  'ioa_value',       '13,14,36',  6
+UNION ALL SELECT 'iec_integrated_totals',                                 '累计量',                 'ctr_', 'counter_reading', '15,16,37',  7
+UNION ALL SELECT 'iec_event_of_protection_equipment',                     '继电保护事件',           'ep_',  'event',           '17,38',     8
+UNION ALL SELECT 'iec_packed_start_events_of_protection_equipment',       '继电保护成组启动事件',   'eps_', 'event',           '18,39',     9
+UNION ALL SELECT 'iec_packed_output_circuit_info',                        '继电保护成组输出电路信息', 'epo_', 'oci',           '19,40',     10
+UNION ALL SELECT 'iec_packed_single_point_with_scd',                      '带变位检出的成组单点信息', 'ps_',  'scd',           '20',        11
+UNION ALL SELECT 'iec_unknown',                                           '未知类型兜底',           'unk_', '无（仅 body_raw）', '其他',      20;
 
--- 派生列补充：iec_bit_string32 的 bsi（32 位二进制串）、
---   iec_packed_single_point 的 st/cd（scd 低/高 16 位）由写入侧计算后落库，可直接 SELECT。
+-- 派生列补充：以下列均由写入侧根据原始报文计算后落库，可直接 SELECT：
+--   iec_bit_string32：bsi（32 位二进制串）；
+--   iec_packed_single_point_with_scd：st/cd（scd 低/高 16 位状态串）；
+--   iec_packed_start_events_of_protection_equipment：gs/sl1/sl2/sl3/sie/srd/res1/res2（event 逐位展开）；
+--   iec_packed_output_circuit_info：gc/cl1/cl2/cl3/res1/res2/res3/res4（oci 逐位展开）。
 
 -- ---------------------------------------------------------------------------
 -- 1. 点位数量统计
@@ -51,19 +55,19 @@ WHERE db_name = 'iec104'
 -- 1.2 每种子表（每个超表）的点位数
 SELECT stable_name,
        CASE stable_name
-           WHEN 'iec_single_point'          THEN '单点信息'
-           WHEN 'iec_double_point'          THEN '双点信息'
-           WHEN 'iec_step_position'         THEN '步位置信息'
-           WHEN 'iec_bit_string32'          THEN '比特位串信息'
-           WHEN 'iec_measured_normal'       THEN '归一化遥测值'
-           WHEN 'iec_measured_scaled'       THEN '标度化遥测值'
-           WHEN 'iec_measured_float'        THEN '短浮点遥测值'
-           WHEN 'iec_counter'               THEN '累计量'
-           WHEN 'iec_protection_event'      THEN '继电保护事件'
-           WHEN 'iec_packed_start_event'    THEN '继电保护成组启动事件'
-           WHEN 'iec_packed_output_circuit' THEN '继电保护成组输出电路'
-           WHEN 'iec_packed_single_point'   THEN '带变位检出的成组单点'
-           WHEN 'iec_unknown'               THEN '未知类型兜底'
+           WHEN 'iec_single_point'                                THEN '单点遥信'
+           WHEN 'iec_double_point'                                THEN '双点遥信'
+           WHEN 'iec_step_position'                               THEN '步位置信息'
+           WHEN 'iec_bit_string32'                                THEN '32 位比特串'
+           WHEN 'iec_measured_value_normal'                       THEN '归一化遥测值'
+           WHEN 'iec_measured_value_scaled'                       THEN '标度化遥测值'
+           WHEN 'iec_measured_value_float'                        THEN '短浮点遥测值'
+           WHEN 'iec_integrated_totals'                           THEN '累计量'
+           WHEN 'iec_event_of_protection_equipment'               THEN '继电保护事件'
+           WHEN 'iec_packed_start_events_of_protection_equipment' THEN '继电保护成组启动事件'
+           WHEN 'iec_packed_output_circuit_info'                  THEN '继电保护成组输出电路信息'
+           WHEN 'iec_packed_single_point_with_scd'                THEN '带变位检出的成组单点信息'
+           WHEN 'iec_unknown'                                     THEN '未知类型兜底'
            ELSE '未知超表'
        END AS type_name,
        COUNT(*) AS point_count
@@ -105,11 +109,11 @@ ORDER BY point_count DESC;
 
 -- 1.7 近期活跃点位数：最近 N 时间内有上报的点位，更贴近“现在有多少点在出数”
 SELECT COUNT(*) AS active_point_count
-FROM (SELECT DISTINCT TBNAME FROM iec104.iec_measured_float WHERE ts >= NOW - 5m);
+FROM (SELECT DISTINCT TBNAME FROM iec104.iec_measured_value_float WHERE ts >= NOW - 5m);
 
 -- 1.8 基于站点：各站点近期活跃点位数
 SELECT tag_station, COUNT(*) AS active_point_count
-FROM (SELECT DISTINCT TBNAME, tag_station FROM iec104.iec_measured_float WHERE ts >= NOW - 5m)
+FROM (SELECT DISTINCT TBNAME, tag_station FROM iec104.iec_measured_value_float WHERE ts >= NOW - 5m)
 GROUP BY tag_station
 ORDER BY active_point_count DESC;
 
@@ -123,29 +127,29 @@ SELECT TBNAME AS table_name,
        COUNT(*)  AS data_cnt,
        FIRST(ts) AS first_ts,
        LAST(ts)  AS last_ts
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 GROUP BY TBNAME
 ORDER BY data_cnt DESC;
 
 -- 2.2 每种类型的总数据条数（全库口径；数据量大时给每条补 WHERE ts >= NOW - 1h）
-SELECT '单点信息' AS type_name, COUNT(*) AS data_cnt FROM iec104.iec_single_point
-UNION ALL SELECT '双点信息',               COUNT(*) FROM iec104.iec_double_point
+SELECT '单点遥信' AS type_name, COUNT(*) AS data_cnt FROM iec104.iec_single_point
+UNION ALL SELECT '双点遥信',               COUNT(*) FROM iec104.iec_double_point
 UNION ALL SELECT '步位置信息',             COUNT(*) FROM iec104.iec_step_position
-UNION ALL SELECT '比特位串信息',           COUNT(*) FROM iec104.iec_bit_string32
-UNION ALL SELECT '归一化遥测值',           COUNT(*) FROM iec104.iec_measured_normal
-UNION ALL SELECT '标度化遥测值',           COUNT(*) FROM iec104.iec_measured_scaled
-UNION ALL SELECT '短浮点遥测值',           COUNT(*) FROM iec104.iec_measured_float
-UNION ALL SELECT '累计量',                 COUNT(*) FROM iec104.iec_counter
-UNION ALL SELECT '继电保护事件',           COUNT(*) FROM iec104.iec_protection_event
-UNION ALL SELECT '继电保护成组启动事件',   COUNT(*) FROM iec104.iec_packed_start_event
-UNION ALL SELECT '继电保护成组输出电路',   COUNT(*) FROM iec104.iec_packed_output_circuit
-UNION ALL SELECT '带变位检出的成组单点',   COUNT(*) FROM iec104.iec_packed_single_point
+UNION ALL SELECT '32 位比特串',            COUNT(*) FROM iec104.iec_bit_string32
+UNION ALL SELECT '归一化遥测值',           COUNT(*) FROM iec104.iec_measured_value_normal
+UNION ALL SELECT '标度化遥测值',           COUNT(*) FROM iec104.iec_measured_value_scaled
+UNION ALL SELECT '短浮点遥测值',           COUNT(*) FROM iec104.iec_measured_value_float
+UNION ALL SELECT '累计量',                 COUNT(*) FROM iec104.iec_integrated_totals
+UNION ALL SELECT '继电保护事件',           COUNT(*) FROM iec104.iec_event_of_protection_equipment
+UNION ALL SELECT '继电保护成组启动事件',   COUNT(*) FROM iec104.iec_packed_start_events_of_protection_equipment
+UNION ALL SELECT '继电保护成组输出电路信息', COUNT(*) FROM iec104.iec_packed_output_circuit_info
+UNION ALL SELECT '带变位检出的成组单点信息', COUNT(*) FROM iec104.iec_packed_single_point_with_scd
 UNION ALL SELECT '未知类型兜底',           COUNT(*) FROM iec104.iec_unknown
 ORDER BY data_cnt DESC;
 
 -- 2.3 基于站点：每个站点的总数据条数（单张超表）
 SELECT tag_station, COUNT(*) AS data_cnt
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 GROUP BY tag_station
 ORDER BY data_cnt DESC;
 
@@ -155,26 +159,26 @@ FROM iec104.iec_single_point
 GROUP BY tag_station
 UNION ALL
 SELECT '短浮点遥测值', tag_station, COUNT(*)
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 GROUP BY tag_station
 ORDER BY type_name, data_cnt DESC;
 
 -- 2.5 数据量 TopN 点位（必须带 ORDER BY，LIMIT 才是全局的）
 SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_ioa, tag_point_id,
        COUNT(*) AS data_cnt
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 GROUP BY TBNAME
 ORDER BY data_cnt DESC
 LIMIT 20;
 
 -- 2.6 最近窗口的数据量（推荐写法，避免全表扫描）
 SELECT COUNT(*) AS data_cnt
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE ts >= NOW - 1h;
 
 -- 2.7 某个点位最近 24 小时按小时分布
 SELECT _wstart AS window_start, COUNT(*) AS data_cnt
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 24h
 INTERVAL(1h);
@@ -186,7 +190,7 @@ INTERVAL(1h);
 -- 3.1 超过 N 分钟没有新数据的点位（以短浮点表为例）
 SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_ioa, tag_point_id,
        LAST_ROW(ts) AS last_ts
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
 PARTITION BY TBNAME
 HAVING LAST_ROW(ts) < NOW - 5m
@@ -194,14 +198,14 @@ ORDER BY last_ts ASC;
 
 -- 3.2 点位唯一性检查：同一 point_id 是否落在多张子表（正常应无结果）
 SELECT tag_point_id, COUNT(*) AS table_cnt
-FROM (SELECT DISTINCT TBNAME, tag_point_id FROM iec104.iec_measured_float)
+FROM (SELECT DISTINCT TBNAME, tag_point_id FROM iec104.iec_measured_value_float)
 GROUP BY tag_point_id
 HAVING COUNT(*) > 1;
 
 -- 3.3 某个站点近 1 小时的数据规模（配合 1.3/2.3 核对点位与流量是否匹配）
 SELECT tag_station,
        COUNT(*) AS data_cnt
-FROM iec104.iec_measured_float
+FROM iec104.iec_measured_value_float
 WHERE ts >= NOW - 1h
 GROUP BY tag_station
 ORDER BY data_cnt DESC;

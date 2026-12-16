@@ -53,7 +53,7 @@ func (s *IecScopeServer) QuerySeries(ctx context.Context, in *iecscope.QuerySeri
 	return l.QuerySeries(in)
 }
 
-// 单点位原始记录：排查、审计、回放。
+// 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
 func (s *IecScopeServer) QueryRecords(ctx context.Context, in *iecscope.QueryRecordsReq) (*iecscope.QueryRecordsRes, error) {
 	l := logic.NewQueryRecordsLogic(ctx, s.svcCtx)
 	return l.QueryRecords(in)
@@ -147,6 +147,12 @@ func (s *IecScopeServer) GetStorageStats(ctx context.Context, in *iecscope.GetSt
 func (s *IecScopeServer) DeletePointSubtable(ctx context.Context, in *iecscope.DeletePointSubtableReq) (*iecscope.DeletePointSubtableRes, error) {
 	l := logic.NewDeletePointSubtableLogic(ctx, s.svcCtx)
 	return l.DeletePointSubtable(in)
+}
+
+// 清空点位子表数据：按超表名 + point_id 执行 DELETE FROM <子表>，
+func (s *IecScopeServer) ClearPointSubtable(ctx context.Context, in *iecscope.ClearPointSubtableReq) (*iecscope.ClearPointSubtableRes, error) {
+	l := logic.NewClearPointSubtableLogic(ctx, s.svcCtx)
+	return l.ClearPointSubtable(in)
 }
 
 // 清空超表数据：按超表名执行 DELETE FROM <stable>，删除该超表下所有子表的数据，

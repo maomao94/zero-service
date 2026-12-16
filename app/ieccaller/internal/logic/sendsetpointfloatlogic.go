@@ -45,25 +45,25 @@ func (l *SendSetpointFloatLogic) SendSetpointFloat(in *ieccaller.SendSetpointFlo
 
 	cli, err := l.svcCtx.ClientManager.GetClientOrNil(in.Host, int(in.Port))
 	if err != nil {
-		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_RPC, err, "获取IEC客户端失败")
+		return nil, wrapIecClientLookupError(err)
 	}
 	if cli == nil && l.svcCtx.IsBroadcast() {
 		var res ieccaller.SendSetpointFloatRes
 		err = l.svcCtx.PushPbBroadcastWithAck(l.ctx, ieccaller.IecCaller_SendSetpointFloat_FullMethodName, in, &res)
 		if err != nil {
-			return nil, wrapCommandAckError(err, "集群推送ACK失败")
+			return nil, wrapIecAckError(err, "IEC命令集群执行失败")
 		}
 		return &res, nil
 	} else if cli != nil {
 		ack, err := cli.SendSetpointFloatCmd(l.ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), float32(fv), in.WithTime, client.WithAck())
 		if err != nil {
-			return nil, wrapCommandAckError(err, "IEC发送浮点设点命令失败")
+			return nil, wrapIecAckError(err, "IEC发送浮点设点命令失败")
 		}
 		ackValue, err := ackFloat32Value(ack.Value)
 		if err != nil {
-			return nil, wrapCommandAckError(err, "IEC浮点设点ACK解析失败")
+			return nil, wrapIecAckError(err, "IEC浮点设点ACK解析失败")
 		}
 		return &ieccaller.SendSetpointFloatRes{Value: convertor.ToString(ackValue)}, nil
 	}
-	return nil, errx.NewErrorByPbCode(extproto.Code__1_00_RPC, "IEC客户端不存在: %s:%d", in.Host, in.Port)
+	return nil, newIecClientNotFoundError(in.Host, in.Port)
 }

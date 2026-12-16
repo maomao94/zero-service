@@ -77,7 +77,7 @@ func (b *Broadcast) sendCounterInterrogationCmd(ctx context.Context, method stri
 		return nil, err
 	}
 	if err = cli.SendCounterInterrogationCmd(uint16(in.Coa)); err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	return []byte("{}"), nil
 }
@@ -92,7 +92,7 @@ func (b *Broadcast) sendInterrogationCmd(ctx context.Context, method string, pay
 		return nil, err
 	}
 	if err = cli.SendInterrogationCmd(uint16(in.Coa)); err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	return []byte("{}"), nil
 }
@@ -107,7 +107,7 @@ func (b *Broadcast) sendReadCmd(ctx context.Context, method string, payload []by
 		return nil, err
 	}
 	if err = cli.SendReadCmd(uint16(in.Coa), uint(in.Ioa)); err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	return []byte("{}"), nil
 }
@@ -122,7 +122,7 @@ func (b *Broadcast) sendTestCmd(ctx context.Context, method string, payload []by
 		return nil, err
 	}
 	if err = cli.SendTestCmd(uint16(in.Coa)); err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	return []byte("{}"), nil
 }
@@ -137,7 +137,7 @@ func (b *Broadcast) sendCommand(ctx context.Context, method string, payload []by
 		return nil, err
 	}
 	if err = cli.SendCmd(uint16(in.Coa), asdu.TypeID(in.TypeId), asdu.InfoObjAddr(in.Ioa), in.Value); err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	return []byte("{}"), nil
 }
@@ -153,7 +153,7 @@ func (b *Broadcast) sendSingleCommand(ctx context.Context, method string, payloa
 	}
 	ack, err := cli.SendSingleCmd(ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), in.Value, in.WithTime, client.WithAck())
 	if err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	value, ok := ack.Value.(bool)
 	if !ok {
@@ -174,7 +174,7 @@ func (b *Broadcast) sendDoubleCommand(ctx context.Context, method string, payloa
 	}
 	ack, err := cli.SendDoubleCmd(ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), asdu.DoubleCommand(in.Value), in.WithTime, client.WithAck())
 	if err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	value, ok := ack.Value.(asdu.DoubleCommand)
 	if !ok {
@@ -195,7 +195,7 @@ func (b *Broadcast) sendStepCommand(ctx context.Context, method string, payload 
 	}
 	ack, err := cli.SendStepCmd(ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), asdu.StepCommand(in.Value), in.WithTime, client.WithAck())
 	if err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	value, ok := ack.Value.(asdu.StepCommand)
 	if !ok {
@@ -216,7 +216,7 @@ func (b *Broadcast) sendSetpointNormalized(ctx context.Context, method string, p
 	}
 	ack, err := cli.SendSetpointNormalizedCmd(ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), int16(in.Value), in.WithTime, client.WithAck())
 	if err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	value, ok := ack.Value.(asdu.Normalize)
 	if !ok {
@@ -237,7 +237,7 @@ func (b *Broadcast) sendSetpointScaled(ctx context.Context, method string, paylo
 	}
 	ack, err := cli.SendSetpointScaledCmd(ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), int16(in.Value), in.WithTime, client.WithAck())
 	if err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	value, ok := ack.Value.(int16)
 	if !ok {
@@ -262,7 +262,7 @@ func (b *Broadcast) sendSetpointFloat(ctx context.Context, method string, payloa
 	}
 	ack, err := cli.SendSetpointFloatCmd(ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), float32(fv), in.WithTime, client.WithAck())
 	if err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	ackValue, ok := ack.Value.(float32)
 	if !ok {
@@ -283,7 +283,7 @@ func (b *Broadcast) sendBitstringCommand(ctx context.Context, method string, pay
 	}
 	ack, err := cli.SendBitstringCmd(ctx, uint16(in.Coa), asdu.InfoObjAddr(in.Ioa), uint32(in.Value), in.WithTime, client.WithAck())
 	if err != nil {
-		return nil, err
+		return nil, client.WithSendErrorReason(err)
 	}
 	value, ok := ack.Value.(uint32)
 	if !ok {
@@ -300,45 +300,43 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 		return nil, err
 	}
 	clearedCount := int64(0)
-	if b.store != nil {
-		if len(in.Keys) > 0 {
-			for _, key := range in.Keys {
-				if _, exists := b.store.GetCache(ctx, key); exists {
-					if err := b.store.RemoveCache(ctx, key); err != nil {
-						logx.WithContext(ctx).WithFields(
-							logx.Field("component", "broadcast"),
-							logx.Field("channel", "mqtt"),
-							logx.Field("key", key),
-							logx.Field("error", err),
-						).Errorw("remove mqtt broadcast cache failed | 移除 MQTT 广播缓存失败")
-						continue
-					}
-					clearedCount++
-				}
-			}
-		}
-		if len(in.DeviceInfos) > 0 {
-			for _, info := range in.DeviceInfos {
-				if info == nil || info.Station == "" || info.DeviceId == "" {
-					continue
-				}
-				if err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId); err != nil {
+	if len(in.Keys) > 0 {
+		for _, key := range in.Keys {
+			if _, exists := b.store.GetCache(ctx, key); exists {
+				if err := b.store.RemoveCache(ctx, key); err != nil {
 					logx.WithContext(ctx).WithFields(
 						logx.Field("component", "broadcast"),
 						logx.Field("channel", "mqtt"),
-						logx.Field("station", info.Station),
-						logx.Field("deviceId", info.DeviceId),
+						logx.Field("key", key),
 						logx.Field("error", err),
-					).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
+					).Errorw("remove mqtt broadcast cache failed | 移除 MQTT 广播缓存失败")
+					continue
 				}
+				clearedCount++
 			}
 		}
-		logx.WithContext(ctx).WithFields(
-			logx.Field("component", "broadcast"),
-			logx.Field("channel", "mqtt"),
-			logx.Field("clearedCount", clearedCount),
-		).Infow("mqtt broadcast cache cleared | MQTT 广播缓存已清除")
 	}
+	if len(in.DeviceInfos) > 0 {
+		for _, info := range in.DeviceInfos {
+			if info == nil || info.Station == "" || info.DeviceId == "" {
+				continue
+			}
+			if err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId); err != nil {
+				logx.WithContext(ctx).WithFields(
+					logx.Field("component", "broadcast"),
+					logx.Field("channel", "mqtt"),
+					logx.Field("station", info.Station),
+					logx.Field("deviceId", info.DeviceId),
+					logx.Field("error", err),
+				).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
+			}
+		}
+	}
+	logx.WithContext(ctx).WithFields(
+		logx.Field("component", "broadcast"),
+		logx.Field("channel", "mqtt"),
+		logx.Field("clearedCount", clearedCount),
+	).Infow("mqtt broadcast cache cleared | MQTT 广播缓存已清除")
 	return nil, broadcast.ErrSkipAck
 }
 

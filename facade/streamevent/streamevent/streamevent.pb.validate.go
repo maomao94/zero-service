@@ -1366,6 +1366,8 @@ func (m *PointMapping) validate(all bool) error {
 
 	// no validation rules for DeviceName
 
+	// no validation rules for PointName
+
 	// no validation rules for BusinessType
 
 	// no validation rules for Ext1
@@ -2835,6 +2837,22 @@ func (m *PackedStartEventsOfProtectionEquipmentInfo) validate(all bool) error {
 
 	// no validation rules for Event
 
+	// no validation rules for Gs
+
+	// no validation rules for Sl1
+
+	// no validation rules for Sl2
+
+	// no validation rules for Sl3
+
+	// no validation rules for Sie
+
+	// no validation rules for Srd
+
+	// no validation rules for Res1
+
+	// no validation rules for Res2
+
 	// no validation rules for Qdp
 
 	// no validation rules for QdpDesc
@@ -2968,6 +2986,14 @@ func (m *PackedOutputCircuitInfo) validate(all bool) error {
 	// no validation rules for Cl2
 
 	// no validation rules for Cl3
+
+	// no validation rules for Res1
+
+	// no validation rules for Res2
+
+	// no validation rules for Res3
+
+	// no validation rules for Res4
 
 	// no validation rules for Qdp
 

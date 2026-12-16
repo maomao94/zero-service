@@ -33,14 +33,14 @@ var monitoringPrefixExpects = []asduPrefixExpect{
 	{asdu.M_DP_TA_1, asdutype.DoublePoint, StableDoublePoint, PrefixDoublePoint},
 	{asdu.M_DP_TB_1, asdutype.DoublePoint, StableDoublePoint, PrefixDoublePoint},
 
-	{asdu.M_ME_NB_1, asdutype.MeasuredValueScaled, StableMeasuredScaled, PrefixMeasuredScaled},
-	{asdu.M_ME_TB_1, asdutype.MeasuredValueScaled, StableMeasuredScaled, PrefixMeasuredScaled},
-	{asdu.M_ME_TE_1, asdutype.MeasuredValueScaled, StableMeasuredScaled, PrefixMeasuredScaled},
+	{asdu.M_ME_NB_1, asdutype.MeasuredValueScaled, StableMeasuredValueScaled, PrefixMeasuredValueScaled},
+	{asdu.M_ME_TB_1, asdutype.MeasuredValueScaled, StableMeasuredValueScaled, PrefixMeasuredValueScaled},
+	{asdu.M_ME_TE_1, asdutype.MeasuredValueScaled, StableMeasuredValueScaled, PrefixMeasuredValueScaled},
 
-	{asdu.M_ME_NA_1, asdutype.MeasuredValueNormal, StableMeasuredNormal, PrefixMeasuredNormal},
-	{asdu.M_ME_TA_1, asdutype.MeasuredValueNormal, StableMeasuredNormal, PrefixMeasuredNormal},
-	{asdu.M_ME_TD_1, asdutype.MeasuredValueNormal, StableMeasuredNormal, PrefixMeasuredNormal},
-	{asdu.M_ME_ND_1, asdutype.MeasuredValueNormal, StableMeasuredNormal, PrefixMeasuredNormal},
+	{asdu.M_ME_NA_1, asdutype.MeasuredValueNormal, StableMeasuredValueNormal, PrefixMeasuredValueNormal},
+	{asdu.M_ME_TA_1, asdutype.MeasuredValueNormal, StableMeasuredValueNormal, PrefixMeasuredValueNormal},
+	{asdu.M_ME_TD_1, asdutype.MeasuredValueNormal, StableMeasuredValueNormal, PrefixMeasuredValueNormal},
+	{asdu.M_ME_ND_1, asdutype.MeasuredValueNormal, StableMeasuredValueNormal, PrefixMeasuredValueNormal},
 
 	{asdu.M_ST_NA_1, asdutype.StepPosition, StableStepPosition, PrefixStepPosition},
 	{asdu.M_ST_TA_1, asdutype.StepPosition, StableStepPosition, PrefixStepPosition},
@@ -50,24 +50,24 @@ var monitoringPrefixExpects = []asduPrefixExpect{
 	{asdu.M_BO_TA_1, asdutype.BitString32, StableBitString32, PrefixBitString32},
 	{asdu.M_BO_TB_1, asdutype.BitString32, StableBitString32, PrefixBitString32},
 
-	{asdu.M_ME_NC_1, asdutype.MeasuredValueFloat, StableMeasuredFloat, PrefixMeasuredFloat},
-	{asdu.M_ME_TC_1, asdutype.MeasuredValueFloat, StableMeasuredFloat, PrefixMeasuredFloat},
-	{asdu.M_ME_TF_1, asdutype.MeasuredValueFloat, StableMeasuredFloat, PrefixMeasuredFloat},
+	{asdu.M_ME_NC_1, asdutype.MeasuredValueFloat, StableMeasuredValueFloat, PrefixMeasuredValueFloat},
+	{asdu.M_ME_TC_1, asdutype.MeasuredValueFloat, StableMeasuredValueFloat, PrefixMeasuredValueFloat},
+	{asdu.M_ME_TF_1, asdutype.MeasuredValueFloat, StableMeasuredValueFloat, PrefixMeasuredValueFloat},
 
-	{asdu.M_IT_NA_1, asdutype.IntegratedTotals, StableCounter, PrefixCounter},
-	{asdu.M_IT_TA_1, asdutype.IntegratedTotals, StableCounter, PrefixCounter},
-	{asdu.M_IT_TB_1, asdutype.IntegratedTotals, StableCounter, PrefixCounter},
+	{asdu.M_IT_NA_1, asdutype.IntegratedTotals, StableIntegratedTotals, PrefixIntegratedTotals},
+	{asdu.M_IT_TA_1, asdutype.IntegratedTotals, StableIntegratedTotals, PrefixIntegratedTotals},
+	{asdu.M_IT_TB_1, asdutype.IntegratedTotals, StableIntegratedTotals, PrefixIntegratedTotals},
 
-	{asdu.M_EP_TA_1, asdutype.EventOfProtectionEquipment, StableProtectionEvent, PrefixProtectionEvent},
-	{asdu.M_EP_TD_1, asdutype.EventOfProtectionEquipment, StableProtectionEvent, PrefixProtectionEvent},
+	{asdu.M_EP_TA_1, asdutype.EventOfProtectionEquipment, StableEventOfProtectionEquipment, PrefixEventOfProtectionEquipment},
+	{asdu.M_EP_TD_1, asdutype.EventOfProtectionEquipment, StableEventOfProtectionEquipment, PrefixEventOfProtectionEquipment},
 
-	{asdu.M_EP_TB_1, asdutype.PackedStartEventsOfProtectionEquipment, StablePackedStartEvent, PrefixPackedStartEvent},
-	{asdu.M_EP_TE_1, asdutype.PackedStartEventsOfProtectionEquipment, StablePackedStartEvent, PrefixPackedStartEvent},
+	{asdu.M_EP_TB_1, asdutype.PackedStartEventsOfProtectionEquipment, StablePackedStartEventsOfProtectionEquipment, PrefixPackedStartEventsOfProtectionEquipment},
+	{asdu.M_EP_TE_1, asdutype.PackedStartEventsOfProtectionEquipment, StablePackedStartEventsOfProtectionEquipment, PrefixPackedStartEventsOfProtectionEquipment},
 
-	{asdu.M_EP_TC_1, asdutype.PackedOutputCircuitInfo, StablePackedOutputCircuit, PrefixPackedOutputCircuit},
-	{asdu.M_EP_TF_1, asdutype.PackedOutputCircuitInfo, StablePackedOutputCircuit, PrefixPackedOutputCircuit},
+	{asdu.M_EP_TC_1, asdutype.PackedOutputCircuitInfo, StablePackedOutputCircuitInfo, PrefixPackedOutputCircuitInfo},
+	{asdu.M_EP_TF_1, asdutype.PackedOutputCircuitInfo, StablePackedOutputCircuitInfo, PrefixPackedOutputCircuitInfo},
 
-	{asdu.M_PS_NA_1, asdutype.PackedSinglePointWithSCD, StablePackedSinglePoint, PrefixPackedSinglePoint},
+	{asdu.M_PS_NA_1, asdutype.PackedSinglePointWithSCD, StablePackedSinglePointWithSCD, PrefixPackedSinglePointWithSCD},
 }
 
 // TestAllMonitoringAsduTypesMapToStableAndPrefix 全量校验 32 个监视方向 asduTypeId：
@@ -153,6 +153,36 @@ func TestMonitoringAsduTypeCoverageIsExhaustive(t *testing.T) {
 	}
 }
 
+// TestStableCommentsMatchASDUTypeIDs 校验每张超表的 comment 精确列出归属它的全部监视方向 ASDU。
+// comment 会直接展示在 iecscope 的超表统计/详情中，必须与 asdutype 映射保持同一口径：
+// 名称与 typeId 都不能少、不能多、顺序按 typeId 升序。
+func TestStableCommentsMatchASDUTypeIDs(t *testing.T) {
+	expected := make(map[asdutype.DataType][]string)
+	for id := 0; id <= 255; id++ {
+		typeID := asdu.TypeID(id)
+		dataType := asdutype.GetDataType(typeID)
+		if !asdutype.IsMonitoring(dataType) {
+			continue
+		}
+		expected[dataType] = append(expected[dataType], fmt.Sprintf("%s=%d", asdutype.GenTypeName(typeID), id))
+	}
+
+	commentASDURe := regexp.MustCompile(`M_[A-Z]{2}_[A-Z0-9]+_[0-9]+=[0-9]+`)
+	for _, spec := range specList {
+		got := commentASDURe.FindAllString(spec.comment, -1)
+		want := expected[spec.dataType]
+		if len(got) != len(want) {
+			t.Errorf("%s comment %q lists %d ASDU, want %d: %v", spec.stable, spec.comment, len(got), len(want), want)
+			continue
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("%s comment %q ASDU[%d] = %q, want %q", spec.stable, spec.comment, i, got[i], want[i])
+			}
+		}
+	}
+}
+
 // TestPrefixMappingInvariants 校验落库元数据的结构不变量：
 // 13 个超表的 stable/prefix 唯一非空、与常量逐一绑定、前缀符合标识符规则，
 // 且每张超表都能被至少一个监视方向 asduTypeId 命中。
@@ -203,16 +233,16 @@ func TestPrefixMappingInvariants(t *testing.T) {
 	}{
 		asdutype.SinglePoint:                            {StableSinglePoint, PrefixSinglePoint},
 		asdutype.DoublePoint:                            {StableDoublePoint, PrefixDoublePoint},
-		asdutype.MeasuredValueScaled:                    {StableMeasuredScaled, PrefixMeasuredScaled},
-		asdutype.MeasuredValueNormal:                    {StableMeasuredNormal, PrefixMeasuredNormal},
+		asdutype.MeasuredValueScaled:                    {StableMeasuredValueScaled, PrefixMeasuredValueScaled},
+		asdutype.MeasuredValueNormal:                    {StableMeasuredValueNormal, PrefixMeasuredValueNormal},
 		asdutype.StepPosition:                           {StableStepPosition, PrefixStepPosition},
 		asdutype.BitString32:                            {StableBitString32, PrefixBitString32},
-		asdutype.MeasuredValueFloat:                     {StableMeasuredFloat, PrefixMeasuredFloat},
-		asdutype.IntegratedTotals:                       {StableCounter, PrefixCounter},
-		asdutype.EventOfProtectionEquipment:             {StableProtectionEvent, PrefixProtectionEvent},
-		asdutype.PackedStartEventsOfProtectionEquipment: {StablePackedStartEvent, PrefixPackedStartEvent},
-		asdutype.PackedOutputCircuitInfo:                {StablePackedOutputCircuit, PrefixPackedOutputCircuit},
-		asdutype.PackedSinglePointWithSCD:               {StablePackedSinglePoint, PrefixPackedSinglePoint},
+		asdutype.MeasuredValueFloat:                     {StableMeasuredValueFloat, PrefixMeasuredValueFloat},
+		asdutype.IntegratedTotals:                       {StableIntegratedTotals, PrefixIntegratedTotals},
+		asdutype.EventOfProtectionEquipment:             {StableEventOfProtectionEquipment, PrefixEventOfProtectionEquipment},
+		asdutype.PackedStartEventsOfProtectionEquipment: {StablePackedStartEventsOfProtectionEquipment, PrefixPackedStartEventsOfProtectionEquipment},
+		asdutype.PackedOutputCircuitInfo:                {StablePackedOutputCircuitInfo, PrefixPackedOutputCircuitInfo},
+		asdutype.PackedSinglePointWithSCD:               {StablePackedSinglePointWithSCD, PrefixPackedSinglePointWithSCD},
 	}
 	for dataType, w := range want {
 		spec, ok := specByDataType[dataType]

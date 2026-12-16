@@ -9,7 +9,6 @@ import (
 )
 
 // TestSQLConsoleCatalog 验证 SQL 管理器的目录、详情与结果单元格契约。
-// 只依赖 TDengine，关系库未配置时仍可运行。
 func TestSQLConsoleCatalog(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()
@@ -43,7 +42,7 @@ func TestSQLConsoleCatalog(t *testing.T) {
 		t.Fatalf("按注释过滤失败: err=%v tables=%d", err, len(byComment.GetTables()))
 	}
 
-	detail, err := NewDescribeTableLogic(ctx, svcCtx).DescribeTable(&iecscope.DescribeTableReq{Stable: "iec_measured_float"})
+	detail, err := NewDescribeTableLogic(ctx, svcCtx).DescribeTable(&iecscope.DescribeTableReq{Stable: "iec_measured_value_float"})
 	if err != nil {
 		t.Fatalf("DescribeTable: %v", err)
 	}
@@ -81,7 +80,7 @@ func TestSQLConsoleCatalog(t *testing.T) {
 
 	// 结果单元格：列数一致、行数与上限回显、审计字段齐全。
 	raw, err := NewQueryRawLogic(ctx, svcCtx).QueryRaw(&iecscope.QueryRawReq{
-		Sql:     "SELECT ts, ioa_value FROM iec_measured_float LIMIT 5",
+		Sql:     "SELECT ts, ioa_value FROM iec_measured_value_float LIMIT 5",
 		MaxRows: 5,
 	})
 	if err != nil {
@@ -105,7 +104,7 @@ func TestSQLConsoleCatalog(t *testing.T) {
 
 	// 单元格裁剪：body_raw 是长 JSON，16 字符上限必然触发截断提示。
 	long, err := NewQueryRawLogic(ctx, svcCtx).QueryRaw(&iecscope.QueryRawReq{
-		Sql:          "SELECT body_raw FROM iec_measured_float LIMIT 3",
+		Sql:          "SELECT body_raw FROM iec_measured_value_float LIMIT 3",
 		MaxRows:      3,
 		CellMaxChars: 16,
 	})

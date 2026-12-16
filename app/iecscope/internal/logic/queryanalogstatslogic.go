@@ -13,6 +13,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // QueryAnalogStatsLogic 模拟量统计。
@@ -91,12 +92,21 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
 	}
 
-	rows, err := l.collect(info, filter, group, start, end, interval, pageSize, offset)
-	if err != nil {
-		return nil, err
-	}
-	pointCounts, err := l.collectPointCounts(info, filter, group, start, end, interval)
-	if err != nil {
+	// 聚合行与去重点位数来自两条独立查询，并发执行。
+	var (
+		rows        []statRow
+		pointCounts map[string]int64
+	)
+	if err := mr.Finish(
+		func() (err error) {
+			rows, err = l.collect(info, filter, group, start, end, interval, pageSize, offset)
+			return err
+		},
+		func() (err error) {
+			pointCounts, err = l.collectPointCounts(info, filter, group, start, end, interval)
+			return err
+		},
+	); err != nil {
 		return nil, err
 	}
 
@@ -104,9 +114,13 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
 	for _, row := range rows {
-		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
+		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
 	}
-	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
+	devices, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+	if deviceErr != nil {
+		// 设备名称只是展示增强，查询失败不阻断统计结果。
+		logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+	}
 	samples := make([]*iecscope.AnalogSample, 0, len(rows))
 	for _, row := range rows {
 		ts := valueTime(row.Ts)
@@ -130,7 +144,7 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 			SampleCount:  count,
 			PointCount:   pointCounts[energyKey(ts, stationID, linkID, pointID, deviceID)],
 			DeviceId:     deviceID,
-			DeviceName:   names[deviceKeyOf(stationID, deviceID)],
+			DeviceName:   devices[model.DeviceKey{Station: stationID, DeviceId: deviceID}].DeviceName,
 			BusinessType: row.BusinessType,
 		})
 	}

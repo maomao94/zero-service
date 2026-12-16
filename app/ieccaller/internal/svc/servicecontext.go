@@ -33,9 +33,35 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// errKindIECRejected IEC104 从站命令拒绝的错误类别（wire 值）。
+// errKindIEC* IEC104 业务错误类别（wire 值）。
 // 业务错误类别由 app 注册（不在 mqttx/broadcast SDK 内置），此处保持迁移前 wire 语义不变。
-const errKindIECRejected = "iec_rejected"
+const (
+	// errKindIECRejected 从站否定确认。
+	errKindIECRejected = "iec_rejected"
+	// errKindIECNotConnected 客户端未连接（链路未建立或已断开）。
+	errKindIECNotConnected = "iec_not_connected"
+	// errKindIECNotStarted 链路已连接但数据传输未激活（未收到 START_DT 确认）。
+	errKindIECNotStarted = "iec_not_started"
+)
+
+// registerBroadcastErrorKinds 注册 IEC104 业务错误类别：输出侧把错误归一为 kind，
+// 输入侧按 kind 还原为同一个领域错误，保证跨节点 errors.Is 判定仍然成立。
+func registerBroadcastErrorKinds() {
+	broadcast.RegisterErrorKind(&client.CommandRejectedError{}, errKindIECRejected, func(msg string) error {
+		return &client.CommandRejectedError{
+			Cot:        extractCotFromError(msg),
+			IsNegative: true,
+			Status:     client.AckRejected,
+		}
+	})
+	// 链路状态错误的原因文案由 DescribeSendError 统一生成，还原为哨兵即可，无需重复携带文本。
+	broadcast.RegisterErrorKind(client.NotConnected, errKindIECNotConnected, func(string) error {
+		return client.NotConnected
+	})
+	broadcast.RegisterErrorKind(client.NotStarted, errKindIECNotStarted, func(string) error {
+		return client.NotStarted
+	})
+}
 
 type ServiceContext struct {
 	Config              config.Config
@@ -66,6 +92,14 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		ClientManager: client.NewClientManager(),
 	}
 	svcCtx.compileMqttTopicTemplates()
+	db := gormx.MustOpenWithConf(c.DB)
+	if c.Mode == service.DevMode || c.Mode == service.TestMode {
+		db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
+	}
+	svcCtx.DB = db
+	svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
+	svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
+	svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(db)
 	if svcCtx.IsBroadcast() && len(c.MqttConfig.Broker) == 0 {
 		logx.Must(fmt.Errorf("broadcast is enabled, but mqtt config is empty"))
 	}
@@ -86,14 +120,8 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		svcCtx.MqttClient = mqttx.MustNewClient(cfg)
 		svcCtx.Broadcaster = broadcast.NewBroadcaster(svcCtx.MqttClient, svcCtx.broadcastInstanceId,
 			broadcast.WithPrefix(svcCtx.broadcastPrefix))
-		// 注册 ieccaller 业务错误类别：IEC104 从站命令拒绝（输出/输入双向映射）
-		broadcast.RegisterErrorKind(&client.CommandRejectedError{}, errKindIECRejected, func(msg string) error {
-			return &client.CommandRejectedError{
-				Cot:        extractCotFromError(msg),
-				IsNegative: true,
-				Status:     client.AckRejected,
-			}
-		})
+		// 注册 ieccaller 业务错误类别：IEC104 从站命令拒绝、链路未连接、数据传输未激活（输出/输入双向映射）
+		registerBroadcastErrorKinds()
 		// 闭环：注册业务 executor（minimal 依赖不注入 ServiceContext）并挂载广播消费
 		// （防回环 + method→executor 路由 + ack 回发由 broadcast SDK 骨架负责）
 		iecmqtt.NewBroadcast(svcCtx.ClientManager, svcCtx.DevicePointMappingStore).RegisterExecutors(svcCtx.Broadcaster)
@@ -128,16 +156,6 @@ func NewServiceContext(c config.Config) *ServiceContext {
 
 		svcCtx.ChunkAsduPusher = NewChunkAsduPusher(streamEventCli, c.PushAsduChunkBytes, c.PushAsduFlushInterval)
 	}
-	if len(c.DB.DataSource) > 0 {
-		db := gormx.MustOpenWithConf(c.DB)
-		if c.Mode == service.DevMode || c.Mode == service.TestMode {
-			db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
-		}
-		svcCtx.DB = db
-		svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
-		svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
-		svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(db)
-	}
 	return svcCtx
 }
 
@@ -152,43 +170,38 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 	key, _ := data.GetKey()
 	data.Time = carbonx.NowDateTimeMicro()
 
-	if svc.DevicePointMappingStore != nil {
-		query, exist, cacheErr := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
-		if cacheErr != nil {
-			logx.WithContext(ctx).Errorf("point mapping cache lookup failed | 点位映射缓存查询失败, error: %v, msgId: %s", cacheErr, data.MsgId)
-			// 继续推送
-		} else {
-			if !exist {
-				// 首次遇到该点位：补建映射后入缓存，后续推送不再查库。
-				query, cacheErr = svc.DevicePointMappingStore.EnsureByAddr(ctx, model.PointMappingSeed{
-					Station: data.Station,
-					LinkKey: data.LinkKey,
-					LinkId:  data.LinkId,
-					Host:    data.Host,
-					Port:    data.Port,
-					Coa:     int(data.Coa),
-					Ioa:     int(ioa),
-					PointId: data.PointId,
-				})
-				if cacheErr != nil {
-					logx.WithContext(ctx).Errorf("point mapping ensure failed, skip push | 点位映射补建失败，跳过推送, error: %v, pointId: %s, msgId: %s", cacheErr, data.PointId, data.MsgId)
-					return nil
-				}
-			}
-			if query != nil {
-				if query.EnablePush != 1 {
-					logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
-					return nil
-				}
-				// 未配置设备：直接推送，Pm 里设备信息为空。
-				// 已配置设备但设备表查不到：视为配置错误，跳过推送并打印 error。
-				if query.HasDeviceConfigured() && query.Device == nil {
-					logx.WithContext(ctx).Errorf("device not found for configured point, skip push | 点位已配置设备但设备不存在，跳过推送, pointId: %s, station: %s, deviceId: %s, msgId: %s", data.PointId, query.Station, query.DeviceId, data.MsgId)
-					return nil
-				}
-				data.Pm = query.ToPointMapping()
-			}
+	query, exist, err := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
+	if err != nil {
+		return fmt.Errorf("point mapping cache lookup failed: %w", err)
+	}
+	if !exist {
+		// 首次遇到该点位：直接入库并写入缓存，后续推送不再查库。
+		query, err = svc.DevicePointMappingStore.CreatePm(ctx, model.PointMappingSeed{
+			Station: data.Station,
+			LinkKey: data.LinkKey,
+			LinkId:  data.LinkId,
+			Host:    data.Host,
+			Port:    data.Port,
+			Coa:     int(data.Coa),
+			Ioa:     int(ioa),
+			PointId: data.PointId,
+		})
+		if err != nil {
+			return fmt.Errorf("point mapping ensure failed: %w", err)
 		}
+	}
+	if query != nil {
+		if query.EnablePush != 1 {
+			logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
+			return nil
+		}
+		// 未配置设备：直接推送，Pm 里设备信息为空。
+		// 已配置设备但设备表查不到：视为配置错误，跳过推送并打印 error。
+		if query.HasDeviceConfigured() && query.Device == nil {
+			logx.WithContext(ctx).Errorf("device not found for configured point, skip push | 点位已配置设备但设备不存在，跳过推送, pointId: %s, station: %s, deviceId: %s, msgId: %s", data.PointId, query.Station, query.DeviceId, data.MsgId)
+			return nil
+		}
+		data.Pm = query.ToPointMapping()
 	}
 	data.TraceId = iec104.TraceIdFromContext(ctx)
 	byteData, err := jsonx.Marshal(data)
@@ -230,12 +243,18 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			}
 
 			topics := make([]string, 0, len(topicTemplates))
+			seenTopics := make(map[string]struct{}, len(topicTemplates))
 			for _, topicTemplate := range topicTemplates {
 				topic, genErr := topicTemplate.Generate(data)
 				if genErr != nil {
 					logx.WithContext(mqttCtx).Debugf("generate MQTT topic failed | 生成 MQTT topic 失败, pattern: %s, error: %v", topicTemplate.Pattern(), genErr)
 					continue
 				}
+				// 多个模板可能渲染出相同 topic，按首次出现顺序去重，避免重复发布同一份报文。
+				if _, exists := seenTopics[topic]; exists {
+					continue
+				}
+				seenTopics[topic] = struct{}{}
 				topics = append(topics, topic)
 			}
 			if len(topics) == 0 {

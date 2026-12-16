@@ -6,12 +6,12 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| `dist/` | 前端产物目录（`dist/live`、`dist/socketio`、`dist/workspace`、`dist/openapi`），gitignore，部署时可自行覆盖/上传 |
+| `dist/` | 前端产物目录（`dist/live`、`dist/socketio`、`dist/workspace`、`dist/openapi`、`dist/iecscope`），gitignore，部署时可自行覆盖/上传 |
 | `build-web.sh` | 前端打包脚本：构建各 web 子项目并汇总产物到 `dist/<app>/` |
 | `deploy.sh` | 部署与运维脚本（不构建、不校验产物，仅部署） |
 | `docker-compose.yaml` | 容器编排（只读挂载配置目录、`dist/<app>`、录制目录与证书） |
 | `nginx.conf` | 主配置：`events` / `http` / `stream` 与全局 include |
-| `conf.d/default.conf` | HTTP 站点定义（Live 默认站点、SocketIO 工具、工作台、OpenAPI 控制台） |
+| `conf.d/default.conf` | HTTP 站点定义（Live 默认站点、SocketIO 工具、工作台、动环数据台；80/443 站点 include OpenAPI 控制台与 `/v1/` 反代） |
 | `stream.d/gitlab-ssh.conf` | GitLab SSH（容器 22 → `10.10.1.100:2224`）TCP 转发 |
 | `snippets/live-locations.conf` | Live 网关共享 location（前端 SPA、录制、反代） |
 | `snippets/openapi-locations.conf` | app 开放 API location（`/openapi/` 控制台、`/v1/` 反代；`/open-admin/` 不对外） |
@@ -180,6 +180,7 @@ GitLab 的 `external_url` 改为正式域名后，删除该 location 与片段�
 | `/health/socketio` | `127.0.0.1:8090/` | SocketIO 测试工具首页 |
 | `/health/openapi` | `host.docker.internal:11005/v1/health` | 开放 API 网关健康检查 |
 | `/health/gitlab` | `gitlab.localhost/users/sign_in` | GitLab 登录页可达性 |
+| `/health/iecscope` | `127.0.0.1:8092/` | 动环数据台首页可达性 |
 
 - OpenAPI 网关未启动时 `/health/openapi` 返回 502，工作台会显示该模块未启动，其余站点不受影响。
 - GitHub 入口是外部链接，不经过网关；Live / SocketIO 的本地 JWT 签发在浏览器内完成，不需要后端。

@@ -115,21 +115,26 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
 	for _, row := range rows {
-		deviceKeys = append(deviceKeys, deviceKeyOf(row.StationID, row.DeviceID))
+		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
 	}
-	names := deviceNameMap(l.ctx, l.svcCtx, deviceKeys)
+	devices, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+	if deviceErr != nil {
+		// 设备名称只是展示增强，查询失败不阻断统计结果。
+		logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+	}
 	samples := make([]*iecscope.ConsumptionSample, 0, len(rows))
 	for _, row := range rows {
 		samples = append(samples, &iecscope.ConsumptionSample{
 			Ts:           formatSecondTime(valueTime(row.Ts)),
 			StationId:    row.StationID,
 			LinkId:       row.LinkID,
+			PointId:      row.PointID,
 			Consumption:  valueFloat(row.Consumption),
 			SampleCount:  valueInt64(row.SampleCount),
 			PointCount:   valueInt64(row.PointCount),
 			CounterReset: valueInt64(row.HasReset) > 0,
 			DeviceId:     row.DeviceID,
-			DeviceName:   names[deviceKeyOf(row.StationID, row.DeviceID)],
+			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
 			BusinessType: row.BusinessType,
 		})
 	}

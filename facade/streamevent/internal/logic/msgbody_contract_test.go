@@ -115,7 +115,9 @@ var bodyContractCases = []struct {
 	{
 		name: "PackedStartEventsOfProtectionEquipmentInfo",
 		body: &types.PackedStartEventsOfProtectionEquipmentInfo{
-			Ioa: 9001, Event: 1, Qdp: 0, QdpDesc: "QDP(00000000)[]",
+			Ioa: 9001, Event: 0b01000101, Gs: true, Sl1: false, Sl2: true, Sl3: false,
+			Sie: false, Srd: true, Res1: false, Res2: true,
+			Qdp: 0, QdpDesc: "QDP(00000000)[]",
 			Ei: false, Bl: true, Sb: false, Nt: false, Iv: false,
 			Msec: 1000, Time: "2026-06-05 14:30:00.000000",
 		},
@@ -125,6 +127,7 @@ var bodyContractCases = []struct {
 		name: "PackedOutputCircuitInfoInfo",
 		body: &types.PackedOutputCircuitInfoInfo{
 			Ioa: 10001, Oci: 255, Gc: true, Cl1: true, Cl2: false, Cl3: true,
+			Res1: true, Res2: false, Res3: true, Res4: true,
 			Qdp: 0, QdpDesc: "QDP(00000000)[]",
 			Ei: false, Bl: false, Sb: false, Nt: false, Iv: false,
 			Msec: 500, Time: "2026-06-05 14:30:00.000000",

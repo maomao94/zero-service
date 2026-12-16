@@ -1,35 +1,13 @@
 package logic
 
 import (
-	"context"
-	"errors"
 	"fmt"
-
-	"zero-service/common/antsx"
-	"zero-service/common/errx"
-	"zero-service/common/iec104/client"
-	"zero-service/third_party/extproto"
 
 	"github.com/wendy512/go-iecp5/asdu"
 )
 
-func wrapCommandAckError(err error, fallbackMsg string) error {
-	switch {
-	case errors.Is(err, antsx.ErrReplyExpired), errors.Is(err, context.DeadlineExceeded):
-		return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_TIMEOUT, err, "IEC控制命令ACK超时: %v", err)
-	case errors.Is(err, antsx.ErrDuplicateID):
-		return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_BIZ_REPEAT, err, "IEC控制命令重复下发: %v", err)
-	case isCommandRejectedError(err):
-		return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_BIZ_STATE, err, "IEC命令被设备拒绝: %v", err)
-	default:
-		return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_THIRD_PARTY, err, "%s: %v", fallbackMsg, err)
-	}
-}
-
-func isCommandRejectedError(err error) bool {
-	var rejected *client.CommandRejectedError
-	return errors.As(err, &rejected)
-}
+// ACK 回执值类型转换：把 IEC104 命令回执里的 any 值还原为具体类型。
+// 错误码构造见 iec_error.go。
 
 func ackBoolValue(ackValue any) (bool, error) {
 	value, ok := ackValue.(bool)

@@ -30,9 +30,6 @@ func NewUpdatePointMappingLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 // 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
 func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMappingReq) (*ieccaller.UpdatePointMappingRes, error) {
 	store := l.svcCtx.DevicePointMappingStore
-	if store == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "point mapping store is not initialized")
-	}
 
 	// 参数验证
 	id := strings.TrimSpace(in.GetId())
@@ -53,7 +50,7 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 		}
 
 		// 如果不是 __unassigned__，验证设备属于该场站
-		if deviceID != util.Unassigned && l.svcCtx.IecDeviceStore != nil {
+		if deviceID != util.Unassigned {
 			devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, existing.Station, []string{deviceID})
 			if err != nil {
 				return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询设备失败")
@@ -69,6 +66,8 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	if businessType := strings.TrimSpace(in.GetBusinessType()); businessType != "" {
 		updates["business_type"] = businessType
 	}
+	// 前端整条表单提交：未传按空串覆盖，传空串即清空名称。
+	updates["point_name"] = strings.TrimSpace(in.GetPointName())
 	if in.EnablePush != nil {
 		updates["enable_push"] = int(in.GetEnablePush())
 	}
@@ -76,19 +75,19 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 		updates["description"] = description
 	}
 	if ext1 := strings.TrimSpace(in.GetExt1()); ext1 != "" {
-		updates["ext1"] = ext1
+		updates["ext_1"] = ext1
 	}
 	if ext2 := strings.TrimSpace(in.GetExt2()); ext2 != "" {
-		updates["ext2"] = ext2
+		updates["ext_2"] = ext2
 	}
 	if ext3 := strings.TrimSpace(in.GetExt3()); ext3 != "" {
-		updates["ext3"] = ext3
+		updates["ext_3"] = ext3
 	}
 	if ext4 := strings.TrimSpace(in.GetExt4()); ext4 != "" {
-		updates["ext4"] = ext4
+		updates["ext_4"] = ext4
 	}
 	if ext5 := strings.TrimSpace(in.GetExt5()); ext5 != "" {
-		updates["ext5"] = ext5
+		updates["ext_5"] = ext5
 	}
 	// 更新人取自调用上下文（用户或开放平台应用），不接受客户端入参。
 	if updateUser := currentOperator(l.ctx); updateUser != "" {

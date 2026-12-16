@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"zero-service/common/authctx"
+	"zero-service/common/gormx"
+	"zero-service/model"
 )
 
 func TestCurrentOperator(t *testing.T) {
@@ -29,5 +31,32 @@ func TestCurrentOperator(t *testing.T) {
 				t.Fatalf("currentOperator() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestToPbDevicePointMappingPreservesStringID(t *testing.T) {
+	const id = "0198c0de000070008000000000000001"
+	mapping := &model.IecDevicePointMapping{
+		LegacyStringBaseModel: gormx.LegacyStringBaseModel{
+			LegacyStringIDMixin: gormx.LegacyStringIDMixin{Id: id},
+		},
+		Station:   "330KV",
+		LinkId:    "h1",
+		Coa:       1,
+		Ioa:       9001,
+		PointName: "1号主变温度",
+	}
+	pb := toPbDevicePointMapping(mapping)
+	if pb == nil {
+		t.Fatal("toPbDevicePointMapping() = nil")
+	}
+	if pb.GetId() != id {
+		t.Fatalf("pb.Id = %q, want %q", pb.GetId(), id)
+	}
+	if pb.GetPointName() != "1号主变温度" {
+		t.Fatalf("pb.PointName = %q, want %q", pb.GetPointName(), "1号主变温度")
+	}
+	if toPbDevicePointMapping(nil) != nil {
+		t.Fatal("toPbDevicePointMapping(nil) != nil")
 	}
 }

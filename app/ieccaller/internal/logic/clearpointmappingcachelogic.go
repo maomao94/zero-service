@@ -28,9 +28,6 @@ func NewClearPointMappingCacheLogic(ctx context.Context, svcCtx *svc.ServiceCont
 // 清除点位绑定缓存（支持批量）
 func (l *ClearPointMappingCacheLogic) ClearPointMappingCache(in *ieccaller.ClearPointMappingCacheReq) (*ieccaller.ClearPointMappingCacheRes, error) {
 	clearedCount := int64(0)
-	if l.svcCtx.DevicePointMappingStore == nil {
-		return &ieccaller.ClearPointMappingCacheRes{}, nil
-	}
 
 	// 按点位清除
 	if len(in.Keys) > 0 {
