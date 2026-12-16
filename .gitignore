@@ -16,6 +16,10 @@ gtw/env/
 model/sql/*.db
 model/sql/*.db-shm
 model/sql/*.db-wal
+
+# IEC 104 预设生成器本地配置与生成 SQL（含测试环境连接信息，不入库）
+scripts/iec_preset*.local.json
+model/sql/init_104_point*.sql
 app/ispagent/data/*.db
 app/ispagent/data/*.db-shm
 app/ispagent/data/*.db-wal
