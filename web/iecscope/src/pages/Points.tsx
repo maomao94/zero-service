@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
+import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointMappingItem, StationItem, LinkItem, TableSummary } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -368,7 +368,7 @@ export function PointsPage(props: Props) {
       title: '点位名称',
       dataIndex: 'pointName',
       key: 'pointName',
-      width: 180,
+      width: 260,
       render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : ''),
     },
     {
@@ -388,7 +388,7 @@ export function PointsPage(props: Props) {
       title: '装置业务键',
       dataIndex: 'linkKey',
       key: 'linkKey',
-      width: 150,
+      width: 200,
       render: (text) => <code style={{ fontSize: '12px' }}>{text}</code>,
     },
     {
@@ -432,7 +432,7 @@ export function PointsPage(props: Props) {
       title: '设备名称',
       dataIndex: 'deviceName',
       key: 'deviceName',
-      width: 150,
+      width: 220,
       render: (text) => text || '-',
     },
     {
@@ -624,7 +624,7 @@ export function PointsPage(props: Props) {
       </Card>
 
       <Card title={`点位映射（${items.length} / ${total}）`}>
-        <Table
+        <ResizableTable
           className="fixed-left-table"
           columns={columns}
           dataSource={items}

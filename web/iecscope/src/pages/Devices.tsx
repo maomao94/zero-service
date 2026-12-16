@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Card, Table, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
+import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem, PointMappingItem } from '../types'
-import { StationSelect, LinkSelect, PointSelect, EllipsisText, PointMappingDetailModal } from '../components'
+import { StationSelect, LinkSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -273,7 +273,7 @@ export function DevicesPage(props: Props) {
       title: '设备名称',
       dataIndex: 'deviceName',
       key: 'deviceName',
-      width: 200,
+      width: 240,
       render: (text) => text || '-',
     },
     {
@@ -423,7 +423,7 @@ export function DevicesPage(props: Props) {
       </Card>
 
       <Card title={`设备列表（共 ${total} 条）`}>
-        <Table
+        <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey={(record) => `${record.stationId}-${record.deviceId}`}
@@ -536,7 +536,7 @@ export function DevicesPage(props: Props) {
           </div>
         )}
 
-        <Table
+        <ResizableTable
           columns={[
             {
               title: '点位ID',
@@ -549,7 +549,7 @@ export function DevicesPage(props: Props) {
               title: '点位名称',
               dataIndex: 'pointName',
               key: 'pointName',
-              width: 180,
+              width: 260,
               render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : ''),
             },
             {

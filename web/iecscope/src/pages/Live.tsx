@@ -291,7 +291,7 @@ export function LivePage(props: Props) {
       title: '点位名称',
       dataIndex: ['record', 'pointName'],
       key: 'pointName',
-      width: 180,
+      width: 260,
       fixed: 'left',
       render: (value?: string) => (value ? <EllipsisText text={value} label="点位名称" /> : ''),
     })
@@ -383,7 +383,7 @@ export function LivePage(props: Props) {
       title: '设备名称',
       dataIndex: ['record', 'deviceName'],
       key: 'deviceName',
-      width: 140,
+      width: 200,
       render: (value) => (value ? <EllipsisText text={value} label="设备名称" /> : '-'),
     })
     columns.push({

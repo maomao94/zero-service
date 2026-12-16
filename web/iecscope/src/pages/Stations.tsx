@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Table, Button, Input, Space, Statistic, Row, Col, Tooltip, message } from 'antd'
+import { Card, Button, Input, Space, Statistic, Row, Col, Tooltip, message } from 'antd'
 import {
   SearchOutlined,
   LinkOutlined,
@@ -10,7 +10,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { StationItem } from '../types'
-import { LinkCommandModal, LINK_COMMAND_DEFS } from '../components'
+import { LinkCommandModal, LINK_COMMAND_DEFS, ResizableTable } from '../components'
 import type { LinkCommandDef } from '../components'
 
 interface Props {
@@ -165,7 +165,7 @@ export function StationsPage(props: Props) {
       )}
 
       <Card title={`场站目录（${items.length}）`}>
-        <Table
+        <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey="stationId"

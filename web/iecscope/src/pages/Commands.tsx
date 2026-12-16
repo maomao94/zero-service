@@ -16,7 +16,6 @@ import {
   Segmented,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -26,7 +25,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { CopyOutlined, ImportOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons'
 import { ApiError, describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { LinkSelect, StationSelect, EllipsisText } from '../components'
+import { LinkSelect, StationSelect, EllipsisText, ResizableTable } from '../components'
 import { copyText } from '../lib/clipboard'
 import type { LinkItem } from '../types'
 
@@ -1284,7 +1283,7 @@ export function CommandsPage(props: Props) {
       )}
 
       <Card title="本次会话下发记录" style={{ marginTop: 16 }}>
-        <Table<SendRecord>
+        <ResizableTable<SendRecord>
           size="small"
           rowKey="id"
           columns={historyColumns}

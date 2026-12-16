@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Card, Table, Button, Input, Space, Modal, Form, Tag, message, Radio, Tooltip } from 'antd'
+import { Card, Button, Input, Space, Modal, Form, Tag, message, Radio, Tooltip } from 'antd'
 import { PlusOutlined, ReloadOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { ResizableTable } from '../components'
 
 interface BusinessTypeItem {
   code: string
@@ -274,7 +275,7 @@ export function BusinessTypesPage(props: Props) {
           </span>
         }
       >
-        <Table
+        <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey="code"
