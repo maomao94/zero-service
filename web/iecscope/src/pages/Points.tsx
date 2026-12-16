@@ -183,16 +183,17 @@ export function PointsPage(props: Props) {
     try {
       await invoke(props.settings, 'ieccaller.updatePointMapping', {
         id: String(currentRecord.id),
+        // 整条表单提交：编辑区字段全部显式传值，留空传空串清空/恢复未分配。
         pointName: values.pointName || '',
-        deviceId: values.deviceId || undefined,
-        businessType: values.businessType || undefined,
+        deviceId: values.deviceId || '',
+        businessType: values.businessType || '',
         enablePush: values.enablePush,
-        description: values.description || undefined,
-        ext1: values.ext1 || undefined,
-        ext2: values.ext2 || undefined,
-        ext3: values.ext3 || undefined,
-        ext4: values.ext4 || undefined,
-        ext5: values.ext5 || undefined,
+        description: values.description || '',
+        ext1: values.ext1 || '',
+        ext2: values.ext2 || '',
+        ext3: values.ext3 || '',
+        ext4: values.ext4 || '',
+        ext5: values.ext5 || '',
       })
       message.success('更新成功')
       setModalVisible(false)

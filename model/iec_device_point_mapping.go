@@ -748,7 +748,12 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 		return &mapping, nil // 无可更新字段
 	}
 
-	if err := s.db.WithContext(ctx).Model(&mapping).Updates(filtered).Error; err != nil {
+	// Model 不传入已 Preload Device 的 mapping，避免 GORM 联动改写关联设备表；
+	// 仅按主键更新映射表自身字段，并保留 update_time 自动刷新。
+	if err := s.db.WithContext(ctx).
+		Model(&IecDevicePointMapping{}).
+		Where("id = ?", id).
+		Updates(filtered).Error; err != nil {
 		return nil, err
 	}
 

@@ -4283,17 +4283,17 @@ type UpdatePointMappingReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 主键 ID，必填。
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// 业务设备标识，可选（为空时保持原值）。
+	// 业务设备标识；整条表单提交，为空或未传时恢复 __unassigned__（清空设备绑定）。
 	DeviceId string `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// 点位名称；前端整条表单提交，未传按空串覆盖（传空串即清空）。
+	// 点位名称；整条表单提交，未传按空串覆盖（传空串即清空）。
 	PointName string `protobuf:"bytes,3,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
-	// 业务类型编码，可选（为空时保持原值）。
+	// 业务类型编码；整条表单提交，为空或未传时恢复 __unassigned__（清空业务类型）。
 	BusinessType string `protobuf:"bytes,4,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// 是否允许推送：0=不允许，1=允许（为空时保持原值）。
 	EnablePush *int32 `protobuf:"varint,5,opt,name=enable_push,json=enablePush,proto3,oneof" json:"enable_push,omitempty"`
-	// 备注，可选（为空时保持原值）。
+	// 备注；整条表单提交，为空或未传时清空。
 	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
-	// 扩展字段 1-5，可选（为空时保持原值）。
+	// 扩展字段 1-5；整条表单提交，为空或未传时清空。
 	Ext1          string `protobuf:"bytes,7,opt,name=ext1,proto3" json:"ext1,omitempty"`
 	Ext2          string `protobuf:"bytes,8,opt,name=ext2,proto3" json:"ext2,omitempty"`
 	Ext3          string `protobuf:"bytes,9,opt,name=ext3,proto3" json:"ext3,omitempty"`

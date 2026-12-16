@@ -218,6 +218,41 @@ func TestUpdatePointMappingExtFields(t *testing.T) {
 	}
 }
 
+func TestUpdatePointMappingUnassignDeviceKeepsDeviceRow(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	if err := store.db.WithContext(ctx).Create(&IecDevice{
+		Station: "station-1", DeviceId: "dev-1", DeviceName: "设备1",
+	}).Error; err != nil {
+		t.Fatalf("create device error = %v", err)
+	}
+	mapping, err := store.Create(ctx, &IecDevicePointMapping{
+		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1, DeviceId: "dev-1",
+	})
+	if err != nil {
+		t.Fatalf("create mapping error = %v", err)
+	}
+
+	updated, err := store.Update(ctx, mapping.Id, map[string]interface{}{
+		"device_id": util.Unassigned,
+	})
+	if err != nil {
+		t.Fatalf("Update device_id error = %v", err)
+	}
+	if updated.DeviceId != util.Unassigned {
+		t.Fatalf("updated DeviceId = %q, want %q", updated.DeviceId, util.Unassigned)
+	}
+
+	var device IecDevice
+	if err := store.db.WithContext(ctx).Where("station = ? AND device_id = ?", "station-1", "dev-1").First(&device).Error; err != nil {
+		t.Fatalf("device row changed after unassigning mapping: %v", err)
+	}
+	if device.DeviceId != "dev-1" || device.DeviceName != "设备1" {
+		t.Fatalf("device = %+v, want dev-1/设备1", device)
+	}
+}
+
 func TestRemoveCacheInvalidatesPrefixedKey(t *testing.T) {
 	store := newPointMappingTestStore(t)
 	ctx := context.Background()
