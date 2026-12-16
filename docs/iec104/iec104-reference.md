@@ -74,8 +74,8 @@ TDengine `iec_packed_output_circuit_info` 表同时落 `oci` 与以上 8 个布�
 
 ### 附录 E：公共地址规则
 
-- 常规范围：`1` 至 `65534`。
-- 全局地址：`65535`。
+- 有效范围：`1` 至 `65535`；`0` 为无效公共地址，会被服务端拒绝。
+- 全局地址：`65535` 通常用作全局地址。
 - 用途：标识 RTU、子站或子系统。
 
 ### 附录 F：业务单位枚举参考
@@ -219,7 +219,7 @@ raw = '''{
     "ioa": 2001,
     "value": true,
     "qds": 0,
-    "qdsDesc": "QDS(00000000)[]",
+    "qdsDesc": "QDS(00000000)[QDSGood]",
     "ov": false,
     "bl": false,
     "sb": false,
@@ -242,7 +242,7 @@ print(point_key, body["value"])
 
 ## 技术支持
 
-- **文档版本**：v2.1.0（2026-12-10）
+- **文档版本**：v2.1.1（2026-12-16）
 - **协议版本**：IEC 60870-5-104
 - **联系支持**：[hehanpengyy@163.com](mailto:hehanpengyy@163.com)
 

@@ -10,6 +10,7 @@ web/
 ├── socketio/                # SocketIO 网关测试工具
 ├── workspace/               # 统一工作台
 ├── openapi/                 # OpenAPI 测试控制台
+├── iecscope/                # IEC 104 动环数据台
 └── start.sh                 # 一键启动脚本
 ```
 
@@ -89,7 +90,7 @@ SocketIO 消息网关测试工具，支持用户域和设备域连接。
 `app/opengtw` 的配套调试控制台，仅限开发/测试环境。
 
 **功能特性：**
-- API 调试（19 个 method：Podman 4 + Modbus 15、method 分组搜索、写操作提示、JSON 编辑器、响应高亮）
+- API 调试（115 个 method：Podman 15 + Modbus 23 + GIS 24 + IECScope 23 + IECCaller 30、method 分组搜索、写操作提示、JSON 编辑器、响应高亮）
 - Basic 凭据与 Base URL 管理
 - 应用创建、启停、密钥重置（JWT 管理面）
 - 最近 50 条请求历史与回填重放
@@ -105,6 +106,30 @@ SocketIO 消息网关测试工具，支持用户域和设备域连接。
 **生产路径：** `/openapi/`
 
 **文档：** [OpenAPI 控制台文档](./openapi/README.md)
+
+---
+
+### 5. IEC 104 动环数据台 (`iecscope/`)
+
+IEC 104 数采平台的 Web 监控与运维界面，经 opengtw + openapi 访问 iecscope、ieccaller 与 podengine。
+
+**功能特性：**
+- 状态概览、场站概览、装置目录（支持下发测试命令与总召唤）
+- 点位映射、设备管理、业务类型维护、清空点位数据、删除点表、清缓存
+- 实时快照、曲线分析、原始记录（多 Tab、多点位、传送原因与主值过滤）
+- 统计分析、存储运维、服务管理（Docker 容器/镜像）、控制指令、SQL 管理器与数据字典
+
+**技术栈：**
+- React 18 + TypeScript
+- Ant Design
+- ECharts
+- Vite
+
+**端口：** 5183
+
+**生产入口：** `:8092/`
+
+**文档：** [IECScope 前端文档](./iecscope/README.md) · [监控平台使用指南](../docs/iec104/iecscope-web.md)
 
 ---
 
@@ -147,6 +172,11 @@ npm run dev
 cd web/openapi
 npm install
 npm run dev
+
+# 5. 启动 IEC 104 动环数据台
+cd web/iecscope
+npm install
+npm run dev
 ```
 
 ### 访问地址
@@ -155,8 +185,9 @@ npm run dev
 - **Live 视频会议：** http://127.0.0.1:5178
 - **SocketIO 网关测试：** http://127.0.0.1:5179
 - **OpenAPI 测试控制台：** http://127.0.0.1:5181
+- **IEC 104 动环数据台：** http://127.0.0.1:5183
 
-生产环境由 nginx 统一托管：Live `/`、SocketIO `:8090/`、工作台 `:8091/`、OpenAPI `/openapi/`。
+生产环境由 nginx 统一托管：Live `/`、SocketIO `:8090/`、工作台 `:8091/`、OpenAPI `/openapi/`、动环数据台 `:8092/`。
 
 > 开发服务器统一监听 `127.0.0.1`，避免 `localhost` 在某些环境解析到 IPv6 后连接失败。
 
@@ -219,6 +250,7 @@ cd web/live && npm run build
 cd web/socketio && npm run build
 cd web/workspace && npm run build
 cd web/openapi && npm run build
+cd web/iecscope && npm run build
 
 # 或统一构建到 deploy/nginx/dist
 bash deploy/nginx/build-web.sh
@@ -228,10 +260,10 @@ bash deploy/nginx/build-web.sh
 
 ### nginx 部署（推荐）
 
-四个前端统一由 `deploy/nginx` 的 `web-gateway` 容器托管：
+五个前端统一由 `deploy/nginx` 的 `web-gateway` 容器托管：
 
 ```bash
-bash deploy/nginx/build-web.sh   # 构建四个项目并汇总到 deploy/nginx/dist
+bash deploy/nginx/build-web.sh   # 构建五个项目并汇总到 deploy/nginx/dist
 bash deploy/nginx/deploy.sh      # 启动 / 更新 nginx 容器
 ```
 
@@ -269,7 +301,7 @@ A: WebCrypto 只在 localhost / https 等安全上下文可用；通过内网 IP
 
 ## 交付记录
 
-四个项目的当前状态、验证结果与已知限制见 [`COMPLETION.md`](./COMPLETION.md)。
+五个项目的当前状态、验证结果与已知限制见 [`COMPLETION.md`](./COMPLETION.md)。
 
 ## 贡献指南
 

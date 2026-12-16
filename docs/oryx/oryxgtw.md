@@ -9,7 +9,7 @@ Oryx HTTP 回调的统一入口服务，接收 Oryx/SRS 的五类回调事件并
 | 服务名 | `oryxgtw` |
 | 协议 | HTTP（go-zero REST） |
 | 前缀 | `/v1/hook` |
-| 超时 | 7200s |
+| 超时 | 15000ms（`Timeout` 配置） |
 | 中间件 | `OryxHookAuth` |
 
 ## 回调类型
@@ -69,13 +69,20 @@ HookOpaque: "your-opaque-value"  # 为空则跳过校验
 ```yaml
 Name: oryxgtw
 Host: 0.0.0.0
-Port: 8080
+Port: 11004
+Mode: dev
+Timeout: 15000
 HookOpaque: ""
 OryxServerConf:
-  Etcd:
-    Hosts:
-      - etcd:2379
-    Key: oryxserver.rpc
+  Endpoints:
+    - 127.0.0.1:21016
+  Timeout: 120000
+NacosConfig:
+  IsRegister: false
+  Host: 127.0.0.1
+  Port: 8848
+  NamespaceId: public
+  ServiceName: oryxgtw
 ```
 
 ## 数据流

@@ -258,6 +258,8 @@ cd app/opengtw && go run . -f etc/opengtw.yaml
 - `PodEngineConf`：podengine 地址与超时（默认 120s）。
 - `BridgeModbusConf`：bridgemodbus 地址与超时（默认 120s）。
 - `GisConf`：GIS gRPC 地址，仓库配置默认使用 `127.0.0.1:25006`。省略该配置时不注册 GIS 方法。
+- `IecScopeConf`：iecscope gRPC 地址，仓库配置默认使用 `127.0.0.1:21019`。省略该配置时不注册 IECScope 方法。
+- `IecCallerConf`：ieccaller gRPC 地址，仓库示例使用 `10.10.1.213:21004`（按部署环境替换为实际地址/Nacos）。省略该配置时不注册 IECCaller 方法。
 
 `app/opengtw/etc/opengtw.yaml`：
 
@@ -288,7 +290,7 @@ ALTER TABLE open_app_secret ADD COLUMN sign_key_cipher text;
 
 ## 风险与边界
 
-- Podman、Modbus 和 GIS 的 proto 字段及枚举都是开放契约的一部分，变更前需检查调用方兼容性。
+- Podman、Modbus、GIS、IECScope 与 IECCaller 的 proto 字段及枚举都是开放契约的一部分，变更前需检查调用方兼容性。
 - 管理面与开放面同端口，部署时必须确认 nginx 没有转发 `/open-admin/`。
 - 仓库配置中的网关与 RPC 超时为 120 秒。部署时应协调客户端、网关与反向代理的超时设置。
 - Modbus 写入和链路配置变更，以及 GIS 围栏新增、修改、删除，都会改变下游状态。开放面当前按应用验凭据，部署时应按调用方信任范围控制入口访问。

@@ -176,16 +176,13 @@ GET  /live/v1/listMeetingMessages      # 查询历史
 | `ListMeetingRecordings` | 查询会议录制列表 |
 | `GetMeetingRecording` | 查询录制详情 |
 | `GetMeetingRecordState` | 查询会议当前录制状态（是否进行中） |
+| `NotifyMeetingParticipant` | 向已登录用户发送入会提醒 |
 | `WebhookNotify` | 接收 LiveKit Webhook 事件 |
-| `CreateSipTrunk` | 创建 SIP 中继线 |
-| `ListSipTrunks` | 列出 SIP 中继线 |
-| `DeleteSipTrunk` | 删除 SIP 中继线 |
-| `CreateSipDispatchRule` | 创建来电路由规则 |
-| `ListSipDispatchRules` | 列出路由规则 |
-| `DeleteSipDispatchRule` | 删除路由规则 |
+| `CreateSipProvider` | 创建 SIP 供应商（同步创建 LiveKit outbound trunk） |
+| `UpdateSipProvider` | 更新 SIP 供应商（重建 LiveKit outbound trunk） |
+| `ListSipProviders` | 列出 SIP 供应商 |
+| `DeleteSipProvider` | 删除 SIP 供应商 |
 | `DialSip` | 发起 SIP 外呼 |
-| `HangupSip` | 挂断 SIP 通话 |
-| `ListSipCalls` | 查询通话记录 |
 
 ## HTTP 接口一览
 
@@ -216,20 +213,17 @@ GET  /live/v1/listMeetingMessages      # 查询历史
 | GET | `/live/v1/listMeetingRecordings` | 查询会议录制列表 |
 | GET | `/live/v1/getMeetingRecording` | 查询录制详情 |
 | GET | `/live/v1/getMeetingRecordState` | 查询会议当前录制状态 |
-| POST | `/live/v1/sip-trunks` | 创建 SIP trunk |
-| GET | `/live/v1/sip-trunks` | 列出 SIP trunk |
-| DELETE | `/live/v1/sip-trunks/:id` | 删除 SIP trunk |
-| POST | `/live/v1/sip-dispatch-rules` | 创建路由规则 |
-| GET | `/live/v1/sip-dispatch-rules` | 列出路由规则 |
-| DELETE | `/live/v1/sip-dispatch-rules/:id` | 删除路由规则 |
 | POST | `/live/v1/sip-calls/dial` | 外呼拨号 |
-| POST | `/live/v1/sip-calls/hangup` | 挂断通话 |
-| GET | `/live/v1/sip-calls` | 查询通话记录 |
+| POST | `/live/v1/sip-providers` | 创建 SIP 供应商 |
+| POST | `/live/v1/sip-providers/update` | 更新 SIP 供应商 |
+| GET | `/live/v1/sip-providers` | 查询 SIP 供应商列表 |
+| POST | `/live/v1/sip-providers/delete` | 删除 SIP 供应商 |
 
 ### 无需鉴权
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
+| POST | `/live/v1/generateToken` | 使用签发密钥签发用户/设备 Token |
 | GET | `/live/v1/joinMeetingByTicket` | 票据加入 |
 | POST | `/webhook/livekit` | LiveKit Webhook |
 

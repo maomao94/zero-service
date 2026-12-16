@@ -160,7 +160,7 @@ export default function App() {
       tid: requestTid,
     }
     const call = { id: generateTid(), startedAt: Date.now(), input, dataText }
-    if (method.write) {
+    if (method.write || method.risk) {
       dispatchExchange({ type: 'prepare', call })
       return
     }

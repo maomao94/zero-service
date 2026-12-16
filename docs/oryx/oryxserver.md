@@ -8,11 +8,17 @@
 | --- | --- |
 | 服务名 | `oryxserver` |
 | 协议 | gRPC |
-| 部署模式 | `standalone` / `cluster` |
-| 数据库 | PostgreSQL / MySQL / SQLite（录制记录落库） |
+| 部署模式 | `standalone` / `cluster`（默认 `standalone`） |
+| 数据库 | 关系库（GORM 自动识别 MySQL / PostgreSQL / SQLite / 金仓等，录制记录落库） |
 | Redis | asynq 任务队列 |
 
 ## API 分组
+
+### 版本信息
+
+| RPC | 对应 Oryx HTTP API | 说明 |
+| --- | --- | --- |
+| `Versions` | `GET /terraform/v1/mgmt/versions` | 查询 Oryx 版本号（去 `v` 前缀） |
 
 ### 录制管理
 
@@ -74,11 +80,12 @@
 
 ### standalone（单机模式）
 
-- 中继拉流任务存储在本地内存
-- 无需配置 MQTT
+- 中继拉流状态与租约始终存储在 Redis（`relay.NewStore`），并非进程本地内存
+- 不做跨节点 MQTT 广播，无需配置 MQTT
 
 ### cluster（集群模式）
 
+- 中继拉流状态与租约同样存储在 Redis
 - 跨节点停止转推通过 MQTT 广播
 - 需配置 `MqttConfig`
 
@@ -86,7 +93,9 @@
 
 ```yaml
 Name: oryxserver.rpc
-ListenOn: 0.0.0.0:8081
+ListenOn: 0.0.0.0:21016
+Mode: dev
+Timeout: 300000
 GracePeriod: 500s
 DeployMode: standalone
 
@@ -97,10 +106,17 @@ OryxConfig:
   Secret: "your-srs-platform-secret"
 
 DB:
-  Type: postgres
-  DSN: "host=localhost port=5432 user=root dbname=oryx sslmode=disable"
+  DataSource: "postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable&TimeZone=Asia/Shanghai"
+  MaxIdleConns: 100
+  MaxOpenConns: 100
+  SlowThreshold: 200ms
+  LogLevel: error
 
-RedisDB: 5
+Redis:
+  Host: 127.0.0.1:36379
+  Type: node
+  Key: oryxserver.rpc
+RedisDB: 0
 Concurrency: 20
 
 RelayConfig:
@@ -110,10 +126,11 @@ RelayConfig:
   SecretValue: ""
 
 NacosConfig:
-  IsRegister: true
-  Host: nacos
+  IsRegister: false
+  Host: 127.0.0.1
   Port: 8848
-  ServiceName: oryxserver
+  NamespaceId: public
+  ServiceName: oryxserver.rpc
 ```
 
 ## 中继拉流
@@ -159,5 +176,5 @@ message StartRelayPullReq {
 
 1. SRS HTTP API 需 Bearer 鉴权，配置中的 `OryxConfig.Secret` 即 `SRS_PLATFORM_SECRET`
 2. `SrsStreams` 分页查询 SRS v6 下限 10 条（`count=0/1` 都返回 10）
-3. 中继拉流任务按节点本地内存管理，`cluster` 模式下跨节点停止需 MQTT 广播
+3. 中继拉流状态与租约存储在 Redis，`cluster` 模式下跨节点停止需 MQTT 广播
 4. 内部 Hook RPC 仅供 `oryxgtw` 调用，业务服务直接调用可能导致数据不一致

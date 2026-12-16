@@ -39,18 +39,18 @@ message QueryConsumptionReq {
   string end_time = 3;
   string interval = 4;
   EnergyGroup group_by = 5;
-  int32 page_size = 6;
+  int64 page_size = 6;
   string page_token = 7;
 }
 
 message QueryAnalogStatsReq {
   Scope scope = 1;
-  optional PointType point_type = 2;
+  PointType point_type = 2;
   string start_time = 3;
   string end_time = 4;
   string interval = 5;
   EnergyGroup group_by = 6;
-  int32 page_size = 7;
+  int64 page_size = 7;
   string page_token = 8;
 }
 ```
@@ -68,7 +68,7 @@ message QueryAnalogStatsReq {
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
 | `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `POINT_TYPE_MEASURED_FLOAT` |
 
-字段之间是 **AND**。例如同时给 `station_id` 和 `point_type=COUNTER`，表示“这个站点的累计量点位”。
+字段之间是 **AND**。例如同时给 `station_id` 和 `business_types`，表示“这个站点下指定业务类型的点位”；累计量接口固定只查累计量，不需要也不能传 `point_type`。
 
 ### 3.2 start_time / end_time
 
@@ -81,7 +81,7 @@ message QueryAnalogStatsReq {
 - 格式：Go duration 文本，例如 `1m`、`5m`、`1h`、`24h`；
 - **必填**，范围 `1m ~ 24h`；
 - `24h` 按本地零点对齐；其它粒度按自然粒度对齐；
-- 窗口数量 = `(end_time - start_time) / interval` 向上取整。
+- 窗口数量按 `⌊(end_time - start_time) / interval⌋ + 1` 计算（含起止两端窗口）。
 
 ### 3.4 上限保护
 
@@ -89,7 +89,7 @@ message QueryAnalogStatsReq {
 
 为防止大范围细粒度请求把窗口数放大到不可控，服务端直接拒绝以下请求：
 
-- 统计窗口数（`(end_time - start_time) / interval` 向上取整）超过 **2000**；
+- 统计窗口数（`⌊(end_time - start_time) / interval⌋ + 1`，含首尾窗口）超过 **2000**；
 - `QueryConsumption` 范围内点位数超过 **500**；
 - 窗口数 × 点位数超过 **20000**（聚合级累计量与两个点位级接口都适用）。
 
@@ -321,7 +321,7 @@ min = MIN(value)
 }
 ```
 
-返回 3 天 × 各站点。
+按 24h 自然日窗口返回各站点的用电量（起止边界与数据覆盖决定实际窗口数）。
 
 ### 8.2 某装置 1 小时用电量（QueryConsumption）
 

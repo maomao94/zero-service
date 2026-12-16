@@ -108,7 +108,7 @@
     "ioa": 6002, "event": 5,
     "gs": true, "sl1": false, "sl2": true, "sl3": false, "sie": false, "srd": false,
     "res1": false, "res2": false,
-    "qdp": 0, "qdpDesc": "QDP(00000000)[]",
+    "qdp": 0, "qdpDesc": "QDP(00000000)[QDPGood]",
     "ei": false, "bl": false, "sb": false, "nt": false, "iv": false,
     "msec": 120, "time": "2026-06-05 14:30:00.000000"
   }
@@ -121,7 +121,7 @@
     "ioa": 6003, "oci": 10,
     "gc": false, "cl1": true, "cl2": false, "cl3": true,
     "res1": false, "res2": false, "res3": false, "res4": false,
-    "qdp": 0, "qdpDesc": "QDP(00000000)[]",
+    "qdp": 0, "qdpDesc": "QDP(00000000)[QDPGood]",
     "ei": false, "bl": false, "sb": false, "nt": false, "iv": false,
     "msec": 120, "time": "2026-06-05 14:30:00.000000"
   }
@@ -369,11 +369,13 @@ PARTITION BY TBNAME;
 
 ### 6.1 QuerySeries：曲线
 
+`point_type` 必填，服务端按类型直接定位超表与主值列，不再反查 `information_schema`；`UNKNOWN` 类型显式拒绝，点位未落库或类型不匹配时按空结果返回。`point_id` 为单个点位。
+
 **原始点**
 
 ```sql
 SELECT ts, ioa_value
-FROM iec104.iec_measured_value_float
+FROM iec104.iec_measured_value_float   -- 按 point_type 定位对应超表与主值列
 WHERE tag_point_id = '<point_id>'
   AND ts >= '<start_time>'
   AND ts <= '<end_time>'
@@ -618,7 +620,7 @@ PARTITION BY TBNAME;
 | `page_size` / `page_token` | 分页，有限 offset（排序下推 TDengine，`ORDER BY _wstart, 分组列 + LIMIT pageSize+1 OFFSET offset`） | 同左 |
 
 **上限**：
-- 统计窗口数（`(end-start)/interval` 向上取整）不能超过 2000。
+- 统计窗口数（`⌊(end-start)/interval⌋ + 1`，含首尾窗口）不能超过 2000。
 - `QueryConsumption` 额外受**点位数 ≤ 500** 的上限保护（上限详见 8.2）；`QueryAnalogStats` 分组下推数据库，无此限制。
 - 点位级接口 `scope.point_ids` 最多 200 个（自动去重），窗口数 × 点位数不能超过 20000，超出直接报参数越界。
 
@@ -881,7 +883,7 @@ INTERVAL(1n);
 
 - `ListBusinessTypes`：默认返回 `iec_business_type` 启用项，`include_disabled=true` 时包含停用项（`code` / `name` / `sort` / `enabled`），数据量小，不分页。
 - `ListDevices`：设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_num`（从 1 开始）常规分页，响应返回 `total`；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_ids` / `dept_code` / `point_ids` 可选过滤。
-- 设备数据来自点位映射表 `iec_device_point_mapping` 的 `GROUP BY device_id`，不返回全量设备；前端下拉应传 `keyword` 缩小范围，并按 `page_num` 继续加载。
+- 设备数据来自独立设备表 `iec_device` 分页查询，不返回全量设备；`link_ids` / `point_ids` 通过 `EXISTS` 子查询关联点位映射表过滤，关联点位数再从映射表聚合回填。前端下拉应传 `keyword` 缩小范围，并按 `page_num` 继续加载。
 
 ### 10.2 存储运维接口
 
@@ -963,7 +965,7 @@ INTERVAL(1n);
 ### 11.3 曲线/报表页
 
 1. `ListPoints` 选点；
-2. `QuerySeries` 拉曲线，长时间范围用 `downsample`；
+2. `QuerySeries` 指定 `point_type` 与 `point_id` 拉曲线，长时间范围用 `downsample`；
 3. 导出/审计用 `QueryRecords`。
 
 ### 11.4 运维巡检

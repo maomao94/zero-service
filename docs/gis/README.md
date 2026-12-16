@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | `ListenOn` | gRPC 监听地址 | `0.0.0.0:25006` |
 | `Timeout` | 单次调用上限（毫秒） | `10000` |
-| `Middlewares.StatConf.IgnoreContentMethods` | 不计入统计的方法（如 `PointsWithinRadius`） | 空 |
+| `Middlewares.StatConf.IgnoreContentMethods` | 不计入统计的方法 | `/gis.Gis/PointsWithinRadius` |
 | `DB.DataSource` | 可选。配置后启用 GORM FenceStore 持久化围栏（Dev/Test 自动迁移 `GisFence`、`GisFenceCell` 表） | 空（纯计算模式） |
 | `NacosConfig.IsRegister` | 是否注册到 Nacos（可选） | `false` |
 

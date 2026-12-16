@@ -23,6 +23,7 @@
 | SocketIO 测试工具 | 5179 | 8090 `/` | `web/socketio/` |
 | Zero 工作台 | 5180 | 8091 `/` | `web/workspace/` |
 | 开放平台控制台 | 5181 | 80/443 `/openapi/` | `web/openapi/` |
+| 动环数据台 | 5183 | 8092 `/` | `web/iecscope/` |
 
 开发端口来自各项目 `vite.config.ts`；生产入口由 `deploy/nginx` 统一托管。
 
