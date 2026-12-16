@@ -58,7 +58,7 @@ func (l *GetExecItemDashboardLogic) GetExecItemDashboard(in *trigger.GetExecItem
 	}
 
 	var stats []DashboardStats
-	if err := db.Scan(&stats).Error; err != nil {
+	if err := db.Find(&stats).Error; err != nil {
 		return nil, err
 	}
 

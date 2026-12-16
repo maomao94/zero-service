@@ -238,7 +238,7 @@ func (s *gormStore) ListSources(ctx context.Context, userID, baseID string) ([]I
 		FROM kb_chunks
 		WHERE base_id = ? AND user_id = ?
 		GROUP BY source_id
-		ORDER BY t DESC`, baseID, userID).Scan(&agg).Error
+		ORDER BY t DESC`, baseID, userID).Find(&agg).Error
 	if err != nil {
 		return nil, err
 	}

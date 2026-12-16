@@ -363,7 +363,7 @@ func (s *DevicePointMappingStore) ListStationStats(ctx context.Context, stationI
 		db = db.Where("station = ?", stationID)
 	}
 	var stats []StationStat
-	if err := db.Group("station").Order("station").Scan(&stats).Error; err != nil {
+	if err := db.Group("station").Order("station").Find(&stats).Error; err != nil {
 		return nil, err
 	}
 	return stats, nil
@@ -381,7 +381,7 @@ func (s *DevicePointMappingStore) ListLinkStats(ctx context.Context, stationID, 
 		db = db.Where("link_key = ?", linkKey)
 	}
 	var stats []LinkStat
-	if err := db.Group("station").Group("link_key").Group("link_id").Order("station").Order("link_key").Scan(&stats).Error; err != nil {
+	if err := db.Group("station").Group("link_key").Group("link_id").Order("station").Order("link_key").Find(&stats).Error; err != nil {
 		return nil, err
 	}
 	return stats, nil
@@ -412,7 +412,7 @@ func (s *DevicePointMappingStore) GetStationBindingStat(ctx context.Context, sta
 			util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned,
 		).
 		Where("station = ?", stationID).
-		Scan(&stat).Error
+		Find(&stat).Error
 	return stat, err
 }
 
@@ -456,7 +456,7 @@ func (s *DevicePointMappingStore) GetLinkBindingStat(ctx context.Context, statio
 				"COALESCE(SUM(CASE WHEN business_type = '' OR business_type = ? THEN 1 ELSE 0 END), 0) AS business_type_unbound_point_count",
 			util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned,
 		).
-		Scan(&stat).Error; err != nil {
+		Find(&stat).Error; err != nil {
 		return LinkBindingStat{}, err
 	}
 
@@ -470,7 +470,7 @@ func (s *DevicePointMappingStore) GetLinkBindingStat(ctx context.Context, statio
 	if err := applyScope(s.db.WithContext(ctx).Model(&IecDevicePointMapping{})).
 		Select("station AS station_id, link_key, link_id, host, port").
 		Order("update_time DESC").Order("id DESC").Limit(1).
-		Scan(&endpoint).Error; err != nil {
+		Find(&endpoint).Error; err != nil {
 		return LinkBindingStat{}, err
 	}
 	if endpoint.LinkKey != "" || endpoint.LinkId != "" {
@@ -512,7 +512,7 @@ func (s *DevicePointMappingStore) ListLinkEndpoints(ctx context.Context, station
 	var links []LinkEndpoint
 	if err := db.Select("station AS station_id, link_key").
 		Group("station").Group("link_key").Order("station").Order("link_key").
-		Scan(&links).Error; err != nil {
+		Find(&links).Error; err != nil {
 		return nil, err
 	}
 
@@ -525,7 +525,7 @@ func (s *DevicePointMappingStore) ListLinkEndpoints(ctx context.Context, station
 			Where("link_key = ?", link.LinkKey).
 			Where("host <> ''").
 			Order("update_time DESC").Order("id DESC").Limit(1).
-			Scan(&endpoint).Error; err != nil {
+			Find(&endpoint).Error; err != nil {
 			return nil, err
 		}
 		if endpoint.LinkKey == "" {

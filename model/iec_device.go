@@ -235,7 +235,7 @@ func (s *IecDeviceStore) CountByStations(ctx context.Context, stationIDs []strin
 		Select("station, COUNT(*) AS cnt").
 		Where("station IN ?", stationIDs).
 		Group("station").
-		Scan(&rows).Error; err != nil {
+		Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
@@ -254,7 +254,7 @@ func (s *IecDeviceStore) GetStationDeviceBindingStat(ctx context.Context, statio
 		Select("COUNT(*) AS device_count, COALESCE(SUM(CASE WHEN m.device_id IS NULL THEN 0 ELSE 1 END), 0) AS bound_device_count").
 		Joins("LEFT JOIN (?) AS m ON m.station = iec_device.station AND m.device_id = iec_device.device_id", boundMappings).
 		Where("iec_device.station = ?", stationID).
-		Scan(&stat).Error
+		Find(&stat).Error
 	return stat, err
 }
 
@@ -476,7 +476,7 @@ func (s *IecDeviceStore) countPointsByKeys(ctx context.Context, devices []IecDev
 			Select("device_id, COUNT(*) AS cnt").
 			Where("station = ? AND device_id IN ?", station, deviceIDs).
 			Group("device_id").
-			Scan(&rows).Error; err != nil {
+			Find(&rows).Error; err != nil {
 			return nil, err
 		}
 		for _, row := range rows {

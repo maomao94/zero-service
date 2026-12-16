@@ -144,7 +144,7 @@ func TestPointMappingBindingIndexCreated(t *testing.T) {
 	}
 	if err := db.WithContext(context.Background()).
 		Raw("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'iec_device_point_mapping'").
-		Scan(&indexes).Error; err != nil {
+		Find(&indexes).Error; err != nil {
 		t.Fatalf("query indexes: %v", err)
 	}
 	found := false
@@ -163,7 +163,7 @@ func TestPointMappingBindingIndexCreated(t *testing.T) {
 	}
 	if err := db.WithContext(context.Background()).
 		Raw("SELECT name FROM pragma_index_info('idx_iec_device_point_mapping_station_binding') ORDER BY seqno").
-		Scan(&columns).Error; err != nil {
+		Find(&columns).Error; err != nil {
 		t.Fatalf("query index columns: %v", err)
 	}
 	want := []string{"station", "link_key", "link_id", "device_id"}

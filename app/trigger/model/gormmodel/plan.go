@@ -184,7 +184,7 @@ func CalculatePlanProgress(ctx context.Context, db *gorm.DB, planPk string) (flo
 	if err := db.WithContext(ctx).Model(&PlanExecItem{}).
 		Select("COUNT(*) AS total, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS finished", model.StatusCompleted).
 		Where("plan_pk = ?", planPk).
-		Scan(&s).Error; err != nil {
+		Find(&s).Error; err != nil {
 		return 0, err
 	}
 	if s.Total == 0 {
@@ -204,7 +204,7 @@ func GetBatchStatusCounts(ctx context.Context, db *gorm.DB, batchPk string) ([]E
 		Select("status, COUNT(*) AS count").
 		Where("batch_pk = ?", batchPk).
 		Group("status").
-		Scan(&rows).Error
+		Find(&rows).Error
 	return rows, err
 }
 
@@ -300,7 +300,7 @@ func LockTriggerItem(ctx context.Context, db *gorm.DB, dbType gormx.DatabaseType
 		Where("NOT EXISTS (SELECT 1 FROM plan_confirm pc WHERE pc.confirm_type = ? AND pc.target_pk = pb.id AND pc.is_deleted = 0 AND pc.confirmed_time IS NULL)", model.ConfirmTypeBatch).
 		Order(gormx.RandomOrderExpr(dbType)).
 		Limit(1)
-	if err := query.Scan(&item).Error; err != nil {
+	if err := query.Find(&item).Error; err != nil {
 		return nil, err
 	}
 	if item.Id == "" {
@@ -369,7 +369,7 @@ func UpdateExecItemStatusToFail(ctx context.Context, db *gorm.DB, id string, las
 	lastReason = truncateExecItemResultText(lastReason)
 
 	var item PlanExecItem
-	if err := db.WithContext(ctx).Model(&PlanExecItem{}).Select("trigger_count").Where("id = ?", id).Scan(&item).Error; err != nil {
+	if err := db.WithContext(ctx).Model(&PlanExecItem{}).Select("trigger_count").Where("id = ?", id).Find(&item).Error; err != nil {
 		return err
 	}
 	nextTriggerTime, isExceeded := tool.CalculateNextTriggerTime(int64(item.TriggerCount+1), mathx.NewUnstable(expiryDeviation).AroundDuration(retryInterval))
