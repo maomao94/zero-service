@@ -1615,6 +1615,16 @@ message PointMappingItem {
   int32 enable_push = 19 [json_name = "enablePush"];
   // 备注。
   string description = 20 [json_name = "description"];
+  // 扩展字段1，来自点位映射表 ext_1。
+  string ext1 = 21 [json_name = "ext1"];
+  // 扩展字段2，来自点位映射表 ext_2。
+  string ext2 = 22 [json_name = "ext2"];
+  // 扩展字段3，来自点位映射表 ext_3。
+  string ext3 = 23 [json_name = "ext3"];
+  // 扩展字段4，来自点位映射表 ext_4。
+  string ext4 = 24 [json_name = "ext4"];
+  // 扩展字段5，来自点位映射表 ext_5。
+  string ext5 = 25 [json_name = "ext5"];
 }
 
 // ListTablesReq 超表目录请求。

@@ -312,7 +312,7 @@ LIMIT 1;
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description` 等映射全量字段。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
@@ -326,7 +326,8 @@ SELECT m.id, m.create_time, m.update_time,
        m.station AS station_id, m.link_key, m.link_id,
        m.host, m.port, m.point_id, m.coa, m.ioa,
        m.device_id, d.device_name, m.point_name,
-       m.business_type, m.enable_push, m.description
+       m.business_type, m.enable_push, m.description,
+       m.ext_1, m.ext_2, m.ext_3, m.ext_4, m.ext_5
 FROM iec_device_point_mapping m
 LEFT JOIN iec_device d
        ON d.station = m.station AND d.device_id = m.device_id

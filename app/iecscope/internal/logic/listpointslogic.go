@@ -102,6 +102,11 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 			BusinessType: pm.BusinessType,
 			EnablePush:   int32(m.EnablePush),
 			Description:  m.Description.String,
+			Ext1:         pm.Ext1,
+			Ext2:         pm.Ext2,
+			Ext3:         pm.Ext3,
+			Ext4:         pm.Ext4,
+			Ext5:         pm.Ext5,
 		})
 	}
 	return &iecscope.ListPointsRes{
