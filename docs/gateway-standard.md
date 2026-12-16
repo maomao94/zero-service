@@ -157,7 +157,7 @@ server.Use(gtwx.RequestIDMiddleware)
 
 - 优先复用请求头 `X-Request-Id`；为空、超过 128 字符或含控制字符时重新生成。
 - 写入响应头和 context，handler 用 `gtwx.RequestIDFromContext(ctx)` 读取。
-- `app/opengtw` 复用该中间件。当前 `GatewayHandler` 在通过鉴权并解析请求体后，用非空 `tid` 覆盖响应头 `X-Request-Id`，并将 `tid` 转发给下游。省略 `tid` 时沿用中间件的请求 ID。
+- `app/opengtw` 复用该中间件。`X-Request-Id` 与业务 `tid` 已解耦：中间件生成或复用的请求 ID 单独写入响应头与日志；body 中的 `tid` 仅原样转发给下游 `InvokeReq` 并单独记录日志，不会覆盖 `X-Request-Id`。
 - 鉴权/404/405 等绕过业务中间件的兜底出口由 `ensureRequestID` 补 ID（`common/gtwx/response.go`）。
 
 ## 4. 错误码使用
@@ -299,27 +299,28 @@ go vet ./common/errx/... ./common/gtwx/... ./gtw/... ./app/livegtw/... ./app/ope
 以下命令使用占位地址与占位凭据，不包含真实密钥：
 
 ```bash
-BASE_URL=http://127.0.0.1:11002   # livegtw；opengtw 用 11005，路径换成 /v1/...
+LIVE_URL=http://127.0.0.1:11002   # livegtw
+OPEN_URL=http://127.0.0.1:11005   # opengtw
 
-# 1) 公开探针：期望 200 + code=0
-curl -sS -i "$BASE_URL/v1/health"
+# 1) 开放网关公开探针：期望 200 + code=0
+curl -sS -i "$OPEN_URL/v1/health"
 
 # 2) 未认证访问受保护接口：期望 200 + code=100110
-curl -sS -i "$BASE_URL/live/v1/listMeetings"
+curl -sS -i "$LIVE_URL/live/v1/listMeetings"
 
 # 3) 路由不存在：期望 200 + code=100240
-curl -sS -i "$BASE_URL/live/v1/not-exist"
+curl -sS -i "$LIVE_URL/live/v1/not-exist"
 
 # 4) 方法不允许（对公开 GET 路由发 POST）：期望 200 + code=100241
-curl -sS -i -X POST "$BASE_URL/live/v1/joinMeetingByTicket"
+curl -sS -i -X POST "$LIVE_URL/live/v1/joinMeetingByTicket"
 
 # 5) 参数解析失败（公开接口 + 非法 JSON）：期望 200 + code=100020
-curl -sS -i -X POST "$BASE_URL/live/v1/generateToken" \
+curl -sS -i -X POST "$LIVE_URL/live/v1/generateToken" \
   -H 'Content-Type: application/json' \
   -d 'not-json'
 
 # 6) 请求 ID 回显：响应头应包含 X-Request-Id
-curl -sS -i "$BASE_URL/live/v1/listMeetings" -H 'X-Request-Id: demo-req-1'
+curl -sS -i "$LIVE_URL/live/v1/listMeetings" -H 'X-Request-Id: demo-req-1'
 ```
 
 判定标准：除明确例外外，HTTP 状态必须是 200，body 必须是 `{code,msg,data,timestamp}`；失败响应不带 `data`，且带 `X-Request-Id`。
@@ -362,7 +363,7 @@ curl -sS -i "$BASE_URL/live/v1/listMeetings" -H 'X-Request-Id: demo-req-1'
 | `app/livegtw/internal/handler/webhook/webhookhandler.go` | webhook 协议例外 |
 | `app/opengtw/opengtw.go` | opengtw 统一出口接线 |
 | `app/opengtw/internal/middleware/openauthmiddleware.go` | Basic → `130001/130002`，应用验签 → `130006` |
-| `app/opengtw/internal/handler/gateway/gatewayhandler.go` | 开放面转发与 `tid` 回显 |
+| `app/opengtw/internal/handler/gateway/gatewayhandler.go` | 开放面转发、请求 ID 与业务 `tid` 日志 |
 | `app/opengtw/internal/logic/gateway/gatewaylogic.go` | 下游错误归一化（不折叠） |
 | `common/gtwx/response_test.go`、`common/errx/codec_test.go` | 公共出口与错误码测试 |
 | `app/opengtw/internal/handler/gateway/gatewayhandler_test.go` | 网关信封/解析/折叠测试 |

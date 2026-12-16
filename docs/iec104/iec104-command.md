@@ -26,7 +26,7 @@
 | `SendStepCommand` | `StepCommandValue` | 47 `C_RC_NA_1` | 60 `C_RC_TA_1` | QOC 无附加定义，直接执行。 |
 | `SendSetpointNormalized` | int32 | 48 `C_SE_NA_1` | 61 `C_SE_TA_1` | QOS `Qual=0`，直接执行。 |
 | `SendSetpointScaled` | int32 | 49 `C_SE_NB_1` | 62 `C_SE_TB_1` | QOS `Qual=0`，直接执行。 |
-| `SendSetpointFloat` | float | 50 `C_SE_NC_1` | 63 `C_SE_TC_1` | QOS `Qual=0`，直接执行。 |
+| `SendSetpointFloat` | string | 50 `C_SE_NC_1` | 63 `C_SE_TC_1` | QOS `Qual=0`，直接执行。 |
 | `SendBitstringCommand` | uint64 | 51 `C_BO_NA_1` | 64 `C_BO_TA_1` | 无限定词字段。 |
 
 `withTime=true` 时，服务端使用当前时间填充 CP56Time2a 时标。所有带类型接口都采用直接执行，未启用选择执行。
@@ -139,14 +139,14 @@
   "port": 2404,
   "coa": 1,
   "ioa": 4003,
-  "value": 220.5,
+  "value": "220.5",
   "withTime": false
 }
 ```
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
-| `value` | float | IEEE 754 单精度浮点数，直接映射 IEC 104 短浮点值。 |
+| `value` | string | 数字字符串（如 `"220.5"`），服务端校验为合法数字并解析为 float32 后下发；有效数字超过 7 位会返回参数/业务错误。 |
 
 ## 10. 32 位位串命令 `SendBitstringCommand`
 
@@ -250,7 +250,7 @@
 | --- | --- |
 | `CreatePointMapping` / `UpdatePointMapping` | 创建 / 更新点位映射；创建时可传 `pointName`，更新时可维护 `deviceId`、`pointName`（整字段覆盖，不传或传空串都会清空）、`businessType`、`enablePush`、`description`、`ext1`~`ext5`；不提供删除，停推用 `enable_push=0`。 |
 | `PageListPointMapping` | 分页查询映射，分页字段为 `pageNum` / `pageSize`，支持 `deviceIds`、`pointIds`、`businessType` 等过滤；返回的 `PbDevicePointMapping` 含 `pointName`。 |
-| `QueryPointMappingById` | 按映射主键查询，`id` 为字符串 UUID。 |
+| `QueryPointMappingById` | 按映射主键查询，请求与 `PbDevicePointMapping.id` 均为字符串 UUID。 |
 | `QueryPointMappingByKey` | 按 `pointId` 或 `linkId` + `coa` / `ioa` 查询。 |
 | `ListDevices` / `CreateDevice` / `UpdateDevice` / `DeleteDevice` / `QueryDeviceById` | 业务设备下拉与维护，`(station, deviceId)` 站点内唯一；存在关联点位时拒绝删除。 |
 | `ListBusinessTypes` / `CreateBusinessType` / `UpdateBusinessTypeStatus` | 业务类型字典与维护，`code` 唯一；创建后不可改码或删除，只能启停。 |
@@ -268,7 +268,7 @@
 | `SendStepCommand` | `SendStepCommandRes` | `int32 value` - 从站回显的档位调节命令值 |
 | `SendSetpointNormalized` | `SendSetpointNormalizedRes` | `int32 value` - 从站回显的归一化设点值 |
 | `SendSetpointScaled` | `SendSetpointScaledRes` | `int32 value` - 从站回显的标度化设点值 |
-| `SendSetpointFloat` | `SendSetpointFloatRes` | `float value` - 从站回显的短浮点设点值 |
+| `SendSetpointFloat` | `SendSetpointFloatRes` | `string value` - 从站回显的短浮点设点值（格式化为字符串） |
 | `SendBitstringCommand` | `SendBitstringCommandRes` | `uint64 value` - 从站回显的32位位串命令值 |
 
 IEC 104 控制命令有两类后续反馈：
@@ -381,7 +381,7 @@ IEC发送总召唤失败(10.0.0.10:2404): IEC客户端未连接，目标链路�
 
 ---
 
-- **文档版本**：v2.1.1（2026-12-14）
+- **文档版本**：v2.1.2（2026-12-16）
 - **协议版本**：IEC 60870-5-104
 
 相关文档：

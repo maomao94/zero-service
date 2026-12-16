@@ -1,6 +1,6 @@
 # File 文件与对象存储服务
 
-`file.rpc` 是文件与对象存储服务（默认端口 21003），提供 OSS 配置管理、文件上传/签名/中继和视频截帧能力。当前对象存储后端实现为 MinIO。
+`file.rpc` 是文件与对象存储服务（默认端口 21003），提供 OSS 配置管理、文件上传/签名/中继和视频截帧能力。对象存储后端支持 MinIO/S3、七牛云、阿里云 OSS 与腾讯云 COS。
 
 ## 服务职责
 
@@ -60,7 +60,7 @@
 ```bash
 ./file -f etc/file.yaml
 ```
-- 需要可访问的数据库（`oss` 表存储配置）与对象存储服务（MinIO）。
+- 需要可访问的数据库（`oss` 表存储配置）与目标对象存储服务（MinIO/S3、七牛、阿里 OSS 或腾讯 COS）。
 - `CaptureVideoStream` 需要部署环境具备 `ffmpeg` 命令。
 - 日志默认输出到 `/opt/logs/file.rpc`。
 
@@ -68,4 +68,4 @@
 
 - RPC 契约：[`app/file/file.proto`](../../app/file/file.proto)
 - 服务配置：`app/file/etc/file.yaml`
-- 公共库：[`common/ossx`](../../common/ossx/ossx.go)（模板缓存与 MinIO 实现）、[`common/filex`](../../common/filex/filex.go)（流式捕获与 MD5）
+- 公共库：[`common/ossx`](../../common/ossx/ossx.go)（多后端模板缓存与对象存储实现）、[`common/filex`](../../common/filex/filex.go)（流式捕获与 MD5）

@@ -51,8 +51,9 @@ go run . -f etc/trigger.yaml
 | 服务 | 常见最小依赖 |
 | --- | --- |
 | `trigger` | Redis、MySQL/PostgreSQL；计划任务与 CronJob 回调还需要 StreamEvent gRPC 服务 |
-| `ieccaller` | IEC 104 从站；至少配置 Kafka、MQTT 或 gRPC 推送通道之一 |
+| `ieccaller` | IEC 104 从站、关系数据库（`DB` 必填）；至少配置 Kafka、MQTT 或 gRPC 推送通道之一 |
 | `iecstash` | Kafka、StreamEvent gRPC 服务；Nacos 为可选项 |
+| `iecscope` | TDengine、关系数据库（`DB` 必填，与 ieccaller 指向同一库） |
 | `djicloud` | PostgreSQL、MQTT Broker；使用飞行区能力时还需要对象存储 |
 | `gtw` | 配置中声明的上游 gRPC 服务（默认包括 `zerorpc` 和 `file`） |
 | `file` | 关系数据库和对象存储（MinIO、阿里云 OSS 或腾讯 COS） |

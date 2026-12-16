@@ -111,8 +111,8 @@ messageId = (Type << 16) | Command
 |------|---------------|------|
 | `heart_beat_interval` | `PatrolDevice` / `PatrolHost` | 心跳间隔，只影响系统心跳 |
 | `patroldevice_run_interval` | `PatrolDevice` / `PatrolHost` | 巡视装置运行数据上报间隔 |
-| `nest_run_interval` | `PatrolDevice` / `PatrolHost` | 无人机机巢运行数据间隔，当前解析预留 |
-| `weather_interval` | `PatrolDevice` / `PatrolHost` | 微气象数据间隔，当前解析预留 |
+| `nest_run_interval` | `PatrolDevice` / `PatrolHost` | 无人机机巢运行数据上报间隔（10004-0） |
+| `weather_interval` | `PatrolDevice` / `PatrolHost` | 环境/微气象数据上报间隔（21-0） |
 
 心跳间隔、上报间隔、下游数据新鲜度检查是三个独立概念：心跳用于 TCP 会话保活，上报间隔用于向上级 ISP 系统周期发送缓存数据，新鲜度检查用于判断本地缓存是否已经过期。
 
@@ -127,6 +127,8 @@ messageId = (Type << 16) | Command
 | 1 | 0 | 巡视设备状态数据 | `SendPatrolDeviceStatusData` |
 | 2 | 0 | 巡视设备运行数据 | `SendPatrolDeviceRunData` |
 | 3 | 0 | 巡视设备坐标 | `SendPatrolDeviceCoordinates` |
+| 21 | 0 | 环境/微气象数据 | `SendEnvData` |
+| 10004 | 0 | 无人机机巢运行数据 | `SendDroneNestRunData` |
 
 典型字段来自 `app/ispagent/ispagent.proto`：
 
@@ -135,6 +137,8 @@ messageId = (Type << 16) | Command
 | 坐标 | `patrol_device_name`、`patrol_device_code`、`coordinate_pixel`、`coordinate_geography`、`task_patrolled_id` |
 | 运行数据 | `patrol_device_name`、`patrol_device_code`、`type`、`value`、`value_unit`、`unit` |
 | 状态数据 | `patrol_device_name`、`patrol_device_code`、`type`、`value`、`value_unit`、`unit` |
+| 无人机机巢运行数据 | `code`、`nest_code`、`type` 等 |
+| 环境/微气象数据 | `code`、`patrol_device_name`、`patrol_device_code`、`time`、`type`、`value`、`value_unit`、`unit` |
 
 当前三类 proto 上报均使用同一套通用上报模式：
 
@@ -152,14 +156,14 @@ messageId = (Type << 16) | Command
 | 运行数据 | `Code`（变电站编码）+ `patroldevice_code` + `type` |
 | 状态数据 | `Code`（变电站编码）+ `patroldevice_code` + `type` |
 | 坐标 | `Code`（变电站编码）+ `patroldevice_code` |
+| 无人机机巢运行数据 | `Code`（变电站编码）+ `nest_code` + `type` |
+| 环境/微气象数据 | `Code`（变电站编码）+ `patroldevice_code` + `type` |
 
 协议中 `patroldevice_code` 由区域巡视主机自定义，并要求区域内巡视装置不重复；实现仍保留 `Code` 维度，确保不同变电站或未来多区域场景不会覆盖缓存。
 
-当前注册协议只给出 `patroldevice_run_interval`，因此巡视装置运行数据收到注册响应后使用注册返回间隔。状态数据和坐标/经纬度数据是独立 ISP 上报类别，不复用运行数据间隔，也不使用心跳间隔；当前默认每 1 分钟检查并上报，后续可由独立协议字段或配置覆盖。
+注册响应中的 `patroldevice_run_interval`、`nest_run_interval`、`weather_interval` 分别驱动巡视装置运行数据、无人机机巢运行数据和环境/微气象数据的上报间隔。状态数据和坐标/经纬度数据是独立 ISP 上报类别，不复用运行数据间隔，也不使用心跳间隔；坐标默认间隔为 2 秒，状态数据默认每 1 分钟检查并上报，后续可由独立协议字段或配置覆盖。
 
-非持续上报类缓存只保留仍有效的数据。tick 扫描发现 item 超过新鲜度窗口后，会先从本地缓存删除；如果同一 `itemKey` 后续重新由 gRPC 写入，会被视为新加入数据，并触发下一次 2 秒 tick 立即上报该 `Code` 下的完整有效快照。坐标类当前配置为持续上报模式，不做新鲜度清理，即使下游暂时不刷新，也继续按坐标间隔上报最后一次坐标。
-
-`nest_run_interval`、`weather_interval` 已作为注册返回字段解析和预留；后续新增无人机机巢、环境、微气象、状态或坐标等 proto 上报时，应复用同一套“缓存 + 独立间隔 + 定时上报 + 过期检查”模式。
+缓存按类别独立管理：普通类别只保留仍有效的数据，tick 扫描发现 item 超过新鲜度窗口后，会先从本地缓存删除；如果同一 `itemKey` 后续重新由 gRPC 写入，会被视为新加入数据，并触发下一次 2 秒 tick 立即上报该 `Code` 下的完整有效快照。当前 `servicecontext` 对坐标、巡视装置运行数据和状态数据均启用 `WithNoFreshCheck`，即不做新鲜度清理，即使下游暂时不刷新也继续按各自间隔上报最后一次数据。
 
 ### 任务下发与任务控制
 
@@ -237,10 +241,14 @@ messageId = (Type << 16) | Command
 | `SendPatrolDeviceRunData` | 写入巡视装置运行数据缓存，后续按间隔上报 |
 | `SendPatrolDeviceStatusData` | 写入巡视装置状态数据缓存，后续按间隔上报 |
 | `SendPatrolDeviceCoordinates` | 写入巡视装置坐标缓存，后续按间隔上报 |
+| `SendDroneNestRunData` | 写入无人机机巢运行数据缓存，后续按间隔上报 |
+| `SendEnvData` | 写入环境/微气象数据缓存，后续按间隔上报 |
 | `ListTaskExecutions` | 查询任务未来执行时间，用于验证周期规则 |
 | `ListTaskConfigs` | 分页查询 ISP 任务配置 |
+| `GetTaskConfig` | 按任务编码查询配置详情 |
 | `TestFTPSUpload` | 测试模型同步 FTPS 上传 |
 | `ListFTPSDirectory` | 查看 FTPS 远端目录 |
+| `ListReportIntervals` | 查询各类别当前上报间隔配置 |
 
 ### ispserver.rpc
 

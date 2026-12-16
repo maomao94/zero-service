@@ -58,7 +58,7 @@ CreateApp
 | --- | --- | --- | --- | --- |
 | `appId` | `app_` + UUID v4 的 16 字节 hex | `app_0123456789abcdef0123456789abcdef` | 36 | 明文（主键） |
 | `secret` | `sec_` + 16 字节随机 hex | `sec_...` | 36 | **只存 sha256 摘要** |
-| `signKey` | `sk_` + 32 字节随机 hex | `sk_...` | 68 | **加密后存密文** |
+| `signKey` | `sk_` + 32 字节随机 hex | `sk_...` | 67 | **加密后存密文** |
 | 主密钥 | 配置文件 `SignKeyEncryptionKey` | 至少 32 字节 | ≥32 | 不落库，只在配置/环境变量中 |
 
 ### 前缀需要带吗？

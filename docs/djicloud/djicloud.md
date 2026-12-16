@@ -166,9 +166,15 @@ common/djisdk/
 
 ### 自定义飞行区
 
-| 方法 | 说明 | 主题 |
-|------|------|------|
-| `FlightAreasUpdate` | 触发自定义飞行区文件更新 | services |
+标准协议中的 `flight_areas_update` / `flight_areas_get` 由平台业务流触达；`FlightAreasUpdate` 当前在 proto 中注释未实现。平台自定义飞行区能力通过以下 RPC 提供：
+
+| 方法 | 说明 |
+|------|------|
+| `SubmitCustomFlyRegion` | 提交自定义飞行区（新增/更新 GeoJSON 上传 OSS 并通知机巢拉取） |
+| `DeleteCustomFlyRegion` | 删除设备下全部自定义飞行区 |
+| `DeleteCustomFlyRegionByFileId` | 按文件 ID 删除指定飞行区 |
+| `ListFlyRegions` | 分页查询飞行区配置记录 |
+| `ListFlyRegionSyncStatus` | 分页查询飞行区同步状态记录 |
 
 ### PSDK/ESDK 透传
 
@@ -245,6 +251,11 @@ common/djisdk/
 | `ListFlightTaskProgress` | 查询航线任务进度记录 |
 | `GetFlightTaskProgressLast` | 查询最近一条航线任务进度 |
 | `QueryDrcStatus` | 查询设备 DRC 运行状态 |
+| `SubmitCustomFlyRegion` | 提交自定义飞行区并通知机巢拉取 |
+| `DeleteCustomFlyRegion` | 删除设备下全部自定义飞行区 |
+| `DeleteCustomFlyRegionByFileId` | 按文件 ID 删除指定飞行区 |
+| `ListFlyRegions` | 分页查询飞行区配置记录 |
+| `ListFlyRegionSyncStatus` | 分页查询飞行区同步状态记录 |
 
 ### 通用响应
 
@@ -287,10 +298,21 @@ Dji:
     EnableEventReply: true            # events 回复（推荐开启）
     EnableStatusReply: false          # status 回复
     EnableRequestReply: false         # requests 回复
+  Hms:                                # HMS 字典语言：zh / en
+    Language: zh
   Drc:                                # DRC 会话配置
     HeartbeatInterval: 2s             # 心跳发送间隔
     HeartbeatTimeout: 300s            # 心跳超时（超时触发 SessionExpired 钩子）
     Address: 127.0.0.1:21012          # 传递给设备的 DRC MQTT 公网地址
+
+# OSS 对象存储配置（可选，未配置时自定义飞行区提交返回错误）
+# 仅支持 Minio（Category=1），用于上传自定义飞行区 GeoJSON 文件
+Oss:
+  Category: 1
+  Endpoint: "127.0.0.1:9000"
+  AccessKey: "AKIAIOSFODNN7EXAMPLE"
+  SecretKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+  BucketName: "dji"
 
 # 数据库配置
 DB:
@@ -345,6 +367,8 @@ NacosConfig:
 | `dji_remote_log_event` | `DjiRemoteLogEvent` | 远程日志上传进度事件历史记录 |
 | `dji_return_home_event` | `DjiReturnHomeEvent` | 返航信息事件历史记录 |
 | `dji_drc_up_event` | `DjiDrcUpEvent` | DRC 上行事件历史记录（高频心跳类型丢弃不存） |
+| `dji_fly_region` | `DjiFlyRegion` | 自定义飞行区配置记录（OSS 文件信息、校验值与 GeoJSON 内容） |
+| `dji_fly_region_sync_status` | `DjiFlyRegionSyncStatus` | 自定义飞行区同步状态历史记录（notified/synchronized/failed） |
 
 ## MQTT 上行处理
 

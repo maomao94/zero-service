@@ -3,7 +3,6 @@ package logic
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 
 	"zero-service/app/ieccaller/ieccaller"
@@ -58,10 +57,9 @@ func toPbDevicePointMapping(m *model.IecDevicePointMapping) *ieccaller.PbDeviceP
 	if m == nil {
 		return nil
 	}
-	id, _ := strconv.ParseInt(m.Id, 10, 64)
 	pm := m.ToPointMapping()
 	return &ieccaller.PbDevicePointMapping{
-		Id:           id,
+		Id:           m.Id,
 		CreateTime:   carbonx.FormatDateTimeMicro(m.CreateTime),
 		UpdateTime:   carbonx.FormatDateTimeMicro(m.UpdateTime),
 		CreateUser:   m.CreateUser,

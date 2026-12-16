@@ -56,6 +56,7 @@ type LiveSipProvider struct {
     Numbers      string          // 主叫号码池 JSON 数组
     AuthUsername  string          // SIP 认证用户名
     AuthPassword  string          // SIP 认证密码
+    SipTrunkId   string          // 关联的 LiveKit outbound trunk ID
     Status       int32           // 1-启用 2-禁用
 }
 ```
@@ -99,7 +100,7 @@ message DialSipReq {
 
 1. **确定会议**：`meeting_no` 为空 → 自动创建 S 前缀会议（含锁 + meeting_code 生成）；不为空 → 校验会议存在且进行中
 2. **查询供应商**：按 `provider_code` 查询 `live_sip_providers`，查不到报错
-3. **选择/创建 trunk**：`ListSIPOutboundTrunk` 复用已有 outbound trunk；没有则用供应商配置 `CreateSIPOutboundTrunk`
+3. **读取供应商 trunk**：直接使用供应商记录中持久化的 `SipTrunkId`；为空时报错，不再在拨号时临时查询或创建 trunk
 4. **发起外呼**：`CreateSIPParticipant`（`WaitUntilAnswered=false`）
 5. **返回**：meeting info + sip_call_id
 
@@ -112,10 +113,11 @@ message DialSipReq {
 
 ## Trunk 管理
 
-Trunk 是 LiveKit 侧的 SIP 出站配置，**不持久化到数据库**：
-- 一个 SIP 供应商对应一个 trunk，所有外呼复用
-- `ListSIPOutboundTrunk` 查询已有 trunk，复用第一个；没有才创建
-- 创建 trunk 时使用供应商配置（address、numbers、auth）
+Trunk 是 LiveKit 侧的 SIP 出站配置，由供应商管理接口创建并维护，**trunk ID 持久化在 `live_sip_providers.sip_trunk_id`**：
+- 创建供应商时调用 `CreateSIPOutboundTrunk` 创建 LiveKit outbound trunk，并把返回的 trunk ID 写入供应商记录
+- 更新供应商配置时先删除旧 trunk，再按新配置创建 trunk 并更新 `sip_trunk_id`
+- 删除供应商时同步删除关联的 LiveKit trunk
+- `DialSipLogic` 直接使用供应商已保存的 `SipTrunkId` 发起外呼；`sip_trunk_id` 为空时报错
 
 ### Trunk 与供应商的关系
 
@@ -125,11 +127,12 @@ SipProvider（DB）          Trunk（LiveKit 侧）
 │ code: freeswitch│       │ address:        │
 │ address:        │──────►│ freeswitch:5080 │
 │   freeswitch:5080│      │ numbers: ["1000"]│
-│ numbers: ["1000"]│      │ auth: ...       │
+│ sip_trunk_id:   │──────►│ trunk ID        │
+│   ST_xxx        │      │ auth: ...       │
 └─────────────────┘       └─────────────────┘
 ```
 
-供应商配置存在 DB，trunk 配置存在 LiveKit。DialSipLogic 从 DB 读供应商配置，然后创建/复用 trunk。
+供应商配置和关联 trunk ID 存在 DB，trunk 本身存在 LiveKit；拨号时直接从 DB 读取供应商及其 `sip_trunk_id`。
 
 ## SIP 协议交互
 
@@ -213,7 +216,7 @@ services:
       - "11000-11100:11000-11100/udp"
 ```
 
-供应商配置通过 `CreateSipProvider` API 写入 DB，trunk 自动创建。
+供应商配置通过 `CreateSipProvider` API 写入 DB，同时创建 LiveKit outbound trunk 并持久化 `sip_trunk_id`。
 
 ## 常见问题
 

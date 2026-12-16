@@ -3,7 +3,7 @@
 32 个监视方向 `asduTypeId` 对应的从站模拟指令。`app/iecagent/internal/iec/iechandler.go` 已按本表实现，其他从站模拟器按同样的 `typeId + IOA + 值` 配置即可。
 
 - 统一 `coa=1`；下表省略 `conn`、`cot`、`coa` 参数。
-- 数值只用整数或布尔，不写小数；短浮点 `13/14/36` 也配整数（落库列仍是 `FLOAT`）。
+- 数值以整数或布尔为主；短浮点 `13/14/36` 使用 `123.456`（落库列是 `FLOAT`）。
 - 带时标类型用 CP24/CP56；`_NA_1`、`M_ME_ND_1`、`M_PS_NA_1` 不带时标。
 - 控制方向（`C_*`，45~64、100~107）和 `M_EI_NA_1`(70) 不落库，不需要配置。
 
@@ -30,9 +30,9 @@
 | 17 | 11 | M_ME_NB_1 | 标度化遥测，不带时标 | `asdu.MeasuredValueScaled` | 600 | `100`（标度值） | 无 | `iec_measured_value_scaled` |
 | 18 | 12 | M_ME_TB_1 | 标度化遥测，CP24 时标 | `asdu.MeasuredValueScaledCP24Time2a` | 601 | `100`（标度值） | CP24 | `iec_measured_value_scaled` |
 | 19 | 35 | M_ME_TE_1 | 标度化遥测，CP56 时标 | `asdu.MeasuredValueScaledCP56Time2a` | 602 | `100`（标度值） | CP56 | `iec_measured_value_scaled` |
-| 20 | 13 | M_ME_NC_1 | 短浮点遥测，不带时标 | `asdu.MeasuredValueFloat` | 700 | `220`（工程值，不写小数） | 无 | `iec_measured_value_float` |
-| 21 | 14 | M_ME_TC_1 | 短浮点遥测，CP24 时标 | `asdu.MeasuredValueFloatCP24Time2a` | 701 | `220`（工程值，不写小数） | CP24 | `iec_measured_value_float` |
-| 22 | 36 | M_ME_TF_1 | 短浮点遥测，CP56 时标 | `asdu.MeasuredValueFloatCP56Time2a` | 702 | `220`（工程值，不写小数） | CP56 | `iec_measured_value_float` |
+| 20 | 13 | M_ME_NC_1 | 短浮点遥测，不带时标 | `asdu.MeasuredValueFloat` | 700 | `123.456`（工程值） | 无 | `iec_measured_value_float` |
+| 21 | 14 | M_ME_TC_1 | 短浮点遥测，CP24 时标 | `asdu.MeasuredValueFloatCP24Time2a` | 701 | `123.456`（工程值） | CP24 | `iec_measured_value_float` |
+| 22 | 36 | M_ME_TF_1 | 短浮点遥测，CP56 时标 | `asdu.MeasuredValueFloatCP56Time2a` | 702 | `123.456`（工程值） | CP56 | `iec_measured_value_float` |
 | 23 | 15 | M_IT_NA_1 | 累计量，不带时标 | `asdu.IntegratedTotals` | 800 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | 无 | `iec_integrated_totals` |
 | 24 | 16 | M_IT_TA_1 | 累计量，CP24 时标 | `asdu.IntegratedTotalsCP24Time2a` | 801 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | CP24 | `iec_integrated_totals` |
 | 25 | 37 | M_IT_TB_1 | 累计量，CP56 时标 | `asdu.IntegratedTotalsCP56Time2a` | 802 | `CounterReading=999`（计数器读数），`SeqNumber=1`（顺序号） | CP56 | `iec_integrated_totals` |
@@ -66,7 +66,7 @@
 | `M_EP_*`(17/18/19/38/39/40) | `msec` 是动作相对时间，不是绝对时间，必须配置。 |
 | `M_EP_TB_1/TE_1`(18/39) | `event` 由 ieccaller 展开为 `gs/sl1/sl2/sl3/sie/srd/res1/res2` 落库，`SEPGeneralStart` 对应 `gs=true`。 |
 | `M_EP_TC_1/TF_1`(19/40) | `oci` 由 ieccaller 展开为 `gc/cl1/cl2/cl3/res1/res2/res3/res4` 落库，`OCIGeneralCommand` 对应 `gc=true`。 |
-| `M_ME_NC_1/TC/TF`(13/14/36) | 协议是短浮点，模拟器填整数 `220` 即可，落库列是 `FLOAT`。 |
+| `M_ME_NC_1/TC/TF`(13/14/36) | 协议是短浮点，模拟器发送 `123.456`，落库列是 `FLOAT`。 |
 | `M_IT_*`(15/16/37) | 值是一个对象，至少配 `counterReading`（计数器读数）和 `seqNumber`（顺序号）。 |
 | `M_ST_*`(5/6/32) | `Val` 范围 -64~63；`HasTransient=true` 表示设备处于瞬变状态。 |
 

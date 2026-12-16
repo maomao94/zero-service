@@ -36,7 +36,7 @@
     "ioa": 2001,
     "value": true,
     "qds": 0,
-    "qdsDesc": "QDS(00000000)[]",
+    "qdsDesc": "QDS(00000000)[QDSGood]",
     "ov": false,
     "bl": false,
     "sb": false,
@@ -75,7 +75,7 @@
 | `asdu` | string | 104 类型英文名，例如 `M_SP_NA_1`。 |
 | `asduTypeId` | int | 104 类型标识符，例如 `1`。完整映射见[第 2 节](#2-asdu-类型映射表)。 |
 | `pointType` | int | 业务汇总分类编号，例如 `0`。 |
-| `coa` | uint | 公共地址，范围通常为 1 至 65534，65535 为全局地址。 |
+| `coa` | uint | 公共地址，有效范围 1 至 65535；0 为无效公共地址会被拒绝，65535 通常用作全局地址。 |
 | `cot` | int | 传送原因（COT），直接取自 ASDU 报文，不做名称映射；`3`=突发/自发（真实变化），`20`=响应站召唤（总召唤快照）。 |
 | `body` | object | 信息体对象，结构随 `asduTypeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
 | `time` | string | ieccaller 推送时间，由服务端写入。 |
@@ -199,7 +199,7 @@ device_123/alarm/M_SP_NA_1
 | `delete_time` / `is_deleted` | timestamp / int | 旧系统兼容软删除字段，查询只返回 `is_deleted=0` 的记录。 |
 | `create_user` / `update_user` / `dept_code` | string | 审计与机构字段。创建/更新时 `create_user`、`update_user` 由服务端从 gRPC metadata 身份自动写入（`user-id`，开放平台经 opengtw/openapi 调用时为 `app-id`），删除时写入 `update_user`；`dept_code` 由调用方传入。 |
 | `station` | string | 业务站点标识，仅用于筛选/展示，不参与唯一键。 |
-| `link_key` | string | 链路业务键，用户手动维护的稳定身份锚点；由 `EnsureByAddr` 从首条 ASDU 的 `linkKey` 回填。 |
+| `link_key` | string | 链路业务键，用户手动维护的稳定身份锚点；首次收到该点位 ASDU 时由采集侧从首条 ASDU 的 `linkKey` 补建映射。 |
 | `link_id` | string | 链路技术标识，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
 | `host` | string | 从站 IP 或域名。 |
 | `port` | int | 从站端口。 |
@@ -299,7 +299,7 @@ device_123/alarm/M_SP_NA_1
 
 1. 解析先按 `asduTypeId` 选结构体，再按 `pointType` 归类，不要用 `asdu` 字符串做分支。
 2. 品质字按模型族处理：状态量和模拟量用 QDS（`ov/bl/sb/nt/iv`），保护事件用 QDP（`ei/bl/sb/nt/iv`），累计量的 `isInvalid`、`hasCarry`、`isAdjusted` 在 `value` 内部。
-3. 位串类（`BitString32Info`、`PackedSinglePointWithSCDInfo`、`PackedOutputCircuitInfo`、`PackedStartEventsOfProtectionEquipmentInfo`）平台只做字段展开，不拆成多条消息；`BitString32Info` 已给出 `bsi`，`PackedSinglePointWithSCDInfo` 已给出 `st`/`cd`，`PackedOutputCircuitInfo` 已给出 `gc/cl1/cl2/cl3/res1/res2/res3/res4`，`PackedStartEventsOfProtectionEquipmentInfo` 已给出 `gs/sl1/sl2/sl3/sie/srd/res1/res2`，消费方直接读取展开字段即可，需要原始掩码时再用 `value`/`scd`/`oci`/`event`。
+3. 位串类（`BitString32Info`、`PackedSinglePointWithSCDInfo`、`PackedOutputCircuitInfo`、`PackedStartEventsOfProtectionEquipmentInfo`；Body 结构体对应 `PackedOutputCircuitInfoInfo`）平台只做字段展开，不拆成多条消息；`BitString32Info` 已给出 `bsi`，`PackedSinglePointWithSCDInfo` 已给出 `st`/`cd`，`PackedOutputCircuitInfo` 已给出 `gc/cl1/cl2/cl3/res1/res2/res3/res4`，`PackedStartEventsOfProtectionEquipmentInfo` 已给出 `gs/sl1/sl2/sl3/sie/srd/res1/res2`，消费方直接读取展开字段即可，需要原始掩码时再用 `value`/`scd`/`oci`/`event`。
 4. 中文名不进入消息体，业务侧调用 `ListTypeCh` 拉取全量映射后，按 `asduTypeId` 或 `pointType` 查表；类型下拉/多选直接用 `ListPointTypeCh` 的 pointType 维度枚举（含 monitoring 标记与 ASDU 覆盖数）。
 
 ### 2.2 类型明细
@@ -390,7 +390,7 @@ device_123/alarm/M_SP_NA_1
   "ioa": 2002,
   "value": 2,
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -421,7 +421,7 @@ device_123/alarm/M_SP_NA_1
     "hasTransient": false
   },
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -450,7 +450,7 @@ device_123/alarm/M_SP_NA_1
   "value": 16384,
   "nva": 0.5,
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -478,7 +478,7 @@ device_123/alarm/M_SP_NA_1
   "ioa": 4002,
   "value": 500,
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -506,7 +506,7 @@ device_123/alarm/M_SP_NA_1
   "value": 220,
   "bsi": "00000000000000000000000011011100",
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -539,7 +539,7 @@ device_123/alarm/M_SP_NA_1
   "ioa": 4004,
   "value": 220.5,
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,
@@ -634,7 +634,7 @@ device_123/alarm/M_SP_NA_1
   "res1": false,
   "res2": false,
   "qdp": 0,
-  "qdpDesc": "QDP(00000000)[]",
+  "qdpDesc": "QDP(00000000)[QDPGood]",
   "ei": false,
   "bl": false,
   "sb": false,
@@ -683,7 +683,7 @@ device_123/alarm/M_SP_NA_1
   "res3": false,
   "res4": false,
   "qdp": 0,
-  "qdpDesc": "QDP(00000000)[]",
+  "qdpDesc": "QDP(00000000)[QDPGood]",
   "ei": false,
   "bl": false,
   "sb": false,
@@ -725,7 +725,7 @@ device_123/alarm/M_SP_NA_1
   "st": "1111111100001111",
   "cd": "0000000000000000",
   "qds": 0,
-  "qdsDesc": "QDS(00000000)[]",
+  "qdsDesc": "QDS(00000000)[QDSGood]",
   "ov": false,
   "bl": false,
   "sb": false,

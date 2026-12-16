@@ -34,7 +34,7 @@ export OPENVIKING_API_KEY="<user key>"
 
 **Web Studio**：<http://localhost:1933/studio>，浏览器查看/管理记忆，连接时填 Server URL 与 user key。
 
-## MCP 工具（24 个，OpenCode 中带 `openviking_` 前缀）
+## MCP 工具（28 个，OpenCode 中带 `openviking_` 前缀）
 
 ### 检索
 
@@ -48,6 +48,8 @@ export OPENVIKING_API_KEY="<user key>"
 | `openviking_grep` | 精确文本/正则搜索 |
 | `openviking_glob` | 文件名模式匹配 |
 | `openviking_download` | 获取单个文件原始字节的短期下载链接 |
+| `openviking_rule_search` | 按任务上下文检索适用的 OpenViking Rules |
+| `openviking_session_history` | 检索或读取已保存会话记录 |
 
 检索可以限定范围（`target_uri`），例如只在 zero-service 契约内搜：
 
@@ -64,6 +66,8 @@ openviking_find query="handler 分层职责" target_uri="viking://resources/proj
 | `openviking_edit` | 对已有 `viking://` 文件做精确字符串替换 |
 | `openviking_add_resource` | 导入 URL / 本地文件 / 目录（生成摘要与向量） |
 | `openviking_forget` | 永久删除一个 URI（需确认） |
+| `openviking_find_mcp_tools` | 按意图语义检索可用的 MCP 工具定义 |
+| `openviking_invoke_mcp_tool` | 通过返回的 tool URI 调用 MCP 工具 |
 
 ### 运维
 

@@ -233,7 +233,8 @@ message SendBitstringCommandReq {
 }
 
 message PbDevicePointMapping {
-  int64 id = 1 [json_name = "id"];
+  // 主键 ID，关系库字符串 UUID。
+  string id = 1 [json_name = "id"];
   string create_time = 2 [json_name = "createTime"];
   string update_time = 3 [json_name = "updateTime"];
   string create_user = 4 [json_name = "createUser"];
