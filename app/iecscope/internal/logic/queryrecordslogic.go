@@ -51,6 +51,18 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	if err != nil {
 		return nil, err
 	}
+	cots, err := normalizeRecordCOTs(in.GetCots())
+	if err != nil {
+		return nil, err
+	}
+	linkIDs, err := normalizeRecordLinkIDs(in.GetLinkIds())
+	if err != nil {
+		return nil, err
+	}
+	businessTypes, err := normalizeRecordBusinessTypes(in.GetBusinessTypes())
+	if err != nil {
+		return nil, err
+	}
 	if len(pointIDs) == 0 &&
 		(strings.TrimSpace(in.GetStartTime()) == "" || strings.TrimSpace(in.GetEndTime()) == "") {
 		return nil, paramMissing("未指定 pointIds 时必须指定 startTime 和 endTime")
@@ -92,8 +104,17 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	if stationID := strings.TrimSpace(in.GetStationId()); stationID != "" {
 		query = query.Where(goqu.C("tag_station").Eq(stationID))
 	}
+	if len(linkIDs) > 0 {
+		query = query.Where(goqu.C("tag_link_id").In(linkIDs))
+	}
+	if len(businessTypes) > 0 {
+		query = query.Where(goqu.C("tag_business_type").In(businessTypes))
+	}
 	if len(pointIDs) > 0 {
 		query = query.Where(goqu.C("tag_point_id").In(pointIDs))
+	}
+	if len(cots) > 0 {
+		query = query.Where(goqu.C("cot").In(cots))
 	}
 	if valueFilter.eqBool != nil {
 		// 布尔条件用 = TRUE/FALSE 字面量：goqu 的 Eq(bool) 会渲染成 IS TRUE/IS FALSE，
@@ -203,6 +224,86 @@ func normalizeRecordPointIDs(pointIDs []string) ([]string, error) {
 		}
 		seen[pointID] = struct{}{}
 		out = append(out, pointID)
+	}
+	return out, nil
+}
+
+// normalizeRecordCOTs 校验并去重传送原因过滤集合。
+//
+// 只校验协议有效范围（0~47），不校验是否为字典已定义项：过滤条件由前端
+// 按字典自行定义，传保留位最多查不到数据，不阻断查询。
+func normalizeRecordCOTs(cots []int32) ([]int32, error) {
+	if len(cots) == 0 {
+		return nil, nil
+	}
+	if len(cots) > maxRecordCOTValues {
+		return nil, paramRange("cots 最多 %d 个", maxRecordCOTValues)
+	}
+	seen := make(map[int32]struct{}, len(cots))
+	out := make([]int32, 0, len(cots))
+	for _, cot := range cots {
+		if cot < 0 || cot > maxCOTValue {
+			return nil, paramRange("cots 取值必须在 0~%d 之间", maxCOTValue)
+		}
+		if _, ok := seen[cot]; ok {
+			continue
+		}
+		seen[cot] = struct{}{}
+		out = append(out, cot)
+	}
+	return out, nil
+}
+
+// normalizeRecordLinkIDs 校验并去重装置（链路）过滤集合，校验口径与 Scope 一致。
+func normalizeRecordLinkIDs(linkIDs []string) ([]string, error) {
+	if len(linkIDs) == 0 {
+		return nil, nil
+	}
+	if len(linkIDs) > maxLinkIDs {
+		return nil, paramRange("linkIds 最多 %d 个", maxLinkIDs)
+	}
+	seen := make(map[string]struct{}, len(linkIDs))
+	out := make([]string, 0, len(linkIDs))
+	for _, linkID := range linkIDs {
+		linkID = strings.TrimSpace(linkID)
+		if linkID == "" {
+			continue
+		}
+		if !util.ValidLinkID(linkID) {
+			return nil, paramInvalid("linkIds 包含非法 linkId")
+		}
+		if _, ok := seen[linkID]; ok {
+			continue
+		}
+		seen[linkID] = struct{}{}
+		out = append(out, linkID)
+	}
+	return out, nil
+}
+
+// normalizeRecordBusinessTypes 校验并去重业务类型过滤集合，校验口径与 Scope 一致。
+func normalizeRecordBusinessTypes(businessTypes []string) ([]string, error) {
+	if len(businessTypes) == 0 {
+		return nil, nil
+	}
+	if len(businessTypes) > maxBusinessTypes {
+		return nil, paramRange("businessTypes 最多 %d 个", maxBusinessTypes)
+	}
+	seen := make(map[string]struct{}, len(businessTypes))
+	out := make([]string, 0, len(businessTypes))
+	for _, businessType := range businessTypes {
+		businessType = strings.TrimSpace(businessType)
+		if businessType == "" {
+			continue
+		}
+		if len(businessType) > util.BusinessTypeMaxBytes {
+			return nil, paramInvalid("businessTypes 单项长度不能超过 %d", util.BusinessTypeMaxBytes)
+		}
+		if _, ok := seen[businessType]; ok {
+			continue
+		}
+		seen[businessType] = struct{}{}
+		out = append(out, businessType)
 	}
 	return out, nil
 }

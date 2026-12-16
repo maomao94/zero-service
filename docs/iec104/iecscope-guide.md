@@ -421,7 +421,10 @@ FROM iec104.iec_measured_value_float
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
   AND tag_station = '<station_id>'                       -- 可选
+  AND tag_link_id IN ('<link_id_1>')                      -- 可选
+  AND tag_business_type IN ('<business_type>')            -- 可选
   AND tag_point_id IN ('<point_id_1>', '<point_id_2>')   -- point_ids 为空时省略
+  AND cot IN (3, 20)                                      -- 传送原因多选，可选
   AND ioa_value > 0                                       -- 数值区间，可选
 ORDER BY ts DESC, tag_point_id DESC
 LIMIT <page_size + 1>;
@@ -429,7 +432,8 @@ LIMIT <page_size + 1>;
 
 `point_type` 必填：类型直接决定超表与主值列，服务不再反查 `information_schema.ins_tags`。
 `point_ids` 最多 200 个，为空表示查询该类型下全部点位，此时必须同时指定起止时间，避免整表无界扫描。
-`station_id` 可选，按 `tag_station` 过滤；不指定点位时可把整类查询限定在站内，避免跨站扫描。
+`station_id` 可选，按 `tag_station` 过滤；`link_ids` 可选，多选装置（最多 100 个）；`business_types` 可选，多选业务类型（最多 50 个）；三者在不指定点位时同样生效，把整类查询限定在指定范围内，避免跨站扫描。
+`cots` 可选，多选传送原因数值列表（取值 0~47，最多 64 个），空表示全部；选项与文案由前端字典自行定义。
 
 分页游标是 `(ts, point_id)` 复合键：多点位时同一采集周期的多条记录 `ts` 相同，
 只用 `ts` 做 keyset 会跳过同时间的其他点位。正序按 `ts ASC, tag_point_id ASC` 翻页，

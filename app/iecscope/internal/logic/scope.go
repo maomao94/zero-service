@@ -44,6 +44,9 @@ const (
 	maxRecordsPageSize     = 1000
 	// maxRecordsPointIDs 原始记录单次查询允许指定的点位上限。
 	maxRecordsPointIDs = 200
+	// maxRecordCOTValues / maxCOTValue 原始记录传送原因过滤上限与合法取值范围（0~47）。
+	maxRecordCOTValues = 64
+	maxCOTValue        = 47
 	// defaultEnergyPageSize / maxEnergyPageSize 累计量与模拟量统计分页默认值与上限。
 	defaultEnergyPageSize = 500
 	maxEnergyPageSize     = 2000

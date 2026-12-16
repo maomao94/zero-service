@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
-import { SearchOutlined, ReloadOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -600,9 +600,6 @@ export function PointsPage(props: Props) {
           <Space>
             <Button type="primary" icon={<SearchOutlined />} onClick={() => void query(1)} loading={loading}>
               查询点位
-            </Button>
-            <Button icon={<ReloadOutlined />} onClick={() => void query(pageNum)} loading={loading}>
-              刷新
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreateModal}>
               新增点位映射
