@@ -12,7 +12,6 @@ import {
   Space,
   Spin,
   Statistic,
-  Table,
   Tabs,
   Tag,
   message,
@@ -23,7 +22,7 @@ import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { SeriesPoint } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable } from '../components'
 import {
   SERIES_INTERVALS,
   formatSpan,
@@ -802,7 +801,7 @@ export function SeriesPage(props: Props) {
                         />
                         <span style={{ color: '#888', fontSize: 12 }}>表格仅包含已加载数据</span>
                       </Space>
-                      <Table
+                      <ResizableTable
                         columns={tableColumns}
                         dataSource={tableRows}
                         size="small"
@@ -825,7 +824,7 @@ export function SeriesPage(props: Props) {
                       <div style={{ marginBottom: 8, color: '#888', fontSize: 12 }}>
                         汇总基于已加载数据计算；降采样模式下为聚合点统计，不代表原始采样级极值。
                       </div>
-                      <Table
+                      <ResizableTable
                         columns={summaryColumns}
                         dataSource={summaries}
                         size="small"

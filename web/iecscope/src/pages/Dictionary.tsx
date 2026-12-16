@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react'
-import { Card, Table, Tabs, Spin, message } from 'antd'
+import { Card, Tabs, Spin, message } from 'antd'
 import { BookOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DictionaryCategory } from '../types'
-import { EllipsisText } from '../components'
+import { EllipsisText, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -107,7 +107,7 @@ export function DictionaryPage(props: Props) {
                   <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16 }}>
                     {cat.name} <code style={{ fontSize: '13px', color: '#666', marginLeft: 8 }}>{cat.code}</code>
                   </h3>
-                  <Table
+                  <ResizableTable
                     columns={columns}
                     dataSource={cat.items}
                     rowKey={(row) => `${row.code}-${row.value}`}

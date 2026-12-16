@@ -11,7 +11,6 @@ import {
   Space,
   Statistic,
   Switch,
-  Table,
   Tag,
   Tooltip,
   message,
@@ -21,7 +20,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatCount } from '../types'
-import { DangerConfirmModal } from '../components'
+import { DangerConfirmModal, ResizableTable } from '../components'
 
 // DataMetricsStatus 与 proto 枚举对应。
 // openapi 的 protojson 默认把枚举序列化为名称字符串，直接 gRPC 调试时可能是数字，
@@ -527,7 +526,7 @@ export function StoragePage(props: Props) {
           </span>
         }
       >
-        <Table<StableStats>
+        <ResizableTable<StableStats>
           rowKey="stable"
           size="middle"
           loading={loading}

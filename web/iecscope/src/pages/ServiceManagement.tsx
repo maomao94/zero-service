@@ -11,7 +11,6 @@ import {
   Select,
   Space,
   Statistic,
-  Table,
   Tabs,
   Tag,
   Tooltip,
@@ -32,7 +31,7 @@ import {
 import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { DangerConfirmModal, EllipsisText } from '../components'
+import { DangerConfirmModal, EllipsisText, ResizableTable } from '../components'
 import { ContainerLogsModal } from '../components/ContainerLogsModal'
 import { ContainerDetailView } from '../components/ContainerDetailView'
 import { PodKeyValues, PodStringList } from '../components/PodInfoBlocks'
@@ -743,7 +742,7 @@ export function ServiceManagementPage(props: Props) {
                     </div>
                   </div>
 
-                  <Table
+                  <ResizableTable
                     columns={podColumns}
                     dataSource={pods}
                     rowKey={(record) => record.id}
@@ -802,7 +801,7 @@ export function ServiceManagementPage(props: Props) {
                     </div>
                   </div>
 
-                  <Table
+                  <ResizableTable
                     columns={imageColumns}
                     dataSource={images}
                     rowKey={(record) => record.id}

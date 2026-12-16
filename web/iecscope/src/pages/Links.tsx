@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Card, Table, Button, Space, Statistic, Row, Col, Tooltip, message } from 'antd'
+import { Card, Button, Space, Statistic, Row, Col, Tooltip, message } from 'antd'
 import { SearchOutlined, LinkOutlined, ThunderboltOutlined, SendOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
-import { LinkCommandModal, LINK_COMMAND_DEFS, StationSelect } from '../components'
+import { LinkCommandModal, LINK_COMMAND_DEFS, StationSelect, ResizableTable } from '../components'
 import type { LinkCommandDef } from '../components'
 
 interface Props {
@@ -159,7 +159,7 @@ export function LinksPage(props: Props) {
       )}
 
       <Card title={`装置目录（${items.length}）`}>
-        <Table
+        <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey="linkId"
