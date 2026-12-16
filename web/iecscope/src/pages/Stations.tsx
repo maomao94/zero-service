@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Table, Button, Input, Space, Statistic, Row, Col, message } from 'antd'
+import { Card, Table, Button, Input, Space, Statistic, Row, Col, Tooltip, message } from 'antd'
 import {
   SearchOutlined,
   LinkOutlined,
@@ -81,36 +81,39 @@ export function StationsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 300,
+      width: 112,
       fixed: 'right',
       render: (_, record) => (
-        <Space size={0}>
-          <Button
-            type="link"
-            size="small"
-            icon={<LinkOutlined />}
-            onClick={() => props.onOpenLinks(record.stationId)}
-          >
-            查看装置
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<ThunderboltOutlined />}
-            disabled={record.linkCount < 1}
-            onClick={() => setPending({ def: LINK_COMMAND_DEFS.test, station: record })}
-          >
-            测试命令
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<SendOutlined />}
-            disabled={record.linkCount < 1}
-            onClick={() => setPending({ def: LINK_COMMAND_DEFS.interrogation, station: record })}
-          >
-            总召唤
-          </Button>
+        <Space size={4}>
+          <Tooltip title="查看装置">
+            <Button
+              type="text"
+              aria-label="查看装置"
+              size="small"
+              icon={<LinkOutlined />}
+              onClick={() => props.onOpenLinks(record.stationId)}
+            />
+          </Tooltip>
+          <Tooltip title="测试命令">
+            <Button
+              type="text"
+              aria-label="测试命令"
+              size="small"
+              icon={<ThunderboltOutlined />}
+              disabled={record.linkCount < 1}
+              onClick={() => setPending({ def: LINK_COMMAND_DEFS.test, station: record })}
+            />
+          </Tooltip>
+          <Tooltip title="总召唤">
+            <Button
+              type="text"
+              aria-label="总召唤"
+              size="small"
+              icon={<SendOutlined />}
+              disabled={record.linkCount < 1}
+              onClick={() => setPending({ def: LINK_COMMAND_DEFS.interrogation, station: record })}
+            />
+          </Tooltip>
         </Space>
       ),
     },

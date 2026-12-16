@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Table, Button, Space, Statistic, Row, Col, message } from 'antd'
+import { Card, Table, Button, Space, Statistic, Row, Col, Tooltip, message } from 'antd'
 import { SearchOutlined, LinkOutlined, ThunderboltOutlined, SendOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
@@ -82,36 +82,39 @@ export function LinksPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 300,
+      width: 112,
       fixed: 'right',
       render: (_, record) => (
-        <Space size={0}>
-          <Button
-            type="link"
-            size="small"
-            icon={<LinkOutlined />}
-            onClick={() => props.onOpenPoints(record.stationId, record.linkId)}
-          >
-            查看点位
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<ThunderboltOutlined />}
-            disabled={!record.host}
-            onClick={() => setPending({ def: LINK_COMMAND_DEFS.test, link: record })}
-          >
-            测试命令
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<SendOutlined />}
-            disabled={!record.host}
-            onClick={() => setPending({ def: LINK_COMMAND_DEFS.interrogation, link: record })}
-          >
-            总召唤
-          </Button>
+        <Space size={4}>
+          <Tooltip title="查看点位">
+            <Button
+              type="text"
+              aria-label="查看点位"
+              size="small"
+              icon={<LinkOutlined />}
+              onClick={() => props.onOpenPoints(record.stationId, record.linkId)}
+            />
+          </Tooltip>
+          <Tooltip title="测试命令">
+            <Button
+              type="text"
+              aria-label="测试命令"
+              size="small"
+              icon={<ThunderboltOutlined />}
+              disabled={!record.host}
+              onClick={() => setPending({ def: LINK_COMMAND_DEFS.test, link: record })}
+            />
+          </Tooltip>
+          <Tooltip title="总召唤">
+            <Button
+              type="text"
+              aria-label="总召唤"
+              size="small"
+              icon={<SendOutlined />}
+              disabled={!record.host}
+              onClick={() => setPending({ def: LINK_COMMAND_DEFS.interrogation, link: record })}
+            />
+          </Tooltip>
         </Space>
       ),
     },

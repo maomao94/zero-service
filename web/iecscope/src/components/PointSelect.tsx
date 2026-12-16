@@ -236,7 +236,6 @@ export function PointSelect(props: PointSelectProps) {
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap',
                     }}
-                    title={p.pointName}
                   >
                     点位名称：{p.pointName}
                   </Tag>

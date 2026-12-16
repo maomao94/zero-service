@@ -23,10 +23,10 @@ import {
   message,
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { CopyOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons'
+import { CopyOutlined, ImportOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons'
 import { ApiError, describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { LinkSelect, StationSelect } from '../components'
+import { LinkSelect, StationSelect, EllipsisText } from '../components'
 import { copyText } from '../lib/clipboard'
 import type { LinkItem } from '../types'
 
@@ -753,7 +753,11 @@ export function CommandsPage(props: Props) {
         </Space>
       ),
     },
-    { title: '目标', dataIndex: 'target', ellipsis: true },
+    {
+      title: '目标',
+      dataIndex: 'target',
+      render: (value?: string) => (value ? <EllipsisText text={value} label="目标" /> : '-'),
+    },
     {
       title: '结果',
       key: 'result',
@@ -769,20 +773,27 @@ export function CommandsPage(props: Props) {
     {
       title: '操作',
       key: 'actions',
-      width: 180,
+      width: 96,
       render: (_, row) => (
         <Space size={4}>
-          <Button size="small" type="link" onClick={() => fillFromRecord(row)}>
-            填入
-          </Button>
-          <Button
-            size="small"
-            type="link"
-            icon={<CopyOutlined />}
-            onClick={() => void copyText(JSON.stringify(row.payload, null, 2), '请求 JSON')}
-          >
-            复制
-          </Button>
+          <Tooltip title="填入表单">
+            <Button
+              type="text"
+              aria-label="填入"
+              size="small"
+              icon={<ImportOutlined />}
+              onClick={() => fillFromRecord(row)}
+            />
+          </Tooltip>
+          <Tooltip title="复制请求 JSON">
+            <Button
+              type="text"
+              aria-label="复制请求 JSON"
+              size="small"
+              icon={<CopyOutlined />}
+              onClick={() => void copyText(JSON.stringify(row.payload, null, 2), '请求 JSON')}
+            />
+          </Tooltip>
         </Space>
       ),
     },
