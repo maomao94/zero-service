@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined } from '@ant-design/icons'
+import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert, Descriptions } from 'antd'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointMappingItem, StationItem, LinkItem, TableSummary } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, DangerConfirmModal } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, EllipsisText, DangerConfirmModal } from '../components'
 
 interface Props {
   settings: Settings
@@ -33,6 +33,7 @@ export function PointsPage(props: Props) {
   const [modalVisible, setModalVisible] = useState(false)
   const [editMode, setEditMode] = useState(false)
   const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
+  const [detailRecord, setDetailRecord] = useState<PointMappingItem | null>(null)
   const [form] = Form.useForm()
   // 弹窗内场站是动态字段，getFieldValue 不会触发重渲染；用 useWatch 保证切换场站后设备/装置下拉同步刷新。
   const watchedStation = Form.useWatch('station', form)
@@ -368,8 +369,7 @@ export function PointsPage(props: Props) {
       dataIndex: 'pointName',
       key: 'pointName',
       width: 180,
-      ellipsis: true,
-      render: (text) => text || '',
+      render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : ''),
     },
     {
       title: '场站',
@@ -480,41 +480,49 @@ export function PointsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 280,
+      width: 150,
       fixed: 'right',
       render: (_, record) => (
-        <Space size={0}>
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => openEditModal(record)}
-          >
-            编辑
-          </Button>
+        <Space size={4}>
+          <Tooltip title="编辑">
+            <Button
+              type="text"
+              aria-label="编辑"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => openEditModal(record)}
+            />
+          </Tooltip>
+          <Tooltip title="详情">
+            <Button
+              type="text"
+              aria-label="详情"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => setDetailRecord(record)}
+            />
+          </Tooltip>
           <Tooltip title={record.pointId ? '清空该点位子表数据，保留子表结构与标签' : '该映射缺少点位 ID，无法定位子表'}>
             <Button
-              type="link"
+              type="text"
+              aria-label="清空数据"
               size="small"
               danger
               icon={<ClearOutlined />}
               disabled={!record.pointId}
               onClick={() => openClearSubtable(record)}
-            >
-              清空数据
-            </Button>
+            />
           </Tooltip>
           <Tooltip title={record.pointId ? '删除该点位在时序库中的子表及全部数据' : '该映射缺少点位 ID，无法定位子表'}>
             <Button
-              type="link"
+              type="text"
+              aria-label="删除点表"
               size="small"
               danger
               icon={<DeleteOutlined />}
               disabled={!record.pointId}
               onClick={() => openDeleteSubtable(record)}
-            >
-              删除点表
-            </Button>
+            />
           </Tooltip>
         </Space>
       ),
@@ -823,6 +831,60 @@ export function PointsPage(props: Props) {
             </Form.Item>
           )}
         </Form>
+      </Modal>
+
+      {/* 点位映射详情对话框 */}
+      <Modal
+        title="点位映射详情"
+        open={!!detailRecord}
+        onCancel={() => setDetailRecord(null)}
+        footer={null}
+        width={760}
+      >
+        {detailRecord && (
+          <Descriptions
+            bordered
+            size="small"
+            column={2}
+            items={[
+              { key: 'pointId', label: '点位ID', children: <code>{detailRecord.pointId || '-'}</code>, span: 2 },
+              { key: 'pointName', label: '点位名称', children: detailRecord.pointName || '-', span: 2 },
+              { key: 'stationId', label: '场站', children: detailRecord.stationId || '-' },
+              { key: 'linkKey', label: '装置业务键', children: <code>{detailRecord.linkKey || '-'}</code> },
+              { key: 'deviceId', label: '设备ID', children: detailRecord.deviceId || '-' },
+              { key: 'deviceName', label: '设备名称', children: detailRecord.deviceName || '-' },
+              {
+                key: 'businessType',
+                label: '业务类型',
+                children: detailRecord.businessType
+                  ? (bizTypes.find((item) => item.code === detailRecord.businessType)?.name ?? detailRecord.businessType)
+                  : '-',
+              },
+              {
+                key: 'enablePush',
+                label: '允许推送',
+                children: (
+                  <span style={{ color: Number(detailRecord.enablePush) === 1 ? '#52c41a' : '#999' }}>
+                    {Number(detailRecord.enablePush) === 1 ? '是' : '否'}
+                  </span>
+                ),
+              },
+              { key: 'coa', label: 'COA', children: detailRecord.coa ?? '-' },
+              { key: 'ioa', label: 'IOA', children: detailRecord.ioa ?? '-' },
+              { key: 'host', label: '从站地址', children: detailRecord.host || '-' },
+              { key: 'port', label: '端口', children: detailRecord.port ?? '-' },
+              { key: 'deptCode', label: '机构编码', children: detailRecord.deptCode || '-' },
+              { key: 'description', label: '备注', children: detailRecord.description || '-', span: 2 },
+              { key: 'ext1', label: '扩展字段1', children: detailRecord.ext1 || '-' },
+              { key: 'ext2', label: '扩展字段2', children: detailRecord.ext2 || '-' },
+              { key: 'ext3', label: '扩展字段3', children: detailRecord.ext3 || '-' },
+              { key: 'ext4', label: '扩展字段4', children: detailRecord.ext4 || '-' },
+              { key: 'ext5', label: '扩展字段5', children: detailRecord.ext5 || '-' },
+              { key: 'createTime', label: '创建时间', children: detailRecord.createTime || '-' },
+              { key: 'updateTime', label: '更新时间', children: detailRecord.updateTime || '-' },
+            ]}
+          />
+        )}
       </Modal>
 
       {/* 删除点位子表确认对话框 */}

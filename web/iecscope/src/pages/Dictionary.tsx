@@ -5,6 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DictionaryCategory } from '../types'
+import { EllipsisText } from '../components'
 
 interface Props {
   settings: Settings
@@ -64,7 +65,7 @@ export function DictionaryPage(props: Props) {
       title: '说明',
       dataIndex: 'description',
       key: 'description',
-      ellipsis: true,
+      render: (value?: string) => (value ? <EllipsisText text={value} label="说明" /> : '-'),
     },
   ]
 

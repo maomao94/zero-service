@@ -32,7 +32,7 @@ import {
 import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { DangerConfirmModal } from '../components'
+import { DangerConfirmModal, EllipsisText } from '../components'
 import { ContainerLogsModal } from '../components/ContainerLogsModal'
 import { ContainerDetailView } from '../components/ContainerDetailView'
 import { PodKeyValues, PodStringList } from '../components/PodInfoBlocks'
@@ -341,12 +341,16 @@ export function ServiceManagementPage(props: Props) {
       dataIndex: 'name',
       key: 'name',
       width: 220,
-      ellipsis: true,
-      render: (value: string, record) => (
-        <code style={{ color: '#1677ff', cursor: 'pointer' }} onClick={() => setDetailPod(record)}>
-          {value}
-        </code>
-      ),
+      render: (value: string, record) =>
+        value ? (
+          <EllipsisText text={value} label="容器名称">
+            <code style={{ color: '#1677ff', cursor: 'pointer' }} onClick={() => setDetailPod(record)}>
+              {value}
+            </code>
+          </EllipsisText>
+        ) : (
+          '-'
+        ),
     },
     {
       title: 'CPU %',
@@ -397,8 +401,7 @@ export function ServiceManagementPage(props: Props) {
       dataIndex: 'image',
       key: 'image',
       width: 260,
-      ellipsis: true,
-      render: (value: string) => value || '-',
+      render: (value: string) => (value ? <EllipsisText text={value} label="镜像" /> : '-'),
     },
     {
       title: '端口',
@@ -498,12 +501,14 @@ export function ServiceManagementPage(props: Props) {
       dataIndex: 'id',
       key: 'id',
       width: 220,
-      ellipsis: true,
-      render: (value: string) => (
-        <Tooltip title={value}>
-          <code style={{ fontSize: 12 }}>{value.replace('sha256:', '').slice(0, 16)}</code>
-        </Tooltip>
-      ),
+      render: (value: string) =>
+        value ? (
+          <EllipsisText text={value} label="镜像 ID">
+            <code style={{ fontSize: 12 }}>{value.replace('sha256:', '')}</code>
+          </EllipsisText>
+        ) : (
+          '-'
+        ),
     },
     {
       title: '大小',

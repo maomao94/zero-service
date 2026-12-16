@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Card, Table, Button, Input, Space, Modal, Form, message } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined } from '@ant-design/icons'
+import { Card, Table, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
+import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem } from '../types'
-import { StationSelect, LinkSelect, PointSelect } from '../components'
+import { StationSelect, LinkSelect, PointSelect, EllipsisText } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -307,35 +307,38 @@ export function DevicesPage(props: Props) {
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 112,
       fixed: 'right',
       render: (_, record) => (
-        <Space size="small">
-          <Button
-            type="link"
-            size="small"
-            icon={<SearchOutlined />}
-            onClick={() => showDeviceDetails(record)}
-          >
-            详情
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => openEditModal(record)}
-          >
-            编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() => deleteDevice(record)}
-          >
-            删除
-          </Button>
+        <Space size={4}>
+          <Tooltip title="查看详情">
+            <Button
+              type="text"
+              aria-label="详情"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => showDeviceDetails(record)}
+            />
+          </Tooltip>
+          <Tooltip title="编辑">
+            <Button
+              type="text"
+              aria-label="编辑"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => openEditModal(record)}
+            />
+          </Tooltip>
+          <Tooltip title="删除">
+            <Button
+              type="text"
+              aria-label="删除"
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => deleteDevice(record)}
+            />
+          </Tooltip>
         </Space>
       ),
     },
@@ -545,8 +548,7 @@ export function DevicesPage(props: Props) {
               dataIndex: 'pointName',
               key: 'pointName',
               width: 180,
-              ellipsis: true,
-              render: (text) => text || '',
+              render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : ''),
             },
             {
               title: '点位类型',

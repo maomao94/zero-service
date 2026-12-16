@@ -1,13 +1,13 @@
 import { useRef, useState } from 'react'
-import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge } from 'antd'
-import { ThunderboltOutlined, CloseOutlined, CopyOutlined } from '@ant-design/icons'
+import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge, Tooltip } from 'antd'
+import { ThunderboltOutlined, CloseOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LatestItem, PointType } from '../types'
 import type { BodyFieldDef } from '../types'
 import { BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, ColumnTitle, ResizableTitle } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, EllipsisText, ColumnTitle, ResizableTitle } from '../components'
 import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -293,8 +293,7 @@ export function LivePage(props: Props) {
       key: 'pointName',
       width: 180,
       fixed: 'left',
-      ellipsis: true,
-      render: (value?: string) => value || '',
+      render: (value?: string) => (value ? <EllipsisText text={value} label="点位名称" /> : ''),
     })
 
     // 主值前置：不同点位类型的主值字段不同，统一放在基础头之前，
@@ -353,8 +352,10 @@ export function LivePage(props: Props) {
       dataIndex: ['record', 'businessType'],
       key: 'businessType',
       width: 120,
-      ellipsis: true,
-      render: (value: string) => businessTypeLabel(value),
+      render: (value: string) => {
+        const text = businessTypeLabel(value)
+        return text ? <EllipsisText text={text} label="业务类型" /> : '-'
+      },
     })
 
     // 公共头字段：点位类型、场站、装置、设备、COA
@@ -369,32 +370,31 @@ export function LivePage(props: Props) {
       dataIndex: ['record', 'stationId'],
       key: 'stationId',
       width: 100,
-      ellipsis: true,
-      render: (value) => value || '-',
+      render: (value) => (value ? <EllipsisText text={value} label="场站" /> : '-'),
     })
     columns.push({
       title: '装置',
       dataIndex: ['record', 'linkId'],
       key: 'linkId',
       width: 200,
-      ellipsis: true,
-      render: (value) => value || '-',
+      render: (value) => (value ? <EllipsisText text={value} label="装置" /> : '-'),
     })
     columns.push({
       title: '设备名称',
       dataIndex: ['record', 'deviceName'],
       key: 'deviceName',
       width: 140,
-      ellipsis: true,
-      render: (value) => value || '-',
+      render: (value) => (value ? <EllipsisText text={value} label="设备名称" /> : '-'),
     })
     columns.push({
       title: '设备ID',
       dataIndex: ['record', 'deviceId'],
       key: 'deviceId',
       width: 170,
-      ellipsis: true,
-      render: (value) => (value === '__unassigned__' ? '未分配' : value || '-'),
+      render: (value) => {
+        const text = value === '__unassigned__' ? '未分配' : value || '-'
+        return text === '-' ? '-' : <EllipsisText text={text} label="设备ID" />
+      },
     })
     columns.push({
       title: <ColumnTitle label="公共地址" field="coa" />,
@@ -421,22 +421,29 @@ export function LivePage(props: Props) {
     columns.push({
       title: '操作',
       key: 'action',
-      width: 210,
+      width: 96,
       fixed: 'right',
       render: (_, item) => (
         <Space size={4}>
-          <Button type="link" size="small" onClick={() => setSelected(item)}>
-            详情
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<CopyOutlined />}
-            disabled={!item.record?.bodyRaw}
-            onClick={() => void copyText(item.record?.bodyRaw ?? '', 'bodyRaw')}
-          >
-            复制 bodyRaw
-          </Button>
+          <Tooltip title="查看详情">
+            <Button
+              type="text"
+              aria-label="详情"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => setSelected(item)}
+            />
+          </Tooltip>
+          <Tooltip title="复制 bodyRaw">
+            <Button
+              type="text"
+              aria-label="复制 bodyRaw"
+              size="small"
+              icon={<CopyOutlined />}
+              disabled={!item.record?.bodyRaw}
+              onClick={() => void copyText(item.record?.bodyRaw ?? '', 'bodyRaw')}
+            />
+          </Tooltip>
         </Space>
       ),
     })

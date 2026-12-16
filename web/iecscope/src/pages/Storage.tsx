@@ -16,7 +16,7 @@ import {
   Tooltip,
   message,
 } from 'antd'
-import { DatabaseOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
+import { BarChartOutlined, DatabaseOutlined, DeleteOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -360,25 +360,28 @@ export function StoragePage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 190,
+      width: 96,
       render: (_, item) => (
-        <Space size={8}>
-          <Button
-            size="small"
-            loading={rowLoading[item.stable]}
-            onClick={() => void refreshMetrics(item.stable)}
-          >
-            统计
-          </Button>
+        <Space size={4}>
+          <Tooltip title="重新统计该超表数据量">
+            <Button
+              type="text"
+              aria-label="统计"
+              size="small"
+              icon={<BarChartOutlined />}
+              loading={rowLoading[item.stable]}
+              onClick={() => void refreshMetrics(item.stable)}
+            />
+          </Tooltip>
           <Tooltip title="清空该超表下全部子表数据，保留表结构与标签">
             <Button
+              type="text"
+              aria-label="清空数据"
               size="small"
               danger
               icon={<DeleteOutlined />}
               onClick={() => setClearTarget(item)}
-            >
-              清空数据
-            </Button>
+            />
           </Tooltip>
         </Space>
       ),
