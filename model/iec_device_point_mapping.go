@@ -769,3 +769,19 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 	}
 	return &updated, nil
 }
+
+// Delete 物理删除点位映射（关系库真删除，不触碰时序库子表结构与历史数据）。
+// 真删除会释放 (link_id, coa, ioa) 与 point_id 唯一键，点位重新上报时可再次自动初始化映射。
+func (s *DevicePointMappingStore) Delete(ctx context.Context, id string) (*IecDevicePointMapping, error) {
+	var mapping IecDevicePointMapping
+	if err := s.db.WithContext(ctx).Where("id = ?", id).First(&mapping).Error; err != nil {
+		return nil, err
+	}
+	if err := s.db.WithContext(ctx).Unscoped().Delete(&mapping).Error; err != nil {
+		return nil, err
+	}
+	if mapping.PointId.Valid && mapping.PointId.String != "" {
+		_ = s.RemoveCache(ctx, mapping.PointId.String)
+	}
+	return &mapping, nil
+}

@@ -45,9 +45,11 @@ service IecCaller {
   // 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
   // 前端需做好配置引导：表单验证、默认值设置、重复创建检查
   rpc CreatePointMapping(CreatePointMappingReq) returns (CreatePointMappingRes);
-  // 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
-  // 注意：不提供删除功能，通过 enable_push=0 来禁用推送
+  // 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
   rpc UpdatePointMapping(UpdatePointMappingReq) returns (UpdatePointMappingRes);
+  // 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
+  // 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
+  rpc DeletePointMapping(DeletePointMappingReq) returns (DeletePointMappingRes);
   // 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
   rpc ListTypeCh(ListTypeChReq) returns (ListTypeChRes);
   // 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -571,4 +573,13 @@ message UpdatePointMappingReq {
 
 message UpdatePointMappingRes {
   PbDevicePointMapping mapping = 1 [json_name = "mapping"];
+}
+
+message DeletePointMappingReq {
+  // 主键 ID，必填。
+  string id = 1 [json_name = "id"];
+}
+
+// 点位映射删除响应（空消息，失败直接返回错误）。
+message DeletePointMappingRes {
 }

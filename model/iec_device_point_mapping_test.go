@@ -253,6 +253,55 @@ func TestUpdatePointMappingUnassignDeviceKeepsDeviceRow(t *testing.T) {
 	}
 }
 
+func TestDeletePointMappingHardDeletesAndAllowsReinitialize(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	mapping, err := store.Create(ctx, &IecDevicePointMapping{
+		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1, PointName: "待删除点位",
+	})
+	if err != nil {
+		t.Fatalf("create mapping error = %v", err)
+	}
+	pointID := mapping.PointId.String
+	store.cacheSet(mapping)
+	if _, ok := store.GetCache(ctx, pointID); !ok {
+		t.Fatal("cache miss before Delete")
+	}
+
+	deleted, err := store.Delete(ctx, mapping.Id)
+	if err != nil {
+		t.Fatalf("Delete error = %v", err)
+	}
+	if deleted.Id != mapping.Id {
+		t.Fatalf("deleted id = %q, want %q", deleted.Id, mapping.Id)
+	}
+
+	var count int64
+	if err := store.db.WithContext(ctx).Unscoped().Model(&IecDevicePointMapping{}).
+		Where("id = ?", mapping.Id).Count(&count).Error; err != nil {
+		t.Fatalf("count mapping error = %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("mapping row still exists after Delete, count = %d", count)
+	}
+	if _, ok := store.GetCache(ctx, pointID); ok {
+		t.Fatal("cache hit after Delete")
+	}
+
+	// 真删除释放唯一键，同一点位重新上报时应能重新初始化映射。
+	recreated, err := store.Create(ctx, &IecDevicePointMapping{
+		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1,
+	})
+	if err != nil {
+		t.Fatalf("recreate mapping after Delete error = %v", err)
+	}
+	if recreated.Id == mapping.Id || recreated.PointId.String != pointID {
+		t.Fatalf("recreated mapping = (id=%q, pointId=%q), want new id and same pointId %q",
+			recreated.Id, recreated.PointId.String, pointID)
+	}
+}
+
 func TestRemoveCacheInvalidatesPrefixedKey(t *testing.T) {
 	store := newPointMappingTestStore(t)
 	ctx := context.Background()

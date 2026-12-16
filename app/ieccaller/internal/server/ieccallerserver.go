@@ -130,10 +130,16 @@ func (s *IecCallerServer) CreatePointMapping(ctx context.Context, in *ieccaller.
 	return l.CreatePointMapping(in)
 }
 
-// 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
+// 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
 func (s *IecCallerServer) UpdatePointMapping(ctx context.Context, in *ieccaller.UpdatePointMappingReq) (*ieccaller.UpdatePointMappingRes, error) {
 	l := logic.NewUpdatePointMappingLogic(ctx, s.svcCtx)
 	return l.UpdatePointMapping(in)
+}
+
+// 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
+func (s *IecCallerServer) DeletePointMapping(ctx context.Context, in *ieccaller.DeletePointMappingReq) (*ieccaller.DeletePointMappingRes, error) {
+	l := logic.NewDeletePointMappingLogic(ctx, s.svcCtx)
+	return l.DeletePointMapping(in)
 }
 
 // 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
