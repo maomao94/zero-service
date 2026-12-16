@@ -45,6 +45,31 @@ export function todayEndLocal(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T23:59`
 }
 
+export const UNASSIGNED_CODE = '__unassigned__'
+
+// 未分配保留值统一展示为「未分配」，其他空值按 fallback 展示。
+export function displayUnassigned(value?: string, fallback = '-'): string {
+  if (!value) return fallback
+  return value === UNASSIGNED_CODE ? '未分配' : value
+}
+
+// 详情 JSON 展示：将 deviceId / businessType 的未分配保留值转为中文，不修改原始响应对象。
+export function formatDetailForDisplay(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(formatDetailForDisplay)
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
+      if ((key === 'deviceId' || key === 'businessType') && val === UNASSIGNED_CODE) {
+        out[key] = '未分配'
+      } else {
+        out[key] = formatDetailForDisplay(val)
+      }
+    }
+    return out
+  }
+  return value
+}
+
 export function formatNumber(value: number | string | null | undefined): string {
   const num = typeof value === 'number' ? value : Number(value ?? 0)
   if (!Number.isFinite(num)) return '-'

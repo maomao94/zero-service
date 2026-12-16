@@ -4,6 +4,7 @@ import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOut
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { PointMappingItem, StationItem, LinkItem, TableSummary } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
 
@@ -379,8 +380,8 @@ export function PointsPage(props: Props) {
     setCurrentRecord(record)
     form.setFieldsValue({
       pointName: record.pointName || '',
-      deviceId: record.deviceId,
-      businessType: record.businessType,
+      deviceId: record.deviceId === UNASSIGNED_CODE ? '' : record.deviceId,
+      businessType: record.businessType === UNASSIGNED_CODE ? '' : record.businessType,
       enablePush: record.enablePush,
       description: record.description,
       ext1: record.ext1 || '',
@@ -461,10 +462,7 @@ export function PointsPage(props: Props) {
       dataIndex: 'deviceId',
       key: 'deviceId',
       width: 150,
-      render: (text) => {
-        if (text === '__unassigned__') return '未分配'
-        return text || '-'
-      },
+      render: (text) => displayUnassigned(text),
     },
     {
       title: '设备名称',
@@ -480,6 +478,7 @@ export function PointsPage(props: Props) {
       width: 120,
       render: (text) => {
         if (!text) return '-'
+        if (text === UNASSIGNED_CODE) return '未分配'
         return bizTypes.find((item) => item.code === text)?.name ?? text
       },
     },
@@ -885,7 +884,11 @@ export function PointsPage(props: Props) {
       <PointMappingDetailModal
         record={detailRecord}
         onClose={() => setDetailRecord(null)}
-        businessTypeLabel={(code) => bizTypes.find((item) => item.code === code)?.name ?? code ?? '-'}
+        businessTypeLabel={(code) => {
+          if (!code) return '-'
+          if (code === UNASSIGNED_CODE) return '未分配'
+          return bizTypes.find((item) => item.code === code)?.name ?? code
+        }}
       />
 
       {/* 删除点位子表确认对话框 */}

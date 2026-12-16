@@ -24,6 +24,7 @@ import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
 import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, EllipsisText, ResizableTable } from '../components'
+import { UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import {
   GRANULARITIES,
@@ -143,8 +144,8 @@ function formatPointValue(value: number, type: number): string {
 
 // 设备名称/ID 的展示口径：优先名称，未分配编码转中文。
 function deviceLabel(row: { deviceName: string; deviceId: string }): string {
+  if (row.deviceId === UNASSIGNED_CODE) return '未分配'
   if (row.deviceName) return row.deviceName
-  if (row.deviceId === '__unassigned__') return '未分配'
   return row.deviceId || '-'
 }
 

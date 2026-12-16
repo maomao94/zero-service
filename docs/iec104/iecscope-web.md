@@ -94,7 +94,7 @@
 筛选条件支持场站、装置（单选）、设备 ID 多选、点位 ID 多选、业务类型和关键字；关键字同时模糊匹配点位 ID、点位名称、设备 ID 和设备名称。从站点/装置详情跳转时自动带入当前站点/装置并查询；点击「查询点位」后单次最多返回 200 条，建议先用筛选条件缩小范围。
 
 <div align="center">
-  <img src="../images/iecscope/point-mapping.png" alt="点位映射列表：点位ID 单行展示，支持复制、编辑和删除点表" style="max-width: 92%; height: auto;" />
+  <img src="../images/iecscope/point-mapping.png" alt="点位映射列表：点位ID 单行展示，支持复制、编辑、删除映射与删除点表" style="max-width: 92%; height: auto;" />
 </div>
 
 - **点位 ID**：表格中单行省略显示，点击右侧复制图标只复制 `pointId`；

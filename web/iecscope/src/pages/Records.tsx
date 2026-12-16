@@ -24,6 +24,7 @@ import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
+import { displayUnassigned, formatDetailForDisplay } from '../lib/format'
 import { copyText } from '../lib/clipboard'
 
 interface Props {
@@ -534,7 +535,7 @@ export function RecordsPage(props: Props) {
       key: 'deviceId',
       width: 170,
       render: (value) => {
-        const text = value === '__unassigned__' ? '未分配' : value || '-'
+        const text = displayUnassigned(value)
         return text === '-' ? '-' : <EllipsisText text={text} label="设备ID" />
       },
     })
@@ -941,12 +942,12 @@ export function RecordsPage(props: Props) {
               >
                 复制 bodyRaw
               </Button>
-              <Button size="small" type="primary" icon={<CopyOutlined />} onClick={() => void copyText(JSON.stringify(selected, null, 2), '记录详情 JSON')}>
+              <Button size="small" type="primary" icon={<CopyOutlined />} onClick={() => void copyText(JSON.stringify(formatDetailForDisplay(selected), null, 2), '记录详情 JSON')}>
                 复制 JSON
               </Button>
             </div>
             <pre style={{ background: '#f5f5f5', padding: '16px', borderRadius: '4px', overflow: 'auto', maxHeight: '600px' }}>
-              {JSON.stringify(selected, null, 2)}
+              {JSON.stringify(formatDetailForDisplay(selected), null, 2)}
             </pre>
           </div>
         )}

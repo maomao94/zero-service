@@ -10,6 +10,7 @@ import { BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeCo
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, EllipsisText, ColumnTitle, ResizableTitle } from '../components'
 import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
+import { displayUnassigned, formatDetailForDisplay } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { copyText } from '../lib/clipboard'
@@ -470,7 +471,7 @@ export function LivePage(props: Props) {
       key: 'deviceId',
       width: 170,
       render: (value) => {
-        const text = value === '__unassigned__' ? '未分配' : value || '-'
+        const text = displayUnassigned(value)
         return text === '-' ? '-' : <EllipsisText text={text} label="设备ID" />
       },
     })
@@ -738,12 +739,12 @@ export function LivePage(props: Props) {
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h4 style={{ margin: 0 }}>点位信息</h4>
-              <Button size="small" icon={<CopyOutlined />} onClick={() => void copyText(JSON.stringify(selected.point, null, 2), '点位信息 JSON')}>
+              <Button size="small" icon={<CopyOutlined />} onClick={() => void copyText(JSON.stringify(formatDetailForDisplay(selected.point), null, 2), '点位信息 JSON')}>
                 复制 JSON
               </Button>
             </div>
             <pre style={{ background: '#f5f5f5', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '200px', marginTop: 8 }}>
-              {JSON.stringify(selected.point, null, 2)}
+              {JSON.stringify(formatDetailForDisplay(selected.point), null, 2)}
             </pre>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
@@ -761,14 +762,14 @@ export function LivePage(props: Props) {
                   size="small"
                   type="primary"
                   icon={<CopyOutlined />}
-                  onClick={() => void copyText(JSON.stringify(selected.record, null, 2), '记录内容 JSON')}
+                  onClick={() => void copyText(JSON.stringify(formatDetailForDisplay(selected.record), null, 2), '记录内容 JSON')}
                 >
                   复制 JSON
                 </Button>
               </Space>
             </div>
             <pre style={{ background: '#f5f5f5', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '400px', marginTop: 8 }}>
-              {JSON.stringify(selected.record, null, 2)}
+              {JSON.stringify(formatDetailForDisplay(selected.record), null, 2)}
             </pre>
           </div>
         )}
