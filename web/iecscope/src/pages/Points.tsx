@@ -1,11 +1,11 @@
 import React, { useState } from 'react'
-import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert, Descriptions } from 'antd'
+import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointMappingItem, StationItem, LinkItem, TableSummary } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, EllipsisText, DangerConfirmModal } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal } from '../components'
 
 interface Props {
   settings: Settings
@@ -834,58 +834,11 @@ export function PointsPage(props: Props) {
       </Modal>
 
       {/* 点位映射详情对话框 */}
-      <Modal
-        title="点位映射详情"
-        open={!!detailRecord}
-        onCancel={() => setDetailRecord(null)}
-        footer={null}
-        width={760}
-      >
-        {detailRecord && (
-          <Descriptions
-            bordered
-            size="small"
-            column={2}
-            items={[
-              { key: 'pointId', label: '点位ID', children: <code>{detailRecord.pointId || '-'}</code>, span: 2 },
-              { key: 'pointName', label: '点位名称', children: detailRecord.pointName || '-', span: 2 },
-              { key: 'stationId', label: '场站', children: detailRecord.stationId || '-' },
-              { key: 'linkKey', label: '装置业务键', children: <code>{detailRecord.linkKey || '-'}</code> },
-              { key: 'deviceId', label: '设备ID', children: detailRecord.deviceId || '-' },
-              { key: 'deviceName', label: '设备名称', children: detailRecord.deviceName || '-' },
-              {
-                key: 'businessType',
-                label: '业务类型',
-                children: detailRecord.businessType
-                  ? (bizTypes.find((item) => item.code === detailRecord.businessType)?.name ?? detailRecord.businessType)
-                  : '-',
-              },
-              {
-                key: 'enablePush',
-                label: '允许推送',
-                children: (
-                  <span style={{ color: Number(detailRecord.enablePush) === 1 ? '#52c41a' : '#999' }}>
-                    {Number(detailRecord.enablePush) === 1 ? '是' : '否'}
-                  </span>
-                ),
-              },
-              { key: 'coa', label: 'COA', children: detailRecord.coa ?? '-' },
-              { key: 'ioa', label: 'IOA', children: detailRecord.ioa ?? '-' },
-              { key: 'host', label: '从站地址', children: detailRecord.host || '-' },
-              { key: 'port', label: '端口', children: detailRecord.port ?? '-' },
-              { key: 'deptCode', label: '机构编码', children: detailRecord.deptCode || '-' },
-              { key: 'description', label: '备注', children: detailRecord.description || '-', span: 2 },
-              { key: 'ext1', label: '扩展字段1', children: detailRecord.ext1 || '-' },
-              { key: 'ext2', label: '扩展字段2', children: detailRecord.ext2 || '-' },
-              { key: 'ext3', label: '扩展字段3', children: detailRecord.ext3 || '-' },
-              { key: 'ext4', label: '扩展字段4', children: detailRecord.ext4 || '-' },
-              { key: 'ext5', label: '扩展字段5', children: detailRecord.ext5 || '-' },
-              { key: 'createTime', label: '创建时间', children: detailRecord.createTime || '-' },
-              { key: 'updateTime', label: '更新时间', children: detailRecord.updateTime || '-' },
-            ]}
-          />
-        )}
-      </Modal>
+      <PointMappingDetailModal
+        record={detailRecord}
+        onClose={() => setDetailRecord(null)}
+        businessTypeLabel={(code) => bizTypes.find((item) => item.code === code)?.name ?? code ?? '-'}
+      />
 
       {/* 删除点位子表确认对话框 */}
       <DangerConfirmModal
