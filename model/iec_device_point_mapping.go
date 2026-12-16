@@ -725,7 +725,7 @@ func (s *DevicePointMappingStore) Create(ctx context.Context, mapping *IecDevice
 
 // Update 更新点位映射；只允许更新 device_id/business_type/enable_push/description/ext*。
 // station/link_id/coa/ioa 是业务唯一键，不允许修改。
-func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates map[string]interface{}) (*IecDevicePointMapping, error) {
+func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates map[string]any) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
 	err := s.db.WithContext(ctx).Preload("Device").Where("id = ?", id).First(&mapping).Error
 	if err != nil {
@@ -737,7 +737,7 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 		"device_id": true, "business_type": true, "point_name": true, "enable_push": true, "description": true,
 		"ext_1": true, "ext_2": true, "ext_3": true, "ext_4": true, "ext_5": true, "update_user": true,
 	}
-	filtered := make(map[string]interface{})
+	filtered := make(map[string]any)
 	for k, v := range updates {
 		if allowedFields[k] {
 			filtered[k] = v

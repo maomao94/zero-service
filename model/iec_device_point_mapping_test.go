@@ -188,7 +188,7 @@ func TestUpdatePointMappingExtFields(t *testing.T) {
 		t.Fatalf("create mapping error = %v", err)
 	}
 
-	updated, err := store.Update(ctx, mapping.Id, map[string]interface{}{
+	updated, err := store.Update(ctx, mapping.Id, map[string]any{
 		"ext_1": "alarm", "ext_2": "b", "ext_3": "c", "ext_4": "d", "ext_5": "e",
 	})
 	if err != nil {
@@ -209,7 +209,7 @@ func TestUpdatePointMappingExtFields(t *testing.T) {
 	}
 
 	// 非列名的 ext1 不在白名单内，应被忽略而不是抛 SQL 错误
-	unchanged, err := store.Update(ctx, mapping.Id, map[string]interface{}{"ext1": "bad"})
+	unchanged, err := store.Update(ctx, mapping.Id, map[string]any{"ext1": "bad"})
 	if err != nil {
 		t.Fatalf("Update with ext1 error = %v", err)
 	}
@@ -234,7 +234,7 @@ func TestUpdatePointMappingUnassignDeviceKeepsDeviceRow(t *testing.T) {
 		t.Fatalf("create mapping error = %v", err)
 	}
 
-	updated, err := store.Update(ctx, mapping.Id, map[string]interface{}{
+	updated, err := store.Update(ctx, mapping.Id, map[string]any{
 		"device_id": util.Unassigned,
 	})
 	if err != nil {
@@ -347,7 +347,7 @@ func TestUpdatePointMappingRefreshesCache(t *testing.T) {
 	}
 	store.cacheSet(mapping)
 
-	if _, err := store.Update(ctx, mapping.Id, map[string]interface{}{"point_name": "新名称"}); err != nil {
+	if _, err := store.Update(ctx, mapping.Id, map[string]any{"point_name": "新名称"}); err != nil {
 		t.Fatalf("Update point_name error = %v", err)
 	}
 

@@ -14,7 +14,7 @@ import (
 )
 
 // 这 6 个工具 param 类型会被 tool.StatefulInterrupt 写进 checkpoint.
-// checkpoint 底层走 encoding/gob, 遇到 interface{} 字段必须要求具体类型注册过,
+// checkpoint 底层走 encoding/gob, 遇到 any 字段必须要求具体类型注册过,
 // 否则会 panic/报错: "gob: type not registered for interface: builtin.askXxxParam".
 // 在 init 里统一注册, 保持和 middleware/types.go 一致的风格。
 func init() {
