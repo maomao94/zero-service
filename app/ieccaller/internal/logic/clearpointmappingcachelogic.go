@@ -47,10 +47,12 @@ func (l *ClearPointMappingCacheLogic) ClearPointMappingCache(in *ieccaller.Clear
 			if info.Station == "" || info.DeviceId == "" {
 				continue
 			}
-			if err := l.svcCtx.DevicePointMappingStore.RemoveCacheByDevice(l.ctx, info.Station, info.DeviceId); err != nil {
+			cleared, err := l.svcCtx.DevicePointMappingStore.RemoveCacheByDevice(l.ctx, info.Station, info.DeviceId)
+			if err != nil {
 				l.Errorf("clear device mapping cache failed | 清理设备点位缓存失败, station: %s, deviceId: %s, error: %v", info.Station, info.DeviceId, err)
+				continue
 			}
-			// RemoveCacheByDevice 不返回清除数量，这里不统计
+			clearedCount += cleared
 		}
 	}
 
