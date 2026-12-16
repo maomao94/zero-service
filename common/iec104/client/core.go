@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 	"zero-service/common/iec104"
@@ -30,6 +31,29 @@ type ClientConfig struct {
 	ReconnectInterval time.Duration  `json:",default=1m"`
 	LogEnable         bool           `json:",default=true"`
 	MetaData          map[string]any `json:",optional"`
+	// TimeZone 从站报文时标时区，默认 Asia/Shanghai；带时标 ASDU 按该时区解析。
+	TimeZone string `json:",default=Asia/Shanghai"`
+}
+
+// DefaultTimeZone 默认的 IEC104 从站时标时区。
+const DefaultTimeZone = "Asia/Shanghai"
+
+func normalizeTimeZone(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return DefaultTimeZone
+	}
+	return value
+}
+
+// Location 返回 TimeZone 对应的时区；未配置时回落到 Asia/Shanghai。
+func (cfg ClientConfig) Location() (*time.Location, error) {
+	name := normalizeTimeZone(cfg.TimeZone)
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("invalid timeZone %q: %w", name, err)
+	}
+	return loc, nil
 }
 
 // Validate 验证配置
@@ -51,6 +75,9 @@ func (cfg ClientConfig) Validate() error {
 	}
 	if !util.ValidLinkKey(cfg.LinkKey) {
 		return fmt.Errorf("invalid linkKey %q: must be 1-%d bytes of [A-Za-z0-9_-]", cfg.LinkKey, util.LinkKeyMaxBytes)
+	}
+	if _, err := cfg.Location(); err != nil {
+		return err
 	}
 	return nil
 }
@@ -120,6 +147,7 @@ func MustNewClient(cfg ClientConfig, opts ...ClientOption) *Client {
 
 // NewClient 创建新的104客户端
 func NewClient(cfg ClientConfig, opts ...ClientOption) (*Client, error) {
+	cfg.TimeZone = normalizeTimeZone(cfg.TimeZone)
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -168,7 +196,10 @@ func NewClient(cfg ClientConfig, opts ...ClientOption) (*Client, error) {
 
 // initClient104 初始化104客户端
 func (c *Client) initClient104() (*cs104.Client, error) {
-	opts := newClientOption(c.cfg)
+	opts, err := newClientOption(c.cfg)
+	if err != nil {
+		return nil, err
+	}
 	client104 := cs104.NewClient(c.handler, opts)
 
 	// 设置日志配置
@@ -422,19 +453,35 @@ func (c *Client) onConnectionEvent(event ConnectionEvent) {
 }
 
 // newClientOption 创建客户端选项
-func newClientOption(cfg ClientConfig) *cs104.ClientOption {
+func newClientOption(cfg ClientConfig) (*cs104.ClientOption, error) {
+	params, err := newASDUParams(cfg)
+	if err != nil {
+		return nil, err
+	}
+
 	opts := cs104.NewOption()
 	cfg104 := cs104.DefaultConfig()
 	opts.SetConfig(cfg104)
 
-	opts.SetParams(asdu.ParamsWide)
+	opts.SetParams(params)
 	opts.SetAutoReconnect(cfg.AutoConnect)
 	opts.SetReconnectInterval(cfg.ReconnectInterval)
 
 	server := formatServerUrl(cfg)
 	_ = opts.AddRemoteServer(server)
 
-	return opts
+	return opts, nil
+}
+
+// newASDUParams 复制一份全局 ASDU 参数并替换时标时区，避免修改 asdu.ParamsWide 这个共享全局变量。
+func newASDUParams(cfg ClientConfig) (*asdu.Params, error) {
+	loc, err := cfg.Location()
+	if err != nil {
+		return nil, err
+	}
+	params := *asdu.ParamsWide
+	params.InfoObjTimeZone = loc
+	return &params, nil
 }
 
 // formatServerUrl 格式化服务器URL

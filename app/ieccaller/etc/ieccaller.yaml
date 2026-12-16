@@ -27,6 +27,8 @@ IecServerConfig:
     # 链路业务键，必填且全局唯一；作为链路稳定身份锚点，host/port 变更时保持不变。
     # link_id 由它派生（h + base36(link_key)），影响子表名与 point_id，创建后不要修改。
     LinkKey: 330kv-link-1
+    # 从站报文时标时区，默认 Asia/Shanghai；带时标 ASDU 按该时区解析
+    # TimeZone: Asia/Shanghai
     # 定时总召唤COA
     IcCoaList: [ 1,2 ]
     # 累计量召唤 COA

@@ -20,8 +20,18 @@ const (
 	TimeFormatMicro                    // "2006-01-02 15:04:05.000000"
 )
 
-// OptionWithFormat 返回指定时间格式精度的 copier.Option
+// OptionWithFormat 返回指定时间格式精度的 copier.Option，保留源时间时区。
 func OptionWithFormat(format TimeFormat) copier.Option {
+	return optionWithFormat(format, "")
+}
+
+// OptionWithFormatAndTimeZone 返回指定时间格式精度并将时间转换到 targetTimeZone 的 copier.Option。
+// targetTimeZone 为空时保留源时间时区。
+func OptionWithFormatAndTimeZone(format TimeFormat, targetTimeZone string) copier.Option {
+	return optionWithFormat(format, targetTimeZone)
+}
+
+func optionWithFormat(format TimeFormat, targetTimeZone string) copier.Option {
 	var formatFn func(time.Time, ...string) string
 
 	switch format {
@@ -47,6 +57,9 @@ func OptionWithFormat(format TimeFormat) copier.Option {
 						return nil, errors.New("src type not matching")
 					}
 
+					if targetTimeZone != "" {
+						return formatFn(s, targetTimeZone), nil
+					}
 					return formatFn(s), nil
 				},
 			},
