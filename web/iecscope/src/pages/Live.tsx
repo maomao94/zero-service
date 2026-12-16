@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge } from 'antd'
 import { ThunderboltOutlined, CloseOutlined, CopyOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
@@ -28,10 +28,27 @@ interface TabData {
   nextToken: string
   loading: boolean
   pageSize: number
-  // 过滤条件
+  // 过滤条件（草稿）
   pointIds: string[]
   deviceIds: string[]
   businessTypes: string[]
+  // 上一次真正执行查询时冻结的请求快照：修改草稿不清空结果，
+  // 「加载更多」始终沿用该快照续页。
+  lastQuery?: LatestQuerySnapshot
+  // 草稿条件是否已偏离上次查询快照。
+  dirty?: boolean
+}
+
+interface LatestQuerySnapshot {
+  scope: {
+    stationId?: string
+    linkIds?: string[]
+    pointIds?: string[]
+    deviceIds?: string[]
+    businessTypes?: string[]
+  }
+  pointType: PointType
+  pageSize: number
 }
 
 interface TabInfo {
@@ -50,6 +67,8 @@ export function LivePage(props: Props) {
   const [selected, setSelected] = useState<LatestItem | null>(null)
   // 装置支持多选：一个场站通常对接多个从站，联动筛选点位与时序查询范围。
   const [linkIds, setLinkIds] = useState<string[]>(() => (props.linkId ? [props.linkId] : []))
+  // 每个 Tab 独立请求序号，丢弃旧条件/旧游标的迟到响应，避免结果串页。
+  const requestSeqRef = useRef<Map<string, number>>(new Map())
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
@@ -107,101 +126,115 @@ export function LivePage(props: Props) {
     }
   }
 
-  // 查询数据
+  // 查询数据：首次查询按当前草稿条件生成快照；加载更多沿用上次查询快照。
   const queryData = async (tabId: string, loadMore = false) => {
-    if (!props.stationId) {
-      message.warning('请先选择站点')
-      return
-    }
-
     const tabInfo = activeTabs.find(t => t.id === tabId)
     if (!tabInfo) return
 
     const data = tabData.get(tabId)
     if (!data) return
 
-    // 更新 loading 状态
-    const newData = new Map(tabData)
-    newData.set(tabId, { ...data, loading: true })
-    setTabData(newData)
+    let snapshot: LatestQuerySnapshot
+    if (loadMore) {
+      if (!data.lastQuery || !data.nextToken) return
+      snapshot = data.lastQuery
+    } else {
+      if (!props.stationId) {
+        message.warning('请先选择站点')
+        return
+      }
+      snapshot = {
+        scope: {
+          stationId: props.stationId || undefined,
+          linkIds: linkIds.length > 0 ? linkIds : undefined,
+          pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
+          deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
+          businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
+        },
+        pointType: tabInfo.pointType,
+        pageSize: data.pageSize,
+      }
+    }
+
+    const runId = (requestSeqRef.current.get(tabId) ?? 0) + 1
+    requestSeqRef.current.set(tabId, runId)
+    setTabData((prev) => {
+      const next = new Map(prev)
+      const cur = next.get(tabId)
+      if (!cur) return prev
+      next.set(tabId, { ...cur, loading: true })
+      return next
+    })
 
     try {
       const res = await invoke<{ items: LatestItem[]; nextPageToken: string }>(
         props.settings,
         'iecscope.queryLatest',
         {
-          scope: {
-            stationId: props.stationId || undefined,
-            linkIds: linkIds.length > 0 ? linkIds : undefined,
-            pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
-            deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
-            businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
-          },
-          pointType: tabInfo.pointType,
-          pageSize: data.pageSize,
+          ...snapshot,
           pageToken: loadMore ? data.nextToken : undefined,
         }
       )
+      if (requestSeqRef.current.get(tabId) !== runId) return
 
-      const updatedData = new Map(tabData)
-      updatedData.set(tabId, {
-        ...data,
-        items: loadMore ? [...data.items, ...(res.items ?? [])] : (res.items ?? []),
-        nextToken: res.nextPageToken ?? '',
-        loading: false,
+      setTabData((prev) => {
+        const next = new Map(prev)
+        const cur = next.get(tabId)
+        if (!cur) return prev
+        next.set(tabId, {
+          ...cur,
+          items: loadMore ? [...cur.items, ...(res.items ?? [])] : (res.items ?? []),
+          nextToken: res.nextPageToken ?? '',
+          loading: false,
+          lastQuery: loadMore ? cur.lastQuery : snapshot,
+          dirty: loadMore ? cur.dirty : false,
+        })
+        return next
       })
-      setTabData(updatedData)
 
       if (!loadMore) {
         message.success(`加载了 ${res.items?.length ?? 0} 条记录`)
       }
       props.onError('')
     } catch (error) {
+      if (requestSeqRef.current.get(tabId) !== runId) return
       const msg = error instanceof Error ? error.message : String(error)
       props.onError(msg)
       message.error(msg)
 
-      const updatedData = new Map(tabData)
-      updatedData.set(tabId, { ...data, loading: false })
-      setTabData(updatedData)
+      setTabData((prev) => {
+        const next = new Map(prev)
+        const cur = next.get(tabId)
+        if (!cur) return prev
+        next.set(tabId, { ...cur, loading: false })
+        return next
+      })
     }
   }
 
-  // 更新过滤条件
-  const updateFilter = (tabId: string, field: keyof TabData, value: any) => {
-    const data = tabData.get(tabId)
-    if (!data) return
-
-    const updatedData = new Map(tabData)
-    updatedData.set(tabId, { ...data, [field]: value })
-    setTabData(updatedData)
-  }
-
-  // 切换分页大小
-  const changePageSize = (tabId: string, size: number) => {
-    updateFilter(tabId, 'pageSize', size)
-  }
-
-  // 写入过滤条件并清空结果：游标只对产生它的那组条件成立，
-  // 条件变了必须连结果和游标一起清掉，否则「加载更多」会拿新条件
-  // 去续旧边界，翻出重复行或中间断层。
-  const updateFilterAndReset = (tabId: string, patch: Partial<TabData>) => {
+  // 更新过滤条件草稿：不清空已有结果，点击「刷新快照」才替换结果。
+  const patchFilter = (tabId: string, patch: Partial<TabData>) => {
     setTabData((prev) => {
       const next = new Map(prev)
       const data = next.get(tabId)
       if (!data) return prev
-      next.set(tabId, { ...data, ...patch, items: [], nextToken: '' })
+      next.set(tabId, { ...data, ...patch, dirty: true })
       return next
     })
   }
 
-  // 场站变化后装置、点位、设备都已失效，统一清空各 Tab 的结果与游标。
+  // 切换分页大小
+  const changePageSize = (tabId: string, size: number) => {
+    patchFilter(tabId, { pageSize: size })
+  }
+
+  // 场站变化后装置、点位、设备草稿都已失效；已有结果保留到下次刷新快照。
   const resetAllTabs = () => {
     setLinkIds([])
     setTabData((prev) => {
       const next = new Map(prev)
       for (const [id, tab] of next) {
-        next.set(id, { ...tab, pointIds: [], deviceIds: [], items: [], nextToken: '' })
+        next.set(id, { ...tab, pointIds: [], deviceIds: [], dirty: true })
       }
       return next
     })
@@ -432,7 +465,7 @@ export function LivePage(props: Props) {
               stationId={props.stationId}
               linkIds={linkIds}
               value={data.pointIds}
-              onChange={(val) => updateFilterAndReset(tabId, { pointIds: Array.isArray(val) ? val : (val ? [val] : []) })}
+              onChange={(val) => patchFilter(tabId, { pointIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               placeholder="选择点位（可多选）"
               style={{ width: 300 }}
@@ -441,7 +474,7 @@ export function LivePage(props: Props) {
               settings={props.settings}
               stationId={props.stationId}
               value={data.deviceIds}
-              onChange={(val) => updateFilterAndReset(tabId, { deviceIds: Array.isArray(val) ? val : (val ? [val] : []) })}
+              onChange={(val) => patchFilter(tabId, { deviceIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               placeholder="选择设备"
               style={{ width: 250 }}
@@ -449,7 +482,7 @@ export function LivePage(props: Props) {
             <BusinessTypeSelect
               settings={props.settings}
               value={data.businessTypes}
-              onChange={(val) => updateFilterAndReset(tabId, { businessTypes: Array.isArray(val) ? val : (val ? [val] : []) })}
+              onChange={(val) => patchFilter(tabId, { businessTypes: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               style={{ width: 200 }}
             />
@@ -485,6 +518,9 @@ export function LivePage(props: Props) {
               ]}
             />
             <span style={{ color: '#666' }}>共 {data.items.length} 条记录</span>
+            {data.dirty && data.items.length > 0 && (
+              <Tag color="orange">筛选条件已修改，点击「刷新快照」后生效</Tag>
+            )}
           </Space>
         </Card>
 
@@ -524,7 +560,7 @@ export function LivePage(props: Props) {
             value={props.stationId}
             onChange={(val) => {
               props.onStationChange(Array.isArray(val) ? val[0] || '' : val || '')
-              // 场站变化后原装置不再有效，清空装置选择与各 Tab 的结果。
+              // 场站变化后原装置不再有效，清空装置与点位草稿；已有结果保留到下次刷新快照。
               resetAllTabs()
             }}
             style={{ width: 200 }}
@@ -537,11 +573,11 @@ export function LivePage(props: Props) {
             placeholder="选择装置（可多选）"
             onChange={(val) => {
               setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
-              // 装置变化后各 Tab 已选点位可能不在范围内，清空点位与结果。
+              // 装置变化后各 Tab 已选点位可能不在范围内，清空点位草稿；已有结果保留。
               setTabData((prev) => {
                 const next = new Map(prev)
                 for (const [id, tab] of next) {
-                  next.set(id, { ...tab, pointIds: [], items: [], nextToken: '' })
+                  next.set(id, { ...tab, pointIds: [], dirty: true })
                 }
                 return next
               })

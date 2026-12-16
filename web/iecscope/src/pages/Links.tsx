@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Card, Table, Button, Space, Statistic, Row, Col, message } from 'antd'
-import { SearchOutlined, ReloadOutlined, LinkOutlined, ThunderboltOutlined, SendOutlined } from '@ant-design/icons'
+import { SearchOutlined, LinkOutlined, ThunderboltOutlined, SendOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -136,9 +136,6 @@ export function LinksPage(props: Props) {
           />
           <Button type="primary" icon={<SearchOutlined />} onClick={() => void query()} loading={loading}>
             查询装置
-          </Button>
-          <Button icon={<ReloadOutlined />} onClick={() => void query()} loading={loading}>
-            刷新
           </Button>
         </Space>
       </Card>

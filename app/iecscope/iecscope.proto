@@ -915,6 +915,13 @@ message QueryRecordsReq {
   // 业务站点过滤，可选；按 tag_station 过滤。
   // 不指定 point_ids 时可用来把整类查询限定在站内，避免跨站扫描。
   string station_id = 9 [json_name = "stationId"];
+  // 传送原因多选过滤，可选；取值 0~47，空表示不过滤。
+  // 传原始数值列表，选项与展示文案由前端字典自行定义。
+  repeated int32 cots = 10 [json_name = "cots"];
+  // 装置（链路）技术标识多选过滤，可选，最多 100 个；按 tag_link_id 过滤。
+  repeated string link_ids = 11 [json_name = "linkIds"];
+  // 业务类型编码多选过滤，可选，最多 50 个；按 tag_business_type 过滤。
+  repeated string business_types = 12 [json_name = "businessTypes"];
 }
 
 // QueryRecordsRes 原始记录查询响应。

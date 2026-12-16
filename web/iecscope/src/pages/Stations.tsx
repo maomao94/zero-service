@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Card, Table, Button, Input, Space, Statistic, Row, Col, message } from 'antd'
 import {
   SearchOutlined,
-  ReloadOutlined,
   LinkOutlined,
   ThunderboltOutlined,
   SendOutlined,
@@ -138,9 +137,6 @@ export function StationsPage(props: Props) {
           />
           <Button type="primary" icon={<SearchOutlined />} onClick={() => void query()} loading={loading}>
             查询场站
-          </Button>
-          <Button icon={<ReloadOutlined />} onClick={() => void query()} loading={loading}>
-            刷新
           </Button>
         </Space>
       </Card>

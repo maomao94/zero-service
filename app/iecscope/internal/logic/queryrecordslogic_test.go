@@ -181,3 +181,64 @@ func TestRecordCursorRoundTrip(t *testing.T) {
 		t.Fatal("缺少时间戳的游标应返回分页错误")
 	}
 }
+
+// TestNormalizeRecordCOTs 校验传送原因过滤的范围校验与去重。
+func TestNormalizeRecordCOTs(t *testing.T) {
+	got, err := normalizeRecordCOTs([]int32{3, 20, 3})
+	if err != nil {
+		t.Fatalf("normalizeRecordCOTs: %v", err)
+	}
+	if len(got) != 2 || got[0] != 3 || got[1] != 20 {
+		t.Fatalf("去重结果 = %v", got)
+	}
+	if _, err := normalizeRecordCOTs([]int32{-1}); err == nil {
+		t.Fatal("负数传送原因应返回参数错误")
+	}
+	if _, err := normalizeRecordCOTs([]int32{maxCOTValue + 1}); err == nil {
+		t.Fatal("越界传送原因应返回参数错误")
+	}
+	tooMany := make([]int32, maxRecordCOTValues+1)
+	if _, err := normalizeRecordCOTs(tooMany); err == nil {
+		t.Fatal("超过数量上限应返回参数错误")
+	}
+}
+
+// TestRecordCOTInSQL 校验传送原因多选落到 SQL 的 IN 条件。
+func TestRecordCOTInSQL(t *testing.T) {
+	sql, _, err := goqu.From("iec_measured_value_float").
+		Select(goqu.L("1")).
+		Where(goqu.C("cot").In([]int32{3, 20})).
+		ToSQL()
+	if err != nil {
+		t.Fatalf("ToSQL: %v", err)
+	}
+	if !strings.Contains(sql, `"cot" IN (3, 20)`) {
+		t.Fatalf("传送原因 IN 条件渲染异常: %s", sql)
+	}
+}
+
+// TestNormalizeRecordLinkIDsAndBusinessTypes 校验装置/业务类型过滤的格式与去重。
+func TestNormalizeRecordLinkIDsAndBusinessTypes(t *testing.T) {
+	links, err := normalizeRecordLinkIDs([]string{" h1jaznsxoz9hrdxfpc8i ", "h1jaznsxoz9hrdxfpc8i", ""})
+	if err != nil {
+		t.Fatalf("normalizeRecordLinkIDs: %v", err)
+	}
+	if len(links) != 1 || links[0] != "h1jaznsxoz9hrdxfpc8i" {
+		t.Fatalf("linkIds 去重结果 = %v", links)
+	}
+	if _, err := normalizeRecordLinkIDs([]string{"bad link"}); err == nil {
+		t.Fatal("非法 linkId 应返回参数错误")
+	}
+
+	types, err := normalizeRecordBusinessTypes([]string{"telemetry", "telemetry", " alarm "})
+	if err != nil {
+		t.Fatalf("normalizeRecordBusinessTypes: %v", err)
+	}
+	if len(types) != 2 || types[0] != "telemetry" || types[1] != "alarm" {
+		t.Fatalf("businessTypes 去重结果 = %v", types)
+	}
+	tooMany := make([]string, maxBusinessTypes+1)
+	if _, err := normalizeRecordBusinessTypes(tooMany); err == nil {
+		t.Fatal("超过业务类型数量上限应返回参数错误")
+	}
+}

@@ -662,6 +662,12 @@ export interface QueryRecordsReq {
   valueFilter?: ValueFilter
   /** 业务站点过滤，可选；按 tag_station 过滤，未选点位时可限定整类查询范围。 */
   stationId?: string
+  /** 传送原因多选过滤，取值 0~47，空表示全部。 */
+  cots?: number[]
+  /** 装置（链路）技术标识多选过滤，最多 100 个。 */
+  linkIds?: string[]
+  /** 业务类型编码多选过滤，最多 50 个。 */
+  businessTypes?: string[]
 }
 
 export interface QueryTypeStatsReq {

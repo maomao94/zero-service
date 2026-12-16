@@ -4256,7 +4256,14 @@ type QueryRecordsReq struct {
 	ValueFilter *ValueFilter `protobuf:"bytes,8,opt,name=value_filter,json=valueFilter,proto3" json:"value_filter,omitempty"`
 	// 业务站点过滤，可选；按 tag_station 过滤。
 	// 不指定 point_ids 时可用来把整类查询限定在站内，避免跨站扫描。
-	StationId     string `protobuf:"bytes,9,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	StationId string `protobuf:"bytes,9,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	// 传送原因多选过滤，可选；取值 0~47，空表示不过滤。
+	// 传原始数值列表，选项与展示文案由前端字典自行定义。
+	Cots []int32 `protobuf:"varint,10,rep,packed,name=cots,proto3" json:"cots,omitempty"`
+	// 装置（链路）技术标识多选过滤，可选，最多 100 个；按 tag_link_id 过滤。
+	LinkIds []string `protobuf:"bytes,11,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
+	// 业务类型编码多选过滤，可选，最多 50 个；按 tag_business_type 过滤。
+	BusinessTypes []string `protobuf:"bytes,12,rep,name=business_types,json=businessTypes,proto3" json:"business_types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4352,6 +4359,27 @@ func (x *QueryRecordsReq) GetStationId() string {
 		return x.StationId
 	}
 	return ""
+}
+
+func (x *QueryRecordsReq) GetCots() []int32 {
+	if x != nil {
+		return x.Cots
+	}
+	return nil
+}
+
+func (x *QueryRecordsReq) GetLinkIds() []string {
+	if x != nil {
+		return x.LinkIds
+	}
+	return nil
+}
+
+func (x *QueryRecordsReq) GetBusinessTypes() []string {
+	if x != nil {
+		return x.BusinessTypes
+	}
+	return nil
 }
 
 // QueryRecordsRes 原始记录查询响应。
@@ -9100,7 +9128,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x05range\x18\x01 \x01(\v2\x14.iecscope.ValueRangeR\x05range\x12\"\n" +
 	"\n" +
 	"bool_value\x18\x02 \x01(\bH\x00R\tboolValue\x88\x01\x01B\r\n" +
-	"\v_bool_value\"\xc5\x02\n" +
+	"\v_bool_value\"\x9b\x03\n" +
 	"\x0fQueryRecordsReq\x122\n" +
 	"\n" +
 	"point_type\x18\x01 \x01(\x0e2\x13.iecscope.PointTypeR\tpointType\x12\x1b\n" +
@@ -9114,7 +9142,11 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04desc\x18\a \x01(\bR\x04desc\x128\n" +
 	"\fvalue_filter\x18\b \x01(\v2\x15.iecscope.ValueFilterR\vvalueFilter\x12\x1d\n" +
 	"\n" +
-	"station_id\x18\t \x01(\tR\tstationId\"j\n" +
+	"station_id\x18\t \x01(\tR\tstationId\x12\x12\n" +
+	"\x04cots\x18\n" +
+	" \x03(\x05R\x04cots\x12\x19\n" +
+	"\blink_ids\x18\v \x03(\tR\alinkIds\x12%\n" +
+	"\x0ebusiness_types\x18\f \x03(\tR\rbusinessTypes\"j\n" +
 	"\x0fQueryRecordsRes\x12/\n" +
 	"\arecords\x18\x01 \x03(\v2\x15.iecscope.PointRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xcf\x01\n" +
