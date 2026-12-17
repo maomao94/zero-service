@@ -57,7 +57,7 @@
 | 曲线分析 | 选择数据类型与最多 5 个点位同图对比、降采样、CSV 导出 | `querySeries` |
 | 原始记录 | 每个 Tab 独立筛选，按类型查单/多点位或整类历史记录，支持传送原因与主值三态/开闭区间筛选、动态列、游标分页 | `queryRecords` |
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
-| 存储运维 | TDengine 容量、超表/子表、数据量、清空超表 | `getStorageStats`、`clearStableData` |
+| 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、当前查询、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
 | SQL 管理器 | 只读 SQL、对象树、表结构、执行历史 | `queryRaw`、`listTables`、`describeTable` |
 | 数据字典 | 点位类型、ASDU、品质、状态、命令枚举 | `getDataDictionary` |
@@ -192,16 +192,19 @@
 
 ## 8. 存储运维
 
-存储运维页展示 TDengine 数据库信息、容量明细和超表统计。
+存储运维页展示 TDengine 存储容量、运行态吞吐/查询指标、集群节点状态、当前执行中的查询与接入应用明细，按场景分别调用独立接口。
+
+- **存储容量**：数据库信息与磁盘占用明细来自 `getStorageStats`，超表列/标签与子表数量来自 `listStableStats`，开启「统计数据量」或点击行内「统计」时再调用 `getStableDataMetrics` 扫描数据块生成数据量对比图；每行「清空数据」执行 `DELETE FROM <stable>`，保留结构/标签/映射，需逐字输入超表名确认；
+- **运行态指标**：写入/查询汇总来自 `getWriteStats`、`getQueryStats`，默认随页面加载，支持「自动刷新 1s」；只返回 `performance_schema.perf_apps` 原始累计值，服务端无状态，最近窗口写入吞吐/TPS 与查询 QPS 由前端用两次采样的累计值和各自 `sampledAt` 做差计算（写入 TPS = Δinsert_req/Δt；查询 QPS = Δquery_request_count/Δt，其中 `query_request_count = total_req - insert_req` 不钳制负值，`perf_apps` 两个累计字段固定起点差值在差分中抵消），连续两次采样后才显示；
+- **速率曲线**：前端保留当前页面最近 30 分钟（约 1800 点）的写入行/s、写入字节/s、写入请求/s、查询请求/s、返回字节/s、查询耗时 ms/s 速率历史，可在「速率曲线（最近 30 分钟）」卡片切换指标查看，曲线以增量动画平滑更新；支持时间轴滚轮/拖拽缩放、底部滑块选择时间段，双击或「重置缩放」恢复完整窗口；开启自动刷新后每秒持续采样，每次追加采样时按时间窗口丢弃超过 30 分钟的过期采样，避免内存与图表数据无限增长；数据仅在当前页面内存中保存，刷新页面或切换连接设置后重新累积；
+- **集群与节点**：集群信息、DNode/MNode 列表和当前库 VGroup 状态（`getClusterStats`），页面进入或手动刷新加载；
+- **当前执行中的查询**：进入页面时初始化调用 `listRunningQueries`（默认 `pageSize=10`，游标分页，底部提供「上一页 / 下一页」、每页条数选择与页码/总数展示），也可点击「刷新查询」手动刷新，按已执行时长从长到短展示 SQL、阶段和耗时，用于慢查询/卡查询排查；
+- **接入应用明细**：进入页面时初始化调用 `listStorageApps`（默认 `pageSize=20`、`pageNum=1`，常规分页，表格底部提供页码切换、每页条数选择、快速跳页与总数展示），也可点击「刷新应用」手动刷新，查看各客户端进程的累计写入行数、字节、耗时、请求数、慢查询等原始指标；
+- **初始化加载范围**：进入存储运维页时自动加载除统计数据量（`getStableDataMetrics`）外的全部接口，统计数据量仍需手动开启「统计数据量」开关或点击行内「统计」按需触发。
 
 <div align="center">
   <img src="../images/iecscope/storage-ops.png" alt="存储运维：TDengine 数据库信息、磁盘占用与超表统计" style="max-width: 92%; height: auto;" />
 </div>
-
-- 右上角「统计数据量」开关打开后，会逐表统计数据行数和首末时间；数据量大时耗时较长；
-- 统计完成后「超表数据量对比」按数据行数倒序绘制横向柱状图并高亮最大超表；超表名悬停展示业务描述；
-- 每行「统计」只统计单张超表；「清空数据」执行 `DELETE FROM <stable>`，删除该超表下全部子表数据，保留表结构、标签和映射；
-- 清空操作不可恢复，需要在确认框逐字输入超表名后才能提交。
 
 ## 9. 服务管理（Docker 运维）
 
