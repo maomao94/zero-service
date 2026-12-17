@@ -952,7 +952,7 @@ INTERVAL(1n);
 **口径说明（重要）**：
 
 - `perf_apps` 只提供自客户端应用启动以来的**累计值**，应用重启后清零；TDengine 没有「最近每秒写入多少行」的直接列。服务端保持**无状态**，只返回原始累计计数与耗时，不计算自启动以来的累计平均速率/延迟/批量行数，也不把上次采样保存到进程内存中，避免多实例部署负载均衡时各实例基线不一致；响应只带 `sampled_at` 与累计值。
-- 前端需要最近窗口速率时，用两次响应的累计值做差：`(本次累计 - 上次累计) / (本次 sampled_at - 上次 sampled_at 的秒数)`；累计值回退（应用重启）时丢弃该窗口，等下一次采样。页面「自动刷新 1s」会在两次采样后显示最近窗口写入速率。
+- 前端需要最近速率时，按最近 1 分钟滑动窗口对累计值做差：`(本次累计 - 1 分钟前累计) / (对应 sampled_at 时间差秒数)`，与 go-zero `stat.Metrics` 默认 1 分钟 QPS 统计周期一致；每秒采样但不对单秒做瞬时差分，避免 `perf_apps` 批量刷新导致曲线出现 0 与尖峰交替。启动阶段及累计值回退（应用重启）后累计满 5 秒采样才开始显示，不足 1 分钟时按实际可用窗口计算；累计值回退时丢弃旧快照并重建基线。
 - `query_request_count` 是对 `total_req - insert_req` 的估算（主要为 SELECT），可能包含 DELETE 等其他非 INSERT 请求；`insert_time`/`query_time` 原始单位为微秒，接口统一换算为毫秒。
 - `sampled_at` 在本接口所有指标查询完成后记录，并作为调用方计算窗口速率的采样时间基准；`GetClusterStats`、`GetQueryStats`、`ListRunningQueries`、`ListStorageApps` 的多条指标查询并行执行。
 - `ListRunningQueries` 的 `total` 与 `ListStorageApps` 的 `total` 来自独立的 `COUNT(*)` 查询，与当前页 `items` 不是同一快照，并发变化时两者可能略有差异。
