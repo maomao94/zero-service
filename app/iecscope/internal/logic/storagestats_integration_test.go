@@ -8,25 +8,32 @@ import (
 	"zero-service/app/iecscope/iecscope"
 )
 
-// TestIntegrationStorageStats 对真实 TDengine 校验存储统计口径。
+// TestIntegrationStorageStats 对真实 TDengine 校验存储容量、超表明细与运行态运维接口。
 // 默认只验证元数据；IEC_SCOPE_TEST_STORAGE_METRICS=1 时额外验证数据指标。
 func TestIntegrationStorageStats(t *testing.T) {
 	svcCtx := newIntegrationContext(t)
 	ctx := context.Background()
 
-	all, err := NewGetStorageStatsLogic(ctx, svcCtx).GetStorageStats(&iecscope.GetStorageStatsReq{})
+	overview, err := NewGetStorageStatsLogic(ctx, svcCtx).GetStorageStats(&iecscope.GetStorageStatsReq{})
 	if err != nil {
 		t.Fatalf("GetStorageStats: %v", err)
 	}
-	database := all.GetDatabase()
+	database := overview.GetDatabase()
 	if database.GetName() != svcCtx.DB.DBName() {
 		t.Fatalf("db name = %q, want %q", database.GetName(), svcCtx.DB.DBName())
 	}
-	if database.GetStableCount() == 0 || database.GetStableCount() != int64(len(all.GetStables())) {
-		t.Fatalf("stable count = %d, items = %d", database.GetStableCount(), len(all.GetStables()))
+
+	stables, err := NewListStableStatsLogic(ctx, svcCtx).ListStableStats(&iecscope.ListStableStatsReq{})
+	if err != nil {
+		t.Fatalf("ListStableStats: %v", err)
+	}
+	if database.GetStableCount() == 0 || database.GetStableCount() != stables.GetStableCount() ||
+		database.GetStableCount() != int64(len(stables.GetItems())) {
+		t.Fatalf("stable count = %d, stats stableCount = %d, items = %d",
+			database.GetStableCount(), stables.GetStableCount(), len(stables.GetItems()))
 	}
 	var childTables int64
-	for _, stable := range all.GetStables() {
+	for _, stable := range stables.GetItems() {
 		if stable.GetStable() == "" {
 			t.Fatal("超表名为空")
 		}
@@ -35,9 +42,6 @@ func TestIntegrationStorageStats(t *testing.T) {
 		}
 		if stable.GetTableCount() < 0 {
 			t.Fatalf("子表数量异常: %+v", stable)
-		}
-		if stable.GetMetricsStatus() != iecscope.DataMetricsStatus_DATA_METRICS_STATUS_SKIPPED {
-			t.Fatalf("未请求数据指标时应为 SKIPPED: %+v", stable)
 		}
 		childTables += stable.GetTableCount()
 	}
@@ -48,12 +52,84 @@ func TestIntegrationStorageStats(t *testing.T) {
 		// 空库或刚建库时磁盘占用可能为 0，不作为失败条件。
 		t.Log("磁盘占用合计为 0，可能是空库")
 	}
-	t.Logf("db=%s version=%s stables=%d tables=%d total=%d bytes elapsed=%dms",
+	t.Logf("db=%s version=%s stables=%d tables=%d total=%d bytes",
 		database.GetName(), database.GetVersion(), database.GetStableCount(),
-		database.GetTableCount(), database.GetTotalBytes(), all.GetElapsedMs())
+		database.GetTableCount(), database.GetTotalBytes())
+
+	cluster, err := NewGetClusterStatsLogic(ctx, svcCtx).GetClusterStats(&iecscope.GetClusterStatsReq{})
+	if err != nil {
+		t.Fatalf("GetClusterStats: %v", err)
+	}
+	if cluster.GetCluster() == nil || len(cluster.GetCluster().GetDnodes()) == 0 {
+		t.Fatalf("集群节点信息缺失: %+v", cluster)
+	}
+	if cluster.GetSampledAt() == "" {
+		t.Fatal("GetClusterStats 缺少 sampledAt")
+	}
+	t.Logf("cluster=%s dnodes=%d mnodes=%d vgroups=%d",
+		cluster.GetCluster().GetClusterName(), len(cluster.GetCluster().GetDnodes()),
+		len(cluster.GetCluster().GetMnodes()), len(cluster.GetVgroups()))
+
+	writeStats, err := NewGetWriteStatsLogic(ctx, svcCtx).GetWriteStats(&iecscope.GetWriteStatsReq{})
+	if err != nil {
+		t.Fatalf("GetWriteStats: %v", err)
+	}
+	ingest := writeStats.GetIngest()
+	if ingest == nil || ingest.GetInsertRowCount() < 0 || ingest.GetInsertRequestCount() < 0 {
+		t.Fatalf("写入统计异常: %+v", writeStats)
+	}
+	if writeStats.GetSampledAt() == "" {
+		t.Fatal("GetWriteStats 缺少 sampledAt")
+	}
+	t.Logf("write apps=%d rows=%d reqs=%d",
+		ingest.GetAppCount(), ingest.GetInsertRowCount(), ingest.GetInsertRequestCount())
+
+	queryStats, err := NewGetQueryStatsLogic(ctx, svcCtx).GetQueryStats(&iecscope.GetQueryStatsReq{})
+	if err != nil {
+		t.Fatalf("GetQueryStats: %v", err)
+	}
+	query := queryStats.GetQuery()
+	if query == nil || query.GetConnectionCount() < 0 || query.GetTotalRequestCount() < 0 {
+		t.Fatalf("查询统计异常: %+v", queryStats)
+	}
+	if queryStats.GetSampledAt() == "" {
+		t.Fatal("GetQueryStats 缺少 sampledAt")
+	}
+	t.Logf("query conns=%d totalReq=%d slow=%d running=%d",
+		query.GetConnectionCount(), query.GetTotalRequestCount(),
+		query.GetSlowQueryCount(), query.GetRunningQueryCount())
+
+	running, err := NewListRunningQueriesLogic(ctx, svcCtx).ListRunningQueries(&iecscope.ListRunningQueriesReq{PageSize: 10})
+	if err != nil {
+		t.Fatalf("ListRunningQueries: %v", err)
+	}
+	if int(running.GetTotal()) < len(running.GetItems()) || len(running.GetItems()) > 10 {
+		t.Fatalf("running queries total=%d items=%d", running.GetTotal(), len(running.GetItems()))
+	}
+	if running.GetSampledAt() == "" {
+		t.Fatal("ListRunningQueries 缺少 sampledAt")
+	}
+	t.Logf("running queries total=%d items=%d", running.GetTotal(), len(running.GetItems()))
+
+	apps, err := NewListStorageAppsLogic(ctx, svcCtx).ListStorageApps(&iecscope.ListStorageAppsReq{PageSize: 10})
+	if err != nil {
+		t.Fatalf("ListStorageApps: %v", err)
+	}
+	if apps.GetSampledAt() == "" {
+		t.Fatal("ListStorageApps 缺少 sampledAt")
+	}
+	for _, app := range apps.GetItems() {
+		if app.GetAppId() == "" {
+			t.Fatalf("应用缺少 appId: %+v", app)
+		}
+		if app.GetInsertRequestCount() < 0 || app.GetTotalRequestCount() < 0 {
+			t.Fatalf("应用计数异常: %+v", app)
+		}
+	}
+	t.Logf("apps=%d", len(apps.GetItems()))
 
 	target := ""
-	for _, stable := range all.GetStables() {
+	for _, stable := range stables.GetItems() {
 		if stable.GetTableCount() > 0 {
 			target = stable.GetStable()
 			break
@@ -63,29 +139,31 @@ func TestIntegrationStorageStats(t *testing.T) {
 		t.Skip("时序库没有子表，跳过单表过滤与数据指标验证")
 	}
 
-	filtered, err := NewGetStorageStatsLogic(ctx, svcCtx).GetStorageStats(&iecscope.GetStorageStatsReq{Stable: target})
+	filtered, err := NewListStableStatsLogic(ctx, svcCtx).ListStableStats(&iecscope.ListStableStatsReq{Stable: target})
 	if err != nil {
-		t.Fatalf("GetStorageStats(filter): %v", err)
+		t.Fatalf("ListStableStats(filter): %v", err)
 	}
-	if len(filtered.GetStables()) != 1 || filtered.GetStables()[0].GetStable() != target {
-		t.Fatalf("超表过滤失败: %+v", filtered.GetStables())
+	if len(filtered.GetItems()) != 1 || filtered.GetItems()[0].GetStable() != target {
+		t.Fatalf("超表过滤失败: %+v", filtered.GetItems())
 	}
-	if filtered.GetDatabase().GetStableCount() != all.GetDatabase().GetStableCount() {
+	if filtered.GetStableCount() != stables.GetStableCount() {
 		t.Fatalf("过滤请求的 stableCount = %d, want %d（数据库总数）",
-			filtered.GetDatabase().GetStableCount(), all.GetDatabase().GetStableCount())
+			filtered.GetStableCount(), stables.GetStableCount())
 	}
 
 	if os.Getenv("IEC_SCOPE_TEST_STORAGE_METRICS") == "" {
 		t.Skip("未设置 IEC_SCOPE_TEST_STORAGE_METRICS，跳过数据指标验证")
 	}
-	metrics, err := NewGetStorageStatsLogic(ctx, svcCtx).GetStorageStats(&iecscope.GetStorageStatsReq{
-		Stable:             target,
-		IncludeDataMetrics: true,
+	metrics, err := NewGetStableDataMetricsLogic(ctx, svcCtx).GetStableDataMetrics(&iecscope.GetStableDataMetricsReq{
+		Stable: target,
 	})
 	if err != nil {
-		t.Fatalf("GetStorageStats(metrics): %v", err)
+		t.Fatalf("GetStableDataMetrics: %v", err)
 	}
-	item := metrics.GetStables()[0]
+	if len(metrics.GetItems()) != 1 {
+		t.Fatalf("数据指标 items = %d, want 1", len(metrics.GetItems()))
+	}
+	item := metrics.GetItems()[0]
 	if item.GetMetricsStatus() != iecscope.DataMetricsStatus_DATA_METRICS_STATUS_OK {
 		t.Fatalf("数据指标状态 = %v, error=%q", item.GetMetricsStatus(), item.GetMetricsError())
 	}
@@ -97,6 +175,6 @@ func TestIntegrationStorageStats(t *testing.T) {
 	if item.GetFirstTs() == "" || item.GetLastTs() == "" {
 		t.Fatalf("数据指标不完整: %+v", item)
 	}
-	t.Logf("stable=%s rows=%d first=%s last=%s metricsElapsed=%dms",
-		item.GetStable(), item.GetRowCount(), item.GetFirstTs(), item.GetLastTs(), item.GetMetricsElapsedMs())
+	t.Logf("stable=%s rows=%d first=%s last=%s",
+		item.GetStable(), item.GetRowCount(), item.GetFirstTs(), item.GetLastTs())
 }

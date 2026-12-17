@@ -5,6 +5,10 @@ import type {
   ListStationsRes,
   ListLinksReq,
   ListLinksRes,
+  GetStationDetailReq,
+  GetStationDetailRes,
+  GetLinkDetailReq,
+  GetLinkDetailRes,
   ListPointsReq,
   ListPointsRes,
   QueryLatestReq,
@@ -68,6 +72,20 @@ export class IecScopeClient {
    */
   async listLinks(req: ListLinksReq = {}): Promise<ListLinksRes> {
     return invoke<ListLinksRes>(this.settings, 'iecscope.listLinks', req)
+  }
+
+  /**
+   * 站点详情：点位/设备/业务类型绑定计数
+   */
+  async getStationDetail(req: GetStationDetailReq): Promise<GetStationDetailRes> {
+    return invoke<GetStationDetailRes>(this.settings, 'iecscope.getStationDetail', req)
+  }
+
+  /**
+   * 装置详情：点位/设备/业务类型绑定计数
+   */
+  async getLinkDetail(req: GetLinkDetailReq): Promise<GetLinkDetailRes> {
+    return invoke<GetLinkDetailRes>(this.settings, 'iecscope.getLinkDetail', req)
   }
 
   /**

@@ -37,7 +37,7 @@ func (noTenantModel) TableName() string {
 	return "no_tenant_models"
 }
 
-func TestTenantScopeFiltersByTenantID(t *testing.T) {
+func TestTenantFiltersByTenantID(t *testing.T) {
 	db := openTestDB(t, &tenantScopeTestModel{})
 
 	ctx1 := WithTenantContext(context.Background(), "tenant-1")
@@ -55,7 +55,7 @@ func TestTenantScopeFiltersByTenantID(t *testing.T) {
 
 	// Query with tenant-1 scope
 	var list []tenantScopeTestModel
-	if err := db.Scopes(TenantScope(ctx1)).Find(&list).Error; err != nil {
+	if err := db.Scopes(Tenant(ctx1)).Find(&list).Error; err != nil {
 		t.Fatalf("find error = %v", err)
 	}
 	if len(list) != 2 {
@@ -63,7 +63,7 @@ func TestTenantScopeFiltersByTenantID(t *testing.T) {
 	}
 }
 
-func TestTenantScopeReturnsAllWhenNoTenantContext(t *testing.T) {
+func TestTenantReturnsAllWhenNoTenantContext(t *testing.T) {
 	db := openTestDB(t, &tenantScopeTestModel{})
 
 	records := []tenantScopeTestModel{
@@ -77,7 +77,7 @@ func TestTenantScopeReturnsAllWhenNoTenantContext(t *testing.T) {
 
 	// Query without tenant context
 	var list []tenantScopeTestModel
-	if err := db.Scopes(TenantScope(context.Background())).Find(&list).Error; err != nil {
+	if err := db.Scopes(Tenant(context.Background())).Find(&list).Error; err != nil {
 		t.Fatalf("find error = %v", err)
 	}
 	if len(list) != 2 {
@@ -85,7 +85,7 @@ func TestTenantScopeReturnsAllWhenNoTenantContext(t *testing.T) {
 	}
 }
 
-func TestTenantScopeReturnsAllWhenNoTenantField(t *testing.T) {
+func TestTenantReturnsAllWhenNoTenantField(t *testing.T) {
 	db := openTestDB(t, &noTenantModel{})
 
 	records := []noTenantModel{
@@ -99,13 +99,13 @@ func TestTenantScopeReturnsAllWhenNoTenantField(t *testing.T) {
 	ctx := WithTenantContext(context.Background(), "tenant-1")
 	var list []noTenantModel
 	// Without tenant_id column, the query will fail with a SQL error
-	err := db.Scopes(TenantScope(ctx)).Find(&list).Error
+	err := db.Scopes(Tenant(ctx)).Find(&list).Error
 	if err == nil {
-		t.Fatalf("expected error when using TenantScope on model without tenant_id")
+		t.Fatalf("expected error when using Tenant on model without tenant_id")
 	}
 }
 
-func TestTenantScopeStrictReturnsEmptyWhenNoTenantContext(t *testing.T) {
+func TestTenantStrictReturnsEmptyWhenNoTenantContext(t *testing.T) {
 	db := openTestDB(t, &tenantScopeTestModel{})
 
 	records := []tenantScopeTestModel{
@@ -118,7 +118,7 @@ func TestTenantScopeStrictReturnsEmptyWhenNoTenantContext(t *testing.T) {
 
 	// Query without tenant context - should return empty
 	var list []tenantScopeTestModel
-	if err := db.Scopes(TenantScopeStrict(context.Background())).Find(&list).Error; err != nil {
+	if err := db.Scopes(TenantStrict(context.Background())).Find(&list).Error; err != nil {
 		t.Fatalf("find error = %v", err)
 	}
 	if len(list) != 0 {
@@ -126,7 +126,7 @@ func TestTenantScopeStrictReturnsEmptyWhenNoTenantContext(t *testing.T) {
 	}
 }
 
-func TestTenantScopeStrictFiltersByTenantID(t *testing.T) {
+func TestTenantStrictFiltersByTenantID(t *testing.T) {
 	db := openTestDB(t, &tenantScopeTestModel{})
 
 	ctx := WithTenantContext(context.Background(), "tenant-1")
@@ -138,7 +138,7 @@ func TestTenantScopeStrictFiltersByTenantID(t *testing.T) {
 	}
 
 	var list []tenantScopeTestModel
-	if err := db.Scopes(TenantScopeStrict(ctx)).Find(&list).Error; err != nil {
+	if err := db.Scopes(TenantStrict(ctx)).Find(&list).Error; err != nil {
 		t.Fatalf("find error = %v", err)
 	}
 	if len(list) != 2 {
@@ -146,7 +146,7 @@ func TestTenantScopeStrictFiltersByTenantID(t *testing.T) {
 	}
 }
 
-func TestTenantScopeStrictReturnsAllWhenNoTenantField(t *testing.T) {
+func TestTenantStrictReturnsAllWhenNoTenantField(t *testing.T) {
 	db := openTestDB(t, &noTenantModel{})
 
 	records := []noTenantModel{
@@ -158,13 +158,13 @@ func TestTenantScopeStrictReturnsAllWhenNoTenantField(t *testing.T) {
 
 	ctx := WithTenantContext(context.Background(), "tenant-1")
 	var list []noTenantModel
-	err := db.Scopes(TenantScopeStrict(ctx)).Find(&list).Error
+	err := db.Scopes(TenantStrict(ctx)).Find(&list).Error
 	if err == nil {
-		t.Fatalf("expected error when using TenantScopeStrict on model without tenant_id")
+		t.Fatalf("expected error when using TenantStrict on model without tenant_id")
 	}
 }
 
-func TestTenantScopeWithDeleteIncludesDeletedRecords(t *testing.T) {
+func TestTenantUnscopedIncludesDeletedRecords(t *testing.T) {
 	db := openTestDB(t, &tenantScopeSoftDeleteTestModel{})
 	ctx := WithTenantContext(context.Background(), "tenant-1")
 
@@ -178,7 +178,7 @@ func TestTenantScopeWithDeleteIncludesDeletedRecords(t *testing.T) {
 	}
 
 	var list []tenantScopeSoftDeleteTestModel
-	if err := db.WithContext(ctx).Scopes(TenantScopeWithDelete(ctx)).Find(&list).Error; err != nil {
+	if err := db.WithContext(ctx).Scopes(TenantUnscoped(ctx)).Find(&list).Error; err != nil {
 		t.Fatalf("find error = %v", err)
 	}
 	if len(list) != 1 {
@@ -186,7 +186,7 @@ func TestTenantScopeWithDeleteIncludesDeletedRecords(t *testing.T) {
 	}
 }
 
-func TestTenantScopeWithDeleteReturnsAllWhenNoTenantContext(t *testing.T) {
+func TestTenantUnscopedReturnsAllWhenNoTenantContext(t *testing.T) {
 	db := openTestDB(t, &tenantScopeSoftDeleteTestModel{})
 
 	record := tenantScopeSoftDeleteTestModel{TenantMixin: TenantMixin{TenantID: "tenant-1"}, Name: "test"}
@@ -199,7 +199,7 @@ func TestTenantScopeWithDeleteReturnsAllWhenNoTenantContext(t *testing.T) {
 	}
 
 	var list []tenantScopeSoftDeleteTestModel
-	if err := db.Scopes(TenantScopeWithDelete(context.Background())).Find(&list).Error; err != nil {
+	if err := db.Scopes(TenantUnscoped(context.Background())).Find(&list).Error; err != nil {
 		t.Fatalf("find error = %v", err)
 	}
 	if len(list) != 1 {

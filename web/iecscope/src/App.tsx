@@ -109,7 +109,7 @@ export function App() {
   }
 
   // 页面只渲染一次并保持挂载，切换标签时仅隐藏非激活页面
-  function renderPage(target: Page) {
+  function renderPage(target: Page, active: boolean) {
     switch (target) {
       case 'dashboard':
         return (
@@ -122,7 +122,18 @@ export function App() {
             onError={handleError}
             onOpenLinks={(id) => {
               setStationId(id)
+              setLinkId('')
               openPage('links')
+            }}
+            onOpenPoints={(id) => {
+              setStationId(id)
+              setLinkId('')
+              openPage('points')
+            }}
+            onOpenDevices={(id) => {
+              setStationId(id)
+              setLinkId('')
+              openPage('devices')
             }}
           />
         )
@@ -131,12 +142,20 @@ export function App() {
           <LinksPage
             settings={settings}
             stationId={stationId}
-            onStationChange={setStationId}
+            onStationChange={(value) => {
+              setStationId(value)
+              setLinkId('')
+            }}
             onError={handleError}
             onOpenPoints={(station, link) => {
               setStationId(station)
               setLinkId(link)
               openPage('points')
+            }}
+            onOpenDevices={(station, link) => {
+              setStationId(station)
+              setLinkId(link)
+              openPage('devices')
             }}
           />
         )
@@ -152,7 +171,18 @@ export function App() {
           />
         )
       case 'devices':
-        return <DevicesPage settings={settings} onError={handleError} />
+        return (
+          <DevicesPage
+            settings={settings}
+            stationId={stationId}
+            linkId={linkId}
+            onStationChange={(value) => {
+              setStationId(value)
+              setLinkId('')
+            }}
+            onError={handleError}
+          />
+        )
       case 'live':
         return (
           <LivePage
@@ -182,7 +212,7 @@ export function App() {
       case 'sql':
         return <SqlConsolePage settings={settings} onError={handleError} />
       case 'storage':
-        return <StoragePage settings={settings} onError={handleError} />
+        return <StoragePage settings={settings} onError={handleError} active={active} />
       case 'services':
         return <ServiceManagementPage settings={settings} onError={handleError} />
       case 'dict':
@@ -284,7 +314,7 @@ export function App() {
         <div className="app-panes">
           {openPages.map((key) => (
             <div key={key} className="tab-pane" hidden={page !== key}>
-              {renderPage(key)}
+              {renderPage(key, page === key)}
             </div>
           ))}
         </div>

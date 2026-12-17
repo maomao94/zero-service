@@ -6,6 +6,8 @@ import "zero-service/app/iecscope/iecscope"
 const (
 	MethodIecScopeListStations          = "iecscope.listStations"
 	MethodIecScopeListLinks             = "iecscope.listLinks"
+	MethodIecScopeGetStationDetail      = "iecscope.getStationDetail"
+	MethodIecScopeGetLinkDetail         = "iecscope.getLinkDetail"
 	MethodIecScopeListPoints            = "iecscope.listPoints"
 	MethodIecScopeQueryLatest           = "iecscope.queryLatest"
 	MethodIecScopeQuerySeries           = "iecscope.querySeries"
@@ -24,6 +26,13 @@ const (
 	MethodIecScopeListTables            = "iecscope.listTables"
 	MethodIecScopeDescribeTable         = "iecscope.describeTable"
 	MethodIecScopeGetStorageStats       = "iecscope.getStorageStats"
+	MethodIecScopeListStableStats       = "iecscope.listStableStats"
+	MethodIecScopeGetStableDataMetrics  = "iecscope.getStableDataMetrics"
+	MethodIecScopeGetClusterStats       = "iecscope.getClusterStats"
+	MethodIecScopeGetWriteStats         = "iecscope.getWriteStats"
+	MethodIecScopeGetQueryStats         = "iecscope.getQueryStats"
+	MethodIecScopeListRunningQueries    = "iecscope.listRunningQueries"
+	MethodIecScopeListStorageApps       = "iecscope.listStorageApps"
 	MethodIecScopeDeletePointSubtable   = "iecscope.deletePointSubtable"
 	MethodIecScopeClearPointSubtable    = "iecscope.clearPointSubtable"
 	MethodIecScopeClearStableData       = "iecscope.clearStableData"
@@ -33,6 +42,8 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 	return map[string]Handler{
 		MethodIecScopeListStations:          relay(client.ListStations),
 		MethodIecScopeListLinks:             relay(client.ListLinks),
+		MethodIecScopeGetStationDetail:      relay(client.GetStationDetail),
+		MethodIecScopeGetLinkDetail:         relay(client.GetLinkDetail),
 		MethodIecScopeListPoints:            relay(client.ListPoints),
 		MethodIecScopeQueryLatest:           relay(client.QueryLatest),
 		MethodIecScopeQuerySeries:           relay(client.QuerySeries),
@@ -51,6 +62,13 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeListTables:            relay(client.ListTables),
 		MethodIecScopeDescribeTable:         relay(client.DescribeTable),
 		MethodIecScopeGetStorageStats:       relay(client.GetStorageStats),
+		MethodIecScopeListStableStats:       relay(client.ListStableStats),
+		MethodIecScopeGetStableDataMetrics:  relay(client.GetStableDataMetrics),
+		MethodIecScopeGetClusterStats:       relay(client.GetClusterStats),
+		MethodIecScopeGetWriteStats:         relay(client.GetWriteStats),
+		MethodIecScopeGetQueryStats:         relay(client.GetQueryStats),
+		MethodIecScopeListRunningQueries:    relay(client.ListRunningQueries),
+		MethodIecScopeListStorageApps:       relay(client.ListStorageApps),
 		MethodIecScopeDeletePointSubtable:   relay(client.DeletePointSubtable),
 		MethodIecScopeClearPointSubtable:    relay(client.ClearPointSubtable),
 		MethodIecScopeClearStableData:       relay(client.ClearStableData),

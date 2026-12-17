@@ -1,11 +1,12 @@
 import React, { useState } from 'react'
-import { Card, Table, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteOutlined } from '@ant-design/icons'
+import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { PointMappingItem, StationItem, LinkItem, TableSummary } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, DangerConfirmModal } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -33,6 +34,7 @@ export function PointsPage(props: Props) {
   const [modalVisible, setModalVisible] = useState(false)
   const [editMode, setEditMode] = useState(false)
   const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
+  const [detailRecord, setDetailRecord] = useState<PointMappingItem | null>(null)
   const [form] = Form.useForm()
   // 弹窗内场站是动态字段，getFieldValue 不会触发重渲染；用 useWatch 保证切换场站后设备/装置下拉同步刷新。
   const watchedStation = Form.useWatch('station', form)
@@ -48,6 +50,10 @@ export function PointsPage(props: Props) {
   const [clearRecord, setClearRecord] = useState<PointMappingItem | null>(null)
   const [clearStable, setClearStable] = useState('')
   const [clearSubmitting, setClearSubmitting] = useState(false)
+
+  // 删除点位映射状态（关系库真删除，保留时序库子表结构与历史数据）
+  const [mappingDeleteRecord, setMappingDeleteRecord] = useState<PointMappingItem | null>(null)
+  const [mappingDeleteSubmitting, setMappingDeleteSubmitting] = useState(false)
 
   async function loadStations() {
     try {
@@ -95,6 +101,18 @@ export function PointsPage(props: Props) {
   React.useEffect(() => {
     void loadLinks(props.stationId)
   }, [props.stationId])
+
+  // 场站/装置筛选变化时重置子筛选并自动查询当前范围（含从站点/装置详情跳转）。
+  React.useEffect(() => {
+    setDeviceIds([])
+    setPointIds([])
+    setSelectedRowKeys([])
+    setPageNum(1)
+    if (props.stationId || props.linkId) {
+      void query(1)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.stationId, props.linkId])
 
   async function query(page: number, size?: number) {
     const actualSize = size ?? pageSize
@@ -170,16 +188,17 @@ export function PointsPage(props: Props) {
     try {
       await invoke(props.settings, 'ieccaller.updatePointMapping', {
         id: String(currentRecord.id),
+        // 整条表单提交：编辑区字段全部显式传值，留空传空串清空/恢复未分配。
         pointName: values.pointName || '',
-        deviceId: values.deviceId || undefined,
-        businessType: values.businessType || undefined,
+        deviceId: values.deviceId || '',
+        businessType: values.businessType || '',
         enablePush: values.enablePush,
-        description: values.description || undefined,
-        ext1: values.ext1 || undefined,
-        ext2: values.ext2 || undefined,
-        ext3: values.ext3 || undefined,
-        ext4: values.ext4 || undefined,
-        ext5: values.ext5 || undefined,
+        description: values.description || '',
+        ext1: values.ext1 || '',
+        ext2: values.ext2 || '',
+        ext3: values.ext3 || '',
+        ext4: values.ext4 || '',
+        ext5: values.ext5 || '',
       })
       message.success('更新成功')
       setModalVisible(false)
@@ -315,6 +334,27 @@ export function PointsPage(props: Props) {
     }
   }
 
+  // 删除点位映射：真删关系库映射记录，保留时序库子表结构与历史数据。
+  async function deletePointMapping() {
+    const record = mappingDeleteRecord
+    if (!record?.id) return
+    setMappingDeleteSubmitting(true)
+    try {
+      await invoke(props.settings, 'ieccaller.deletePointMapping', {
+        id: String(record.id),
+      })
+      message.success('删除点位映射成功')
+      setMappingDeleteRecord(null)
+      setSelectedRowKeys((prev) => prev.filter((key) => String(key) !== String(record.pointId)))
+      void query(pageNum)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`删除点位映射失败: ${msg}`)
+    } finally {
+      setMappingDeleteSubmitting(false)
+    }
+  }
+
   async function handleSubmit() {
     try {
       const values = await form.validateFields()
@@ -340,8 +380,8 @@ export function PointsPage(props: Props) {
     setCurrentRecord(record)
     form.setFieldsValue({
       pointName: record.pointName || '',
-      deviceId: record.deviceId,
-      businessType: record.businessType,
+      deviceId: record.deviceId === UNASSIGNED_CODE ? '' : record.deviceId,
+      businessType: record.businessType === UNASSIGNED_CODE ? '' : record.businessType,
       enablePush: record.enablePush,
       description: record.description,
       ext1: record.ext1 || '',
@@ -367,9 +407,8 @@ export function PointsPage(props: Props) {
       title: '点位名称',
       dataIndex: 'pointName',
       key: 'pointName',
-      width: 180,
-      ellipsis: true,
-      render: (text) => text || '',
+      width: 260,
+      render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : ''),
     },
     {
       title: '场站',
@@ -388,7 +427,7 @@ export function PointsPage(props: Props) {
       title: '装置业务键',
       dataIndex: 'linkKey',
       key: 'linkKey',
-      width: 150,
+      width: 200,
       render: (text) => <code style={{ fontSize: '12px' }}>{text}</code>,
     },
     {
@@ -423,16 +462,13 @@ export function PointsPage(props: Props) {
       dataIndex: 'deviceId',
       key: 'deviceId',
       width: 150,
-      render: (text) => {
-        if (text === '__unassigned__') return '未分配'
-        return text || '-'
-      },
+      render: (text) => displayUnassigned(text),
     },
     {
       title: '设备名称',
       dataIndex: 'deviceName',
       key: 'deviceName',
-      width: 150,
+      width: 220,
       render: (text) => text || '-',
     },
     {
@@ -442,6 +478,7 @@ export function PointsPage(props: Props) {
       width: 120,
       render: (text) => {
         if (!text) return '-'
+        if (text === UNASSIGNED_CODE) return '未分配'
         return bizTypes.find((item) => item.code === text)?.name ?? text
       },
     },
@@ -480,41 +517,59 @@ export function PointsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 280,
+      width: 190,
       fixed: 'right',
       render: (_, record) => (
-        <Space size={0}>
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => openEditModal(record)}
-          >
-            编辑
-          </Button>
-          <Tooltip title={record.pointId ? '清空该点位子表数据，保留子表结构与标签' : '该映射缺少点位 ID，无法定位子表'}>
+        <Space size={4}>
+          <Tooltip title="编辑">
             <Button
-              type="link"
+              type="text"
+              aria-label="编辑"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => openEditModal(record)}
+            />
+          </Tooltip>
+          <Tooltip title="详情">
+            <Button
+              type="text"
+              aria-label="详情"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => setDetailRecord(record)}
+            />
+          </Tooltip>
+          <Tooltip title={record.pointId ? '清空点位子表数据（保留子表结构与标签）' : '该映射缺少点位 ID，无法定位子表'}>
+            <Button
+              type="text"
+              aria-label="清空数据"
               size="small"
               danger
               icon={<ClearOutlined />}
               disabled={!record.pointId}
               onClick={() => openClearSubtable(record)}
-            >
-              清空数据
-            </Button>
+            />
           </Tooltip>
-          <Tooltip title={record.pointId ? '删除该点位在时序库中的子表及全部数据' : '该映射缺少点位 ID，无法定位子表'}>
+          <Tooltip title="删除点位映射（仅删关系库记录，保留时序库子表结构与数据）">
             <Button
-              type="link"
+              type="text"
+              aria-label="删除点位映射"
               size="small"
               danger
-              icon={<DeleteOutlined />}
+              icon={<DeleteRowOutlined />}
+              onClick={() => setMappingDeleteRecord(record)}
+            />
+          </Tooltip>
+          <Tooltip title={record.pointId ? '删除点位子表（删除时序库子表结构及全部数据）' : '该映射缺少点位 ID，无法定位子表'}>
+            <Button
+              type="text"
+              aria-label="删除点表"
+              size="small"
+              danger
+              icon={<DeleteColumnOutlined />}
               disabled={!record.pointId}
               onClick={() => openDeleteSubtable(record)}
-            >
-              删除点表
-            </Button>
+            />
           </Tooltip>
         </Space>
       ),
@@ -531,7 +586,7 @@ export function PointsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>点位映射</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          查询关系库点位配置信息（映射关系、业务归属），支持新增、编辑、批量清空缓存与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
+          查询关系库点位配置信息（映射关系、业务归属），支持新增、编辑、删除映射、批量清空缓存与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
         </p>
       </div>
 
@@ -616,7 +671,7 @@ export function PointsPage(props: Props) {
       </Card>
 
       <Card title={`点位映射（${items.length} / ${total}）`}>
-        <Table
+        <ResizableTable
           className="fixed-left-table"
           columns={columns}
           dataSource={items}
@@ -825,6 +880,17 @@ export function PointsPage(props: Props) {
         </Form>
       </Modal>
 
+      {/* 点位映射详情对话框 */}
+      <PointMappingDetailModal
+        record={detailRecord}
+        onClose={() => setDetailRecord(null)}
+        businessTypeLabel={(code) => {
+          if (!code) return '-'
+          if (code === UNASSIGNED_CODE) return '未分配'
+          return bizTypes.find((item) => item.code === code)?.name ?? code
+        }}
+      />
+
       {/* 删除点位子表确认对话框 */}
       <DangerConfirmModal
         open={!!deleteRecord}
@@ -931,6 +997,43 @@ export function PointsPage(props: Props) {
                 仅清空该点位子表内的数据，不删除子表结构与标签。
               </div>
             </div>
+          </>
+        )}
+      </DangerConfirmModal>
+
+      {/* 删除点位映射确认对话框 */}
+      <DangerConfirmModal
+        open={!!mappingDeleteRecord}
+        title="删除点位映射"
+        warning={
+          <>
+            将从关系库真删除点位 <code>{mappingDeleteRecord?.pointId || mappingDeleteRecord?.id}</code> 的映射记录，
+            保留时序库子表结构与历史数据；点位后续重新上报时会自动重新初始化映射。删除后不可恢复。
+          </>
+        }
+        target={mappingDeleteRecord?.pointId || mappingDeleteRecord?.id || ''}
+        targetLabel={mappingDeleteRecord?.pointId ? '点位 ID' : '映射 ID'}
+        okText="删除映射"
+        loading={mappingDeleteSubmitting}
+        onOk={deletePointMapping}
+        onCancel={() => setMappingDeleteRecord(null)}
+      >
+        {mappingDeleteRecord && (
+          <>
+            <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px' }}>
+              <div><strong>点位ID:</strong> {mappingDeleteRecord.pointId || '-'}</div>
+              <div><strong>点位名称:</strong> {mappingDeleteRecord.pointName || '-'}</div>
+              <div><strong>场站:</strong> {mappingDeleteRecord.stationId}</div>
+              <div><strong>装置业务键:</strong> {mappingDeleteRecord.linkKey}</div>
+              <div><strong>COA:</strong> {mappingDeleteRecord.coa} / <strong>IOA:</strong> {mappingDeleteRecord.ioa}</div>
+            </div>
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginTop: 12 }}
+              message="不会删除时序库数据"
+              description="该操作只删除关系库点位映射；如只需清理历史数据，请使用「清空数据」或「删除点表」。"
+            />
           </>
         )}
       </DangerConfirmModal>

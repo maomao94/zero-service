@@ -50,7 +50,7 @@ func (l *AlarmLogic) Alarm(in *alarm.AlarmReq) (*alarm.AlarmRes, error) {
 	//	return DoP2ImMessageReceiveV1(l.svcCtx, event)
 	//})
 	// 注册卡片回调
-	//cardHandler := larkcard.NewCardActionHandler(l.svcCtx.Config.Alarm.VerificationToken, l.svcCtx.Config.Alarm.EncryptKey, func(ctx context.Context, action *larkcard.CardAction) (interface{}, error) {
+	//cardHandler := larkcard.NewCardActionHandler(l.svcCtx.Config.Alarm.VerificationToken, l.svcCtx.Config.Alarm.EncryptKey, func(ctx context.Context, action *larkcard.CardAction) (any, error) {
 	//	return DoInteractiveCard(l.svcCtx, action)
 	//})
 
@@ -160,7 +160,7 @@ func updateChatName(svcCtx *svc.ServiceContext, chatId string, chatName string) 
 }
 
 // DoInteractiveCard 处理卡片回调
-//func DoInteractiveCard(svcCtx *svc.ServiceContext, data *larkcard.CardAction) (interface{}, error) {
+//func DoInteractiveCard(svcCtx *svc.ServiceContext, data *larkcard.CardAction) (any, error) {
 //	if data.Action.Value["key"] == "follow" {
 //		chatInfo, err := getChatInfo(svcCtx, data.OpenChatId)
 //		if err != nil {

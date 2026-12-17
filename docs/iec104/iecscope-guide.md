@@ -143,8 +143,10 @@
 
 | 接口 | 解决的问题 | 典型使用者 |
 | --- | --- | --- |
-| `ListStations` | 有哪些站、每站装置数/点位数 | 首页、站点选择器 |
-| `ListLinks` | 某个站有哪些装置、每台装置点位数 | 装置列表、装置详情 |
+| `ListStations` | 有哪些站、每站装置数/点位数/设备数 | 首页、站点选择器 |
+| `ListLinks` | 某个站有哪些装置、每台装置点位数 | 装置列表 |
+| `GetStationDetail` | 单站点点位/设备/业务类型绑定计数 | 站点详情 |
+| `GetLinkDetail` | 单装置点位/设备/业务类型绑定计数 | 装置详情 |
 | `ListPoints` | 某个站/装置/设备下的点位映射（关系库口径） | 点位选择、组态、点位管理 |
 | `QueryLatest` | 一批点位或一个装置当前最新值 | 实时监视、装置快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
@@ -159,17 +161,24 @@
 | `QueryRaw` | 自定义只读 SQL（仅内部） | 运维排查、临时分析 |
 | `GetDataDictionary` | 点位类型/ASDU/品质/状态/命令等固定枚举 | 前端下拉、指令展示、枚举翻译 |
 | `ListBusinessTypes` | 业务类型字典（来自关系库） | 业务类型下拉 |
-| `ListDevices` | 设备下拉，按点位映射聚合 | 设备筛选、分项计量 |
+| `ListDevices` | 设备下拉与设备管理分页，按设备表分页并回填关联点位数 | 设备筛选、分项计量 |
 | `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
 | `DescribeTable` | 单张超表的列/标签、业务注释与 CREATE STABLE | SQL 管理器表详情 |
-| `GetStorageStats` | 数据库容量、超表/子表数量、数据量与节点状态 | 存储运维总览 |
+| `GetStorageStats` | 数据库配置、磁盘占用、超表/子表总数 | 存储容量与配置概览 |
+| `ListStableStats` | 每张超表的列/标签数、子表数量与结构更新时间 | 超表明细 |
+| `GetStableDataMetrics` | 按需统计超表数据行数与首末时间（扫描数据块） | 超表数据量对比 |
+| `GetClusterStats` | 集群、DNode/MNode 与当前库 VGroup 状态 | 集群节点拓扑 |
+| `GetWriteStats` | 全部应用汇总的原始写入累计值、耗时 | 写入吞吐 |
+| `GetQueryStats` | 连接数、请求量、慢查询与当前执行查询汇总 | 查询吞吐 |
+| `ListRunningQueries` | 当前执行中的查询与 SQL（游标分页，按执行时长从长到短） | 慢查询/卡查询排查 |
+| `ListStorageApps` | perf_apps 每个接入应用的写入/查询明细（常规分页） | 接入应用排查 |
 | `DeletePointSubtable` | 按超表 + 点位删除单个子表及其数据 | 点位映射页「删除点表」 |
 | `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
 | `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
 
 > **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
 >
-> **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个），`ListDevices` 顶层为 `link_ids` 与 `point_ids`。
+> **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
 > **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
@@ -195,7 +204,7 @@
 
 **返回**
 
-`StationItem`：`station_id`、`link_count`、`point_count`。
+`StationItem`：`station_id`、`link_count`、`point_count`、`device_count`。
 
 > 站点目录是整体聚合结果，一次性返回全部站点，不分页。
 
@@ -209,6 +218,12 @@ FROM iec_device_point_mapping
 WHERE station <> ''
 GROUP BY station
 ORDER BY station;
+
+-- 设备数按站点从设备表汇总后合并
+SELECT station, COUNT(*) AS cnt
+FROM iec_device
+WHERE is_deleted = 0 AND station IN (...)
+GROUP BY station;
 ```
 
 ### 4.2 ListLinks：装置目录
@@ -251,6 +266,33 @@ LIMIT 1;
 ```
 
 
+### 4.2.1 GetStationDetail / GetLinkDetail：站点 / 装置详情
+
+**能做什么**
+
+- 站点详情/装置详情页展示点位、设备、业务类型的绑定情况，以及未绑定数量；
+- `station_id` 必填，装置详情还要求 `link_key` / `link_id` 至少传一个，统计始终收敛在单站点或单装置内，避免大站全表聚合。
+
+**计数口径**
+
+| 字段 | 口径 |
+| --- | --- |
+| `point_count` | 点位映射总数 |
+| `bound_point_count` | `device_id` 非空且不是 `__unassigned__` 的点位数 |
+| `unbound_point_count` | `device_id` 为空或为 `__unassigned__` 的点位数 |
+| `business_type_bound_point_count` | `business_type` 非空且不是 `__unassigned__` 的点位数 |
+| `business_type_unbound_point_count` | `business_type` 为空或为 `__unassigned__` 的点位数 |
+| 站点 `device_count` | `iec_device` 中该站点的设备总数 |
+| 站点 `bound_device_count` / `unbound_device_count` | 设备表中至少关联 1 个点位的设备数 / 没有任何关联点位的设备数 |
+| 装置 `device_count` | 该装置下点位关联的去重设备数（排除未分配设备） |
+
+**返回**
+
+- `GetStationDetailRes`：`station_id`、`link_count`、`point_count`、`device_count`、`bound_device_count`、`unbound_device_count`、`bound_point_count`、`unbound_point_count`、`business_type_bound_point_count`、`business_type_unbound_point_count`；
+- `GetLinkDetailRes`：`station_id`、`link_key`、`link_id`、`host`、`port`、`point_count`、`bound_point_count`、`unbound_point_count`、`device_count`、`business_type_bound_point_count`、`business_type_unbound_point_count`。
+
+> 点位映射表已增加联合索引 `idx_iec_device_point_mapping_station_binding (station, link_key, link_id, device_id)`，单站/单装置统计走索引范围扫描；已有生产库需执行对应 `CREATE INDEX` 迁移。
+
 ### 4.3 ListPoints：点位映射目录
 
 **能做什么**
@@ -277,7 +319,7 @@ LIMIT 1;
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description` 等映射全量字段。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
@@ -291,7 +333,8 @@ SELECT m.id, m.create_time, m.update_time,
        m.station AS station_id, m.link_key, m.link_id,
        m.host, m.port, m.point_id, m.coa, m.ioa,
        m.device_id, d.device_name, m.point_name,
-       m.business_type, m.enable_push, m.description
+       m.business_type, m.enable_push, m.description,
+       m.ext_1, m.ext_2, m.ext_3, m.ext_4, m.ext_5
 FROM iec_device_point_mapping m
 LEFT JOIN iec_device d
        ON d.station = m.station AND d.device_id = m.device_id
@@ -882,17 +925,40 @@ INTERVAL(1n);
 ### 10.1 业务类型与设备下拉
 
 - `ListBusinessTypes`：默认返回 `iec_business_type` 启用项，`include_disabled=true` 时包含停用项（`code` / `name` / `sort` / `enabled`），数据量小，不分页。
-- `ListDevices`：设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_num`（从 1 开始）常规分页，响应返回 `total`；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_ids` / `dept_code` / `point_ids` 可选过滤。
-- 设备数据来自独立设备表 `iec_device` 分页查询，不返回全量设备；`link_ids` / `point_ids` 通过 `EXISTS` 子查询关联点位映射表过滤，关联点位数再从映射表聚合回填。前端下拉应传 `keyword` 缩小范围，并按 `page_num` 继续加载。
+- `ListDevices`：设备下拉与设备管理列表共用，设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_num`（从 1 开始）常规分页，响应返回 `total`；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_ids` / `dept_code` / `point_ids` / `device_ids`（最多 100 个）可选过滤。
+- 设备数据来自独立设备表 `iec_device` 分页查询，不返回全量设备；`device_ids` 按设备 ID 多选过滤；`link_ids` / `point_ids` 通过 `EXISTS` 子查询关联点位映射表过滤，关联点位数再从映射表聚合回填。前端下拉应传 `keyword` 缩小范围，并按 `page_num` 继续加载；设备管理页使用同一接口做服务端分页与组合筛选。
 
-### 10.2 存储运维接口
+### 10.2 存储容量与运维指标接口
 
-- `ListTables`：只返回超表名、业务注释、主值列、列数/标签数，供 SQL 管理器对象树首屏使用；`keyword` 可模糊匹配超表名、列名、标签名与业务注释。
-- `DescribeTable`：按 `stable` 返回列/标签定义、业务注释、主值列与 TDengine `CREATE STABLE` 原文；用于表详情与字段说明。
-- `GetStorageStats`：返回数据库概览（状态、版本、保留周期、副本数）与磁盘占用（data/wal/table_meta/cache/ss/raw），以及每张超表的子表数量。
-  - 数据行数、首末时间需要逐子表扫描，默认不计算；`include_data_metrics=true` 时才统计，建议只对单张超表（`stable` 非空）开启，或由页面开启「统计数据量」/点击行内「统计」按需触发。
+- `ListTables`：只返回超表名、业务注释、主值列、列数/标签数，供 SQL 管理器对象树首屏使用；`keyword` 可模糊匹配超表名、列名、标签名与业务注释。数据来自代码内置超表定义（`rawpoint.Schemas`），**不查询数据库**，不代表库内实时表清单。
+- `DescribeTable`：按 `stable` 返回列/标签定义、业务注释、主值列与 TDengine `CREATE STABLE` 原文；用于表详情与字段说明。结构与 `ListTables` 同源（代码内置定义），仅 `CREATE STABLE` 从 TDengine 元数据读取。
+- `GetStorageStats`：只返回数据库配置概览（状态、版本、保留周期、副本数、VGroup 数等）、超表总数、子表总数（直接取 `ins_databases.ntables`）与磁盘占用（data/wal/table_meta/cache/ss/raw）；不枚举超表明细、不扫描子表数据。
+- `ListStableStats`：返回每张超表的列/标签数、子表数量与结构更新时间，按超表名升序；`stable` 可选精确过滤，`stable_count` 始终是数据库真实超表总数。超表数量受 schema 约束（当前约十余张），接口不提供分页。数据来自库内 `information_schema` 实时元数据，包含未在代码内置超表定义中注册的遗留表（`comment` 为空）；列/标签数取自数据库实际定义，可与 `ListTables` 的代码定义做漂移对照。它与 `ListTables`（静态代码定义目录）业务不同，不应互相替代。
+  - **子表数量来源**：TDengine 3.4.4.2 的 `ins_stables` 没有按超表缓存的子表数字段，`ins_databases.ntables` 只有整库子表总数，因此每张超表的子表数只能对 `information_schema.ins_tables` 按 `db_name + stable_name` 聚合 `COUNT(*)` 获取；接口用一次 `GROUP BY` 查询取全部超表计数，避免逐表重复扫描，也不通过 `SHOW TABLES` 枚举明细。
+- `GetStableDataMetrics`：按需统计超表数据行数、首末时间（`COUNT(*)` / `FIRST(ts)` / `LAST(ts)`，会逐子表扫描数据块），`stable` 可选精确过滤。
   - `metrics_timeout_ms` 默认 25000、最大 25000，需小于服务端 `Timeout`（当前配置 `Timeout: 30000`）；超时的超表返回 `metrics_status=TIMEOUT`，不影响其他超表。
-  - 任一超表数据指标超时或失败时 `partial=true`。
+  - 任一超表数据指标超时或失败时 `partial=true`；前端仅在开启「统计数据量」或点击行内「统计」时调用该接口。
+
+运行态指标按场景拆分为以下独立接口，全部基于 TDengine 内置 `performance_schema` / `information_schema`，不依赖 taosKeeper 或 `log` 监控库；前端按页面场景选择调用，避免把拓扑、吞吐和明细数据耦合成一个大接口：
+
+| 接口 | 数据源 | 返回内容与要点 |
+| --- | --- | --- |
+| `GetClusterStats` | `information_schema.ins_cluster` / `ins_dnodes` / `ins_mnodes` / `ins_vgroups` | 集群名称/ID/版本类型/运行时长/授权到期、DNode 列表、MNode 列表与 master、当前业务库 VGroup 状态；变化慢，页面进入或手动刷新即可 |
+| `GetWriteStats` | `performance_schema.perf_apps` 写入字段汇总 | 接入应用数、原始累计 INSERT 请求/行数/字节/耗时；不计算平均延迟/批量/速率 |
+| `GetQueryStats` | `perf_apps` 查询字段 + `perf_connections` + `perf_queries` | 当前连接数、原始累计请求/查询请求（非 INSERT 估算）、返回字节、查询耗时、慢查询数（TDengine 定义 ≥3s）、当前处理中请求、当前执行查询数与最长执行时长；不计算平均延迟/速率 |
+| `ListRunningQueries` | `performance_schema.perf_queries` | 当前执行中的查询明细（SQL、应用、用户、已执行毫秒、阶段状态等），游标分页 `page_size` 默认 100、最大 500，返回 `next_page_token`；按 `(create_time ASC, query_id ASC)` 翻页（同一时刻等价于已执行时长从长到短，且排序键不可变）；按需在排查慢 SQL 时调用 |
+| `ListStorageApps` | `performance_schema.perf_apps` 全字段 | 每个接入应用的原始累计写入/查询统计；常规分页 `page_num`（从 1 开始）+ `page_size` 默认 100、最大 500，按主键 `app_id` 升序并返回 `total` 总数；按需查看应用明细时调用 |
+
+**口径说明（重要）**：
+
+- `perf_apps` 只提供自客户端应用启动以来的**累计值**，应用重启后清零；TDengine 没有「最近每秒写入多少行」的直接列。服务端保持**无状态**，只返回原始累计计数与耗时，不计算自启动以来的累计平均速率/延迟/批量行数，也不把上次采样保存到进程内存中，避免多实例部署负载均衡时各实例基线不一致；响应只带 `sampled_at` 与累计值。
+- 前端需要最近窗口速率时，用两次响应的累计值做差：`(本次累计 - 上次累计) / (本次 sampled_at - 上次 sampled_at 的秒数)`；累计值回退（应用重启）时丢弃该窗口，等下一次采样。页面「自动刷新 1s」会在两次采样后显示最近窗口写入速率。
+- `query_request_count` 是对 `total_req - insert_req` 的估算（主要为 SELECT），可能包含 DELETE 等其他非 INSERT 请求；`insert_time`/`query_time` 原始单位为微秒，接口统一换算为毫秒。
+- `sampled_at` 在本接口所有指标查询完成后记录，并作为调用方计算窗口速率的采样时间基准；`GetClusterStats`、`GetQueryStats`、`ListRunningQueries`、`ListStorageApps` 的多条指标查询并行执行。
+- `ListRunningQueries` 的 `total` 与 `ListStorageApps` 的 `total` 来自独立的 `COUNT(*)` 查询，与当前页 `items` 不是同一快照，并发变化时两者可能略有差异。
+- `running_query_count` / `ListRunningQueries` 来自集群级 `perf_queries`，包含集群内其他库的查询；当前连接数同样来自集群级 `perf_connections`。
+- 通用系统表查询已下沉到 `common/tsdbx`（`DatabaseStorageStats`、`ServerVersion`、`StableNames`、`ListStableMetadata`、`StableDataMetrics`、`ClusterStatus`、`VGroups`、`AppStats`/`AppStatsPage`、`ConnectionCount`、`RunningQuerySummary`、`RunningQueriesAfter`），iecscope 只做协议映射与分页处理；`ListRunningQueries` 使用 `page_size` + `page_token` / `next_page_token` 游标分页，非法或跨接口混用的 token 返回分页参数非法错误；`ListStorageApps` 使用 `page_num` + `page_size` 常规分页。
+- 单个接口各自查询对应系统表，查询失败直接返回错误码，不再用一个总接口吞掉多类指标错误。
 
 ### 10.3 点位子表与超表清理接口
 

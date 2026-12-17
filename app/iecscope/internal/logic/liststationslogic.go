@@ -41,12 +41,21 @@ func (l *ListStationsLogic) ListStations(in *iecscope.ListStationsReq) (*iecscop
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询站点目录失败")
 	}
+	stationIDs := make([]string, 0, len(stats))
+	for _, s := range stats {
+		stationIDs = append(stationIDs, s.StationId)
+	}
+	deviceCounts, err := l.svcCtx.IecDeviceStore.CountByStations(l.ctx, stationIDs)
+	if err != nil {
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询站点设备数失败")
+	}
 	items := make([]*iecscope.StationItem, 0, len(stats))
 	for _, s := range stats {
 		items = append(items, &iecscope.StationItem{
-			StationId:  s.StationId,
-			LinkCount:  s.LinkCount,
-			PointCount: s.PointCount,
+			StationId:   s.StationId,
+			LinkCount:   s.LinkCount,
+			PointCount:  s.PointCount,
+			DeviceCount: deviceCounts[s.StationId],
 		})
 	}
 	// 站点目录是整体聚合结果，一次性返回全部站点，不做分页。

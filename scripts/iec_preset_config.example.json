@@ -1,0 +1,24 @@
+{
+  "station": "330KV",
+  "dept_code": "dept-330kv",
+  "link_key": "330kv-link-1",
+  "link_host": "<link-host>",
+  "link_port": 12404,
+  "coa": 1,
+  "voltages": [330, 110, 35, 10],
+  "line_counts": [30, 54, 60, 96],
+  "transformers": 4,
+  "capacitors": 12,
+  "reactors": 4,
+  "station_transformers": 4,
+  "db_type": "mysql",
+  "db_host": "<db-host>",
+  "db_port": 3306,
+  "db_user": "<db-user>",
+  "db_password": "<db-password>",
+  "db_name": "<db-name>",
+  "tdengine_targets": [
+    "<tdengine-user>:<tdengine-password>@<tdengine-host>:<tdengine-port>"
+  ],
+  "tdengine_db": "<tdengine-db>"
+}

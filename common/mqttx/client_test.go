@@ -122,7 +122,7 @@ func (c *fakePahoClient) Disconnect(_ uint) {
 	c.connected = false
 }
 
-func (c *fakePahoClient) Publish(topic string, qos byte, retained bool, payload interface{}) mqtt.Token {
+func (c *fakePahoClient) Publish(topic string, qos byte, retained bool, payload any) mqtt.Token {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	data, _ := payload.([]byte)

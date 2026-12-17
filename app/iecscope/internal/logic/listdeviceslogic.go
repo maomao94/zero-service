@@ -14,14 +14,14 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
-// ListDevicesLogic 设备下拉查询。
+// ListDevicesLogic 设备下拉与设备管理分页查询。
 type ListDevicesLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
-// NewListDevicesLogic 创建设备下拉查询。
+// NewListDevicesLogic 创建设备下拉与设备管理分页查询。
 func NewListDevicesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListDevicesLogic {
 	return &ListDevicesLogic{
 		ctx:    ctx,
@@ -30,9 +30,13 @@ func NewListDevicesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListD
 	}
 }
 
-// ListDevices 分页返回设备下拉项，数据来自点位映射表。
+// ListDevices 分页返回设备项，供设备下拉与设备管理列表共用；支持按设备、装置、点位、站点与关键字筛选。
 func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.ListDevicesRes, error) {
 	pageNum, pageSize, err := normalizePage(in.GetPageNum(), in.GetPageSize(), 50, 200)
+	if err != nil {
+		return nil, err
+	}
+	deviceIDs, err := normalizeDeviceIDs(in.GetDeviceIds())
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +51,7 @@ func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.L
 	items, total, err := l.svcCtx.IecDeviceStore.ListDevices(l.ctx,
 		strings.TrimSpace(in.GetDeptCode()),
 		strings.TrimSpace(in.GetStationId()),
+		deviceIDs,
 		linkIDs,
 		pointIDs,
 		strings.TrimSpace(in.GetKeyword()),
@@ -69,6 +74,30 @@ func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.L
 		})
 	}
 	return res, nil
+}
+
+// normalizeDeviceIDs 去空白、去重并校验 deviceId，最多 maxDeviceIDs 个。
+func normalizeDeviceIDs(values []string) ([]string, error) {
+	if len(values) > maxDeviceIDs {
+		return nil, paramRange("deviceIds 最多 %d 个", maxDeviceIDs)
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if len(value) > util.DeviceIDMaxBytes {
+			return nil, paramInvalid("deviceIds 单项长度不能超过 %d", util.DeviceIDMaxBytes)
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out, nil
 }
 
 // normalizeLinkIDs 去空白、去重并校验链路 ID，最多 maxPointIDs 个。

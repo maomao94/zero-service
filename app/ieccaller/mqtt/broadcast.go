@@ -293,7 +293,7 @@ func (b *Broadcast) sendBitstringCommand(ctx context.Context, method string, pay
 	return resJson, nil
 }
 
-// clearPointMappingCache 清除点位映射缓存（fire-and-forget：不回 ack，迁移前语义不变）。
+// clearPointMappingCache 清除点位映射缓存，并回传本节点实际清除的缓存数量。
 func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, payload []byte) ([]byte, error) {
 	in := &ieccaller.ClearPointMappingCacheReq{}
 	if err := protojson.Unmarshal(payload, in); err != nil {
@@ -321,7 +321,8 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 			if info == nil || info.Station == "" || info.DeviceId == "" {
 				continue
 			}
-			if err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId); err != nil {
+			cleared, err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId)
+			if err != nil {
 				logx.WithContext(ctx).WithFields(
 					logx.Field("component", "broadcast"),
 					logx.Field("channel", "mqtt"),
@@ -329,7 +330,9 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 					logx.Field("deviceId", info.DeviceId),
 					logx.Field("error", err),
 				).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
+				continue
 			}
+			clearedCount += cleared
 		}
 	}
 	logx.WithContext(ctx).WithFields(
@@ -337,7 +340,11 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 		logx.Field("channel", "mqtt"),
 		logx.Field("clearedCount", clearedCount),
 	).Infow("mqtt broadcast cache cleared | MQTT 广播缓存已清除")
-	return nil, broadcast.ErrSkipAck
+	resJson, err := protojson.Marshal(&ieccaller.ClearPointMappingCacheRes{ClearedCount: clearedCount})
+	if err != nil {
+		return nil, err
+	}
+	return resJson, nil
 }
 
 func logBroadcastClientError(ctx context.Context, method string, host string, port uint32, err error) {

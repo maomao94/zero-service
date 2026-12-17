@@ -12,7 +12,6 @@ import {
   Space,
   Spin,
   Statistic,
-  Table,
   Tabs,
   Tag,
   message,
@@ -23,7 +22,7 @@ import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { SeriesPoint } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable } from '../components'
 import {
   SERIES_INTERVALS,
   formatSpan,
@@ -161,12 +160,20 @@ export function SeriesPage(props: Props) {
   const [results, setResults] = useState<SeriesResult[]>([])
   const [snapshot, setSnapshot] = useState<QuerySnapshot | null>(null)
   const [loading, setLoading] = useState(false)
-  const [loadingMore, setLoadingMore] = useState(false)
   const [activeTab, setActiveTab] = useState('chart')
   const [tableOrder, setTableOrder] = useState<'asc' | 'desc'>('desc')
 
   const resultsRef = useRef<SeriesResult[]>([])
   const requestSeq = useRef(0)
+
+  // 条件变更：清空游标与已加载结果，下一次查询从第一页重新开始。
+  function resetResults() {
+    requestSeq.current += 1
+    resultsRef.current = []
+    setResults([])
+    setSnapshot(null)
+    setLoading(false)
+  }
 
   const spanMs = Math.max(0, endTime.diff(startTime))
   const autoPlan = useMemo(() => planSeriesDownsample(spanMs, SERIES_TARGET_POINTS), [spanMs])
@@ -283,7 +290,7 @@ export function SeriesPage(props: Props) {
       )
       if (runId !== requestSeq.current) return
 
-      const loaded: SeriesResult[] = settled.map((item, index) => {
+      let loaded: SeriesResult[] = settled.map((item, index) => {
         const pointId = pointIds[index]
         if (item.status === 'rejected') {
           return { pointId, points: [], nextToken: '', capped: false, error: describeError(item.reason) }
@@ -298,6 +305,39 @@ export function SeriesPage(props: Props) {
       })
       resultsRef.current = loaded
       setResults(loaded)
+
+      // 原始数据模式按游标自动翻页，直到加载完整或触达单点位上限；每次合并后渐进刷新图表。
+      const maxRounds = Math.ceil(SERIES_MAX_POINTS / SERIES_PAGE_SIZE) + 1
+      for (let round = 0; round < maxRounds; round += 1) {
+        const pending = loaded.filter((item) => item.nextToken && !item.error && !item.capped)
+        if (pending.length === 0) break
+        const more = await Promise.allSettled(
+          pending.map(async (item) => {
+            const res = await fetchSeriesPage(snap, item.pointId, item.nextToken)
+            const merged = mergeSeriesPoints(item.points, res.points ?? [])
+            const capped = merged.length >= SERIES_MAX_POINTS
+            return {
+              ...item,
+              points: capped ? merged.slice(0, SERIES_MAX_POINTS) : merged,
+              nextToken: capped ? '' : (res.nextPageToken ?? ''),
+              capped: item.capped || capped,
+            }
+          }),
+        )
+        if (runId !== requestSeq.current) return
+        const updatedById = new Map<string, SeriesResult>()
+        more.forEach((item, index) => {
+          const pointId = pending[index].pointId
+          if (item.status === 'fulfilled') {
+            updatedById.set(pointId, item.value)
+          } else {
+            updatedById.set(pointId, { ...pending[index], nextToken: '', error: describeError(item.reason) })
+          }
+        })
+        loaded = loaded.map((item) => updatedById.get(item.pointId) ?? item)
+        resultsRef.current = loaded
+        setResults(loaded)
+      }
 
       const failed = loaded.filter((item) => item.error)
       const total = loaded.reduce((sum, item) => sum + item.points.length, 0)
@@ -319,51 +359,6 @@ export function SeriesPage(props: Props) {
       message.error(errorText)
     } finally {
       if (runId === requestSeq.current) setLoading(false)
-    }
-  }
-
-  // loadMore 继续加载当前快照的下一页；all=true 时循环加载到无游标或触达前端上限。
-  async function loadMore(all: boolean) {
-    if (!snapshot || loadingMore) return
-    const runId = requestSeq.current
-    setLoadingMore(true)
-    let current = resultsRef.current
-    const maxRounds = all ? Math.ceil(SERIES_MAX_POINTS / SERIES_PAGE_SIZE) + 1 : 1
-    try {
-      for (let round = 0; round < maxRounds; round += 1) {
-        const pending = current.filter((item) => item.nextToken && !item.error && !item.capped)
-        if (pending.length === 0) break
-        const settled = await Promise.allSettled(
-          pending.map(async (item) => {
-            const res = await fetchSeriesPage(snapshot, item.pointId, item.nextToken)
-            const merged = mergeSeriesPoints(item.points, res.points ?? [])
-            const capped = merged.length >= SERIES_MAX_POINTS
-            return {
-              ...item,
-              points: capped ? merged.slice(0, SERIES_MAX_POINTS) : merged,
-              nextToken: capped ? '' : (res.nextPageToken ?? ''),
-              capped: item.capped || capped,
-            }
-          }),
-        )
-        if (runId !== requestSeq.current) return
-
-        const updatedById = new Map<string, SeriesResult>()
-        settled.forEach((item, index) => {
-          const pointId = pending[index].pointId
-          if (item.status === 'fulfilled') {
-            updatedById.set(pointId, item.value)
-          } else {
-            updatedById.set(pointId, { ...pending[index], nextToken: '', error: describeError(item.reason) })
-          }
-        })
-        current = current.map((item) => updatedById.get(item.pointId) ?? item)
-        resultsRef.current = current
-        setResults(current)
-        if (!all) break
-      }
-    } finally {
-      if (runId === requestSeq.current) setLoadingMore(false)
     }
   }
 
@@ -512,7 +507,6 @@ export function SeriesPage(props: Props) {
   ]
 
   const totalPoints = summaries.reduce((sum, item) => sum + item.count, 0)
-  const hasMore = results.some((item) => item.nextToken)
   const cappedPoints = results.filter((item) => item.capped)
   const failedPoints = results.filter((item) => item.error)
   const resultSpanMs = snapshot ? Math.max(0, dayjs(snapshot.endTime).diff(dayjs(snapshot.startTime))) : 0
@@ -537,6 +531,7 @@ export function SeriesPage(props: Props) {
                 settings={props.settings}
                 value={stationId}
                 onChange={(val) => {
+                  resetResults()
                   setStationId(val || '')
                   setLinkIds([])
                   setPointIds([])
@@ -553,6 +548,7 @@ export function SeriesPage(props: Props) {
                 mode="multiple"
                 placeholder="选择装置（可多选）"
                 onChange={(val) => {
+                  resetResults()
                   setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
                   setPointIds([])
                 }}
@@ -568,7 +564,10 @@ export function SeriesPage(props: Props) {
                 stationId={stationId}
                 linkIds={linkIds}
                 value={pointIds}
-                onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                onChange={(value) => {
+                  resetResults()
+                  setPointIds(Array.isArray(value) ? value : value ? [value] : [])
+                }}
                 mode="multiple"
                 maxCount={MAX_COMPARE_POINTS}
                 placeholder={`选择点位（最多 ${MAX_COMPARE_POINTS} 个）`}
@@ -585,6 +584,7 @@ export function SeriesPage(props: Props) {
               <PointTypeSelect
                 value={pointType}
                 onChange={(value) => {
+                  resetResults()
                   setPointType(value)
                   // 点位查询按类型定位超表，切换类型后已选点位不再有效。
                   setPointIds([])
@@ -598,6 +598,7 @@ export function SeriesPage(props: Props) {
                 start={startTime}
                 end={endTime}
                 onChange={(start, end) => {
+                  resetResults()
                   setStartTime(start)
                   setEndTime(end)
                 }}
@@ -610,7 +611,10 @@ export function SeriesPage(props: Props) {
               <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>数据模式</div>
               <Select
                 value={mode}
-                onChange={(value: DownsampleMode) => setMode(value)}
+                onChange={(value: DownsampleMode) => {
+                  resetResults()
+                  setMode(value)
+                }}
                 style={{ width: '100%' }}
                 options={[
                   { label: '自动降采样', value: 'auto' },
@@ -624,7 +628,10 @@ export function SeriesPage(props: Props) {
                 <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>降采样窗口</div>
                 <Select
                   value={intervalGo}
-                  onChange={setIntervalGo}
+                  onChange={(value) => {
+                    resetResults()
+                    setIntervalGo(value)
+                  }}
                   style={{ width: '100%' }}
                   options={SERIES_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
                 />
@@ -633,7 +640,15 @@ export function SeriesPage(props: Props) {
             {mode !== 'raw' && (
               <Col xs={24} sm={12} md={6}>
                 <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>聚合方式</div>
-                <Select value={aggFunc} onChange={setAggFunc} style={{ width: '100%' }} options={AGG_FUNCS} />
+                <Select
+                  value={aggFunc}
+                  onChange={(value) => {
+                    resetResults()
+                    setAggFunc(value)
+                  }}
+                  style={{ width: '100%' }}
+                  options={AGG_FUNCS}
+                />
               </Col>
             )}
             <Col xs={24} sm={12} md={6}>
@@ -675,7 +690,7 @@ export function SeriesPage(props: Props) {
           <Empty description="选择站点、点位与时间范围后查询曲线" />
         </Card>
       ) : (
-        <Spin spinning={loadingMore} tip="正在加载下一页...">
+        <Spin spinning={loading} tip="正在加载分页数据...">
           <Row gutter={16} style={{ marginBottom: 16 }}>
             <Col xs={12} md={6}>
               <Card>
@@ -698,26 +713,6 @@ export function SeriesPage(props: Props) {
               </Card>
             </Col>
           </Row>
-
-          {hasMore && (
-            <Alert
-              style={{ marginBottom: 16 }}
-              type="info"
-              showIcon
-              message="分页数据尚未加载完整"
-              description={`当前已加载 ${totalPoints.toLocaleString()} 个点，图表、表格与汇总只反映已加载数据。继续加载会按时间游标追加后续分页。`}
-              action={
-                <Space direction="vertical">
-                  <Button size="small" onClick={() => void loadMore(false)}>
-                    继续加载 1 页
-                  </Button>
-                  <Button size="small" type="primary" onClick={() => void loadMore(true)}>
-                    加载全部
-                  </Button>
-                </Space>
-              }
-            />
-          )}
 
           {cappedPoints.length > 0 && (
             <Alert
@@ -776,7 +771,6 @@ export function SeriesPage(props: Props) {
                       <ReactECharts option={chartOption} style={{ height: 520 }} notMerge />
                       <div style={{ marginTop: 8, color: '#888', fontSize: 12 }}>
                         {snapshot?.planText}
-                        {hasMore ? ' · 当前仅展示已加载分页' : ''}
                       </div>
                     </>
                   ),
@@ -802,7 +796,7 @@ export function SeriesPage(props: Props) {
                         />
                         <span style={{ color: '#888', fontSize: 12 }}>表格仅包含已加载数据</span>
                       </Space>
-                      <Table
+                      <ResizableTable
                         columns={tableColumns}
                         dataSource={tableRows}
                         size="small"
@@ -825,7 +819,7 @@ export function SeriesPage(props: Props) {
                       <div style={{ marginBottom: 8, color: '#888', fontSize: 12 }}>
                         汇总基于已加载数据计算；降采样模式下为聚合点统计，不代表原始采样级极值。
                       </div>
-                      <Table
+                      <ResizableTable
                         columns={summaryColumns}
                         dataSource={summaries}
                         size="small"

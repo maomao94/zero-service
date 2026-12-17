@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zero-service/common/gormx"
+	"zero-service/common/iec104/util"
 
 	"github.com/zeromicro/go-zero/core/fx"
 	"gorm.io/gorm"
@@ -213,6 +214,50 @@ func (s *IecDeviceStore) FindByKeys(ctx context.Context, keys []DeviceKey) (map[
 	return out, nil
 }
 
+// DeviceBindingStat 站点设备绑定统计（关系库口径）。
+type DeviceBindingStat struct {
+	DeviceCount      int64 `gorm:"column:device_count"`
+	BoundDeviceCount int64 `gorm:"column:bound_device_count"`
+}
+
+// CountByStations 按站点统计设备表记录数，返回 station → 设备数。
+func (s *IecDeviceStore) CountByStations(ctx context.Context, stationIDs []string) (map[string]int64, error) {
+	out := make(map[string]int64, len(stationIDs))
+	if len(stationIDs) == 0 {
+		return out, nil
+	}
+	type countRow struct {
+		Station string `gorm:"column:station"`
+		Cnt     int64  `gorm:"column:cnt"`
+	}
+	var rows []countRow
+	if err := s.db.WithContext(ctx).Model(&IecDevice{}).
+		Select("station, COUNT(*) AS cnt").
+		Where("station IN ?", stationIDs).
+		Group("station").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.Station] = row.Cnt
+	}
+	return out, nil
+}
+
+// GetStationDeviceBindingStat 统计单站点设备总数及至少绑定 1 个点位的设备数。
+func (s *IecDeviceStore) GetStationDeviceBindingStat(ctx context.Context, stationID string) (DeviceBindingStat, error) {
+	var stat DeviceBindingStat
+	boundMappings := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Select("DISTINCT station, device_id").
+		Where("station = ? AND device_id <> '' AND device_id <> ?", stationID, util.Unassigned)
+	err := s.db.WithContext(ctx).Model(&IecDevice{}).
+		Select("COUNT(*) AS device_count, COALESCE(SUM(CASE WHEN m.device_id IS NULL THEN 0 ELSE 1 END), 0) AS bound_device_count").
+		Joins("LEFT JOIN (?) AS m ON m.station = iec_device.station AND m.device_id = iec_device.device_id", boundMappings).
+		Where("iec_device.station = ?", stationID).
+		Find(&stat).Error
+	return stat, err
+}
+
 // DeviceOption 前端设备下拉项。
 type DeviceOption struct {
 	// Id 设备主键（UUID v7），仅用于 keyset 游标，不对外返回。
@@ -230,15 +275,19 @@ type DeviceOption struct {
 	PointCount int64 `gorm:"column:point_count" json:"point_count"`
 }
 
-// ListDevices 分页查询设备项，直接读取 iec_device。
+// ListDevices 分页查询设备项，直接读取 iec_device；deviceIDs 按设备 ID 多选过滤，
+// linkIDs / pointIDs 通过关联点位映射表过滤。
 // 点位数单独按当前页设备聚合一次，避免 join + group by 的复杂 SQL。
-func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station string, linkIDs, pointIDs []string, keyword string, pageNum, pageSize int64) ([]DeviceOption, int64, error) {
+func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station string, deviceIDs, linkIDs, pointIDs []string, keyword string, pageNum, pageSize int64) ([]DeviceOption, int64, error) {
 	db := s.db.WithContext(ctx).Model(&IecDevice{})
 	if deptCode != "" {
 		db = db.Where("dept_code = ?", deptCode)
 	}
 	if station != "" {
 		db = db.Where("station = ?", station)
+	}
+	if len(deviceIDs) > 0 {
+		db = db.Where("device_id IN ?", deviceIDs)
 	}
 	if len(linkIDs) > 0 || len(pointIDs) > 0 {
 		sub := "SELECT 1 FROM iec_device_point_mapping AS x " +
@@ -427,7 +476,7 @@ func (s *IecDeviceStore) countPointsByKeys(ctx context.Context, devices []IecDev
 			Select("device_id, COUNT(*) AS cnt").
 			Where("station = ? AND device_id IN ?", station, deviceIDs).
 			Group("device_id").
-			Scan(&rows).Error; err != nil {
+			Find(&rows).Error; err != nil {
 			return nil, err
 		}
 		for _, row := range rows {

@@ -45,9 +45,11 @@ service IecCaller {
   // 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
   // 前端需做好配置引导：表单验证、默认值设置、重复创建检查
   rpc CreatePointMapping(CreatePointMappingReq) returns (CreatePointMappingRes);
-  // 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
-  // 注意：不提供删除功能，通过 enable_push=0 来禁用推送
+  // 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
   rpc UpdatePointMapping(UpdatePointMappingReq) returns (UpdatePointMappingRes);
+  // 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
+  // 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
+  rpc DeletePointMapping(DeletePointMappingReq) returns (DeletePointMappingRes);
   // 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
   rpc ListTypeCh(ListTypeChReq) returns (ListTypeChRes);
   // 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -60,7 +62,7 @@ service IecCaller {
   rpc CreateBusinessType(CreateBusinessTypeReq) returns (CreateBusinessTypeRes);
   // 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
   rpc UpdateBusinessTypeStatus(UpdateBusinessTypeStatusReq) returns (UpdateBusinessTypeStatusRes);
-  // 设备下拉：按点位映射聚合 device_id / device_name / 点位数
+  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
   // 设备维护：创建（station + device_id 站点内唯一）
   rpc CreateDevice(CreateDeviceReq) returns (CreateDeviceRes);
@@ -413,22 +415,24 @@ message UpdateBusinessTypeStatusRes {
   BusinessTypeItem item = 1 [json_name = "item"];
 }
 
-// ListDevicesReq 设备下拉请求。
+// ListDevicesReq 设备下拉与设备管理分页请求。
 message ListDevicesReq {
   // 组织编码过滤，可选。
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选，支持多选。
+  // 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
   repeated string link_ids = 3 [json_name = "linkIds"];
-  // 设备 ID / 名称关键字，可选。
+  // 设备 ID / 设备名称模糊匹配关键字，可选。
   string keyword = 4 [json_name = "keyword"];
-  // 每页条数，默认 50，最大 200。
+  // 每页条数，默认 50，最大 200；下拉按页继续加载、设备管理列表均使用常规分页。
   int64 page_size = 5 [json_name = "pageSize"];
   // 页码，从 1 开始。
   int64 page_num = 6 [json_name = "pageNum"];
-  // 点位过滤，可选：只返回包含这些点位的设备。
+  // 点位过滤，可选，支持多选：只返回包含这些点位的设备。
   repeated string point_ids = 7 [json_name = "pointIds"];
+  // 业务设备标识过滤，可选，支持多选，最多 100 个。
+  repeated string device_ids = 8 [json_name = "deviceIds"];
 }
 
 message DeviceItem {
@@ -442,10 +446,15 @@ message DeviceItem {
   int64 point_count = 8 [json_name = "pointCount"];
 }
 
+// ListDevicesRes 设备下拉与设备管理分页响应。
 message ListDevicesRes {
+  // 当前页设备项集合。
   repeated DeviceItem items = 1 [json_name = "items"];
+  // 满足筛选条件的总条数。
   int64 total = 2 [json_name = "total"];
+  // 当前页码。
   int64 page_num = 3 [json_name = "pageNum"];
+  // 每页条数。
   int64 page_size = 4 [json_name = "pageSize"];
 }
 
@@ -544,17 +553,17 @@ message CreatePointMappingRes {
 message UpdatePointMappingReq {
   // 主键 ID，必填。
   string id = 1 [json_name = "id"];
-  // 业务设备标识，可选（为空时保持原值）。
+  // 业务设备标识；整条表单提交，为空或未传时恢复 __unassigned__（清空设备绑定）。
   string device_id = 2 [json_name = "deviceId"];
-  // 点位名称；前端整条表单提交，未传按空串覆盖（传空串即清空）。
+  // 点位名称；整条表单提交，未传按空串覆盖（传空串即清空）。
   string point_name = 3 [json_name = "pointName"];
-  // 业务类型编码，可选（为空时保持原值）。
+  // 业务类型编码；整条表单提交，为空或未传时恢复 __unassigned__（清空业务类型）。
   string business_type = 4 [json_name = "businessType"];
   // 是否允许推送：0=不允许，1=允许（为空时保持原值）。
   optional int32 enable_push = 5 [json_name = "enablePush"];
-  // 备注，可选（为空时保持原值）。
+  // 备注；整条表单提交，为空或未传时清空。
   string description = 6 [json_name = "description"];
-  // 扩展字段 1-5，可选（为空时保持原值）。
+  // 扩展字段 1-5；整条表单提交，为空或未传时清空。
   string ext1 = 7 [json_name = "ext1"];
   string ext2 = 8 [json_name = "ext2"];
   string ext3 = 9 [json_name = "ext3"];
@@ -564,4 +573,13 @@ message UpdatePointMappingReq {
 
 message UpdatePointMappingRes {
   PbDevicePointMapping mapping = 1 [json_name = "mapping"];
+}
+
+message DeletePointMappingReq {
+  // 主键 ID，必填。
+  string id = 1 [json_name = "id"];
+}
+
+// 点位映射删除响应（空消息，失败直接返回错误）。
+message DeletePointMappingRes {
 }

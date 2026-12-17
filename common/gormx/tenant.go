@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TenantScope(ctx context.Context) func(db *gorm.DB) *gorm.DB {
+func Tenant(ctx context.Context) func(db *gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		userCtx := GetUserContext(ctx)
 		if userCtx == nil || userCtx.TenantID == "" {
@@ -16,7 +16,7 @@ func TenantScope(ctx context.Context) func(db *gorm.DB) *gorm.DB {
 	}
 }
 
-func TenantScopeStrict(ctx context.Context) func(db *gorm.DB) *gorm.DB {
+func TenantStrict(ctx context.Context) func(db *gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		userCtx := GetUserContext(ctx)
 		if userCtx == nil || userCtx.TenantID == "" {
@@ -26,7 +26,7 @@ func TenantScopeStrict(ctx context.Context) func(db *gorm.DB) *gorm.DB {
 	}
 }
 
-func TenantScopeWithDelete(ctx context.Context) func(db *gorm.DB) *gorm.DB {
+func TenantUnscoped(ctx context.Context) func(db *gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		userCtx := GetUserContext(ctx)
 		if userCtx == nil || userCtx.TenantID == "" {

@@ -23,6 +23,7 @@ const (
 	// 点位映射维护
 	MethodIecCallerCreatePointMapping     = "ieccaller.createPointMapping"
 	MethodIecCallerUpdatePointMapping     = "ieccaller.updatePointMapping"
+	MethodIecCallerDeletePointMapping     = "ieccaller.deletePointMapping"
 	MethodIecCallerQueryPointMappingById  = "ieccaller.queryPointMappingById"
 	MethodIecCallerQueryPointMappingByKey = "ieccaller.queryPointMappingByKey"
 	MethodIecCallerPageListPointMapping   = "ieccaller.pageListPointMapping"
@@ -65,6 +66,7 @@ func ieccallerRoutes(client ieccaller.IecCallerClient) map[string]Handler {
 		// 点位映射维护
 		MethodIecCallerCreatePointMapping:     relay(client.CreatePointMapping),
 		MethodIecCallerUpdatePointMapping:     relay(client.UpdatePointMapping),
+		MethodIecCallerDeletePointMapping:     relay(client.DeletePointMapping),
 		MethodIecCallerQueryPointMappingById:  relay(client.QueryPointMappingById),
 		MethodIecCallerQueryPointMappingByKey: relay(client.QueryPointMappingByKey),
 		MethodIecCallerPageListPointMapping:   relay(client.PageListPointMapping),

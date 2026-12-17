@@ -26,6 +26,10 @@ service IecScope {
   rpc ListStations(ListStationsReq) returns (ListStationsRes);
   // 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
   rpc ListLinks(ListLinksReq) returns (ListLinksRes);
+  // 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+  rpc GetStationDetail(GetStationDetailReq) returns (GetStationDetailRes);
+  // 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+  rpc GetLinkDetail(GetLinkDetailReq) returns (GetLinkDetailRes);
   // 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
   // 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
   rpc ListPoints(ListPointsReq) returns (ListPointsRes);
@@ -61,14 +65,33 @@ service IecScope {
   rpc GetDataDictionary(GetDataDictionaryReq) returns (GetDataDictionaryRes);
   // 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
   rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
-  // 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
   // 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
+  // 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
   rpc ListTables(ListTablesReq) returns (ListTablesRes);
   // 超表详情：单张超表的列/标签定义、业务注释、主值列与 CREATE STABLE 语句。
+  // 结构与 ListTables 同源（代码内置定义），仅 CREATE STABLE 从 TDengine 元数据读取。
   rpc DescribeTable(DescribeTableReq) returns (DescribeTableRes);
-  // 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+  // 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
   rpc GetStorageStats(GetStorageStatsReq) returns (GetStorageStatsRes);
+  // 超表明细：每张超表的列/标签数、子表数量与结构更新时间，支持按超表名精确过滤。
+  // 数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）；
+  // 列/标签数取自数据库实际定义，可用于与 ListTables 的代码定义做漂移对照。
+  rpc ListStableStats(ListStableStatsReq) returns (ListStableStatsRes);
+  // 超表数据指标：按需统计数据行数与首末时间；COUNT(*)/FIRST/LAST 会扫描数据块，需由前端按场景触发。
+  rpc GetStableDataMetrics(GetStableDataMetricsReq) returns (GetStableDataMetricsRes);
+  // 集群与节点状态：集群信息、DNode/MNode 列表和当前业务库 VGroup 状态（information_schema）。
+  rpc GetClusterStats(GetClusterStatsReq) returns (GetClusterStatsRes);
+  // 写入统计：perf_apps 原始累计写入计数与耗时（不计算平均延迟/速率）。
+  rpc GetWriteStats(GetWriteStatsReq) returns (GetWriteStatsRes);
+  // 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+  rpc GetQueryStats(GetQueryStatsReq) returns (GetQueryStatsRes);
+  // 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+  // 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢查询/卡查询排查。
+  rpc ListRunningQueries(ListRunningQueriesReq) returns (ListRunningQueriesRes);
+  // 接入应用明细：常规分页（page_num/page_size）返回 perf_apps 每个客户端进程的原始累计写入/查询统计。
+  rpc ListStorageApps(ListStorageAppsReq) returns (ListStorageAppsRes);
   // 删除点位子表：按超表名 + point_id 删除单个子表及其数据。
   // 子表名为 <超表前缀>_<point_id>，例如 iec_single_point 下
   // point_id=h1_1_9001 对应子表 sp_h1_1_9001。
@@ -688,7 +711,7 @@ message ListStationsReq {
   string station_id = 1 [json_name = "stationId"];
 }
 
-// StationItem 站点目录项。点位数/链路数来自关系库点位映射表，不含时序指标。
+// StationItem 站点目录项。点位数/链路数来自关系库点位映射表，设备数来自设备表，不含时序指标。
 message StationItem {
   // 业务站点标识。
   string station_id = 1 [json_name = "stationId"];
@@ -696,6 +719,8 @@ message StationItem {
   int64 link_count = 2 [json_name = "linkCount"];
   // 点位数量。
   int64 point_count = 3 [json_name = "pointCount"];
+  // 设备数量（关系库 iec_device 中该站点的设备数）。
+  int64 device_count = 4 [json_name = "deviceCount"];
 }
 
 // ListStationsRes 站点目录响应。
@@ -739,6 +764,72 @@ message LinkItem {
 message ListLinksRes {
   // 全部装置。
   repeated LinkItem items = 1 [json_name = "items"];
+}
+
+// GetStationDetailReq 站点详情请求。
+message GetStationDetailReq {
+  // 业务站点标识，必填；用于把统计范围收敛到单站点。
+  string station_id = 1 [json_name = "stationId"];
+}
+
+// GetStationDetailRes 站点详情响应（关系库元数据口径）。
+message GetStationDetailRes {
+  // 业务站点标识。
+  string station_id = 1 [json_name = "stationId"];
+  // 装置（链路）数量。
+  int64 link_count = 2 [json_name = "linkCount"];
+  // 点位映射总数。
+  int64 point_count = 3 [json_name = "pointCount"];
+  // 设备总数（iec_device 中该站点的设备数）。
+  int64 device_count = 4 [json_name = "deviceCount"];
+  // 已绑定设备数：在 iec_device 中存在且至少关联 1 个点位的设备数。
+  int64 bound_device_count = 5 [json_name = "boundDeviceCount"];
+  // 未绑定设备数：设备表中没有任何关联点位的设备数。
+  int64 unbound_device_count = 6 [json_name = "unboundDeviceCount"];
+  // 已绑定点位数：device_id 非空且不是 __unassigned__ 的点位数。
+  int64 bound_point_count = 7 [json_name = "boundPointCount"];
+  // 未绑定点位数：device_id 为空或为 __unassigned__ 的点位数。
+  int64 unbound_point_count = 8 [json_name = "unboundPointCount"];
+  // 已绑定业务类型的点位数：business_type 非空且不是 __unassigned__ 的点位数。
+  int64 business_type_bound_point_count = 9 [json_name = "businessTypeBoundPointCount"];
+  // 未绑定业务类型的点位数：business_type 为空或为 __unassigned__ 的点位数。
+  int64 business_type_unbound_point_count = 10 [json_name = "businessTypeUnboundPointCount"];
+}
+
+// GetLinkDetailReq 装置详情请求。
+message GetLinkDetailReq {
+  // 业务站点标识，必填；用于把统计范围收敛到单站点。
+  string station_id = 1 [json_name = "stationId"];
+  // 装置（链路）业务键，可选；与 link_id 至少传一个。
+  string link_key = 2 [json_name = "linkKey"];
+  // 装置（链路）技术标识，可选；与 link_key 至少传一个。
+  string link_id = 3 [json_name = "linkId"];
+}
+
+// GetLinkDetailRes 装置详情响应（关系库元数据口径）。
+message GetLinkDetailRes {
+  // 业务站点标识。
+  string station_id = 1 [json_name = "stationId"];
+  // 装置（链路）业务键。
+  string link_key = 2 [json_name = "linkKey"];
+  // 装置（链路）技术标识。
+  string link_id = 3 [json_name = "linkId"];
+  // 从站 IP 或域名，取该链路最近一次更新的映射记录，仅用于展示。
+  string host = 4 [json_name = "host"];
+  // 从站端口，与 host 取自同一条映射记录。
+  int32 port = 5 [json_name = "port"];
+  // 点位映射总数。
+  int64 point_count = 6 [json_name = "pointCount"];
+  // 已绑定点位数。
+  int64 bound_point_count = 7 [json_name = "boundPointCount"];
+  // 未绑定点位数。
+  int64 unbound_point_count = 8 [json_name = "unboundPointCount"];
+  // 已绑定设备数：该装置下点位关联的去重设备数（排除未分配设备）。
+  int64 device_count = 9 [json_name = "deviceCount"];
+  // 已绑定业务类型的点位数。
+  int64 business_type_bound_point_count = 10 [json_name = "businessTypeBoundPointCount"];
+  // 未绑定业务类型的点位数。
+  int64 business_type_unbound_point_count = 11 [json_name = "businessTypeUnboundPointCount"];
 }
 
 // ListPointsReq 点位管理请求（关系库映射表，常规分页）。
@@ -1450,22 +1541,24 @@ message ListBusinessTypesRes {
   repeated BusinessTypeItem items = 1 [json_name = "items"];
 }
 
-// ListDevicesReq 设备下拉请求。
+// ListDevicesReq 设备下拉与设备管理分页请求。
 message ListDevicesReq {
   // 组织编码过滤，可选。
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选，支持多选。
+  // 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
   repeated string link_ids = 3 [json_name = "linkIds"];
-  // 设备 ID / 名称关键字，可选。
+  // 设备 ID / 设备名称模糊匹配关键字，可选。
   string keyword = 4 [json_name = "keyword"];
-  // 每页条数，默认 50，最大 200。
+  // 每页条数，默认 50，最大 200；下拉按页继续加载、设备管理列表均使用常规分页。
   int64 page_size = 5 [json_name = "pageSize"];
   // 页码，从 1 开始。
   int64 page_num = 6 [json_name = "pageNum"];
-  // 点位过滤，可选：只返回包含这些点位的设备。
+  // 点位过滤，可选，支持多选：只返回包含这些点位的设备。
   repeated string point_ids = 7 [json_name = "pointIds"];
+  // 业务设备标识过滤，可选，支持多选，最多 100 个。
+  repeated string device_ids = 8 [json_name = "deviceIds"];
 }
 
 message DeviceItem {
@@ -1487,11 +1580,11 @@ message DeviceItem {
   int64 point_count = 8 [json_name = "pointCount"];
 }
 
-// ListDevicesRes 设备下拉响应。
+// ListDevicesRes 设备下拉与设备管理分页响应。
 message ListDevicesRes {
-  // 设备项集合。
+  // 当前页设备项集合。
   repeated DeviceItem items = 1 [json_name = "items"];
-  // 满足条件的总条数。
+  // 满足筛选条件的总条数。
   int64 total = 2 [json_name = "total"];
   // 当前页码。
   int64 page_num = 3 [json_name = "pageNum"];
@@ -1541,9 +1634,22 @@ message PointMappingItem {
   int32 enable_push = 19 [json_name = "enablePush"];
   // 备注。
   string description = 20 [json_name = "description"];
+  // 扩展字段1，来自点位映射表 ext_1。
+  string ext1 = 21 [json_name = "ext1"];
+  // 扩展字段2，来自点位映射表 ext_2。
+  string ext2 = 22 [json_name = "ext2"];
+  // 扩展字段3，来自点位映射表 ext_3。
+  string ext3 = 23 [json_name = "ext3"];
+  // 扩展字段4，来自点位映射表 ext_4。
+  string ext4 = 24 [json_name = "ext4"];
+  // 扩展字段5，来自点位映射表 ext_5。
+  string ext5 = 25 [json_name = "ext5"];
 }
 
 // ListTablesReq 超表目录请求。
+//
+// 目录来自代码内置超表定义（rawpoint.Schemas），不查询数据库；仅用于 SQL 管理器的对象树与 SQL 拼装，
+// 不代表库内实时表清单，库内实时元数据请使用 ListStableStats。
 message ListTablesReq {
   // 关键字：模糊匹配超表名、列名、标签名与业务注释；空表示全部。
   string keyword = 1 [json_name = "keyword"];
@@ -1553,7 +1659,7 @@ message ListTablesReq {
 message ListTablesRes {
   // 实际所在库名，用于确认当前环境。
   string database = 1 [json_name = "database"];
-  // 超表摘要列表。
+  // 超表摘要列表，来自代码内置超表定义，固定为该版本代码中的全部或 keyword 过滤后的超表。
   repeated TableSummary tables = 2 [json_name = "tables"];
 }
 
@@ -1619,36 +1725,56 @@ enum DataMetricsStatus {
   DATA_METRICS_STATUS_ERROR = 4;
 }
 
-// GetStorageStatsReq 时序库存储统计请求。
+// GetStorageStatsReq 时序库容量与配置概览请求（无过滤参数）。
 //
-// 默认只返回元数据（超表、子表数量、磁盘占用与节点状态），不扫描数据；
-// 需要每个超表的数据量与首末时间时，显式开启 include_data_metrics。
-message GetStorageStatsReq {
-  // 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
-  string stable = 1 [json_name = "stable"];
-  // 是否统计数据行数与首末时间。
-  //
-  // COUNT(*) / FIRST(ts) / LAST(ts) 需要逐个子表扫描数据块，耗时与子表数量、
-  // 留存数据量正相关：实测 1 万子表、1400 万行约 4 秒，且会随数据增长继续变慢。
-  // 默认 false，建议前端在用户点击「刷新数据量」时按需开启，
-  // 或只对单张超表（stable 非空）开启。
-  bool include_data_metrics = 2 [json_name = "includeDataMetrics"];
-  // 单张超表数据指标的超时，毫秒，默认 25000，最大 25000。
-  // 需小于服务端总体 Timeout（当前配置 30s）；超时的超表返回
-  // DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
-  int32 metrics_timeout_ms = 3 [json_name = "metricsTimeoutMs"];
-}
+// 只读数据库配置与容量元数据，不扫描子表数据、不枚举超表明细；
+// 超表明细使用 ListStableStats，数据行数/首末时间使用 GetStableDataMetrics。
+message GetStorageStatsReq {}
 
-// GetStorageStatsRes 时序库存储统计响应。
+// GetStorageStatsRes 时序库容量与配置概览响应。
 message GetStorageStatsRes {
   // 数据库概览与磁盘占用。
   StorageDatabase database = 1 [json_name = "database"];
-  // 超表统计，按超表名升序。
-  repeated StableStats stables = 2 [json_name = "stables"];
+}
+
+// ListStableStatsReq 超表明细请求。
+message ListStableStatsReq {
+  // 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
+  string stable = 1 [json_name = "stable"];
+}
+
+// ListStableStatsRes 超表明细响应。
+//
+// 数据来自库内 information_schema 实时元数据（ins_stables + ins_tables 聚合），超表清单以数据库为准，
+// 包含未在代码内置超表定义中注册的遗留表（comment 为空）；与 ListTables（静态代码定义目录）业务不同，不应互相替代。
+// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stable 过滤后的结果。
+message ListStableStatsRes {
+  // 超表明细，按超表名升序；stable 过滤只影响 items，不影响 stable_count。
+  repeated StableStats items = 1 [json_name = "items"];
+  // 当前数据库真实超表总数（不随 stable 过滤变化）。
+  int64 stable_count = 2 [json_name = "stableCount"];
+}
+
+// GetStableDataMetricsReq 超表数据指标请求。
+message GetStableDataMetricsReq {
+  // 可选精确超表过滤，例如 iec_measured_value_float；空表示统计全部超表。
+  string stable = 1 [json_name = "stable"];
+  // 单张超表数据指标的超时，毫秒，默认 25000，最大 25000。
+  // 需小于服务端总体 Timeout（当前配置 30s）；超时的超表返回
+  // DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
+  //
+  // COUNT(*) / FIRST(ts) / LAST(ts) 需要逐个子表扫描数据块，耗时与子表数量、
+  // 留存数据量正相关：实测 1 万子表、1400 万行约 4 秒，且会随数据增长继续变慢。
+  // 前端建议在用户点击「统计数据量」或行内「统计」时调用，或只对单张超表开启。
+  int32 metrics_timeout_ms = 2 [json_name = "metricsTimeoutMs"];
+}
+
+// GetStableDataMetricsRes 超表数据指标响应。
+message GetStableDataMetricsRes {
+  // 超表数据指标，按超表名升序。
+  repeated StableDataMetrics items = 1 [json_name = "items"];
   // 是否存在数据指标超时或失败的超表。
-  bool partial = 3 [json_name = "partial"];
-  // 本次请求总耗时，毫秒。
-  int64 elapsed_ms = 4 [json_name = "elapsedMs"];
+  bool partial = 2 [json_name = "partial"];
 }
 
 // StorageDatabase 数据库级概览。
@@ -1661,9 +1787,9 @@ message StorageDatabase {
   string version = 3 [json_name = "version"];
   // 创建时间，yyyy-MM-dd HH:mm:ss。
   string create_time = 4 [json_name = "createTime"];
-  // 超表数量。
+  // 超表数量（information_schema.ins_stables 按 db_name 统计的元数据行数）。
   int64 stable_count = 5 [json_name = "stableCount"];
-  // 子表总数（information_schema.ins_databases.ntables）。
+  // 子表总数（直接取 information_schema.ins_databases.ntables，无需扫描 ins_tables）。
   int64 table_count = 6 [json_name = "tableCount"];
   // 虚拟节点组数量。
   int32 vgroup_count = 7 [json_name = "vgroupCount"];
@@ -1695,13 +1821,9 @@ message StorageDatabase {
   int64 ss_bytes = 20 [json_name = "ssBytes"];
   // 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含压缩前的 raw_data）。
   int64 total_bytes = 21 [json_name = "totalBytes"];
-  // 数据节点总数。
-  int32 dnode_count = 22 [json_name = "dnodeCount"];
-  // 状态为 ready 的数据节点数。
-  int32 dnode_ready_count = 23 [json_name = "dnodeReadyCount"];
 }
 
-// StableStats 单张超表的统计结果。
+// StableStats 单张超表的元数据统计（不扫描数据块）。
 message StableStats {
   // 超表名，例如 iec_single_point。
   string stable = 1 [json_name = "stable"];
@@ -1710,23 +1832,297 @@ message StableStats {
   // 标签列数量。
   int32 tag_count = 3 [json_name = "tagCount"];
   // 子表数量。
+  // TDengine 3.4.4.2 的 ins_stables 不提供按超表缓存子表数，只能对
+  // information_schema.ins_tables 按 db_name + stable_name 聚合 COUNT(*) 获取；
+  // ListStableStats 会用一次 GROUP BY 查询取全部超表计数，避免逐表重复扫描。
   int64 table_count = 4 [json_name = "tableCount"];
-  // 超表结构最后变更时间，yyyy-MM-dd HH:mm:ss。
+  // 超表结构最后变更时间，yyyy-MM-dd HH:mm:ss（ins_stables.last_update）。
   string last_update = 5 [json_name = "lastUpdate"];
-  // 数据行数；仅 metrics_status=OK 时有意义。
-  int64 row_count = 6 [json_name = "rowCount"];
-  // 最早数据时间，yyyy-MM-dd HH:mm:ss；空表示无数据或未统计。
-  string first_ts = 7 [json_name = "firstTs"];
-  // 最新数据时间，yyyy-MM-dd HH:mm:ss；空表示无数据或未统计。
-  string last_ts = 8 [json_name = "lastTs"];
-  // 数据指标计算状态。
-  DataMetricsStatus metrics_status = 9 [json_name = "metricsStatus"];
-  // 数据指标失败原因，metrics_status=ERROR 时有值。
-  string metrics_error = 10 [json_name = "metricsError"];
-  // 数据指标计算耗时，毫秒。
-  int64 metrics_elapsed_ms = 11 [json_name = "metricsElapsedMs"];
   // 超表业务说明，与超表目录 list_tables 的注释保持一致。
-  string comment = 12 [json_name = "comment"];
+  string comment = 6 [json_name = "comment"];
+}
+
+// StableDataMetrics 单张超表的数据指标（需要扫描数据块，耗时随数据量增长）。
+message StableDataMetrics {
+  // 超表名，例如 iec_single_point。
+  string stable = 1 [json_name = "stable"];
+  // 数据行数（COUNT(*)）；仅 metrics_status=OK 时有意义。
+  int64 row_count = 2 [json_name = "rowCount"];
+  // 最早数据时间，yyyy-MM-dd HH:mm:ss（FIRST(ts)）；空表示无数据或未统计。
+  string first_ts = 3 [json_name = "firstTs"];
+  // 最新数据时间，yyyy-MM-dd HH:mm:ss（LAST(ts)）；空表示无数据或未统计。
+  string last_ts = 4 [json_name = "lastTs"];
+  // 数据指标计算状态。
+  DataMetricsStatus metrics_status = 5 [json_name = "metricsStatus"];
+  // 数据指标失败原因，metrics_status=ERROR 时有值。
+  string metrics_error = 6 [json_name = "metricsError"];
+}
+
+// 运行态运维接口通用口径
+//
+// 数据源与无状态约定：
+// - 写入/查询累计值、耗时、慢查询来自 performance_schema.perf_apps。TDengine 只提供自客户端应用启动以来的
+//   累计计数，没有“最近每秒速率”列；本服务只返回原始累计值，不在服务端计算自启动以来的累计平均速率或延迟。
+//   服务端不保存上次采样，避免多实例部署负载均衡时各实例基线不一致；需要最近窗口速率时，调用方保存上一次响应，
+//   用 (本次累计值 - 上次累计值) / (本次 sampled_at - 上次 sampled_at 的秒数) 计算。
+// - sampled_at 在各指标查询完成后记录，作为调用方计算窗口速率的时间基准；接口内多项指标查询并行执行。
+// - 当前连接、当前执行查询来自 performance_schema.perf_connections / perf_queries。
+// - 集群、节点、VGroup 来自 information_schema。全部指标不依赖 taosKeeper 或 log 监控库。
+
+// GetClusterStatsReq 集群与节点状态请求。
+message GetClusterStatsReq {}
+
+// GetClusterStatsRes 集群与节点状态响应。
+message GetClusterStatsRes {
+  // 集群概要、DNode 与 MNode 列表。
+  StorageCluster cluster = 1 [json_name = "cluster"];
+  // 当前业务库的 VGroup 列表，按 vgroup_id 升序。
+  repeated StorageVGroup vgroups = 2 [json_name = "vgroups"];
+  // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度，用于计算窗口速率）。
+  string sampled_at = 3 [json_name = "sampledAt"];
+}
+
+// GetWriteStatsReq 写入统计请求。
+message GetWriteStatsReq {}
+
+// GetWriteStatsRes 写入统计响应。
+message GetWriteStatsRes {
+  // 全部接入应用汇总的原始写入累计计数与耗时。
+  StorageIngest ingest = 1 [json_name = "ingest"];
+  // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；计算窗口速率时作为时间基准。
+  string sampled_at = 2 [json_name = "sampledAt"];
+}
+
+// GetQueryStatsReq 查询统计请求。
+message GetQueryStatsReq {}
+
+// GetQueryStatsRes 查询统计响应。
+message GetQueryStatsRes {
+  // 连接、请求、慢查询与当前执行查询汇总。
+  StorageQuery query = 1 [json_name = "query"];
+  // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；计算窗口速率时作为时间基准。
+  string sampled_at = 2 [json_name = "sampledAt"];
+}
+
+// ListRunningQueriesReq 当前执行中的查询列表请求（游标分页）。
+message ListRunningQueriesReq {
+  // 每页条数，默认 100，最大 500。
+  int64 page_size = 1 [json_name = "pageSize"];
+  // 上一页返回的 next_page_token，首页留空。
+  string page_token = 2 [json_name = "pageToken"];
+}
+
+// ListRunningQueriesRes 当前执行中的查询列表响应。
+message ListRunningQueriesRes {
+  // 当前页查询，按 create_time 升序、query_id 升序；同一时刻等价于已执行时长从长到短。
+  // 使用 create_time 而非会持续增长的 exec_usec 作为游标排序键，保证翻页键不会随查询运行漂移。
+  repeated StorageRunningQuery items = 1 [json_name = "items"];
+  // 当前正在执行的查询总数（不受分页截断的实时快照值；与当前页 items 来自不同查询，可能略有差异）。
+  int32 total = 2 [json_name = "total"];
+  // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度，用于计算窗口速率）。
+  string sampled_at = 3 [json_name = "sampledAt"];
+  // 下一页游标，为空表示没有更多；查询在执行过程中结束/新开始时结果可能变化。
+  string next_page_token = 4 [json_name = "nextPageToken"];
+}
+
+// ListStorageAppsReq 接入应用明细请求（常规分页）。
+message ListStorageAppsReq {
+  // 每页条数，默认 100，最大 500。
+  int64 page_size = 1 [json_name = "pageSize"];
+  // 页码，从 1 开始。
+  int64 page_num = 2 [json_name = "pageNum"];
+}
+
+// ListStorageAppsRes 接入应用明细响应。
+message ListStorageAppsRes {
+  // 当前页应用（客户端进程）列表，按 app_id 升序。
+  repeated StorageApp items = 1 [json_name = "items"];
+  // 满足条件的接入应用（客户端进程）总数（按当前时刻 perf_apps 行数统计；与当前页 items 来自不同查询，可能略有差异）。
+  int64 total = 2 [json_name = "total"];
+  // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；计算窗口速率时作为时间基准。
+  string sampled_at = 3 [json_name = "sampledAt"];
+}
+
+// StorageCluster 集群与节点状态（information_schema.ins_cluster / ins_dnodes / ins_mnodes）。
+message StorageCluster {
+  // 集群 ID。
+  string cluster_id = 1 [json_name = "clusterId"];
+  // 集群名称。
+  string cluster_name = 2 [json_name = "clusterName"];
+  // ins_cluster.version 原始值；社区版通常返回 community，具体版本号见 database.version。
+  string cluster_version = 3 [json_name = "clusterVersion"];
+  // 集群运行时长，秒（ins_cluster.uptime）。
+  int64 uptime_seconds = 4 [json_name = "uptimeSeconds"];
+  // 集群创建时间，yyyy-MM-dd HH:mm:ss。
+  string create_time = 5 [json_name = "createTime"];
+  // 授权到期时间，yyyy-MM-dd HH:mm:ss；社区版为空串。
+  string expire_time = 6 [json_name = "expireTime"];
+  // 数据节点（DNode）列表。
+  repeated StorageDnode dnodes = 7 [json_name = "dnodes"];
+  // 管理节点（MNode）列表。
+  repeated StorageMnode mnodes = 8 [json_name = "mnodes"];
+  // 当前 leader 角色的 MNode 端点；未识别时为空串。
+  string master_mnode_endpoint = 9 [json_name = "masterMnodeEndpoint"];
+  // 当前 leader MNode 的就任时间，yyyy-MM-dd HH:mm:ss。
+  string master_role_time = 10 [json_name = "masterRoleTime"];
+}
+
+// StorageDnode 单个数据节点（DNode）状态。
+message StorageDnode {
+  // 数据节点 ID。
+  int32 id = 1 [json_name = "id"];
+  // 节点端点，例如 tdengine:6030。
+  string endpoint = 2 [json_name = "endpoint"];
+  // 节点状态，例如 ready / offline。
+  string status = 3 [json_name = "status"];
+  // 当前承载的 vnode 数量。
+  int32 vnodes = 4 [json_name = "vnodes"];
+  // 理论支持的 vnode 上限（support_vnodes）。
+  int32 support_vnodes = 5 [json_name = "supportVnodes"];
+  // 节点创建时间，yyyy-MM-dd HH:mm:ss。
+  string create_time = 6 [json_name = "createTime"];
+  // 节点最近启动/重启时间，yyyy-MM-dd HH:mm:ss。
+  string reboot_time = 7 [json_name = "rebootTime"];
+  // 节点备注信息。
+  string note = 8 [json_name = "note"];
+}
+
+// StorageMnode 单个管理节点（MNode）状态。
+message StorageMnode {
+  // 管理节点 ID。
+  int32 id = 1 [json_name = "id"];
+  // 节点端点。
+  string endpoint = 2 [json_name = "endpoint"];
+  // 角色，例如 leader / follower / candidate。
+  string role = 3 [json_name = "role"];
+  // 节点状态，例如 ready / offline。
+  string status = 4 [json_name = "status"];
+  // 节点创建时间，yyyy-MM-dd HH:mm:ss。
+  string create_time = 5 [json_name = "createTime"];
+  // 最近一次成为当前角色的时间，yyyy-MM-dd HH:mm:ss。
+  string role_time = 6 [json_name = "roleTime"];
+}
+
+// StorageIngest 写入累计统计（performance_schema.perf_apps 原始字段汇总）。
+message StorageIngest {
+  // 接入应用（客户端进程）数量，即 perf_apps 行数。
+  int32 app_count = 1 [json_name = "appCount"];
+  // 累计 INSERT 请求数（insert_req 汇总，自应用启动起累计，应用重启清零）。
+  int64 insert_request_count = 2 [json_name = "insertRequestCount"];
+  // 累计成功写入行数（insert_row 汇总）。
+  int64 insert_row_count = 3 [json_name = "insertRowCount"];
+  // 累计 INSERT 请求消息字节数（insert_bytes 汇总）。
+  int64 insert_bytes = 4 [json_name = "insertBytes"];
+  // 累计 INSERT 请求处理耗时，毫秒（TDengine insert_time 为微秒，汇总后换算为毫秒）。
+  int64 insert_time_ms = 5 [json_name = "insertTimeMs"];
+}
+
+// StorageQuery 查询与连接统计（perf_apps 原始字段汇总 + 当前状态快照）。
+message StorageQuery {
+  // 当前数据库连接数（performance_schema.perf_connections 行数）。
+  int32 connection_count = 1 [json_name = "connectionCount"];
+  // 累计请求总数（perf_apps.total_req 汇总，包含写入与查询等所有请求）。
+  int64 total_request_count = 2 [json_name = "totalRequestCount"];
+  // 非 INSERT 请求数估算 = total_request_count - insert_request_count（不钳制负值），主要为 SELECT。
+  // 注意：perf_apps 的 total_req 与 insert_req 累计起点/口径可能存在固定差值（实测 total_req 可小于 insert_req），
+  // 累计值本身可能为负；但固定差值在窗口差分中抵消，查询 QPS 用 Δquery_request_count / Δt 即可准确计算。
+  int64 query_request_count = 3 [json_name = "queryRequestCount"];
+  // 累计查询返回结果字节数（fetch_bytes 汇总）。
+  int64 fetch_bytes = 4 [json_name = "fetchBytes"];
+  // 累计查询请求处理耗时，毫秒（TDengine query_time 为微秒，汇总后换算为毫秒）。
+  int64 query_time_ms = 5 [json_name = "queryTimeMs"];
+  // 累计慢查询数（TDengine 定义：处理耗时 ≥ 3 秒，perf_apps.slow_query 汇总）。
+  int64 slow_query_count = 6 [json_name = "slowQueryCount"];
+  // 当前正在处理的请求数（perf_apps.current_req 汇总）。
+  int32 current_request_count = 7 [json_name = "currentRequestCount"];
+  // 当前正在执行的查询数（performance_schema.perf_queries 行数，含集群内其他库的查询）。
+  int32 running_query_count = 8 [json_name = "runningQueryCount"];
+  // 当前正在执行查询中已执行时间的最大值，毫秒（perf_queries.exec_usec 最大值换算）。
+  double max_running_query_ms = 9 [json_name = "maxRunningQueryMs"];
+}
+
+// StorageRunningQuery 当前正在执行的查询（performance_schema.perf_queries）。
+message StorageRunningQuery {
+  // 查询 ID。
+  string query_id = 1 [json_name = "queryId"];
+  // KILL QUERY 可使用的 ID。
+  string kill_id = 2 [json_name = "killId"];
+  // 连接 ID。
+  int64 conn_id = 3 [json_name = "connId"];
+  // 发起查询的应用名。
+  string app = 4 [json_name = "app"];
+  // 应用进程号。
+  int32 pid = 5 [json_name = "pid"];
+  // 用户名。
+  string user = 6 [json_name = "user"];
+  // 客户端端点地址。
+  string end_point = 7 [json_name = "endPoint"];
+  // 查询创建时间，yyyy-MM-dd HH:mm:ss。
+  string create_time = 8 [json_name = "createTime"];
+  // 已执行时长，毫秒（exec_usec / 1000）。
+  double exec_ms = 9 [json_name = "execMs"];
+  // 是否为超级表查询。
+  bool stable_query = 10 [json_name = "stableQuery"];
+  // 是否为子查询。
+  bool sub_query = 11 [json_name = "subQuery"];
+  // 正在执行的 SQL 文本（最长 2048 字符）。
+  string sql = 12 [json_name = "sql"];
+  // 用户侧应用名。
+  string user_app = 13 [json_name = "userApp"];
+  // 用户侧 IP。
+  string user_ip = 14 [json_name = "userIp"];
+  // 当前阶段状态描述。
+  string phase_state = 15 [json_name = "phaseState"];
+}
+
+// StorageApp 单个接入应用（客户端进程）的原始写入与查询累计统计（performance_schema.perf_apps 一行）。
+message StorageApp {
+  // 应用 ID（uint64 以十进制字符串返回）。
+  string app_id = 1 [json_name = "appId"];
+  // 应用所在 IP。
+  string ip = 2 [json_name = "ip"];
+  // 应用进程号。
+  int32 pid = 3 [json_name = "pid"];
+  // 应用/客户端名称，例如 taosadapter。
+  string name = 4 [json_name = "name"];
+  // 应用启动时间，yyyy-MM-dd HH:mm:ss；累计计数从该时间开始，重启后清零。
+  string start_time = 5 [json_name = "startTime"];
+  // 最近访问时间，yyyy-MM-dd HH:mm:ss。
+  string last_access = 6 [json_name = "lastAccess"];
+  // 累计 INSERT 请求数。
+  int64 insert_request_count = 7 [json_name = "insertRequestCount"];
+  // 累计写入行数。
+  int64 insert_row_count = 8 [json_name = "insertRowCount"];
+  // 累计 INSERT 请求消息字节数。
+  int64 insert_bytes = 9 [json_name = "insertBytes"];
+  // 累计 INSERT 处理耗时，毫秒。
+  int64 insert_time_ms = 10 [json_name = "insertTimeMs"];
+  // 累计请求总数。
+  int64 total_request_count = 11 [json_name = "totalRequestCount"];
+  // 非 INSERT 请求数估算 = total_request_count - insert_request_count（带符号，不钳制负值）。
+  int64 query_request_count = 12 [json_name = "queryRequestCount"];
+  // 累计查询处理耗时，毫秒。
+  int64 query_time_ms = 13 [json_name = "queryTimeMs"];
+  // 累计查询结果字节数。
+  int64 fetch_bytes = 14 [json_name = "fetchBytes"];
+  // 累计慢查询数（处理耗时 ≥ 3 秒）。
+  int64 slow_query_count = 15 [json_name = "slowQueryCount"];
+  // 当前正在处理的请求数。
+  int32 current_request_count = 16 [json_name = "currentRequestCount"];
+}
+
+// StorageVGroup 当前业务库的虚拟节点组状态（information_schema.ins_vgroups）。
+message StorageVGroup {
+  // VGroup ID。
+  int32 vgroup_id = 1 [json_name = "vgroupId"];
+  // 该 VGroup 承载的表数量（ins_vgroups.tables）。
+  int64 table_count = 2 [json_name = "tableCount"];
+  // 该 VGroup 是否就绪（is_ready）。
+  bool ready = 3 [json_name = "ready"];
+  // 参与该 VGroup 的 vnode 数量（副本节点数，按 v1~v4 dnode 非空统计）。
+  int32 vnode_count = 4 [json_name = "vnodeCount"];
+  // 当前 leader vnode 所在 dnode ID；无法识别时为 0。
+  int32 leader_dnode = 5 [json_name = "leaderDnode"];
 }
 
 // DeletePointSubtableReq 点位子表删除请求。

@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
-import { Card, Table, Button, Input, Space, Modal, Form, Tag, message, Radio, Tooltip } from 'antd'
+import { Card, Button, Input, Space, Modal, Form, Tag, message, Radio, Tooltip } from 'antd'
 import { PlusOutlined, ReloadOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
+import { UNASSIGNED_CODE } from '../lib/format'
 import type { Settings } from '../lib/api'
+import { ResizableTable } from '../components'
 
 interface BusinessTypeItem {
   code: string
@@ -187,7 +189,7 @@ export function BusinessTypesPage(props: Props) {
       key: 'action',
       width: 120,
       render: (_, record) => {
-        const isReserved = record.code === '__unassigned__'
+        const isReserved = record.code === UNASSIGNED_CODE
         const button = (
           <Button
             size="small"
@@ -274,7 +276,7 @@ export function BusinessTypesPage(props: Props) {
           </span>
         }
       >
-        <Table
+        <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey="code"

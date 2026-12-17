@@ -131,7 +131,7 @@ func FindPendingPlanConfirmNotify(ctx context.Context, db *gorm.DB, now time.Tim
 		Where("p.status = ? AND p.finished_time IS NULL", model.PlanStatusEnabled).
 		Order("pc.notify_at ASC").
 		Limit(1).
-		Scan(&candidate).Error
+		Find(&candidate).Error
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func FindPendingPlanConfirmExpire(ctx context.Context, db *gorm.DB, now time.Tim
 		Where("p.status = ? AND p.finished_time IS NULL", model.PlanStatusEnabled).
 		Order("pc.deadline ASC").
 		Limit(1).
-		Scan(&candidate).Error
+		Find(&candidate).Error
 	if err != nil {
 		return nil, err
 	}

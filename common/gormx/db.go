@@ -27,19 +27,11 @@ func (db *DB) Transact(fn func(tx *DB) error) error {
 }
 
 func (db *DB) WithTenant(ctx context.Context) *gorm.DB {
-	return db.WithContext(ctx).DB.Scopes(TenantScope(ctx))
+	return db.WithContext(ctx).DB.Scopes(Tenant(ctx))
 }
 
 func (db *DB) WithTenantStrict(ctx context.Context) *gorm.DB {
-	return db.WithContext(ctx).DB.Scopes(TenantScopeStrict(ctx))
-}
-
-func (db *DB) WithDeleted(ctx context.Context) *gorm.DB {
-	return db.WithContext(ctx).DB.Unscoped()
-}
-
-func (db *DB) WithTenantDeleted(ctx context.Context) *gorm.DB {
-	return db.WithContext(ctx).DB.Scopes(TenantScopeWithDelete(ctx))
+	return db.WithContext(ctx).DB.Scopes(TenantStrict(ctx))
 }
 
 func (db *DB) AutoMigrate(dst ...any) error {

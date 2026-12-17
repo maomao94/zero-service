@@ -1,24 +1,35 @@
-import { useState } from 'react'
-import { Card, Table, Button, Input, Space, Modal, Form, message } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined } from '@ant-design/icons'
+import { useEffect, useState } from 'react'
+import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
+import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { DeviceItem } from '../types'
-import { StationSelect, LinkSelect, PointSelect } from '../components'
+import type { DeviceItem, PointMappingItem } from '../types'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
   settings: Settings
+  stationId: string
+  linkId: string
+  onStationChange: (value: string) => void
   onError: (message: string) => void
+}
+
+interface DeviceQueryOverrides {
+  stationId?: string
+  linkIds?: string[]
+  deviceIds?: string[]
+  pointIds?: string[]
 }
 
 export function DevicesPage(props: Props) {
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   // 筛选条件
-  const [stationId, setStationId] = useState('')
-  const [linkIds, setLinkIds] = useState<string[]>([])
+  const stationId = props.stationId
+  const [linkIds, setLinkIds] = useState<string[]>(props.linkId ? [props.linkId] : [])
+  const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
 
@@ -40,23 +51,29 @@ export function DevicesPage(props: Props) {
   // 详情弹窗（查看设备绑定的点位）
   const [detailModalVisible, setDetailModalVisible] = useState(false)
   const [currentDevice, setCurrentDevice] = useState<DeviceItem | null>(null)
-  const [devicePoints, setDevicePoints] = useState<any[]>([])
+  const [devicePoints, setDevicePoints] = useState<PointMappingItem[]>([])
   const [devicePointsLoading, setDevicePointsLoading] = useState(false)
   const [devicePointsTotal, setDevicePointsTotal] = useState(0)
   const [devicePointsPageNum, setDevicePointsPageNum] = useState(1)
   const [devicePointsPageSize, setDevicePointsPageSize] = useState(20)
+  const [pointDetailRecord, setPointDetailRecord] = useState<PointMappingItem | null>(null)
 
   // 查询设备列表（常规分页）
-  async function queryDevices(page: number, size: number) {
+  async function queryDevices(page: number, size: number, overrides: DeviceQueryOverrides = {}) {
     setLoading(true)
+    const queryStationId = overrides.stationId ?? stationId
+    const queryLinkIds = overrides.linkIds ?? linkIds
+    const queryDeviceIds = overrides.deviceIds ?? deviceIds
+    const queryPointIds = overrides.pointIds ?? pointIds
     try {
       const res = await invoke<{ items: DeviceItem[]; total: number; pageNum: number; pageSize: number }>(
         props.settings,
         'iecscope.listDevices',
         {
-          stationId: stationId || undefined,
-          linkIds: linkIds.length > 0 ? linkIds : undefined,
-          pointIds: pointIds.length > 0 ? pointIds : undefined,
+          stationId: queryStationId || undefined,
+          linkIds: queryLinkIds.length > 0 ? queryLinkIds : undefined,
+          deviceIds: queryDeviceIds.length > 0 ? queryDeviceIds : undefined,
+          pointIds: queryPointIds.length > 0 ? queryPointIds : undefined,
           keyword: keyword || undefined,
           pageSize: size,
           pageNum: page,
@@ -76,11 +93,29 @@ export function DevicesPage(props: Props) {
     }
   }
 
+  // 从站点/装置详情跳转进入时，同步外部筛选条件并自动查询当前范围。
+  useEffect(() => {
+    const nextLinkIds = props.linkId ? [props.linkId] : []
+    setLinkIds(nextLinkIds)
+    setDeviceIds([])
+    setPointIds([])
+    setPageNum(1)
+    if (props.stationId || props.linkId) {
+      void queryDevices(1, pageSize, {
+        stationId: props.stationId,
+        linkIds: nextLinkIds,
+        deviceIds: [],
+        pointIds: [],
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.stationId, props.linkId])
+
   // 加载设备绑定的点位列表
   async function loadDevicePoints(device: DeviceItem, page: number, size: number) {
     setDevicePointsLoading(true)
     try {
-      const res = await invoke<{ items: any[]; total: number }>(
+      const res = await invoke<{ items: PointMappingItem[]; total: number }>(
         props.settings,
         'iecscope.listPoints',
         {
@@ -272,7 +307,7 @@ export function DevicesPage(props: Props) {
       title: '设备名称',
       dataIndex: 'deviceName',
       key: 'deviceName',
-      width: 200,
+      width: 240,
       render: (text) => text || '-',
     },
     {
@@ -307,35 +342,38 @@ export function DevicesPage(props: Props) {
     {
       title: '操作',
       key: 'actions',
-      width: 150,
+      width: 112,
       fixed: 'right',
       render: (_, record) => (
-        <Space size="small">
-          <Button
-            type="link"
-            size="small"
-            icon={<SearchOutlined />}
-            onClick={() => showDeviceDetails(record)}
-          >
-            详情
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<EditOutlined />}
-            onClick={() => openEditModal(record)}
-          >
-            编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
-            icon={<DeleteOutlined />}
-            onClick={() => deleteDevice(record)}
-          >
-            删除
-          </Button>
+        <Space size={4}>
+          <Tooltip title="查看详情">
+            <Button
+              type="text"
+              aria-label="详情"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => showDeviceDetails(record)}
+            />
+          </Tooltip>
+          <Tooltip title="编辑">
+            <Button
+              type="text"
+              aria-label="编辑"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => openEditModal(record)}
+            />
+          </Tooltip>
+          <Tooltip title="删除">
+            <Button
+              type="text"
+              aria-label="删除"
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => deleteDevice(record)}
+            />
+          </Tooltip>
         </Space>
       ),
     },
@@ -356,7 +394,7 @@ export function DevicesPage(props: Props) {
             <StationSelect
               settings={props.settings}
               value={stationId}
-              onChange={(val) => { setStationId(val || ''); setPageNum(1); }}
+              onChange={(val) => { props.onStationChange(val || ''); setPageNum(1); }}
               style={{ width: 200 }}
               placeholder="选择场站"
               allowClear
@@ -371,9 +409,22 @@ export function DevicesPage(props: Props) {
               style={{ width: 360 }}
               allowClear
             />
+            <DeviceSelect
+              settings={props.settings}
+              stationId={stationId}
+              linkIds={linkIds}
+              value={deviceIds}
+              onChange={(val) => { setDeviceIds(val as string[]); setPageNum(1); }}
+              mode="tags"
+              placeholder="选择设备（可多选）"
+              style={{ width: 300 }}
+              allowClear
+            />
             <PointSelect
               settings={props.settings}
               stationId={stationId}
+              linkIds={linkIds}
+              deviceIds={deviceIds}
               value={pointIds}
               onChange={(val) => { setPointIds(val as string[]); setPageNum(1); }}
               mode="tags"
@@ -419,7 +470,7 @@ export function DevicesPage(props: Props) {
       </Card>
 
       <Card title={`设备列表（共 ${total} 条）`}>
-        <Table
+        <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey={(record) => `${record.stationId}-${record.deviceId}`}
@@ -516,6 +567,7 @@ export function DevicesPage(props: Props) {
           setDetailModalVisible(false)
           setCurrentDevice(null)
           setDevicePoints([])
+          setPointDetailRecord(null)
         }}
         footer={null}
         width={1000}
@@ -531,7 +583,7 @@ export function DevicesPage(props: Props) {
           </div>
         )}
 
-        <Table
+        <ResizableTable
           columns={[
             {
               title: '点位ID',
@@ -544,15 +596,8 @@ export function DevicesPage(props: Props) {
               title: '点位名称',
               dataIndex: 'pointName',
               key: 'pointName',
-              width: 180,
-              ellipsis: true,
-              render: (text) => text || '',
-            },
-            {
-              title: '点位类型',
-              dataIndex: 'pointType',
-              key: 'pointType',
-              width: 100,
+              width: 260,
+              render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : ''),
             },
             {
               title: '业务类型',
@@ -566,6 +611,23 @@ export function DevicesPage(props: Props) {
               dataIndex: 'updateTime',
               key: 'updateTime',
               width: 180,
+            },
+            {
+              title: '操作',
+              key: 'actions',
+              width: 80,
+              fixed: 'right',
+              render: (_, record) => (
+                <Tooltip title="详情">
+                  <Button
+                    type="text"
+                    aria-label="详情"
+                    size="small"
+                    icon={<EyeOutlined />}
+                    onClick={() => setPointDetailRecord(record)}
+                  />
+                </Tooltip>
+              ),
             },
           ]}
           dataSource={devicePoints}
@@ -583,10 +645,17 @@ export function DevicesPage(props: Props) {
               }
             },
           }}
-          scroll={{ x: 1000 }}
+          scroll={{ x: 850 }}
           size="small"
         />
       </Modal>
+
+      {/* 点位映射详情弹窗 */}
+      <PointMappingDetailModal
+        record={pointDetailRecord}
+        onClose={() => setPointDetailRecord(null)}
+        businessTypeLabel={businessTypeLabel}
+      />
     </div>
   )
 }

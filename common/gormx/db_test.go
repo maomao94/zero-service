@@ -84,7 +84,7 @@ func TestWithTenantStrictReturnsEmptyWhenNoTenant(t *testing.T) {
 	}
 }
 
-func TestWithDeletedReturnsUnscopedQuery(t *testing.T) {
+func TestWithContextUnscopedReturnsUnscopedQuery(t *testing.T) {
 	gormDB := openTestDB(t, &callbackSoftDeleteTestModel{})
 	db := &DB{DB: gormDB}
 	ctx := WithUserAndTenantContext(context.Background(), "user-1", "tester", "tenant-1")
@@ -107,7 +107,7 @@ func TestWithDeletedReturnsUnscopedQuery(t *testing.T) {
 	}
 
 	var total int64
-	if err := db.WithDeleted(ctx).Model(&callbackSoftDeleteTestModel{}).Count(&total).Error; err != nil {
+	if err := db.WithContext(ctx).Unscoped().Model(&callbackSoftDeleteTestModel{}).Count(&total).Error; err != nil {
 		t.Fatalf("count unscoped error = %v", err)
 	}
 	if total != 1 {
@@ -115,7 +115,7 @@ func TestWithDeletedReturnsUnscopedQuery(t *testing.T) {
 	}
 }
 
-func TestWithTenantDeletedIncludesDeletedForTenant(t *testing.T) {
+func TestWithTenantUnscopedIncludesDeletedForTenant(t *testing.T) {
 	gormDB := openTestDB(t, &tenantScopeSoftDeleteTestModel{})
 	db := &DB{DB: gormDB}
 	ctx := WithTenantContext(context.Background(), "tenant-1")
@@ -130,7 +130,7 @@ func TestWithTenantDeletedIncludesDeletedForTenant(t *testing.T) {
 	}
 
 	var total int64
-	if err := db.WithTenantDeleted(ctx).Model(&tenantScopeSoftDeleteTestModel{}).Count(&total).Error; err != nil {
+	if err := db.WithTenant(ctx).Unscoped().Model(&tenantScopeSoftDeleteTestModel{}).Count(&total).Error; err != nil {
 		t.Fatalf("count error = %v", err)
 	}
 	if total != 1 {

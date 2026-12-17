@@ -1,22 +1,25 @@
 import { useState } from 'react'
-import { Card, Table, Button, Input, Space, Statistic, Row, Col, message } from 'antd'
+import { Card, Button, Input, Space, Statistic, Row, Col, Tooltip, message } from 'antd'
 import {
   SearchOutlined,
   LinkOutlined,
   ThunderboltOutlined,
   SendOutlined,
+  EyeOutlined,
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { StationItem } from '../types'
-import { LinkCommandModal, LINK_COMMAND_DEFS } from '../components'
+import { LinkCommandModal, LINK_COMMAND_DEFS, ResizableTable, StationDetailModal } from '../components'
 import type { LinkCommandDef } from '../components'
 
 interface Props {
   settings: Settings
   onError: (message: string) => void
   onOpenLinks: (stationId: string) => void
+  onOpenPoints?: (stationId: string) => void
+  onOpenDevices?: (stationId: string) => void
 }
 
 interface PendingCommand {
@@ -31,6 +34,7 @@ export function StationsPage(props: Props) {
 
   // 场站只是命令入口，弹窗内必须先选择该场站下的装置
   const [pending, setPending] = useState<PendingCommand | null>(null)
+  const [detailStationId, setDetailStationId] = useState('')
 
   async function query() {
     setLoading(true)
@@ -52,6 +56,7 @@ export function StationsPage(props: Props) {
 
   const totalLinks = items.reduce((sum, row) => sum + (Number(row.linkCount) || 0), 0)
   const totalPoints = items.reduce((sum, row) => sum + (Number(row.pointCount) || 0), 0)
+  const totalDevices = items.reduce((sum, row) => sum + (Number(row.deviceCount) || 0), 0)
 
   const columns: ColumnsType<StationItem> = [
     {
@@ -79,38 +84,58 @@ export function StationsPage(props: Props) {
       render: (val) => Number(val).toLocaleString(),
     },
     {
+      title: '设备数',
+      dataIndex: 'deviceCount',
+      key: 'deviceCount',
+      width: 120,
+      align: 'right',
+      render: (val) => Number(val).toLocaleString(),
+    },
+    {
       title: '操作',
       key: 'action',
-      width: 300,
+      width: 152,
       fixed: 'right',
       render: (_, record) => (
-        <Space size={0}>
-          <Button
-            type="link"
-            size="small"
-            icon={<LinkOutlined />}
-            onClick={() => props.onOpenLinks(record.stationId)}
-          >
-            查看装置
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<ThunderboltOutlined />}
-            disabled={record.linkCount < 1}
-            onClick={() => setPending({ def: LINK_COMMAND_DEFS.test, station: record })}
-          >
-            测试命令
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            icon={<SendOutlined />}
-            disabled={record.linkCount < 1}
-            onClick={() => setPending({ def: LINK_COMMAND_DEFS.interrogation, station: record })}
-          >
-            总召唤
-          </Button>
+        <Space size={4}>
+          <Tooltip title="站点详情">
+            <Button
+              type="text"
+              aria-label="站点详情"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => setDetailStationId(record.stationId)}
+            />
+          </Tooltip>
+          <Tooltip title="查看装置">
+            <Button
+              type="text"
+              aria-label="查看装置"
+              size="small"
+              icon={<LinkOutlined />}
+              onClick={() => props.onOpenLinks(record.stationId)}
+            />
+          </Tooltip>
+          <Tooltip title="测试命令">
+            <Button
+              type="text"
+              aria-label="测试命令"
+              size="small"
+              icon={<ThunderboltOutlined />}
+              disabled={record.linkCount < 1}
+              onClick={() => setPending({ def: LINK_COMMAND_DEFS.test, station: record })}
+            />
+          </Tooltip>
+          <Tooltip title="总召唤">
+            <Button
+              type="text"
+              aria-label="总召唤"
+              size="small"
+              icon={<SendOutlined />}
+              disabled={record.linkCount < 1}
+              onClick={() => setPending({ def: LINK_COMMAND_DEFS.interrogation, station: record })}
+            />
+          </Tooltip>
         </Space>
       ),
     },
@@ -143,26 +168,31 @@ export function StationsPage(props: Props) {
 
       {items.length > 0 && (
         <Row gutter={16} style={{ marginBottom: 16 }}>
-          <Col xs={24} sm={8}>
+          <Col xs={12} md={6}>
             <Card>
               <Statistic title="场站数" value={items.length} suffix="个" />
             </Card>
           </Col>
-          <Col xs={24} sm={8}>
+          <Col xs={12} md={6}>
             <Card>
               <Statistic title="装置总数" value={totalLinks} valueStyle={{ color: '#52c41a' }} />
             </Card>
           </Col>
-          <Col xs={24} sm={8}>
+          <Col xs={12} md={6}>
             <Card>
               <Statistic title="点位总数" value={totalPoints} valueStyle={{ color: '#faad14' }} />
+            </Card>
+          </Col>
+          <Col xs={12} md={6}>
+            <Card>
+              <Statistic title="设备总数" value={totalDevices} valueStyle={{ color: '#722ed1' }} />
             </Card>
           </Col>
         </Row>
       )}
 
       <Card title={`场站目录（${items.length}）`}>
-        <Table
+        <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey="stationId"
@@ -190,6 +220,38 @@ export function StationsPage(props: Props) {
           onSent={() => props.onError('')}
         />
       )}
+
+      <StationDetailModal
+        open={detailStationId !== ''}
+        settings={props.settings}
+        stationId={detailStationId}
+        onClose={() => setDetailStationId('')}
+        onError={props.onError}
+        onOpenPoints={
+          props.onOpenPoints
+            ? (stationId) => {
+                setDetailStationId('')
+                props.onOpenPoints?.(stationId)
+              }
+            : undefined
+        }
+        onOpenDevices={
+          props.onOpenDevices
+            ? (stationId) => {
+                setDetailStationId('')
+                props.onOpenDevices?.(stationId)
+              }
+            : undefined
+        }
+        onOpenLinks={
+          props.onOpenLinks
+            ? (stationId) => {
+                setDetailStationId('')
+                props.onOpenLinks?.(stationId)
+              }
+            : undefined
+        }
+      />
     </div>
   )
 }

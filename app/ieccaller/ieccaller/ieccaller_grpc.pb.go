@@ -38,6 +38,7 @@ const (
 	IecCaller_ClearPointMappingCache_FullMethodName      = "/ieccaller.IecCaller/ClearPointMappingCache"
 	IecCaller_CreatePointMapping_FullMethodName          = "/ieccaller.IecCaller/CreatePointMapping"
 	IecCaller_UpdatePointMapping_FullMethodName          = "/ieccaller.IecCaller/UpdatePointMapping"
+	IecCaller_DeletePointMapping_FullMethodName          = "/ieccaller.IecCaller/DeletePointMapping"
 	IecCaller_ListTypeCh_FullMethodName                  = "/ieccaller.IecCaller/ListTypeCh"
 	IecCaller_ListPointTypeCh_FullMethodName             = "/ieccaller.IecCaller/ListPointTypeCh"
 	IecCaller_ListCotCh_FullMethodName                   = "/ieccaller.IecCaller/ListCotCh"
@@ -92,9 +93,11 @@ type IecCallerClient interface {
 	// 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
 	// 前端需做好配置引导：表单验证、默认值设置、重复创建检查
 	CreatePointMapping(ctx context.Context, in *CreatePointMappingReq, opts ...grpc.CallOption) (*CreatePointMappingRes, error)
-	// 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
-	// 注意：不提供删除功能，通过 enable_push=0 来禁用推送
+	// 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
 	UpdatePointMapping(ctx context.Context, in *UpdatePointMappingReq, opts ...grpc.CallOption) (*UpdatePointMappingRes, error)
+	// 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
+	// 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
+	DeletePointMapping(ctx context.Context, in *DeletePointMappingReq, opts ...grpc.CallOption) (*DeletePointMappingRes, error)
 	// 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 	ListTypeCh(ctx context.Context, in *ListTypeChReq, opts ...grpc.CallOption) (*ListTypeChRes, error)
 	// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -107,7 +110,7 @@ type IecCallerClient interface {
 	CreateBusinessType(ctx context.Context, in *CreateBusinessTypeReq, opts ...grpc.CallOption) (*CreateBusinessTypeRes, error)
 	// 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
 	UpdateBusinessTypeStatus(ctx context.Context, in *UpdateBusinessTypeStatusReq, opts ...grpc.CallOption) (*UpdateBusinessTypeStatusRes, error)
-	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
 	// 设备维护：创建（station + device_id 站点内唯一）
 	CreateDevice(ctx context.Context, in *CreateDeviceReq, opts ...grpc.CallOption) (*CreateDeviceRes, error)
@@ -317,6 +320,16 @@ func (c *iecCallerClient) UpdatePointMapping(ctx context.Context, in *UpdatePoin
 	return out, nil
 }
 
+func (c *iecCallerClient) DeletePointMapping(ctx context.Context, in *DeletePointMappingReq, opts ...grpc.CallOption) (*DeletePointMappingRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeletePointMappingRes)
+	err := c.cc.Invoke(ctx, IecCaller_DeletePointMapping_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecCallerClient) ListTypeCh(ctx context.Context, in *ListTypeChReq, opts ...grpc.CallOption) (*ListTypeChRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListTypeChRes)
@@ -468,9 +481,11 @@ type IecCallerServer interface {
 	// 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
 	// 前端需做好配置引导：表单验证、默认值设置、重复创建检查
 	CreatePointMapping(context.Context, *CreatePointMappingReq) (*CreatePointMappingRes, error)
-	// 点位映射维护：更新（可更新 device_id/business_type/enable_push/description/ext*）
-	// 注意：不提供删除功能，通过 enable_push=0 来禁用推送
+	// 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
 	UpdatePointMapping(context.Context, *UpdatePointMappingReq) (*UpdatePointMappingRes, error)
+	// 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
+	// 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
+	DeletePointMapping(context.Context, *DeletePointMappingReq) (*DeletePointMappingRes, error)
 	// 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 	ListTypeCh(context.Context, *ListTypeChReq) (*ListTypeChRes, error)
 	// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -483,7 +498,7 @@ type IecCallerServer interface {
 	CreateBusinessType(context.Context, *CreateBusinessTypeReq) (*CreateBusinessTypeRes, error)
 	// 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
 	UpdateBusinessTypeStatus(context.Context, *UpdateBusinessTypeStatusReq) (*UpdateBusinessTypeStatusRes, error)
-	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
 	// 设备维护：创建（station + device_id 站点内唯一）
 	CreateDevice(context.Context, *CreateDeviceReq) (*CreateDeviceRes, error)
@@ -559,6 +574,9 @@ func (UnimplementedIecCallerServer) CreatePointMapping(context.Context, *CreateP
 }
 func (UnimplementedIecCallerServer) UpdatePointMapping(context.Context, *UpdatePointMappingReq) (*UpdatePointMappingRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdatePointMapping not implemented")
+}
+func (UnimplementedIecCallerServer) DeletePointMapping(context.Context, *DeletePointMappingReq) (*DeletePointMappingRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeletePointMapping not implemented")
 }
 func (UnimplementedIecCallerServer) ListTypeCh(context.Context, *ListTypeChReq) (*ListTypeChRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTypeCh not implemented")
@@ -956,6 +974,24 @@ func _IecCaller_UpdatePointMapping_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecCaller_DeletePointMapping_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeletePointMappingReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).DeletePointMapping(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_DeletePointMapping_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).DeletePointMapping(ctx, req.(*DeletePointMappingReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecCaller_ListTypeCh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListTypeChReq)
 	if err := dec(in); err != nil {
@@ -1236,6 +1272,10 @@ var IecCaller_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdatePointMapping",
 			Handler:    _IecCaller_UpdatePointMapping_Handler,
+		},
+		{
+			MethodName: "DeletePointMapping",
+			Handler:    _IecCaller_DeletePointMapping_Handler,
 		},
 		{
 			MethodName: "ListTypeCh",

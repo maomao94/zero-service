@@ -46,10 +46,10 @@
 
 | 菜单 | 用途 | 主要接口 |
 | --- | --- | --- |
-| 状态概览 | 场站/装置/点位/设备规模、场站点位分布、快捷入口 | `listStations`、`listDevices` |
-| 场站概览 | 按场站查看装置数、点位数，选装置后下发测试命令/总召唤 | `listStations`、`listLinks`、ieccaller 命令接口 |
-| 装置目录 | 按场站查看采集链路、从站地址与点位数，可直接下发测试命令/总召唤 | `listLinks`、ieccaller 命令接口 |
-| 点位映射 | 点位映射查询、编辑、设备绑定、清空点位数据、删除点表、清缓存 | `listPoints`、`listTables`、`clearPointSubtable`、`deletePointSubtable`、ieccaller 点位接口 |
+| 状态概览 | 场站/装置/点位/设备规模、场站点位分布、快捷入口 | `listStations` |
+| 场站概览 | 按场站查看装置数、点位数、设备数，查看站点详情，选装置后下发测试命令/总召唤 | `listStations`、`getStationDetail`、`listLinks`、ieccaller 命令接口 |
+| 装置目录 | 按场站查看采集链路、从站地址与点位数，查看装置详情，可直接下发测试命令/总召唤 | `listLinks`、`getLinkDetail`、ieccaller 命令接口 |
+| 点位映射 | 点位映射查询、编辑、设备绑定、清空点位数据、删除映射、删除点表、清缓存 | `listPoints`、`listTables`、`clearPointSubtable`、`deletePointSubtable`、ieccaller 点位接口 |
 | 设备管理 | 设备新增/编辑/删除、关联点位查询 | `listDevices`、`listPoints`、ieccaller 设备接口 |
 | 业务类型 | 业务类型字典维护 | `listBusinessTypes`、ieccaller 业务类型接口 |
 | 控制指令 | 11 类 IEC 104 控制命令下发 | ieccaller 命令接口 |
@@ -57,7 +57,7 @@
 | 曲线分析 | 选择数据类型与最多 5 个点位同图对比、降采样、CSV 导出 | `querySeries` |
 | 原始记录 | 每个 Tab 独立筛选，按类型查单/多点位或整类历史记录，支持传送原因与主值三态/开闭区间筛选、动态列、游标分页 | `queryRecords` |
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
-| 存储运维 | TDengine 容量、超表/子表、数据量、清空超表 | `getStorageStats`、`clearStableData` |
+| 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、当前查询、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
 | SQL 管理器 | 只读 SQL、对象树、表结构、执行历史 | `queryRaw`、`listTables`、`describeTable` |
 | 数据字典 | 点位类型、ASDU、品质、状态、命令枚举 | `getDataDictionary` |
@@ -72,26 +72,39 @@
   <img src="../images/iecscope/dashboard.png" alt="状态概览：场站、装置、点位、设备规模与场站点位分布" style="max-width: 92%; height: auto;" />
 </div>
 
-- **场站概览**：点击「查询场站」加载场站目录，可继续进入装置目录；
+- **场站概览**：点击「查询场站」加载场站目录，展示装置数、点位数、设备数；点击「站点详情」查看站点内点位、设备、业务类型的绑定统计，可直接进入装置目录或按当前站点过滤的点位映射/设备管理页面；
 - **链路命令**：装置目录每行就是目标装置，可直接发起「测试命令」（`C_TS_TA_1`）和「总召唤」（`C_IC_NA_1`）；场站概览入口则需在弹窗内先选择该场站下的装置。核对目标 `host:port` 与 COA（默认 1，有效范围 1～65535）后下发，总召唤会在同一弹窗内进入第二步确认，避免误触发全量上送。两者都不等待从站回执，成功仅代表命令已写入链路；
-- **装置目录**：先选场站再查询，展示装置业务键、技术标识（`link_id`）、从站地址和点位数；
-- 这两个页面都是关系库点位映射口径的聚合结果，不依赖时序库是否已有数据。
+- **装置目录**：先选场站再查询，展示装置业务键、技术标识（`link_id`）、从站地址和点位数；点击「装置详情」查看该装置下的点位、设备、业务类型绑定统计，可直接进入按当前装置过滤的点位映射/设备管理页面；
+- **站点详情 / 装置详情**：展示点位总数、设备总数、已绑定点位、已绑定设备、已绑定业务类型点位，以及未绑定设备数、未绑定点位数、未绑定业务类型点位数（未绑定项红色标识）；统计口径为关系库点位映射表与设备表，不查询时序库。
+
+<div align="center">
+  <img src="../images/iecscope/station-detail.png" alt="站点详情：站点装置数、点位与设备绑定统计，未绑定项红色展示" style="max-width: 92%; height: auto;" />
+</div>
+
+<div align="center">
+  <img src="../images/iecscope/link-detail.png" alt="装置详情：装置内点位与设备绑定统计，支持跳转点位配置与设备配置" style="max-width: 92%; height: auto;" />
+</div>
+
+- 这三个页面都是关系库元数据口径的聚合结果，不依赖时序库是否已有数据。
 
 ## 5. 点位映射与设备维护
 
 ### 5.1 查询点位
 
-筛选条件支持场站、装置（单选）、设备 ID 多选、点位 ID 多选、业务类型和关键字；关键字同时模糊匹配点位 ID、点位名称、设备 ID 和设备名称。点击「查询点位」后单次最多返回 200 条，建议先用筛选条件缩小范围。
+筛选条件支持场站、装置（单选）、设备 ID 多选、点位 ID 多选、业务类型和关键字；关键字同时模糊匹配点位 ID、点位名称、设备 ID 和设备名称。从站点/装置详情跳转时自动带入当前站点/装置并查询；点击「查询点位」后单次最多返回 200 条，建议先用筛选条件缩小范围。
 
 <div align="center">
-  <img src="../images/iecscope/point-mapping.png" alt="点位映射列表：点位ID 单行展示，支持复制、编辑和删除点表" style="max-width: 92%; height: auto;" />
+  <img src="../images/iecscope/point-mapping.png" alt="点位映射列表：点位ID 单行展示，支持复制、编辑、删除映射与删除点表" style="max-width: 92%; height: auto;" />
 </div>
 
 - **点位 ID**：表格中单行省略显示，点击右侧复制图标只复制 `pointId`；
 - **点位名称**：列表展示关系库维护的点位名称，可在编辑弹窗修改或清空，并参与关键字搜索；
 - **点位 ID 选择器**：支持「模糊 / 精确」切换。精确模式只按完整 pointId 匹配（格式 `<linkId>_<coa>_<ioa>`），不完整时不会请求后端；
-- **编辑**：修改点位名称、设备绑定、业务类型、允许推送、备注和扩展字段；
-- **删除点表**：删除该点位在时序库中的子表及全部数据，点位映射记录保留；
+- **编辑**：修改点位名称、设备绑定、业务类型、允许推送、备注和扩展字段；整条表单提交，清空字段后保存即清除对应数据（设备、业务类型留空恢复未分配）；
+- **删除点位映射**：从关系库真删除映射记录，保留时序库子表结构与历史数据；释放业务唯一键，点位后续重新上报时会自动重新初始化映射；
+- **清空点位子表数据**：清空该点位在时序库中的子表数据，保留子表结构与标签；
+- **删除点位子表**：删除该点位在时序库中的子表及全部数据，点位映射记录保留；
+- 三种删除按钮通过不同图标与二次确认框区分：删除映射（行图标）、清空子表数据（清空图标）、删除点表（删表/列图标）；
 - **批量清空缓存**：只清理 ieccaller 内存中的点位映射缓存，不删除任何时序数据；
 - **新增点位映射**：通过 ieccaller 的创建接口补充映射，可填写点位名称（可选，最长 128 字符），`link_id` / `point_id` 由业务键与 COA/IOA 推导。
 
@@ -111,8 +124,12 @@
 
 ### 5.3 设备与业务类型
 
-- **设备管理**：按场站/装置/点位筛选设备，支持新增、编辑、删除和批量清空缓存；删除存在关联点位的设备会被拒绝；
+- **设备管理**：按场站、装置（多选）、设备 ID（多选）、点位（多选）和关键字筛选设备，列表使用服务端分页；从站点/装置详情跳转时自动带入当前站点/装置筛选并查询；支持新增、编辑、删除和批量清空缓存；删除存在关联点位的设备会被拒绝；
 - **业务类型**：维护业务类型编码与名称、启停状态；编码创建后不可修改。
+
+<div align="center">
+  <img src="../images/iecscope/device-management.png" alt="设备管理列表：支持场站、装置、设备ID多选、点位与关键词筛选，展示设备列表与服务端分页" style="max-width: 92%; height: auto;" />
+</div>
 
 ## 6. 实时数据
 
@@ -121,11 +138,11 @@
 选择场站、数据类型（可选装置/点位/设备/业务类型过滤）后点击「刷新快照」。每种数据类型是一个独立 Tab，可同时打开多个 Tab 对比；列表默认 50 条/页，支持「加载更多」。
 
 <div align="center">
-  <img src="../images/iecscope/live-snapshot.png" alt="实时快照：成组启动事件按数据类型开 Tab，展示 event 位串及启动/未启动、保留位置位/未置位" style="max-width: 92%; height: auto;" />
+  <img src="../images/iecscope/live-snapshot.png" alt="实时快照：双点遥信与短浮点遥测值按数据类型开 Tab，对比主值、传送原因与点位信息" style="max-width: 92%; height: auto;" />
 </div>
 
 <div align="center">
-  <img src="../images/iecscope/live-snapshot-output.png" alt="实时快照：成组输出电路信息展示 oci、输出/未输出与 4 个保留位" style="max-width: 92%; height: auto;" />
+  <img src="../images/iecscope/live-snapshot-output.png" alt="实时快照：带变位检出的成组单点信息展示状态变位检出（scd）、传送原因与点位映射信息" style="max-width: 92%; height: auto;" />
 </div>
 
 - 「详情」查看该条记录的完整字段；
@@ -175,16 +192,19 @@
 
 ## 8. 存储运维
 
-存储运维页展示 TDengine 数据库信息、容量明细和超表统计。
+存储运维页展示 TDengine 存储容量、运行态吞吐/查询指标、集群节点状态、当前执行中的查询与接入应用明细，按场景分别调用独立接口。
+
+- **存储容量**：数据库信息与磁盘占用明细来自 `getStorageStats`，超表列/标签与子表数量来自 `listStableStats`，开启「统计数据量」或点击行内「统计」时再调用 `getStableDataMetrics` 扫描数据块生成数据量对比图；每行「清空数据」执行 `DELETE FROM <stable>`，保留结构/标签/映射，需逐字输入超表名确认；
+- **运行态指标**：写入/查询汇总来自 `getWriteStats`、`getQueryStats`，默认随页面加载，支持「自动刷新 1s」；只返回 `performance_schema.perf_apps` 原始累计值，服务端无状态，最近窗口写入吞吐/TPS 与查询 QPS 由前端用两次采样的累计值和各自 `sampledAt` 做差计算（写入 TPS = Δinsert_req/Δt；查询 QPS = Δquery_request_count/Δt，其中 `query_request_count = total_req - insert_req` 不钳制负值，`perf_apps` 两个累计字段固定起点差值在差分中抵消），连续两次采样后才显示；
+- **速率曲线**：前端保留当前页面最近 30 分钟（约 1800 点）的写入行/s、写入字节/s、写入请求/s、查询请求/s、返回字节/s、查询耗时 ms/s 速率历史，可在「速率曲线（最近 30 分钟）」卡片切换指标查看，曲线以增量动画平滑更新；支持时间轴滚轮/拖拽缩放、底部滑块选择时间段，双击或「重置缩放」恢复完整窗口；开启自动刷新后每秒持续采样，每次追加采样时按时间窗口丢弃超过 30 分钟的过期采样，避免内存与图表数据无限增长；数据仅在当前页面内存中保存，刷新页面或切换连接设置后重新累积；
+- **集群与节点**：集群信息、DNode/MNode 列表和当前库 VGroup 状态（`getClusterStats`），页面进入或手动刷新加载；
+- **当前执行中的查询**：进入页面时初始化调用 `listRunningQueries`（默认 `pageSize=10`，游标分页，底部提供「上一页 / 下一页」、每页条数选择与页码/总数展示），也可点击「刷新查询」手动刷新，按已执行时长从长到短展示 SQL、阶段和耗时，用于慢查询/卡查询排查；
+- **接入应用明细**：进入页面时初始化调用 `listStorageApps`（默认 `pageSize=20`、`pageNum=1`，常规分页，表格底部提供页码切换、每页条数选择、快速跳页与总数展示），也可点击「刷新应用」手动刷新，查看各客户端进程的累计写入行数、字节、耗时、请求数、慢查询等原始指标；
+- **初始化加载范围**：进入存储运维页时自动加载除统计数据量（`getStableDataMetrics`）外的全部接口，统计数据量仍需手动开启「统计数据量」开关或点击行内「统计」按需触发。
 
 <div align="center">
   <img src="../images/iecscope/storage-ops.png" alt="存储运维：TDengine 数据库信息、磁盘占用与超表统计" style="max-width: 92%; height: auto;" />
 </div>
-
-- 右上角「统计数据量」开关打开后，会逐表统计数据行数和首末时间；数据量大时耗时较长；
-- 统计完成后「超表数据量对比」按数据行数倒序绘制横向柱状图并高亮最大超表；超表名悬停展示业务描述；
-- 每行「统计」只统计单张超表；「清空数据」执行 `DELETE FROM <stable>`，删除该超表下全部子表数据，保留表结构、标签和映射；
-- 清空操作不可恢复，需要在确认框逐字输入超表名后才能提交。
 
 ## 9. 服务管理（Docker 运维）
 
@@ -224,6 +244,7 @@
 
 | 操作 | 影响 | 是否可恢复 |
 | --- | --- | --- |
+| 删除点位映射（`deletePointMapping`） | 真删关系库点位映射，保留时序库子表结构与数据；后续重新上报会自动重新初始化映射 | 否 |
 | 清空点位数据（`clearPointSubtable`） | 清空单点位子表数据，保留子表结构、标签与映射 | 否 |
 | 删除点表（`deletePointSubtable`） | 删除单点位时序子表及数据，保留映射；后续上报会自动重建子表 | 否 |
 | 清空数据（`clearStableData`） | 删除单张超表下全部子表数据，保留超表、子表结构和标签 | 否 |

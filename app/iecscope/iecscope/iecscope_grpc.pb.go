@@ -21,6 +21,8 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	IecScope_ListStations_FullMethodName          = "/iecscope.IecScope/ListStations"
 	IecScope_ListLinks_FullMethodName             = "/iecscope.IecScope/ListLinks"
+	IecScope_GetStationDetail_FullMethodName      = "/iecscope.IecScope/GetStationDetail"
+	IecScope_GetLinkDetail_FullMethodName         = "/iecscope.IecScope/GetLinkDetail"
 	IecScope_ListPoints_FullMethodName            = "/iecscope.IecScope/ListPoints"
 	IecScope_QueryLatest_FullMethodName           = "/iecscope.IecScope/QueryLatest"
 	IecScope_QuerySeries_FullMethodName           = "/iecscope.IecScope/QuerySeries"
@@ -39,6 +41,13 @@ const (
 	IecScope_ListTables_FullMethodName            = "/iecscope.IecScope/ListTables"
 	IecScope_DescribeTable_FullMethodName         = "/iecscope.IecScope/DescribeTable"
 	IecScope_GetStorageStats_FullMethodName       = "/iecscope.IecScope/GetStorageStats"
+	IecScope_ListStableStats_FullMethodName       = "/iecscope.IecScope/ListStableStats"
+	IecScope_GetStableDataMetrics_FullMethodName  = "/iecscope.IecScope/GetStableDataMetrics"
+	IecScope_GetClusterStats_FullMethodName       = "/iecscope.IecScope/GetClusterStats"
+	IecScope_GetWriteStats_FullMethodName         = "/iecscope.IecScope/GetWriteStats"
+	IecScope_GetQueryStats_FullMethodName         = "/iecscope.IecScope/GetQueryStats"
+	IecScope_ListRunningQueries_FullMethodName    = "/iecscope.IecScope/ListRunningQueries"
+	IecScope_ListStorageApps_FullMethodName       = "/iecscope.IecScope/ListStorageApps"
 	IecScope_DeletePointSubtable_FullMethodName   = "/iecscope.IecScope/DeletePointSubtable"
 	IecScope_ClearPointSubtable_FullMethodName    = "/iecscope.IecScope/ClearPointSubtable"
 	IecScope_ClearStableData_FullMethodName       = "/iecscope.IecScope/ClearStableData"
@@ -67,6 +76,10 @@ type IecScopeClient interface {
 	ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error)
+	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	GetStationDetail(ctx context.Context, in *GetStationDetailReq, opts ...grpc.CallOption) (*GetStationDetailRes, error)
+	// 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	GetLinkDetail(ctx context.Context, in *GetLinkDetailReq, opts ...grpc.CallOption) (*GetLinkDetailRes, error)
 	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(ctx context.Context, in *ListPointsReq, opts ...grpc.CallOption) (*ListPointsRes, error)
@@ -102,14 +115,33 @@ type IecScopeClient interface {
 	GetDataDictionary(ctx context.Context, in *GetDataDictionaryReq, opts ...grpc.CallOption) (*GetDataDictionaryRes, error)
 	// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
 	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
-	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
 	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
+	// 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
 	ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error)
 	// 超表详情：单张超表的列/标签定义、业务注释、主值列与 CREATE STABLE 语句。
+	// 结构与 ListTables 同源（代码内置定义），仅 CREATE STABLE 从 TDengine 元数据读取。
 	DescribeTable(ctx context.Context, in *DescribeTableReq, opts ...grpc.CallOption) (*DescribeTableRes, error)
-	// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+	// 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
 	GetStorageStats(ctx context.Context, in *GetStorageStatsReq, opts ...grpc.CallOption) (*GetStorageStatsRes, error)
+	// 超表明细：每张超表的列/标签数、子表数量与结构更新时间，支持按超表名精确过滤。
+	// 数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）；
+	// 列/标签数取自数据库实际定义，可用于与 ListTables 的代码定义做漂移对照。
+	ListStableStats(ctx context.Context, in *ListStableStatsReq, opts ...grpc.CallOption) (*ListStableStatsRes, error)
+	// 超表数据指标：按需统计数据行数与首末时间；COUNT(*)/FIRST/LAST 会扫描数据块，需由前端按场景触发。
+	GetStableDataMetrics(ctx context.Context, in *GetStableDataMetricsReq, opts ...grpc.CallOption) (*GetStableDataMetricsRes, error)
+	// 集群与节点状态：集群信息、DNode/MNode 列表和当前业务库 VGroup 状态（information_schema）。
+	GetClusterStats(ctx context.Context, in *GetClusterStatsReq, opts ...grpc.CallOption) (*GetClusterStatsRes, error)
+	// 写入统计：perf_apps 原始累计写入计数与耗时（不计算平均延迟/速率）。
+	GetWriteStats(ctx context.Context, in *GetWriteStatsReq, opts ...grpc.CallOption) (*GetWriteStatsRes, error)
+	// 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+	GetQueryStats(ctx context.Context, in *GetQueryStatsReq, opts ...grpc.CallOption) (*GetQueryStatsRes, error)
+	// 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+	// 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢查询/卡查询排查。
+	ListRunningQueries(ctx context.Context, in *ListRunningQueriesReq, opts ...grpc.CallOption) (*ListRunningQueriesRes, error)
+	// 接入应用明细：常规分页（page_num/page_size）返回 perf_apps 每个客户端进程的原始累计写入/查询统计。
+	ListStorageApps(ctx context.Context, in *ListStorageAppsReq, opts ...grpc.CallOption) (*ListStorageAppsRes, error)
 	// 删除点位子表：按超表名 + point_id 删除单个子表及其数据。
 	// 子表名为 <超表前缀>_<point_id>，例如 iec_single_point 下
 	// point_id=h1_1_9001 对应子表 sp_h1_1_9001。
@@ -147,6 +179,26 @@ func (c *iecScopeClient) ListLinks(ctx context.Context, in *ListLinksReq, opts .
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListLinksRes)
 	err := c.cc.Invoke(ctx, IecScope_ListLinks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetStationDetail(ctx context.Context, in *GetStationDetailReq, opts ...grpc.CallOption) (*GetStationDetailRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetStationDetailRes)
+	err := c.cc.Invoke(ctx, IecScope_GetStationDetail_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetLinkDetail(ctx context.Context, in *GetLinkDetailReq, opts ...grpc.CallOption) (*GetLinkDetailRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetLinkDetailRes)
+	err := c.cc.Invoke(ctx, IecScope_GetLinkDetail_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -333,6 +385,76 @@ func (c *iecScopeClient) GetStorageStats(ctx context.Context, in *GetStorageStat
 	return out, nil
 }
 
+func (c *iecScopeClient) ListStableStats(ctx context.Context, in *ListStableStatsReq, opts ...grpc.CallOption) (*ListStableStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStableStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_ListStableStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetStableDataMetrics(ctx context.Context, in *GetStableDataMetricsReq, opts ...grpc.CallOption) (*GetStableDataMetricsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetStableDataMetricsRes)
+	err := c.cc.Invoke(ctx, IecScope_GetStableDataMetrics_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetClusterStats(ctx context.Context, in *GetClusterStatsReq, opts ...grpc.CallOption) (*GetClusterStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetClusterStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_GetClusterStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetWriteStats(ctx context.Context, in *GetWriteStatsReq, opts ...grpc.CallOption) (*GetWriteStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetWriteStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_GetWriteStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetQueryStats(ctx context.Context, in *GetQueryStatsReq, opts ...grpc.CallOption) (*GetQueryStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetQueryStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_GetQueryStats_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListRunningQueries(ctx context.Context, in *ListRunningQueriesReq, opts ...grpc.CallOption) (*ListRunningQueriesRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListRunningQueriesRes)
+	err := c.cc.Invoke(ctx, IecScope_ListRunningQueries_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListStorageApps(ctx context.Context, in *ListStorageAppsReq, opts ...grpc.CallOption) (*ListStorageAppsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStorageAppsRes)
+	err := c.cc.Invoke(ctx, IecScope_ListStorageApps_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecScopeClient) DeletePointSubtable(ctx context.Context, in *DeletePointSubtableReq, opts ...grpc.CallOption) (*DeletePointSubtableRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeletePointSubtableRes)
@@ -386,6 +508,10 @@ type IecScopeServer interface {
 	ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error)
+	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	GetStationDetail(context.Context, *GetStationDetailReq) (*GetStationDetailRes, error)
+	// 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	GetLinkDetail(context.Context, *GetLinkDetailReq) (*GetLinkDetailRes, error)
 	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error)
@@ -421,14 +547,33 @@ type IecScopeServer interface {
 	GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error)
 	// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
 	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
-	// 设备下拉：按点位映射聚合 device_id / device_name / 点位数。
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
 	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
+	// 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
 	ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error)
 	// 超表详情：单张超表的列/标签定义、业务注释、主值列与 CREATE STABLE 语句。
+	// 结构与 ListTables 同源（代码内置定义），仅 CREATE STABLE 从 TDengine 元数据读取。
 	DescribeTable(context.Context, *DescribeTableReq) (*DescribeTableRes, error)
-	// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+	// 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
 	GetStorageStats(context.Context, *GetStorageStatsReq) (*GetStorageStatsRes, error)
+	// 超表明细：每张超表的列/标签数、子表数量与结构更新时间，支持按超表名精确过滤。
+	// 数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）；
+	// 列/标签数取自数据库实际定义，可用于与 ListTables 的代码定义做漂移对照。
+	ListStableStats(context.Context, *ListStableStatsReq) (*ListStableStatsRes, error)
+	// 超表数据指标：按需统计数据行数与首末时间；COUNT(*)/FIRST/LAST 会扫描数据块，需由前端按场景触发。
+	GetStableDataMetrics(context.Context, *GetStableDataMetricsReq) (*GetStableDataMetricsRes, error)
+	// 集群与节点状态：集群信息、DNode/MNode 列表和当前业务库 VGroup 状态（information_schema）。
+	GetClusterStats(context.Context, *GetClusterStatsReq) (*GetClusterStatsRes, error)
+	// 写入统计：perf_apps 原始累计写入计数与耗时（不计算平均延迟/速率）。
+	GetWriteStats(context.Context, *GetWriteStatsReq) (*GetWriteStatsRes, error)
+	// 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+	GetQueryStats(context.Context, *GetQueryStatsReq) (*GetQueryStatsRes, error)
+	// 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+	// 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢查询/卡查询排查。
+	ListRunningQueries(context.Context, *ListRunningQueriesReq) (*ListRunningQueriesRes, error)
+	// 接入应用明细：常规分页（page_num/page_size）返回 perf_apps 每个客户端进程的原始累计写入/查询统计。
+	ListStorageApps(context.Context, *ListStorageAppsReq) (*ListStorageAppsRes, error)
 	// 删除点位子表：按超表名 + point_id 删除单个子表及其数据。
 	// 子表名为 <超表前缀>_<point_id>，例如 iec_single_point 下
 	// point_id=h1_1_9001 对应子表 sp_h1_1_9001。
@@ -457,6 +602,12 @@ func (UnimplementedIecScopeServer) ListStations(context.Context, *ListStationsRe
 }
 func (UnimplementedIecScopeServer) ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLinks not implemented")
+}
+func (UnimplementedIecScopeServer) GetStationDetail(context.Context, *GetStationDetailReq) (*GetStationDetailRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetStationDetail not implemented")
+}
+func (UnimplementedIecScopeServer) GetLinkDetail(context.Context, *GetLinkDetailReq) (*GetLinkDetailRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetLinkDetail not implemented")
 }
 func (UnimplementedIecScopeServer) ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPoints not implemented")
@@ -511,6 +662,27 @@ func (UnimplementedIecScopeServer) DescribeTable(context.Context, *DescribeTable
 }
 func (UnimplementedIecScopeServer) GetStorageStats(context.Context, *GetStorageStatsReq) (*GetStorageStatsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetStorageStats not implemented")
+}
+func (UnimplementedIecScopeServer) ListStableStats(context.Context, *ListStableStatsReq) (*ListStableStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListStableStats not implemented")
+}
+func (UnimplementedIecScopeServer) GetStableDataMetrics(context.Context, *GetStableDataMetricsReq) (*GetStableDataMetricsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetStableDataMetrics not implemented")
+}
+func (UnimplementedIecScopeServer) GetClusterStats(context.Context, *GetClusterStatsReq) (*GetClusterStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetClusterStats not implemented")
+}
+func (UnimplementedIecScopeServer) GetWriteStats(context.Context, *GetWriteStatsReq) (*GetWriteStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetWriteStats not implemented")
+}
+func (UnimplementedIecScopeServer) GetQueryStats(context.Context, *GetQueryStatsReq) (*GetQueryStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetQueryStats not implemented")
+}
+func (UnimplementedIecScopeServer) ListRunningQueries(context.Context, *ListRunningQueriesReq) (*ListRunningQueriesRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListRunningQueries not implemented")
+}
+func (UnimplementedIecScopeServer) ListStorageApps(context.Context, *ListStorageAppsReq) (*ListStorageAppsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListStorageApps not implemented")
 }
 func (UnimplementedIecScopeServer) DeletePointSubtable(context.Context, *DeletePointSubtableReq) (*DeletePointSubtableRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeletePointSubtable not implemented")
@@ -574,6 +746,42 @@ func _IecScope_ListLinks_Handler(srv interface{}, ctx context.Context, dec func(
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).ListLinks(ctx, req.(*ListLinksReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetStationDetail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStationDetailReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetStationDetail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetStationDetail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetStationDetail(ctx, req.(*GetStationDetailReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetLinkDetail_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetLinkDetailReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetLinkDetail(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetLinkDetail_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetLinkDetail(ctx, req.(*GetLinkDetailReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -902,6 +1110,132 @@ func _IecScope_GetStorageStats_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_ListStableStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStableStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListStableStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListStableStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListStableStats(ctx, req.(*ListStableStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetStableDataMetrics_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetStableDataMetricsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetStableDataMetrics(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetStableDataMetrics_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetStableDataMetrics(ctx, req.(*GetStableDataMetricsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetClusterStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetClusterStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetClusterStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetClusterStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetClusterStats(ctx, req.(*GetClusterStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetWriteStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetWriteStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetWriteStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetWriteStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetWriteStats(ctx, req.(*GetWriteStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetQueryStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetQueryStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetQueryStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetQueryStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetQueryStats(ctx, req.(*GetQueryStatsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListRunningQueries_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListRunningQueriesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListRunningQueries(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListRunningQueries_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListRunningQueries(ctx, req.(*ListRunningQueriesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListStorageApps_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStorageAppsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListStorageApps(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListStorageApps_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListStorageApps(ctx, req.(*ListStorageAppsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecScope_DeletePointSubtable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeletePointSubtableReq)
 	if err := dec(in); err != nil {
@@ -970,6 +1304,14 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListLinks",
 			Handler:    _IecScope_ListLinks_Handler,
+		},
+		{
+			MethodName: "GetStationDetail",
+			Handler:    _IecScope_GetStationDetail_Handler,
+		},
+		{
+			MethodName: "GetLinkDetail",
+			Handler:    _IecScope_GetLinkDetail_Handler,
 		},
 		{
 			MethodName: "ListPoints",
@@ -1042,6 +1384,34 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetStorageStats",
 			Handler:    _IecScope_GetStorageStats_Handler,
+		},
+		{
+			MethodName: "ListStableStats",
+			Handler:    _IecScope_ListStableStats_Handler,
+		},
+		{
+			MethodName: "GetStableDataMetrics",
+			Handler:    _IecScope_GetStableDataMetrics_Handler,
+		},
+		{
+			MethodName: "GetClusterStats",
+			Handler:    _IecScope_GetClusterStats_Handler,
+		},
+		{
+			MethodName: "GetWriteStats",
+			Handler:    _IecScope_GetWriteStats_Handler,
+		},
+		{
+			MethodName: "GetQueryStats",
+			Handler:    _IecScope_GetQueryStats_Handler,
+		},
+		{
+			MethodName: "ListRunningQueries",
+			Handler:    _IecScope_ListRunningQueries_Handler,
+		},
+		{
+			MethodName: "ListStorageApps",
+			Handler:    _IecScope_ListStorageApps_Handler,
 		},
 		{
 			MethodName: "DeletePointSubtable",

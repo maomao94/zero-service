@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Key } from 'react'
-import { Alert, Button, Card, Drawer, Empty, Input, List, Space, Spin, Table, Tag, Tooltip, Tree, message } from 'antd'
+import { Alert, Button, Card, Drawer, Empty, Input, List, Space, Spin, Tag, Tooltip, Tree, message } from 'antd'
 import {
   DatabaseOutlined,
   DeleteOutlined,
@@ -14,6 +14,7 @@ import type { TextAreaRef } from 'antd/es/input/TextArea'
 import type { TreeDataNode } from 'antd'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { ResizableTable } from '../components'
 import type {
   ListTablesRes,
   RawCell,
@@ -501,7 +502,7 @@ export function SqlConsolePage(props: Props) {
             </span>
           }
         >
-          <Table
+          <ResizableTable
             columns={columns}
             dataSource={dataSource}
             pagination={{ showSizeChanger: true, defaultPageSize: 50, showTotal: (total) => `共 ${total} 行` }}
@@ -561,7 +562,7 @@ export function SqlConsolePage(props: Props) {
             </div>
             <div>
               <div style={{ fontWeight: 600, marginBottom: 8 }}>字段</div>
-              <Table
+              <ResizableTable
                 rowKey="name"
                 size="small"
                 bordered
@@ -572,7 +573,7 @@ export function SqlConsolePage(props: Props) {
             </div>
             <div>
               <div style={{ fontWeight: 600, marginBottom: 8 }}>标签</div>
-              <Table
+              <ResizableTable
                 rowKey="name"
                 size="small"
                 bordered

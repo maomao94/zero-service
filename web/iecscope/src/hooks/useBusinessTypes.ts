@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { UNASSIGNED_CODE } from '../lib/format'
 import type { BusinessTypeItem } from '../types'
 
 // 业务类型字典是全局稳定的，模块级缓存一次即可，避免每个页面重复请求。
@@ -71,6 +72,7 @@ export function useBusinessTypes(settings: Settings, onError?: (m: string) => vo
   // 业务类型编码转展示名：空值显示 '-'，未分配按字典显示「未分配」，找不到映射时回退原编码。
   const businessTypeLabel = (code?: string): string => {
     if (!code) return '-'
+    if (code === UNASSIGNED_CODE) return '未分配'
     return labelMap.get(code) ?? code
   }
 
