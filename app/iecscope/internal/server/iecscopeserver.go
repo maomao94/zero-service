@@ -149,10 +149,52 @@ func (s *IecScopeServer) DescribeTable(ctx context.Context, in *iecscope.Describ
 	return l.DescribeTable(in)
 }
 
-// 时序库运维总览：数据库配置与容量、超表/子表数量、数据量与节点状态。
+// 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
 func (s *IecScopeServer) GetStorageStats(ctx context.Context, in *iecscope.GetStorageStatsReq) (*iecscope.GetStorageStatsRes, error) {
 	l := logic.NewGetStorageStatsLogic(ctx, s.svcCtx)
 	return l.GetStorageStats(in)
+}
+
+// 超表明细：每张超表的列/标签数、子表数量与结构更新时间，支持按超表名精确过滤。
+func (s *IecScopeServer) ListStableStats(ctx context.Context, in *iecscope.ListStableStatsReq) (*iecscope.ListStableStatsRes, error) {
+	l := logic.NewListStableStatsLogic(ctx, s.svcCtx)
+	return l.ListStableStats(in)
+}
+
+// 超表数据指标：按需统计数据行数与首末时间；COUNT(*)/FIRST/LAST 会扫描数据块，需由前端按场景触发。
+func (s *IecScopeServer) GetStableDataMetrics(ctx context.Context, in *iecscope.GetStableDataMetricsReq) (*iecscope.GetStableDataMetricsRes, error) {
+	l := logic.NewGetStableDataMetricsLogic(ctx, s.svcCtx)
+	return l.GetStableDataMetrics(in)
+}
+
+// 集群与节点状态：集群信息、DNode/MNode 列表和当前业务库 VGroup 状态（information_schema）。
+func (s *IecScopeServer) GetClusterStats(ctx context.Context, in *iecscope.GetClusterStatsReq) (*iecscope.GetClusterStatsRes, error) {
+	l := logic.NewGetClusterStatsLogic(ctx, s.svcCtx)
+	return l.GetClusterStats(in)
+}
+
+// 写入统计：perf_apps 原始累计写入计数与耗时（不计算平均延迟/速率）。
+func (s *IecScopeServer) GetWriteStats(ctx context.Context, in *iecscope.GetWriteStatsReq) (*iecscope.GetWriteStatsRes, error) {
+	l := logic.NewGetWriteStatsLogic(ctx, s.svcCtx)
+	return l.GetWriteStats(in)
+}
+
+// 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+func (s *IecScopeServer) GetQueryStats(ctx context.Context, in *iecscope.GetQueryStatsReq) (*iecscope.GetQueryStatsRes, error) {
+	l := logic.NewGetQueryStatsLogic(ctx, s.svcCtx)
+	return l.GetQueryStats(in)
+}
+
+// 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+func (s *IecScopeServer) ListRunningQueries(ctx context.Context, in *iecscope.ListRunningQueriesReq) (*iecscope.ListRunningQueriesRes, error) {
+	l := logic.NewListRunningQueriesLogic(ctx, s.svcCtx)
+	return l.ListRunningQueries(in)
+}
+
+// 接入应用明细：常规分页（page_num/page_size）返回 perf_apps 每个客户端进程的原始累计写入/查询统计。
+func (s *IecScopeServer) ListStorageApps(ctx context.Context, in *iecscope.ListStorageAppsReq) (*iecscope.ListStorageAppsRes, error) {
+	l := logic.NewListStorageAppsLogic(ctx, s.svcCtx)
+	return l.ListStorageApps(in)
 }
 
 // 删除点位子表：按超表名 + point_id 删除单个子表及其数据。

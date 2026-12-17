@@ -135,7 +135,7 @@ Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delet
 
 #### IECScope
 
-共 23 个方法，覆盖动环目录、时序查询、统计聚合、字典与存储运维。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
+共 32 个方法，覆盖动环目录、时序查询、统计聚合、字典与存储运维。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
 
 | 分组 | method |
 | --- | --- |
@@ -143,7 +143,7 @@ Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delet
 | 数据查询 | `iecscope.queryLatest`、`iecscope.querySeries`、`iecscope.queryRecords`、`iecscope.queryCountStats` |
 | 统计聚合 | `iecscope.queryTypeStats`、`iecscope.queryPointStats`、`iecscope.queryConsumption`、`iecscope.queryPointConsumption`、`iecscope.queryAnalogStats`、`iecscope.queryPointAnalogStats` |
 | 字典与下拉 | `iecscope.getDataDictionary`、`iecscope.listBusinessTypes`、`iecscope.listDevices` |
-| 存储运维 | `iecscope.listTables`、`iecscope.describeTable`、`iecscope.getStorageStats`、`iecscope.deletePointSubtable`、`iecscope.clearPointSubtable`、`iecscope.clearStableData`、`iecscope.queryRaw` |
+| 存储运维 | `iecscope.listTables`、`iecscope.describeTable`、`iecscope.getStorageStats`、`iecscope.listStableStats`、`iecscope.getStableDataMetrics`、`iecscope.getClusterStats`、`iecscope.getWriteStats`、`iecscope.getQueryStats`、`iecscope.listRunningQueries`、`iecscope.listStorageApps`、`iecscope.deletePointSubtable`、`iecscope.clearPointSubtable`、`iecscope.clearStableData`、`iecscope.queryRaw` |
 
 `iecscope.queryRaw`、`iecscope.deletePointSubtable`、`iecscope.clearPointSubtable`、`iecscope.clearStableData` 在 proto 注释中标注为仅限内部运维、禁止通过开放网关对外暴露。当前网关仍注册这些方法供内部数据台使用，生产环境必须保持 `RawQueryEnabled=false`，并通过网关访问控制限制可调用应用。
 

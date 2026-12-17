@@ -109,7 +109,7 @@ export function App() {
   }
 
   // 页面只渲染一次并保持挂载，切换标签时仅隐藏非激活页面
-  function renderPage(target: Page) {
+  function renderPage(target: Page, active: boolean) {
     switch (target) {
       case 'dashboard':
         return (
@@ -212,7 +212,7 @@ export function App() {
       case 'sql':
         return <SqlConsolePage settings={settings} onError={handleError} />
       case 'storage':
-        return <StoragePage settings={settings} onError={handleError} />
+        return <StoragePage settings={settings} onError={handleError} active={active} />
       case 'services':
         return <ServiceManagementPage settings={settings} onError={handleError} />
       case 'dict':
@@ -314,7 +314,7 @@ export function App() {
         <div className="app-panes">
           {openPages.map((key) => (
             <div key={key} className="tab-pane" hidden={page !== key}>
-              {renderPage(key)}
+              {renderPage(key, page === key)}
             </div>
           ))}
         </div>
