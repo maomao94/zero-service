@@ -248,12 +248,14 @@
 
 | RPC | 说明 |
 | --- | --- |
-| `CreatePointMapping` / `UpdatePointMapping` / `DeletePointMapping` | 创建 / 更新 / 删除点位映射；创建时可传 `pointName`，更新时整条表单覆盖 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5`（留空即清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`），`enablePush` 为空时保持原值；停推用 `enable_push=0`。`DeletePointMapping` 对关系库记录真删除，保留时序库子表结构与历史数据，释放业务唯一键后点位重新上报会自动重新初始化映射。 |
+| `CreatePointMapping` / `UpdatePointMapping` / `DeletePointMapping` | 创建 / 更新 / 删除点位映射；创建时 `station`、`linkKey`、`host`、`port`（1-65535）、`coa`、`ioa` 必填；更新时可编辑 `host`/`port`（传值时校验并覆盖，未传保持原值），其余可编辑字段 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5` 按整条表单覆盖（留空即清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`），`enablePush` 为空时保持原值；停推用 `enable_push=0`。`DeletePointMapping` 对关系库记录真删除，保留时序库子表结构与历史数据，释放业务唯一键后点位重新上报会自动重新初始化映射。 |
 | `PageListPointMapping` | 分页查询映射，分页字段为 `pageNum` / `pageSize`，支持 `deviceIds`、`pointIds`、`businessType` 等过滤；返回的 `PbDevicePointMapping` 含 `pointName`。 |
 | `QueryPointMappingById` | 按映射主键查询，请求与 `PbDevicePointMapping.id` 均为字符串 UUID。 |
 | `QueryPointMappingByKey` | 按 `pointId` 或 `linkId` + `coa` / `ioa` 查询。 |
 | `ListDevices` / `CreateDevice` / `UpdateDevice` / `DeleteDevice` / `QueryDeviceById` | 业务设备下拉与维护，`(station, deviceId)` 站点内唯一；存在关联点位时拒绝删除。 |
 | `ListBusinessTypes` / `CreateBusinessType` / `UpdateBusinessTypeStatus` | 业务类型字典与维护，`code` 唯一；创建后不可改码或删除，只能启停。 |
+
+> **station / deviceId 合法性**：`CreatePointMapping`、`UpdatePointMapping`、`CreateDevice` 中的 `station` 与 `deviceId` 会渲染进 MQTT topic 单层级，必须为 1~64 字节合法 UTF-8，不能包含空白字符、`/`、`+`、`#`、`{`、`}`、NUL、控制字符或 Unicode 非字符（中文、字母、数字、`-`、`_`、`.`、`:`、`@`、`$`、`%` 等合法）。`station` 在 `IecServerConfig` 启动配置阶段也会强校验，不合法时 ieccaller 直接启动失败。
 
 ## 13. 响应和回执机制
 

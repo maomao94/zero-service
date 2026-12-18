@@ -203,6 +203,9 @@ func TestParseScopeValidation(t *testing.T) {
 	if _, err := parsePointType(iecscope.PointType(99)); err == nil {
 		t.Fatal("parsePointType(unknown) error = nil")
 	}
+	if _, err := parsePointType(iecscope.PointType_POINT_TYPE_UNSPECIFIED); err == nil {
+		t.Fatal("parsePointType(unspecified) error = nil")
+	}
 	if info, err := parsePointType(iecscope.PointType_POINT_TYPE_SINGLE_POINT); err != nil || info.stable == "" {
 		t.Fatalf("parsePointType(single) = %+v, %v", info, err)
 	}
@@ -212,9 +215,15 @@ func TestParseScopeValidation(t *testing.T) {
 }
 
 // TestPointTypeNumberingMatchesDataType 锁死 iecscope 枚举编号与消息体业务分类编号一致。
-// 字典 point_type 的 value、ListTypeCh 的 point_type 与本服务请求参数是同一套编号，
-// 任何人把枚举改回 +1 编号（UNSPECIFIED 占 0）都会在这里被拦下。
+// 字典 point_type 的 value、ListTypeCh 的 point_type 与本服务请求参数是同一套编号：
+// 0 固定为 UNSPECIFIED 未指定，有效业务分类从 1 开始。
 func TestPointTypeNumberingMatchesDataType(t *testing.T) {
+	if iecscope.PointType_POINT_TYPE_UNSPECIFIED != 0 {
+		t.Fatalf("UNSPECIFIED = %d, want 0", iecscope.PointType_POINT_TYPE_UNSPECIFIED)
+	}
+	if iecscope.PointType_POINT_TYPE_SINGLE_POINT != 1 {
+		t.Fatalf("SINGLE_POINT = %d, want 1", iecscope.PointType_POINT_TYPE_SINGLE_POINT)
+	}
 	for _, info := range pointTypeInfos {
 		if int(info.pointType) != int(info.dataType) {
 			t.Fatalf("%s 枚举编号 %d 与消息体业务分类编号 %d 不一致",

@@ -36,11 +36,12 @@ func TestIecDeviceAssociation(t *testing.T) {
 		t.Fatalf("create device: %v", err)
 	}
 
-	pointID := util.PointID("h7gzcl69m2xgqadtno", 1, 1)
+	pointID := util.PointID(util.LinkIDFromKey("link-1"), 1, 1)
 	if err := db.WithContext(ctx).Create(&IecDevicePointMapping{
 		Station:  "S1",
 		LinkKey:  "link-1",
-		LinkId:   "h7gzcl69m2xgqadtno",
+		Host:     "10.0.0.1",
+		Port:     2404,
 		Coa:      1,
 		Ioa:      1,
 		PointId:  sql.NullString{String: pointID, Valid: true},
@@ -61,6 +62,23 @@ func TestIecDeviceAssociation(t *testing.T) {
 	}
 }
 
+func TestIecDeviceRejectsInvalidTopicSegments(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	ctx := context.Background()
+
+	for _, device := range []*IecDevice{
+		{Station: "S1#", DeviceId: "D1", DeviceName: "设备1"},
+		{Station: "S 1", DeviceId: "D1", DeviceName: "设备1"},
+		{Station: "S1", DeviceId: "D1#", DeviceName: "设备1"},
+		{Station: "S1", DeviceId: "D/1", DeviceName: "设备1"},
+		{Station: "S1", DeviceId: "D 1", DeviceName: "设备1"},
+	} {
+		if err := db.WithContext(ctx).Create(device).Error; err == nil {
+			t.Fatalf("Create(%+v) error = nil, want validation error", device)
+		}
+	}
+}
+
 func TestIecDeviceListDevices(t *testing.T) {
 	db := newIecDeviceTestDB(t)
 	ctx := context.Background()
@@ -72,10 +90,13 @@ func TestIecDeviceListDevices(t *testing.T) {
 	if err := db.WithContext(ctx).Create(&devices).Error; err != nil {
 		t.Fatalf("create devices: %v", err)
 	}
+	linkID1 := util.LinkIDFromKey("link-1")
+	linkID2 := util.LinkIDFromKey("link-2")
+	pointID1 := util.PointID(linkID1, 1, 1)
 	mappings := []IecDevicePointMapping{
-		{Station: "S1", LinkId: "link-1", Coa: 1, Ioa: 1, PointId: sql.NullString{String: "p1", Valid: true}, DeviceId: "D1"},
-		{Station: "S1", LinkId: "link-1", Coa: 1, Ioa: 2, PointId: sql.NullString{String: "p2", Valid: true}, DeviceId: "D1"},
-		{Station: "S1", LinkId: "link-2", Coa: 1, Ioa: 3, PointId: sql.NullString{String: "p3", Valid: true}, DeviceId: "D2"},
+		{Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceId: "D1"},
+		{Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 2, DeviceId: "D1"},
+		{Station: "S1", LinkKey: "link-2", Host: "10.0.0.2", Port: 2404, Coa: 1, Ioa: 3, DeviceId: "D2"},
 	}
 	if err := db.WithContext(ctx).Create(&mappings).Error; err != nil {
 		t.Fatalf("create mappings: %v", err)
@@ -110,7 +131,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	}
 
 	// 点位过滤：只返回包含该点位的设备。
-	options, _, err = store.ListDevices(ctx, "", "S1", nil, nil, []string{"p1"}, "", 1, 10)
+	options, _, err = store.ListDevices(ctx, "", "S1", nil, nil, []string{pointID1}, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices by point: %v", err)
 	}
@@ -119,7 +140,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	}
 
 	// 链路过滤：多选链路。
-	options, _, err = store.ListDevices(ctx, "", "S1", nil, []string{"link-2"}, nil, "", 1, 10)
+	options, _, err = store.ListDevices(ctx, "", "S1", nil, []string{linkID2}, nil, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices by link: %v", err)
 	}
@@ -152,7 +173,7 @@ func TestIecDeviceMaintenance(t *testing.T) {
 	}
 
 	if err := db.WithContext(ctx).Create(&IecDevicePointMapping{
-		Station: "S1", LinkId: "link-1", Coa: 1, Ioa: 1, DeviceId: "D1",
+		Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceId: "D1",
 	}).Error; err != nil {
 		t.Fatalf("create mapping: %v", err)
 	}

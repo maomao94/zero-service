@@ -101,21 +101,6 @@ export function ServiceManagementPage(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => {
-    if (node) {
-      setPodPage(1)
-      void loadPods(1, podPageSize)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node])
-
-  useEffect(() => {
-    if (node && activeTab === 'images') {
-      void loadImages(1, imagePageSize)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node, activeTab])
-
   async function loadNodes(silent = false) {
     if (!silent) setNodesLoading(true)
     try {
@@ -619,7 +604,15 @@ export function ServiceManagementPage(props: Props) {
             value={node || undefined}
             loading={nodesLoading}
             placeholder="选择 Docker 运行节点"
-            onChange={(value) => setNode(value)}
+            onChange={(value) => {
+              setNode(value)
+              setPodPage(1)
+              setPods([])
+              setPodTotal(0)
+              setImagePage(1)
+              setImages([])
+              setImageTotal(0)
+            }}
             options={nodes.map((item) => ({
               value: item.name,
               label: nodeLabel(item),
@@ -719,7 +712,6 @@ export function ServiceManagementPage(props: Props) {
                         value={podStates}
                         onChange={setPodStates}
                         options={STATE_OPTIONS}
-                        maxTagCount="responsive"
                       />
                     </div>
                     <div className="svc-toolbar-group">

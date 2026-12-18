@@ -2,6 +2,7 @@ package util
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -114,6 +115,45 @@ func TestTopicTemplateGenerateValidatesResult(t *testing.T) {
 			pattern: "iec/asdu/",
 			wantErr: "invalid topic: ends with slash",
 		},
+		{
+			name:    "empty topic",
+			pattern: "{{.Station}}",
+			mutate:  func(d *types.MsgBody) { d.Station = "" },
+			wantErr: "invalid topic: topic is empty",
+		},
+		{
+			name:    "nul in dynamic value",
+			pattern: "iec/asdu/{{.Station}}",
+			mutate:  func(d *types.MsgBody) { d.Station = "SITE\x00A" },
+			wantErr: "invalid topic: contains invalid character U+0000",
+		},
+		{
+			name:    "control character in dynamic value",
+			pattern: "iec/asdu/{{.Station}}",
+			mutate:  func(d *types.MsgBody) { d.Station = "SITE\nA" },
+			wantErr: "invalid topic: contains invalid character U+000A",
+		},
+		{
+			name:    "invalid utf8 in dynamic value",
+			pattern: "iec/asdu/{{.Station}}",
+			mutate:  func(d *types.MsgBody) { d.Station = string([]byte{0xff, 0xfe}) },
+			wantErr: "invalid topic: not valid UTF-8",
+		},
+		{
+			name:    "topic exceeds max bytes",
+			pattern: "iec/asdu/{{.Station}}",
+			mutate:  func(d *types.MsgBody) { d.Station = strings.Repeat("a", 65536) },
+			wantErr: "invalid topic: exceeds 65535 bytes",
+		},
+		{
+			name:    "valid special characters are allowed",
+			pattern: "iec/asdu/{{.Station}}/{{.Pm.DeviceId}}/{{.Pm.Ext1}}",
+			mutate: func(d *types.MsgBody) {
+				d.Station = "330KV_站点-1.2:3"
+				d.Pm.DeviceId = "device@$1"
+				d.Pm.Ext1 = "alarm%"
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -126,8 +166,51 @@ func TestTopicTemplateGenerateValidatesResult(t *testing.T) {
 			if tt.mutate != nil {
 				tt.mutate(data)
 			}
-			if _, err := tmpl.Generate(data); err == nil || err.Error() != tt.wantErr {
+			got, err := tmpl.Generate(data)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				if got == "" {
+					t.Fatal("generated topic is empty")
+				}
+				return
+			}
+			if err == nil || err.Error() != tt.wantErr {
 				t.Fatalf("unexpected error: got %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidateTopicSegment(t *testing.T) {
+	valid := []string{"330KV", "station-001", "站点-1_A", "__unassigned__"}
+	for _, value := range valid {
+		if err := ValidateTopicSegment("station", value, StationMaxBytes); err != nil {
+			t.Fatalf("ValidateTopicSegment(%q) error = %v", value, err)
+		}
+	}
+
+	invalid := []struct {
+		name  string
+		value string
+	}{
+		{"empty", ""},
+		{"space", "station 001"},
+		{"leading space", " station001"},
+		{"slash", "station/001"},
+		{"plus", "station+001"},
+		{"hash", "station#001"},
+		{"braces", "station{{001}}"},
+		{"newline", "station\n001"},
+		{"nul", "station\x00001"},
+		{"invalid utf8", string([]byte{0xff, 0xfe})},
+		{"too long", strings.Repeat("a", StationMaxBytes+1)},
+	}
+	for _, tt := range invalid {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := ValidateTopicSegment("station", tt.value, StationMaxBytes); err == nil {
+				t.Fatalf("ValidateTopicSegment(%q) error = nil, want error", tt.value)
 			}
 		})
 	}

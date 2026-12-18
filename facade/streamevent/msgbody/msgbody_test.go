@@ -30,7 +30,7 @@ func TestFromJSONFullMessage(t *testing.T) {
 		Port:       2404,
 		Asdu:       "M_SP_NA_1",
 		AsduTypeId: 1,
-		PointType:  0,
+		PointType:  1,
 		Coa:        1001,
 		Cot:        20,
 		Body:       body,

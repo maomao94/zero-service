@@ -13,7 +13,7 @@ func TestDeletePointMappingRemovesRecordAndCache(t *testing.T) {
 	ctx := context.Background()
 
 	mapping, err := store.Create(ctx, &model.IecDevicePointMapping{
-		Station: "S1", LinkKey: "link-1", Coa: 1, Ioa: 1, PointName: "待删除点位",
+		Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, PointName: "待删除点位",
 	})
 	if err != nil {
 		t.Fatalf("create mapping: %v", err)

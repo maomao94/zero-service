@@ -57,11 +57,11 @@ func (m *IecDevice) BeforeSave(tx *gorm.DB) error {
 		return nil
 	}
 	m.normalize()
-	if m.Station == "" {
-		return fmt.Errorf("iec_device: station 不能为空")
+	if err := util.ValidateTopicSegment("station", m.Station, util.StationMaxBytes); err != nil {
+		return fmt.Errorf("iec_device: %w", err)
 	}
-	if m.DeviceId == "" {
-		return fmt.Errorf("iec_device: device_id 不能为空")
+	if err := util.ValidateTopicSegment("device_id", m.DeviceId, util.DeviceIDMaxBytes); err != nil {
+		return fmt.Errorf("iec_device: %w", err)
 	}
 	return nil
 }
@@ -249,7 +249,7 @@ func (s *IecDeviceStore) GetStationDeviceBindingStat(ctx context.Context, statio
 	var stat DeviceBindingStat
 	boundMappings := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
 		Select("DISTINCT station, device_id").
-		Where("station = ? AND device_id <> '' AND device_id <> ?", stationID, util.Unassigned)
+		Where("station = ? AND device_id <> ?", stationID, util.Unassigned)
 	err := s.db.WithContext(ctx).Model(&IecDevice{}).
 		Select("COUNT(*) AS device_count, COALESCE(SUM(CASE WHEN m.device_id IS NULL THEN 0 ELSE 1 END), 0) AS bound_device_count").
 		Joins("LEFT JOIN (?) AS m ON m.station = iec_device.station AND m.device_id = iec_device.device_id", boundMappings).

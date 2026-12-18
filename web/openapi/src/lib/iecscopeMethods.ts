@@ -35,7 +35,7 @@ function method(
   }
 }
 
-const POINT_TYPE_NOTE = 'PointType 枚举：SINGLE_POINT(0) 单点遥信、DOUBLE_POINT(1) 双点遥信、MEASURED_SCALED(2) 标度化遥测、MEASURED_NORMAL(3) 归一化遥测、STEP_POSITION(4) 步位置、BIT_STRING32(5) 32 位状态、MEASURED_FLOAT(6) 短浮点遥测、COUNTER(7) 累计量、PROTECTION_EVENT(8) 保护事件、PACKED_START_EVENT(9) 成组启动事件、PACKED_OUTPUT_CIRCUIT(10) 成组输出电路、PACKED_SINGLE_POINT(11) 带变位的成组单点、UNKNOWN(20)；省略时按 0（单点遥信）处理'
+const POINT_TYPE_NOTE = 'PointType 枚举：UNSPECIFIED(0) 未指定（必填，省略或传 0 会被拒绝）、SINGLE_POINT(1) 单点遥信、DOUBLE_POINT(2) 双点遥信、MEASURED_SCALED(3) 标度化遥测、MEASURED_NORMAL(4) 归一化遥测、STEP_POSITION(5) 步位置、BIT_STRING32(6) 32 位状态、MEASURED_FLOAT(7) 短浮点遥测、COUNTER(8) 累计量、PROTECTION_EVENT(9) 保护事件、PACKED_START_EVENT(10) 成组启动事件、PACKED_OUTPUT_CIRCUIT(11) 成组输出电路、PACKED_SINGLE_POINT(12) 带变位的成组单点、UNKNOWN(21)'
 
 const SCOPE_FIELDS: MethodField[] = [
   field('scope', 'Scope', '业务过滤范围；省略表示不按范围过滤'),
@@ -161,12 +161,13 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('pointIds', 'string[]', '点位 ID 多选，最多 200 个；优先级高于 keyword'),
       field('deviceId', 'string', '单个业务设备过滤，优先级低于 deviceIds'),
       field('businessType', 'string', '业务类型编码过滤'),
+      field('pointTypes', 'PointType[]', '点位类型多选过滤，调用方传数字编号或枚举名，最多 20 个；' + POINT_TYPE_NOTE),
       field('keyword', 'string', '点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，优先级低于 pointIds'),
       field('pageSize', 'int64', '每页条数，默认 50，最大 200'),
       field('pageNum', 'int64', '页码，从 1 开始'),
     ],
     [
-      field('items', 'PointMappingItem[]', '当前页映射行'),
+      field('items', 'PointMappingItem[]', '当前页映射行；每行包含 pointType 点位类型'),
       field('total', 'int64', '满足条件的总条数'),
       field('pageNum', 'int64', '当前页码'),
       field('pageSize', 'int64', '每页条数'),
@@ -181,7 +182,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '实时快照',
     '按点位集合或站点 / 装置 / 设备范围查询某一类型点位的最新记录。',
     { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_SINGLE_POINT', pageSize: 200 },
-    [field('pointType', 'PointType', POINT_TYPE_NOTE), ...SCOPE_FIELDS, ...PAGE_TOKEN_FIELDS],
+    [field('pointType', 'PointType', POINT_TYPE_NOTE, true), ...SCOPE_FIELDS, ...PAGE_TOKEN_FIELDS],
     [
       field('items', 'LatestItem[]', '当前页点位快照'),
       field('items[].point', 'PointItem', '点位元数据'),
@@ -216,7 +217,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('points[].valueType', 'PointValueType', 'POINT_VALUE_TYPE_BOOL / INT / FLOAT'),
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
-    ['pointType 必填（零值为单点遥信）；UNKNOWN 类型显式拒绝，点位未落库或类型不匹配按空结果返回。', '降采样只影响展示精度，不改变原始数据。'],
+    ['pointType 必填（0 为 UNSPECIFIED 未指定会被拒绝）；UNKNOWN 类型显式拒绝，点位未落库或类型不匹配按空结果返回。', '降采样只影响展示精度，不改变原始数据。'],
   ),
   method(
     'iecscope-data',
@@ -258,7 +259,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
     [
-      'pointType 必填（零值为单点遥信）；类型决定超表、主值列与返回列集合；UNKNOWN 类型显式拒绝。',
+      'pointType 必填（0 为 UNSPECIFIED 未指定会被拒绝）；类型决定超表、主值列与返回列集合；UNKNOWN 类型显式拒绝。',
       'pointIds 为空时按整类点位查询，必须同时带起止时间，避免整表无界扫描；可用 stationId / linkIds / businessTypes 缩小范围。',
       '多点位分页游标是 (ts, pointId) 复合键，调用方原样回传 nextPageToken 即可。',
       'PointRecord 用 body oneof 承载类型专属信息体，按 pointType 判断实际分支。',
@@ -271,7 +272,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '按时间粒度统计窗口内记录条数，用于告警、事件、报文数量等场景。',
     { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_PROTECTION_EVENT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', granularity: 'TIME_GRANULARITY_HOUR' },
     [
-      field('pointType', 'PointType', POINT_TYPE_NOTE),
+      field('pointType', 'PointType', POINT_TYPE_NOTE, true),
       ...SCOPE_FIELDS,
       field('startTime', 'string', '统计窗口起点，yyyy-MM-dd HH:mm:ss', true),
       field('endTime', 'string', '统计窗口终点，yyyy-MM-dd HH:mm:ss', true),
@@ -314,7 +315,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '按点位统计窗口内数据量、首末时间、最新值与断流情况，使用游标分页。',
     { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', pageSize: 200 },
     [
-      field('pointType', 'PointType', POINT_TYPE_NOTE),
+      field('pointType', 'PointType', POINT_TYPE_NOTE, true),
       ...SCOPE_FIELDS,
       field('startTime', 'string', '数据量统计窗口起点，yyyy-MM-dd HH:mm:ss；空表示不限'),
       field('endTime', 'string', '数据量统计窗口终点，yyyy-MM-dd HH:mm:ss；空表示到当前时间'),
@@ -369,7 +370,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '按站点 / 装置 / 设备聚合窗口内模拟量均值、极值与条数；不支持按点位分组。',
     { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h', groupBy: 'ENERGY_GROUP_DEVICE' },
     [
-      field('pointType', 'PointType', '仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT'),
+      field('pointType', 'PointType', '必填；仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT', true),
       ...SCOPE_FIELDS,
       ...WINDOW_FIELDS,
       field('groupBy', 'EnergyGroup', GROUP_BY_NOTE),
@@ -388,7 +389,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '按指定点位集合统计窗口内模拟量均值、极值与条数，每个点位每个窗口一行。',
     { scope: { pointIds: ['h1_1_9001'] }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h' },
     [
-      field('pointType', 'PointType', '仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT'),
+      field('pointType', 'PointType', '必填；仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT', true),
       ...SCOPE_FIELDS,
       ...WINDOW_FIELDS,
       ...PAGE_TOKEN_FIELDS,
@@ -574,35 +575,35 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-ops',
     'GetQueryStats',
     '查询统计',
-    '查询连接数、原始累计请求量、慢查询与当前执行查询汇总；不返回累计平均速率。',
+    '查询连接数、原始累计请求量、慢查询与当前正在执行的 SQL/操作汇总；不返回累计平均速率。',
     {},
     [],
     [
-      field('query', 'StorageQuery', '连接、请求、慢查询与当前执行查询汇总；queryRequestCount 为带符号 total_req - insert_req 估算'),
+      field('query', 'StorageQuery', '连接、请求、慢查询与当前正在执行的 SQL/操作汇总；queryRequestCount 为带符号 total_req - insert_req 估算'),
       field('sampledAt', 'string', '本次采集时间（数据读取完成后记录，微秒精度）；计算窗口速率的时间基准'),
     ],
     [
-      '当前执行查询数来自 performance_schema.perf_queries，包含集群内其他库的查询。',
+      '当前正在执行的 SQL/操作数来自 performance_schema.perf_queries，包含写入（INSERT/UPDATE）、查询、删除等操作及集群内其他库的操作，并非仅 SELECT。',
       'queryRequestCount 不钳制负值（perf_apps 累计起点可能存在固定差值）；查询 QPS 用两次采样 ΔqueryRequestCount / Δt 计算，固定差值在差分中抵消。',
     ],
   ),
   method(
     'iecscope-ops',
     'ListRunningQueries',
-    '当前执行中的查询',
-    '按 create_time 升序（同一时刻等价于已执行时长从长到短）游标分页返回当前执行中的查询及 SQL，用于慢查询与卡查询排查。',
+    '正在执行的 SQL',
+    '按 create_time 升序（同一时刻等价于已执行时长从长到短）游标分页返回当前正在执行的 SQL/操作及执行信息；数据源 perf_queries 含写入（INSERT/UPDATE）、查询与删除等操作，用于慢 SQL 与卡执行排查。',
     { pageSize: 10, pageToken: '' },
     [
       field('pageSize', 'int64', '每页条数，默认 100，最大 500'),
       field('pageToken', 'string', '上一页返回的 nextPageToken，首页留空'),
     ],
     [
-      field('items', 'StorageRunningQuery[]', '当前页查询，按 createTime、queryId 升序'),
-      field('total', 'int32', '当前执行中的查询总数（不受分页截断的实时快照值；与当前页 items 非同一快照，可能略有差异）'),
+      field('items', 'StorageRunningQuery[]', '当前页正在执行的 SQL/操作，按 createTime、queryId 升序'),
+      field('total', 'int32', '当前正在执行的 SQL/操作总数（不受分页截断的实时快照值；与当前页 items 非同一快照，可能略有差异）'),
       field('sampledAt', 'string', '本次采集时间（数据读取完成后记录，微秒精度）'),
       field('nextPageToken', 'string', '下一页游标，为空表示没有更多'),
     ],
-    ['按需调用，返回 SQL 文本可能较长；使用 create_time 作为不可变游标键，查询执行结束/新开始可能造成快照变化。'],
+    ['按需调用，返回 SQL 文本可能较长；使用 create_time 作为不可变游标键，执行结束/新开始可能造成快照变化。'],
   ),
   method(
     'iecscope-ops',

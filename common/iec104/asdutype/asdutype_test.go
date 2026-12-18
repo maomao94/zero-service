@@ -57,8 +57,8 @@ func TestIsMonitoring(t *testing.T) {
 	if !IsMonitoring(SinglePoint) || !IsMonitoring(PackedSinglePointWithSCD) {
 		t.Fatal("monitoring boundary types should be monitoring")
 	}
-	if IsMonitoring(SetSingleCommand) || IsMonitoring(EndOfInitialization) || IsMonitoring(UNKNOWN) {
-		t.Fatal("control/unknown types must not be monitoring")
+	if IsMonitoring(DataType(0)) || IsMonitoring(SetSingleCommand) || IsMonitoring(EndOfInitialization) || IsMonitoring(UNKNOWN) {
+		t.Fatal("unspecified/control/unknown types must not be monitoring")
 	}
 }
 
@@ -69,14 +69,15 @@ func TestIsMonitoringType(t *testing.T) {
 		pointType  int
 		want       bool
 	}{
-		{"single point", 1, 0, true},
-		{"measured float", 13, 6, true},
-		{"packed single point", 20, 11, true},
-		{"control direction", 50, 17, false},
-		{"unknown type", 200, 20, false},
+		{"single point", 1, 1, true},
+		{"measured float", 13, 7, true},
+		{"packed single point", 20, 12, true},
+		{"control direction", 50, 18, false},
+		{"unknown type", 200, 21, false},
 		{"type id out of range", 256, 0, false},
 		{"negative type id", -1, 0, false},
 		{"point type mismatch", 1, 2, false},
+		{"unspecified point type", 1, 0, false},
 	}
 	for _, c := range cases {
 		if got := IsMonitoringType(c.asduTypeID, c.pointType); got != c.want {

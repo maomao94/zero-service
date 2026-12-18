@@ -22,7 +22,7 @@ const (
 	StreamEvent_ReceiveMQTTMessage_FullMethodName   = "/streamevent.StreamEvent/ReceiveMQTTMessage"
 	StreamEvent_ReceiveWSMessage_FullMethodName     = "/streamevent.StreamEvent/ReceiveWSMessage"
 	StreamEvent_ReceiveKafkaMessage_FullMethodName  = "/streamevent.StreamEvent/ReceiveKafkaMessage"
-	StreamEvent_PushChunkAsdu_FullMethodName        = "/streamevent.StreamEvent/PushChunkAsdu"
+	StreamEvent_ReceiveChunkAsdu_FullMethodName     = "/streamevent.StreamEvent/ReceiveChunkAsdu"
 	StreamEvent_UpSocketMessage_FullMethodName      = "/streamevent.StreamEvent/UpSocketMessage"
 	StreamEvent_HandlerPlanTaskEvent_FullMethodName = "/streamevent.StreamEvent/HandlerPlanTaskEvent"
 	StreamEvent_NotifyPlanEvent_FullMethodName      = "/streamevent.StreamEvent/NotifyPlanEvent"
@@ -39,8 +39,8 @@ type StreamEventClient interface {
 	ReceiveWSMessage(ctx context.Context, in *ReceiveWSMessageReq, opts ...grpc.CallOption) (*ReceiveWSMessageRes, error)
 	// 接收kafka消息
 	ReceiveKafkaMessage(ctx context.Context, in *ReceiveKafkaMessageReq, opts ...grpc.CallOption) (*ReceiveKafkaMessageRes, error)
-	// 推送 chunk asdu 104协议消息
-	PushChunkAsdu(ctx context.Context, in *PushChunkAsduReq, opts ...grpc.CallOption) (*PushChunkAsduRes, error)
+	// 接收 chunk asdu 104协议消息
+	ReceiveChunkAsdu(ctx context.Context, in *ReceiveChunkAsduReq, opts ...grpc.CallOption) (*ReceiveChunkAsduRes, error)
 	// SocketIO 上行回调标准消息。
 	// socketgtw 在连接建立、断开、加入房间和浏览器业务上行时调用该 RPC,
 	// 业务服务可根据 event + payload 完成鉴权、房间授权或业务处理。
@@ -91,10 +91,10 @@ func (c *streamEventClient) ReceiveKafkaMessage(ctx context.Context, in *Receive
 	return out, nil
 }
 
-func (c *streamEventClient) PushChunkAsdu(ctx context.Context, in *PushChunkAsduReq, opts ...grpc.CallOption) (*PushChunkAsduRes, error) {
+func (c *streamEventClient) ReceiveChunkAsdu(ctx context.Context, in *ReceiveChunkAsduReq, opts ...grpc.CallOption) (*ReceiveChunkAsduRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(PushChunkAsduRes)
-	err := c.cc.Invoke(ctx, StreamEvent_PushChunkAsdu_FullMethodName, in, out, cOpts...)
+	out := new(ReceiveChunkAsduRes)
+	err := c.cc.Invoke(ctx, StreamEvent_ReceiveChunkAsdu_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +151,8 @@ type StreamEventServer interface {
 	ReceiveWSMessage(context.Context, *ReceiveWSMessageReq) (*ReceiveWSMessageRes, error)
 	// 接收kafka消息
 	ReceiveKafkaMessage(context.Context, *ReceiveKafkaMessageReq) (*ReceiveKafkaMessageRes, error)
-	// 推送 chunk asdu 104协议消息
-	PushChunkAsdu(context.Context, *PushChunkAsduReq) (*PushChunkAsduRes, error)
+	// 接收 chunk asdu 104协议消息
+	ReceiveChunkAsdu(context.Context, *ReceiveChunkAsduReq) (*ReceiveChunkAsduRes, error)
 	// SocketIO 上行回调标准消息。
 	// socketgtw 在连接建立、断开、加入房间和浏览器业务上行时调用该 RPC,
 	// 业务服务可根据 event + payload 完成鉴权、房间授权或业务处理。
@@ -182,8 +182,8 @@ func (UnimplementedStreamEventServer) ReceiveWSMessage(context.Context, *Receive
 func (UnimplementedStreamEventServer) ReceiveKafkaMessage(context.Context, *ReceiveKafkaMessageReq) (*ReceiveKafkaMessageRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ReceiveKafkaMessage not implemented")
 }
-func (UnimplementedStreamEventServer) PushChunkAsdu(context.Context, *PushChunkAsduReq) (*PushChunkAsduRes, error) {
-	return nil, status.Error(codes.Unimplemented, "method PushChunkAsdu not implemented")
+func (UnimplementedStreamEventServer) ReceiveChunkAsdu(context.Context, *ReceiveChunkAsduReq) (*ReceiveChunkAsduRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReceiveChunkAsdu not implemented")
 }
 func (UnimplementedStreamEventServer) UpSocketMessage(context.Context, *UpSocketMessageReq) (*UpSocketMessageRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpSocketMessage not implemented")
@@ -272,20 +272,20 @@ func _StreamEvent_ReceiveKafkaMessage_Handler(srv interface{}, ctx context.Conte
 	return interceptor(ctx, in, info, handler)
 }
 
-func _StreamEvent_PushChunkAsdu_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(PushChunkAsduReq)
+func _StreamEvent_ReceiveChunkAsdu_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReceiveChunkAsduReq)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(StreamEventServer).PushChunkAsdu(ctx, in)
+		return srv.(StreamEventServer).ReceiveChunkAsdu(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: StreamEvent_PushChunkAsdu_FullMethodName,
+		FullMethod: StreamEvent_ReceiveChunkAsdu_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(StreamEventServer).PushChunkAsdu(ctx, req.(*PushChunkAsduReq))
+		return srv.(StreamEventServer).ReceiveChunkAsdu(ctx, req.(*ReceiveChunkAsduReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -382,8 +382,8 @@ var StreamEvent_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _StreamEvent_ReceiveKafkaMessage_Handler,
 		},
 		{
-			MethodName: "PushChunkAsdu",
-			Handler:    _StreamEvent_PushChunkAsdu_Handler,
+			MethodName: "ReceiveChunkAsdu",
+			Handler:    _StreamEvent_ReceiveChunkAsdu_Handler,
 		},
 		{
 			MethodName: "UpSocketMessage",

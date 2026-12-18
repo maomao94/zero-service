@@ -1,5 +1,6 @@
 import { Descriptions, Modal } from 'antd'
 import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
+import { pointTypeLabel } from '../types'
 import type { PointMappingItem } from '../types'
 
 interface Props {
@@ -8,7 +9,7 @@ interface Props {
   businessTypeLabel?: (code?: string) => string
 }
 
-// 点位映射详情弹窗：点位映射页与设备详情弹窗共用，保证详情字段展示一致。
+// 点位详情弹窗：点位管理页与设备详情弹窗共用，保证详情字段展示一致。
 export function PointMappingDetailModal(props: Props) {
   const { record, onClose, businessTypeLabel } = props
   const bizLabel = (code?: string) => {
@@ -19,7 +20,7 @@ export function PointMappingDetailModal(props: Props) {
 
   return (
     <Modal
-      title="点位映射详情"
+      title="点位详情"
       open={!!record}
       onCancel={onClose}
       footer={null}
@@ -38,6 +39,7 @@ export function PointMappingDetailModal(props: Props) {
             { key: 'deviceId', label: '设备ID', children: displayUnassigned(record.deviceId) },
             { key: 'deviceName', label: '设备名称', children: displayUnassigned(record.deviceName) },
             { key: 'businessType', label: '业务类型', children: bizLabel(record.businessType) },
+            { key: 'pointType', label: '点位类型', children: record.pointType ? pointTypeLabel(record.pointType) : '-' },
             {
               key: 'enablePush',
               label: '允许推送',

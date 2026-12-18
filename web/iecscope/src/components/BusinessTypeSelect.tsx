@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { BusinessTypeItem } from '../types'
+import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface BusinessTypeSelectProps {
   settings: Settings
@@ -42,6 +43,12 @@ export function BusinessTypeSelect(props: BusinessTypeSelectProps) {
     void loadBusinessTypes()
   }, [props.includeDisabled])
 
+  const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
+  const businessTypeLabel = (value: string | number) => {
+    const item = bizTypes.find((bt) => bt.code === String(value))
+    return item ? `${item.name} (${item.code})` : String(value)
+  }
+
   return (
     <Select
       mode={props.mode}
@@ -54,6 +61,14 @@ export function BusinessTypeSelect(props: BusinessTypeSelectProps) {
       loading={loading}
       disabled={props.disabled}
       maxTagCount="responsive"
+      maxTagPlaceholder={(omittedValues) => (
+        <TagOverflowPopover
+          omittedValues={omittedValues}
+          selectedValues={selectedValues}
+          getLabel={businessTypeLabel}
+          onChange={(values) => props.onChange?.(values.map(String))}
+        />
+      )}
       options={bizTypes.map((bt) => ({
         label: `${bt.name} (${bt.code})`,
         value: bt.code,

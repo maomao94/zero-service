@@ -945,22 +945,22 @@ var _ interface {
 	ErrorName() string
 } = KafkaMessageValidationError{}
 
-// Validate checks the field values on PushChunkAsduReq with the rules defined
-// in the proto definition for this message. If any rules are violated, the
-// first error encountered is returned, or nil if there are no violations.
-func (m *PushChunkAsduReq) Validate() error {
+// Validate checks the field values on ReceiveChunkAsduReq with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the first error encountered is returned, or nil if there are no violations.
+func (m *ReceiveChunkAsduReq) Validate() error {
 	return m.validate(false)
 }
 
-// ValidateAll checks the field values on PushChunkAsduReq with the rules
+// ValidateAll checks the field values on ReceiveChunkAsduReq with the rules
 // defined in the proto definition for this message. If any rules are
 // violated, the result is a list of violation errors wrapped in
-// PushChunkAsduReqMultiError, or nil if none found.
-func (m *PushChunkAsduReq) ValidateAll() error {
+// ReceiveChunkAsduReqMultiError, or nil if none found.
+func (m *ReceiveChunkAsduReq) ValidateAll() error {
 	return m.validate(true)
 }
 
-func (m *PushChunkAsduReq) validate(all bool) error {
+func (m *ReceiveChunkAsduReq) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
@@ -976,7 +976,7 @@ func (m *PushChunkAsduReq) validate(all bool) error {
 			switch v := interface{}(item).(type) {
 			case interface{ ValidateAll() error }:
 				if err := v.ValidateAll(); err != nil {
-					errors = append(errors, PushChunkAsduReqValidationError{
+					errors = append(errors, ReceiveChunkAsduReqValidationError{
 						field:  fmt.Sprintf("MsgBody[%v]", idx),
 						reason: "embedded message failed validation",
 						cause:  err,
@@ -984,7 +984,7 @@ func (m *PushChunkAsduReq) validate(all bool) error {
 				}
 			case interface{ Validate() error }:
 				if err := v.Validate(); err != nil {
-					errors = append(errors, PushChunkAsduReqValidationError{
+					errors = append(errors, ReceiveChunkAsduReqValidationError{
 						field:  fmt.Sprintf("MsgBody[%v]", idx),
 						reason: "embedded message failed validation",
 						cause:  err,
@@ -993,7 +993,7 @@ func (m *PushChunkAsduReq) validate(all bool) error {
 			}
 		} else if v, ok := interface{}(item).(interface{ Validate() error }); ok {
 			if err := v.Validate(); err != nil {
-				return PushChunkAsduReqValidationError{
+				return ReceiveChunkAsduReqValidationError{
 					field:  fmt.Sprintf("MsgBody[%v]", idx),
 					reason: "embedded message failed validation",
 					cause:  err,
@@ -1004,19 +1004,19 @@ func (m *PushChunkAsduReq) validate(all bool) error {
 	}
 
 	if len(errors) > 0 {
-		return PushChunkAsduReqMultiError(errors)
+		return ReceiveChunkAsduReqMultiError(errors)
 	}
 
 	return nil
 }
 
-// PushChunkAsduReqMultiError is an error wrapping multiple validation errors
-// returned by PushChunkAsduReq.ValidateAll() if the designated constraints
-// aren't met.
-type PushChunkAsduReqMultiError []error
+// ReceiveChunkAsduReqMultiError is an error wrapping multiple validation
+// errors returned by ReceiveChunkAsduReq.ValidateAll() if the designated
+// constraints aren't met.
+type ReceiveChunkAsduReqMultiError []error
 
 // Error returns a concatenation of all the error messages it wraps.
-func (m PushChunkAsduReqMultiError) Error() string {
+func (m ReceiveChunkAsduReqMultiError) Error() string {
 	msgs := make([]string, 0, len(m))
 	for _, err := range m {
 		msgs = append(msgs, err.Error())
@@ -1025,11 +1025,11 @@ func (m PushChunkAsduReqMultiError) Error() string {
 }
 
 // AllErrors returns a list of validation violation errors.
-func (m PushChunkAsduReqMultiError) AllErrors() []error { return m }
+func (m ReceiveChunkAsduReqMultiError) AllErrors() []error { return m }
 
-// PushChunkAsduReqValidationError is the validation error returned by
-// PushChunkAsduReq.Validate if the designated constraints aren't met.
-type PushChunkAsduReqValidationError struct {
+// ReceiveChunkAsduReqValidationError is the validation error returned by
+// ReceiveChunkAsduReq.Validate if the designated constraints aren't met.
+type ReceiveChunkAsduReqValidationError struct {
 	field  string
 	reason string
 	cause  error
@@ -1037,22 +1037,24 @@ type PushChunkAsduReqValidationError struct {
 }
 
 // Field function returns field value.
-func (e PushChunkAsduReqValidationError) Field() string { return e.field }
+func (e ReceiveChunkAsduReqValidationError) Field() string { return e.field }
 
 // Reason function returns reason value.
-func (e PushChunkAsduReqValidationError) Reason() string { return e.reason }
+func (e ReceiveChunkAsduReqValidationError) Reason() string { return e.reason }
 
 // Cause function returns cause value.
-func (e PushChunkAsduReqValidationError) Cause() error { return e.cause }
+func (e ReceiveChunkAsduReqValidationError) Cause() error { return e.cause }
 
 // Key function returns key value.
-func (e PushChunkAsduReqValidationError) Key() bool { return e.key }
+func (e ReceiveChunkAsduReqValidationError) Key() bool { return e.key }
 
 // ErrorName returns error name.
-func (e PushChunkAsduReqValidationError) ErrorName() string { return "PushChunkAsduReqValidationError" }
+func (e ReceiveChunkAsduReqValidationError) ErrorName() string {
+	return "ReceiveChunkAsduReqValidationError"
+}
 
 // Error satisfies the builtin error interface
-func (e PushChunkAsduReqValidationError) Error() string {
+func (e ReceiveChunkAsduReqValidationError) Error() string {
 	cause := ""
 	if e.cause != nil {
 		cause = fmt.Sprintf(" | caused by: %v", e.cause)
@@ -1064,14 +1066,14 @@ func (e PushChunkAsduReqValidationError) Error() string {
 	}
 
 	return fmt.Sprintf(
-		"invalid %sPushChunkAsduReq.%s: %s%s",
+		"invalid %sReceiveChunkAsduReq.%s: %s%s",
 		key,
 		e.field,
 		e.reason,
 		cause)
 }
 
-var _ error = PushChunkAsduReqValidationError{}
+var _ error = ReceiveChunkAsduReqValidationError{}
 
 var _ interface {
 	Field() string
@@ -1079,24 +1081,24 @@ var _ interface {
 	Key() bool
 	Cause() error
 	ErrorName() string
-} = PushChunkAsduReqValidationError{}
+} = ReceiveChunkAsduReqValidationError{}
 
-// Validate checks the field values on PushChunkAsduRes with the rules defined
-// in the proto definition for this message. If any rules are violated, the
-// first error encountered is returned, or nil if there are no violations.
-func (m *PushChunkAsduRes) Validate() error {
+// Validate checks the field values on ReceiveChunkAsduRes with the rules
+// defined in the proto definition for this message. If any rules are
+// violated, the first error encountered is returned, or nil if there are no violations.
+func (m *ReceiveChunkAsduRes) Validate() error {
 	return m.validate(false)
 }
 
-// ValidateAll checks the field values on PushChunkAsduRes with the rules
+// ValidateAll checks the field values on ReceiveChunkAsduRes with the rules
 // defined in the proto definition for this message. If any rules are
 // violated, the result is a list of violation errors wrapped in
-// PushChunkAsduResMultiError, or nil if none found.
-func (m *PushChunkAsduRes) ValidateAll() error {
+// ReceiveChunkAsduResMultiError, or nil if none found.
+func (m *ReceiveChunkAsduRes) ValidateAll() error {
 	return m.validate(true)
 }
 
-func (m *PushChunkAsduRes) validate(all bool) error {
+func (m *ReceiveChunkAsduRes) validate(all bool) error {
 	if m == nil {
 		return nil
 	}
@@ -1104,19 +1106,19 @@ func (m *PushChunkAsduRes) validate(all bool) error {
 	var errors []error
 
 	if len(errors) > 0 {
-		return PushChunkAsduResMultiError(errors)
+		return ReceiveChunkAsduResMultiError(errors)
 	}
 
 	return nil
 }
 
-// PushChunkAsduResMultiError is an error wrapping multiple validation errors
-// returned by PushChunkAsduRes.ValidateAll() if the designated constraints
-// aren't met.
-type PushChunkAsduResMultiError []error
+// ReceiveChunkAsduResMultiError is an error wrapping multiple validation
+// errors returned by ReceiveChunkAsduRes.ValidateAll() if the designated
+// constraints aren't met.
+type ReceiveChunkAsduResMultiError []error
 
 // Error returns a concatenation of all the error messages it wraps.
-func (m PushChunkAsduResMultiError) Error() string {
+func (m ReceiveChunkAsduResMultiError) Error() string {
 	msgs := make([]string, 0, len(m))
 	for _, err := range m {
 		msgs = append(msgs, err.Error())
@@ -1125,11 +1127,11 @@ func (m PushChunkAsduResMultiError) Error() string {
 }
 
 // AllErrors returns a list of validation violation errors.
-func (m PushChunkAsduResMultiError) AllErrors() []error { return m }
+func (m ReceiveChunkAsduResMultiError) AllErrors() []error { return m }
 
-// PushChunkAsduResValidationError is the validation error returned by
-// PushChunkAsduRes.Validate if the designated constraints aren't met.
-type PushChunkAsduResValidationError struct {
+// ReceiveChunkAsduResValidationError is the validation error returned by
+// ReceiveChunkAsduRes.Validate if the designated constraints aren't met.
+type ReceiveChunkAsduResValidationError struct {
 	field  string
 	reason string
 	cause  error
@@ -1137,22 +1139,24 @@ type PushChunkAsduResValidationError struct {
 }
 
 // Field function returns field value.
-func (e PushChunkAsduResValidationError) Field() string { return e.field }
+func (e ReceiveChunkAsduResValidationError) Field() string { return e.field }
 
 // Reason function returns reason value.
-func (e PushChunkAsduResValidationError) Reason() string { return e.reason }
+func (e ReceiveChunkAsduResValidationError) Reason() string { return e.reason }
 
 // Cause function returns cause value.
-func (e PushChunkAsduResValidationError) Cause() error { return e.cause }
+func (e ReceiveChunkAsduResValidationError) Cause() error { return e.cause }
 
 // Key function returns key value.
-func (e PushChunkAsduResValidationError) Key() bool { return e.key }
+func (e ReceiveChunkAsduResValidationError) Key() bool { return e.key }
 
 // ErrorName returns error name.
-func (e PushChunkAsduResValidationError) ErrorName() string { return "PushChunkAsduResValidationError" }
+func (e ReceiveChunkAsduResValidationError) ErrorName() string {
+	return "ReceiveChunkAsduResValidationError"
+}
 
 // Error satisfies the builtin error interface
-func (e PushChunkAsduResValidationError) Error() string {
+func (e ReceiveChunkAsduResValidationError) Error() string {
 	cause := ""
 	if e.cause != nil {
 		cause = fmt.Sprintf(" | caused by: %v", e.cause)
@@ -1164,14 +1168,14 @@ func (e PushChunkAsduResValidationError) Error() string {
 	}
 
 	return fmt.Sprintf(
-		"invalid %sPushChunkAsduRes.%s: %s%s",
+		"invalid %sReceiveChunkAsduRes.%s: %s%s",
 		key,
 		e.field,
 		e.reason,
 		cause)
 }
 
-var _ error = PushChunkAsduResValidationError{}
+var _ error = ReceiveChunkAsduResValidationError{}
 
 var _ interface {
 	Field() string
@@ -1179,7 +1183,7 @@ var _ interface {
 	Key() bool
 	Cause() error
 	ErrorName() string
-} = PushChunkAsduResValidationError{}
+} = ReceiveChunkAsduResValidationError{}
 
 // Validate checks the field values on MsgBody with the rules defined in the
 // proto definition for this message. If any rules are violated, the first

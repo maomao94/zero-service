@@ -19,7 +19,7 @@ const (
 	maxStorageListPageSize = 500
 )
 
-// runningQueryCursor 当前执行查询列表的 keyset 游标。
+// runningQueryCursor 当前正在执行的 SQL/操作列表 keyset 游标。
 //
 // 排序键固定为 (create_time ASC, query_id ASC)：create_time 不可变且同一时刻等价于
 // 已执行时长从长到短，避免 exec_usec 持续增长导致游标跨页漂移。
@@ -36,7 +36,7 @@ type runningQueryCursorWire struct {
 	QueryID         string `json:"qid"`
 }
 
-// encodeRunningQueryCursor 编码当前执行查询列表游标；时间零值或 query_id 为空时返回错误。
+// encodeRunningQueryCursor 编码当前正在执行的 SQL/操作列表游标；时间零值或 query_id 为空时返回错误。
 func encodeRunningQueryCursor(createTime time.Time, queryID string) (string, error) {
 	if createTime.IsZero() || !isNumericID(queryID) {
 		return "", errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
@@ -51,7 +51,7 @@ func encodeRunningQueryCursor(createTime time.Time, queryID string) (string, err
 	return dbx.EncodePrefixedCursor("rq:", string(raw)), nil
 }
 
-// decodeRunningQueryCursor 解析当前执行查询列表游标；空 token 返回零值游标表示第一页。
+// decodeRunningQueryCursor 解析当前正在执行的 SQL/操作列表游标；空 token 返回零值游标表示第一页。
 func decodeRunningQueryCursor(token string) (runningQueryCursor, error) {
 	raw, err := dbx.DecodePrefixedCursor(strings.TrimSpace(token), "rq:")
 	if err != nil {
@@ -211,7 +211,7 @@ func buildStorageApp(row tsdbx.AppStat) *iecscope.StorageApp {
 	}
 }
 
-// buildStorageRunningQuery 把当前执行查询映射为 proto。
+// buildStorageRunningQuery 把当前正在执行的 SQL/操作映射为 proto。
 func buildStorageRunningQuery(row tsdbx.RunningQuery) *iecscope.StorageRunningQuery {
 	return &iecscope.StorageRunningQuery{
 		QueryId:     row.QueryID,

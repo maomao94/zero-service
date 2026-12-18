@@ -85,10 +85,12 @@ service IecScope {
   rpc GetClusterStats(GetClusterStatsReq) returns (GetClusterStatsRes);
   // 写入统计：perf_apps 原始累计写入计数与耗时（不计算平均延迟/速率）。
   rpc GetWriteStats(GetWriteStatsReq) returns (GetWriteStatsRes);
-  // 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+  // 查询统计：连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总（perf_apps + perf_connections + perf_queries）。
+  // 注意 perf_queries 包含当前正在执行的写入（INSERT/UPDATE）、查询与删除等 SQL 操作，TDengine 内部统称为 QUERIES。
   rpc GetQueryStats(GetQueryStatsReq) returns (GetQueryStatsRes);
-  // 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
-  // 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢查询/卡查询排查。
+  // 当前正在执行的 SQL/操作列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+  // 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢 SQL/卡执行排查。
+  // 数据源 performance_schema.perf_queries 包含进行中的写入（INSERT/UPDATE）、查询与删除等操作，并非仅 SELECT。
   rpc ListRunningQueries(ListRunningQueriesReq) returns (ListRunningQueriesRes);
   // 接入应用明细：常规分页（page_num/page_size）返回 perf_apps 每个客户端进程的原始累计写入/查询统计。
   rpc ListStorageApps(ListStorageAppsReq) returns (ListStorageAppsRes);
@@ -109,37 +111,40 @@ service IecScope {
 
 // PointType 点位业务分类，仅覆盖 IEC 104 监视方向。
 //
-// 编号与消息体 pointType（业务汇总分类）完全同一套：单点 0 … 成组单点 11、未知 20。
+// 编号与消息体 pointType（业务汇总分类）完全同一套：0 保留为未指定，
+// 有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。
 // 前端从推送消息、ListTypeCh 或数据字典拿到的 pointType 数值可直接回传本服务的查询参数。
-// 数据类接口的 point_type 为必填语义；proto3 零值即单点遥信（0），
-// 省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
+// 数据类接口的 point_type 为必填语义；proto3 零值即 POINT_TYPE_UNSPECIFIED（0），
+// 省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 enum PointType {
+  // 未指定（proto3 零值），服务端拒绝。
+  POINT_TYPE_UNSPECIFIED = 0;
   // 单点遥信。
-  POINT_TYPE_SINGLE_POINT = 0;
+  POINT_TYPE_SINGLE_POINT = 1;
   // 双点遥信。
-  POINT_TYPE_DOUBLE_POINT = 1;
+  POINT_TYPE_DOUBLE_POINT = 2;
   // 标度化遥测。
-  POINT_TYPE_MEASURED_SCALED = 2;
+  POINT_TYPE_MEASURED_SCALED = 3;
   // 归一化遥测。
-  POINT_TYPE_MEASURED_NORMAL = 3;
+  POINT_TYPE_MEASURED_NORMAL = 4;
   // 步位置。
-  POINT_TYPE_STEP_POSITION = 4;
+  POINT_TYPE_STEP_POSITION = 5;
   // 32 位状态。
-  POINT_TYPE_BIT_STRING32 = 5;
+  POINT_TYPE_BIT_STRING32 = 6;
   // 短浮点遥测。
-  POINT_TYPE_MEASURED_FLOAT = 6;
+  POINT_TYPE_MEASURED_FLOAT = 7;
   // 累计量（电能等）。
-  POINT_TYPE_COUNTER = 7;
+  POINT_TYPE_COUNTER = 8;
   // 继电保护事件。
-  POINT_TYPE_PROTECTION_EVENT = 8;
+  POINT_TYPE_PROTECTION_EVENT = 9;
   // 继电保护成组启动事件。
-  POINT_TYPE_PACKED_START_EVENT = 9;
+  POINT_TYPE_PACKED_START_EVENT = 10;
   // 继电保护成组输出电路。
-  POINT_TYPE_PACKED_OUTPUT_CIRCUIT = 10;
+  POINT_TYPE_PACKED_OUTPUT_CIRCUIT = 11;
   // 带变位检出的成组单点。
-  POINT_TYPE_PACKED_SINGLE_POINT = 11;
+  POINT_TYPE_PACKED_SINGLE_POINT = 12;
   // 未知类型兜底。
-  POINT_TYPE_UNKNOWN = 20;
+  POINT_TYPE_UNKNOWN = 21;
 }
 
 // PointValueType 主值类型，决定 value 的业务解释。
@@ -279,10 +284,10 @@ message PointItem {
 // 等派生字段由 ieccaller 写入 body_raw，查询层解析复用、不重算。
 //
 // 品质字随信息体而变，不在公共头平铺：
-//   - 状态量 / 模拟量（point_type 0~6、11）：qds + ov/bl/sb/nt/iv；
-//   - 累计量（point_type 7）：品质在 value 内（hasCarry/isAdjusted/isInvalid），没有 qds；
-//   - 保护事件（point_type 8~10）：qdp + ei/bl/sb/nt/iv，没有 qds 与 ov；
-//   - 未识别（point_type 20）：body 为空，只能看 body_raw。
+//   - 状态量 / 模拟量（point_type 1~7、12）：qds + ov/bl/sb/nt/iv；
+//   - 累计量（point_type 8）：品质在 value 内（hasCarry/isAdjusted/isInvalid），没有 qds；
+//   - 保护事件（point_type 9~11）：qdp + ei/bl/sb/nt/iv，没有 qds 与 ov；
+//   - 未识别（point_type 21）：body 为空，只能看 body_raw。
 message PointRecord {
   // ==== 公共头：全部 point_type 都有 ====
   // 记录时间，yyyy-MM-dd HH:mm:ss.SSSSSS。
@@ -322,29 +327,29 @@ message PointRecord {
   // ==== 类型专属信息体 ====
   // 按 point_type 命中一个分支，与 body_raw 解析出的结构等价。
   oneof body {
-    // 单点遥信，point_type 0。
+    // 单点遥信，point_type 1。
     SinglePointInfo single_point = 17 [json_name = "singlePoint"];
-    // 双点遥信，point_type 1。
+    // 双点遥信，point_type 2。
     DoublePointInfo double_point = 18 [json_name = "doublePoint"];
-    // 标度化遥测，point_type 2。
+    // 标度化遥测，point_type 3。
     MeasuredValueScaledInfo measured_scaled = 19 [json_name = "measuredScaled"];
-    // 归一化遥测，point_type 3。
+    // 归一化遥测，point_type 4。
     MeasuredValueNormalInfo measured_normal = 20 [json_name = "measuredNormal"];
-    // 步位置，point_type 4。
+    // 步位置，point_type 5。
     StepPositionInfo step_position = 21 [json_name = "stepPosition"];
-    // 32 位比特串，point_type 5。
+    // 32 位比特串，point_type 6。
     BitString32Info bit_string32 = 22 [json_name = "bitString32"];
-    // 短浮点遥测，point_type 6。
+    // 短浮点遥测，point_type 7。
     MeasuredValueFloatInfo measured_float = 23 [json_name = "measuredFloat"];
-    // 累计量，point_type 7。
+    // 累计量，point_type 8。
     BinaryCounterReadingInfo counter = 24 [json_name = "counter"];
-    // 继电保护事件，point_type 8。
+    // 继电保护事件，point_type 9。
     EventOfProtectionEquipmentInfo protection_event = 25 [json_name = "protectionEvent"];
-    // 继电保护成组启动事件，point_type 9。
+    // 继电保护成组启动事件，point_type 10。
     PackedStartEventsOfProtectionEquipmentInfo packed_start_event = 26 [json_name = "packedStartEvent"];
-    // 继电保护成组输出电路，point_type 10。
+    // 继电保护成组输出电路，point_type 11。
     PackedOutputCircuitInfo packed_output_circuit = 27 [json_name = "packedOutputCircuit"];
-    // 带变位检出的成组单点，point_type 11。
+    // 带变位检出的成组单点，point_type 12。
     PackedSinglePointWithSCDInfo packed_single_point = 28 [json_name = "packedSinglePoint"];
   }
 }
@@ -848,6 +853,8 @@ message ListPointsReq {
   string business_type = 6 [json_name = "businessType"];
   // 关键字：点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，可选，优先级低于 point_ids。
   string keyword = 7 [json_name = "keyword"];
+  // 点位类型多选过滤，可选；为空表示全部类型，最多 20 个。
+  repeated PointType point_types = 8 [json_name = "pointTypes"];
   // 每页条数，默认 50，最大 200。
   int64 page_size = 100 [json_name = "pageSize"];
   // 页码，从 1 开始。
@@ -878,7 +885,7 @@ message LatestItem {
 message QueryLatestReq {
   // 业务过滤范围，point_ids 最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
   // 注意：如果 scope.point_ids 不为空，实际返回条数 ≤ min(page_size, len(point_ids))。
@@ -921,7 +928,7 @@ message SeriesPoint {
 message QuerySeriesReq {
   // 点位类型，必填；前端必须先选类型再选点位。
   // 用于直接定位超表与主值列，服务端不再反查点位所属超表。
-  // proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+  // proto3 零值为 UNSPECIFIED，调用方必须显式传入选中的类型。
   PointType point_type = 1 [json_name = "pointType"];
   // 点位全局唯一标识。
   string point_id = 2 [json_name = "pointId"];
@@ -987,7 +994,7 @@ message ValueFilter {
 // point_ids 为空表示查询该类型下全部点位，此时必须同时指定起止时间。
 message QueryRecordsReq {
   // 点位类型，必填；用于直接定位超表与主值列，服务端不再反查点位所属超表。
-  // proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+  // proto3 零值为 UNSPECIFIED，调用方必须显式传入选中的类型。
   PointType point_type = 1 [json_name = "pointType"];
   // 点位集合，最多 200 个；为空表示该类型下的全部点位（整表单页扫描）。
   repeated string point_ids = 2 [json_name = "pointIds"];
@@ -1068,7 +1075,7 @@ message QueryTypeStatsRes {
 message QueryPointStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
   string start_time = 3 [json_name = "startTime"];
@@ -1196,7 +1203,7 @@ message QueryAnalogStatsReq {
   // 业务过滤范围，缩小统计范围。
   // 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；仅允许三种模拟量，省略时按零值单点遥信处理。
+  // 点位类型；仅允许三种模拟量，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
@@ -1264,7 +1271,7 @@ message QueryAnalogStatsRes {
 message QueryCountStatsReq {
   // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
@@ -1346,7 +1353,7 @@ message QueryPointConsumptionRes {
 message QueryPointAnalogStatsReq {
   // 业务过滤范围，point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；仅允许三种模拟量，省略时按零值单点遥信处理。
+  // 点位类型；仅允许三种模拟量，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
@@ -1630,20 +1637,22 @@ message PointMappingItem {
   string point_name = 17 [json_name = "pointName"];
   // 业务类型编码。
   string business_type = 18 [json_name = "businessType"];
+  // 点位类型，来自点位映射表 point_type；0 表示未指定。
+  PointType point_type = 19 [json_name = "pointType"];
   // 是否允许推送：0-不允许，1-允许。
-  int32 enable_push = 19 [json_name = "enablePush"];
+  int32 enable_push = 20 [json_name = "enablePush"];
   // 备注。
-  string description = 20 [json_name = "description"];
+  string description = 21 [json_name = "description"];
   // 扩展字段1，来自点位映射表 ext_1。
-  string ext1 = 21 [json_name = "ext1"];
+  string ext1 = 22 [json_name = "ext1"];
   // 扩展字段2，来自点位映射表 ext_2。
-  string ext2 = 22 [json_name = "ext2"];
+  string ext2 = 23 [json_name = "ext2"];
   // 扩展字段3，来自点位映射表 ext_3。
-  string ext3 = 23 [json_name = "ext3"];
+  string ext3 = 24 [json_name = "ext3"];
   // 扩展字段4，来自点位映射表 ext_4。
-  string ext4 = 24 [json_name = "ext4"];
+  string ext4 = 25 [json_name = "ext4"];
   // 扩展字段5，来自点位映射表 ext_5。
-  string ext5 = 25 [json_name = "ext5"];
+  string ext5 = 26 [json_name = "ext5"];
 }
 
 // ListTablesReq 超表目录请求。
@@ -1866,7 +1875,7 @@ message StableDataMetrics {
 //   服务端不保存上次采样，避免多实例部署负载均衡时各实例基线不一致；需要最近窗口速率时，调用方保存上一次响应，
 //   用 (本次累计值 - 上次累计值) / (本次 sampled_at - 上次 sampled_at 的秒数) 计算。
 // - sampled_at 在各指标查询完成后记录，作为调用方计算窗口速率的时间基准；接口内多项指标查询并行执行。
-// - 当前连接、当前执行查询来自 performance_schema.perf_connections / perf_queries。
+// - 当前连接、当前正在执行的 SQL/操作来自 performance_schema.perf_connections / perf_queries。
 // - 集群、节点、VGroup 来自 information_schema。全部指标不依赖 taosKeeper 或 log 监控库。
 
 // GetClusterStatsReq 集群与节点状态请求。
@@ -1898,13 +1907,13 @@ message GetQueryStatsReq {}
 
 // GetQueryStatsRes 查询统计响应。
 message GetQueryStatsRes {
-  // 连接、请求、慢查询与当前执行查询汇总。
+  // 连接、请求、慢查询与当前正在执行的 SQL/操作汇总。
   StorageQuery query = 1 [json_name = "query"];
   // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；计算窗口速率时作为时间基准。
   string sampled_at = 2 [json_name = "sampledAt"];
 }
 
-// ListRunningQueriesReq 当前执行中的查询列表请求（游标分页）。
+// ListRunningQueriesReq 当前正在执行的 SQL/操作列表请求（游标分页）。
 message ListRunningQueriesReq {
   // 每页条数，默认 100，最大 500。
   int64 page_size = 1 [json_name = "pageSize"];
@@ -1912,12 +1921,12 @@ message ListRunningQueriesReq {
   string page_token = 2 [json_name = "pageToken"];
 }
 
-// ListRunningQueriesRes 当前执行中的查询列表响应。
+// ListRunningQueriesRes 当前正在执行的 SQL/操作列表响应。
 message ListRunningQueriesRes {
-  // 当前页查询，按 create_time 升序、query_id 升序；同一时刻等价于已执行时长从长到短。
-  // 使用 create_time 而非会持续增长的 exec_usec 作为游标排序键，保证翻页键不会随查询运行漂移。
+  // 当前页正在执行的 SQL/操作，按 create_time 升序、query_id 升序；同一时刻等价于已执行时长从长到短。
+  // 使用 create_time 而非会持续增长的 exec_usec 作为游标排序键，保证翻页键不会随执行过程漂移。
   repeated StorageRunningQuery items = 1 [json_name = "items"];
-  // 当前正在执行的查询总数（不受分页截断的实时快照值；与当前页 items 来自不同查询，可能略有差异）。
+  // 当前正在执行的 SQL/操作总数（不受分页截断的实时快照值；与当前页 items 来自不同查询，可能略有差异）。
   int32 total = 2 [json_name = "total"];
   // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度，用于计算窗口速率）。
   string sampled_at = 3 [json_name = "sampledAt"];
@@ -2035,15 +2044,15 @@ message StorageQuery {
   int64 slow_query_count = 6 [json_name = "slowQueryCount"];
   // 当前正在处理的请求数（perf_apps.current_req 汇总）。
   int32 current_request_count = 7 [json_name = "currentRequestCount"];
-  // 当前正在执行的查询数（performance_schema.perf_queries 行数，含集群内其他库的查询）。
+  // 当前正在执行的 SQL/操作数（performance_schema.perf_queries 行数，包含写入、查询、删除等及集群内其他库的操作）。
   int32 running_query_count = 8 [json_name = "runningQueryCount"];
-  // 当前正在执行查询中已执行时间的最大值，毫秒（perf_queries.exec_usec 最大值换算）。
+  // 当前正在执行的 SQL/操作中已执行时间的最大值，毫秒（perf_queries.exec_usec 最大值换算）。
   double max_running_query_ms = 9 [json_name = "maxRunningQueryMs"];
 }
 
-// StorageRunningQuery 当前正在执行的查询（performance_schema.perf_queries）。
+// StorageRunningQuery 当前正在执行的 SQL/操作（performance_schema.perf_queries；含 INSERT/UPDATE/SELECT/DELETE 等）。
 message StorageRunningQuery {
-  // 查询 ID。
+  // 执行/查询 ID（perf_queries.query_id）。
   string query_id = 1 [json_name = "queryId"];
   // KILL QUERY 可使用的 ID。
   string kill_id = 2 [json_name = "killId"];
@@ -2057,7 +2066,7 @@ message StorageRunningQuery {
   string user = 6 [json_name = "user"];
   // 客户端端点地址。
   string end_point = 7 [json_name = "endPoint"];
-  // 查询创建时间，yyyy-MM-dd HH:mm:ss。
+  // SQL/操作创建时间，yyyy-MM-dd HH:mm:ss。
   string create_time = 8 [json_name = "createTime"];
   // 已执行时长，毫秒（exec_usec / 1000）。
   double exec_ms = 9 [json_name = "execMs"];

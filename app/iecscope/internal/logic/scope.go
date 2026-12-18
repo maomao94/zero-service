@@ -103,7 +103,6 @@ var (
 		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_START_EVENT, asdutype.PackedStartEventsOfProtectionEquipment),
 		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT, asdutype.PackedOutputCircuitInfo),
 		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_SINGLE_POINT, asdutype.PackedSinglePointWithSCD),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_UNKNOWN, asdutype.UNKNOWN),
 	}
 	// pointTypeInfoByType 点位类型到映射的索引。
 	pointTypeInfoByType = map[iecscope.PointType]pointTypeInfo{}
@@ -117,6 +116,11 @@ func init() {
 	for _, info := range pointTypeInfos {
 		pointTypeInfoByType[info.pointType] = info
 		pointTypeInfoByStable[info.stable] = info
+	}
+	// UNKNOWN 仅用于历史记录解析时保留 pointType 枚举展示，没有对应超表，不作为可查询类型。
+	pointTypeInfoByType[iecscope.PointType_POINT_TYPE_UNKNOWN] = pointTypeInfo{
+		pointType: iecscope.PointType_POINT_TYPE_UNKNOWN,
+		dataType:  asdutype.UNKNOWN,
 	}
 	for _, schema := range rawpoint.Schemas() {
 		schemaByStable[schema.Stable] = schema
@@ -287,7 +291,7 @@ func rejectPointIDs(filter scopeFilter, pointLevelAPI string) error {
 // 是否漏传由调用方用请求字段的显式 presence（proto3 optional）判断，这里只校验取值。
 func parsePointType(pointType iecscope.PointType) (pointTypeInfo, error) {
 	info, ok := pointTypeInfoByType[pointType]
-	if !ok {
+	if !ok || info.valueColumn == "" {
 		return pointTypeInfo{}, paramInvalid("pointType 不合法")
 	}
 	return info, nil
@@ -305,7 +309,7 @@ func typesFromList(list []iecscope.PointType) ([]pointTypeInfo, error) {
 			continue
 		}
 		info, ok := pointTypeInfoByType[pointType]
-		if !ok {
+		if !ok || info.valueColumn == "" {
 			return nil, paramInvalid("pointTypes 包含不支持的类型")
 		}
 		seen[pointType] = struct{}{}

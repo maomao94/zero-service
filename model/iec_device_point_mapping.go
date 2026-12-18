@@ -36,16 +36,18 @@ type IecDevicePointMapping struct {
 	UpdateUser string `gorm:"column:update_user;size:64;default:'';comment:更新人" json:"update_user"`
 	DeptCode   string `gorm:"column:dept_code;size:64;default:'';comment:机构code" json:"dept_code"`
 
-	Station      string         `gorm:"column:station;size:64;not null;default:'';index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;comment:业务站点标识，仅用于筛选" json:"station"`
-	LinkKey      string         `gorm:"column:link_key;size:64;not null;default:'';index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;comment:链路业务键，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
-	LinkId       string         `gorm:"column:link_id;size:64;not null;default:'';uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;index:idx_iec_device_point_mapping_station_binding,priority:3;comment:链路技术标识，由 link_key 派生：h + base36(link_key)" json:"link_id"`
-	Host         string         `gorm:"column:host;size:64;not null;default:'';index:idx_iec_device_point_mapping_link,priority:1;comment:从站 IP 或域名" json:"host"`
-	Port         int            `gorm:"column:port;not null;default:0;index:idx_iec_device_point_mapping_link,priority:2;comment:从站端口" json:"port"`
+	Station      string         `gorm:"column:station;size:64;not null;index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;comment:业务站点标识，必填，仅用于筛选" json:"station"`
+	LinkKey      string         `gorm:"column:link_key;size:64;not null;index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;comment:链路业务键，必填，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
+	LinkId       string         `gorm:"column:link_id;size:64;not null;uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;index:idx_iec_device_point_mapping_station_binding,priority:3;comment:链路技术标识，必填，由 link_key 派生：h + base36(link_key)" json:"link_id"`
+	Host         string         `gorm:"column:host;size:64;not null;index:idx_iec_device_point_mapping_link,priority:1;comment:从站 IP 或域名，必填" json:"host"`
+	Port         int            `gorm:"column:port;not null;index:idx_iec_device_point_mapping_link,priority:2;comment:从站端口，必填，范围 1-65535" json:"port"`
 	PointId      sql.NullString `gorm:"column:point_id;size:80;uniqueIndex:uk_iec_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
 	Coa          int            `gorm:"column:coa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:2;comment:与 TDengine coa 对应" json:"coa"`
 	Ioa          int            `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
 	DeviceId     string         `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;index:idx_iec_device_point_mapping_station_binding,priority:4;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
 	BusinessType string         `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
+	// PointType 点位类型，与消息体 pointType 同一套编号；首次 ASDU 到达初始化映射时写入。
+	PointType int `gorm:"column:point_type;not null;default:0;index:idx_iec_device_point_mapping_point_type;comment:点位类型（业务汇总分类），与消息体 pointType 同一套编号，0 表示未指定" json:"point_type"`
 	// PointName 点位名称，通过点位维护接口（UpdatePointMapping）维护。
 	// 仅存关系库，不落时序库：改名属于常态，写快照会让同一份历史数据前后名称不一致。
 	PointName   string         `gorm:"column:point_name;size:128;default:'';comment:点位名称，监控平台维护" json:"point_name"`
@@ -74,11 +76,54 @@ func (m *IecDevicePointMapping) HasDeviceConfigured() bool {
 	return deviceID != "" && deviceID != util.Unassigned
 }
 
-// BeforeSave 统一推导 link_id 与 point_id，并补齐未配置的设备/业务类型默认值。
-func (m *IecDevicePointMapping) BeforeSave(tx *gorm.DB) error {
+// BeforeCreate 统一裁剪字段、推导 link_id/point_id、补齐设备/业务类型默认值并校验必填字段。
+// 创建专属逻辑放在 BeforeCreate，避免 Updates(map) 触发的 BeforeSave 对零值模型执行无效处理。
+func (m *IecDevicePointMapping) BeforeCreate(tx *gorm.DB) error {
+	if m == nil {
+		return nil
+	}
+	if err := m.LegacyStringBaseModel.BeforeCreate(tx); err != nil {
+		return err
+	}
 	m.normalizeAddr()
 	m.PointName = strings.TrimSpace(m.PointName)
 	m.applyAssignmentDefaults()
+	if err := util.ValidateTopicSegment("station", m.Station, util.StationMaxBytes); err != nil {
+		return fmt.Errorf("iec_device_point_mapping: %w", err)
+	}
+	if err := util.ValidateTopicSegment("device_id", m.DeviceId, util.DeviceIDMaxBytes); err != nil {
+		return fmt.Errorf("iec_device_point_mapping: %w", err)
+	}
+	if m.LinkKey == "" {
+		return fmt.Errorf("iec_device_point_mapping: link_key 不能为空")
+	}
+	if !util.ValidLinkID(m.LinkId) {
+		return fmt.Errorf("iec_device_point_mapping: link_id 不合法: %q", m.LinkId)
+	}
+	if err := validateMappingHost(m.Host); err != nil {
+		return err
+	}
+	if err := validateMappingPort(m.Port); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateMappingHost(host string) error {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return fmt.Errorf("iec_device_point_mapping: host 不能为空")
+	}
+	if len(host) > util.HostMaxBytes {
+		return fmt.Errorf("iec_device_point_mapping: host 长度不能超过 %d 字节", util.HostMaxBytes)
+	}
+	return nil
+}
+
+func validateMappingPort(port int) error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("iec_device_point_mapping: port 超出范围 [1, 65535]: %d", port)
+	}
 	return nil
 }
 
@@ -86,6 +131,7 @@ func (m *IecDevicePointMapping) normalizeAddr() {
 	if m == nil {
 		return
 	}
+	m.Station = strings.TrimSpace(m.Station)
 	m.Host = strings.TrimSpace(m.Host)
 	m.LinkKey = strings.TrimSpace(m.LinkKey)
 	m.LinkId = strings.TrimSpace(m.LinkId)
@@ -116,14 +162,15 @@ func (m *IecDevicePointMapping) applyAssignmentDefaults() {
 
 // PointMappingSeed 首个 ASDU 到达时用于补建映射的最小信息。
 type PointMappingSeed struct {
-	Station string
-	LinkKey string
-	LinkId  string
-	Host    string
-	Port    int
-	Coa     int
-	Ioa     int
-	PointId string
+	Station   string
+	LinkKey   string
+	LinkId    string
+	Host      string
+	Port      int
+	Coa       int
+	Ioa       int
+	PointId   string
+	PointType int
 }
 
 // DevicePointMappingFilter 分页筛选条件。
@@ -146,6 +193,8 @@ type DevicePointMappingFilter struct {
 	DeviceIds []string
 	// PointIds 点位 ID 多选，优先级高于 Keyword。
 	PointIds []string
+	// PointTypes 点位类型多选，空表示不过滤。
+	PointTypes []int
 }
 
 type DevicePointMappingStore struct {
@@ -318,6 +367,9 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	if filter.BusinessType != "" {
 		db = db.Where("business_type = ?", filter.BusinessType)
 	}
+	if len(filter.PointTypes) > 0 {
+		db = db.Where("point_type IN ?", filter.PointTypes)
+	}
 	if filter.DeptCode != "" {
 		db = db.Where("dept_code = ?", filter.DeptCode)
 	}
@@ -357,8 +409,7 @@ type LinkStat struct {
 // ListStationStats 按站点聚合链路数与点位数，仅统计已配置 station 的映射。
 func (s *DevicePointMappingStore) ListStationStats(ctx context.Context, stationID string) ([]StationStat, error) {
 	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
-		Select("station AS station_id, COUNT(DISTINCT link_key) AS link_count, COUNT(*) AS point_count").
-		Where("station <> ''")
+		Select("station AS station_id, COUNT(DISTINCT link_key) AS link_count, COUNT(*) AS point_count")
 	if stationID != "" {
 		db = db.Where("station = ?", stationID)
 	}
@@ -372,8 +423,7 @@ func (s *DevicePointMappingStore) ListStationStats(ctx context.Context, stationI
 // ListLinkStats 按站点 + link_key + link_id 聚合点位数，仅统计已配置 station 与 link_key 的映射。
 func (s *DevicePointMappingStore) ListLinkStats(ctx context.Context, stationID, linkKey string) ([]LinkStat, error) {
 	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
-		Select("station AS station_id, link_key, link_id, COUNT(*) AS point_count").
-		Where("station <> ''").Where("link_key <> ''")
+		Select("station AS station_id, link_key, link_id, COUNT(*) AS point_count")
 	if stationID != "" {
 		db = db.Where("station = ?", stationID)
 	}
@@ -405,10 +455,10 @@ func (s *DevicePointMappingStore) GetStationBindingStat(ctx context.Context, sta
 		Select(
 			"COUNT(DISTINCT link_key) AS link_count, "+
 				"COUNT(*) AS point_count, "+
-				"COALESCE(SUM(CASE WHEN device_id <> '' AND device_id <> ? THEN 1 ELSE 0 END), 0) AS bound_point_count, "+
-				"COALESCE(SUM(CASE WHEN device_id = '' OR device_id = ? THEN 1 ELSE 0 END), 0) AS unbound_point_count, "+
-				"COALESCE(SUM(CASE WHEN business_type <> '' AND business_type <> ? THEN 1 ELSE 0 END), 0) AS business_type_bound_point_count, "+
-				"COALESCE(SUM(CASE WHEN business_type = '' OR business_type = ? THEN 1 ELSE 0 END), 0) AS business_type_unbound_point_count",
+				"COALESCE(SUM(CASE WHEN device_id <> ? THEN 1 ELSE 0 END), 0) AS bound_point_count, "+
+				"COALESCE(SUM(CASE WHEN device_id = ? THEN 1 ELSE 0 END), 0) AS unbound_point_count, "+
+				"COALESCE(SUM(CASE WHEN business_type <> ? THEN 1 ELSE 0 END), 0) AS business_type_bound_point_count, "+
+				"COALESCE(SUM(CASE WHEN business_type = ? THEN 1 ELSE 0 END), 0) AS business_type_unbound_point_count",
 			util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned,
 		).
 		Where("station = ?", stationID).
@@ -449,11 +499,11 @@ func (s *DevicePointMappingStore) GetLinkBindingStat(ctx context.Context, statio
 	if err := applyScope(s.db.WithContext(ctx).Model(&IecDevicePointMapping{})).
 		Select(
 			"COUNT(*) AS point_count, "+
-				"COALESCE(SUM(CASE WHEN device_id <> '' AND device_id <> ? THEN 1 ELSE 0 END), 0) AS bound_point_count, "+
-				"COALESCE(SUM(CASE WHEN device_id = '' OR device_id = ? THEN 1 ELSE 0 END), 0) AS unbound_point_count, "+
-				"COUNT(DISTINCT CASE WHEN device_id <> '' AND device_id <> ? THEN device_id END) AS bound_device_count, "+
-				"COALESCE(SUM(CASE WHEN business_type <> '' AND business_type <> ? THEN 1 ELSE 0 END), 0) AS business_type_bound_point_count, "+
-				"COALESCE(SUM(CASE WHEN business_type = '' OR business_type = ? THEN 1 ELSE 0 END), 0) AS business_type_unbound_point_count",
+				"COALESCE(SUM(CASE WHEN device_id <> ? THEN 1 ELSE 0 END), 0) AS bound_point_count, "+
+				"COALESCE(SUM(CASE WHEN device_id = ? THEN 1 ELSE 0 END), 0) AS unbound_point_count, "+
+				"COUNT(DISTINCT CASE WHEN device_id <> ? THEN device_id END) AS bound_device_count, "+
+				"COALESCE(SUM(CASE WHEN business_type <> ? THEN 1 ELSE 0 END), 0) AS business_type_bound_point_count, "+
+				"COALESCE(SUM(CASE WHEN business_type = ? THEN 1 ELSE 0 END), 0) AS business_type_unbound_point_count",
 			util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned, util.Unassigned,
 		).
 		Find(&stat).Error; err != nil {
@@ -500,8 +550,7 @@ type LinkEndpoint struct {
 // 相比窗口函数一次排序整张映射表，这里每次只扫单条链路的点位行，开销随链路数增长而非点位数。
 // id 为 UUIDv7，update_time 同值时按 id 倒序等价于按写入时间兜底。
 func (s *DevicePointMappingStore) ListLinkEndpoints(ctx context.Context, stationID, linkKey string) ([]LinkEndpoint, error) {
-	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
-		Where("station <> ''").Where("link_key <> ''").Where("host <> ''")
+	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{})
 	if stationID != "" {
 		db = db.Where("station = ?", stationID)
 	}
@@ -523,7 +572,6 @@ func (s *DevicePointMappingStore) ListLinkEndpoints(ctx context.Context, station
 			Select("station AS station_id, link_key, host, port, update_time AS last_update").
 			Where("station = ?", link.StationId).
 			Where("link_key = ?", link.LinkKey).
-			Where("host <> ''").
 			Order("update_time DESC").Order("id DESC").Limit(1).
 			Find(&endpoint).Error; err != nil {
 			return nil, err
@@ -570,6 +618,7 @@ func (s *DevicePointMappingStore) CreatePm(ctx context.Context, seed PointMappin
 		Ioa:          seed.Ioa,
 		DeviceId:     util.Unassigned,
 		BusinessType: util.Unassigned,
+		PointType:    seed.PointType,
 		EnablePush:   1,
 	}
 	if err := s.db.WithContext(ctx).Create(mapping).Error; err != nil {
@@ -577,6 +626,33 @@ func (s *DevicePointMappingStore) CreatePm(ctx context.Context, seed PointMappin
 	}
 	s.cacheSet(mapping)
 	return mapping, nil
+}
+
+// FillPointTypeIfUnset 幂等回填点位类型：仅当库中 point_type=0 时更新为 pointType。
+// 返回是否实际更新；更新成功后同步刷新缓存中的点位类型。
+func (s *DevicePointMappingStore) FillPointTypeIfUnset(ctx context.Context, pointID string, pointType int) (bool, error) {
+	pointID = strings.TrimSpace(pointID)
+	if pointID == "" || pointType == 0 {
+		return false, nil
+	}
+	result := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Where("point_id = ? AND point_type = 0", pointID).
+		Update("point_type", pointType)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return false, nil
+	}
+
+	key := s.GenerateCacheKey(pointID)
+	if val, ok := s.cache.Get(key); ok {
+		if entry, ok := val.(CacheEntry[IecDevicePointMapping]); ok && entry.Valid {
+			entry.Data.PointType = pointType
+			s.cache.Set(key, entry)
+		}
+	}
+	return true, nil
 }
 
 // RemoveCacheByDevice 清除某设备下所有点位的映射缓存，返回实际清除的缓存条数。
@@ -711,7 +787,7 @@ func (s *DevicePointMappingStore) Create(ctx context.Context, mapping *IecDevice
 	if mapping == nil {
 		return nil, fmt.Errorf("iec_device_point_mapping: mapping 不能为空")
 	}
-	// BeforeSave hook 会自动推导 link_id 和 point_id，补齐 device_id/business_type 默认值
+	// BeforeCreate hook 会自动推导 link_id 和 point_id，补齐 device_id/business_type 默认值并校验必填字段
 	// enable_push 由调用方设置，不在此处设置默认值
 	if err := s.db.WithContext(ctx).Create(mapping).Error; err != nil {
 		return nil, err
@@ -723,8 +799,8 @@ func (s *DevicePointMappingStore) Create(ctx context.Context, mapping *IecDevice
 	return mapping, nil
 }
 
-// Update 更新点位映射；只允许更新 device_id/business_type/enable_push/description/ext*。
-// station/link_id/coa/ioa 是业务唯一键，不允许修改。
+// Update 更新点位映射；只允许更新 host/port/device_id/business_type/point_name/enable_push/description/ext*。
+// station/link_key/link_id/coa/ioa 是业务唯一键，不允许修改。
 func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates map[string]any) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
 	err := s.db.WithContext(ctx).Preload("Device").Where("id = ?", id).First(&mapping).Error
@@ -734,6 +810,7 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 
 	// 只允许更新指定字段
 	allowedFields := map[string]bool{
+		"host": true, "port": true,
 		"device_id": true, "business_type": true, "point_name": true, "enable_push": true, "description": true,
 		"ext_1": true, "ext_2": true, "ext_3": true, "ext_4": true, "ext_5": true, "update_user": true,
 	}
@@ -742,6 +819,38 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 		if allowedFields[k] {
 			filtered[k] = v
 		}
+	}
+	if rawHost, ok := filtered["host"]; ok {
+		host, ok := rawHost.(string)
+		if !ok {
+			return nil, fmt.Errorf("iec_device_point_mapping: host 必须为字符串")
+		}
+		host = strings.TrimSpace(host)
+		if err := validateMappingHost(host); err != nil {
+			return nil, err
+		}
+		filtered["host"] = host
+	}
+	if rawPort, ok := filtered["port"]; ok {
+		port, ok := rawPort.(int)
+		if !ok {
+			return nil, fmt.Errorf("iec_device_point_mapping: port 必须为整数")
+		}
+		if err := validateMappingPort(port); err != nil {
+			return nil, err
+		}
+		filtered["port"] = port
+	}
+	if rawDeviceID, ok := filtered["device_id"]; ok {
+		deviceID, ok := rawDeviceID.(string)
+		if !ok {
+			return nil, fmt.Errorf("iec_device_point_mapping: device_id 必须为字符串")
+		}
+		deviceID = strings.TrimSpace(deviceID)
+		if err := util.ValidateTopicSegment("device_id", deviceID, util.DeviceIDMaxBytes); err != nil {
+			return nil, fmt.Errorf("iec_device_point_mapping: %w", err)
+		}
+		filtered["device_id"] = deviceID
 	}
 
 	if len(filtered) == 0 {

@@ -11,7 +11,7 @@
 ### 1.1 基础协议
 
 - **传输协议**：IEC 60870-5-104
-- **传输载体**：Kafka Topic、MQTT Topic、gRPC 流式事件
+- **传输载体**：Kafka Topic、MQTT Topic、gRPC 流式事件（`StreamEvent.ReceiveChunkAsdu`）
 - **数据格式**：JSON
 - **编码格式**：UTF-8
 - **时间格式**：`YYYY-MM-DD HH:mm:ss.SSSSSS`，UTC+8 时区
@@ -29,7 +29,7 @@
   "port": 2404,
   "asdu": "M_SP_NA_1",
   "asduTypeId": 1,
-  "pointType": 0,
+  "pointType": 1,
   "coa": 1001,
   "cot": 3,
   "body": {
@@ -66,7 +66,7 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `msgId` | string | 消息 ID，由 ieccaller 为每条信息体生成。 |
-| `station` | string | 业务站点标识，必填，来自 `IecServerConfig[].Station`。 |
+| `station` | string | 业务站点标识，必填，来自 `IecServerConfig[].Station`；会渲染进 MQTT topic，须为 1~64 字节合法 UTF-8，不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符。 |
 | `linkKey` | string | 链路业务键，来自 `IecServerConfig[].LinkKey`；稳定身份锚点，host/port 变更时保持不变。 |
 | `linkId` | string | 链路技术标识，`h + base36(link_key)`，由采集侧根据 link_key 计算。 |
 | `pointId` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`（明文十进制）。 |
@@ -74,7 +74,7 @@
 | `port` | int | IEC 104 从站端口。 |
 | `asdu` | string | 104 类型英文名，例如 `M_SP_NA_1`。 |
 | `asduTypeId` | int | 104 类型标识符，例如 `1`。完整映射见[第 2 节](#2-asdu-类型映射表)。 |
-| `pointType` | int | 业务汇总分类编号，例如 `0`。 |
+| `pointType` | int | 业务汇总分类编号（从 1 开始，0 保留为未指定），例如 `1`。 |
 | `coa` | uint | 公共地址，有效范围 1 至 65535；0 为无效公共地址会被拒绝，65535 通常用作全局地址。 |
 | `cot` | int | 传送原因（COT），直接取自 ASDU 报文，不做名称映射；`3`=突发/自发（真实变化），`20`=响应站召唤（总召唤快照）。 |
 | `body` | object | 信息体对象，结构随 `asduTypeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
@@ -89,10 +89,11 @@
 - `time` 是消息推送时间，所有成功推送的消息都有值。
 - `body.time` 是 IEC 104 信息体携带的时标。对应不带时标的 ASDU 时，该字段为空字符串。
 
-> **落库校验**：`iecstash` 与 `streamevent` 在写入时序库前只做类型与链路标识校验，不通过则整条丢弃并计入 `ignored`，不影响同批其它报文。
+> **落库校验**：`iecstash` 与 `streamevent` 在写入时序库前只做类型与链路标识校验，不通过则整条丢弃并计入 `ignored`，不影响同批其它报文。`iecstash` 在 Kafka 消费入口也会先做类型字段合法性校验，非法报文直接丢弃并打印 error 日志，不再写入 gRPC / 时序库落点队列。
 >
-> - `asduTypeId` 必须是监视方向类型（1~21、30~41）；控制方向（45~64、100~107）不落库。
-> - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 0、`M_ME_NC_1` 为 6）。
+> - `asduTypeId` 必须是已建模的监视方向类型（1~21、30~41）；控制方向（45~64、100~107）与未识别类型不落库。
+> - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 1、`M_ME_NC_1` 为 7）；0 表示未指定，不能作为有效报文分类。
+> - `asdu` 英文名必须与 `asduTypeId` 对应（未知类型除外），不一致整条丢弃。
 > - `station` 必填，最大 64 字节；只作为 `tag_station`，不参与唯一键。
 > - `cot` 直接取自报文并落 TDengine `cot` 普通列，不做名称映射；告警侧通常只处理 `cot=3`（突发/自发），忽略 `cot=20`（响应站召唤）的总召唤快照。
 > - `host` 必填，最大 64 字节；`port` 必须在 1~65535。
@@ -121,7 +122,7 @@
   "port": 2404,
   "asdu": "M_SP_NA_1",
   "asduTypeId": 1,
-  "pointType": 0,
+  "pointType": 1,
   "coa": 1001,
   "cot": 3,
   "body": { "ioa": 2001, "value": true },
@@ -198,17 +199,18 @@ device_123/alarm/M_SP_NA_1
 | `create_time` / `update_time` | timestamp | 创建/更新时间。 |
 | `delete_time` / `is_deleted` | timestamp / int | 旧系统兼容软删除字段，查询只返回 `is_deleted=0` 的记录。 |
 | `create_user` / `update_user` / `dept_code` | string | 审计与机构字段。创建/更新时 `create_user`、`update_user` 由服务端从 gRPC metadata 身份自动写入（`user-id`，开放平台经 opengtw/openapi 调用时为 `app-id`），删除时写入 `update_user`；`dept_code` 由调用方传入。 |
-| `station` | string | 业务站点标识，仅用于筛选/展示，不参与唯一键。 |
-| `link_key` | string | 链路业务键，用户手动维护的稳定身份锚点；首次收到该点位 ASDU 时由采集侧从首条 ASDU 的 `linkKey` 补建映射。 |
-| `link_id` | string | 链路技术标识，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
-| `host` | string | 从站 IP 或域名。 |
-| `port` | int | 从站端口。 |
+| `station` | string | 业务站点标识，必填非空，仅用于筛选/展示，不参与唯一键；会渲染进 MQTT topic，1~64 字节且不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符，启动配置与维护接口均强校验。 |
+| `link_key` | string | 链路业务键，必填非空，用户手动维护的稳定身份锚点；首次收到该点位 ASDU 时由采集侧从首条 ASDU 的 `linkKey` 补建映射。 |
+| `link_id` | string | 链路技术标识，必填，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
+| `host` | string | 从站 IP 或域名，必填非空；可通过 `UpdatePointMapping` 编辑。 |
+| `port` | int | 从站端口，必填，范围 1-65535；可通过 `UpdatePointMapping` 编辑。 |
 | `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`；由地址自动推导，允许 NULL 等待首个 ASDU 回填。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
-| `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。 |
+| `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。非保留值须为 1~64 字节合法 UTF-8，不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符；入站消费侧遇到非法 `pm.deviceId` 会回落 `__unassigned__`。 |
 | `point_name` | string | 点位名称，映射到 `pm.pointName`；由点位维护接口维护，仅存关系库，不落时序库；最长 128 字符；iecscope `ListPoints` 的 `keyword` 会同时匹配该字段，记录与统计接口按 `point_id` 实时回填。未配置时为空字符串。 |
 | `business_type` | string | 业务类型编码，关联 `iec_business_type.code`，映射到 `pm.businessType` 与 TDengine `tag_business_type`；未配置时统一补为 `__unassigned__`。 |
+| `point_type` | int | 点位类型，与消息体 `pointType` 同一套编号；首次收到 ASDU 自动创建映射时留存当前类型；历史记录为 `0` 时推送会用当前合法类型幂等回填；已记录非 `0` 且与后续推送类型不匹配时，跳过推送并打印 error 日志。 |
 | `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送；推送出去的数据统一由 streamevent 写入 TDengine。 |
 | `description` | string | 点位描述信息。 |
 | `ext_1` 至 `ext_5` | string | 映射到 `pm.ext1` 至 `pm.ext5`。 |
@@ -216,11 +218,11 @@ device_123/alarm/M_SP_NA_1
 唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
-业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `point_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`、`point_name` 为空；已存在行不会被覆盖。
+业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `point_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`station` / `link_key` / `link_id` / `host` / `port` 为必填非空字段，`host` / `port` 仅用于连接与落库，不再参与标识计算，并支持通过 `UpdatePointMapping` 编辑。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`、`point_name` 为空，并将当前 ASDU 的 `pointType` 写入 `point_type`；已存在行不会被覆盖。推送前会先校验当前 ASDU 的 `pointType` 必须合法（监视方向且与 `asduTypeId` 推导值一致）；已存在点位若 `point_type=0` 会幂等回填为当前类型后继续推送，非 `0` 且与当前 `pointType` 不一致则忽略本次推送并打印 error 日志。
 
 设备名称与机构维护在独立表 `iec_device`，`(station, device_id)` 站点内唯一；映射表只保存 `device_id`，`pm.deviceName` 在读取映射时按 `(station, device_id)` 关联设备表获取，不落入时序库。点位名称维护在映射表 `point_name`，同样不落时序库：消息 `pm.pointName` 与 iecscope 查询结果都实时读取关系库当前值，改名不改写时序库历史列。业务类型维护在 `iec_business_type`，`code` 唯一，创建后不可改码或删除，只能启停。
 
-> **升级说明**：本版本不兼容旧表，`iec_device_point_mapping` 直接删除重建即可；旧表可改名为 `device_point_mapping_bak_<日期>` 留档。若在既有表上直接升级，AutoMigrate 会自动补出 `point_name` 列，历史行为空字符串，可按需批量回填。
+> **升级说明**：本版本不兼容旧表，`iec_device_point_mapping` 直接删除重建即可；旧表可改名为 `device_point_mapping_bak_<日期>` 留档。若在既有表上直接升级，AutoMigrate 会自动补出 `point_name`、`point_type` 列，历史 `point_name` 为空字符串，`point_type` 为 `0`。非 Dev/Test 模式不会自动执行 AutoMigrate，需手工执行 `ALTER TABLE iec_device_point_mapping ADD COLUMN point_type INT NOT NULL DEFAULT 0` 及 `CREATE INDEX idx_iec_device_point_mapping_point_type ON iec_device_point_mapping (point_type)`。
 
 ### 1.5 三条通道的字段映射
 
@@ -230,7 +232,7 @@ device_123/alarm/M_SP_NA_1
 | --- | --- |
 | Kafka | 整篇 JSON 作为消息 value，`body`、`metaData` 是 JSON 对象。 |
 | MQTT | 整篇 JSON 作为 payload，`body`、`metaData` 是 JSON 对象。 |
-| gRPC | `streamevent.MsgBody`；`body` 落入 `bodyRaw`、`metaData` 落入 `metaDataRaw`，两者均为 **JSON 文本字符串**。 |
+| gRPC | 通过 `StreamEvent.ReceiveChunkAsdu` 接收 `repeated streamevent.MsgBody`；`body` 落入 `bodyRaw`、`metaData` 落入 `metaDataRaw`，两者均为 **JSON 文本字符串**。 |
 
 `bodyRaw` 中的文本与第 2 节 Body 结构体一一对应，消费方按需二选一解析：
 
@@ -263,12 +265,12 @@ device_123/alarm/M_SP_NA_1
 
 | 模型族 | 值语义 | 信息体结构体 | pointType |
 | --- | --- | --- | --- |
-| 状态量 | 布尔或离散状态，按位表达开关、刀闸、档位 | SinglePointInfo、DoublePointInfo、StepPositionInfo、BitString32Info、PackedSinglePointWithSCDInfo | 0、1、4、5、11 |
-| 模拟量 | 连续数值，带工程量纲 | MeasuredValueScaledInfo、MeasuredValueNormalInfo、MeasuredValueFloatInfo | 2、3、6 |
-| 累计量 | 计数器读数，含顺序号、进位和人工调整标志 | BinaryCounterReadingInfo | 7 |
-| 保护事件 | 保护动作事件码，含动作相对时间和输出电路 | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo、PackedOutputCircuitInfo | 8、9、10 |
+| 状态量 | 布尔或离散状态，按位表达开关、刀闸、档位 | SinglePointInfo、DoublePointInfo、StepPositionInfo、BitString32Info、PackedSinglePointWithSCDInfo | 1、2、5、6、12 |
+| 模拟量 | 连续数值，带工程量纲 | MeasuredValueScaledInfo、MeasuredValueNormalInfo、MeasuredValueFloatInfo | 3、4、7 |
+| 累计量 | 计数器读数，含顺序号、进位和人工调整标志 | BinaryCounterReadingInfo | 8 |
+| 保护事件 | 保护动作事件码，含动作相对时间和输出电路 | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo、PackedOutputCircuitInfo | 9、10、11 |
 
-> 模型族只描述数据语义，不绑定存储引擎。落到哪种时序库、是否分表、表名如何生成，由消费方决定；`pointType=19`（初始化结束）和 `20`（未识别）不推送，没有信息体结构。
+> 模型族只描述数据语义，不绑定存储引擎。落到哪种时序库、是否分表、表名如何生成，由消费方决定；`pointType=20`（初始化结束）和 `21`（未识别）不推送，没有信息体结构。
 
 #### 2.1.2 字段模板
 
@@ -308,40 +310,40 @@ device_123/alarm/M_SP_NA_1
 
 | PointType | AsduTypeId | ASDU | Body 结构体 | 说明 |
 | --- | --- | --- | --- | --- |
-| 0 | 1 | M_SP_NA_1 | `SinglePointInfo` | 单点遥信，不带时标。 |
-| 0 | 2 | M_SP_TA_1 | `SinglePointInfo` | 单点遥信，带 CP24Time2a 时标。 |
-| 0 | 30 | M_SP_TB_1 | `SinglePointInfo` | 单点遥信，带 CP56Time2a 时标。 |
-| 1 | 3 | M_DP_NA_1 | `DoublePointInfo` | 双点遥信，不带时标。 |
-| 1 | 4 | M_DP_TA_1 | `DoublePointInfo` | 双点遥信，带 CP24Time2a 时标。 |
-| 1 | 31 | M_DP_TB_1 | `DoublePointInfo` | 双点遥信，带 CP56Time2a 时标。 |
-| 2 | 11 | M_ME_NB_1 | `MeasuredValueScaledInfo` | 标度化遥测值，不带时标。 |
-| 2 | 12 | M_ME_TB_1 | `MeasuredValueScaledInfo` | 标度化遥测值，带 CP24Time2a 时标。 |
-| 2 | 35 | M_ME_TE_1 | `MeasuredValueScaledInfo` | 标度化遥测值，带 CP56Time2a 时标。 |
-| 3 | 9 | M_ME_NA_1 | `MeasuredValueNormalInfo` | 归一化遥测值，不带时标。 |
-| 3 | 10 | M_ME_TA_1 | `MeasuredValueNormalInfo` | 归一化遥测值，带 CP24Time2a 时标。 |
-| 3 | 21 | M_ME_ND_1 | `MeasuredValueNormalInfo` | 归一化遥测值，不带品质描述。 |
-| 3 | 34 | M_ME_TD_1 | `MeasuredValueNormalInfo` | 归一化遥测值，带 CP56Time2a 时标。 |
-| 4 | 5 | M_ST_NA_1 | `StepPositionInfo` | 步位置信息，不带时标。 |
-| 4 | 6 | M_ST_TA_1 | `StepPositionInfo` | 步位置信息，带 CP24Time2a 时标。 |
-| 4 | 32 | M_ST_TB_1 | `StepPositionInfo` | 步位置信息，带 CP56Time2a 时标。 |
-| 5 | 7 | M_BO_NA_1 | `BitString32Info` | 32 位比特串，不带时标。 |
-| 5 | 8 | M_BO_TA_1 | `BitString32Info` | 32 位比特串，带 CP24Time2a 时标。 |
-| 5 | 33 | M_BO_TB_1 | `BitString32Info` | 32 位比特串，带 CP56Time2a 时标。 |
-| 6 | 13 | M_ME_NC_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，不带时标。 |
-| 6 | 14 | M_ME_TC_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，带 CP24Time2a 时标。 |
-| 6 | 36 | M_ME_TF_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，带 CP56Time2a 时标。 |
-| 7 | 15 | M_IT_NA_1 | `BinaryCounterReadingInfo` | 累计量，不带时标。 |
-| 7 | 16 | M_IT_TA_1 | `BinaryCounterReadingInfo` | 累计量，带 CP24Time2a 时标。 |
-| 7 | 37 | M_IT_TB_1 | `BinaryCounterReadingInfo` | 累计量，带 CP56Time2a 时标。 |
-| 8 | 17 | M_EP_TA_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
-| 8 | 38 | M_EP_TD_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
-| 9 | 18 | M_EP_TB_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
-| 9 | 39 | M_EP_TE_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
-| 10 | 19 | M_EP_TC_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
-| 10 | 40 | M_EP_TF_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
-| 11 | 20 | M_PS_NA_1 | `PackedSinglePointWithSCDInfo` | 带变位检出的成组单点信息。 |
-| 19 | 70 | M_EI_NA_1 | 不推送 | 初始化结束，仅记录日志。 |
-| 20 | 其他 | UNKNOWN | 不推送 | 未识别 ASDU，仅记录日志。 |
+| 1 | 1 | M_SP_NA_1 | `SinglePointInfo` | 单点遥信，不带时标。 |
+| 1 | 2 | M_SP_TA_1 | `SinglePointInfo` | 单点遥信，带 CP24Time2a 时标。 |
+| 1 | 30 | M_SP_TB_1 | `SinglePointInfo` | 单点遥信，带 CP56Time2a 时标。 |
+| 2 | 3 | M_DP_NA_1 | `DoublePointInfo` | 双点遥信，不带时标。 |
+| 2 | 4 | M_DP_TA_1 | `DoublePointInfo` | 双点遥信，带 CP24Time2a 时标。 |
+| 2 | 31 | M_DP_TB_1 | `DoublePointInfo` | 双点遥信，带 CP56Time2a 时标。 |
+| 3 | 11 | M_ME_NB_1 | `MeasuredValueScaledInfo` | 标度化遥测值，不带时标。 |
+| 3 | 12 | M_ME_TB_1 | `MeasuredValueScaledInfo` | 标度化遥测值，带 CP24Time2a 时标。 |
+| 3 | 35 | M_ME_TE_1 | `MeasuredValueScaledInfo` | 标度化遥测值，带 CP56Time2a 时标。 |
+| 4 | 9 | M_ME_NA_1 | `MeasuredValueNormalInfo` | 归一化遥测值，不带时标。 |
+| 4 | 10 | M_ME_TA_1 | `MeasuredValueNormalInfo` | 归一化遥测值，带 CP24Time2a 时标。 |
+| 4 | 21 | M_ME_ND_1 | `MeasuredValueNormalInfo` | 归一化遥测值，不带品质描述。 |
+| 4 | 34 | M_ME_TD_1 | `MeasuredValueNormalInfo` | 归一化遥测值，带 CP56Time2a 时标。 |
+| 5 | 5 | M_ST_NA_1 | `StepPositionInfo` | 步位置信息，不带时标。 |
+| 5 | 6 | M_ST_TA_1 | `StepPositionInfo` | 步位置信息，带 CP24Time2a 时标。 |
+| 5 | 32 | M_ST_TB_1 | `StepPositionInfo` | 步位置信息，带 CP56Time2a 时标。 |
+| 6 | 7 | M_BO_NA_1 | `BitString32Info` | 32 位比特串，不带时标。 |
+| 6 | 8 | M_BO_TA_1 | `BitString32Info` | 32 位比特串，带 CP24Time2a 时标。 |
+| 6 | 33 | M_BO_TB_1 | `BitString32Info` | 32 位比特串，带 CP56Time2a 时标。 |
+| 7 | 13 | M_ME_NC_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，不带时标。 |
+| 7 | 14 | M_ME_TC_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，带 CP24Time2a 时标。 |
+| 7 | 36 | M_ME_TF_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，带 CP56Time2a 时标。 |
+| 8 | 15 | M_IT_NA_1 | `BinaryCounterReadingInfo` | 累计量，不带时标。 |
+| 8 | 16 | M_IT_TA_1 | `BinaryCounterReadingInfo` | 累计量，带 CP24Time2a 时标。 |
+| 8 | 37 | M_IT_TB_1 | `BinaryCounterReadingInfo` | 累计量，带 CP56Time2a 时标。 |
+| 9 | 17 | M_EP_TA_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 9 | 38 | M_EP_TD_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
+| 10 | 18 | M_EP_TB_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 10 | 39 | M_EP_TE_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
+| 11 | 19 | M_EP_TC_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 11 | 40 | M_EP_TF_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
+| 12 | 20 | M_PS_NA_1 | `PackedSinglePointWithSCDInfo` | 带变位检出的成组单点信息。 |
+| 20 | 70 | M_EI_NA_1 | 不推送 | 初始化结束，仅记录日志。 |
+| 21 | 其他 | UNKNOWN | 不推送 | 未识别 ASDU，仅记录日志。 |
 
 > Body 结构体名与 `facade/streamevent/streamevent.proto` 的同名 message 对应，可据此前置生成强类型解析代码；唯一例外是 `PackedOutputCircuitInfoInfo`，其对应的 gRPC message 为 `PackedOutputCircuitInfo`，JSON 字段一致。
 

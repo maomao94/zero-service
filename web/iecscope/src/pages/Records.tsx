@@ -160,15 +160,7 @@ export function RecordsPage(props: Props) {
   const { withResizableColumns } = useResizableColumns()
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
-  // 条件是否可执行查询（自动重查前校验，不弹错误提示）。
-  const canQuery = (data: TabData): boolean => {
-    if (data.pointType === undefined) return false
-    if (!data.startTime.isBefore(data.endTime)) return false
-    if (RANGE_POINT_TYPES.has(data.pointType) && rangeFilterError(data)) return false
-    return true
-  }
-
-  // 条件变更：清空当前游标与结果，可查询时自动从第一页重新查询。
+  // 条件变更：只清空当前游标与结果，必须由用户点击「查询记录」再查询。
   const patchFilter = (tabId: string, patch: Partial<TabData>) => {
     const cur = tabData.get(tabId)
     if (!cur) return
@@ -188,9 +180,6 @@ export function RecordsPage(props: Props) {
       next.set(tabId, nextData)
       return next
     })
-    if (canQuery(nextData)) {
-      void queryRecords(tabId, 0, nextData)
-    }
   }
 
   // 初始化 tab 数据
@@ -707,7 +696,6 @@ export function RecordsPage(props: Props) {
                   allowClear
                   showSearch
                   optionFilterProp="label"
-                  maxTagCount="responsive"
                   value={data.cots}
                   onChange={(vals) => patchFilter(tabId, { cots: vals as number[] })}
                   style={{ width: 360 }}

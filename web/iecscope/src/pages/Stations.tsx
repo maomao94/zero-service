@@ -146,7 +146,7 @@ export function StationsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>场站概览</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          查询已映射的场站及其装置、点位统计；下发链路命令前先选择装置
+          查询已配置的场站及其装置、点位统计；下发链路命令前先选择装置
         </p>
       </div>
 

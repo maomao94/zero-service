@@ -93,7 +93,7 @@ type IecCallerClient interface {
 	// 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
 	// 前端需做好配置引导：表单验证、默认值设置、重复创建检查
 	CreatePointMapping(ctx context.Context, in *CreatePointMappingReq, opts ...grpc.CallOption) (*CreatePointMappingRes, error)
-	// 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
+	// 点位映射维护：更新（可更新 host/port/device_id/business_type/point_name/enable_push/description/ext1~ext5）
 	UpdatePointMapping(ctx context.Context, in *UpdatePointMappingReq, opts ...grpc.CallOption) (*UpdatePointMappingRes, error)
 	// 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
 	// 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
@@ -481,7 +481,7 @@ type IecCallerServer interface {
 	// 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
 	// 前端需做好配置引导：表单验证、默认值设置、重复创建检查
 	CreatePointMapping(context.Context, *CreatePointMappingReq) (*CreatePointMappingRes, error)
-	// 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
+	// 点位映射维护：更新（可更新 host/port/device_id/business_type/point_name/enable_push/description/ext1~ext5）
 	UpdatePointMapping(context.Context, *UpdatePointMappingReq) (*UpdatePointMappingRes, error)
 	// 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
 	// 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射

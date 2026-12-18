@@ -22,7 +22,8 @@ NacosConfig:
 IecServerConfig:
   - Host: 127.0.0.1
     Port: 2404
-    # 业务站点标识，必填；同一站点可配置多条从站链路
+    # 业务站点标识，必填；同一站点可配置多条从站链路。
+    # 会渲染进 MQTT topic，必须为 1~64 字节合法 UTF-8，不能包含空白、/、+、#、{} 及控制字符。
     Station: 330KV
     # 链路业务键，必填且全局唯一；作为链路稳定身份锚点，host/port 变更时保持不变。
     # link_id 由它派生（h + base36(link_key)），影响子表名与 point_id，创建后不要修改。
@@ -102,7 +103,7 @@ DB:
 # 累计量召唤 默认 @every 60s
 #CounterInterrogationCmd: "*/60 * * * * *"
 
-# gRPC PushChunkAsdu 单批字节上限：1048576 字节 = 1MB，约 1700~2500 条 ASDU
+# gRPC ReceiveChunkAsdu 单批字节上限：1048576 字节 = 1MB，约 1700~2500 条 ASDU
 PushAsduChunkBytes: 1048576
 # gRPC 最大攒批延迟，低峰期控制遥测时延
 PushAsduFlushInterval: 200ms

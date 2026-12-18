@@ -150,19 +150,19 @@ func newGrpcPusher(client streamevent.StreamEventClient, chunkBytes int, flushIn
 
 			ctx := context.Background()
 			startTime := timex.Now()
-			_, err := client.PushChunkAsdu(ctx, &streamevent.PushChunkAsduReq{
+			_, err := client.ReceiveChunkAsdu(ctx, &streamevent.ReceiveChunkAsduReq{
 				MsgBody: msgBodyList,
 				TId:     tid,
 			})
 			duration := timex.Since(startTime)
 			if err != nil {
 				logger.WithFields(logx.Field("tId", tid), logx.Field("asduCount", len(msgBodyList))).
-					Errorf("PushChunkAsdu failed | gRPC 批量推送失败, error: %v", err)
+					Errorf("ReceiveChunkAsdu failed | gRPC 批量推送失败, error: %v", err)
 				return
 			}
 			// 高吞吐场景每个批次都会成功，成功日志只保留 Debug，避免刷满 access.log。
 			logger.WithFields(logx.Field("tId", tid), logx.Field("asduCount", len(msgBodyList))).
-				WithDuration(duration).Debugf("PushChunkAsdu succeeded | gRPC 批量推送成功")
+				WithDuration(duration).Debugf("ReceiveChunkAsdu succeeded | gRPC 批量推送成功")
 		},
 		chunkBytes,
 		executors.WithFlushInterval(flushInterval),

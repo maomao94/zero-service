@@ -9,13 +9,13 @@ import (
 
 // OpenApp 开放平台应用。
 type OpenApp struct {
+	gormx.TimeMixin
 	AppId        string    `gorm:"column:app_id;type:varchar(40);primaryKey;comment:应用ID"`
 	Name         string    `gorm:"column:name;type:varchar(64);comment:应用名称"`
 	Remark       string    `gorm:"column:remark;type:varchar(255);default:'';comment:备注"`
 	Status       int       `gorm:"column:status;default:1;comment:状态 1-启用 2-停用"`
 	SignRequired bool      `gorm:"column:sign_required;default:false;comment:是否要求请求签名"`
 	LastUsedAt   time.Time `gorm:"column:last_used_at;comment:最近调用时间"`
-	gormx.TimeMixin
 }
 
 func (OpenApp) TableName() string { return "open_app" }

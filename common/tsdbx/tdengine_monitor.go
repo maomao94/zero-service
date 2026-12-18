@@ -16,7 +16,7 @@ import (
 //
 // 本文件封装 TDengine 3.x 内置系统库的只读查询，供运维接口复用，不包含任何业务协议或 proto 映射：
 //   - information_schema.ins_cluster / ins_dnodes / ins_mnodes / ins_vgroups：集群、节点与 VGroup 元数据；
-//   - performance_schema.perf_apps / perf_connections / perf_queries：应用累计统计、当前连接与当前执行查询。
+//   - performance_schema.perf_apps / perf_connections / perf_queries：应用累计统计、当前连接与当前正在执行的 SQL/操作。
 //
 // 所有 perf_apps 字段都是自客户端应用启动以来的累计值，TDengine 不提供“最近每秒速率”列；
 // SDK 只返回累计值，速率由调用方用两次采样做差计算，不在进程内保存状态，避免多实例部署负载不一致。
@@ -138,11 +138,11 @@ func (a AppStat) QueryRequestCount() int64 {
 	return a.TotalReq - a.InsertReq
 }
 
-// RunningQuery 当前正在执行的查询（performance_schema.perf_queries 一行）。
+// RunningQuery 当前正在执行的 SQL/操作（performance_schema.perf_queries 一行；含写入、查询、删除等，TDengine 内部统称 QUERIES）。
 type RunningQuery struct {
 	// KillID KILL QUERY 可使用的 ID。
 	KillID string
-	// QueryID 查询 ID。
+	// QueryID 执行/查询 ID。
 	QueryID string
 	// ConnID 连接 ID。
 	ConnID int64
@@ -172,11 +172,11 @@ type RunningQuery struct {
 	PhaseState string
 }
 
-// RunningQuerySummary 当前执行中查询的汇总信息。
+// RunningQuerySummary 当前正在执行的 SQL/操作汇总信息。
 type RunningQuerySummary struct {
-	// Count 当前执行中的查询总数。
+	// Count 当前正在执行的 SQL/操作总数。
 	Count int64
-	// MaxExec 当前执行中查询的最大已执行时长。
+	// MaxExec 当前正在执行的 SQL/操作最大已执行时长。
 	MaxExec time.Duration
 }
 
@@ -685,14 +685,14 @@ type appStatRow struct {
 // runningQueryRow perf_queries 扫描行。
 //
 // 对应 performance_schema.perf_queries 的列：
-// kill_id（KILL QUERY 用）/ query_id（查询 ID）/ conn_id（连接 ID）/ app / pid /
+// kill_id（KILL QUERY 用）/ query_id（执行/查询 ID）/ conn_id（连接 ID）/ app / pid /
 // user（用户名）/ end_point（客户端端点）/ create_time（创建时间，不可变，用作游标排序键）/
 // exec_usec（已执行时长，微秒）/ stable_query（是否超级表查询）/ sub_query（是否子查询）/
 // sql（SQL 文本）/ user_app / user_ip / phase_state（当前阶段状态）。
 type runningQueryRow struct {
 	// KillID perf_queries.kill_id，KILL QUERY 可使用的 ID。
 	KillID any `db:"kill_id"`
-	// QueryID perf_queries.query_id，查询 ID。
+	// QueryID perf_queries.query_id，执行/查询 ID。
 	QueryID any `db:"query_id"`
 	// ConnID perf_queries.conn_id，连接 ID。
 	ConnID any `db:"conn_id"`
@@ -974,9 +974,9 @@ func (d *DB) ConnectionCount(ctx context.Context) (int64, error) {
 	return anyInt64(rows[0].Count), nil
 }
 
-// RunningQuerySummary 返回当前执行中查询总数与最大已执行时长。
+// RunningQuerySummary 返回当前正在执行的 SQL/操作总数与最大已执行时长。
 func (d *DB) RunningQuerySummary(ctx context.Context) (RunningQuerySummary, error) {
-	// perf_queries 只含当前正在执行的查询；无查询时 COUNT=0、MAX 为 NULL，用 COALESCE 归零。
+	// perf_queries 含当前正在执行的写入、查询、删除等 SQL 操作；无操作时 COUNT=0、MAX 为 NULL，用 COALESCE 归零。
 	query := d.SelectFrom("performance_schema.perf_queries").
 		Select(
 			goqu.L("COUNT(*)").As("row_count"),
@@ -995,7 +995,7 @@ func (d *DB) RunningQuerySummary(ctx context.Context) (RunningQuerySummary, erro
 	}, nil
 }
 
-// RunningQueriesAfter 按 create_time 升序、query_id 升序做 keyset 分页读取当前执行中的查询。
+// RunningQueriesAfter 按 create_time 升序、query_id 升序做 keyset 分页读取当前正在执行的 SQL/操作。
 //
 // 使用不可变的 create_time 作为主排序键（同一时刻等价于已执行时长从长到短），
 // 避免 exec_usec 随查询运行不断增长导致翻页游标漂移；afterCreateTime 为零值时表示第一页。
@@ -1004,7 +1004,7 @@ func (d *DB) RunningQueriesAfter(ctx context.Context, afterCreateTime time.Time,
 	if limit <= 0 {
 		return nil, fmt.Errorf("tsdbx running queries: limit must be positive")
 	}
-	// perf_queries 当前执行中查询：按 (create_time ASC, query_id ASC) 游标翻页。
+	// perf_queries 当前正在执行的 SQL/操作：按 (create_time ASC, query_id ASC) 游标翻页。
 	// 游标条件 (create_time > 游标时间) OR (create_time = 游标时间 AND query_id > 游标ID)，
 	// 时间使用微秒精度文本与库内 TIMESTAMP 比较，避免 exec_usec 增长导致游标漂移。
 	ds := d.SelectFrom("performance_schema.perf_queries").

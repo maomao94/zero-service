@@ -45,6 +45,7 @@ func TestToPbDevicePointMappingPreservesStringID(t *testing.T) {
 		Coa:       1,
 		Ioa:       9001,
 		PointName: "1号主变温度",
+		PointType: 7,
 	}
 	pb := toPbDevicePointMapping(mapping)
 	if pb == nil {
@@ -55,6 +56,9 @@ func TestToPbDevicePointMappingPreservesStringID(t *testing.T) {
 	}
 	if pb.GetPointName() != "1号主变温度" {
 		t.Fatalf("pb.PointName = %q, want %q", pb.GetPointName(), "1号主变温度")
+	}
+	if pb.GetPointType() != 7 {
+		t.Fatalf("pb.PointType = %d, want 7", pb.GetPointType())
 	}
 	if toPbDevicePointMapping(nil) != nil {
 		t.Fatal("toPbDevicePointMapping(nil) != nil")

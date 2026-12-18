@@ -1,7 +1,8 @@
 // Package rawpoint 把 IEC 104 的 ASDU 消息转换为时序库原始数据点。
 //
-// 落库结构按信息体结构拆分：32 个监视方向 asduTypeId 归并为 12 张超表，
-// 另加 iec_unknown 兜底。同一点位（linkId+coa+ioa）在同一结构族内始终落同一张表，
+// 落库结构按信息体结构拆分：32 个监视方向 asduTypeId 归并为 12 张超表。
+// 非监视方向与未识别的 asduTypeId 在入库闸门直接丢弃，不落库。
+// 同一点位（linkId+coa+ioa）在同一结构族内始终落同一张表，
 // NA/TA/TB 时标变体通过 asdu_type_id 列区分，避免一个点位的历史被拆到多张表。
 // 字段顺序与 model/sql/tdengine.sql 的超表定义严格一致，
 // 供 iecstash 直连时序库、streamevent 接收 gRPC 批量推送两条链路共用。
@@ -20,6 +21,7 @@ import (
 	"zero-service/facade/streamevent/streamevent"
 
 	"github.com/duke-git/lancet/v2/convertor"
+	"github.com/tidwall/gjson"
 	"github.com/wendy512/go-iecp5/asdu"
 	"github.com/zeromicro/go-zero/core/logx"
 )
@@ -40,7 +42,6 @@ const (
 	StablePackedStartEventsOfProtectionEquipment = "iec_packed_start_events_of_protection_equipment"
 	StablePackedOutputCircuitInfo                = "iec_packed_output_circuit_info"
 	StablePackedSinglePointWithSCD               = "iec_packed_single_point_with_scd"
-	StableUnknown                                = "iec_unknown"
 )
 
 // 子表前缀。TDengine 表名库级唯一，不同超表下不能重名，因此每张超表独立前缀。
@@ -57,7 +58,6 @@ const (
 	PrefixPackedStartEventsOfProtectionEquipment = "eps"
 	PrefixPackedOutputCircuitInfo                = "epo"
 	PrefixPackedSinglePointWithSCD               = "ps"
-	PrefixUnknown                                = "unk"
 )
 
 // tableSpec 一张超表的落库定义：稳定名、子表前缀、主值列、列结构与取值函数。
@@ -116,7 +116,6 @@ var (
 	specByStable   = map[string]*tableSpec{}
 	schemaIndex    = map[string]tsdbx.Schema{}
 	specList       []*tableSpec
-	unknownSpec    *tableSpec
 )
 
 func init() {
@@ -345,27 +344,14 @@ func init() {
 		specByStable[spec.stable] = spec
 		schemaIndex[spec.stable] = spec.schema
 	}
-
-	unknownSpec = &tableSpec{
-		dataType:    asdutype.UNKNOWN,
-		stable:      StableUnknown,
-		prefix:      PrefixUnknown,
-		valueColumn: "",
-		comment:     "未知 ASDU 兜底表：未建模 asduTypeId 落此表，避免丢数据（pointType 20）",
-		buildValues: func(map[string]any) []any { return nil },
-		schema:      newSchema(StableUnknown, "", "未知 ASDU 兜底表：新类型未建模时落此表，避免丢数据", nil),
-	}
-	specByStable[unknownSpec.stable] = unknownSpec
-	schemaIndex[unknownSpec.stable] = unknownSpec.schema
 }
 
 // Schemas 返回全部超表结构，按建表声明顺序返回，保证前端目录顺序稳定。
 func Schemas() []tsdbx.Schema {
-	schemas := make([]tsdbx.Schema, 0, len(specList)+1)
+	schemas := make([]tsdbx.Schema, 0, len(specList))
 	for _, spec := range specList {
 		schemas = append(schemas, spec.schema)
 	}
-	schemas = append(schemas, unknownSpec.schema)
 	return schemas
 }
 
@@ -397,9 +383,6 @@ func PointTable(stable, pointID string) (string, bool) {
 // Stable 返回点位所在超表名与主值列，供查询侧按 point_type 定位数据。
 // 查询走超表并按标签过滤，避免点位子表尚未创建时直接报错。
 func Stable(dataType asdutype.DataType) (stable, valueColumn string, ok bool) {
-	if dataType == asdutype.UNKNOWN {
-		return unknownSpec.stable, "", true
-	}
 	spec, ok := specByDataType[dataType]
 	if !ok {
 		return "", "", false
@@ -410,11 +393,8 @@ func Stable(dataType asdutype.DataType) (stable, valueColumn string, ok bool) {
 // resolveStation 返回业务站点标识。station 是必填字段，不再从 metaData.stationId 兜底。
 func resolveStation(m *streamevent.MsgBody) (string, error) {
 	station := strings.TrimSpace(m.Station)
-	if station == "" {
-		return "", fmt.Errorf("station is required (host=%q port=%d)", m.Host, m.Port)
-	}
-	if len(station) > util.StationMaxBytes {
-		return "", fmt.Errorf("station too long: %d > %d bytes (host=%q port=%d)", len(station), util.StationMaxBytes, m.Host, m.Port)
+	if err := util.ValidateTopicSegment("station", station, util.StationMaxBytes); err != nil {
+		return "", fmt.Errorf("%w (host=%q port=%d)", err, m.Host, m.Port)
 	}
 	return station, nil
 }
@@ -456,8 +436,7 @@ func resolvePointID(m *streamevent.MsgBody, linkID string, ioa int64) (string, e
 }
 
 // FromMsgBody 把一条 ASDU 转换为待写入点位。
-// body 解析失败、缺少 ioa、station/host/port 非法、控制方向或类型自相矛盾时返回 ok=false；
-// 未知 asduTypeId 落 iec_unknown，避免新类型直接丢数据。
+// body 解析失败、缺少 ioa、station/host/port 非法、非监视方向或类型字段不合法时返回 ok=false。
 // 需要失败原因时用 FromMsgBodyBatch，它会把原因补齐 host/port/coa/ioa 后打印。
 func FromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, bool) {
 	point, err := fromMsgBody(m)
@@ -516,7 +495,8 @@ func fromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, error) {
 // resolveDeviceID 返回业务设备标识，未配置、超长或非法时统一落 __unassigned__。
 func resolveDeviceID(m *streamevent.MsgBody) string {
 	value := strings.TrimSpace(m.GetPm().GetDeviceId())
-	if util.IsUnassigned(value, util.DeviceIDMaxBytes) {
+	if util.IsUnassigned(value, util.DeviceIDMaxBytes) ||
+		util.ValidateTopicSegment("deviceId", value, util.DeviceIDMaxBytes) != nil {
 		return util.Unassigned
 	}
 	return value
@@ -531,21 +511,46 @@ func resolveBusinessType(m *streamevent.MsgBody) string {
 	return value
 }
 
-// resolveSpec 按 asduTypeId 选择超表，并校验 pointType 与类型推导值一致。
+// ValidateTypeFields 校验 ASDU 类型字段是否合法：
+// asduTypeId 必须是已建模的监视方向类型（未识别类型直接拒绝），
+// pointType 必须与 asduTypeId 推导值一致，asdu 英文名必须与 asduTypeId 对应。
+func ValidateTypeFields(asduName string, asduTypeID, pointType int) error {
+	if asduTypeID < 0 || asduTypeID > 255 {
+		return fmt.Errorf("invalid asduTypeId %d", asduTypeID)
+	}
+	dataType := asdutype.GetDataType(asdu.TypeID(asduTypeID))
+	if !asdutype.IsMonitoring(dataType) {
+		return fmt.Errorf("non-monitoring or unknown asduTypeId %d", asduTypeID)
+	}
+	if pointType != int(dataType) {
+		return fmt.Errorf("pointType mismatch: got %d, want %d (asduTypeId %d)", pointType, int(dataType), asduTypeID)
+	}
+	if want := asdutype.GenTypeName(asdu.TypeID(asduTypeID)); asduName != want {
+		return fmt.Errorf("asdu mismatch: got %q, want %q (asduTypeId %d)", asduName, want, asduTypeID)
+	}
+	return nil
+}
+
+// ValidateRawASDU 从原始 ASDU JSON 中提取类型字段并校验合法性，
+// 供消费侧在入队/转发前快速拦截非法报文。
+func ValidateRawASDU(raw string) error {
+	result := gjson.Parse(raw)
+	if !result.IsObject() {
+		return errors.New("asdu message is not a JSON object")
+	}
+	return ValidateTypeFields(
+		result.Get("asdu").String(),
+		int(result.Get("asduTypeId").Int()),
+		int(result.Get("pointType").Int()),
+	)
+}
+
+// resolveSpec 按 asduTypeId 选择超表，并校验类型字段合法性。
 func resolveSpec(m *streamevent.MsgBody) (*tableSpec, error) {
-	if m.AsduTypeId < 0 || m.AsduTypeId > 255 {
-		return nil, fmt.Errorf("invalid asduTypeId %d", m.AsduTypeId)
+	if err := ValidateTypeFields(m.Asdu, int(m.AsduTypeId), int(m.PointType)); err != nil {
+		return nil, err
 	}
 	dataType := asdutype.GetDataType(asdu.TypeID(m.AsduTypeId))
-	if dataType == asdutype.UNKNOWN {
-		return unknownSpec, nil
-	}
-	if !asdutype.IsMonitoring(dataType) {
-		return nil, fmt.Errorf("non-monitoring asduTypeId %d", m.AsduTypeId)
-	}
-	if int(dataType) != int(m.PointType) {
-		return nil, fmt.Errorf("pointType mismatch: got %d, want %d (asduTypeId %d)", m.PointType, int(dataType), m.AsduTypeId)
-	}
 	spec, ok := specByDataType[dataType]
 	if !ok {
 		return nil, fmt.Errorf("unsupported dataType %d (asduTypeId %d)", int(dataType), m.AsduTypeId)

@@ -136,7 +136,7 @@ export function StationDetailModal(props: Props) {
           </Row>
           <Descriptions bordered size="small" column={2}>
             <Descriptions.Item label="站点标识">{detail.stationId}</Descriptions.Item>
-            <Descriptions.Item label="统计口径">关系库元数据（点位映射 / 设备表）</Descriptions.Item>
+            <Descriptions.Item label="统计口径">关系库元数据（点位表 / 设备表）</Descriptions.Item>
           </Descriptions>
         </>
       )}

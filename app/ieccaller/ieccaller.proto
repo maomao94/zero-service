@@ -45,7 +45,7 @@ service IecCaller {
   // 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
   // 前端需做好配置引导：表单验证、默认值设置、重复创建检查
   rpc CreatePointMapping(CreatePointMappingReq) returns (CreatePointMappingRes);
-  // 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
+  // 点位映射维护：更新（可更新 host/port/device_id/business_type/point_name/enable_push/description/ext1~ext5）
   rpc UpdatePointMapping(UpdatePointMappingReq) returns (UpdatePointMappingRes);
   // 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
   // 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
@@ -255,13 +255,15 @@ message PbDevicePointMapping {
   string point_name = 16 [json_name = "pointName"];
   // 业务类型编码，来自 iec_business_type.code。
   string business_type = 17 [json_name = "businessType"];
-  string ext1 = 18 [json_name = "ext1"];
-  string ext2 = 19 [json_name = "ext2"];
-  string ext3 = 20 [json_name = "ext3"];
-  string ext4 = 21 [json_name = "ext4"];
-  string ext5 = 22 [json_name = "ext5"];
-  int32 enable_push = 23 [json_name = "enablePush"];
-  string description = 24 [json_name = "description"];
+  // 点位类型，与消息体 pointType 同一套编号；0 表示未指定。
+  int32 point_type = 18 [json_name = "pointType"];
+  string ext1 = 19 [json_name = "ext1"];
+  string ext2 = 20 [json_name = "ext2"];
+  string ext3 = 21 [json_name = "ext3"];
+  string ext4 = 22 [json_name = "ext4"];
+  string ext5 = 23 [json_name = "ext5"];
+  int32 enable_push = 24 [json_name = "enablePush"];
+  string description = 25 [json_name = "description"];
 }
 
 message QueryPointMappingByIdReq {
@@ -301,6 +303,8 @@ message PageListPointMappingReq {
   repeated string device_ids = 10 [json_name = "deviceIds"];
   // 点位 ID 多选，最多 200 个；优先级高于 point_id。
   repeated string point_ids = 11 [json_name = "pointIds"];
+  // 点位类型多选，与消息体 pointType 同一套编号，最多 20 个。
+  repeated int32 point_types = 12 [json_name = "pointTypes"];
   // 页码，从 1 开始。
   int64 page_num = 100 [json_name = "pageNum"];
   // 每页条数。
@@ -336,7 +340,7 @@ message TypeChItem {
   int32 asdu_type_id = 1 [json_name = "asduTypeId"]; // 104 类型标识符，例如 1
   string asdu = 2 [json_name = "asdu"]; // 104 类型英文名，例如 M_SP_NA_1
   string asdu_type_ch = 3 [json_name = "asduTypeCh"]; // 104 类型中文名，例如 单点信息
-  int32 point_type = 4 [json_name = "pointType"]; // 业务汇总分类，例如 0；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
+  int32 point_type = 4 [json_name = "pointType"]; // 业务汇总分类，例如 1（单点遥信；0 表示未指定）；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
   string point_type_name = 5 [json_name = "pointTypeName"]; // 业务汇总分类英文名，例如 SinglePoint
   string point_type_ch = 6 [json_name = "pointTypeCh"]; // 业务汇总分类中文名，例如 单点信息
 }
@@ -348,7 +352,7 @@ message ListTypeChRes {
 message ListPointTypeChReq {}
 
 message PointTypeChItem {
-  int32 point_type = 1 [json_name = "pointType"]; // 业务汇总分类，例如 0；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
+  int32 point_type = 1 [json_name = "pointType"]; // 业务汇总分类，例如 1（单点遥信；0 表示未指定）；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
   string point_type_name = 2 [json_name = "pointTypeName"]; // 英文名，例如 SinglePoint
   string point_type_ch = 3 [json_name = "pointTypeCh"]; // 中文名，例如 单点信息
   bool monitoring = 4 [json_name = "monitoring"]; // 是否监视方向（可落库、可经 iecscope 查询）；命令与系统类型为 false
@@ -519,8 +523,9 @@ message CreatePointMappingReq {
   string station = 1 [json_name = "station"];
   // 装置业务键（link_key），必填；link_id 由系统自动推导。
   string link_key = 2 [json_name = "linkKey"];
-  // 从站地址，可选（首次 ASDU 到达时自动回填）。
+  // 从站地址，必填，非空。
   string host = 3 [json_name = "host"];
+  // 从站端口，必填，范围 1-65535。
   int64 port = 4 [json_name = "port"];
   // 104 公共地址（COA），必填。
   int64 coa = 5 [json_name = "coa"];
@@ -553,22 +558,26 @@ message CreatePointMappingRes {
 message UpdatePointMappingReq {
   // 主键 ID，必填。
   string id = 1 [json_name = "id"];
+  // 从站地址；传值时必填非空并覆盖，未传（空串）保持原值。
+  string host = 2 [json_name = "host"];
+  // 从站端口；传值时范围 1-65535 并覆盖，未传（0）保持原值。
+  int64 port = 3 [json_name = "port"];
   // 业务设备标识；整条表单提交，为空或未传时恢复 __unassigned__（清空设备绑定）。
-  string device_id = 2 [json_name = "deviceId"];
+  string device_id = 4 [json_name = "deviceId"];
   // 点位名称；整条表单提交，未传按空串覆盖（传空串即清空）。
-  string point_name = 3 [json_name = "pointName"];
+  string point_name = 5 [json_name = "pointName"];
   // 业务类型编码；整条表单提交，为空或未传时恢复 __unassigned__（清空业务类型）。
-  string business_type = 4 [json_name = "businessType"];
+  string business_type = 6 [json_name = "businessType"];
   // 是否允许推送：0=不允许，1=允许（为空时保持原值）。
-  optional int32 enable_push = 5 [json_name = "enablePush"];
+  optional int32 enable_push = 7 [json_name = "enablePush"];
   // 备注；整条表单提交，为空或未传时清空。
-  string description = 6 [json_name = "description"];
+  string description = 8 [json_name = "description"];
   // 扩展字段 1-5；整条表单提交，为空或未传时清空。
-  string ext1 = 7 [json_name = "ext1"];
-  string ext2 = 8 [json_name = "ext2"];
-  string ext3 = 9 [json_name = "ext3"];
-  string ext4 = 10 [json_name = "ext4"];
-  string ext5 = 11 [json_name = "ext5"];
+  string ext1 = 9 [json_name = "ext1"];
+  string ext2 = 10 [json_name = "ext2"];
+  string ext3 = 11 [json_name = "ext3"];
+  string ext4 = 12 [json_name = "ext4"];
+  string ext5 = 13 [json_name = "ext5"];
 }
 
 message UpdatePointMappingRes {

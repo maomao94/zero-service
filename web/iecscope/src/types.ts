@@ -2,20 +2,22 @@
 // 枚举类型
 // ========================================
 
+// 与后端 iecscope.PointType / 消息体 pointType 同一套编号：
+// 0 保留为 UNSPECIFIED 未指定，有效类型从 1 开始。
 export enum PointType {
-  SINGLE_POINT = 0,
-  DOUBLE_POINT = 1,
-  MEASURED_SCALED = 2,
-  MEASURED_NORMAL = 3,
-  STEP_POSITION = 4,
-  BIT_STRING32 = 5,
-  MEASURED_FLOAT = 6,
-  COUNTER = 7,
-  PROTECTION_EVENT = 8,
-  PACKED_START_EVENT = 9,
-  PACKED_OUTPUT_CIRCUIT = 10,
-  PACKED_SINGLE_POINT = 11,
-  UNKNOWN = 20,
+  SINGLE_POINT = 1,
+  DOUBLE_POINT = 2,
+  MEASURED_SCALED = 3,
+  MEASURED_NORMAL = 4,
+  STEP_POSITION = 5,
+  BIT_STRING32 = 6,
+  MEASURED_FLOAT = 7,
+  COUNTER = 8,
+  PROTECTION_EVENT = 9,
+  PACKED_START_EVENT = 10,
+  PACKED_OUTPUT_CIRCUIT = 11,
+  PACKED_SINGLE_POINT = 12,
+  UNKNOWN = 21,
 }
 
 export enum PointValueType {
@@ -197,6 +199,7 @@ export interface PointMappingItem {
   deviceName: string
   pointName: string
   businessType: string
+  pointType: PointType
   enablePush: number
   description: string
   ext1?: string
@@ -661,6 +664,8 @@ export interface ListPointsReq {
   pointIds?: string[]
   deviceId?: string
   businessType?: string
+  /** 点位类型多选过滤；为空表示全部类型。 */
+  pointTypes?: PointType[]
   keyword?: string
   pageSize?: number
   pageNum?: number
@@ -966,6 +971,23 @@ export const POINT_TYPE_LABELS: Record<PointType, { label: string; short: string
   [PointType.UNKNOWN]: { label: '未知类型', short: 'UNK', en: 'UNKNOWN', color: '#6b7280' },
 }
 
+// 点位类型与 TDengine 超表一一对应（与 common/iec104/rawpoint 常量保持一致）。
+export const POINT_TYPE_STABLE: Record<PointType, string> = {
+  [PointType.SINGLE_POINT]: 'iec_single_point',
+  [PointType.DOUBLE_POINT]: 'iec_double_point',
+  [PointType.MEASURED_SCALED]: 'iec_measured_value_scaled',
+  [PointType.MEASURED_NORMAL]: 'iec_measured_value_normal',
+  [PointType.STEP_POSITION]: 'iec_step_position',
+  [PointType.BIT_STRING32]: 'iec_bit_string32',
+  [PointType.MEASURED_FLOAT]: 'iec_measured_value_float',
+  [PointType.COUNTER]: 'iec_integrated_totals',
+  [PointType.PROTECTION_EVENT]: 'iec_event_of_protection_equipment',
+  [PointType.PACKED_START_EVENT]: 'iec_packed_start_events_of_protection_equipment',
+  [PointType.PACKED_OUTPUT_CIRCUIT]: 'iec_packed_output_circuit_info',
+  [PointType.PACKED_SINGLE_POINT]: 'iec_packed_single_point_with_scd',
+  [PointType.UNKNOWN]: 'iec_unknown',
+}
+
 export const AGGREGATE_FUNC_LABELS: Record<AggregateFunc, string> = {
   [AggregateFunc.UNSPECIFIED]: '未指定',
   [AggregateFunc.AVG]: '平均值',
@@ -1014,18 +1036,27 @@ const POINT_TYPE_FROM_STRING: Record<string, PointType> = {
 export function resolvePointType(value: PointType | string | number | undefined): PointType | undefined {
   if (value === undefined || value === null) return undefined
   if (typeof value === 'string') {
+    if (value === 'POINT_TYPE_UNSPECIFIED') return undefined
     const mapped = POINT_TYPE_FROM_STRING[value]
     if (mapped !== undefined) return mapped
     const n = Number(value)
-    return Number.isNaN(n) ? undefined : (n as PointType)
+    return Number.isNaN(n) || n === 0 ? undefined : (n as PointType)
   }
-  return value as PointType
+  return value === 0 ? undefined : (value as PointType)
 }
 
 export function pointTypeLabel(value?: PointType | string | number): string {
+  if (value === 0 || value === '0' || value === 'POINT_TYPE_UNSPECIFIED') return '未指定'
   const resolved = resolvePointType(value)
   if (resolved === undefined) return String(value ?? '未知')
   return POINT_TYPE_LABELS[resolved]?.label ?? `类型 ${resolved}`
+}
+
+// 根据点位类型推导落库超表；点位类型未指定或无法识别时返回空串。
+export function pointTypeStable(value?: PointType | string | number): string {
+  const resolved = resolvePointType(value)
+  if (resolved === undefined) return ''
+  return POINT_TYPE_STABLE[resolved] ?? ''
 }
 
 export function pointTypeShort(value?: PointType | string | number): string {

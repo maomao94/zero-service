@@ -96,7 +96,7 @@
       },
       "title": "消息体结构"
     },
-    "iecstreamPushChunkAsduRes": {
+    "iecstreamReceiveChunkAsduRes": {
       "type": "object"
     },
     "iecstreamReq": {

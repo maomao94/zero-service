@@ -28,7 +28,7 @@ func NewGetQueryStatsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Get
 	}
 }
 
-// GetQueryStats 返回连接数、请求量、慢查询与当前执行查询汇总。
+// GetQueryStats 返回连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总。
 func (l *GetQueryStatsLogic) GetQueryStats(_ *iecscope.GetQueryStatsReq) (*iecscope.GetQueryStatsRes, error) {
 	var (
 		rows        []tsdbx.AppStat

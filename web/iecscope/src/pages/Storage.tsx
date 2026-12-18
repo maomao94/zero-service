@@ -252,8 +252,8 @@ interface RuntimeWindowRate {
   windowSeconds: number
 }
 
-// RuntimeSnapshot 保存写入/查询两次采样各自的完成时间与累计值：
-// 写入与查询分别来自 getWriteStats / getQueryStats，两个接口完成时间独立，速率按各自 sampledAt 做差。
+// RuntimeSnapshot 保存同一轮写入/查询采样各自的完成时间与累计值：
+// 写入与查询分别来自 getWriteStats / getQueryStats，两个接口完成时间独立，滑动窗口速率按各自 sampledAt 取基线做差。
 interface RuntimeSnapshot {
   writeAtMs: number
   queryAtMs: number
@@ -290,6 +290,13 @@ interface RateMetricOption {
 }
 
 const RATE_REFRESH_MS = 1000
+// 速率按 1 分钟滑动窗口计算，与 go-zero stat.Metrics 默认的 1 分钟 QPS 统计周期保持一致；
+// perf_apps 的累计计数是批量刷新的，直接用 1 秒间隔做差会出现 0 与尖峰交替。
+const RATE_WINDOW_MS = 60 * 1000
+// 启动阶段及计数重启后至少累计 5 秒采样才输出速率，避免窗口短于 perf_apps 刷新周期时出现抖动。
+const RATE_MIN_WINDOW_MS = 5 * 1000
+// 保留最近一段累计值快照，供滑动窗口选取 1 分钟前的基线；多留 2 秒覆盖采样间隔。
+const RATE_SNAPSHOT_KEEP_MS = RATE_WINDOW_MS + 2 * RATE_REFRESH_MS
 // 持续 1s 采样，保留最近 30 分钟数据（最多约 1800 点）：每次追加时丢弃过期采样，
 // 兼顾长期大屏的趋势观察与浏览器内存/图表渲染开销。
 const RATE_HISTORY_WINDOW_MS = 30 * 60 * 1000
@@ -428,48 +435,80 @@ function formatRateMetric(value: number | string | undefined, metric: RateMetric
   return formatRate(num, metric.unit)
 }
 
-// computeWindowRate 用两次响应做差得到最近窗口的写入/查询速率；所有累计值来自 TDengine 集群全局的
+// hasCounterRollback 判断两次相邻采样间累计值是否回退（客户端应用重启会清零累计计数）。
+function hasCounterRollback(prev: RuntimeSnapshot, current: RuntimeSnapshot): boolean {
+  return (
+    Number(current.ingest.insertRowCount) < Number(prev.ingest.insertRowCount) ||
+    Number(current.ingest.insertRequestCount) < Number(prev.ingest.insertRequestCount) ||
+    Number(current.ingest.insertBytes) < Number(prev.ingest.insertBytes) ||
+    Number(current.ingest.insertTimeMs) < Number(prev.ingest.insertTimeMs) ||
+    Number(current.query.totalRequestCount) < Number(prev.query.totalRequestCount) ||
+    Number(current.query.fetchBytes) < Number(prev.query.fetchBytes) ||
+    Number(current.query.queryTimeMs) < Number(prev.query.queryTimeMs) ||
+    Number(current.query.slowQueryCount) < Number(prev.query.slowQueryCount)
+  )
+}
+
+// pickWindowBase 从累计值快照中选择滑动窗口基线：优先取 1 分钟前最近的一次采样；
+// 采样历史不足 1 分钟时退回最早一次快照，按实际可用窗口做差。
+function pickWindowBase(
+  snapshots: RuntimeSnapshot[],
+  currentAtMs: number,
+  getAtMs: (snapshot: RuntimeSnapshot) => number
+): RuntimeSnapshot {
+  const targetAtMs = currentAtMs - RATE_WINDOW_MS
+  let base = snapshots[0]
+  for (const snapshot of snapshots) {
+    if (getAtMs(snapshot) <= targetAtMs) {
+      base = snapshot
+    }
+  }
+  return base
+}
+
+// computeWindowRate 用 1 分钟滑动窗口的累计值差分计算写入/查询速率；所有累计值来自 TDengine 集群全局的
 // performance_schema.perf_apps，服务端不保存采样基线，因此多实例负载均衡下口径仍然一致。
-function computeWindowRate(
-  prev: RuntimeSnapshot | null,
-  writeRes: GetWriteStatsRes,
-  queryRes: GetQueryStatsRes
-): RuntimeWindowRate | null {
-  const ingest = writeRes.ingest
-  const query = queryRes.query
-  const writeAtMs = parseServerTime(writeRes.sampledAt)
-  const queryAtMs = parseServerTime(queryRes.sampledAt)
-  if (!prev || !ingest || !query || writeAtMs <= 0 || queryAtMs <= 0) return null
-  const writeSeconds = (writeAtMs - prev.writeAtMs) / 1000
-  const querySeconds = (queryAtMs - prev.queryAtMs) / 1000
-  if (writeSeconds <= 0 || querySeconds <= 0) return null
-  const prevIn = prev.ingest
-  const prevQ = prev.query
+function computeWindowRate(snapshots: RuntimeSnapshot[], current: RuntimeSnapshot): RuntimeWindowRate | null {
+  if (snapshots.length === 0) return null
+  const writeBase = pickWindowBase(snapshots, current.writeAtMs, (snapshot) => snapshot.writeAtMs)
+  const queryBase = pickWindowBase(snapshots, current.queryAtMs, (snapshot) => snapshot.queryAtMs)
+  const writeSeconds = (current.writeAtMs - writeBase.writeAtMs) / 1000
+  const querySeconds = (current.queryAtMs - queryBase.queryAtMs) / 1000
+  if (writeSeconds * 1000 < RATE_MIN_WINDOW_MS || querySeconds * 1000 < RATE_MIN_WINDOW_MS) return null
+  const ingest = current.ingest
+  const query = current.query
+  const baseIn = writeBase.ingest
+  const baseQ = queryBase.query
+  const insertRowDelta = Number(ingest.insertRowCount) - Number(baseIn.insertRowCount)
+  const insertRequestDelta = Number(ingest.insertRequestCount) - Number(baseIn.insertRequestCount)
+  const insertBytesDelta = Number(ingest.insertBytes) - Number(baseIn.insertBytes)
+  const insertTimeDelta = Number(ingest.insertTimeMs) - Number(baseIn.insertTimeMs)
+  const fetchBytesDelta = Number(query.fetchBytes) - Number(baseQ.fetchBytes)
+  const queryTimeDelta = Number(query.queryTimeMs) - Number(baseQ.queryTimeMs)
+  const slowQueryDelta = Number(query.slowQueryCount) - Number(baseQ.slowQueryCount)
   if (
-    Number(ingest.insertRowCount) < Number(prevIn.insertRowCount) ||
-    Number(ingest.insertRequestCount) < Number(prevIn.insertRequestCount) ||
-    Number(ingest.insertBytes) < Number(prevIn.insertBytes) ||
-    Number(ingest.insertTimeMs) < Number(prevIn.insertTimeMs) ||
-    Number(query.totalRequestCount) < Number(prevQ.totalRequestCount) ||
-    Number(query.fetchBytes) < Number(prevQ.fetchBytes) ||
-    Number(query.queryTimeMs) < Number(prevQ.queryTimeMs) ||
-    Number(query.slowQueryCount) < Number(prevQ.slowQueryCount)
+    insertRowDelta < 0 ||
+    insertRequestDelta < 0 ||
+    insertBytesDelta < 0 ||
+    insertTimeDelta < 0 ||
+    fetchBytesDelta < 0 ||
+    queryTimeDelta < 0 ||
+    slowQueryDelta < 0
   ) {
-    // 应用重启导致累计值回退时放弃本次窗口速率，等下一次采样重新建立基线。
     return null
   }
   // 查询 QPS：对 query_request_count（total_req - insert_req，带符号）做窗口差分，
   // perf_apps 两个累计字段固定起点差值在差分中抵消，得到窗口内真实非 INSERT 请求增量。
-  const queryRequestDelta = Number(query.queryRequestCount) - Number(prevQ.queryRequestCount)
+  const queryRequestDelta = Number(query.queryRequestCount) - Number(baseQ.queryRequestCount)
   return {
-    insertRequestsPerSecond: (Number(ingest.insertRequestCount) - Number(prevIn.insertRequestCount)) / writeSeconds,
-    insertRowsPerSecond: (Number(ingest.insertRowCount) - Number(prevIn.insertRowCount)) / writeSeconds,
-    insertBytesPerSecond: (Number(ingest.insertBytes) - Number(prevIn.insertBytes)) / writeSeconds,
-    insertTimeMsPerSecond: (Number(ingest.insertTimeMs) - Number(prevIn.insertTimeMs)) / writeSeconds,
+    insertRequestsPerSecond: insertRequestDelta / writeSeconds,
+    insertRowsPerSecond: insertRowDelta / writeSeconds,
+    insertBytesPerSecond: insertBytesDelta / writeSeconds,
+    insertTimeMsPerSecond: insertTimeDelta / writeSeconds,
     queryRequestsPerSecond: Math.max(0, queryRequestDelta) / querySeconds,
-    fetchBytesPerSecond: (Number(query.fetchBytes) - Number(prevQ.fetchBytes)) / querySeconds,
-    queryTimeMsPerSecond: (Number(query.queryTimeMs) - Number(prevQ.queryTimeMs)) / querySeconds,
-    slowQueriesPerSecond: (Number(query.slowQueryCount) - Number(prevQ.slowQueryCount)) / querySeconds,
+    fetchBytesPerSecond: fetchBytesDelta / querySeconds,
+    queryTimeMsPerSecond: queryTimeDelta / querySeconds,
+    slowQueriesPerSecond: slowQueryDelta / querySeconds,
     windowSeconds: writeSeconds,
   }
 }
@@ -679,7 +718,7 @@ export function StoragePage(props: Props) {
   const [rateHistory, setRateHistory] = useState<RatePoint[]>([])
   const [rateMetric, setRateMetric] = useState<RateMetricKey>('insertRowsPerSecond')
   const [autoRefresh, setAutoRefresh] = useState(false)
-  const runtimeSnapshotRef = useRef<RuntimeSnapshot | null>(null)
+  const runtimeSnapshotsRef = useRef<RuntimeSnapshot[]>([])
   const storageSeqRef = useRef(0)
   const clusterSeqRef = useRef(0)
   const runtimeSeqRef = useRef(0)
@@ -761,7 +800,7 @@ export function StoragePage(props: Props) {
     }
   }
 
-  // 场景二：运行态写入/查询汇总，轻量接口，支持 1s 自动刷新；最近窗口速率由前端两次响应做差计算。
+  // 场景二：运行态写入/查询汇总，轻量接口，支持 1s 自动刷新；最近速率由前端按 1 分钟滑动窗口累计值差分计算。
   async function loadRuntime(background = false) {
     // 自动刷新与手动刷新可能并发，只接受最新一次请求的响应，避免旧采样覆盖基线。
     const seq = ++runtimeSeqRef.current
@@ -774,29 +813,41 @@ export function StoragePage(props: Props) {
         invoke<GetQueryStatsRes>(props.settings, 'iecscope.getQueryStats', {}),
       ])
       if (seq !== runtimeSeqRef.current) return
-      const rate = computeWindowRate(runtimeSnapshotRef.current, writeRes, queryRes)
-      setWindowRate(rate)
       const writeAtMs = parseServerTime(writeRes.sampledAt)
       const queryAtMs = parseServerTime(queryRes.sampledAt)
+      let rate: RuntimeWindowRate | null = null
       if (writeAtMs > 0 && queryAtMs > 0 && writeRes.ingest && queryRes.query) {
-        runtimeSnapshotRef.current = {
+        const current: RuntimeSnapshot = {
           writeAtMs,
           queryAtMs,
           ingest: writeRes.ingest,
           query: queryRes.query,
         }
-      }
-      if (rate && writeAtMs > 0) {
-        const point: RatePoint = {
-          ...rate,
-          atMs: writeAtMs,
-          sampledAt: writeRes.sampledAt || queryRes.sampledAt || '',
+        const history = runtimeSnapshotsRef.current
+        const last = history[history.length - 1]
+        if (last && hasCounterRollback(last, current)) {
+          // 应用重启导致累计值回退时只保留当前采样作为新基线，等窗口重新累计。
+          runtimeSnapshotsRef.current = [current]
+        } else {
+          const nextSnapshots = [...history, current].filter(
+            (item) => item.writeAtMs >= writeAtMs - RATE_SNAPSHOT_KEEP_MS
+          )
+          runtimeSnapshotsRef.current = nextSnapshots
+          rate = computeWindowRate(nextSnapshots, current)
+          if (rate) {
+            const point: RatePoint = {
+              ...rate,
+              atMs: writeAtMs,
+              sampledAt: writeRes.sampledAt || queryRes.sampledAt || '',
+            }
+            setRateHistory((prev) => {
+              const minAt = writeAtMs - RATE_HISTORY_WINDOW_MS
+              return [...prev.filter((item) => item.atMs >= minAt), point]
+            })
+          }
         }
-        setRateHistory((prev) => {
-          const minAt = writeAtMs - RATE_HISTORY_WINDOW_MS
-          return [...prev.filter((item) => item.atMs >= minAt), point]
-        })
       }
+      setWindowRate(rate)
       setWriteData(writeRes)
       setQueryData(queryRes)
       setRuntimeError('')
@@ -811,7 +862,7 @@ export function StoragePage(props: Props) {
     }
   }
 
-  // 场景三：当前执行中的查询，进入页面时初始化加载，也可手动刷新排查慢 SQL。
+  // 场景三：当前正在执行的 SQL/操作（perf_queries，含写入/查询/删除等），进入页面时初始化加载，也可手动刷新排查慢 SQL。
   // 游标分页：首页生成新列表，翻页按上一页游标栈请求并只保留当前页数据。
   async function loadRunningQueries(targetPage = 0, size = runningPageSize) {
     let pageToken = ''
@@ -928,7 +979,7 @@ export function StoragePage(props: Props) {
 
   useEffect(() => {
     // 切换连接设置时清空上一环境的全部面板数据，避免残留数据被误认为当前环境结果。
-    runtimeSnapshotRef.current = null
+    runtimeSnapshotsRef.current = []
     setWindowRate(null)
     setRateHistory([])
     setData({})
@@ -965,11 +1016,11 @@ export function StoragePage(props: Props) {
   }, [props.settings])
 
   useEffect(() => {
-    // 页面切走时丢弃当前采样基线并让在途请求失效，恢复后重新采样，避免把暂停区间计入最近窗口速率。
+    // 页面切走时丢弃累计值快照并让在途请求失效，恢复后重新采样，避免把暂停区间计入滑动窗口速率。
     if (props.active === false) {
       runtimeSeqRef.current += 1
       runtimeInFlightRef.current = false
-      runtimeSnapshotRef.current = null
+      runtimeSnapshotsRef.current = []
       setRuntimeLoading(false)
     }
   }, [props.active])
@@ -977,7 +1028,7 @@ export function StoragePage(props: Props) {
   useEffect(() => {
     if (!autoRefresh || props.active === false) return
     const handleVisibilityChange = () => {
-      if (document.hidden) runtimeSnapshotRef.current = null
+      if (document.hidden) runtimeSnapshotsRef.current = []
     }
     document.addEventListener('visibilitychange', handleVisibilityChange)
     const timer = window.setInterval(() => {
@@ -1166,7 +1217,7 @@ export function StoragePage(props: Props) {
       sorter: (a, b) => Number(a.execMs) - Number(b.execMs),
       render: (value: number) => `${(Number(value) || 0).toFixed(1)} ms`,
     },
-    { title: '查询 ID', dataIndex: 'queryId', key: 'queryId', width: 140 },
+    { title: '执行 ID', dataIndex: 'queryId', key: 'queryId', width: 140 },
     { title: '应用', dataIndex: 'app', key: 'app', width: 120 },
     { title: '用户', dataIndex: 'user', key: 'user', width: 90 },
     { title: '发起端', dataIndex: 'endPoint', key: 'endPoint', width: 160 },
@@ -1329,7 +1380,7 @@ export function StoragePage(props: Props) {
         <Col xs={24} sm={12} md={6}>
           <Card>
             <Statistic
-              title="写入行速率（最近窗口）"
+              title="写入行速率（最近 1 分钟）"
               value={windowRate ? insertRowsPerSecond : '-'}
               precision={windowRate ? 2 : undefined}
               suffix={windowRate ? '行/s' : undefined}
@@ -1339,7 +1390,7 @@ export function StoragePage(props: Props) {
             <div style={{ marginTop: 6, color: '#999', fontSize: 12 }}>
               {windowRate
                 ? `采样窗口 ${windowRate.windowSeconds.toFixed(1)} 秒 · 写入 TPS ${formatRate(windowRate.insertRequestsPerSecond, '次/s')}`
-                : '需连续两次采样，再次刷新 / 开启自动刷新后显示最近窗口速率'}
+                : '采样窗口累计满 5 秒后按最近 1 分钟滑动窗口计算'}
             </div>
           </Card>
         </Col>
@@ -1362,7 +1413,7 @@ export function StoragePage(props: Props) {
         <Col xs={24} sm={12} md={6}>
           <Card>
             <Statistic
-              title="当前执行查询"
+              title="正在执行的 SQL"
               value={Number(query?.runningQueryCount) || 0}
               suffix="条"
               valueStyle={{ color: Number(query?.runningQueryCount) > 0 ? '#fa8c16' : '#52c41a' }}
@@ -1382,7 +1433,7 @@ export function StoragePage(props: Props) {
             <span style={{ color: '#999', fontSize: 12 }}>
               {writeData.sampledAt ? `采样于 ${writeData.sampledAt}` : '尚未采样'}
             </span>
-            <Tooltip title="每秒持续采样一次；速率曲线仅保留最近 30 分钟，超过 30 分钟的过期采样自动丢弃">
+            <Tooltip title="每秒持续采样一次，速率按最近 1 分钟滑动窗口计算；速率曲线仅保留最近 30 分钟，超过 30 分钟的过期采样自动丢弃">
               <Space size={6}>
                 <span style={{ color: '#666', fontSize: 12 }}>自动刷新 1s</span>
                 <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
@@ -1410,22 +1461,22 @@ export function StoragePage(props: Props) {
                 { key: 'time', label: '累计写入耗时', children: `${formatInt(ingest?.insertTimeMs)} ms` },
                 {
                   key: 'windowRate',
-                  label: '最近窗口写入吞吐',
-                  children: windowRate ? formatRate(windowRate.insertRowsPerSecond, '行/s') : '需连续两次采样',
+                  label: '最近 1 分钟写入吞吐',
+                  children: windowRate ? formatRate(windowRate.insertRowsPerSecond, '行/s') : '采样窗口中',
                 },
                 {
                   key: 'windowTps',
-                  label: '最近窗口写入 TPS',
+                  label: '最近 1 分钟写入 TPS',
                   children: windowRate ? formatRate(windowRate.insertRequestsPerSecond, '次/s') : '-',
                 },
                 {
                   key: 'windowBytes',
-                  label: '最近窗口写入字节',
+                  label: '最近 1 分钟写入字节',
                   children: windowRate ? formatRate(windowRate.insertBytesPerSecond, 'B/s') : '-',
                 },
                 {
                   key: 'windowWriteTime',
-                  label: '最近窗口写入耗时',
+                  label: '最近 1 分钟写入耗时',
                   children: windowRate ? formatRate(windowRate.insertTimeMsPerSecond, 'ms/s') : '-',
                 },
               ]}
@@ -1443,25 +1494,25 @@ export function StoragePage(props: Props) {
                 { key: 'qtime', label: '累计查询耗时', children: `${formatInt(query?.queryTimeMs)} ms` },
                 { key: 'slow', label: '累计慢查询(≥3s)', children: formatInt(query?.slowQueryCount) },
                 { key: 'current', label: '当前处理中请求', children: formatInt(query?.currentRequestCount) },
-                { key: 'running', label: '当前执行查询', children: formatInt(query?.runningQueryCount) },
+                { key: 'running', label: '正在执行 SQL', children: formatInt(query?.runningQueryCount) },
                 {
                   key: 'maxRunning',
-                  label: '最长执行中查询',
+                  label: '最长执行中 SQL',
                   children: `${(Number(query?.maxRunningQueryMs) || 0).toFixed(1)} ms`,
                 },
                 {
                   key: 'windowQuery',
-                  label: '最近窗口查询 QPS',
-                  children: windowRate ? formatRate(windowRate.queryRequestsPerSecond, '次/s') : '需连续两次采样',
+                  label: '最近 1 分钟查询 QPS',
+                  children: windowRate ? formatRate(windowRate.queryRequestsPerSecond, '次/s') : '采样窗口中',
                 },
                 {
                   key: 'windowFetchBytes',
-                  label: '最近窗口返回字节',
+                  label: '最近 1 分钟返回字节',
                   children: windowRate ? formatRate(windowRate.fetchBytesPerSecond, 'B/s') : '-',
                 },
                 {
                   key: 'windowQueryTime',
-                  label: '最近窗口查询耗时',
+                  label: '最近 1 分钟查询耗时',
                   children: windowRate
                     ? `${formatRate(windowRate.queryTimeMsPerSecond, 'ms/s')} / 慢查询 ${formatRate(windowRate.slowQueriesPerSecond, '次/s')}`
                     : '-',
@@ -1471,7 +1522,7 @@ export function StoragePage(props: Props) {
           </Col>
         </Row>
         <div style={{ marginTop: 12, color: '#999', fontSize: 12 }}>
-          写入 / 查询累计值来自 performance_schema.perf_apps 原始计数（随客户端应用重启清零）；接口不返回累计平均速率，服务端无状态，最近窗口速率由前端对两次采样做差计算；写入 TPS 为 Δinsert_req/Δt，查询 QPS 为 Δ(total_req - insert_req)/Δt（带符号累计值差分后固定基数差抵消），当前连接与执行中查询来自 performance_schema.perf_connections / perf_queries。
+          写入 / 查询累计值来自 performance_schema.perf_apps 原始计数（随客户端应用重启清零）；接口不返回累计平均速率，服务端无状态，最近速率由前端按 1 分钟滑动窗口对累计值做差计算（每秒采样，对应 go-zero stat.Metrics 的 1 分钟 QPS 统计周期），避免 perf_apps 批量刷新导致按秒差分出现 0 与尖峰；写入 TPS 为 Δinsert_req/Δt，查询 QPS 为 Δ(total_req - insert_req)/Δt（带符号累计值差分后固定基数差抵消），当前连接与执行中查询来自 performance_schema.perf_connections / perf_queries。
         </div>
       </Card>
 
@@ -1511,7 +1562,7 @@ export function StoragePage(props: Props) {
       >
         {rateHistory.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '32px 0', color: '#999' }}>
-            开启「自动刷新 1s」或连续两次采样后生成速率曲线（仅保留当前页面最近 30 分钟采样）
+            开启「自动刷新 1s」并累计至少 5 秒采样后生成速率曲线（按最近 1 分钟滑动窗口计算，仅保留当前页面最近 30 分钟采样）
           </div>
         ) : (
           <ReactECharts
@@ -1614,7 +1665,7 @@ export function StoragePage(props: Props) {
       </Card>
 
       <Card
-        title={`当前执行中的查询（${formatInt(runningData.total)}）`}
+        title={`正在执行的 SQL（${formatInt(runningData.total)}）`}
         style={{ marginBottom: 16 }}
         extra={
           <Space size={12}>
@@ -1633,22 +1684,22 @@ export function StoragePage(props: Props) {
               loading={runningLoading}
               onClick={() => void loadRunningQueries(0, runningPageSize)}
             >
-              刷新查询
+              刷新 SQL
             </Button>
           </Space>
         }
       >
-        {runningError && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={`查询加载失败：${runningError}`} />}
+        {runningError && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={`SQL 加载失败：${runningError}`} />}
         {runningLoading && !runningLoaded ? (
           <div style={{ textAlign: 'center', padding: '24px 0', color: '#999' }}>
-            正在加载当前执行中的查询…
+            正在加载正在执行的 SQL…
           </div>
         ) : !runningLoaded ? (
           <div style={{ textAlign: 'center', padding: '24px 0', color: '#999' }}>
-            {runningError ? '加载失败，请点击右上角「刷新查询」重试' : '点击右上角「刷新查询」查看当前执行中的查询与 SQL'}
+            {runningError ? '加载失败，请点击右上角「刷新 SQL」重试' : '点击右上角「刷新 SQL」查看正在执行的 SQL（含写入、查询、删除等操作）'}
           </div>
         ) : runningItems.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '24px 0', color: '#52c41a' }}>当前没有正在执行的查询</div>
+          <div style={{ textAlign: 'center', padding: '24px 0', color: '#52c41a' }}>当前没有正在执行的 SQL</div>
         ) : (
           <>
             <ResizableTable<StorageRunningQuery>

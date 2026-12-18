@@ -31,6 +31,8 @@ func TestCreatePmFillsAssignmentDefaults(t *testing.T) {
 	mapping, err := store.CreatePm(ctx, PointMappingSeed{
 		Station: "station-1",
 		LinkKey: "link-1",
+		Host:    "10.0.0.1",
+		Port:    2404,
 		Coa:     1,
 		Ioa:     100,
 	})
@@ -51,6 +53,102 @@ func TestCreatePmFillsAssignmentDefaults(t *testing.T) {
 	if got.DeviceId != util.Unassigned || got.BusinessType != util.Unassigned {
 		t.Fatalf("persisted defaults = (%q, %q), want (%q, %q)",
 			got.DeviceId, got.BusinessType, util.Unassigned, util.Unassigned)
+	}
+}
+
+func TestCreatePmPersistsPointType(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	mapping, err := store.CreatePm(ctx, PointMappingSeed{
+		Station:   "station-1",
+		LinkKey:   "link-1",
+		Host:      "10.0.0.1",
+		Port:      2404,
+		Coa:       1,
+		Ioa:       100,
+		PointType: 7,
+	})
+	if err != nil {
+		t.Fatalf("CreatePm error = %v", err)
+	}
+	if mapping.PointType != 7 {
+		t.Fatalf("PointType = %d, want 7", mapping.PointType)
+	}
+
+	var got IecDevicePointMapping
+	if err := store.db.WithContext(ctx).Where("id = ?", mapping.Id).First(&got).Error; err != nil {
+		t.Fatalf("find mapping error = %v", err)
+	}
+	if got.PointType != 7 {
+		t.Fatalf("persisted point_type = %d, want 7", got.PointType)
+	}
+}
+
+func TestFillPointTypeIfUnset(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	mapping, err := store.Create(ctx, &IecDevicePointMapping{
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 100, PointType: 0,
+	})
+	if err != nil {
+		t.Fatalf("Create error = %v", err)
+	}
+	pointID := mapping.PointId.String
+	store.cacheSet(mapping)
+
+	filled, err := store.FillPointTypeIfUnset(ctx, pointID, 7)
+	if err != nil || !filled {
+		t.Fatalf("FillPointTypeIfUnset = (%v, %v), want (true, nil)", filled, err)
+	}
+	cached, ok, err := store.FindCacheOneByPointID(ctx, pointID)
+	if err != nil || !ok || cached.PointType != 7 {
+		t.Fatalf("cached mapping = (%+v, %v, %v), want PointType 7", cached, ok, err)
+	}
+
+	// 再次回填应幂等，不覆盖已写入的类型。
+	filled, err = store.FillPointTypeIfUnset(ctx, pointID, 3)
+	if err != nil || filled {
+		t.Fatalf("second FillPointTypeIfUnset = (%v, %v), want (false, nil)", filled, err)
+	}
+	var got IecDevicePointMapping
+	if err := store.db.WithContext(ctx).Where("id = ?", mapping.Id).First(&got).Error; err != nil {
+		t.Fatalf("find mapping error = %v", err)
+	}
+	if got.PointType != 7 {
+		t.Fatalf("persisted point_type = %d, want 7", got.PointType)
+	}
+}
+
+func TestFindPageFiltersPointTypes(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	for i, pointType := range []int{1, 2, 7} {
+		if _, err := store.Create(ctx, &IecDevicePointMapping{
+			Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: i + 1, PointType: pointType,
+		}); err != nil {
+			t.Fatalf("create mapping pointType=%d error = %v", pointType, err)
+		}
+	}
+
+	rows, total, err := store.FindPage(ctx, DevicePointMappingFilter{
+		Station:    "station-1",
+		PointTypes: []int{1, 7},
+	}, 1, 20)
+	if err != nil {
+		t.Fatalf("FindPage error = %v", err)
+	}
+	if total != 2 || len(rows) != 2 {
+		t.Fatalf("FindPage total=%d len=%d, want 2/2", total, len(rows))
+	}
+	got := map[int]bool{}
+	for i := range rows {
+		got[rows[i].PointType] = true
+	}
+	if !got[1] || !got[7] || got[2] {
+		t.Fatalf("filtered point types = %+v, want {1,7}", got)
 	}
 }
 
@@ -182,7 +280,7 @@ func TestUpdatePointMappingExtFields(t *testing.T) {
 	ctx := context.Background()
 
 	mapping, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1,
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1,
 	})
 	if err != nil {
 		t.Fatalf("create mapping error = %v", err)
@@ -228,7 +326,7 @@ func TestUpdatePointMappingUnassignDeviceKeepsDeviceRow(t *testing.T) {
 		t.Fatalf("create device error = %v", err)
 	}
 	mapping, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1, DeviceId: "dev-1",
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceId: "dev-1",
 	})
 	if err != nil {
 		t.Fatalf("create mapping error = %v", err)
@@ -258,7 +356,7 @@ func TestDeletePointMappingHardDeletesAndAllowsReinitialize(t *testing.T) {
 	ctx := context.Background()
 
 	mapping, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1, PointName: "待删除点位",
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, PointName: "待删除点位",
 	})
 	if err != nil {
 		t.Fatalf("create mapping error = %v", err)
@@ -291,7 +389,7 @@ func TestDeletePointMappingHardDeletesAndAllowsReinitialize(t *testing.T) {
 
 	// 真删除释放唯一键，同一点位重新上报时应能重新初始化映射。
 	recreated, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1,
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1,
 	})
 	if err != nil {
 		t.Fatalf("recreate mapping after Delete error = %v", err)
@@ -307,7 +405,7 @@ func TestRemoveCacheInvalidatesPrefixedKey(t *testing.T) {
 	ctx := context.Background()
 
 	mapping, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1,
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1,
 	})
 	if err != nil {
 		t.Fatalf("create mapping error = %v", err)
@@ -340,7 +438,7 @@ func TestUpdatePointMappingRefreshesCache(t *testing.T) {
 	ctx := context.Background()
 
 	mapping, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1, PointName: "旧名称",
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, PointName: "旧名称",
 	})
 	if err != nil {
 		t.Fatalf("create mapping error = %v", err)
@@ -370,7 +468,7 @@ func TestFindOneByAddrPreloadsDevice(t *testing.T) {
 		t.Fatalf("create device error = %v", err)
 	}
 	if _, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: 1, DeviceId: "dev-1",
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceId: "dev-1",
 	}); err != nil {
 		t.Fatalf("create mapping error = %v", err)
 	}
@@ -390,18 +488,18 @@ func TestAddrUniqueKeyIncludesLinkID(t *testing.T) {
 
 	// 不同链路允许相同 (coa, ioa)
 	if _, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-a", Coa: 1, Ioa: 10,
+		Station: "station-1", LinkKey: "link-a", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 10,
 	}); err != nil {
 		t.Fatalf("create link-a error = %v", err)
 	}
 	if _, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-b", Coa: 1, Ioa: 10,
+		Station: "station-1", LinkKey: "link-b", Host: "10.0.0.2", Port: 2404, Coa: 1, Ioa: 10,
 	}); err != nil {
 		t.Fatalf("create link-b with same (coa, ioa) error = %v", err)
 	}
 	// 同一链路重复 (coa, ioa) 应被唯一键拦截
 	if _, err := store.Create(ctx, &IecDevicePointMapping{
-		Station: "station-1", LinkKey: "link-a", Coa: 1, Ioa: 10,
+		Station: "station-1", LinkKey: "link-a", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 10,
 	}); err == nil {
 		t.Fatal("want unique key conflict for duplicate (link_id, coa, ioa)")
 	}
@@ -428,7 +526,6 @@ func TestListLinkEndpointsTakesLatestPerLink(t *testing.T) {
 	create("station-1", "link-a", "10.0.0.2", 2405, 2, base.Add(time.Minute))
 	create("station-2", "link-b", "10.0.0.3", 2406, 3, base)
 	deleted := create("station-2", "link-b", "10.0.0.9", 9999, 4, base.Add(time.Hour))
-	create("station-3", "link-c", "", 0, 5, base)
 
 	if err := store.db.WithContext(ctx).Delete(deleted).Error; err != nil {
 		t.Fatalf("soft delete mapping error = %v", err)
@@ -443,7 +540,7 @@ func TestListLinkEndpointsTakesLatestPerLink(t *testing.T) {
 		got[endpoint.StationId+"/"+endpoint.LinkKey] = endpoint
 	}
 	if len(endpoints) != 2 {
-		t.Fatalf("endpoints = %+v, want 2 links (link-c 无 host 不应出现)", endpoints)
+		t.Fatalf("endpoints = %+v, want 2 links", endpoints)
 	}
 	// link-a 取更新更晚的 10.0.0.2:2405
 	if ep := got["station-1/link-a"]; ep.Host != "10.0.0.2" || ep.Port != 2405 {
@@ -474,6 +571,8 @@ func TestFindPointNamesByPointIDsChunks(t *testing.T) {
 		mappings = append(mappings, IecDevicePointMapping{
 			Station:   "station-1",
 			LinkKey:   "link-1",
+			Host:      "10.0.0.1",
+			Port:      2404,
 			Coa:       1,
 			Ioa:       i + 1,
 			DeviceId:  "dev-1",
@@ -508,5 +607,73 @@ func TestFindPointNamesByPointIDsChunks(t *testing.T) {
 		if name != fmt.Sprintf("点位%d", i+1) {
 			t.Fatalf("point_name = %q, want 点位%d", name, i+1)
 		}
+	}
+}
+
+func TestCreatePointMappingValidatesRequiredFields(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	valid := func() *IecDevicePointMapping {
+		return &IecDevicePointMapping{
+			Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1,
+		}
+	}
+	cases := []struct {
+		name   string
+		mutate func(*IecDevicePointMapping)
+	}{
+		{"blank station", func(m *IecDevicePointMapping) { m.Station = "  " }},
+		{"station with hash", func(m *IecDevicePointMapping) { m.Station = "station#1" }},
+		{"station with space", func(m *IecDevicePointMapping) { m.Station = "station 1" }},
+		{"device_id with hash", func(m *IecDevicePointMapping) { m.DeviceId = "device#1" }},
+		{"device_id with slash", func(m *IecDevicePointMapping) { m.DeviceId = "device/1" }},
+		{"device_id with space", func(m *IecDevicePointMapping) { m.DeviceId = "device 1" }},
+		{"blank link_key", func(m *IecDevicePointMapping) { m.LinkKey = "  " }},
+		{"blank host", func(m *IecDevicePointMapping) { m.Host = "  " }},
+		{"port zero", func(m *IecDevicePointMapping) { m.Port = 0 }},
+		{"port too large", func(m *IecDevicePointMapping) { m.Port = 65536 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := valid()
+			tc.mutate(m)
+			if _, err := store.Create(ctx, m); err == nil {
+				t.Fatalf("Create() error = nil, want validation error")
+			}
+		})
+	}
+	if _, err := store.Create(ctx, valid()); err != nil {
+		t.Fatalf("Create(valid) error = %v", err)
+	}
+}
+
+func TestUpdatePointMappingHostAndPort(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	mapping, err := store.Create(ctx, &IecDevicePointMapping{
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1,
+	})
+	if err != nil {
+		t.Fatalf("create mapping error = %v", err)
+	}
+	updated, err := store.Update(ctx, mapping.Id, map[string]any{
+		"host": " 10.0.0.2 ", "port": 2405,
+	})
+	if err != nil {
+		t.Fatalf("Update host/port error = %v", err)
+	}
+	if updated.Host != "10.0.0.2" || updated.Port != 2405 {
+		t.Fatalf("updated host/port = %q/%d, want 10.0.0.2/2405", updated.Host, updated.Port)
+	}
+	if _, err := store.Update(ctx, mapping.Id, map[string]any{"host": "  "}); err == nil {
+		t.Fatal("Update blank host error = nil, want error")
+	}
+	if _, err := store.Update(ctx, mapping.Id, map[string]any{"port": 0}); err == nil {
+		t.Fatal("Update port=0 error = nil, want error")
+	}
+	if _, err := store.Update(ctx, mapping.Id, map[string]any{"port": 65536}); err == nil {
+		t.Fatal("Update port=65536 error = nil, want error")
 	}
 }

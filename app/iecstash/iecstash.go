@@ -38,7 +38,7 @@ func main() {
 
 	// Print Go version
 	tool.PrintGoVersion()
-	zrpc.DontLogClientContentForMethod(streamevent.StreamEvent_PushChunkAsdu_FullMethodName)
+	zrpc.DontLogClientContentForMethod(streamevent.StreamEvent_ReceiveChunkAsdu_FullMethodName)
 	ctx := svc.NewServiceContext(c)
 	// 先于 serviceGroup.Stop 注册，defer 后进先出：先停消费，再刷写并释放落点队列。
 	defer ctx.Close()

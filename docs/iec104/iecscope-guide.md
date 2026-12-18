@@ -87,7 +87,7 @@
 因此记录类接口始终查询并返回 `body_raw`（原始报文本身只有几百字节，列宽 8KB 是上限而不是实际长度）；历史数据若 `body_raw` 为空，派生字段为空，其余字段不受影响。
 
 ```json
-// 单点遥信（point_type=0）
+// 单点遥信（point_type=1）
 {
   "ts": "2026-12-10 10:30:00.123456",
   "pointId": "h1h52i5nxbw9yhfa3m90_1_2001",
@@ -95,13 +95,13 @@
   "singlePoint": { "ioa": 2001, "value": true, "qds": 0, "qdsDesc": "QDS(00000000)[QDSGood]", "ov": false, "bl": false, "sb": false, "nt": false, "iv": false, "time": "" }
 }
 
-// 累计量（point_type=7）
+// 累计量（point_type=8）
 {
   "pointType": "POINT_TYPE_COUNTER",
   "counter": { "ioa": 5001, "value": { "counterReading": 1000, "seqNumber": 5, "hasCarry": false, "isAdjusted": false, "isInvalid": false }, "time": "" }
 }
 
-// 继电保护成组启动事件（point_type=9，event 逐位展开，含保留位）
+// 继电保护成组启动事件（point_type=10，event 逐位展开，含保留位）
 {
   "pointType": "POINT_TYPE_PACKED_START_EVENT",
   "packedStartEvent": {
@@ -114,7 +114,7 @@
   }
 }
 
-// 继电保护成组输出电路（point_type=10，oci 逐位展开，含保留位）
+// 继电保护成组输出电路（point_type=11，oci 逐位展开，含保留位）
 {
   "pointType": "POINT_TYPE_PACKED_OUTPUT_CIRCUIT",
   "packedOutputCircuit": {
@@ -134,10 +134,10 @@
 
 | point_type | JSON 键（oneof 分支） | 品质字段 |
 | --- | --- | --- |
-| 0、1、2、3、4、5、6、11 | `singlePoint` … `packedSinglePoint` | `qds` + `ov/bl/sb/nt/iv` |
-| 7 | `counter` | 品质在 `value` 内：`hasCarry` / `isAdjusted` / `isInvalid`，没有 `qds` |
-| 8、9、10 | `protectionEvent` / `packedStartEvent` / `packedOutputCircuit` | `qdp` + `ei/bl/sb/nt/iv`，没有 `qds`，动作时间无效看 `ei` |
-| 20 | 空 | 只能看 `body_raw` |
+| 1、2、3、4、5、6、7、12 | `singlePoint` … `packedSinglePoint` | `qds` + `ov/bl/sb/nt/iv` |
+| 8 | `counter` | 品质在 `value` 内：`hasCarry` / `isAdjusted` / `isInvalid`，没有 `qds` |
+| 9、10、11 | `protectionEvent` / `packedStartEvent` / `packedOutputCircuit` | `qdp` + `ei/bl/sb/nt/iv`，没有 `qds`，动作时间无效看 `ei` |
+| 21 | 空 | 只能看 `body_raw` |
 
 ## 3. 接口总览
 
@@ -169,20 +169,20 @@
 | `GetStableDataMetrics` | 按需统计超表数据行数与首末时间（扫描数据块） | 超表数据量对比 |
 | `GetClusterStats` | 集群、DNode/MNode 与当前库 VGroup 状态 | 集群节点拓扑 |
 | `GetWriteStats` | 全部应用汇总的原始写入累计值、耗时 | 写入吞吐 |
-| `GetQueryStats` | 连接数、请求量、慢查询与当前执行查询汇总 | 查询吞吐 |
-| `ListRunningQueries` | 当前执行中的查询与 SQL（游标分页，按执行时长从长到短） | 慢查询/卡查询排查 |
+| `GetQueryStats` | 连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总 | 查询吞吐 |
+| `ListRunningQueries` | 当前正在执行的 SQL/操作与执行信息（游标分页，按执行时长从长到短；`perf_queries` 含写入、查询、删除等） | 慢 SQL/卡执行排查 |
 | `ListStorageApps` | perf_apps 每个接入应用的写入/查询明细（常规分页） | 接入应用排查 |
 | `DeletePointSubtable` | 按超表 + 点位删除单个子表及其数据 | 点位映射页「删除点表」 |
 | `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
 | `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
 
-> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
+> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints` 走关系库元数据口径，支持 `point_types` 多选过滤；`ListStations`、`ListLinks` 为聚合目录接口，不接受点位类型过滤。
 >
 > **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
 > **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
-> **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——单点 0 … 成组单点 11、未知 20。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为必填语义；proto3 零值即单点遥信（0），省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
+> **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——0 为 `UNSPECIFIED` 未指定，有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为必填语义；proto3 零值即 `POINT_TYPE_UNSPECIFIED`（0），省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 
 ## 4. 目录类接口
 
@@ -215,7 +215,6 @@ SELECT station AS station_id,
        COUNT(DISTINCT link_key) AS link_count,
        COUNT(*)                 AS point_count
 FROM iec_device_point_mapping
-WHERE station <> ''
 GROUP BY station
 ORDER BY station;
 
@@ -253,14 +252,13 @@ SELECT station  AS station_id,
        link_id,
        COUNT(*) AS point_count
 FROM iec_device_point_mapping
-WHERE station <> '' AND link_key <> ''
 GROUP BY station, link_key, link_id
 ORDER BY station, link_key;
 
 -- 第二步：逐条链路取最近一次更新的 host / port（行数 = 链路数）
 SELECT station AS station_id, link_key, host, port
 FROM iec_device_point_mapping
-WHERE station = '<station>' AND link_key = '<link_key>' AND host <> ''
+WHERE station = '<station>' AND link_key = '<link_key>'
 ORDER BY update_time DESC, id DESC
 LIMIT 1;
 ```
@@ -278,10 +276,10 @@ LIMIT 1;
 | 字段 | 口径 |
 | --- | --- |
 | `point_count` | 点位映射总数 |
-| `bound_point_count` | `device_id` 非空且不是 `__unassigned__` 的点位数 |
-| `unbound_point_count` | `device_id` 为空或为 `__unassigned__` 的点位数 |
-| `business_type_bound_point_count` | `business_type` 非空且不是 `__unassigned__` 的点位数 |
-| `business_type_unbound_point_count` | `business_type` 为空或为 `__unassigned__` 的点位数 |
+| `bound_point_count` | `device_id` 不是 `__unassigned__` 的点位数 |
+| `unbound_point_count` | `device_id` 为 `__unassigned__` 的点位数 |
+| `business_type_bound_point_count` | `business_type` 不是 `__unassigned__` 的点位数 |
+| `business_type_unbound_point_count` | `business_type` 为 `__unassigned__` 的点位数 |
 | 站点 `device_count` | `iec_device` 中该站点的设备总数 |
 | 站点 `bound_device_count` / `unbound_device_count` | 设备表中至少关联 1 个点位的设备数 / 没有任何关联点位的设备数 |
 | 装置 `device_count` | 该装置下点位关联的去重设备数（排除未分配设备） |
@@ -298,7 +296,7 @@ LIMIT 1;
 **能做什么**
 
 - 组态页面选点、点位管理；
-- 按站点/装置/设备/业务类型列出点位映射；
+- 按站点/装置/设备/业务类型/点位类型列出点位映射；
 - 拿到 `point_id` 后再查曲线或最新值。
 
 > 该接口已从时序库切换为**关系库点位映射口径**，返回的是 `iec_device_point_mapping` 配置行，不是 TDengine 子表；因此不受“点位未落库就不会出现”的限制。
@@ -313,15 +311,17 @@ LIMIT 1;
 | `point_ids` | 点位多选，最多 200 个；优先级高于 `keyword` |
 | `device_id` | 单个业务设备过滤，可选；优先级低于 `device_ids` |
 | `business_type` | 业务类型编码过滤，可选 |
+| `point_types` | 点位类型多选过滤，可选，最多 20 个，取值为 `PointType` 枚举（与消息体 `pointType` 同一套编号）；为空表示全部类型 |
 | `keyword` | 点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，可选 |
 | `page_size` | 每页条数，默认 50，最大 200 |
 | `page_num` | 页码，从 1 开始 |
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
+- `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
 - `point_id` 允许为空（等待首个 ASDU 回填），正常情况下映射创建后即由 `link_id + coa + ioa` 推导；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
@@ -333,7 +333,7 @@ SELECT m.id, m.create_time, m.update_time,
        m.station AS station_id, m.link_key, m.link_id,
        m.host, m.port, m.point_id, m.coa, m.ioa,
        m.device_id, d.device_name, m.point_name,
-       m.business_type, m.enable_push, m.description,
+       m.business_type, m.point_type, m.enable_push, m.description,
        m.ext_1, m.ext_2, m.ext_3, m.ext_4, m.ext_5
 FROM iec_device_point_mapping m
 LEFT JOIN iec_device d
@@ -343,6 +343,7 @@ WHERE m.station = '<station_id>'              -- 可选
   AND m.device_id IN ('<device1>', '<device2>') -- 可选，优先于单设备过滤
   AND m.point_id IN ('<id1>', '<id2>')        -- 可选，优先于 keyword
   AND m.business_type = '<type>'              -- 可选
+  AND m.point_type IN (1, 2, 7)               -- 可选，点位类型多选
   AND (m.point_id LIKE '%<kw>%' OR m.point_name LIKE '%<kw>%'
        OR m.device_id LIKE '%<kw>%'
        OR d.device_name LIKE '%<kw>%')        -- 可选
@@ -412,7 +413,7 @@ PARTITION BY TBNAME;
 
 ### 6.1 QuerySeries：曲线
 
-`point_type` 必填，服务端按类型直接定位超表与主值列，不再反查 `information_schema`；`UNKNOWN` 类型显式拒绝，点位未落库或类型不匹配时按空结果返回。`point_id` 为单个点位。
+`point_type` 必填，服务端按类型直接定位超表与主值列，不再反查 `information_schema`；`UNSPECIFIED`（0）与 `UNKNOWN` 类型显式拒绝，点位未落库或类型不匹配时按空结果返回。`point_id` 为单个点位。
 
 **原始点**
 
@@ -497,7 +498,7 @@ LIMIT <page_size + 1>;
 保护事件类使用 `event`/`oci`/`scd` 与 QDP 列，普通遥测/遥信使用 `ioa_value` 与 QDS 列。
 保护事件类的位串解析列可直接从时序库读取：成组启动事件用 `gs/sl1/sl2/sl3/sie/srd/res1/res2`，
 输出电路用 `gc/cl1/cl2/cl3/res1/res2/res3/res4`，成组单点用 `st/cd`；记录接口会把这些列映射为
-`pointType=9/10/11` 信息体中的对应布尔字段或字符串字段。
+`pointType=10/11/12` 信息体中的对应布尔字段或字符串字段。
 返回的每条 `PointRecord` 都带 `point_name`，服务按本次结果行里的 `point_id` 从关系库批量回填。
 
 ## 7. 运维统计
@@ -918,7 +919,7 @@ INTERVAL(1n);
 
 请求可按 `category_codes` 过滤。字典是固定常量，不提供版本号；前端无需为“字典更新”做额外缓存失效设计。
 
-**value 编号**：`point_type` 与 `command_type` 分类的 `value` 是业务汇总分类编号（0 基），与消息体 `pointType`、`ListTypeCh` 的 `point_type` 是**同一套编号**，可直接作为本服务查询参数；`asdu_type` 分类的 `value` 是 104 类型标识符（`asdu_type_id`），`cot` 分类的 `value` 是 104 传送原因编码（cause）。
+**value 编号**：`point_type` 与 `command_type` 分类的 `value` 是业务汇总分类编号（1 基，0 表示未指定），与消息体 `pointType`、`ListTypeCh` 的 `point_type` 是**同一套编号**，可直接作为本服务查询参数；`asdu_type` 分类的 `value` 是 104 类型标识符（`asdu_type_id`），`cot` 分类的 `value` 是 104 传送原因编码（cause）。
 
 **与 ieccaller 的对应关系**：`ListTypeCh` / `ListPointTypeCh` / `ListCotCh` 与本字典的 `asdu_type` / `point_type` / `cot` 分类同源于 `common/iec104/dictionary`，前端按需选用即可；ieccaller 侧额外提供 `monitoring` 可查标记与 ASDU 覆盖数，本服务各查询接口的 `point_type` / `point_types` 接受同一套编号。
 
@@ -945,18 +946,18 @@ INTERVAL(1n);
 | --- | --- | --- |
 | `GetClusterStats` | `information_schema.ins_cluster` / `ins_dnodes` / `ins_mnodes` / `ins_vgroups` | 集群名称/ID/版本类型/运行时长/授权到期、DNode 列表、MNode 列表与 master、当前业务库 VGroup 状态；变化慢，页面进入或手动刷新即可 |
 | `GetWriteStats` | `performance_schema.perf_apps` 写入字段汇总 | 接入应用数、原始累计 INSERT 请求/行数/字节/耗时；不计算平均延迟/批量/速率 |
-| `GetQueryStats` | `perf_apps` 查询字段 + `perf_connections` + `perf_queries` | 当前连接数、原始累计请求/查询请求（非 INSERT 估算）、返回字节、查询耗时、慢查询数（TDengine 定义 ≥3s）、当前处理中请求、当前执行查询数与最长执行时长；不计算平均延迟/速率 |
-| `ListRunningQueries` | `performance_schema.perf_queries` | 当前执行中的查询明细（SQL、应用、用户、已执行毫秒、阶段状态等），游标分页 `page_size` 默认 100、最大 500，返回 `next_page_token`；按 `(create_time ASC, query_id ASC)` 翻页（同一时刻等价于已执行时长从长到短，且排序键不可变）；按需在排查慢 SQL 时调用 |
+| `GetQueryStats` | `perf_apps` 查询字段 + `perf_connections` + `perf_queries` | 当前连接数、原始累计请求/查询请求（非 INSERT 估算）、返回字节、查询耗时、慢查询数（TDengine 定义 ≥3s）、当前处理中请求、当前正在执行的 SQL/操作数与最长执行时长；不计算平均延迟/速率 |
+| `ListRunningQueries` | `performance_schema.perf_queries` | 当前正在执行的 SQL/操作明细（SQL、应用、用户、已执行毫秒、阶段状态等），游标分页 `page_size` 默认 100、最大 500，返回 `next_page_token`；按 `(create_time ASC, query_id ASC)` 翻页（同一时刻等价于已执行时长从长到短，且排序键不可变）；按需在排查慢 SQL/卡执行时调用 |
 | `ListStorageApps` | `performance_schema.perf_apps` 全字段 | 每个接入应用的原始累计写入/查询统计；常规分页 `page_num`（从 1 开始）+ `page_size` 默认 100、最大 500，按主键 `app_id` 升序并返回 `total` 总数；按需查看应用明细时调用 |
 
 **口径说明（重要）**：
 
 - `perf_apps` 只提供自客户端应用启动以来的**累计值**，应用重启后清零；TDengine 没有「最近每秒写入多少行」的直接列。服务端保持**无状态**，只返回原始累计计数与耗时，不计算自启动以来的累计平均速率/延迟/批量行数，也不把上次采样保存到进程内存中，避免多实例部署负载均衡时各实例基线不一致；响应只带 `sampled_at` 与累计值。
-- 前端需要最近窗口速率时，用两次响应的累计值做差：`(本次累计 - 上次累计) / (本次 sampled_at - 上次 sampled_at 的秒数)`；累计值回退（应用重启）时丢弃该窗口，等下一次采样。页面「自动刷新 1s」会在两次采样后显示最近窗口写入速率。
+- 前端需要最近速率时，按最近 1 分钟滑动窗口对累计值做差：`(本次累计 - 1 分钟前累计) / (对应 sampled_at 时间差秒数)`，与 go-zero `stat.Metrics` 默认 1 分钟 QPS 统计周期一致；每秒采样但不对单秒做瞬时差分，避免 `perf_apps` 批量刷新导致曲线出现 0 与尖峰交替。启动阶段及累计值回退（应用重启）后累计满 5 秒采样才开始显示，不足 1 分钟时按实际可用窗口计算；累计值回退时丢弃旧快照并重建基线。
 - `query_request_count` 是对 `total_req - insert_req` 的估算（主要为 SELECT），可能包含 DELETE 等其他非 INSERT 请求；`insert_time`/`query_time` 原始单位为微秒，接口统一换算为毫秒。
 - `sampled_at` 在本接口所有指标查询完成后记录，并作为调用方计算窗口速率的采样时间基准；`GetClusterStats`、`GetQueryStats`、`ListRunningQueries`、`ListStorageApps` 的多条指标查询并行执行。
 - `ListRunningQueries` 的 `total` 与 `ListStorageApps` 的 `total` 来自独立的 `COUNT(*)` 查询，与当前页 `items` 不是同一快照，并发变化时两者可能略有差异。
-- `running_query_count` / `ListRunningQueries` 来自集群级 `perf_queries`，包含集群内其他库的查询；当前连接数同样来自集群级 `perf_connections`。
+- `running_query_count` / `ListRunningQueries` 来自集群级 `perf_queries`，包含集群内其他库的操作；`perf_queries` 对应 TDengine `SHOW QUERIES`，收录当前正在进行的写入（INSERT/UPDATE）、查询、删除等操作，因内部 API 命名统称 `QUERIES`，并非仅 SELECT；当前连接数同样来自集群级 `perf_connections`。
 - 通用系统表查询已下沉到 `common/tsdbx`（`DatabaseStorageStats`、`ServerVersion`、`StableNames`、`ListStableMetadata`、`StableDataMetrics`、`ClusterStatus`、`VGroups`、`AppStats`/`AppStatsPage`、`ConnectionCount`、`RunningQuerySummary`、`RunningQueriesAfter`），iecscope 只做协议映射与分页处理；`ListRunningQueries` 使用 `page_size` + `page_token` / `next_page_token` 游标分页，非法或跨接口混用的 token 返回分页参数非法错误；`ListStorageApps` 使用 `page_num` + `page_size` 常规分页。
 - 单个接口各自查询对应系统表，查询失败直接返回错误码，不再用一个总接口吞掉多类指标错误。
 
@@ -1050,7 +1051,7 @@ INTERVAL(1n);
 
 ## 12. 性能与限制
 
-- `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 13 张表，整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；`ListStations` / `ListLinks` 已改为关系库元数据口径，不再查询时序库；
+- `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 12 张表，整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；`ListStations` / `ListLinks` 已改为关系库元数据口径，不再查询时序库；
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
 - **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/装置过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
