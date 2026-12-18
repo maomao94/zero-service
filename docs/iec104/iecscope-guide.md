@@ -176,7 +176,7 @@
 | `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
 | `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
 
-> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints`、`ListStations`、`ListLinks` 走关系库元数据口径，不接受 `point_type` 过滤。
+> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints` 走关系库元数据口径，支持 `point_types` 多选过滤；`ListStations`、`ListLinks` 为聚合目录接口，不接受点位类型过滤。
 >
 > **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
@@ -298,7 +298,7 @@ LIMIT 1;
 **能做什么**
 
 - 组态页面选点、点位管理；
-- 按站点/装置/设备/业务类型列出点位映射；
+- 按站点/装置/设备/业务类型/点位类型列出点位映射；
 - 拿到 `point_id` 后再查曲线或最新值。
 
 > 该接口已从时序库切换为**关系库点位映射口径**，返回的是 `iec_device_point_mapping` 配置行，不是 TDengine 子表；因此不受“点位未落库就不会出现”的限制。
@@ -313,15 +313,17 @@ LIMIT 1;
 | `point_ids` | 点位多选，最多 200 个；优先级高于 `keyword` |
 | `device_id` | 单个业务设备过滤，可选；优先级低于 `device_ids` |
 | `business_type` | 业务类型编码过滤，可选 |
+| `point_types` | 点位类型多选过滤，可选，最多 20 个，取值为 `PointType` 枚举（与消息体 `pointType` 同一套编号）；为空表示全部类型 |
 | `keyword` | 点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，可选 |
 | `page_size` | 每页条数，默认 50，最大 200 |
 | `page_num` | 页码，从 1 开始 |
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
+- `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
 - `point_id` 允许为空（等待首个 ASDU 回填），正常情况下映射创建后即由 `link_id + coa + ioa` 推导；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
@@ -333,7 +335,7 @@ SELECT m.id, m.create_time, m.update_time,
        m.station AS station_id, m.link_key, m.link_id,
        m.host, m.port, m.point_id, m.coa, m.ioa,
        m.device_id, d.device_name, m.point_name,
-       m.business_type, m.enable_push, m.description,
+       m.business_type, m.point_type, m.enable_push, m.description,
        m.ext_1, m.ext_2, m.ext_3, m.ext_4, m.ext_5
 FROM iec_device_point_mapping m
 LEFT JOIN iec_device d
@@ -343,6 +345,7 @@ WHERE m.station = '<station_id>'              -- 可选
   AND m.device_id IN ('<device1>', '<device2>') -- 可选，优先于单设备过滤
   AND m.point_id IN ('<id1>', '<id2>')        -- 可选，优先于 keyword
   AND m.business_type = '<type>'              -- 可选
+  AND m.point_type IN (1, 2, 7)               -- 可选，点位类型多选
   AND (m.point_id LIKE '%<kw>%' OR m.point_name LIKE '%<kw>%'
        OR m.device_id LIKE '%<kw>%'
        OR d.device_name LIKE '%<kw>%')        -- 可选

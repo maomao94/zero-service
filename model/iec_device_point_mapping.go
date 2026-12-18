@@ -46,6 +46,8 @@ type IecDevicePointMapping struct {
 	Ioa          int            `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
 	DeviceId     string         `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;index:idx_iec_device_point_mapping_station_binding,priority:4;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
 	BusinessType string         `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
+	// PointType 点位类型，与消息体 pointType 同一套编号；首次 ASDU 到达初始化映射时写入。
+	PointType int `gorm:"column:point_type;not null;default:0;index:idx_iec_device_point_mapping_point_type;comment:点位类型（业务汇总分类），与消息体 pointType 同一套编号，0 表示未指定" json:"point_type"`
 	// PointName 点位名称，通过点位维护接口（UpdatePointMapping）维护。
 	// 仅存关系库，不落时序库：改名属于常态，写快照会让同一份历史数据前后名称不一致。
 	PointName   string         `gorm:"column:point_name;size:128;default:'';comment:点位名称，监控平台维护" json:"point_name"`
@@ -116,14 +118,15 @@ func (m *IecDevicePointMapping) applyAssignmentDefaults() {
 
 // PointMappingSeed 首个 ASDU 到达时用于补建映射的最小信息。
 type PointMappingSeed struct {
-	Station string
-	LinkKey string
-	LinkId  string
-	Host    string
-	Port    int
-	Coa     int
-	Ioa     int
-	PointId string
+	Station   string
+	LinkKey   string
+	LinkId    string
+	Host      string
+	Port      int
+	Coa       int
+	Ioa       int
+	PointId   string
+	PointType int
 }
 
 // DevicePointMappingFilter 分页筛选条件。
@@ -146,6 +149,8 @@ type DevicePointMappingFilter struct {
 	DeviceIds []string
 	// PointIds 点位 ID 多选，优先级高于 Keyword。
 	PointIds []string
+	// PointTypes 点位类型多选，空表示不过滤。
+	PointTypes []int
 }
 
 type DevicePointMappingStore struct {
@@ -317,6 +322,9 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	}
 	if filter.BusinessType != "" {
 		db = db.Where("business_type = ?", filter.BusinessType)
+	}
+	if len(filter.PointTypes) > 0 {
+		db = db.Where("point_type IN ?", filter.PointTypes)
 	}
 	if filter.DeptCode != "" {
 		db = db.Where("dept_code = ?", filter.DeptCode)
@@ -570,6 +578,7 @@ func (s *DevicePointMappingStore) CreatePm(ctx context.Context, seed PointMappin
 		Ioa:          seed.Ioa,
 		DeviceId:     util.Unassigned,
 		BusinessType: util.Unassigned,
+		PointType:    seed.PointType,
 		EnablePush:   1,
 	}
 	if err := s.db.WithContext(ctx).Create(mapping).Error; err != nil {
