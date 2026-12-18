@@ -54,64 +54,6 @@ func TestCreatePmFillsAssignmentDefaults(t *testing.T) {
 	}
 }
 
-func TestCreatePmPersistsPointType(t *testing.T) {
-	store := newPointMappingTestStore(t)
-	ctx := context.Background()
-
-	mapping, err := store.CreatePm(ctx, PointMappingSeed{
-		Station:   "station-1",
-		LinkKey:   "link-1",
-		Coa:       1,
-		Ioa:       100,
-		PointType: 7,
-	})
-	if err != nil {
-		t.Fatalf("CreatePm error = %v", err)
-	}
-	if mapping.PointType != 7 {
-		t.Fatalf("PointType = %d, want 7", mapping.PointType)
-	}
-
-	var got IecDevicePointMapping
-	if err := store.db.WithContext(ctx).Where("id = ?", mapping.Id).First(&got).Error; err != nil {
-		t.Fatalf("find mapping error = %v", err)
-	}
-	if got.PointType != 7 {
-		t.Fatalf("persisted point_type = %d, want 7", got.PointType)
-	}
-}
-
-func TestFindPageFiltersPointTypes(t *testing.T) {
-	store := newPointMappingTestStore(t)
-	ctx := context.Background()
-
-	for i, pointType := range []int{1, 2, 7} {
-		if _, err := store.Create(ctx, &IecDevicePointMapping{
-			Station: "station-1", LinkKey: "link-1", Coa: 1, Ioa: i + 1, PointType: pointType,
-		}); err != nil {
-			t.Fatalf("create mapping pointType=%d error = %v", pointType, err)
-		}
-	}
-
-	rows, total, err := store.FindPage(ctx, DevicePointMappingFilter{
-		Station:    "station-1",
-		PointTypes: []int{1, 7},
-	}, 1, 20)
-	if err != nil {
-		t.Fatalf("FindPage error = %v", err)
-	}
-	if total != 2 || len(rows) != 2 {
-		t.Fatalf("FindPage total=%d len=%d, want 2/2", total, len(rows))
-	}
-	got := map[int]bool{}
-	for i := range rows {
-		got[rows[i].PointType] = true
-	}
-	if !got[1] || !got[7] || got[2] {
-		t.Fatalf("filtered point types = %+v, want {1,7}", got)
-	}
-}
-
 func TestToPointMappingFillsAssignmentDefaults(t *testing.T) {
 	pm := (&IecDevicePointMapping{}).ToPointMapping()
 	if pm.DeviceId != util.Unassigned || pm.BusinessType != util.Unassigned {

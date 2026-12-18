@@ -851,8 +851,6 @@ message ListPointsReq {
   string business_type = 6 [json_name = "businessType"];
   // 关键字：点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，可选，优先级低于 point_ids。
   string keyword = 7 [json_name = "keyword"];
-  // 点位类型多选过滤，可选；为空表示全部类型，最多 20 个。
-  repeated PointType point_types = 8 [json_name = "pointTypes"];
   // 每页条数，默认 50，最大 200。
   int64 page_size = 100 [json_name = "pageSize"];
   // 页码，从 1 开始。
@@ -1635,22 +1633,20 @@ message PointMappingItem {
   string point_name = 17 [json_name = "pointName"];
   // 业务类型编码。
   string business_type = 18 [json_name = "businessType"];
-  // 点位类型，来自点位映射表 point_type；0 表示未指定。
-  PointType point_type = 19 [json_name = "pointType"];
   // 是否允许推送：0-不允许，1-允许。
-  int32 enable_push = 20 [json_name = "enablePush"];
+  int32 enable_push = 19 [json_name = "enablePush"];
   // 备注。
-  string description = 21 [json_name = "description"];
+  string description = 20 [json_name = "description"];
   // 扩展字段1，来自点位映射表 ext_1。
-  string ext1 = 22 [json_name = "ext1"];
+  string ext1 = 21 [json_name = "ext1"];
   // 扩展字段2，来自点位映射表 ext_2。
-  string ext2 = 23 [json_name = "ext2"];
+  string ext2 = 22 [json_name = "ext2"];
   // 扩展字段3，来自点位映射表 ext_3。
-  string ext3 = 24 [json_name = "ext3"];
+  string ext3 = 23 [json_name = "ext3"];
   // 扩展字段4，来自点位映射表 ext_4。
-  string ext4 = 25 [json_name = "ext4"];
+  string ext4 = 24 [json_name = "ext4"];
   // 扩展字段5，来自点位映射表 ext_5。
-  string ext5 = 26 [json_name = "ext5"];
+  string ext5 = 25 [json_name = "ext5"];
 }
 
 // ListTablesReq 超表目录请求。

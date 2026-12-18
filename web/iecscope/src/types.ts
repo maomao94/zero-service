@@ -199,7 +199,6 @@ export interface PointMappingItem {
   deviceName: string
   pointName: string
   businessType: string
-  pointType: PointType
   enablePush: number
   description: string
   ext1?: string
@@ -664,8 +663,6 @@ export interface ListPointsReq {
   pointIds?: string[]
   deviceId?: string
   businessType?: string
-  /** 点位类型多选过滤；为空表示全部类型。 */
-  pointTypes?: PointType[]
   keyword?: string
   pageSize?: number
   pageNum?: number

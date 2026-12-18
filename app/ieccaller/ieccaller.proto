@@ -255,15 +255,13 @@ message PbDevicePointMapping {
   string point_name = 16 [json_name = "pointName"];
   // 业务类型编码，来自 iec_business_type.code。
   string business_type = 17 [json_name = "businessType"];
-  // 点位类型，与消息体 pointType 同一套编号；0 表示未指定。
-  int32 point_type = 18 [json_name = "pointType"];
-  string ext1 = 19 [json_name = "ext1"];
-  string ext2 = 20 [json_name = "ext2"];
-  string ext3 = 21 [json_name = "ext3"];
-  string ext4 = 22 [json_name = "ext4"];
-  string ext5 = 23 [json_name = "ext5"];
-  int32 enable_push = 24 [json_name = "enablePush"];
-  string description = 25 [json_name = "description"];
+  string ext1 = 18 [json_name = "ext1"];
+  string ext2 = 19 [json_name = "ext2"];
+  string ext3 = 20 [json_name = "ext3"];
+  string ext4 = 21 [json_name = "ext4"];
+  string ext5 = 22 [json_name = "ext5"];
+  int32 enable_push = 23 [json_name = "enablePush"];
+  string description = 24 [json_name = "description"];
 }
 
 message QueryPointMappingByIdReq {
@@ -303,8 +301,6 @@ message PageListPointMappingReq {
   repeated string device_ids = 10 [json_name = "deviceIds"];
   // 点位 ID 多选，最多 200 个；优先级高于 point_id。
   repeated string point_ids = 11 [json_name = "pointIds"];
-  // 点位类型多选，与消息体 pointType 同一套编号，最多 20 个。
-  repeated int32 point_types = 12 [json_name = "pointTypes"];
   // 页码，从 1 开始。
   int64 page_num = 100 [json_name = "pageNum"];
   // 每页条数。

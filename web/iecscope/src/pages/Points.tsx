@@ -6,8 +6,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { PointMappingItem, StationItem, LinkItem, TableSummary } from '../types'
-import { PointType, pointTypeLabel } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -22,7 +21,6 @@ export function PointsPage(props: Props) {
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
-  const [pointTypes, setPointTypes] = useState<PointType[]>([])
   const [keyword, setKeyword] = useState('')
   const [items, setItems] = useState<PointMappingItem[]>([])
   const [total, setTotal] = useState(0)
@@ -133,7 +131,6 @@ export function PointsPage(props: Props) {
           deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
           pointIds: pointIds.length > 0 ? pointIds : undefined,
           businessType: businessType || undefined,
-          pointTypes: pointTypes.length > 0 ? pointTypes : undefined,
           keyword: keyword || undefined,
           pageSize: actualSize,
           pageNum: page,
@@ -414,13 +411,6 @@ export function PointsPage(props: Props) {
       render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : ''),
     },
     {
-      title: '点位类型',
-      dataIndex: 'pointType',
-      key: 'pointType',
-      width: 160,
-      render: (value?: PointType) => (value ? pointTypeLabel(value) : '-'),
-    },
-    {
       title: '场站',
       dataIndex: 'stationId',
       key: 'stationId',
@@ -638,14 +628,6 @@ export function PointsPage(props: Props) {
               allowClear
               showSearch
               options={bizTypes.map((bt) => ({ label: `${bt.name} (${bt.code})`, value: bt.code }))}
-            />
-            <PointTypeMultiSelect
-              value={pointTypes}
-              onChange={setPointTypes}
-              placeholder="点位类型（可多选）"
-              style={{ width: 280 }}
-              allowClear
-              maxCount={20}
             />
             <PointSelect
               settings={props.settings}
