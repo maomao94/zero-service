@@ -32,11 +32,12 @@ func newDevicePushServiceContext(t *testing.T) (ServiceContext, *fakeMqttClient,
 func createTestMapping(t *testing.T, db *gormx.DB, deviceID string) {
 	t.Helper()
 	mapping := &model.IecDevicePointMapping{
-		Station:  testStationID,
-		LinkKey:  "link-1",
-		Coa:      1,
-		Ioa:      int(testIoa),
-		DeviceId: deviceID,
+		Station:   testStationID,
+		LinkKey:   "link-1",
+		Coa:       1,
+		Ioa:       int(testIoa),
+		DeviceId:  deviceID,
+		PointType: 1,
 	}
 	if err := db.WithContext(context.Background()).Create(mapping).Error; err != nil {
 		t.Fatalf("create mapping: %v", err)
@@ -74,6 +75,47 @@ func TestPushASDUSkipsWhenConfiguredDeviceMissing(t *testing.T) {
 	createTestMapping(t, db, "device-1")
 
 	data := newDeviceTestMsgBody()
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	if topics := fake.topics(); len(topics) != 0 {
+		t.Fatalf("topics = %v, want none", topics)
+	}
+	if data.Pm != nil {
+		t.Fatalf("Pm = %+v, want nil", data.Pm)
+	}
+}
+
+// 首次收到 ASDU 自动初始化映射时留存当前点位类型。
+func TestPushASDUAutoInitMappingStoresPointType(t *testing.T) {
+	svcCtx, fake, _ := newDevicePushServiceContext(t)
+
+	data := newDeviceTestMsgBody()
+	data.PointType = 7
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost})
+	query, ok, err := svcCtx.DevicePointMappingStore.FindCacheOneByPointID(context.Background(), data.PointId)
+	if err != nil || !ok {
+		t.Fatalf("FindCacheOneByPointID = (%v, %v)", ok, err)
+	}
+	if query.PointType != 7 {
+		t.Fatalf("mapping PointType = %d, want 7", query.PointType)
+	}
+}
+
+// 已存在点位类型不匹配：忽略本次推送，不产生任何通道输出。
+func TestPushASDUSkipsWhenPointTypeMismatch(t *testing.T) {
+	svcCtx, fake, db := newDevicePushServiceContext(t)
+	createTestMapping(t, db, util.Unassigned)
+
+	data := newDeviceTestMsgBody()
+	data.PointType = 7
 	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
 		t.Fatalf("PushASDU failed: %v", err)
 	}

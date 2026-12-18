@@ -62,6 +62,21 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 	if len(pointIds) > 200 {
 		return nil, paramInvalid("pointIds 最多 200 个")
 	}
+	// 点位类型多选验证（最多 20 个）
+	if len(in.GetPointTypes()) > 20 {
+		return nil, paramInvalid("pointTypes 最多 20 个")
+	}
+	var pointTypes []int
+	if len(in.GetPointTypes()) > 0 {
+		infos, typeErr := typesFromList(in.GetPointTypes())
+		if typeErr != nil {
+			return nil, typeErr
+		}
+		pointTypes = make([]int, 0, len(infos))
+		for _, info := range infos {
+			pointTypes = append(pointTypes, int(info.pointType))
+		}
+	}
 
 	filter := model.DevicePointMappingFilter{
 		Station:      station,
@@ -71,6 +86,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 		Keyword:      strings.TrimSpace(in.GetKeyword()),
 		DeviceIds:    deviceIds,
 		PointIds:     pointIds,
+		PointTypes:   pointTypes,
 	}
 	rows, total, err := l.svcCtx.DevicePointMappingStore.FindPage(l.ctx, filter, int64(pageNum), int64(pageSize))
 	if err != nil {
@@ -100,6 +116,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 			DeviceName:   pm.DeviceName,
 			PointName:    pm.PointName,
 			BusinessType: pm.BusinessType,
+			PointType:    iecscope.PointType(m.PointType),
 			EnablePush:   int32(m.EnablePush),
 			Description:  m.Description.String,
 			Ext1:         pm.Ext1,

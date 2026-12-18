@@ -378,6 +378,7 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 			Ioa:        int(testIoa),
 			DeviceId:   "device-1",
 			PointName:  "测试点位",
+			PointType:  1,
 			EnablePush: 1,
 			Ext1:       sql.NullString{String: "alarm", Valid: true},
 		}); err != nil {

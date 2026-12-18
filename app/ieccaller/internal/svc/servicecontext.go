@@ -177,14 +177,15 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 	if !exist {
 		// 首次遇到该点位：直接入库并写入缓存，后续推送不再查库。
 		query, err = svc.DevicePointMappingStore.CreatePm(ctx, model.PointMappingSeed{
-			Station: data.Station,
-			LinkKey: data.LinkKey,
-			LinkId:  data.LinkId,
-			Host:    data.Host,
-			Port:    data.Port,
-			Coa:     int(data.Coa),
-			Ioa:     int(ioa),
-			PointId: data.PointId,
+			Station:   data.Station,
+			LinkKey:   data.LinkKey,
+			LinkId:    data.LinkId,
+			Host:      data.Host,
+			Port:      data.Port,
+			Coa:       int(data.Coa),
+			Ioa:       int(ioa),
+			PointId:   data.PointId,
+			PointType: data.PointType,
 		})
 		if err != nil {
 			return fmt.Errorf("point mapping ensure failed: %w", err)
@@ -193,6 +194,12 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 	if query != nil {
 		if query.EnablePush != 1 {
 			logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
+			return nil
+		}
+		// 推送前校验点位类型，不一致时跳过推送并打印 error 日志。
+		if query.PointType != data.PointType {
+			logx.WithContext(ctx).Errorf("point type mismatch, skip push | 点位类型与映射记录不一致，跳过推送, pointId: %s, station: %s, storedPointType: %d, pointType: %d, asduTypeId: %d, msgId: %s",
+				data.PointId, data.Station, query.PointType, data.PointType, data.AsduTypeId, data.MsgId)
 			return nil
 		}
 		// 未配置设备：直接推送，Pm 里设备信息为空。
