@@ -9,13 +9,13 @@ import (
 
 // OpenAppSecret 开放平台应用密钥：Basic 密码保存摘要，签名密钥加密保存。
 type OpenAppSecret struct {
+	gormx.TimeMixin
+	gormx.IDModel
 	AppId         string    `gorm:"column:app_id;type:varchar(40);index:idx_open_app_secret_app_status;comment:应用ID"`
 	SecretHash    string    `gorm:"column:secret_hash;type:char(64);comment:sha256(secret)"`
 	SignKeyCipher string    `gorm:"column:sign_key_cipher;type:text;comment:加密后的HMAC签名密钥"`
 	Status        int       `gorm:"column:status;default:1;index:idx_open_app_secret_app_status;comment:状态 1-生效 2-待失效 3-已失效"`
 	ExpireAt      time.Time `gorm:"column:expire_at;comment:失效时间"`
-	gormx.TimeMixin
-	gormx.IDModel
 }
 
 func (OpenAppSecret) TableName() string { return "open_app_secret" }
