@@ -36,11 +36,17 @@ func (l *CreateDeviceLogic) CreateDevice(in *ieccaller.CreateDeviceReq) (*ieccal
 	if station == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "station 不能为空")
 	}
+	if err := util.ValidateTopicSegment("station", station, util.StationMaxBytes); err != nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
+	}
 	if deviceID == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "deviceId 不能为空")
 	}
 	if deviceID == util.Unassigned {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "deviceId 不能使用保留值 %s", util.Unassigned)
+	}
+	if err := util.ValidateTopicSegment("deviceId", deviceID, util.DeviceIDMaxBytes); err != nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
 	}
 
 	// 创建人/更新人取自调用上下文（用户或开放平台应用）。

@@ -547,7 +547,12 @@ export function DevicesPage(props: Props) {
             rules={[
               { required: true, message: '请输入设备ID' },
               { max: 64, message: '设备ID长度不能超过64个字符' },
+              {
+                pattern: /^[^\u0000-\u001f\u007f-\u009f\s/+#{}]+$/,
+                message: '设备ID不能包含空白、/、+、#、{、}、控制字符等非法字符',
+              },
             ]}
+            extra="设备ID会用于 MQTT topic 拼接：1~64 字节，不能包含空白、/、+、#、{、} 及控制字符"
           >
             <Input placeholder="设备ID（站点内唯一）" disabled={modalMode === 'edit'} />
           </Form.Item>

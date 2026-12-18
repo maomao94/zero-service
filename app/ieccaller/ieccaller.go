@@ -37,8 +37,8 @@ func main() {
 
 	var c config.Config
 	conf.MustLoad(*configFile, &c)
-	// link_key 是链路身份锚点，启动期校验必填且唯一，避免 link_id 碰撞。
-	logx.Must(c.ValidateLinkKeys())
+	// 启动期强校验从站配置：link_key 必填且唯一，station/host/port 等字段合法。
+	logx.Must(c.ValidateIecServerConfigs())
 	proc.SetTimeToForceQuit(c.GracePeriod)
 	ctx := svc.NewServiceContext(c)
 	// serviceGroup.Stop() 先停采集与 RPC，随后由 ctx.Close() 刷写推送队列并关闭 MQTT。
@@ -46,7 +46,7 @@ func main() {
 
 	// Print Go version
 	tool.PrintGoVersion()
-	zrpc.DontLogClientContentForMethod(streamevent.StreamEvent_PushChunkAsdu_FullMethodName)
+	zrpc.DontLogClientContentForMethod(streamevent.StreamEvent_ReceiveChunkAsdu_FullMethodName)
 
 	s := zrpc.MustNewServer(c.RpcServerConf, func(grpcServer *grpc.Server) {
 		ieccaller.RegisterIecCallerServer(grpcServer, server.NewIecCallerServer(ctx))

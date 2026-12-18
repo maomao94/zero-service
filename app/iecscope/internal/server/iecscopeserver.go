@@ -179,13 +179,13 @@ func (s *IecScopeServer) GetWriteStats(ctx context.Context, in *iecscope.GetWrit
 	return l.GetWriteStats(in)
 }
 
-// 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+// 查询统计：连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总（perf_apps + perf_connections + perf_queries）。
 func (s *IecScopeServer) GetQueryStats(ctx context.Context, in *iecscope.GetQueryStatsReq) (*iecscope.GetQueryStatsRes, error) {
 	l := logic.NewGetQueryStatsLogic(ctx, s.svcCtx)
 	return l.GetQueryStats(in)
 }
 
-// 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+// 当前正在执行的 SQL/操作列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
 func (s *IecScopeServer) ListRunningQueries(ctx context.Context, in *iecscope.ListRunningQueriesReq) (*iecscope.ListRunningQueriesRes, error) {
 	l := logic.NewListRunningQueriesLogic(ctx, s.svcCtx)
 	return l.ListRunningQueries(in)

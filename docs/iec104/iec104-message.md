@@ -11,7 +11,7 @@
 ### 1.1 基础协议
 
 - **传输协议**：IEC 60870-5-104
-- **传输载体**：Kafka Topic、MQTT Topic、gRPC 流式事件
+- **传输载体**：Kafka Topic、MQTT Topic、gRPC 流式事件（`StreamEvent.ReceiveChunkAsdu`）
 - **数据格式**：JSON
 - **编码格式**：UTF-8
 - **时间格式**：`YYYY-MM-DD HH:mm:ss.SSSSSS`，UTC+8 时区
@@ -66,7 +66,7 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `msgId` | string | 消息 ID，由 ieccaller 为每条信息体生成。 |
-| `station` | string | 业务站点标识，必填，来自 `IecServerConfig[].Station`。 |
+| `station` | string | 业务站点标识，必填，来自 `IecServerConfig[].Station`；会渲染进 MQTT topic，须为 1~64 字节合法 UTF-8，不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符。 |
 | `linkKey` | string | 链路业务键，来自 `IecServerConfig[].LinkKey`；稳定身份锚点，host/port 变更时保持不变。 |
 | `linkId` | string | 链路技术标识，`h + base36(link_key)`，由采集侧根据 link_key 计算。 |
 | `pointId` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`（明文十进制）。 |
@@ -199,7 +199,7 @@ device_123/alarm/M_SP_NA_1
 | `create_time` / `update_time` | timestamp | 创建/更新时间。 |
 | `delete_time` / `is_deleted` | timestamp / int | 旧系统兼容软删除字段，查询只返回 `is_deleted=0` 的记录。 |
 | `create_user` / `update_user` / `dept_code` | string | 审计与机构字段。创建/更新时 `create_user`、`update_user` 由服务端从 gRPC metadata 身份自动写入（`user-id`，开放平台经 opengtw/openapi 调用时为 `app-id`），删除时写入 `update_user`；`dept_code` 由调用方传入。 |
-| `station` | string | 业务站点标识，必填非空，仅用于筛选/展示，不参与唯一键。 |
+| `station` | string | 业务站点标识，必填非空，仅用于筛选/展示，不参与唯一键；会渲染进 MQTT topic，1~64 字节且不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符，启动配置与维护接口均强校验。 |
 | `link_key` | string | 链路业务键，必填非空，用户手动维护的稳定身份锚点；首次收到该点位 ASDU 时由采集侧从首条 ASDU 的 `linkKey` 补建映射。 |
 | `link_id` | string | 链路技术标识，必填，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
 | `host` | string | 从站 IP 或域名，必填非空；可通过 `UpdatePointMapping` 编辑。 |
@@ -207,7 +207,7 @@ device_123/alarm/M_SP_NA_1
 | `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`；由地址自动推导，允许 NULL 等待首个 ASDU 回填。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
-| `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。 |
+| `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。非保留值须为 1~64 字节合法 UTF-8，不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符；入站消费侧遇到非法 `pm.deviceId` 会回落 `__unassigned__`。 |
 | `point_name` | string | 点位名称，映射到 `pm.pointName`；由点位维护接口维护，仅存关系库，不落时序库；最长 128 字符；iecscope `ListPoints` 的 `keyword` 会同时匹配该字段，记录与统计接口按 `point_id` 实时回填。未配置时为空字符串。 |
 | `business_type` | string | 业务类型编码，关联 `iec_business_type.code`，映射到 `pm.businessType` 与 TDengine `tag_business_type`；未配置时统一补为 `__unassigned__`。 |
 | `point_type` | int | 点位类型，与消息体 `pointType` 同一套编号；首次收到 ASDU 自动创建映射时留存当前类型；历史记录为 `0` 时推送会用当前合法类型幂等回填；已记录非 `0` 且与后续推送类型不匹配时，跳过推送并打印 error 日志。 |
@@ -232,7 +232,7 @@ device_123/alarm/M_SP_NA_1
 | --- | --- |
 | Kafka | 整篇 JSON 作为消息 value，`body`、`metaData` 是 JSON 对象。 |
 | MQTT | 整篇 JSON 作为 payload，`body`、`metaData` 是 JSON 对象。 |
-| gRPC | `streamevent.MsgBody`；`body` 落入 `bodyRaw`、`metaData` 落入 `metaDataRaw`，两者均为 **JSON 文本字符串**。 |
+| gRPC | 通过 `StreamEvent.ReceiveChunkAsdu` 接收 `repeated streamevent.MsgBody`；`body` 落入 `bodyRaw`、`metaData` 落入 `metaDataRaw`，两者均为 **JSON 文本字符串**。 |
 
 `bodyRaw` 中的文本与第 2 节 Body 结构体一一对应，消费方按需二选一解析：
 

@@ -28,6 +28,20 @@ func (c Config) ValidateLinkKeys() error {
 	return nil
 }
 
+// ValidateIecServerConfigs 在启动期强校验全部从站配置，包含 station、host、port、linkKey 与 timeZone。
+// station 会参与 MQTT topic 渲染，非法值必须在配置加载阶段直接拒绝，不能仅在运行期跳过 topic。
+func (c Config) ValidateIecServerConfigs() error {
+	if err := c.ValidateLinkKeys(); err != nil {
+		return err
+	}
+	for i, server := range c.IecServerConfig {
+		if err := server.ClientConfig.Validate(); err != nil {
+			return fmt.Errorf("IecServerConfig[%d] invalid: %w", i, err)
+		}
+	}
+	return nil
+}
+
 type IecServerConfig struct {
 	client.ClientConfig
 	IcCoaList       []uint16 `json:",optional"`
@@ -61,7 +75,7 @@ type Config struct {
 
 	// DB 关系库连接配置，必填；点位映射、设备与业务类型维护都依赖关系库。
 	DB gormx.Config
-	// PushAsduChunkBytes 是 gRPC PushChunkAsdu 的单批字节上限；未配置时默认 1048576 字节（1MB），约 1700~2500 条 ASDU。
+	// PushAsduChunkBytes 是 gRPC ReceiveChunkAsdu 的单批字节上限；未配置时默认 1048576 字节（1MB），约 1700~2500 条 ASDU。
 	PushAsduChunkBytes int `json:",default=1048576"` // 1MB（1048576 字节）
 	// PushAsduFlushInterval 是 gRPC 最大攒批延迟；未配置时默认 200ms。
 	PushAsduFlushInterval time.Duration `json:",default=200ms"`

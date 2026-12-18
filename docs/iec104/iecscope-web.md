@@ -57,7 +57,7 @@
 | 曲线分析 | 选择数据类型与最多 5 个点位同图对比、降采样、CSV 导出 | `querySeries` |
 | 原始记录 | 每个 Tab 独立筛选，按类型查单/多点位或整类历史记录，支持传送原因与主值三态/开闭区间筛选、动态列、游标分页 | `queryRecords` |
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
-| 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、当前查询、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
+| 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、正在执行的 SQL、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
 | SQL 管理器 | 只读 SQL、对象树、表结构、执行历史 | `queryRaw`、`listTables`、`describeTable` |
 | 数据字典 | 点位类型、ASDU、品质、状态、命令枚举 | `getDataDictionary` |
@@ -108,7 +108,7 @@
 - 三种删除按钮通过不同图标与二次确认框区分：删除点位（行图标）、清空子表数据（清空图标）、删除点表（删表/列图标）；
 - **批量清空缓存**：只清理 ieccaller 内存中的点位缓存，不删除任何时序数据；
 - **重置**：清空场站、装置、设备、业务类型、点位类型、点位 ID 与关键字等筛选条件并清空当前结果，不自动发起查询；
-- **新增点位**：通过 ieccaller 的创建接口补充点位，可填写点位名称（可选，最长 128 字符），`link_id` / `point_id` 由业务键与 COA/IOA 推导。
+- **新增点位**：通过 ieccaller 的创建接口补充点位，可填写点位名称（可选，最长 128 字符），`link_id` / `point_id` 由业务键与 COA/IOA 推导；设备ID选择区提示其会用于 MQTT topic 拼接，不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符。
 
 ### 5.2 悬浮详情与复制
 
@@ -126,7 +126,7 @@
 
 ### 5.3 设备与业务类型
 
-- **设备管理**：按场站、装置（多选）、设备 ID（多选）、点位（多选）和关键字筛选设备，列表使用服务端分页；从站点/装置详情跳转时自动带入当前站点/装置筛选；筛选条件变化不会自动查询，必须主动点击「查询」才发起请求；支持重置筛选、新增、编辑、删除和批量清空缓存；设备详情关联点位表展示点位ID、点位名称、点位类型、业务类型与更新时间；删除存在关联点位的设备会被拒绝；
+- **设备管理**：按场站、装置（多选）、设备 ID（多选）、点位（多选）和关键字筛选设备，列表使用服务端分页；从站点/装置详情跳转时自动带入当前站点/装置筛选；筛选条件变化不会自动查询，必须主动点击「查询」才发起请求；支持重置筛选、新增、编辑、删除和批量清空缓存；设备详情关联点位表展示点位ID、点位名称、点位类型、业务类型与更新时间；删除存在关联点位的设备会被拒绝；新增设备时前端校验设备ID长度（1~64 字符）及字符合法性（不能包含空白、`/`、`+`、`#`、`{`、`}` 和控制字符），表单下方提供 MQTT topic 拼接提示，后端同样强校验；
 - **业务类型**：维护业务类型编码与名称、启停状态；编码创建后不可修改。
 
 <div align="center">
@@ -194,18 +194,18 @@
 
 ## 8. 存储运维
 
-存储运维页展示 TDengine 存储容量、运行态吞吐/查询指标、集群节点状态、当前执行中的查询与接入应用明细，按场景分别调用独立接口。
+存储运维页展示 TDengine 存储容量、运行态吞吐/查询指标、集群节点状态、正在执行的 SQL 与接入应用明细，按场景分别调用独立接口。
 
 - **存储容量**：数据库信息与磁盘占用明细来自 `getStorageStats`，超表列/标签与子表数量来自 `listStableStats`，开启「统计数据量」或点击行内「统计」时再调用 `getStableDataMetrics` 扫描数据块生成数据量对比图；每行「清空数据」执行 `DELETE FROM <stable>`，保留结构/标签/点位配置，需逐字输入超表名确认；
 - **运行态指标**：写入/查询汇总来自 `getWriteStats`、`getQueryStats`，默认随页面加载，支持「自动刷新 1s」；只返回 `performance_schema.perf_apps` 原始累计值，服务端无状态，最近速率由前端按最近 1 分钟滑动窗口对累计值和各自 `sampledAt` 做差计算（与 go-zero `stat.Metrics` 默认 1 分钟 QPS 统计周期一致，避免 `perf_apps` 批量刷新导致按秒差分出现 0 与尖峰交替；写入 TPS = Δinsert_req/Δt；查询 QPS = Δquery_request_count/Δt，其中 `query_request_count = total_req - insert_req` 不钳制负值，`perf_apps` 两个累计字段固定起点差值在差分中抵消），启动阶段及计数重启后累计满 5 秒采样才开始显示，不足 1 分钟时按实际可用窗口计算；
 - **速率曲线**：前端保留当前页面最近 30 分钟（约 1800 点）的写入行/s、写入字节/s、写入请求/s、查询请求/s、返回字节/s、查询耗时 ms/s 速率历史，全部指标统一按最近 1 分钟滑动窗口计算，可在「速率曲线（最近 30 分钟）」卡片切换指标查看，曲线以增量动画平滑更新；支持时间轴滚轮/拖拽缩放、底部滑块选择时间段，双击或「重置缩放」恢复完整窗口；开启自动刷新后每秒持续采样，每次追加采样时按时间窗口丢弃超过 30 分钟的过期采样，避免内存与图表数据无限增长；数据仅在当前页面内存中保存，刷新页面或切换连接设置后重新累积；
 - **集群与节点**：集群信息、DNode/MNode 列表和当前库 VGroup 状态（`getClusterStats`），页面进入或手动刷新加载；
-- **当前执行中的查询**：进入页面时初始化调用 `listRunningQueries`（默认 `pageSize=10`，游标分页，底部提供「上一页 / 下一页」、每页条数选择与页码/总数展示），也可点击「刷新查询」手动刷新，按已执行时长从长到短展示 SQL、阶段和耗时，用于慢查询/卡查询排查；
+- **正在执行的 SQL**：进入页面时初始化调用 `listRunningQueries`（默认 `pageSize=10`，游标分页，底部提供「上一页 / 下一页」、每页条数选择与页码/总数展示），也可点击「刷新 SQL」手动刷新，按已执行时长从长到短展示 SQL、阶段和耗时，用于慢 SQL/卡执行排查；数据源 `performance_schema.perf_queries` 包含进行中的写入（INSERT/UPDATE）、查询与删除等操作，并非仅 SELECT；
 - **接入应用明细**：进入页面时初始化调用 `listStorageApps`（默认 `pageSize=20`、`pageNum=1`，常规分页，表格底部提供页码切换、每页条数选择、快速跳页与总数展示），也可点击「刷新应用」手动刷新，查看各客户端进程的累计写入行数、字节、耗时、请求数、慢查询等原始指标；
 - **初始化加载范围**：进入存储运维页时自动加载除统计数据量（`getStableDataMetrics`）外的全部接口，统计数据量仍需手动开启「统计数据量」开关或点击行内「统计」按需触发。
 
 <div align="center">
-  <img src="../images/iecscope/storage-ops.png" alt="存储运维：TDengine 数据库信息、磁盘占用与超表统计" style="max-width: 92%; height: auto;" />
+  <img src="../images/iecscope/storage-ops.png" alt="存储运维：TDengine 数据库信息、磁盘占用、运行态指标与正在执行的 SQL" style="max-width: 92%; height: auto;" />
 </div>
 
 ## 9. 服务管理（Docker 运维）

@@ -624,6 +624,11 @@ func TestCreatePointMappingValidatesRequiredFields(t *testing.T) {
 		mutate func(*IecDevicePointMapping)
 	}{
 		{"blank station", func(m *IecDevicePointMapping) { m.Station = "  " }},
+		{"station with hash", func(m *IecDevicePointMapping) { m.Station = "station#1" }},
+		{"station with space", func(m *IecDevicePointMapping) { m.Station = "station 1" }},
+		{"device_id with hash", func(m *IecDevicePointMapping) { m.DeviceId = "device#1" }},
+		{"device_id with slash", func(m *IecDevicePointMapping) { m.DeviceId = "device/1" }},
+		{"device_id with space", func(m *IecDevicePointMapping) { m.DeviceId = "device 1" }},
 		{"blank link_key", func(m *IecDevicePointMapping) { m.LinkKey = "  " }},
 		{"blank host", func(m *IecDevicePointMapping) { m.Host = "  " }},
 		{"port zero", func(m *IecDevicePointMapping) { m.Port = 0 }},

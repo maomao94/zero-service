@@ -14,8 +14,8 @@ service StreamEvent {
   rpc ReceiveWSMessage (ReceiveWSMessageReq) returns (ReceiveWSMessageRes);
   // 接收kafka消息
   rpc ReceiveKafkaMessage (ReceiveKafkaMessageReq) returns (ReceiveKafkaMessageRes);
-  // 推送 chunk asdu 104协议消息
-  rpc PushChunkAsdu (PushChunkAsduReq) returns (PushChunkAsduRes);
+  // 接收 chunk asdu 104协议消息
+  rpc ReceiveChunkAsdu (ReceiveChunkAsduReq) returns (ReceiveChunkAsduRes);
   // SocketIO 上行回调标准消息。
   // socketgtw 在连接建立、断开、加入房间和浏览器业务上行时调用该 RPC,
   // 业务服务可根据 event + payload 完成鉴权、房间授权或业务处理。
@@ -84,12 +84,12 @@ message KafkaMessage {
 }
 
 // -------------------- 104协议 --------------------
-message PushChunkAsduReq {
+message ReceiveChunkAsduReq {
   string t_id = 1 [json_name = "tId"]; // 事务（Transaction）的 UUID
   repeated MsgBody msg_body = 2 [json_name = "msgBody"];
 }
 
-message PushChunkAsduRes {
+message ReceiveChunkAsduRes {
 }
 
 // 消息体结构

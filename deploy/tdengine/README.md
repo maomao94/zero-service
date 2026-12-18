@@ -284,7 +284,7 @@ IEC 104 链路支持两套 TDengine 实例，互不重复：
 | 实例 | 写入方 | 说明 |
 | --- | --- | --- |
 | 2.199 | `iecstash`（`Sink.Tsdb`） | 消费 Kafka 后直接批量入库 |
-| 1.213 | `streamevent`（`TaosDB`） | 接收 gRPC `PushChunkAsdu` 后批量入库 |
+| 1.213 | `streamevent`（`TaosDB`） | 接收 gRPC `ReceiveChunkAsdu` 后批量入库 |
 
 两套实例都需执行相同的建库与超表 DDL：
 

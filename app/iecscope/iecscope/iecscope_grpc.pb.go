@@ -135,10 +135,12 @@ type IecScopeClient interface {
 	GetClusterStats(ctx context.Context, in *GetClusterStatsReq, opts ...grpc.CallOption) (*GetClusterStatsRes, error)
 	// 写入统计：perf_apps 原始累计写入计数与耗时（不计算平均延迟/速率）。
 	GetWriteStats(ctx context.Context, in *GetWriteStatsReq, opts ...grpc.CallOption) (*GetWriteStatsRes, error)
-	// 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+	// 查询统计：连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总（perf_apps + perf_connections + perf_queries）。
+	// 注意 perf_queries 包含当前正在执行的写入（INSERT/UPDATE）、查询与删除等 SQL 操作，TDengine 内部统称为 QUERIES。
 	GetQueryStats(ctx context.Context, in *GetQueryStatsReq, opts ...grpc.CallOption) (*GetQueryStatsRes, error)
-	// 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
-	// 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢查询/卡查询排查。
+	// 当前正在执行的 SQL/操作列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+	// 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢 SQL/卡执行排查。
+	// 数据源 performance_schema.perf_queries 包含进行中的写入（INSERT/UPDATE）、查询与删除等操作，并非仅 SELECT。
 	ListRunningQueries(ctx context.Context, in *ListRunningQueriesReq, opts ...grpc.CallOption) (*ListRunningQueriesRes, error)
 	// 接入应用明细：常规分页（page_num/page_size）返回 perf_apps 每个客户端进程的原始累计写入/查询统计。
 	ListStorageApps(ctx context.Context, in *ListStorageAppsReq, opts ...grpc.CallOption) (*ListStorageAppsRes, error)
@@ -567,10 +569,12 @@ type IecScopeServer interface {
 	GetClusterStats(context.Context, *GetClusterStatsReq) (*GetClusterStatsRes, error)
 	// 写入统计：perf_apps 原始累计写入计数与耗时（不计算平均延迟/速率）。
 	GetWriteStats(context.Context, *GetWriteStatsReq) (*GetWriteStatsRes, error)
-	// 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+	// 查询统计：连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总（perf_apps + perf_connections + perf_queries）。
+	// 注意 perf_queries 包含当前正在执行的写入（INSERT/UPDATE）、查询与删除等 SQL 操作，TDengine 内部统称为 QUERIES。
 	GetQueryStats(context.Context, *GetQueryStatsReq) (*GetQueryStatsRes, error)
-	// 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
-	// 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢查询/卡查询排查。
+	// 当前正在执行的 SQL/操作列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+	// 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢 SQL/卡执行排查。
+	// 数据源 performance_schema.perf_queries 包含进行中的写入（INSERT/UPDATE）、查询与删除等操作，并非仅 SELECT。
 	ListRunningQueries(context.Context, *ListRunningQueriesReq) (*ListRunningQueriesRes, error)
 	// 接入应用明细：常规分页（page_num/page_size）返回 perf_apps 每个客户端进程的原始累计写入/查询统计。
 	ListStorageApps(context.Context, *ListStorageAppsReq) (*ListStorageAppsRes, error)

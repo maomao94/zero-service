@@ -64,6 +64,9 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	if deviceID == "" {
 		deviceID = util.Unassigned
 	}
+	if err := util.ValidateTopicSegment("deviceId", deviceID, util.DeviceIDMaxBytes); err != nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
+	}
 	// 非未分配设备时验证设备是否属于对应场站（禁止跨站绑定）。
 	if deviceID != util.Unassigned {
 		// 先查询出原有记录，获取其 station

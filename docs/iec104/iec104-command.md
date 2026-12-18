@@ -255,6 +255,8 @@
 | `ListDevices` / `CreateDevice` / `UpdateDevice` / `DeleteDevice` / `QueryDeviceById` | 业务设备下拉与维护，`(station, deviceId)` 站点内唯一；存在关联点位时拒绝删除。 |
 | `ListBusinessTypes` / `CreateBusinessType` / `UpdateBusinessTypeStatus` | 业务类型字典与维护，`code` 唯一；创建后不可改码或删除，只能启停。 |
 
+> **station / deviceId 合法性**：`CreatePointMapping`、`UpdatePointMapping`、`CreateDevice` 中的 `station` 与 `deviceId` 会渲染进 MQTT topic 单层级，必须为 1~64 字节合法 UTF-8，不能包含空白字符、`/`、`+`、`#`、`{`、`}`、NUL、控制字符或 Unicode 非字符（中文、字母、数字、`-`、`_`、`.`、`:`、`@`、`$`、`%` 等合法）。`station` 在 `IecServerConfig` 启动配置阶段也会强校验，不合法时 ieccaller 直接启动失败。
+
 ## 13. 响应和回执机制
 
 7 个带类型控制命令的 gRPC 响应包含从站回显的命令值（如 `SendSingleCommandRes.value`）。gRPC 调用成功只表示命令已由 ieccaller 发送到本地 IEC 104 client 或已在集群模式下广播给其他实例，不等于设备已执行成功。

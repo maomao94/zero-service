@@ -169,8 +169,8 @@
 | `GetStableDataMetrics` | 按需统计超表数据行数与首末时间（扫描数据块） | 超表数据量对比 |
 | `GetClusterStats` | 集群、DNode/MNode 与当前库 VGroup 状态 | 集群节点拓扑 |
 | `GetWriteStats` | 全部应用汇总的原始写入累计值、耗时 | 写入吞吐 |
-| `GetQueryStats` | 连接数、请求量、慢查询与当前执行查询汇总 | 查询吞吐 |
-| `ListRunningQueries` | 当前执行中的查询与 SQL（游标分页，按执行时长从长到短） | 慢查询/卡查询排查 |
+| `GetQueryStats` | 连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总 | 查询吞吐 |
+| `ListRunningQueries` | 当前正在执行的 SQL/操作与执行信息（游标分页，按执行时长从长到短；`perf_queries` 含写入、查询、删除等） | 慢 SQL/卡执行排查 |
 | `ListStorageApps` | perf_apps 每个接入应用的写入/查询明细（常规分页） | 接入应用排查 |
 | `DeletePointSubtable` | 按超表 + 点位删除单个子表及其数据 | 点位映射页「删除点表」 |
 | `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
@@ -946,8 +946,8 @@ INTERVAL(1n);
 | --- | --- | --- |
 | `GetClusterStats` | `information_schema.ins_cluster` / `ins_dnodes` / `ins_mnodes` / `ins_vgroups` | 集群名称/ID/版本类型/运行时长/授权到期、DNode 列表、MNode 列表与 master、当前业务库 VGroup 状态；变化慢，页面进入或手动刷新即可 |
 | `GetWriteStats` | `performance_schema.perf_apps` 写入字段汇总 | 接入应用数、原始累计 INSERT 请求/行数/字节/耗时；不计算平均延迟/批量/速率 |
-| `GetQueryStats` | `perf_apps` 查询字段 + `perf_connections` + `perf_queries` | 当前连接数、原始累计请求/查询请求（非 INSERT 估算）、返回字节、查询耗时、慢查询数（TDengine 定义 ≥3s）、当前处理中请求、当前执行查询数与最长执行时长；不计算平均延迟/速率 |
-| `ListRunningQueries` | `performance_schema.perf_queries` | 当前执行中的查询明细（SQL、应用、用户、已执行毫秒、阶段状态等），游标分页 `page_size` 默认 100、最大 500，返回 `next_page_token`；按 `(create_time ASC, query_id ASC)` 翻页（同一时刻等价于已执行时长从长到短，且排序键不可变）；按需在排查慢 SQL 时调用 |
+| `GetQueryStats` | `perf_apps` 查询字段 + `perf_connections` + `perf_queries` | 当前连接数、原始累计请求/查询请求（非 INSERT 估算）、返回字节、查询耗时、慢查询数（TDengine 定义 ≥3s）、当前处理中请求、当前正在执行的 SQL/操作数与最长执行时长；不计算平均延迟/速率 |
+| `ListRunningQueries` | `performance_schema.perf_queries` | 当前正在执行的 SQL/操作明细（SQL、应用、用户、已执行毫秒、阶段状态等），游标分页 `page_size` 默认 100、最大 500，返回 `next_page_token`；按 `(create_time ASC, query_id ASC)` 翻页（同一时刻等价于已执行时长从长到短，且排序键不可变）；按需在排查慢 SQL/卡执行时调用 |
 | `ListStorageApps` | `performance_schema.perf_apps` 全字段 | 每个接入应用的原始累计写入/查询统计；常规分页 `page_num`（从 1 开始）+ `page_size` 默认 100、最大 500，按主键 `app_id` 升序并返回 `total` 总数；按需查看应用明细时调用 |
 
 **口径说明（重要）**：
@@ -957,7 +957,7 @@ INTERVAL(1n);
 - `query_request_count` 是对 `total_req - insert_req` 的估算（主要为 SELECT），可能包含 DELETE 等其他非 INSERT 请求；`insert_time`/`query_time` 原始单位为微秒，接口统一换算为毫秒。
 - `sampled_at` 在本接口所有指标查询完成后记录，并作为调用方计算窗口速率的采样时间基准；`GetClusterStats`、`GetQueryStats`、`ListRunningQueries`、`ListStorageApps` 的多条指标查询并行执行。
 - `ListRunningQueries` 的 `total` 与 `ListStorageApps` 的 `total` 来自独立的 `COUNT(*)` 查询，与当前页 `items` 不是同一快照，并发变化时两者可能略有差异。
-- `running_query_count` / `ListRunningQueries` 来自集群级 `perf_queries`，包含集群内其他库的查询；当前连接数同样来自集群级 `perf_connections`。
+- `running_query_count` / `ListRunningQueries` 来自集群级 `perf_queries`，包含集群内其他库的操作；`perf_queries` 对应 TDengine `SHOW QUERIES`，收录当前正在进行的写入（INSERT/UPDATE）、查询、删除等操作，因内部 API 命名统称 `QUERIES`，并非仅 SELECT；当前连接数同样来自集群级 `perf_connections`。
 - 通用系统表查询已下沉到 `common/tsdbx`（`DatabaseStorageStats`、`ServerVersion`、`StableNames`、`ListStableMetadata`、`StableDataMetrics`、`ClusterStatus`、`VGroups`、`AppStats`/`AppStatsPage`、`ConnectionCount`、`RunningQuerySummary`、`RunningQueriesAfter`），iecscope 只做协议映射与分页处理；`ListRunningQueries` 使用 `page_size` + `page_token` / `next_page_token` 游标分页，非法或跨接口混用的 token 返回分页参数非法错误；`ListStorageApps` 使用 `page_num` + `page_size` 常规分页。
 - 单个接口各自查询对应系统表，查询失败直接返回错误码，不再用一个总接口吞掉多类指标错误。
 

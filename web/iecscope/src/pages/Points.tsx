@@ -820,6 +820,7 @@ export function PointsPage(props: Props) {
           <Form.Item
             label="设备ID（可选）"
             name="deviceId"
+            extra="设备ID会用于 MQTT topic 拼接，不能包含空白、/、+、#、{、} 及控制字符"
           >
             <DeviceSelect
               settings={props.settings}

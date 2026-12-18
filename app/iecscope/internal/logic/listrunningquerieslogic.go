@@ -12,14 +12,14 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// ListRunningQueriesLogic 当前执行中的查询列表。
+// ListRunningQueriesLogic 当前正在执行的 SQL/操作列表。
 type ListRunningQueriesLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
-// NewListRunningQueriesLogic 创建当前执行查询列表查询。
+// NewListRunningQueriesLogic 创建当前正在执行的 SQL/操作列表查询。
 func NewListRunningQueriesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListRunningQueriesLogic {
 	return &ListRunningQueriesLogic{
 		ctx:    ctx,
@@ -28,7 +28,7 @@ func NewListRunningQueriesLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 	}
 }
 
-// ListRunningQueries 按 create_time 升序游标分页返回当前执行中的查询。
+// ListRunningQueries 按 create_time 升序游标分页返回当前正在执行的 SQL/操作（含写入、查询、删除等）。
 func (l *ListRunningQueriesLogic) ListRunningQueries(in *iecscope.ListRunningQueriesReq) (*iecscope.ListRunningQueriesRes, error) {
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultStorageListPageSize, maxStorageListPageSize)
 	if err != nil {

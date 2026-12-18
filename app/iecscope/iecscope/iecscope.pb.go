@@ -9296,7 +9296,7 @@ func (*GetQueryStatsReq) Descriptor() ([]byte, []int) {
 // GetQueryStatsRes 查询统计响应。
 type GetQueryStatsRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 连接、请求、慢查询与当前执行查询汇总。
+	// 连接、请求、慢查询与当前正在执行的 SQL/操作汇总。
 	Query *StorageQuery `protobuf:"bytes,1,opt,name=query,proto3" json:"query,omitempty"`
 	// 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；计算窗口速率时作为时间基准。
 	SampledAt     string `protobuf:"bytes,2,opt,name=sampled_at,json=sampledAt,proto3" json:"sampled_at,omitempty"`
@@ -9348,7 +9348,7 @@ func (x *GetQueryStatsRes) GetSampledAt() string {
 	return ""
 }
 
-// ListRunningQueriesReq 当前执行中的查询列表请求（游标分页）。
+// ListRunningQueriesReq 当前正在执行的 SQL/操作列表请求（游标分页）。
 type ListRunningQueriesReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 每页条数，默认 100，最大 500。
@@ -9403,13 +9403,13 @@ func (x *ListRunningQueriesReq) GetPageToken() string {
 	return ""
 }
 
-// ListRunningQueriesRes 当前执行中的查询列表响应。
+// ListRunningQueriesRes 当前正在执行的 SQL/操作列表响应。
 type ListRunningQueriesRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 当前页查询，按 create_time 升序、query_id 升序；同一时刻等价于已执行时长从长到短。
-	// 使用 create_time 而非会持续增长的 exec_usec 作为游标排序键，保证翻页键不会随查询运行漂移。
+	// 当前页正在执行的 SQL/操作，按 create_time 升序、query_id 升序；同一时刻等价于已执行时长从长到短。
+	// 使用 create_time 而非会持续增长的 exec_usec 作为游标排序键，保证翻页键不会随执行过程漂移。
 	Items []*StorageRunningQuery `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	// 当前正在执行的查询总数（不受分页截断的实时快照值；与当前页 items 来自不同查询，可能略有差异）。
+	// 当前正在执行的 SQL/操作总数（不受分页截断的实时快照值；与当前页 items 来自不同查询，可能略有差异）。
 	Total int32 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
 	// 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度，用于计算窗口速率）。
 	SampledAt string `protobuf:"bytes,3,opt,name=sampled_at,json=sampledAt,proto3" json:"sampled_at,omitempty"`
@@ -10024,9 +10024,9 @@ type StorageQuery struct {
 	SlowQueryCount int64 `protobuf:"varint,6,opt,name=slow_query_count,json=slowQueryCount,proto3" json:"slow_query_count,omitempty"`
 	// 当前正在处理的请求数（perf_apps.current_req 汇总）。
 	CurrentRequestCount int32 `protobuf:"varint,7,opt,name=current_request_count,json=currentRequestCount,proto3" json:"current_request_count,omitempty"`
-	// 当前正在执行的查询数（performance_schema.perf_queries 行数，含集群内其他库的查询）。
+	// 当前正在执行的 SQL/操作数（performance_schema.perf_queries 行数，包含写入、查询、删除等及集群内其他库的操作）。
 	RunningQueryCount int32 `protobuf:"varint,8,opt,name=running_query_count,json=runningQueryCount,proto3" json:"running_query_count,omitempty"`
-	// 当前正在执行查询中已执行时间的最大值，毫秒（perf_queries.exec_usec 最大值换算）。
+	// 当前正在执行的 SQL/操作中已执行时间的最大值，毫秒（perf_queries.exec_usec 最大值换算）。
 	MaxRunningQueryMs float64 `protobuf:"fixed64,9,opt,name=max_running_query_ms,json=maxRunningQueryMs,proto3" json:"max_running_query_ms,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
@@ -10125,10 +10125,10 @@ func (x *StorageQuery) GetMaxRunningQueryMs() float64 {
 	return 0
 }
 
-// StorageRunningQuery 当前正在执行的查询（performance_schema.perf_queries）。
+// StorageRunningQuery 当前正在执行的 SQL/操作（performance_schema.perf_queries；含 INSERT/UPDATE/SELECT/DELETE 等）。
 type StorageRunningQuery struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 查询 ID。
+	// 执行/查询 ID（perf_queries.query_id）。
 	QueryId string `protobuf:"bytes,1,opt,name=query_id,json=queryId,proto3" json:"query_id,omitempty"`
 	// KILL QUERY 可使用的 ID。
 	KillId string `protobuf:"bytes,2,opt,name=kill_id,json=killId,proto3" json:"kill_id,omitempty"`
@@ -10142,7 +10142,7 @@ type StorageRunningQuery struct {
 	User string `protobuf:"bytes,6,opt,name=user,proto3" json:"user,omitempty"`
 	// 客户端端点地址。
 	EndPoint string `protobuf:"bytes,7,opt,name=end_point,json=endPoint,proto3" json:"end_point,omitempty"`
-	// 查询创建时间，yyyy-MM-dd HH:mm:ss。
+	// SQL/操作创建时间，yyyy-MM-dd HH:mm:ss。
 	CreateTime string `protobuf:"bytes,8,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// 已执行时长，毫秒（exec_usec / 1000）。
 	ExecMs float64 `protobuf:"fixed64,9,opt,name=exec_ms,json=execMs,proto3" json:"exec_ms,omitempty"`

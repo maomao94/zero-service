@@ -41,10 +41,10 @@ func (s *StreamEventServer) ReceiveKafkaMessage(ctx context.Context, in *streame
 	return l.ReceiveKafkaMessage(in)
 }
 
-// 推送 chunk asdu 104协议消息
-func (s *StreamEventServer) PushChunkAsdu(ctx context.Context, in *streamevent.PushChunkAsduReq) (*streamevent.PushChunkAsduRes, error) {
-	l := logic.NewPushChunkAsduLogic(ctx, s.svcCtx)
-	return l.PushChunkAsdu(in)
+// 接收 chunk asdu 104协议消息
+func (s *StreamEventServer) ReceiveChunkAsdu(ctx context.Context, in *streamevent.ReceiveChunkAsduReq) (*streamevent.ReceiveChunkAsduRes, error) {
+	l := logic.NewReceiveChunkAsduLogic(ctx, s.svcCtx)
+	return l.ReceiveChunkAsdu(in)
 }
 
 // SocketIO 上行回调标准消息。
