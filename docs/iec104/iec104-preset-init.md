@@ -39,8 +39,8 @@ cp scripts/iec_preset_config.example.json scripts/iec_preset.local.json
 | `capacitors` | 电容器组数量 |
 | `reactors` | 电抗器数量 |
 | `station_transformers` | 站用变数量 |
-| `db_type` | 关系库类型及 SQL 方言：`mysql` 或 `postgres`（默认 `mysql`，兼容 `pgsql`/`postgresql` 别名） |
-| `db_host` / `db_port` / `db_user` / `db_password` / `db_name` | 关系库连接信息（MySQL 或 PostgreSQL 均可），仅本地配置/环境变量提供 |
+| `db_type` | 关系库类型及 SQL 方言：`mysql`、`postgres` 或 `opengauss`（默认 `mysql`，兼容 `pgsql`/`postgresql` 与 `gaussdb`/`open_gauss` 别名） |
+| `db_host` / `db_port` / `db_user` / `db_password` / `db_name` | 关系库连接信息（MySQL / PostgreSQL / openGauss 均可），仅本地配置/环境变量提供 |
 | `tdengine_targets` | TDengine REST 目标数组，每项 `user:password@host:port` |
 | `tdengine_db` | TDengine 目标数据库名 |
 
@@ -102,7 +102,7 @@ python3 scripts/iec_preset_seed.py \
 | `--capacitors` | `12` | 电容器组数量 |
 | `--reactors` | `4` | 电抗器数量 |
 | `--station-transformers` | `4` | 站用变数量 |
-| `--db-type` | `mysql` | 关系库 SQL 方言：`mysql` 或 `postgres`（也可由配置/环境变量指定） |
+| `--db-type` | `mysql` | 关系库 SQL 方言：`mysql`、`postgres` 或 `opengauss`（也可由配置/环境变量指定） |
 | `--sql-out` | 空 | 输出初始化 SQL 文件路径（生成文件已被 gitignore） |
 | `--out-dir` | 空 | 可选，输出 `devices.tsv` / `points.tsv` 目录 |
 
@@ -122,9 +122,10 @@ python3 scripts/iec_preset_seed.py \
   --sql-out model/sql/init_104_point_110kv.sql
 ```
 
-生成 SQL 支持两种方言：
+生成 SQL 支持以下方言：
 - MySQL：使用 `ON DUPLICATE KEY UPDATE`、`UPDATE ... JOIN` 等 MySQL 语法；
-- PostgreSQL：配置 `"db_type": "postgres"` 或传 `--db-type postgres`，生成 `ON CONFLICT ... DO UPDATE`、`UPDATE ... FROM` 等 PostgreSQL 语法。
+- PostgreSQL：配置 `"db_type": "postgres"` 或传 `--db-type postgres`，生成 `ON CONFLICT ... DO UPDATE`、`UPDATE ... FROM` 等 PostgreSQL 语法；
+- openGauss A 模式：配置 `"db_type": "opengauss"` 或传 `--db-type opengauss`，驱动复用 `psycopg`/`psycopg2`，生成 `ON DUPLICATE KEY UPDATE ... EXCLUDED`、`UPDATE ... FROM` 等 openGauss 兼容语法（设备 upsert 不更新主键字段）。
 
 生成后可在目标环境关系库执行生成的 SQL；如目标环境需要清理旧数据，可先执行：
 
@@ -139,7 +140,7 @@ DELETE FROM iec_device WHERE station = '<目标站点>';
 
 依赖（仅写关系库时需要）：
 - MySQL：`pip install pymysql`
-- PostgreSQL：`pip install psycopg` 或 `pip install psycopg2`
+- PostgreSQL / openGauss：`pip install psycopg` 或 `pip install psycopg2`
 
 先干跑确认生成结果：
 
@@ -173,7 +174,7 @@ python3 scripts/iec_preset_refresh.py \
 | 参数 | 说明 |
 | --- | --- |
 | `--config` | 本地 JSON 配置路径，也可用 `IEC_PRESET_CONFIG` |
-| `--db-type` | 关系库类型及 SQL 方言：`mysql` 或 `postgres` |
+| `--db-type` | 关系库类型及 SQL 方言：`mysql`、`postgres` 或 `opengauss` |
 | `--cleanup-station` | 应用 SQL 前删除目标 `station` 的设备与点位映射，彻底重建 |
 | `--skip-subtables` | 不清理 TDengine 子表 |
 | `--tdengine` | 可重复指定 `user:password@host:port`；覆盖配置/环境变量中的目标列表 |

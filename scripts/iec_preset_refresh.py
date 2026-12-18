@@ -30,7 +30,7 @@ Environment fallback: IEC_PRESET_CONFIG, IEC_PRESET_LINK_HOST, DB_TYPE,
 DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME (or MYSQL_* / PG*),
 TDENGINE_TARGETS (comma separated) and TDENGINE_DB.
 MySQL writes require `pymysql`: `pip install pymysql`.
-PostgreSQL writes require `psycopg` or `psycopg2`.
+PostgreSQL / openGauss writes require `psycopg` or `psycopg2`.
 See docs/iec104/iec104-preset-init.md for parameters and verification steps.
 """
 from __future__ import annotations
@@ -211,7 +211,8 @@ def apply_relational(args, sql_text):
             + "；请通过 --config、命令行或 DB_* / MYSQL_* / PG* 环境变量提供"
         )
 
-    if args.db_type == "postgres":
+    if args.db_type in ("postgres", "opengauss"):
+        db_label = "openGauss" if args.db_type == "opengauss" else "PostgreSQL"
         try:
             import psycopg
             conn = psycopg.connect(
@@ -222,7 +223,7 @@ def apply_relational(args, sql_text):
             try:
                 import psycopg2
             except ImportError as exc:
-                raise RuntimeError("缺少 PostgreSQL 驱动，请先执行: pip install psycopg 或 psycopg2") from exc
+                raise RuntimeError("缺少 PostgreSQL/openGauss 驱动，请先执行: pip install psycopg 或 psycopg2") from exc
             conn = psycopg2.connect(
                 host=args.db_host, port=args.db_port, user=args.db_user,
                 password=args.db_password, dbname=args.db_name,
@@ -232,7 +233,7 @@ def apply_relational(args, sql_text):
             with conn.cursor() as cur:
                 for statement in split_sql_statements(sql_text):
                     cur.execute(statement)
-                verify_relational(cur, "PostgreSQL", args.station, args.link_key)
+                verify_relational(cur, db_label, args.station, args.link_key)
         finally:
             conn.close()
         return
@@ -293,17 +294,18 @@ def main():
         return default
 
     db_type = preset.normalize_db_type(pick("db_type", "DB_TYPE", "mysql"))
+    pg_like = db_type in ("postgres", "opengauss")
 
     def pick_db(generic_key, mysql_key, pg_key, env_generic, env_mysql, env_pg, default=None):
         keys = [generic_key,
-                pg_key if db_type == "postgres" else mysql_key,
-                mysql_key if db_type == "postgres" else pg_key]
+                pg_key if pg_like else mysql_key,
+                mysql_key if pg_like else pg_key]
         for key in keys:
             if key in cfg and cfg[key] is not None:
                 return cfg[key]
         envs = [env_generic,
-                env_pg if db_type == "postgres" else env_mysql,
-                env_mysql if db_type == "postgres" else env_pg]
+                env_pg if pg_like else env_mysql,
+                env_mysql if pg_like else env_pg]
         for env_key in envs:
             if env_key and env_key in os.environ:
                 return os.environ[env_key]
@@ -346,7 +348,7 @@ def main():
                         default=pick("station_transformers", default=preset.DEFAULT_STATION_TRANSFORMERS),
                         help="站用变数量（默认 4）")
     parser.add_argument("--db-type", type=preset.normalize_db_type, default=db_type,
-                        help="关系库类型及 SQL 方言：mysql 或 postgres（默认 mysql）")
+                        help="关系库类型及 SQL 方言：mysql、postgres 或 opengauss（默认 mysql）")
 
     parser.add_argument("--db-host", "--mysql-host", dest="db_host",
                         default=pick_db("db_host", "mysql_host", "postgres_host",
@@ -430,7 +432,7 @@ def main():
         if args.cleanup_station:
             station_sql = preset.sql_quote(args.station)
             encoding_line = (
-                "SET client_encoding = 'UTF8';\n" if args.db_type == "postgres"
+                "SET client_encoding = 'UTF8';\n" if args.db_type in ("postgres", "opengauss")
                 else "SET NAMES utf8mb4;\n"
             )
             sql_text = (
