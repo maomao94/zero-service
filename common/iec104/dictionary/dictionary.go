@@ -521,17 +521,17 @@ func stepPositionCategory() Category {
 // ociCategory 成组输出电路位。
 func ociCategory() Category {
 	return Category{Code: "oci_bit", Name: "成组输出电路 OCI", Items: []Item{
-		{Category: "oci_bit", Code: "OCI_GC", Name: "GC", NameZh: "总命令输出", Description: "总命令输出至输出电路", Value: 1},
-		{Category: "oci_bit", Code: "OCI_CL1", Name: "CL1", NameZh: "A 相输出", Description: "命令输出至 A 相输出电路", Value: 2},
-		{Category: "oci_bit", Code: "OCI_CL2", Name: "CL2", NameZh: "B 相输出", Description: "命令输出至 B 相输出电路", Value: 4},
-		{Category: "oci_bit", Code: "OCI_CL3", Name: "CL3", NameZh: "C 相输出", Description: "命令输出至 C 相输出电路", Value: 8},
+		{Category: "oci_bit", Code: "OCI_GC", Name: "Gc", NameZh: "总命令输出", Description: "总命令输出至输出电路", Value: 1},
+		{Category: "oci_bit", Code: "OCI_CL1", Name: "Cl1", NameZh: "A 相输出", Description: "命令输出至 A 相输出电路", Value: 2},
+		{Category: "oci_bit", Code: "OCI_CL2", Name: "Cl2", NameZh: "B 相输出", Description: "命令输出至 B 相输出电路", Value: 4},
+		{Category: "oci_bit", Code: "OCI_CL3", Name: "Cl3", NameZh: "C 相输出", Description: "命令输出至 C 相输出电路", Value: 8},
 	}}
 }
 
 // scdCategory 带变位检出的成组单点位。
 func scdCategory() Category {
 	return Category{Code: "scd", Name: "SCD 变位检出", Items: []Item{
-		{Category: "scd", Code: "SCD_STN", Name: "STN", NameZh: "当前状态", Description: "低 16 位，当前状态位", Value: 0},
-		{Category: "scd", Code: "SCD_CDN", Name: "CDN", NameZh: "变位检出", Description: "高 16 位，上次报告后是否检出状态变化", Value: 1},
+		{Category: "scd", Code: "SCD_STN", Name: "Stn", NameZh: "当前状态", Description: "低 16 位，当前状态位", Value: 0},
+		{Category: "scd", Code: "SCD_CDN", Name: "Cdn", NameZh: "变位检出", Description: "高 16 位，上次报告后是否检出状态变化", Value: 1},
 	}}
 }
