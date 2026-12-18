@@ -215,7 +215,6 @@ SELECT station AS station_id,
        COUNT(DISTINCT link_key) AS link_count,
        COUNT(*)                 AS point_count
 FROM iec_device_point_mapping
-WHERE station <> ''
 GROUP BY station
 ORDER BY station;
 
@@ -253,14 +252,13 @@ SELECT station  AS station_id,
        link_id,
        COUNT(*) AS point_count
 FROM iec_device_point_mapping
-WHERE station <> '' AND link_key <> ''
 GROUP BY station, link_key, link_id
 ORDER BY station, link_key;
 
 -- 第二步：逐条链路取最近一次更新的 host / port（行数 = 链路数）
 SELECT station AS station_id, link_key, host, port
 FROM iec_device_point_mapping
-WHERE station = '<station>' AND link_key = '<link_key>' AND host <> ''
+WHERE station = '<station>' AND link_key = '<link_key>'
 ORDER BY update_time DESC, id DESC
 LIMIT 1;
 ```
@@ -278,10 +276,10 @@ LIMIT 1;
 | 字段 | 口径 |
 | --- | --- |
 | `point_count` | 点位映射总数 |
-| `bound_point_count` | `device_id` 非空且不是 `__unassigned__` 的点位数 |
-| `unbound_point_count` | `device_id` 为空或为 `__unassigned__` 的点位数 |
-| `business_type_bound_point_count` | `business_type` 非空且不是 `__unassigned__` 的点位数 |
-| `business_type_unbound_point_count` | `business_type` 为空或为 `__unassigned__` 的点位数 |
+| `bound_point_count` | `device_id` 不是 `__unassigned__` 的点位数 |
+| `unbound_point_count` | `device_id` 为 `__unassigned__` 的点位数 |
+| `business_type_bound_point_count` | `business_type` 不是 `__unassigned__` 的点位数 |
+| `business_type_unbound_point_count` | `business_type` 为 `__unassigned__` 的点位数 |
 | 站点 `device_count` | `iec_device` 中该站点的设备总数 |
 | 站点 `bound_device_count` / `unbound_device_count` | 设备表中至少关联 1 个点位的设备数 / 没有任何关联点位的设备数 |
 | 装置 `device_count` | 该装置下点位关联的去重设备数（排除未分配设备） |

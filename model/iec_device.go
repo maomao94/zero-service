@@ -249,7 +249,7 @@ func (s *IecDeviceStore) GetStationDeviceBindingStat(ctx context.Context, statio
 	var stat DeviceBindingStat
 	boundMappings := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
 		Select("DISTINCT station, device_id").
-		Where("station = ? AND device_id <> '' AND device_id <> ?", stationID, util.Unassigned)
+		Where("station = ? AND device_id <> ?", stationID, util.Unassigned)
 	err := s.db.WithContext(ctx).Model(&IecDevice{}).
 		Select("COUNT(*) AS device_count, COALESCE(SUM(CASE WHEN m.device_id IS NULL THEN 0 ELSE 1 END), 0) AS bound_device_count").
 		Joins("LEFT JOIN (?) AS m ON m.station = iec_device.station AND m.device_id = iec_device.device_id", boundMappings).

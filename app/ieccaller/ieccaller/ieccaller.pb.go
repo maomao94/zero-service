@@ -1637,7 +1637,7 @@ type PbDevicePointMapping struct {
 	PointName string `protobuf:"bytes,16,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务类型编码，来自 iec_business_type.code。
 	BusinessType string `protobuf:"bytes,17,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
-	// 点位类型，与消息体 pointType 同一套编号；0 表示未指定（历史映射首次 ASDU 到达时回填）。
+	// 点位类型，与消息体 pointType 同一套编号；0 表示未指定。
 	PointType     int32  `protobuf:"varint,18,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	Ext1          string `protobuf:"bytes,19,opt,name=ext1,proto3" json:"ext1,omitempty"`
 	Ext2          string `protobuf:"bytes,20,opt,name=ext2,proto3" json:"ext2,omitempty"`
@@ -4075,9 +4075,10 @@ type CreatePointMappingReq struct {
 	Station string `protobuf:"bytes,1,opt,name=station,proto3" json:"station,omitempty"`
 	// 装置业务键（link_key），必填；link_id 由系统自动推导。
 	LinkKey string `protobuf:"bytes,2,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
-	// 从站地址，可选（首次 ASDU 到达时自动回填）。
+	// 从站地址，必填，非空。
 	Host string `protobuf:"bytes,3,opt,name=host,proto3" json:"host,omitempty"`
-	Port int64  `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
+	// 从站端口，必填，范围 1-65535。
+	Port int64 `protobuf:"varint,4,opt,name=port,proto3" json:"port,omitempty"`
 	// 104 公共地址（COA），必填。
 	Coa int64 `protobuf:"varint,5,opt,name=coa,proto3" json:"coa,omitempty"`
 	// 104 信息对象地址（IOA），必填。
@@ -4301,22 +4302,26 @@ type UpdatePointMappingReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 主键 ID，必填。
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// 从站地址；传值时必填非空并覆盖，未传（空串）保持原值。
+	Host string `protobuf:"bytes,2,opt,name=host,proto3" json:"host,omitempty"`
+	// 从站端口；传值时范围 1-65535 并覆盖，未传（0）保持原值。
+	Port int64 `protobuf:"varint,3,opt,name=port,proto3" json:"port,omitempty"`
 	// 业务设备标识；整条表单提交，为空或未传时恢复 __unassigned__（清空设备绑定）。
-	DeviceId string `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,4,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 点位名称；整条表单提交，未传按空串覆盖（传空串即清空）。
-	PointName string `protobuf:"bytes,3,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
+	PointName string `protobuf:"bytes,5,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务类型编码；整条表单提交，为空或未传时恢复 __unassigned__（清空业务类型）。
-	BusinessType string `protobuf:"bytes,4,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType string `protobuf:"bytes,6,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// 是否允许推送：0=不允许，1=允许（为空时保持原值）。
-	EnablePush *int32 `protobuf:"varint,5,opt,name=enable_push,json=enablePush,proto3,oneof" json:"enable_push,omitempty"`
+	EnablePush *int32 `protobuf:"varint,7,opt,name=enable_push,json=enablePush,proto3,oneof" json:"enable_push,omitempty"`
 	// 备注；整条表单提交，为空或未传时清空。
-	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
+	Description string `protobuf:"bytes,8,opt,name=description,proto3" json:"description,omitempty"`
 	// 扩展字段 1-5；整条表单提交，为空或未传时清空。
-	Ext1          string `protobuf:"bytes,7,opt,name=ext1,proto3" json:"ext1,omitempty"`
-	Ext2          string `protobuf:"bytes,8,opt,name=ext2,proto3" json:"ext2,omitempty"`
-	Ext3          string `protobuf:"bytes,9,opt,name=ext3,proto3" json:"ext3,omitempty"`
-	Ext4          string `protobuf:"bytes,10,opt,name=ext4,proto3" json:"ext4,omitempty"`
-	Ext5          string `protobuf:"bytes,11,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	Ext1          string `protobuf:"bytes,9,opt,name=ext1,proto3" json:"ext1,omitempty"`
+	Ext2          string `protobuf:"bytes,10,opt,name=ext2,proto3" json:"ext2,omitempty"`
+	Ext3          string `protobuf:"bytes,11,opt,name=ext3,proto3" json:"ext3,omitempty"`
+	Ext4          string `protobuf:"bytes,12,opt,name=ext4,proto3" json:"ext4,omitempty"`
+	Ext5          string `protobuf:"bytes,13,opt,name=ext5,proto3" json:"ext5,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4356,6 +4361,20 @@ func (x *UpdatePointMappingReq) GetId() string {
 		return x.Id
 	}
 	return ""
+}
+
+func (x *UpdatePointMappingReq) GetHost() string {
+	if x != nil {
+		return x.Host
+	}
+	return ""
+}
+
+func (x *UpdatePointMappingReq) GetPort() int64 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
 }
 
 func (x *UpdatePointMappingReq) GetDeviceId() string {
@@ -4883,22 +4902,24 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x04ext4\x18\x10 \x01(\tR\x04ext4\x12\x12\n" +
 	"\x04ext5\x18\x11 \x01(\tR\x04ext5\"R\n" +
 	"\x15CreatePointMappingRes\x129\n" +
-	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xc4\x02\n" +
+	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xec\x02\n" +
 	"\x15UpdatePointMappingReq\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
-	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1d\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04host\x18\x02 \x01(\tR\x04host\x12\x12\n" +
+	"\x04port\x18\x03 \x01(\x03R\x04port\x12\x1b\n" +
+	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12\x1d\n" +
 	"\n" +
-	"point_name\x18\x03 \x01(\tR\tpointName\x12#\n" +
-	"\rbusiness_type\x18\x04 \x01(\tR\fbusinessType\x12$\n" +
-	"\venable_push\x18\x05 \x01(\x05H\x00R\n" +
+	"point_name\x18\x05 \x01(\tR\tpointName\x12#\n" +
+	"\rbusiness_type\x18\x06 \x01(\tR\fbusinessType\x12$\n" +
+	"\venable_push\x18\a \x01(\x05H\x00R\n" +
 	"enablePush\x88\x01\x01\x12 \n" +
-	"\vdescription\x18\x06 \x01(\tR\vdescription\x12\x12\n" +
-	"\x04ext1\x18\a \x01(\tR\x04ext1\x12\x12\n" +
-	"\x04ext2\x18\b \x01(\tR\x04ext2\x12\x12\n" +
-	"\x04ext3\x18\t \x01(\tR\x04ext3\x12\x12\n" +
-	"\x04ext4\x18\n" +
-	" \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\v \x01(\tR\x04ext5B\x0e\n" +
+	"\vdescription\x18\b \x01(\tR\vdescription\x12\x12\n" +
+	"\x04ext1\x18\t \x01(\tR\x04ext1\x12\x12\n" +
+	"\x04ext2\x18\n" +
+	" \x01(\tR\x04ext2\x12\x12\n" +
+	"\x04ext3\x18\v \x01(\tR\x04ext3\x12\x12\n" +
+	"\x04ext4\x18\f \x01(\tR\x04ext4\x12\x12\n" +
+	"\x04ext5\x18\r \x01(\tR\x04ext5B\x0e\n" +
 	"\f_enable_push\"R\n" +
 	"\x15UpdatePointMappingRes\x129\n" +
 	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"'\n" +

@@ -323,6 +323,8 @@ export const IECCALLER_METHODS: MethodDefinition[] = [
     {
       station: '330KV',
       linkKey: 'link-001',
+      host: '192.168.1.100',
+      port: 2404,
       coa: 1,
       ioa: 16385,
       deviceId: 'h1',
@@ -333,8 +335,8 @@ export const IECCALLER_METHODS: MethodDefinition[] = [
     [
       field('station', 'string', '业务站点标识', true),
       field('linkKey', 'string', '装置业务键，linkId 由系统自动推导', true),
-      field('host', 'string', '从站地址，可留空由首次 ASDU 回填'),
-      field('port', 'int64', '从站端口'),
+      field('host', 'string', '从站地址，必填非空', true),
+      field('port', 'int64', '从站端口，必填，范围 1–65535', true),
       field('coa', 'int64', '104 公共地址，有效范围 1–65535', true),
       field('ioa', 'int64', '104 信息对象地址', true),
       field('deviceId', 'string', '业务设备标识，留空自动设置为 __unassigned__'),
@@ -357,10 +359,12 @@ export const IECCALLER_METHODS: MethodDefinition[] = [
     'ieccaller-mapping',
     'UpdatePointMapping',
     '更新点位映射',
-    '更新点位映射的业务归属、点位名称、推送开关、备注与扩展字段；整条表单覆盖。',
-    { id: '0198c0de000070008000000000000001', deviceId: 'h1', pointName: '1号主变温度', businessType: 'ELEC', enablePush: 0, description: '停用推送' },
+    '更新点位映射的从站地址/端口、业务归属、点位名称、推送开关、备注与扩展字段；其余可编辑字段按整条表单覆盖。',
+    { id: '0198c0de000070008000000000000001', host: '192.168.1.101', port: 2404, deviceId: 'h1', pointName: '1号主变温度', businessType: 'ELEC', enablePush: 0, description: '停用推送' },
     [
       field('id', 'string', '点位映射主键 ID（字符串 UUID）', true),
+      field('host', 'string', '从站地址；传值时必填非空并覆盖，未传保持原值'),
+      field('port', 'int64', '从站端口，范围 1–65535；传值时覆盖，未传保持原值'),
       field('deviceId', 'string', '业务设备标识；整条表单覆盖，留空恢复 __unassigned__'),
       field('pointName', 'string', '点位名称；整条表单覆盖，留空即清空'),
       field('businessType', 'string', '业务类型编码；整条表单覆盖，留空恢复 __unassigned__'),
@@ -373,7 +377,7 @@ export const IECCALLER_METHODS: MethodDefinition[] = [
       field('ext5', 'string', '扩展字段 5；留空即清空'),
     ],
     MAPPING_RESPONSE,
-    ['整条表单提交，留空即清空/恢复未分配；停用推送请把 enablePush 置为 0；删除映射走 DeletePointMapping。'],
+    ['其余可编辑字段整条表单提交，留空即清空/恢复未分配；host/port 未传保持原值；停用推送请把 enablePush 置为 0；删除映射走 DeletePointMapping。'],
     true,
   ),
   method(

@@ -37,6 +37,8 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	// 验证必填参数
 	station := strings.TrimSpace(in.GetStation())
 	linkKey := strings.TrimSpace(in.GetLinkKey())
+	host := strings.TrimSpace(in.GetHost())
+	port := in.GetPort()
 	coa := in.GetCoa()
 	ioa := in.GetIoa()
 
@@ -45,6 +47,15 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	}
 	if linkKey == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "linkKey 不能为空")
+	}
+	if host == "" {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "host 不能为空")
+	}
+	if len(host) > util.HostMaxBytes {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "host 长度不能超过 %d 字节", util.HostMaxBytes)
+	}
+	if port < 1 || port > 65535 {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "port 超出范围 [1, 65535]")
 	}
 	if coa < 0 || coa > 65535 {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "coa 超出范围 [0, 65535]")
@@ -86,8 +97,8 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		UpdateUser:   operator,
 		Station:      station,
 		LinkKey:      linkKey,
-		Host:         strings.TrimSpace(in.GetHost()),
-		Port:         int(in.GetPort()),
+		Host:         host,
+		Port:         int(port),
 		Coa:          int(coa),
 		Ioa:          int(ioa),
 		DeviceId:     deviceID,

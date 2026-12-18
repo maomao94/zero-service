@@ -248,7 +248,7 @@
 
 | RPC | 说明 |
 | --- | --- |
-| `CreatePointMapping` / `UpdatePointMapping` / `DeletePointMapping` | 创建 / 更新 / 删除点位映射；创建时可传 `pointName`，更新时整条表单覆盖 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5`（留空即清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`），`enablePush` 为空时保持原值；停推用 `enable_push=0`。`DeletePointMapping` 对关系库记录真删除，保留时序库子表结构与历史数据，释放业务唯一键后点位重新上报会自动重新初始化映射。 |
+| `CreatePointMapping` / `UpdatePointMapping` / `DeletePointMapping` | 创建 / 更新 / 删除点位映射；创建时 `station`、`linkKey`、`host`、`port`（1-65535）、`coa`、`ioa` 必填；更新时可编辑 `host`/`port`（传值时校验并覆盖，未传保持原值），其余可编辑字段 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5` 按整条表单覆盖（留空即清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`），`enablePush` 为空时保持原值；停推用 `enable_push=0`。`DeletePointMapping` 对关系库记录真删除，保留时序库子表结构与历史数据，释放业务唯一键后点位重新上报会自动重新初始化映射。 |
 | `PageListPointMapping` | 分页查询映射，分页字段为 `pageNum` / `pageSize`，支持 `deviceIds`、`pointIds`、`businessType` 等过滤；返回的 `PbDevicePointMapping` 含 `pointName`。 |
 | `QueryPointMappingById` | 按映射主键查询，请求与 `PbDevicePointMapping.id` 均为字符串 UUID。 |
 | `QueryPointMappingByKey` | 按 `pointId` 或 `linkId` + `coa` / `ioa` 查询。 |
