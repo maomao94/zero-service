@@ -862,7 +862,7 @@ export function StoragePage(props: Props) {
     }
   }
 
-  // 场景三：当前执行中的查询，进入页面时初始化加载，也可手动刷新排查慢 SQL。
+  // 场景三：当前正在执行的 SQL/操作（perf_queries，含写入/查询/删除等），进入页面时初始化加载，也可手动刷新排查慢 SQL。
   // 游标分页：首页生成新列表，翻页按上一页游标栈请求并只保留当前页数据。
   async function loadRunningQueries(targetPage = 0, size = runningPageSize) {
     let pageToken = ''
@@ -1217,7 +1217,7 @@ export function StoragePage(props: Props) {
       sorter: (a, b) => Number(a.execMs) - Number(b.execMs),
       render: (value: number) => `${(Number(value) || 0).toFixed(1)} ms`,
     },
-    { title: '查询 ID', dataIndex: 'queryId', key: 'queryId', width: 140 },
+    { title: '执行 ID', dataIndex: 'queryId', key: 'queryId', width: 140 },
     { title: '应用', dataIndex: 'app', key: 'app', width: 120 },
     { title: '用户', dataIndex: 'user', key: 'user', width: 90 },
     { title: '发起端', dataIndex: 'endPoint', key: 'endPoint', width: 160 },
@@ -1413,7 +1413,7 @@ export function StoragePage(props: Props) {
         <Col xs={24} sm={12} md={6}>
           <Card>
             <Statistic
-              title="当前执行查询"
+              title="正在执行的 SQL"
               value={Number(query?.runningQueryCount) || 0}
               suffix="条"
               valueStyle={{ color: Number(query?.runningQueryCount) > 0 ? '#fa8c16' : '#52c41a' }}
@@ -1494,10 +1494,10 @@ export function StoragePage(props: Props) {
                 { key: 'qtime', label: '累计查询耗时', children: `${formatInt(query?.queryTimeMs)} ms` },
                 { key: 'slow', label: '累计慢查询(≥3s)', children: formatInt(query?.slowQueryCount) },
                 { key: 'current', label: '当前处理中请求', children: formatInt(query?.currentRequestCount) },
-                { key: 'running', label: '当前执行查询', children: formatInt(query?.runningQueryCount) },
+                { key: 'running', label: '正在执行 SQL', children: formatInt(query?.runningQueryCount) },
                 {
                   key: 'maxRunning',
-                  label: '最长执行中查询',
+                  label: '最长执行中 SQL',
                   children: `${(Number(query?.maxRunningQueryMs) || 0).toFixed(1)} ms`,
                 },
                 {
@@ -1665,7 +1665,7 @@ export function StoragePage(props: Props) {
       </Card>
 
       <Card
-        title={`当前执行中的查询（${formatInt(runningData.total)}）`}
+        title={`正在执行的 SQL（${formatInt(runningData.total)}）`}
         style={{ marginBottom: 16 }}
         extra={
           <Space size={12}>
@@ -1684,22 +1684,22 @@ export function StoragePage(props: Props) {
               loading={runningLoading}
               onClick={() => void loadRunningQueries(0, runningPageSize)}
             >
-              刷新查询
+              刷新 SQL
             </Button>
           </Space>
         }
       >
-        {runningError && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={`查询加载失败：${runningError}`} />}
+        {runningError && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={`SQL 加载失败：${runningError}`} />}
         {runningLoading && !runningLoaded ? (
           <div style={{ textAlign: 'center', padding: '24px 0', color: '#999' }}>
-            正在加载当前执行中的查询…
+            正在加载正在执行的 SQL…
           </div>
         ) : !runningLoaded ? (
           <div style={{ textAlign: 'center', padding: '24px 0', color: '#999' }}>
-            {runningError ? '加载失败，请点击右上角「刷新查询」重试' : '点击右上角「刷新查询」查看当前执行中的查询与 SQL'}
+            {runningError ? '加载失败，请点击右上角「刷新 SQL」重试' : '点击右上角「刷新 SQL」查看正在执行的 SQL（含写入、查询、删除等操作）'}
           </div>
         ) : runningItems.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '24px 0', color: '#52c41a' }}>当前没有正在执行的查询</div>
+          <div style={{ textAlign: 'center', padding: '24px 0', color: '#52c41a' }}>当前没有正在执行的 SQL</div>
         ) : (
           <>
             <ResizableTable<StorageRunningQuery>

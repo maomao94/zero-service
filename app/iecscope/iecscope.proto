@@ -85,10 +85,12 @@ service IecScope {
   rpc GetClusterStats(GetClusterStatsReq) returns (GetClusterStatsRes);
   // 写入统计：perf_apps 原始累计写入计数与耗时（不计算平均延迟/速率）。
   rpc GetWriteStats(GetWriteStatsReq) returns (GetWriteStatsRes);
-  // 查询统计：连接数、请求量、慢查询与当前执行查询汇总（perf_apps + perf_connections + perf_queries）。
+  // 查询统计：连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总（perf_apps + perf_connections + perf_queries）。
+  // 注意 perf_queries 包含当前正在执行的写入（INSERT/UPDATE）、查询与删除等 SQL 操作，TDengine 内部统称为 QUERIES。
   rpc GetQueryStats(GetQueryStatsReq) returns (GetQueryStatsRes);
-  // 当前执行中的查询列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
-  // 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢查询/卡查询排查。
+  // 当前正在执行的 SQL/操作列表：游标分页（page_size/page_token），按 create_time 升序、query_id 升序返回，
+  // 同一时刻等价于已执行时长从长到短；返回 SQL 与阶段状态，用于慢 SQL/卡执行排查。
+  // 数据源 performance_schema.perf_queries 包含进行中的写入（INSERT/UPDATE）、查询与删除等操作，并非仅 SELECT。
   rpc ListRunningQueries(ListRunningQueriesReq) returns (ListRunningQueriesRes);
   // 接入应用明细：常规分页（page_num/page_size）返回 perf_apps 每个客户端进程的原始累计写入/查询统计。
   rpc ListStorageApps(ListStorageAppsReq) returns (ListStorageAppsRes);
@@ -1873,7 +1875,7 @@ message StableDataMetrics {
 //   服务端不保存上次采样，避免多实例部署负载均衡时各实例基线不一致；需要最近窗口速率时，调用方保存上一次响应，
 //   用 (本次累计值 - 上次累计值) / (本次 sampled_at - 上次 sampled_at 的秒数) 计算。
 // - sampled_at 在各指标查询完成后记录，作为调用方计算窗口速率的时间基准；接口内多项指标查询并行执行。
-// - 当前连接、当前执行查询来自 performance_schema.perf_connections / perf_queries。
+// - 当前连接、当前正在执行的 SQL/操作来自 performance_schema.perf_connections / perf_queries。
 // - 集群、节点、VGroup 来自 information_schema。全部指标不依赖 taosKeeper 或 log 监控库。
 
 // GetClusterStatsReq 集群与节点状态请求。
@@ -1905,13 +1907,13 @@ message GetQueryStatsReq {}
 
 // GetQueryStatsRes 查询统计响应。
 message GetQueryStatsRes {
-  // 连接、请求、慢查询与当前执行查询汇总。
+  // 连接、请求、慢查询与当前正在执行的 SQL/操作汇总。
   StorageQuery query = 1 [json_name = "query"];
   // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；计算窗口速率时作为时间基准。
   string sampled_at = 2 [json_name = "sampledAt"];
 }
 
-// ListRunningQueriesReq 当前执行中的查询列表请求（游标分页）。
+// ListRunningQueriesReq 当前正在执行的 SQL/操作列表请求（游标分页）。
 message ListRunningQueriesReq {
   // 每页条数，默认 100，最大 500。
   int64 page_size = 1 [json_name = "pageSize"];
@@ -1919,12 +1921,12 @@ message ListRunningQueriesReq {
   string page_token = 2 [json_name = "pageToken"];
 }
 
-// ListRunningQueriesRes 当前执行中的查询列表响应。
+// ListRunningQueriesRes 当前正在执行的 SQL/操作列表响应。
 message ListRunningQueriesRes {
-  // 当前页查询，按 create_time 升序、query_id 升序；同一时刻等价于已执行时长从长到短。
-  // 使用 create_time 而非会持续增长的 exec_usec 作为游标排序键，保证翻页键不会随查询运行漂移。
+  // 当前页正在执行的 SQL/操作，按 create_time 升序、query_id 升序；同一时刻等价于已执行时长从长到短。
+  // 使用 create_time 而非会持续增长的 exec_usec 作为游标排序键，保证翻页键不会随执行过程漂移。
   repeated StorageRunningQuery items = 1 [json_name = "items"];
-  // 当前正在执行的查询总数（不受分页截断的实时快照值；与当前页 items 来自不同查询，可能略有差异）。
+  // 当前正在执行的 SQL/操作总数（不受分页截断的实时快照值；与当前页 items 来自不同查询，可能略有差异）。
   int32 total = 2 [json_name = "total"];
   // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度，用于计算窗口速率）。
   string sampled_at = 3 [json_name = "sampledAt"];
@@ -2042,15 +2044,15 @@ message StorageQuery {
   int64 slow_query_count = 6 [json_name = "slowQueryCount"];
   // 当前正在处理的请求数（perf_apps.current_req 汇总）。
   int32 current_request_count = 7 [json_name = "currentRequestCount"];
-  // 当前正在执行的查询数（performance_schema.perf_queries 行数，含集群内其他库的查询）。
+  // 当前正在执行的 SQL/操作数（performance_schema.perf_queries 行数，包含写入、查询、删除等及集群内其他库的操作）。
   int32 running_query_count = 8 [json_name = "runningQueryCount"];
-  // 当前正在执行查询中已执行时间的最大值，毫秒（perf_queries.exec_usec 最大值换算）。
+  // 当前正在执行的 SQL/操作中已执行时间的最大值，毫秒（perf_queries.exec_usec 最大值换算）。
   double max_running_query_ms = 9 [json_name = "maxRunningQueryMs"];
 }
 
-// StorageRunningQuery 当前正在执行的查询（performance_schema.perf_queries）。
+// StorageRunningQuery 当前正在执行的 SQL/操作（performance_schema.perf_queries；含 INSERT/UPDATE/SELECT/DELETE 等）。
 message StorageRunningQuery {
-  // 查询 ID。
+  // 执行/查询 ID（perf_queries.query_id）。
   string query_id = 1 [json_name = "queryId"];
   // KILL QUERY 可使用的 ID。
   string kill_id = 2 [json_name = "killId"];
@@ -2064,7 +2066,7 @@ message StorageRunningQuery {
   string user = 6 [json_name = "user"];
   // 客户端端点地址。
   string end_point = 7 [json_name = "endPoint"];
-  // 查询创建时间，yyyy-MM-dd HH:mm:ss。
+  // SQL/操作创建时间，yyyy-MM-dd HH:mm:ss。
   string create_time = 8 [json_name = "createTime"];
   // 已执行时长，毫秒（exec_usec / 1000）。
   double exec_ms = 9 [json_name = "execMs"];
