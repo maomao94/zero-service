@@ -393,11 +393,8 @@ func Stable(dataType asdutype.DataType) (stable, valueColumn string, ok bool) {
 // resolveStation 返回业务站点标识。station 是必填字段，不再从 metaData.stationId 兜底。
 func resolveStation(m *streamevent.MsgBody) (string, error) {
 	station := strings.TrimSpace(m.Station)
-	if station == "" {
-		return "", fmt.Errorf("station is required (host=%q port=%d)", m.Host, m.Port)
-	}
-	if len(station) > util.StationMaxBytes {
-		return "", fmt.Errorf("station too long: %d > %d bytes (host=%q port=%d)", len(station), util.StationMaxBytes, m.Host, m.Port)
+	if err := util.ValidateTopicSegment("station", station, util.StationMaxBytes); err != nil {
+		return "", fmt.Errorf("%w (host=%q port=%d)", err, m.Host, m.Port)
 	}
 	return station, nil
 }
@@ -498,7 +495,8 @@ func fromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, error) {
 // resolveDeviceID 返回业务设备标识，未配置、超长或非法时统一落 __unassigned__。
 func resolveDeviceID(m *streamevent.MsgBody) string {
 	value := strings.TrimSpace(m.GetPm().GetDeviceId())
-	if util.IsUnassigned(value, util.DeviceIDMaxBytes) {
+	if util.IsUnassigned(value, util.DeviceIDMaxBytes) ||
+		util.ValidateTopicSegment("deviceId", value, util.DeviceIDMaxBytes) != nil {
 		return util.Unassigned
 	}
 	return value

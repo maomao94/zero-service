@@ -31,9 +31,12 @@ func TestCreatePointMappingValidatesHostAndPort(t *testing.T) {
 	}
 
 	for name, mutate := range map[string]func(*ieccaller.CreatePointMappingReq){
-		"blank host":   func(r *ieccaller.CreatePointMappingReq) { r.Host = "  " },
-		"port zero":    func(r *ieccaller.CreatePointMappingReq) { r.Port = 0 },
-		"port too big": func(r *ieccaller.CreatePointMappingReq) { r.Port = 65536 },
+		"invalid station hash":  func(r *ieccaller.CreatePointMappingReq) { r.Station = "S1#" },
+		"invalid station space": func(r *ieccaller.CreatePointMappingReq) { r.Station = "S 1" },
+		"invalid device id":     func(r *ieccaller.CreatePointMappingReq) { r.DeviceId = "dev#1" },
+		"blank host":            func(r *ieccaller.CreatePointMappingReq) { r.Host = "  " },
+		"port zero":             func(r *ieccaller.CreatePointMappingReq) { r.Port = 0 },
+		"port too big":          func(r *ieccaller.CreatePointMappingReq) { r.Port = 65536 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := req()

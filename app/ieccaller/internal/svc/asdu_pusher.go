@@ -150,7 +150,7 @@ func NewChunkAsduPusher(client streamevent.StreamEventClient, chunkBytes int, fl
 
 			ctx := context.Background()
 			startTime := timex.Now()
-			_, err := client.PushChunkAsdu(ctx, &streamevent.PushChunkAsduReq{
+			_, err := client.ReceiveChunkAsdu(ctx, &streamevent.ReceiveChunkAsduReq{
 				MsgBody: msgBodyList,
 				TId:     tid,
 			})

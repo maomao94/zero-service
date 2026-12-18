@@ -88,8 +88,11 @@ func (m *IecDevicePointMapping) BeforeCreate(tx *gorm.DB) error {
 	m.normalizeAddr()
 	m.PointName = strings.TrimSpace(m.PointName)
 	m.applyAssignmentDefaults()
-	if m.Station == "" {
-		return fmt.Errorf("iec_device_point_mapping: station 不能为空")
+	if err := util.ValidateTopicSegment("station", m.Station, util.StationMaxBytes); err != nil {
+		return fmt.Errorf("iec_device_point_mapping: %w", err)
+	}
+	if err := util.ValidateTopicSegment("device_id", m.DeviceId, util.DeviceIDMaxBytes); err != nil {
+		return fmt.Errorf("iec_device_point_mapping: %w", err)
 	}
 	if m.LinkKey == "" {
 		return fmt.Errorf("iec_device_point_mapping: link_key 不能为空")
@@ -837,6 +840,17 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 			return nil, err
 		}
 		filtered["port"] = port
+	}
+	if rawDeviceID, ok := filtered["device_id"]; ok {
+		deviceID, ok := rawDeviceID.(string)
+		if !ok {
+			return nil, fmt.Errorf("iec_device_point_mapping: device_id 必须为字符串")
+		}
+		deviceID = strings.TrimSpace(deviceID)
+		if err := util.ValidateTopicSegment("device_id", deviceID, util.DeviceIDMaxBytes); err != nil {
+			return nil, fmt.Errorf("iec_device_point_mapping: %w", err)
+		}
+		filtered["device_id"] = deviceID
 	}
 
 	if len(filtered) == 0 {

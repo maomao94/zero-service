@@ -413,12 +413,20 @@ func TestFromMsgBodyRequiresStation(t *testing.T) {
 	}
 }
 
-func TestStationTagNotRestricted(t *testing.T) {
-	for _, station := range []string{"station-001", "station 001", "站点001", "330KV"} {
+func TestFromMsgBodyValidatesStationTopicSegment(t *testing.T) {
+	for _, station := range []string{"station-001", "站点001", "330KV"} {
 		m := validMsg()
 		m.Station = station
 		if _, ok := FromMsgBody(m); !ok {
-			t.Fatalf("station %q should be accepted as a tag value", station)
+			t.Fatalf("station %q should be accepted as a valid topic segment", station)
+		}
+	}
+
+	for _, station := range []string{"station 001", "station#001", "station/001", "station+001", "station{1}"} {
+		m := validMsg()
+		m.Station = station
+		if _, ok := FromMsgBody(m); ok {
+			t.Fatalf("station %q should be rejected as an invalid topic segment", station)
 		}
 	}
 
@@ -426,6 +434,18 @@ func TestStationTagNotRestricted(t *testing.T) {
 	m.Station = strings.Repeat("s", 65)
 	if _, ok := FromMsgBody(m); ok {
 		t.Fatal("oversized station should be rejected")
+	}
+}
+
+func TestFromMsgBodyInvalidDeviceIDFallsBackUnassigned(t *testing.T) {
+	m := validMsg()
+	m.Pm = &streamevent.PointMapping{DeviceId: "device#1", BusinessType: "telemetry"}
+	point, ok := FromMsgBody(m)
+	if !ok {
+		t.Fatal("expected point")
+	}
+	if point.Tags[5] != util.Unassigned {
+		t.Fatalf("device tag = %q, want %q", point.Tags[5], util.Unassigned)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"text/template"
+	"unicode"
 	"unicode/utf8"
 	"zero-service/common/iec104/types"
 
@@ -248,9 +249,26 @@ func GenerateTopic(topicPattern string, data *types.MsgBody) (string, error) {
 	return tmpl.Generate(data)
 }
 
+// maxMQTTTopicBytes 是 MQTT 协议允许的 Topic Name 最大 UTF-8 编码字节数。
+const maxMQTTTopicBytes = 65535
+
 // validateTopic 校验渲染结果是否是可发布的合法 topic。
 func validateTopic(topic string) (string, error) {
-	if strings.Contains(topic, "{{") && strings.Contains(topic, "}}") {
+	if topic == "" {
+		return "", errors.New("invalid topic: topic is empty")
+	}
+	if len(topic) > maxMQTTTopicBytes {
+		return "", fmt.Errorf("invalid topic: exceeds %d bytes", maxMQTTTopicBytes)
+	}
+	if !utf8.ValidString(topic) {
+		return "", errors.New("invalid topic: not valid UTF-8")
+	}
+	for _, r := range topic {
+		if isInvalidTopicRune(r) {
+			return "", fmt.Errorf("invalid topic: contains invalid character %U", r)
+		}
+	}
+	if strings.Contains(topic, "{{") || strings.Contains(topic, "}}") {
 		return "", errors.New("unresolved placeholders in topic")
 	}
 
@@ -274,6 +292,43 @@ func validateTopic(topic string) (string, error) {
 	}
 
 	return topic, nil
+}
+
+// isInvalidTopicRune 判断字符是否违反 MQTT Topic Name 的 UTF-8 约束。
+// MQTT 规范禁止 NUL 和控制字符，并建议避免 Unicode 非字符。
+func isInvalidTopicRune(r rune) bool {
+	if r == 0 || (r >= 0x01 && r <= 0x1f) || (r >= 0x7f && r <= 0x9f) {
+		return true
+	}
+	if r >= 0xfdd0 && r <= 0xfdef {
+		return true
+	}
+	return r&0xffff == 0xfffe || r&0xffff == 0xffff
+}
+
+// ValidateTopicSegment 校验会作为 MQTT 发布 topic 单个层级的业务标识（如 station、device_id）。
+// 除 MQTT Topic Name 本身的 UTF-8/控制字符约束外，还禁止空白字符、层级分隔符 '/'、
+// 通配符 '+'/'#' 以及模板占位符花括号，避免动态值改变 topic 结构或触发拦截。
+func ValidateTopicSegment(field, value string, maxBytes int) error {
+	if value == "" {
+		return fmt.Errorf("%s 不能为空", field)
+	}
+	if len(value) > maxBytes {
+		return fmt.Errorf("%s 长度不能超过 %d 字节", field, maxBytes)
+	}
+	if !utf8.ValidString(value) {
+		return fmt.Errorf("%s 必须为合法 UTF-8", field)
+	}
+	for _, r := range value {
+		if isInvalidTopicRune(r) || unicode.IsSpace(r) {
+			return fmt.Errorf("%s 不能包含非法字符 %q", field, r)
+		}
+		switch r {
+		case '/', '+', '#', '{', '}':
+			return fmt.Errorf("%s 不能包含非法字符 %q", field, r)
+		}
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------------------

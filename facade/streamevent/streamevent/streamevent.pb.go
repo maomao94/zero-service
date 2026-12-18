@@ -570,7 +570,7 @@ func (x *KafkaMessage) GetSendTime() string {
 }
 
 // -------------------- 104协议 --------------------
-type PushChunkAsduReq struct {
+type ReceiveChunkAsduReq struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TId           string                 `protobuf:"bytes,1,opt,name=t_id,json=tId,proto3" json:"t_id,omitempty"` // 事务（Transaction）的 UUID
 	MsgBody       []*MsgBody             `protobuf:"bytes,2,rep,name=msg_body,json=msgBody,proto3" json:"msg_body,omitempty"`
@@ -578,20 +578,20 @@ type PushChunkAsduReq struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PushChunkAsduReq) Reset() {
-	*x = PushChunkAsduReq{}
+func (x *ReceiveChunkAsduReq) Reset() {
+	*x = ReceiveChunkAsduReq{}
 	mi := &file_streamevent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PushChunkAsduReq) String() string {
+func (x *ReceiveChunkAsduReq) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PushChunkAsduReq) ProtoMessage() {}
+func (*ReceiveChunkAsduReq) ProtoMessage() {}
 
-func (x *PushChunkAsduReq) ProtoReflect() protoreflect.Message {
+func (x *ReceiveChunkAsduReq) ProtoReflect() protoreflect.Message {
 	mi := &file_streamevent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -603,45 +603,45 @@ func (x *PushChunkAsduReq) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PushChunkAsduReq.ProtoReflect.Descriptor instead.
-func (*PushChunkAsduReq) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReceiveChunkAsduReq.ProtoReflect.Descriptor instead.
+func (*ReceiveChunkAsduReq) Descriptor() ([]byte, []int) {
 	return file_streamevent_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *PushChunkAsduReq) GetTId() string {
+func (x *ReceiveChunkAsduReq) GetTId() string {
 	if x != nil {
 		return x.TId
 	}
 	return ""
 }
 
-func (x *PushChunkAsduReq) GetMsgBody() []*MsgBody {
+func (x *ReceiveChunkAsduReq) GetMsgBody() []*MsgBody {
 	if x != nil {
 		return x.MsgBody
 	}
 	return nil
 }
 
-type PushChunkAsduRes struct {
+type ReceiveChunkAsduRes struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *PushChunkAsduRes) Reset() {
-	*x = PushChunkAsduRes{}
+func (x *ReceiveChunkAsduRes) Reset() {
+	*x = ReceiveChunkAsduRes{}
 	mi := &file_streamevent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *PushChunkAsduRes) String() string {
+func (x *ReceiveChunkAsduRes) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*PushChunkAsduRes) ProtoMessage() {}
+func (*ReceiveChunkAsduRes) ProtoMessage() {}
 
-func (x *PushChunkAsduRes) ProtoReflect() protoreflect.Message {
+func (x *ReceiveChunkAsduRes) ProtoReflect() protoreflect.Message {
 	mi := &file_streamevent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -653,8 +653,8 @@ func (x *PushChunkAsduRes) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use PushChunkAsduRes.ProtoReflect.Descriptor instead.
-func (*PushChunkAsduRes) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReceiveChunkAsduRes.ProtoReflect.Descriptor instead.
+func (*ReceiveChunkAsduRes) Descriptor() ([]byte, []int) {
 	return file_streamevent_proto_rawDescGZIP(), []int{9}
 }
 
@@ -3820,11 +3820,11 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x05group\x18\x03 \x01(\tR\x05group\x12\x10\n" +
 	"\x03key\x18\x04 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x05 \x01(\fR\x05value\x12\x1b\n" +
-	"\tsend_time\x18\x06 \x01(\tR\bsendTime\"V\n" +
-	"\x10PushChunkAsduReq\x12\x11\n" +
+	"\tsend_time\x18\x06 \x01(\tR\bsendTime\"Y\n" +
+	"\x13ReceiveChunkAsduReq\x12\x11\n" +
 	"\x04t_id\x18\x01 \x01(\tR\x03tId\x12/\n" +
-	"\bmsg_body\x18\x02 \x03(\v2\x14.streamevent.MsgBodyR\amsgBody\"\x12\n" +
-	"\x10PushChunkAsduRes\"\xc3\x03\n" +
+	"\bmsg_body\x18\x02 \x03(\v2\x14.streamevent.MsgBodyR\amsgBody\"\x15\n" +
+	"\x13ReceiveChunkAsduRes\"\xc3\x03\n" +
 	"\aMsgBody\x12\x15\n" +
 	"\x06msg_id\x18\x01 \x01(\tR\x05msgId\x12\x18\n" +
 	"\astation\x18\x02 \x01(\tR\astation\x12\x19\n" +
@@ -4131,12 +4131,12 @@ const file_streamevent_proto_rawDesc = "" +
 	"\x10CronJobReceiptPb\x12\x1c\n" +
 	"\x18CRON_JOB_RECEIPT_UNKNOWN\x10\x00\x12\x1c\n" +
 	"\x18CRON_JOB_RECEIPT_SUCCESS\x10\x01\x12#\n" +
-	"\x1fCRON_JOB_RECEIPT_TASK_NOT_FOUND\x10\x022\xdf\x05\n" +
+	"\x1fCRON_JOB_RECEIPT_TASK_NOT_FOUND\x10\x022\xe8\x05\n" +
 	"\vStreamEvent\x12\\\n" +
 	"\x12ReceiveMQTTMessage\x12\".streamevent.ReceiveMQTTMessageReq\x1a\".streamevent.ReceiveMQTTMessageRes\x12V\n" +
 	"\x10ReceiveWSMessage\x12 .streamevent.ReceiveWSMessageReq\x1a .streamevent.ReceiveWSMessageRes\x12_\n" +
-	"\x13ReceiveKafkaMessage\x12#.streamevent.ReceiveKafkaMessageReq\x1a#.streamevent.ReceiveKafkaMessageRes\x12M\n" +
-	"\rPushChunkAsdu\x12\x1d.streamevent.PushChunkAsduReq\x1a\x1d.streamevent.PushChunkAsduRes\x12S\n" +
+	"\x13ReceiveKafkaMessage\x12#.streamevent.ReceiveKafkaMessageReq\x1a#.streamevent.ReceiveKafkaMessageRes\x12V\n" +
+	"\x10ReceiveChunkAsdu\x12 .streamevent.ReceiveChunkAsduReq\x1a .streamevent.ReceiveChunkAsduRes\x12S\n" +
 	"\x0fUpSocketMessage\x12\x1f.streamevent.UpSocketMessageReq\x1a\x1f.streamevent.UpSocketMessageRes\x12b\n" +
 	"\x14HandlerPlanTaskEvent\x12$.streamevent.HandlerPlanTaskEventReq\x1a$.streamevent.HandlerPlanTaskEventRes\x12S\n" +
 	"\x0fNotifyPlanEvent\x12\x1f.streamevent.NotifyPlanEventReq\x1a\x1f.streamevent.NotifyPlanEventRes\x12\\\n" +
@@ -4168,8 +4168,8 @@ var file_streamevent_proto_goTypes = []any{
 	(*ReceiveKafkaMessageReq)(nil),                     // 7: streamevent.ReceiveKafkaMessageReq
 	(*ReceiveKafkaMessageRes)(nil),                     // 8: streamevent.ReceiveKafkaMessageRes
 	(*KafkaMessage)(nil),                               // 9: streamevent.KafkaMessage
-	(*PushChunkAsduReq)(nil),                           // 10: streamevent.PushChunkAsduReq
-	(*PushChunkAsduRes)(nil),                           // 11: streamevent.PushChunkAsduRes
+	(*ReceiveChunkAsduReq)(nil),                        // 10: streamevent.ReceiveChunkAsduReq
+	(*ReceiveChunkAsduRes)(nil),                        // 11: streamevent.ReceiveChunkAsduRes
 	(*MsgBody)(nil),                                    // 12: streamevent.MsgBody
 	(*PointMapping)(nil),                               // 13: streamevent.PointMapping
 	(*SinglePointInfo)(nil),                            // 14: streamevent.SinglePointInfo
@@ -4201,7 +4201,7 @@ var file_streamevent_proto_goTypes = []any{
 var file_streamevent_proto_depIdxs = []int32{
 	4,  // 0: streamevent.ReceiveMQTTMessageReq.messages:type_name -> streamevent.MqttMessage
 	9,  // 1: streamevent.ReceiveKafkaMessageReq.messages:type_name -> streamevent.KafkaMessage
-	12, // 2: streamevent.PushChunkAsduReq.msg_body:type_name -> streamevent.MsgBody
+	12, // 2: streamevent.ReceiveChunkAsduReq.msg_body:type_name -> streamevent.MsgBody
 	13, // 3: streamevent.MsgBody.pm:type_name -> streamevent.PointMapping
 	19, // 4: streamevent.StepPositionInfo.value:type_name -> streamevent.StepPosition
 	23, // 5: streamevent.BinaryCounterReadingInfo.value:type_name -> streamevent.BinaryCounterReading
@@ -4213,7 +4213,7 @@ var file_streamevent_proto_depIdxs = []int32{
 	2,  // 11: streamevent.StreamEvent.ReceiveMQTTMessage:input_type -> streamevent.ReceiveMQTTMessageReq
 	5,  // 12: streamevent.StreamEvent.ReceiveWSMessage:input_type -> streamevent.ReceiveWSMessageReq
 	7,  // 13: streamevent.StreamEvent.ReceiveKafkaMessage:input_type -> streamevent.ReceiveKafkaMessageReq
-	10, // 14: streamevent.StreamEvent.PushChunkAsdu:input_type -> streamevent.PushChunkAsduReq
+	10, // 14: streamevent.StreamEvent.ReceiveChunkAsdu:input_type -> streamevent.ReceiveChunkAsduReq
 	28, // 15: streamevent.StreamEvent.UpSocketMessage:input_type -> streamevent.UpSocketMessageReq
 	31, // 16: streamevent.StreamEvent.HandlerPlanTaskEvent:input_type -> streamevent.HandlerPlanTaskEventReq
 	34, // 17: streamevent.StreamEvent.NotifyPlanEvent:input_type -> streamevent.NotifyPlanEventReq
@@ -4221,7 +4221,7 @@ var file_streamevent_proto_depIdxs = []int32{
 	3,  // 19: streamevent.StreamEvent.ReceiveMQTTMessage:output_type -> streamevent.ReceiveMQTTMessageRes
 	6,  // 20: streamevent.StreamEvent.ReceiveWSMessage:output_type -> streamevent.ReceiveWSMessageRes
 	8,  // 21: streamevent.StreamEvent.ReceiveKafkaMessage:output_type -> streamevent.ReceiveKafkaMessageRes
-	11, // 22: streamevent.StreamEvent.PushChunkAsdu:output_type -> streamevent.PushChunkAsduRes
+	11, // 22: streamevent.StreamEvent.ReceiveChunkAsdu:output_type -> streamevent.ReceiveChunkAsduRes
 	29, // 23: streamevent.StreamEvent.UpSocketMessage:output_type -> streamevent.UpSocketMessageRes
 	32, // 24: streamevent.StreamEvent.HandlerPlanTaskEvent:output_type -> streamevent.HandlerPlanTaskEventRes
 	35, // 25: streamevent.StreamEvent.NotifyPlanEvent:output_type -> streamevent.NotifyPlanEventRes

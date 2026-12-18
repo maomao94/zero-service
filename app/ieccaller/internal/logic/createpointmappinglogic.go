@@ -45,6 +45,9 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	if station == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "station 不能为空")
 	}
+	if err := util.ValidateTopicSegment("station", station, util.StationMaxBytes); err != nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
+	}
 	if linkKey == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "linkKey 不能为空")
 	}
@@ -68,6 +71,9 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	deviceID := strings.TrimSpace(in.GetDeviceId())
 	if deviceID == "" {
 		deviceID = util.Unassigned
+	}
+	if err := util.ValidateTopicSegment("deviceId", deviceID, util.DeviceIDMaxBytes); err != nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
 	}
 
 	// 处理 business_type：为空时自动设置为 __unassigned__

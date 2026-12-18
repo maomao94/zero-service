@@ -62,6 +62,23 @@ func TestIecDeviceAssociation(t *testing.T) {
 	}
 }
 
+func TestIecDeviceRejectsInvalidTopicSegments(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	ctx := context.Background()
+
+	for _, device := range []*IecDevice{
+		{Station: "S1#", DeviceId: "D1", DeviceName: "设备1"},
+		{Station: "S 1", DeviceId: "D1", DeviceName: "设备1"},
+		{Station: "S1", DeviceId: "D1#", DeviceName: "设备1"},
+		{Station: "S1", DeviceId: "D/1", DeviceName: "设备1"},
+		{Station: "S1", DeviceId: "D 1", DeviceName: "设备1"},
+	} {
+		if err := db.WithContext(ctx).Create(device).Error; err == nil {
+			t.Fatalf("Create(%+v) error = nil, want validation error", device)
+		}
+	}
+}
+
 func TestIecDeviceListDevices(t *testing.T) {
 	db := newIecDeviceTestDB(t)
 	ctx := context.Background()

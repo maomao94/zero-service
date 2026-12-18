@@ -67,11 +67,8 @@ func (cfg ClientConfig) Validate() error {
 	if cfg.Port <= 0 || cfg.Port > 65535 {
 		return fmt.Errorf("invalid port: %d", cfg.Port)
 	}
-	if cfg.Station == "" {
-		return fmt.Errorf("station is required")
-	}
-	if len(cfg.Station) > util.StationMaxBytes {
-		return fmt.Errorf("station is too long: %d bytes", len(cfg.Station))
+	if err := util.ValidateTopicSegment("station", cfg.Station, util.StationMaxBytes); err != nil {
+		return err
 	}
 	if !util.ValidLinkKey(cfg.LinkKey) {
 		return fmt.Errorf("invalid linkKey %q: must be 1-%d bytes of [A-Za-z0-9_-]", cfg.LinkKey, util.LinkKeyMaxBytes)

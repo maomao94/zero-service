@@ -57,11 +57,11 @@ func (m *IecDevice) BeforeSave(tx *gorm.DB) error {
 		return nil
 	}
 	m.normalize()
-	if m.Station == "" {
-		return fmt.Errorf("iec_device: station 不能为空")
+	if err := util.ValidateTopicSegment("station", m.Station, util.StationMaxBytes); err != nil {
+		return fmt.Errorf("iec_device: %w", err)
 	}
-	if m.DeviceId == "" {
-		return fmt.Errorf("iec_device: device_id 不能为空")
+	if err := util.ValidateTopicSegment("device_id", m.DeviceId, util.DeviceIDMaxBytes); err != nil {
+		return fmt.Errorf("iec_device: %w", err)
 	}
 	return nil
 }

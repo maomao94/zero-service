@@ -10,7 +10,7 @@ Log:
   KeepDays: 300
 Middlewares:
   StatConf:
-    IgnoreContentMethods: [/streamevent.StreamEvent/PushChunkAsdu]
+    IgnoreContentMethods: [/streamevent.StreamEvent/ReceiveChunkAsdu]
 NacosConfig:
   IsRegister: false
   Host: 127.0.0.1
