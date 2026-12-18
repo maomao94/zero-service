@@ -198,11 +198,11 @@ device_123/alarm/M_SP_NA_1
 | `create_time` / `update_time` | timestamp | 创建/更新时间。 |
 | `delete_time` / `is_deleted` | timestamp / int | 旧系统兼容软删除字段，查询只返回 `is_deleted=0` 的记录。 |
 | `create_user` / `update_user` / `dept_code` | string | 审计与机构字段。创建/更新时 `create_user`、`update_user` 由服务端从 gRPC metadata 身份自动写入（`user-id`，开放平台经 opengtw/openapi 调用时为 `app-id`），删除时写入 `update_user`；`dept_code` 由调用方传入。 |
-| `station` | string | 业务站点标识，仅用于筛选/展示，不参与唯一键。 |
-| `link_key` | string | 链路业务键，用户手动维护的稳定身份锚点；首次收到该点位 ASDU 时由采集侧从首条 ASDU 的 `linkKey` 补建映射。 |
-| `link_id` | string | 链路技术标识，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
-| `host` | string | 从站 IP 或域名。 |
-| `port` | int | 从站端口。 |
+| `station` | string | 业务站点标识，必填非空，仅用于筛选/展示，不参与唯一键。 |
+| `link_key` | string | 链路业务键，必填非空，用户手动维护的稳定身份锚点；首次收到该点位 ASDU 时由采集侧从首条 ASDU 的 `linkKey` 补建映射。 |
+| `link_id` | string | 链路技术标识，必填，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
+| `host` | string | 从站 IP 或域名，必填非空；可通过 `UpdatePointMapping` 编辑。 |
+| `port` | int | 从站端口，必填，范围 1-65535；可通过 `UpdatePointMapping` 编辑。 |
 | `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`；由地址自动推导，允许 NULL 等待首个 ASDU 回填。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
@@ -217,7 +217,7 @@ device_123/alarm/M_SP_NA_1
 唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
-业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `point_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`host` / `port` 仅用于连接与落库，不再参与标识计算。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`、`point_name` 为空，并将当前 ASDU 的 `pointType` 写入 `point_type`；已存在行不会被覆盖。已存在点位推送时会校验 `point_type` 与当前 ASDU 的 `pointType`，不一致则忽略本次推送并打印 error 日志。
+业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `point_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`station` / `link_key` / `link_id` / `host` / `port` 为必填非空字段，`host` / `port` 仅用于连接与落库，不再参与标识计算，并支持通过 `UpdatePointMapping` 编辑。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`、`point_name` 为空，并将当前 ASDU 的 `pointType` 写入 `point_type`；已存在行不会被覆盖。已存在点位推送时会校验 `point_type` 与当前 ASDU 的 `pointType`，不一致则忽略本次推送并打印 error 日志。
 
 设备名称与机构维护在独立表 `iec_device`，`(station, device_id)` 站点内唯一；映射表只保存 `device_id`，`pm.deviceName` 在读取映射时按 `(station, device_id)` 关联设备表获取，不落入时序库。点位名称维护在映射表 `point_name`，同样不落时序库：消息 `pm.pointName` 与 iecscope 查询结果都实时读取关系库当前值，改名不改写时序库历史列。业务类型维护在 `iec_business_type`，`code` 唯一，创建后不可改码或删除，只能启停。
 

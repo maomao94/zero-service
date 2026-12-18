@@ -27,6 +27,8 @@ func TestListPointsReturnsExtFields(t *testing.T) {
 	if _, err := store.Create(ctx, &model.IecDevicePointMapping{
 		Station:     "S1",
 		LinkKey:     "link-1",
+		Host:        "10.0.0.1",
+		Port:        2404,
 		Coa:         1,
 		Ioa:         1,
 		PointName:   "点位1",
@@ -76,6 +78,8 @@ func TestListPointsFiltersPointTypes(t *testing.T) {
 		if _, err := store.Create(ctx, &model.IecDevicePointMapping{
 			Station:   "S1",
 			LinkKey:   "link-1",
+			Host:      "10.0.0.1",
+			Port:      2404,
 			Coa:       1,
 			Ioa:       i + 1,
 			PointType: pointType,

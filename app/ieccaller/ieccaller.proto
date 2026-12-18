@@ -45,7 +45,7 @@ service IecCaller {
   // 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
   // 前端需做好配置引导：表单验证、默认值设置、重复创建检查
   rpc CreatePointMapping(CreatePointMappingReq) returns (CreatePointMappingRes);
-  // 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
+  // 点位映射维护：更新（可更新 host/port/device_id/business_type/point_name/enable_push/description/ext1~ext5）
   rpc UpdatePointMapping(UpdatePointMappingReq) returns (UpdatePointMappingRes);
   // 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
   // 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
@@ -523,8 +523,9 @@ message CreatePointMappingReq {
   string station = 1 [json_name = "station"];
   // 装置业务键（link_key），必填；link_id 由系统自动推导。
   string link_key = 2 [json_name = "linkKey"];
-  // 从站地址，可选（首次 ASDU 到达时自动回填）。
+  // 从站地址，必填，非空。
   string host = 3 [json_name = "host"];
+  // 从站端口，必填，范围 1-65535。
   int64 port = 4 [json_name = "port"];
   // 104 公共地址（COA），必填。
   int64 coa = 5 [json_name = "coa"];
@@ -557,22 +558,26 @@ message CreatePointMappingRes {
 message UpdatePointMappingReq {
   // 主键 ID，必填。
   string id = 1 [json_name = "id"];
+  // 从站地址；传值时必填非空并覆盖，未传（空串）保持原值。
+  string host = 2 [json_name = "host"];
+  // 从站端口；传值时范围 1-65535 并覆盖，未传（0）保持原值。
+  int64 port = 3 [json_name = "port"];
   // 业务设备标识；整条表单提交，为空或未传时恢复 __unassigned__（清空设备绑定）。
-  string device_id = 2 [json_name = "deviceId"];
+  string device_id = 4 [json_name = "deviceId"];
   // 点位名称；整条表单提交，未传按空串覆盖（传空串即清空）。
-  string point_name = 3 [json_name = "pointName"];
+  string point_name = 5 [json_name = "pointName"];
   // 业务类型编码；整条表单提交，为空或未传时恢复 __unassigned__（清空业务类型）。
-  string business_type = 4 [json_name = "businessType"];
+  string business_type = 6 [json_name = "businessType"];
   // 是否允许推送：0=不允许，1=允许（为空时保持原值）。
-  optional int32 enable_push = 5 [json_name = "enablePush"];
+  optional int32 enable_push = 7 [json_name = "enablePush"];
   // 备注；整条表单提交，为空或未传时清空。
-  string description = 6 [json_name = "description"];
+  string description = 8 [json_name = "description"];
   // 扩展字段 1-5；整条表单提交，为空或未传时清空。
-  string ext1 = 7 [json_name = "ext1"];
-  string ext2 = 8 [json_name = "ext2"];
-  string ext3 = 9 [json_name = "ext3"];
-  string ext4 = 10 [json_name = "ext4"];
-  string ext5 = 11 [json_name = "ext5"];
+  string ext1 = 9 [json_name = "ext1"];
+  string ext2 = 10 [json_name = "ext2"];
+  string ext3 = 11 [json_name = "ext3"];
+  string ext4 = 12 [json_name = "ext4"];
+  string ext5 = 13 [json_name = "ext5"];
 }
 
 message UpdatePointMappingRes {

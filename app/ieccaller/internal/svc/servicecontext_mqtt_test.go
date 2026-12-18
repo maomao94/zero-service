@@ -374,6 +374,8 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 			Station:    testStationID,
 			LinkKey:    linkKey,
 			LinkId:     util.LinkIDFromKey(linkKey),
+			Host:       testHost,
+			Port:       testPort,
 			Coa:        1,
 			Ioa:        int(testIoa),
 			DeviceId:   "device-1",

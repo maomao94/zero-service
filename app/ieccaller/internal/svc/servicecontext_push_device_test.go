@@ -34,6 +34,8 @@ func createTestMapping(t *testing.T, db *gormx.DB, deviceID string) {
 	mapping := &model.IecDevicePointMapping{
 		Station:   testStationID,
 		LinkKey:   "link-1",
+		Host:      testHost,
+		Port:      testPort,
 		Coa:       1,
 		Ioa:       int(testIoa),
 		DeviceId:  deviceID,
