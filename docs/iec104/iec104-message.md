@@ -89,10 +89,11 @@
 - `time` 是消息推送时间，所有成功推送的消息都有值。
 - `body.time` 是 IEC 104 信息体携带的时标。对应不带时标的 ASDU 时，该字段为空字符串。
 
-> **落库校验**：`iecstash` 与 `streamevent` 在写入时序库前只做类型与链路标识校验，不通过则整条丢弃并计入 `ignored`，不影响同批其它报文。
+> **落库校验**：`iecstash` 与 `streamevent` 在写入时序库前只做类型与链路标识校验，不通过则整条丢弃并计入 `ignored`，不影响同批其它报文。`iecstash` 在 Kafka 消费入口也会先做类型字段合法性校验，非法报文直接丢弃并打印 error 日志，不再写入 gRPC / 时序库落点队列。
 >
-> - `asduTypeId` 必须是监视方向类型（1~21、30~41）；控制方向（45~64、100~107）不落库。
+> - `asduTypeId` 必须是已建模的监视方向类型（1~21、30~41）；控制方向（45~64、100~107）与未识别类型不落库。
 > - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 1、`M_ME_NC_1` 为 7）；0 表示未指定，不能作为有效报文分类。
+> - `asdu` 英文名必须与 `asduTypeId` 对应（未知类型除外），不一致整条丢弃。
 > - `station` 必填，最大 64 字节；只作为 `tag_station`，不参与唯一键。
 > - `cot` 直接取自报文并落 TDengine `cot` 普通列，不做名称映射；告警侧通常只处理 `cot=3`（突发/自发），忽略 `cot=20`（响应站召唤）的总召唤快照。
 > - `host` 必填，最大 64 字节；`port` 必须在 1~65535。
@@ -209,7 +210,7 @@ device_123/alarm/M_SP_NA_1
 | `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。 |
 | `point_name` | string | 点位名称，映射到 `pm.pointName`；由点位维护接口维护，仅存关系库，不落时序库；最长 128 字符；iecscope `ListPoints` 的 `keyword` 会同时匹配该字段，记录与统计接口按 `point_id` 实时回填。未配置时为空字符串。 |
 | `business_type` | string | 业务类型编码，关联 `iec_business_type.code`，映射到 `pm.businessType` 与 TDengine `tag_business_type`；未配置时统一补为 `__unassigned__`。 |
-| `point_type` | int | 点位类型，与消息体 `pointType` 同一套编号；首次收到 ASDU 自动创建映射时留存当前类型；后续推送若与已记录类型不匹配，跳过推送并打印 error 日志。 |
+| `point_type` | int | 点位类型，与消息体 `pointType` 同一套编号；首次收到 ASDU 自动创建映射时留存当前类型；历史记录为 `0` 时推送会用当前合法类型幂等回填；已记录非 `0` 且与后续推送类型不匹配时，跳过推送并打印 error 日志。 |
 | `enable_push` | int | 是否允许推送，`0` 为不推送，`1` 为推送；推送出去的数据统一由 streamevent 写入 TDengine。 |
 | `description` | string | 点位描述信息。 |
 | `ext_1` 至 `ext_5` | string | 映射到 `pm.ext1` 至 `pm.ext5`。 |
@@ -217,7 +218,7 @@ device_123/alarm/M_SP_NA_1
 唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
-业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `point_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`station` / `link_key` / `link_id` / `host` / `port` 为必填非空字段，`host` / `port` 仅用于连接与落库，不再参与标识计算，并支持通过 `UpdatePointMapping` 编辑。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`、`point_name` 为空，并将当前 ASDU 的 `pointType` 写入 `point_type`；已存在行不会被覆盖。已存在点位推送时会校验 `point_type` 与当前 ASDU 的 `pointType`，不一致则忽略本次推送并打印 error 日志。
+业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `point_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`station` / `link_key` / `link_id` / `host` / `port` 为必填非空字段，`host` / `port` 仅用于连接与落库，不再参与标识计算，并支持通过 `UpdatePointMapping` 编辑。首次收到某点位 ASDU 时，ieccaller 会补建一条 `enable_push=1` 的映射，`device_id` / `business_type` 默认补为 `__unassigned__`、`point_name` 为空，并将当前 ASDU 的 `pointType` 写入 `point_type`；已存在行不会被覆盖。推送前会先校验当前 ASDU 的 `pointType` 必须合法（监视方向且与 `asduTypeId` 推导值一致）；已存在点位若 `point_type=0` 会幂等回填为当前类型后继续推送，非 `0` 且与当前 `pointType` 不一致则忽略本次推送并打印 error 日志。
 
 设备名称与机构维护在独立表 `iec_device`，`(station, device_id)` 站点内唯一；映射表只保存 `device_id`，`pm.deviceName` 在读取映射时按 `(station, device_id)` 关联设备表获取，不落入时序库。点位名称维护在映射表 `point_name`，同样不落时序库：消息 `pm.pointName` 与 iecscope 查询结果都实时读取关系库当前值，改名不改写时序库历史列。业务类型维护在 `iec_business_type`，`code` 唯一，创建后不可改码或删除，只能启停。
 

@@ -85,6 +85,42 @@ func TestCreatePmPersistsPointType(t *testing.T) {
 	}
 }
 
+func TestFillPointTypeIfUnset(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	mapping, err := store.Create(ctx, &IecDevicePointMapping{
+		Station: "station-1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 100, PointType: 0,
+	})
+	if err != nil {
+		t.Fatalf("Create error = %v", err)
+	}
+	pointID := mapping.PointId.String
+	store.cacheSet(mapping)
+
+	filled, err := store.FillPointTypeIfUnset(ctx, pointID, 7)
+	if err != nil || !filled {
+		t.Fatalf("FillPointTypeIfUnset = (%v, %v), want (true, nil)", filled, err)
+	}
+	cached, ok, err := store.FindCacheOneByPointID(ctx, pointID)
+	if err != nil || !ok || cached.PointType != 7 {
+		t.Fatalf("cached mapping = (%+v, %v, %v), want PointType 7", cached, ok, err)
+	}
+
+	// 再次回填应幂等，不覆盖已写入的类型。
+	filled, err = store.FillPointTypeIfUnset(ctx, pointID, 3)
+	if err != nil || filled {
+		t.Fatalf("second FillPointTypeIfUnset = (%v, %v), want (false, nil)", filled, err)
+	}
+	var got IecDevicePointMapping
+	if err := store.db.WithContext(ctx).Where("id = ?", mapping.Id).First(&got).Error; err != nil {
+		t.Fatalf("find mapping error = %v", err)
+	}
+	if got.PointType != 7 {
+		t.Fatalf("persisted point_type = %d, want 7", got.PointType)
+	}
+}
+
 func TestFindPageFiltersPointTypes(t *testing.T) {
 	store := newPointMappingTestStore(t)
 	ctx := context.Background()

@@ -625,6 +625,33 @@ func (s *DevicePointMappingStore) CreatePm(ctx context.Context, seed PointMappin
 	return mapping, nil
 }
 
+// FillPointTypeIfUnset 幂等回填点位类型：仅当库中 point_type=0 时更新为 pointType。
+// 返回是否实际更新；更新成功后同步刷新缓存中的点位类型。
+func (s *DevicePointMappingStore) FillPointTypeIfUnset(ctx context.Context, pointID string, pointType int) (bool, error) {
+	pointID = strings.TrimSpace(pointID)
+	if pointID == "" || pointType == 0 {
+		return false, nil
+	}
+	result := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Where("point_id = ? AND point_type = 0", pointID).
+		Update("point_type", pointType)
+	if result.Error != nil {
+		return false, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return false, nil
+	}
+
+	key := s.GenerateCacheKey(pointID)
+	if val, ok := s.cache.Get(key); ok {
+		if entry, ok := val.(CacheEntry[IecDevicePointMapping]); ok && entry.Valid {
+			entry.Data.PointType = pointType
+			s.cache.Set(key, entry)
+		}
+	}
+	return true, nil
+}
+
 // RemoveCacheByDevice 清除某设备下所有点位的映射缓存，返回实际清除的缓存条数。
 // 设备新增/改名/删除后调用，保证推送链路立即读取到最新设备信息。
 func (s *DevicePointMappingStore) RemoveCacheByDevice(ctx context.Context, station, deviceID string) (int64, error) {

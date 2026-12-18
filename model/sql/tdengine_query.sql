@@ -11,8 +11,7 @@
 --      两者容易差 8 小时。推荐用相对时间 NOW - 1h；写绝对时间时带偏移，
 --      例如 '2026-12-03 00:00:00+08:00'。
 --   4. COUNT(*) 统计的是时间戳条数：相同 ts 覆盖写，不代表写入次数。
---   5. 各超表的值列不同：ioa_value / counter_reading / event / oci / scd；
---      iec_unknown 没有值列，只能看 body_raw。
+--   5. 各超表的值列不同：ioa_value / counter_reading / event / oci / scd。
 --      位串解析列已落库可直接 SELECT：iec_bit_string32.bsi；iec_packed_single_point_with_scd.st/cd；
 --      iec_packed_start_events_of_protection_equipment.gs/sl1/sl2/sl3/sie/srd/res1/res2；
 --      iec_packed_output_circuit_info.gc/cl1/cl2/cl3/res1/res2/res3/res4。

@@ -33,8 +33,7 @@ UNION ALL SELECT 'iec_integrated_totals',                                 '累�
 UNION ALL SELECT 'iec_event_of_protection_equipment',                     '继电保护事件',           'ep_',  'event',           '17,38',     9
 UNION ALL SELECT 'iec_packed_start_events_of_protection_equipment',       '继电保护成组启动事件',   'eps_', 'event',           '18,39',     10
 UNION ALL SELECT 'iec_packed_output_circuit_info',                        '继电保护成组输出电路信息', 'epo_', 'oci',           '19,40',     11
-UNION ALL SELECT 'iec_packed_single_point_with_scd',                      '带变位检出的成组单点信息', 'ps_',  'scd',           '20',        12
-UNION ALL SELECT 'iec_unknown',                                           '未知类型兜底',           'unk_', '无（仅 body_raw）', '其他',      21;
+UNION ALL SELECT 'iec_packed_single_point_with_scd',                      '带变位检出的成组单点信息', 'ps_',  'scd',           '20',        12;
 
 -- 派生列补充：以下列均由写入侧根据原始报文计算后落库，可直接 SELECT：
 --   iec_bit_string32：bsi（32 位二进制串）；
@@ -67,7 +66,6 @@ SELECT stable_name,
            WHEN 'iec_packed_start_events_of_protection_equipment' THEN '继电保护成组启动事件'
            WHEN 'iec_packed_output_circuit_info'                  THEN '继电保护成组输出电路信息'
            WHEN 'iec_packed_single_point_with_scd'                THEN '带变位检出的成组单点信息'
-           WHEN 'iec_unknown'                                     THEN '未知类型兜底'
            ELSE '未知超表'
        END AS type_name,
        COUNT(*) AS point_count
@@ -144,7 +142,6 @@ UNION ALL SELECT '继电保护事件',           COUNT(*) FROM iec104.iec_event_
 UNION ALL SELECT '继电保护成组启动事件',   COUNT(*) FROM iec104.iec_packed_start_events_of_protection_equipment
 UNION ALL SELECT '继电保护成组输出电路信息', COUNT(*) FROM iec104.iec_packed_output_circuit_info
 UNION ALL SELECT '带变位检出的成组单点信息', COUNT(*) FROM iec104.iec_packed_single_point_with_scd
-UNION ALL SELECT '未知类型兜底',           COUNT(*) FROM iec104.iec_unknown
 ORDER BY data_cnt DESC;
 
 -- 2.3 基于站点：每个站点的总数据条数（单张超表）

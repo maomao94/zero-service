@@ -58,8 +58,8 @@ func columnNames(schema tsdbx.Schema) []string {
 
 func TestSchemasMatchDDL(t *testing.T) {
 	schemas := Schemas()
-	if len(schemas) != 13 {
-		t.Fatalf("got %d schemas, want 13", len(schemas))
+	if len(schemas) != 12 {
+		t.Fatalf("got %d schemas, want 12", len(schemas))
 	}
 
 	seen := map[string]bool{}
@@ -80,7 +80,7 @@ func TestSchemasMatchDDL(t *testing.T) {
 		StableSinglePoint, StableDoublePoint, StableMeasuredValueScaled, StableMeasuredValueNormal,
 		StableStepPosition, StableBitString32, StableMeasuredValueFloat, StableIntegratedTotals,
 		StableEventOfProtectionEquipment, StablePackedStartEventsOfProtectionEquipment, StablePackedOutputCircuitInfo,
-		StablePackedSinglePointWithSCD, StableUnknown,
+		StablePackedSinglePointWithSCD,
 	}
 	for _, stable := range wantStables {
 		if !seen[stable] {
@@ -311,29 +311,6 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 	}
 }
 
-func TestFromMsgBodyUnknownFallsBackToUnknownStable(t *testing.T) {
-	m := validMsg()
-	m.Asdu, m.AsduTypeId, m.PointType = "200", 200, 21
-	m.BodyRaw = `{"ioa":100,"custom":"x"}`
-
-	point, ok := FromMsgBody(m)
-	if !ok {
-		t.Fatal("expected unknown type to fall back to raw_unknown")
-	}
-	if point.Stable != StableUnknown {
-		t.Fatalf("stable: got %q, want %q", point.Stable, StableUnknown)
-	}
-	if want := PrefixUnknown + "_" + testLinkID + "_1_100"; point.Table != want {
-		t.Fatalf("table: got %q, want %q", point.Table, want)
-	}
-	if len(point.Values) < 11 {
-		t.Fatalf("expected at least 11 values, got %d: %#v", len(point.Values), point.Values)
-	}
-	if point.Values[10] != m.BodyRaw {
-		t.Fatalf("body_raw should be kept, got %#v at index 10, full values: %#v", point.Values[10], point.Values)
-	}
-}
-
 func TestFromMsgBodyRejectsControlAndMismatch(t *testing.T) {
 	cases := []struct {
 		name string
@@ -344,6 +321,10 @@ func TestFromMsgBodyRejectsControlAndMismatch(t *testing.T) {
 		}},
 		{"point type mismatch", func(m *streamevent.MsgBody) { m.PointType = 2 }},
 		{"point type unspecified", func(m *streamevent.MsgBody) { m.PointType = 0 }},
+		{"asdu name mismatch", func(m *streamevent.MsgBody) { m.Asdu = "M_DP_NA_1" }},
+		{"unknown asdu type", func(m *streamevent.MsgBody) {
+			m.Asdu, m.AsduTypeId, m.PointType = "200", 200, 21
+		}},
 		{"type id out of range", func(m *streamevent.MsgBody) { m.AsduTypeId = 256 }},
 		{"type id negative", func(m *streamevent.MsgBody) { m.AsduTypeId = -1 }},
 	}
@@ -365,6 +346,30 @@ func TestFromMsgBodyRejectsInvalid(t *testing.T) {
 	}
 	if _, ok := FromMsgBody(&streamevent.MsgBody{BodyRaw: `{"value":1}`}); ok {
 		t.Fatal("missing ioa should be rejected")
+	}
+}
+
+func TestValidateRawASDU(t *testing.T) {
+	valid := `{"asdu":"M_SP_NA_1","asduTypeId":1,"pointType":1}`
+	if err := ValidateRawASDU(valid); err != nil {
+		t.Fatalf("valid raw asdu rejected: %v", err)
+	}
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"not object", `not-json`},
+		{"missing fields", `{"msgId":"m1"}`},
+		{"point type mismatch", `{"asdu":"M_SP_NA_1","asduTypeId":1,"pointType":2}`},
+		{"point type zero", `{"asdu":"M_SP_NA_1","asduTypeId":1,"pointType":0}`},
+		{"control direction", `{"asdu":"C_SC_NA_1","asduTypeId":45,"pointType":13}`},
+		{"unknown type", `{"asdu":"200","asduTypeId":200,"pointType":21}`},
+		{"asdu name mismatch", `{"asdu":"M_DP_NA_1","asduTypeId":1,"pointType":1}`},
+	}
+	for _, c := range cases {
+		if err := ValidateRawASDU(c.raw); err == nil {
+			t.Fatalf("%s: expected rejection for %s", c.name, c.raw)
+		}
 	}
 }
 
@@ -460,8 +465,8 @@ func TestPointTable(t *testing.T) {
 	if got, ok := PointTable(StableSinglePoint, pointID); !ok || got != PrefixSinglePoint+"_"+pointID {
 		t.Fatalf("PointTable = %q, %v; want %q, true", got, ok, PrefixSinglePoint+"_"+pointID)
 	}
-	if got, ok := PointTable(StableUnknown, pointID); !ok || got != PrefixUnknown+"_"+pointID {
-		t.Fatalf("PointTable unknown stable = %q, %v", got, ok)
+	if _, ok := PointTable("iec_unknown", pointID); ok {
+		t.Fatal("unknown stable should be rejected")
 	}
 	if _, ok := PointTable("not_a_stable", pointID); ok {
 		t.Fatal("unknown stable should be rejected")
@@ -518,8 +523,8 @@ func TestSchemasMatchSQLFile(t *testing.T) {
 
 	stableRe := regexp.MustCompile(`(?s)CREATE STABLE IF NOT EXISTS iec104\.(\w+)\s*\((.*?)\)\s*TAGS\s*\((.*?)\)\s*;`)
 	matches := stableRe.FindAllStringSubmatch(string(raw), -1)
-	if len(matches) != 13 {
-		t.Fatalf("got %d stables in ddl, want 13", len(matches))
+	if len(matches) != 12 {
+		t.Fatalf("got %d stables in ddl, want 12", len(matches))
 	}
 
 	type ddlSchema struct {

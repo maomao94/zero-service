@@ -188,7 +188,7 @@ func TestStableCommentsMatchASDUTypeIDs(t *testing.T) {
 // 且每张超表都能被至少一个监视方向 asduTypeId 命中。
 func TestPrefixMappingInvariants(t *testing.T) {
 	if len(specByDataType) != 12 {
-		t.Fatalf("registered stables: got %d, want 12 (plus iec_unknown)", len(specByDataType))
+		t.Fatalf("registered stables: got %d, want 12", len(specByDataType))
 	}
 
 	prefixRe := regexp.MustCompile(`^[a-z][a-z0-9]*$`)
@@ -225,7 +225,6 @@ func TestPrefixMappingInvariants(t *testing.T) {
 		}
 		checkSpec(spec)
 	}
-	checkSpec(unknownSpec)
 
 	want := map[asdutype.DataType]struct {
 		stable string
@@ -253,11 +252,6 @@ func TestPrefixMappingInvariants(t *testing.T) {
 			t.Fatalf("dataType %d: got (%q, %q), want (%q, %q)", dataType, spec.stable, spec.prefix, w.stable, w.prefix)
 		}
 	}
-	if unknownSpec.stable != StableUnknown || unknownSpec.prefix != PrefixUnknown {
-		t.Fatalf("unknown spec: got (%q, %q), want (%q, %q)",
-			unknownSpec.stable, unknownSpec.prefix, StableUnknown, PrefixUnknown)
-	}
-
 	// 可达性：每张落库超表都必须有监视方向 asduTypeId 能推导到，不允许孤儿超表。
 	reached := make(map[asdutype.DataType]bool, len(specByDataType))
 	for _, c := range monitoringPrefixExpects {
@@ -287,12 +281,12 @@ func TestPrefixMappingDocsInSync(t *testing.T) {
 		t.Fatalf("read docs: %v", err)
 	}
 	rows := parsePrefixDocsTable(t, string(raw))
-	if len(rows) != 13 {
-		t.Fatalf("docs rows: got %d, want 13", len(rows))
+	if len(rows) != 12 {
+		t.Fatalf("docs rows: got %d, want 12", len(rows))
 	}
 
 	// 代码侧期望：stable -> pointType/prefix，asduTypeId -> 行。
-	wantByStable := make(map[string]asduPrefixExpect, len(monitoringPrefixExpects)+1)
+	wantByStable := make(map[string]asduPrefixExpect, len(monitoringPrefixExpects))
 	wantByTypeID := make(map[int]asduPrefixExpect, len(monitoringPrefixExpects))
 	for _, c := range monitoringPrefixExpects {
 		if _, dup := wantByTypeID[int(c.typeID)]; !dup {
@@ -301,11 +295,6 @@ func TestPrefixMappingDocsInSync(t *testing.T) {
 		if _, dup := wantByStable[c.stable]; !dup {
 			wantByStable[c.stable] = c
 		}
-	}
-	wantByStable[StableUnknown] = asduPrefixExpect{
-		pointType: asdutype.UNKNOWN,
-		stable:    StableUnknown,
-		prefix:    PrefixUnknown,
 	}
 
 	docTypeIDs := make(map[int]string, len(monitoringPrefixExpects))
@@ -327,12 +316,6 @@ func TestPrefixMappingDocsInSync(t *testing.T) {
 			t.Fatalf("%s prefix: docs %q, code %q_", row.stable, row.prefix, want.prefix)
 		}
 
-		if row.stable == StableUnknown {
-			if len(row.typeIDs) != 0 {
-				t.Fatalf("unknown row should not list numeric asduTypeId, got %v", row.typeIDs)
-			}
-			continue
-		}
 		if len(row.typeIDs) == 0 {
 			t.Fatalf("%s: no asduTypeId listed", row.stable)
 		}

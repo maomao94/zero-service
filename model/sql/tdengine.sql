@@ -8,7 +8,7 @@
 --
 -- 设计原则：
 --   1. 一张超表 = 一个信息体结构（facade/streamevent/streamevent.proto 的 12 个 message），
---      再加一张 iec_unknown 兜底，共 13 张。
+--      共 12 张。
 --   2. 不按 asduTypeId 建表：NA/TA/TB 只是时标变体，body 结构相同，
 --      同一点位必须落在同一张表，用 asdu_type_id 列区分。
 --   3. 子表按点位维度生成：<prefix>_<linkId>_<coa>_<ioa>。
@@ -42,10 +42,9 @@
 --   iec_packed_start_events_of_protection_equipment      18、39            pointType 10
 --   iec_packed_output_circuit_info                       19、40            pointType 11
 --   iec_packed_single_point_with_scd                     20                pointType 12
---   iec_unknown                                          其他/解析失败      pointType 21
 --
 -- 子表前缀：
---   sp_  dp_  ms_  mn_  stp_  bo_  mf_  ctr_  ep_  eps_  epo_  ps_  unk_
+--   sp_  dp_  ms_  mn_  stp_  bo_  mf_  ctr_  ep_  eps_  epo_  ps_
 --
 -- 标签：
 --   tag_station  业务站点标识，来自 IecServerConfig[].Station，可重复
@@ -682,47 +681,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point_with_scd (
   tag_business_type VARCHAR(64)
 );
 
--- ---------------------------------------------------------------------------
--- 13. 兜底表 iec_unknown：未知 asduTypeId、解析失败、厂商私有扩展
---     只保留协议公共字段与原始 JSON，不设值列，保证数据不丢。
--- ---------------------------------------------------------------------------
-CREATE STABLE IF NOT EXISTS iec104.iec_unknown (
-  ts           TIMESTAMP,
-  msg_id       VARCHAR(64),
-  trace_id     VARCHAR(64),
-  host_v       VARCHAR(64),
-  port_v       INT,
-  asdu         VARCHAR(32),
-  asdu_type_id INT,
-  point_type   INT,
-  cot   INT,
-
-  body_time    VARCHAR(32),
-  body_raw     VARCHAR(8192),
-  ext_1        VARCHAR(64),
-  ext_2        VARCHAR(64),
-  ext_3        VARCHAR(64),
-  ext_4        VARCHAR(64),
-  ext_5        VARCHAR(64)
- ) TAGS (
-  -- 业务站点标识，来自 IecServerConfig[].Station
-  tag_station  VARCHAR(64),
-  -- 链路技术标识，由 link_key 派生：h + base36(link_key)
-  tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
-  -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
-  tag_point_id VARCHAR(80),
-  -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
-  tag_device_id     VARCHAR(64),
-  -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
-  tag_business_type VARCHAR(64)
-);
-
 -- 本版本不兼容旧表结构：
 --   已移除全部超表的 device_name 列（设备名称只在关系库 iec_device，查询侧按
---   (station, device_id) 批量回填）；直接 DROP 13 张 iec_* 超表后重新执行本文件即可；
+--   (station, device_id) 批量回填）；直接 DROP 12 张 iec_* 超表后重新执行本文件即可；
 --   如需保留历史数据，请自行按新结构迁移。
