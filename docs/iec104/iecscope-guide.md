@@ -87,7 +87,7 @@
 因此记录类接口始终查询并返回 `body_raw`（原始报文本身只有几百字节，列宽 8KB 是上限而不是实际长度）；历史数据若 `body_raw` 为空，派生字段为空，其余字段不受影响。
 
 ```json
-// 单点遥信（point_type=0）
+// 单点遥信（point_type=1）
 {
   "ts": "2026-12-10 10:30:00.123456",
   "pointId": "h1h52i5nxbw9yhfa3m90_1_2001",
@@ -95,13 +95,13 @@
   "singlePoint": { "ioa": 2001, "value": true, "qds": 0, "qdsDesc": "QDS(00000000)[QDSGood]", "ov": false, "bl": false, "sb": false, "nt": false, "iv": false, "time": "" }
 }
 
-// 累计量（point_type=7）
+// 累计量（point_type=8）
 {
   "pointType": "POINT_TYPE_COUNTER",
   "counter": { "ioa": 5001, "value": { "counterReading": 1000, "seqNumber": 5, "hasCarry": false, "isAdjusted": false, "isInvalid": false }, "time": "" }
 }
 
-// 继电保护成组启动事件（point_type=9，event 逐位展开，含保留位）
+// 继电保护成组启动事件（point_type=10，event 逐位展开，含保留位）
 {
   "pointType": "POINT_TYPE_PACKED_START_EVENT",
   "packedStartEvent": {
@@ -114,7 +114,7 @@
   }
 }
 
-// 继电保护成组输出电路（point_type=10，oci 逐位展开，含保留位）
+// 继电保护成组输出电路（point_type=11，oci 逐位展开，含保留位）
 {
   "pointType": "POINT_TYPE_PACKED_OUTPUT_CIRCUIT",
   "packedOutputCircuit": {
@@ -134,10 +134,10 @@
 
 | point_type | JSON 键（oneof 分支） | 品质字段 |
 | --- | --- | --- |
-| 0、1、2、3、4、5、6、11 | `singlePoint` … `packedSinglePoint` | `qds` + `ov/bl/sb/nt/iv` |
-| 7 | `counter` | 品质在 `value` 内：`hasCarry` / `isAdjusted` / `isInvalid`，没有 `qds` |
-| 8、9、10 | `protectionEvent` / `packedStartEvent` / `packedOutputCircuit` | `qdp` + `ei/bl/sb/nt/iv`，没有 `qds`，动作时间无效看 `ei` |
-| 20 | 空 | 只能看 `body_raw` |
+| 1、2、3、4、5、6、7、12 | `singlePoint` … `packedSinglePoint` | `qds` + `ov/bl/sb/nt/iv` |
+| 8 | `counter` | 品质在 `value` 内：`hasCarry` / `isAdjusted` / `isInvalid`，没有 `qds` |
+| 9、10、11 | `protectionEvent` / `packedStartEvent` / `packedOutputCircuit` | `qdp` + `ei/bl/sb/nt/iv`，没有 `qds`，动作时间无效看 `ei` |
+| 21 | 空 | 只能看 `body_raw` |
 
 ## 3. 接口总览
 
@@ -182,7 +182,7 @@
 >
 > **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
-> **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——单点 0 … 成组单点 11、未知 20。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为必填语义；proto3 零值即单点遥信（0），省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
+> **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——0 为 `UNSPECIFIED` 未指定，有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `point_type` 为必填语义；proto3 零值即 `POINT_TYPE_UNSPECIFIED`（0），省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 
 ## 4. 目录类接口
 
@@ -412,7 +412,7 @@ PARTITION BY TBNAME;
 
 ### 6.1 QuerySeries：曲线
 
-`point_type` 必填，服务端按类型直接定位超表与主值列，不再反查 `information_schema`；`UNKNOWN` 类型显式拒绝，点位未落库或类型不匹配时按空结果返回。`point_id` 为单个点位。
+`point_type` 必填，服务端按类型直接定位超表与主值列，不再反查 `information_schema`；`UNSPECIFIED`（0）与 `UNKNOWN` 类型显式拒绝，点位未落库或类型不匹配时按空结果返回。`point_id` 为单个点位。
 
 **原始点**
 
@@ -497,7 +497,7 @@ LIMIT <page_size + 1>;
 保护事件类使用 `event`/`oci`/`scd` 与 QDP 列，普通遥测/遥信使用 `ioa_value` 与 QDS 列。
 保护事件类的位串解析列可直接从时序库读取：成组启动事件用 `gs/sl1/sl2/sl3/sie/srd/res1/res2`，
 输出电路用 `gc/cl1/cl2/cl3/res1/res2/res3/res4`，成组单点用 `st/cd`；记录接口会把这些列映射为
-`pointType=9/10/11` 信息体中的对应布尔字段或字符串字段。
+`pointType=10/11/12` 信息体中的对应布尔字段或字符串字段。
 返回的每条 `PointRecord` 都带 `point_name`，服务按本次结果行里的 `point_id` 从关系库批量回填。
 
 ## 7. 运维统计
@@ -918,7 +918,7 @@ INTERVAL(1n);
 
 请求可按 `category_codes` 过滤。字典是固定常量，不提供版本号；前端无需为“字典更新”做额外缓存失效设计。
 
-**value 编号**：`point_type` 与 `command_type` 分类的 `value` 是业务汇总分类编号（0 基），与消息体 `pointType`、`ListTypeCh` 的 `point_type` 是**同一套编号**，可直接作为本服务查询参数；`asdu_type` 分类的 `value` 是 104 类型标识符（`asdu_type_id`），`cot` 分类的 `value` 是 104 传送原因编码（cause）。
+**value 编号**：`point_type` 与 `command_type` 分类的 `value` 是业务汇总分类编号（1 基，0 表示未指定），与消息体 `pointType`、`ListTypeCh` 的 `point_type` 是**同一套编号**，可直接作为本服务查询参数；`asdu_type` 分类的 `value` 是 104 类型标识符（`asdu_type_id`），`cot` 分类的 `value` 是 104 传送原因编码（cause）。
 
 **与 ieccaller 的对应关系**：`ListTypeCh` / `ListPointTypeCh` / `ListCotCh` 与本字典的 `asdu_type` / `point_type` / `cot` 分类同源于 `common/iec104/dictionary`，前端按需选用即可；ieccaller 侧额外提供 `monitoring` 可查标记与 ASDU 覆盖数，本服务各查询接口的 `point_type` / `point_types` 接受同一套编号。
 

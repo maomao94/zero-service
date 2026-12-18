@@ -109,37 +109,40 @@ service IecScope {
 
 // PointType 点位业务分类，仅覆盖 IEC 104 监视方向。
 //
-// 编号与消息体 pointType（业务汇总分类）完全同一套：单点 0 … 成组单点 11、未知 20。
+// 编号与消息体 pointType（业务汇总分类）完全同一套：0 保留为未指定，
+// 有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。
 // 前端从推送消息、ListTypeCh 或数据字典拿到的 pointType 数值可直接回传本服务的查询参数。
-// 数据类接口的 point_type 为必填语义；proto3 零值即单点遥信（0），
-// 省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
+// 数据类接口的 point_type 为必填语义；proto3 零值即 POINT_TYPE_UNSPECIFIED（0），
+// 省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 enum PointType {
+  // 未指定（proto3 零值），服务端拒绝。
+  POINT_TYPE_UNSPECIFIED = 0;
   // 单点遥信。
-  POINT_TYPE_SINGLE_POINT = 0;
+  POINT_TYPE_SINGLE_POINT = 1;
   // 双点遥信。
-  POINT_TYPE_DOUBLE_POINT = 1;
+  POINT_TYPE_DOUBLE_POINT = 2;
   // 标度化遥测。
-  POINT_TYPE_MEASURED_SCALED = 2;
+  POINT_TYPE_MEASURED_SCALED = 3;
   // 归一化遥测。
-  POINT_TYPE_MEASURED_NORMAL = 3;
+  POINT_TYPE_MEASURED_NORMAL = 4;
   // 步位置。
-  POINT_TYPE_STEP_POSITION = 4;
+  POINT_TYPE_STEP_POSITION = 5;
   // 32 位状态。
-  POINT_TYPE_BIT_STRING32 = 5;
+  POINT_TYPE_BIT_STRING32 = 6;
   // 短浮点遥测。
-  POINT_TYPE_MEASURED_FLOAT = 6;
+  POINT_TYPE_MEASURED_FLOAT = 7;
   // 累计量（电能等）。
-  POINT_TYPE_COUNTER = 7;
+  POINT_TYPE_COUNTER = 8;
   // 继电保护事件。
-  POINT_TYPE_PROTECTION_EVENT = 8;
+  POINT_TYPE_PROTECTION_EVENT = 9;
   // 继电保护成组启动事件。
-  POINT_TYPE_PACKED_START_EVENT = 9;
+  POINT_TYPE_PACKED_START_EVENT = 10;
   // 继电保护成组输出电路。
-  POINT_TYPE_PACKED_OUTPUT_CIRCUIT = 10;
+  POINT_TYPE_PACKED_OUTPUT_CIRCUIT = 11;
   // 带变位检出的成组单点。
-  POINT_TYPE_PACKED_SINGLE_POINT = 11;
+  POINT_TYPE_PACKED_SINGLE_POINT = 12;
   // 未知类型兜底。
-  POINT_TYPE_UNKNOWN = 20;
+  POINT_TYPE_UNKNOWN = 21;
 }
 
 // PointValueType 主值类型，决定 value 的业务解释。
@@ -279,10 +282,10 @@ message PointItem {
 // 等派生字段由 ieccaller 写入 body_raw，查询层解析复用、不重算。
 //
 // 品质字随信息体而变，不在公共头平铺：
-//   - 状态量 / 模拟量（point_type 0~6、11）：qds + ov/bl/sb/nt/iv；
-//   - 累计量（point_type 7）：品质在 value 内（hasCarry/isAdjusted/isInvalid），没有 qds；
-//   - 保护事件（point_type 8~10）：qdp + ei/bl/sb/nt/iv，没有 qds 与 ov；
-//   - 未识别（point_type 20）：body 为空，只能看 body_raw。
+//   - 状态量 / 模拟量（point_type 1~7、12）：qds + ov/bl/sb/nt/iv；
+//   - 累计量（point_type 8）：品质在 value 内（hasCarry/isAdjusted/isInvalid），没有 qds；
+//   - 保护事件（point_type 9~11）：qdp + ei/bl/sb/nt/iv，没有 qds 与 ov；
+//   - 未识别（point_type 21）：body 为空，只能看 body_raw。
 message PointRecord {
   // ==== 公共头：全部 point_type 都有 ====
   // 记录时间，yyyy-MM-dd HH:mm:ss.SSSSSS。
@@ -322,29 +325,29 @@ message PointRecord {
   // ==== 类型专属信息体 ====
   // 按 point_type 命中一个分支，与 body_raw 解析出的结构等价。
   oneof body {
-    // 单点遥信，point_type 0。
+    // 单点遥信，point_type 1。
     SinglePointInfo single_point = 17 [json_name = "singlePoint"];
-    // 双点遥信，point_type 1。
+    // 双点遥信，point_type 2。
     DoublePointInfo double_point = 18 [json_name = "doublePoint"];
-    // 标度化遥测，point_type 2。
+    // 标度化遥测，point_type 3。
     MeasuredValueScaledInfo measured_scaled = 19 [json_name = "measuredScaled"];
-    // 归一化遥测，point_type 3。
+    // 归一化遥测，point_type 4。
     MeasuredValueNormalInfo measured_normal = 20 [json_name = "measuredNormal"];
-    // 步位置，point_type 4。
+    // 步位置，point_type 5。
     StepPositionInfo step_position = 21 [json_name = "stepPosition"];
-    // 32 位比特串，point_type 5。
+    // 32 位比特串，point_type 6。
     BitString32Info bit_string32 = 22 [json_name = "bitString32"];
-    // 短浮点遥测，point_type 6。
+    // 短浮点遥测，point_type 7。
     MeasuredValueFloatInfo measured_float = 23 [json_name = "measuredFloat"];
-    // 累计量，point_type 7。
+    // 累计量，point_type 8。
     BinaryCounterReadingInfo counter = 24 [json_name = "counter"];
-    // 继电保护事件，point_type 8。
+    // 继电保护事件，point_type 9。
     EventOfProtectionEquipmentInfo protection_event = 25 [json_name = "protectionEvent"];
-    // 继电保护成组启动事件，point_type 9。
+    // 继电保护成组启动事件，point_type 10。
     PackedStartEventsOfProtectionEquipmentInfo packed_start_event = 26 [json_name = "packedStartEvent"];
-    // 继电保护成组输出电路，point_type 10。
+    // 继电保护成组输出电路，point_type 11。
     PackedOutputCircuitInfo packed_output_circuit = 27 [json_name = "packedOutputCircuit"];
-    // 带变位检出的成组单点，point_type 11。
+    // 带变位检出的成组单点，point_type 12。
     PackedSinglePointWithSCDInfo packed_single_point = 28 [json_name = "packedSinglePoint"];
   }
 }
@@ -878,7 +881,7 @@ message LatestItem {
 message QueryLatestReq {
   // 业务过滤范围，point_ids 最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
   // 注意：如果 scope.point_ids 不为空，实际返回条数 ≤ min(page_size, len(point_ids))。
@@ -921,7 +924,7 @@ message SeriesPoint {
 message QuerySeriesReq {
   // 点位类型，必填；前端必须先选类型再选点位。
   // 用于直接定位超表与主值列，服务端不再反查点位所属超表。
-  // proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+  // proto3 零值为 UNSPECIFIED，调用方必须显式传入选中的类型。
   PointType point_type = 1 [json_name = "pointType"];
   // 点位全局唯一标识。
   string point_id = 2 [json_name = "pointId"];
@@ -987,7 +990,7 @@ message ValueFilter {
 // point_ids 为空表示查询该类型下全部点位，此时必须同时指定起止时间。
 message QueryRecordsReq {
   // 点位类型，必填；用于直接定位超表与主值列，服务端不再反查点位所属超表。
-  // proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+  // proto3 零值为 UNSPECIFIED，调用方必须显式传入选中的类型。
   PointType point_type = 1 [json_name = "pointType"];
   // 点位集合，最多 200 个；为空表示该类型下的全部点位（整表单页扫描）。
   repeated string point_ids = 2 [json_name = "pointIds"];
@@ -1068,7 +1071,7 @@ message QueryTypeStatsRes {
 message QueryPointStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
   string start_time = 3 [json_name = "startTime"];
@@ -1196,7 +1199,7 @@ message QueryAnalogStatsReq {
   // 业务过滤范围，缩小统计范围。
   // 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；仅允许三种模拟量，省略时按零值单点遥信处理。
+  // 点位类型；仅允许三种模拟量，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
@@ -1264,7 +1267,7 @@ message QueryAnalogStatsRes {
 message QueryCountStatsReq {
   // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
@@ -1346,7 +1349,7 @@ message QueryPointConsumptionRes {
 message QueryPointAnalogStatsReq {
   // 业务过滤范围，point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；仅允许三种模拟量，省略时按零值单点遥信处理。
+  // 点位类型；仅允许三种模拟量，省略或传 0（UNSPECIFIED）会被拒绝。
   PointType point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];

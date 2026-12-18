@@ -61,7 +61,7 @@ func TestClientCallASDULogContextFillsUnifiedFields(t *testing.T) {
 		`"asdu":"M_SP_NA_1"`,
 		`"asduTypeId":1`,
 		`"asduTypeCh":"单点信息"`,
-		`"pointType":0`,
+		`"pointType":1`,
 		`"pointTypeName":"SinglePoint"`,
 		`"pointTypeCh":"单点遥信"`,
 		`"coa":7`,

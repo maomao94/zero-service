@@ -351,7 +351,7 @@ func init() {
 		stable:      StableUnknown,
 		prefix:      PrefixUnknown,
 		valueColumn: "",
-		comment:     "未知 ASDU 兜底表：未建模 asduTypeId 落此表，避免丢数据（pointType 20）",
+		comment:     "未知 ASDU 兜底表：未建模 asduTypeId 落此表，避免丢数据（pointType 21）",
 		buildValues: func(map[string]any) []any { return nil },
 		schema:      newSchema(StableUnknown, "", "未知 ASDU 兜底表：新类型未建模时落此表，避免丢数据", nil),
 	}
@@ -537,14 +537,14 @@ func resolveSpec(m *streamevent.MsgBody) (*tableSpec, error) {
 		return nil, fmt.Errorf("invalid asduTypeId %d", m.AsduTypeId)
 	}
 	dataType := asdutype.GetDataType(asdu.TypeID(m.AsduTypeId))
-	if dataType == asdutype.UNKNOWN {
-		return unknownSpec, nil
-	}
-	if !asdutype.IsMonitoring(dataType) {
+	if !asdutype.IsMonitoring(dataType) && dataType != asdutype.UNKNOWN {
 		return nil, fmt.Errorf("non-monitoring asduTypeId %d", m.AsduTypeId)
 	}
 	if int(dataType) != int(m.PointType) {
 		return nil, fmt.Errorf("pointType mismatch: got %d, want %d (asduTypeId %d)", m.PointType, int(dataType), m.AsduTypeId)
+	}
+	if dataType == asdutype.UNKNOWN {
+		return unknownSpec, nil
 	}
 	spec, ok := specByDataType[dataType]
 	if !ok {

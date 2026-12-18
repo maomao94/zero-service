@@ -16,10 +16,11 @@ func newTestRecordsLogic() *QueryRecordsLogic {
 	return NewQueryRecordsLogic(context.Background(), &svc.ServiceContext{})
 }
 
-// TestQueryRecordsRejectsInvalidPointType 校验类型必填且 UNKNOWN 被拒绝：
-// UNKNOWN 没有主值列，无法定位列集合。
+// TestQueryRecordsRejectsInvalidPointType 校验类型必填且 UNSPECIFIED/UNKNOWN 被拒绝：
+// UNSPECIFIED 表示未指定，UNKNOWN 没有主值列，均无法定位查询口径。
 func TestQueryRecordsRejectsInvalidPointType(t *testing.T) {
 	cases := []iecscope.PointType{
+		iecscope.PointType_POINT_TYPE_UNSPECIFIED,
 		iecscope.PointType_POINT_TYPE_UNKNOWN,
 		iecscope.PointType(99),
 	}

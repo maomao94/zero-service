@@ -35,7 +35,7 @@ function method(
   }
 }
 
-const POINT_TYPE_NOTE = 'PointType 枚举：SINGLE_POINT(0) 单点遥信、DOUBLE_POINT(1) 双点遥信、MEASURED_SCALED(2) 标度化遥测、MEASURED_NORMAL(3) 归一化遥测、STEP_POSITION(4) 步位置、BIT_STRING32(5) 32 位状态、MEASURED_FLOAT(6) 短浮点遥测、COUNTER(7) 累计量、PROTECTION_EVENT(8) 保护事件、PACKED_START_EVENT(9) 成组启动事件、PACKED_OUTPUT_CIRCUIT(10) 成组输出电路、PACKED_SINGLE_POINT(11) 带变位的成组单点、UNKNOWN(20)；省略时按 0（单点遥信）处理'
+const POINT_TYPE_NOTE = 'PointType 枚举：UNSPECIFIED(0) 未指定（必填，省略或传 0 会被拒绝）、SINGLE_POINT(1) 单点遥信、DOUBLE_POINT(2) 双点遥信、MEASURED_SCALED(3) 标度化遥测、MEASURED_NORMAL(4) 归一化遥测、STEP_POSITION(5) 步位置、BIT_STRING32(6) 32 位状态、MEASURED_FLOAT(7) 短浮点遥测、COUNTER(8) 累计量、PROTECTION_EVENT(9) 保护事件、PACKED_START_EVENT(10) 成组启动事件、PACKED_OUTPUT_CIRCUIT(11) 成组输出电路、PACKED_SINGLE_POINT(12) 带变位的成组单点、UNKNOWN(21)'
 
 const SCOPE_FIELDS: MethodField[] = [
   field('scope', 'Scope', '业务过滤范围；省略表示不按范围过滤'),
@@ -181,7 +181,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '实时快照',
     '按点位集合或站点 / 装置 / 设备范围查询某一类型点位的最新记录。',
     { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_SINGLE_POINT', pageSize: 200 },
-    [field('pointType', 'PointType', POINT_TYPE_NOTE), ...SCOPE_FIELDS, ...PAGE_TOKEN_FIELDS],
+    [field('pointType', 'PointType', POINT_TYPE_NOTE, true), ...SCOPE_FIELDS, ...PAGE_TOKEN_FIELDS],
     [
       field('items', 'LatestItem[]', '当前页点位快照'),
       field('items[].point', 'PointItem', '点位元数据'),
@@ -216,7 +216,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('points[].valueType', 'PointValueType', 'POINT_VALUE_TYPE_BOOL / INT / FLOAT'),
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
-    ['pointType 必填（零值为单点遥信）；UNKNOWN 类型显式拒绝，点位未落库或类型不匹配按空结果返回。', '降采样只影响展示精度，不改变原始数据。'],
+    ['pointType 必填（0 为 UNSPECIFIED 未指定会被拒绝）；UNKNOWN 类型显式拒绝，点位未落库或类型不匹配按空结果返回。', '降采样只影响展示精度，不改变原始数据。'],
   ),
   method(
     'iecscope-data',
@@ -258,7 +258,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
     [
-      'pointType 必填（零值为单点遥信）；类型决定超表、主值列与返回列集合；UNKNOWN 类型显式拒绝。',
+      'pointType 必填（0 为 UNSPECIFIED 未指定会被拒绝）；类型决定超表、主值列与返回列集合；UNKNOWN 类型显式拒绝。',
       'pointIds 为空时按整类点位查询，必须同时带起止时间，避免整表无界扫描；可用 stationId / linkIds / businessTypes 缩小范围。',
       '多点位分页游标是 (ts, pointId) 复合键，调用方原样回传 nextPageToken 即可。',
       'PointRecord 用 body oneof 承载类型专属信息体，按 pointType 判断实际分支。',
@@ -271,7 +271,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '按时间粒度统计窗口内记录条数，用于告警、事件、报文数量等场景。',
     { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_PROTECTION_EVENT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', granularity: 'TIME_GRANULARITY_HOUR' },
     [
-      field('pointType', 'PointType', POINT_TYPE_NOTE),
+      field('pointType', 'PointType', POINT_TYPE_NOTE, true),
       ...SCOPE_FIELDS,
       field('startTime', 'string', '统计窗口起点，yyyy-MM-dd HH:mm:ss', true),
       field('endTime', 'string', '统计窗口终点，yyyy-MM-dd HH:mm:ss', true),
@@ -314,7 +314,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '按点位统计窗口内数据量、首末时间、最新值与断流情况，使用游标分页。',
     { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', pageSize: 200 },
     [
-      field('pointType', 'PointType', POINT_TYPE_NOTE),
+      field('pointType', 'PointType', POINT_TYPE_NOTE, true),
       ...SCOPE_FIELDS,
       field('startTime', 'string', '数据量统计窗口起点，yyyy-MM-dd HH:mm:ss；空表示不限'),
       field('endTime', 'string', '数据量统计窗口终点，yyyy-MM-dd HH:mm:ss；空表示到当前时间'),
@@ -369,7 +369,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '按站点 / 装置 / 设备聚合窗口内模拟量均值、极值与条数；不支持按点位分组。',
     { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h', groupBy: 'ENERGY_GROUP_DEVICE' },
     [
-      field('pointType', 'PointType', '仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT'),
+      field('pointType', 'PointType', '必填；仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT', true),
       ...SCOPE_FIELDS,
       ...WINDOW_FIELDS,
       field('groupBy', 'EnergyGroup', GROUP_BY_NOTE),
@@ -388,7 +388,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '按指定点位集合统计窗口内模拟量均值、极值与条数，每个点位每个窗口一行。',
     { scope: { pointIds: ['h1_1_9001'] }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h' },
     [
-      field('pointType', 'PointType', '仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT'),
+      field('pointType', 'PointType', '必填；仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT', true),
       ...SCOPE_FIELDS,
       ...WINDOW_FIELDS,
       ...PAGE_TOKEN_FIELDS,

@@ -23,7 +23,7 @@ type Item struct {
 	// Description 中文说明。
 	Description string
 	// Value 数值编码；没有数值时为 0。
-	// point_type 与 command_type 分类下均为业务汇总分类编号（0 基），
+	// point_type 与 command_type 分类下均为业务汇总分类编号（1 基，0 表示未指定），
 	// 与消息体 pointType、ListTypeCh、iecscope 查询参数是同一套编号，可直接回传。
 	Value int
 	// Parent 所属父级编码，例如 ASDU 类型对应的 pointType。
@@ -69,46 +69,49 @@ var allTypeIDs = []asdu.TypeID{
 
 // pointTypeNames 业务分类中英文名称。
 var pointTypeNames = map[int][2]string{
-	0:  {"SinglePoint", "单点遥信"},
-	1:  {"DoublePoint", "双点遥信"},
-	2:  {"MeasuredValueScaled", "标度化遥测值"},
-	3:  {"MeasuredValueNormal", "归一化遥测值"},
-	4:  {"StepPosition", "步位置信息"},
-	5:  {"BitString32", "32 位比特串"},
-	6:  {"MeasuredValueFloat", "短浮点遥测值"},
-	7:  {"IntegratedTotals", "累计量"},
-	8:  {"EventOfProtectionEquipment", "继电保护事件"},
-	9:  {"PackedStartEventsOfProtectionEquipment", "继电保护成组启动事件"},
-	10: {"PackedOutputCircuitInfo", "继电保护成组输出电路信息"},
-	11: {"PackedSinglePointWithSCD", "带变位检出的成组单点信息"},
-	12: {"SetSingleCommand", "单点命令"},
-	13: {"SetDoubleCommand", "双点命令"},
-	14: {"SetStepCommand", "步调节命令"},
-	15: {"SetSetpointNormalized", "归一化设点命令"},
-	16: {"SetSetpointScaled", "标度化设点命令"},
-	17: {"SetSetpointFloat", "短浮点设点命令"},
-	18: {"SetBitstringCommand", "32 位位串命令"},
-	19: {"EndOfInitialization", "初始化结束"},
-	20: {"UNKNOWN", "未知类型"},
+	1:  {"SinglePoint", "单点遥信"},
+	2:  {"DoublePoint", "双点遥信"},
+	3:  {"MeasuredValueScaled", "标度化遥测值"},
+	4:  {"MeasuredValueNormal", "归一化遥测值"},
+	5:  {"StepPosition", "步位置信息"},
+	6:  {"BitString32", "32 位比特串"},
+	7:  {"MeasuredValueFloat", "短浮点遥测值"},
+	8:  {"IntegratedTotals", "累计量"},
+	9:  {"EventOfProtectionEquipment", "继电保护事件"},
+	10: {"PackedStartEventsOfProtectionEquipment", "继电保护成组启动事件"},
+	11: {"PackedOutputCircuitInfo", "继电保护成组输出电路信息"},
+	12: {"PackedSinglePointWithSCD", "带变位检出的成组单点信息"},
+	13: {"SetSingleCommand", "单点命令"},
+	14: {"SetDoubleCommand", "双点命令"},
+	15: {"SetStepCommand", "步调节命令"},
+	16: {"SetSetpointNormalized", "归一化设点命令"},
+	17: {"SetSetpointScaled", "标度化设点命令"},
+	18: {"SetSetpointFloat", "短浮点设点命令"},
+	19: {"SetBitstringCommand", "32 位位串命令"},
+	20: {"EndOfInitialization", "初始化结束"},
+	21: {"UNKNOWN", "未知类型"},
 }
 
 // pointTypeCodes 业务分类稳定编码。
 var pointTypeCodes = map[int]string{
-	0: "POINT_TYPE_SINGLE_POINT", 1: "POINT_TYPE_DOUBLE_POINT",
-	2: "POINT_TYPE_MEASURED_SCALED", 3: "POINT_TYPE_MEASURED_NORMAL",
-	4: "POINT_TYPE_STEP_POSITION", 5: "POINT_TYPE_BIT_STRING32",
-	6: "POINT_TYPE_MEASURED_FLOAT", 7: "POINT_TYPE_COUNTER",
-	8: "POINT_TYPE_PROTECTION_EVENT", 9: "POINT_TYPE_PACKED_START_EVENT",
-	10: "POINT_TYPE_PACKED_OUTPUT_CIRCUIT", 11: "POINT_TYPE_PACKED_SINGLE_POINT",
-	12: "COMMAND_TYPE_SINGLE", 13: "COMMAND_TYPE_DOUBLE",
-	14: "COMMAND_TYPE_STEP", 15: "COMMAND_TYPE_SETPOINT_NORMAL",
-	16: "COMMAND_TYPE_SETPOINT_SCALED", 17: "COMMAND_TYPE_SETPOINT_FLOAT",
-	18: "COMMAND_TYPE_BITSTRING", 19: "SYSTEM_TYPE_END_OF_INITIALIZATION",
-	20: "POINT_TYPE_UNKNOWN",
+	1: "POINT_TYPE_SINGLE_POINT", 2: "POINT_TYPE_DOUBLE_POINT",
+	3: "POINT_TYPE_MEASURED_SCALED", 4: "POINT_TYPE_MEASURED_NORMAL",
+	5: "POINT_TYPE_STEP_POSITION", 6: "POINT_TYPE_BIT_STRING32",
+	7: "POINT_TYPE_MEASURED_FLOAT", 8: "POINT_TYPE_COUNTER",
+	9: "POINT_TYPE_PROTECTION_EVENT", 10: "POINT_TYPE_PACKED_START_EVENT",
+	11: "POINT_TYPE_PACKED_OUTPUT_CIRCUIT", 12: "POINT_TYPE_PACKED_SINGLE_POINT",
+	13: "COMMAND_TYPE_SINGLE", 14: "COMMAND_TYPE_DOUBLE",
+	15: "COMMAND_TYPE_STEP", 16: "COMMAND_TYPE_SETPOINT_NORMAL",
+	17: "COMMAND_TYPE_SETPOINT_SCALED", 18: "COMMAND_TYPE_SETPOINT_FLOAT",
+	19: "COMMAND_TYPE_BITSTRING", 20: "SYSTEM_TYPE_END_OF_INITIALIZATION",
+	21: "POINT_TYPE_UNKNOWN",
 }
 
 // PointTypeNameZh 返回业务分类中文名称。
 func PointTypeNameZh(pointType int) string {
+	if pointType == 0 {
+		return "未指定"
+	}
 	if names, ok := pointTypeNames[pointType]; ok {
 		return names[1]
 	}
@@ -117,6 +120,9 @@ func PointTypeNameZh(pointType int) string {
 
 // PointTypeName 返回业务分类英文名称。
 func PointTypeName(pointType int) string {
+	if pointType == 0 {
+		return "Unspecified"
+	}
 	if names, ok := pointTypeNames[pointType]; ok {
 		return names[0]
 	}
@@ -244,20 +250,20 @@ func ASDUTypeNameZh(typeID int) string {
 // PointTypeCh 业务汇总分类（pointType 维度）的名称与方向信息，
 // 供 ieccaller ListPointTypeCh 暴露，前端用它做类型下拉与多选。
 type PointTypeCh struct {
-	// PointType 业务汇总分类编号（0 基），与消息体 pointType、iecscope 查询参数同一套编号。
+	// PointType 业务汇总分类编号（1 基，0 表示未指定），与消息体 pointType、iecscope 查询参数同一套编号。
 	PointType int
 	// Name 英文名称，例如 SinglePoint。
 	Name string
 	// NameZh 中文名称，例如 单点信息。
 	NameZh string
 	// Monitoring 是否监视方向：可落库、可经 iecscope 查询；命令、系统与未知兜底类型为 false。
-	// 未知类型(20)的数据落 iec_unknown 兜底表可查，但不建议作为前端主动下拉的选项。
+	// 未知类型(21)的数据落 iec_unknown 兜底表可查，但不建议作为前端主动下拉的选项。
 	Monitoring bool
 	// AsduTypeCount 该分类覆盖的 ASDU 类型数，例如单点覆盖 3 种时标变体。
 	AsduTypeCount int
 }
 
-// AllPointTypeCh 返回全部业务汇总分类（0~11 监视、12~18 命令、19 初始化结束、20 未知），
+// AllPointTypeCh 返回全部业务汇总分类（1~12 监视、13~19 命令、20 初始化结束、21 未知），
 // 按 pointType 升序；与 ListTypeCh 里的 point_type 是同一套编号。
 func AllPointTypeCh() []PointTypeCh {
 	counts := make(map[int]int)
@@ -265,7 +271,7 @@ func AllPointTypeCh() []PointTypeCh {
 		counts[int(asdutype.GetDataType(typeID))]++
 	}
 	items := make([]PointTypeCh, 0, len(pointTypeNames))
-	for pointType := 0; pointType <= int(asdutype.UNKNOWN); pointType++ {
+	for pointType := 1; pointType <= int(asdutype.UNKNOWN); pointType++ {
 		names, ok := pointTypeNames[pointType]
 		if !ok {
 			continue
@@ -401,21 +407,21 @@ func AllTypeIDs() []asdu.TypeID {
 }
 
 // pointTypeCategory 监视方向业务分类。
-// value 即业务汇总分类编号（0 基），与消息体 pointType、ListTypeCh、
+// value 即业务汇总分类编号（1 基，0 表示未指定），与消息体 pointType、ListTypeCh、
 // iecscope 查询参数同一套编号，前端拿到即可直接回传。
 func pointTypeCategory() Category {
 	items := make([]Item, 0, 13)
-	for _, pointType := range []int{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 20} {
+	for _, pointType := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 21} {
 		items = append(items, pointTypeItem("point_type", pointType, pointType))
 	}
 	return Category{Code: "point_type", Name: "点位类型", Items: items}
 }
 
 // commandTypeCategory 控制方向命令类型。
-// value 为业务汇总分类编号（0 基），仅用于展示；命令类型不落库、不可查询。
+// value 为业务汇总分类编号（1 基，0 表示未指定），仅用于展示；命令类型不落库、不可查询。
 func commandTypeCategory() Category {
 	items := make([]Item, 0, 7)
-	for pointType := 12; pointType <= 18; pointType++ {
+	for pointType := 13; pointType <= 19; pointType++ {
 		items = append(items, pointTypeItem("command_type", pointType, pointType))
 	}
 	return Category{Code: "command_type", Name: "命令类型", Items: items}
@@ -441,9 +447,9 @@ func pointTypeItem(category string, pointType, value int) Item {
 // pointTypeParent 返回分类方向。
 func pointTypeParent(pointType int) string {
 	switch {
-	case pointType >= 0 && pointType <= 11:
+	case pointType >= 1 && pointType <= 12:
 		return "monitoring"
-	case pointType >= 12 && pointType <= 18:
+	case pointType >= 13 && pointType <= 19:
 		return "control"
 	default:
 		return "system"

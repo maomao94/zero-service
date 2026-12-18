@@ -28,7 +28,7 @@ func validMsg() *streamevent.MsgBody {
 		Port:        2404,
 		Asdu:        "M_SP_NA_1",
 		AsduTypeId:  1,
-		PointType:   0,
+		PointType:   1,
 		Coa:         1,
 		Cot:         3,
 		BodyRaw:     `{"ioa":100,"value":true,"time":""}`,
@@ -151,7 +151,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 		check     func(t *testing.T, values []any)
 	}{
 		{
-			name: "single point", typeID: 1, pointType: 0, asdu: "M_SP_NA_1",
+			name: "single point", typeID: 1, pointType: 1, asdu: "M_SP_NA_1",
 			body:   `{"ioa":100,"value":true,"qds":160,"ov":false,"bl":false,"sb":true,"nt":false,"iv":true,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StableSinglePoint, prefix: PrefixSinglePoint,
 			check: func(t *testing.T, v []any) {
@@ -165,7 +165,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "double point", typeID: 3, pointType: 1, asdu: "M_DP_NA_1",
+			name: "double point", typeID: 3, pointType: 2, asdu: "M_DP_NA_1",
 			body:   `{"ioa":100,"value":2,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableDoublePoint, prefix: PrefixDoublePoint,
 			check: func(t *testing.T, v []any) {
@@ -175,7 +175,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "measured scaled", typeID: 11, pointType: 2, asdu: "M_ME_NB_1",
+			name: "measured scaled", typeID: 11, pointType: 3, asdu: "M_ME_NB_1",
 			body:   `{"ioa":100,"value":500,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableMeasuredValueScaled, prefix: PrefixMeasuredValueScaled,
 			check: func(t *testing.T, v []any) {
@@ -185,7 +185,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "measured normal", typeID: 9, pointType: 3, asdu: "M_ME_NA_1",
+			name: "measured normal", typeID: 9, pointType: 4, asdu: "M_ME_NA_1",
 			body:   `{"ioa":100,"value":16384,"nva":0.5,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableMeasuredValueNormal, prefix: PrefixMeasuredValueNormal,
 			check: func(t *testing.T, v []any) {
@@ -195,7 +195,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "step position", typeID: 5, pointType: 4, asdu: "M_ST_NA_1",
+			name: "step position", typeID: 5, pointType: 5, asdu: "M_ST_NA_1",
 			body:   `{"ioa":100,"value":{"val":63,"hasTransient":true},"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableStepPosition, prefix: PrefixStepPosition,
 			check: func(t *testing.T, v []any) {
@@ -205,7 +205,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "bit string32", typeID: 7, pointType: 5, asdu: "M_BO_NA_1",
+			name: "bit string32", typeID: 7, pointType: 6, asdu: "M_BO_NA_1",
 			body:   `{"ioa":100,"value":4294967295,"bsi":"11111111111111111111111111111111","qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableBitString32, prefix: PrefixBitString32,
 			check: func(t *testing.T, v []any) {
@@ -218,7 +218,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "measured float", typeID: 13, pointType: 6, asdu: "M_ME_NC_1",
+			name: "measured float", typeID: 13, pointType: 7, asdu: "M_ME_NC_1",
 			body:   `{"ioa":100,"value":220.5,"qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false,"time":""}`,
 			stable: StableMeasuredValueFloat, prefix: PrefixMeasuredValueFloat,
 			check: func(t *testing.T, v []any) {
@@ -228,7 +228,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "counter", typeID: 15, pointType: 7, asdu: "M_IT_NA_1",
+			name: "counter", typeID: 15, pointType: 8, asdu: "M_IT_NA_1",
 			body:   `{"ioa":100,"value":{"counterReading":1000,"seqNumber":5,"hasCarry":true,"isAdjusted":false,"isInvalid":false},"time":""}`,
 			stable: StableIntegratedTotals, prefix: PrefixIntegratedTotals,
 			check: func(t *testing.T, v []any) {
@@ -238,7 +238,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "protection event", typeID: 17, pointType: 8, asdu: "M_EP_TA_1",
+			name: "protection event", typeID: 17, pointType: 9, asdu: "M_EP_TA_1",
 			body:   `{"ioa":100,"event":1,"qdp":145,"ei":false,"bl":true,"sb":false,"nt":false,"iv":true,"msec":500,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StableEventOfProtectionEquipment, prefix: PrefixEventOfProtectionEquipment,
 			check: func(t *testing.T, v []any) {
@@ -248,7 +248,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "packed start event", typeID: 18, pointType: 9, asdu: "M_EP_TB_1",
+			name: "packed start event", typeID: 18, pointType: 10, asdu: "M_EP_TB_1",
 			body:   `{"ioa":100,"event":5,"gs":true,"sl1":false,"sl2":true,"sl3":false,"sie":false,"srd":false,"res1":false,"res2":false,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StablePackedStartEventsOfProtectionEquipment, prefix: PrefixPackedStartEventsOfProtectionEquipment,
 			check: func(t *testing.T, v []any) {
@@ -260,7 +260,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "output circuit", typeID: 19, pointType: 10, asdu: "M_EP_TC_1",
+			name: "output circuit", typeID: 19, pointType: 11, asdu: "M_EP_TC_1",
 			body:   `{"ioa":100,"oci":10,"gc":false,"cl1":true,"cl2":false,"cl3":true,"res1":false,"res2":false,"res3":false,"res4":false,"qdp":0,"ei":false,"bl":false,"sb":false,"nt":false,"iv":false,"msec":120,"time":"2026-12-01 09:59:59.000000"}`,
 			stable: StablePackedOutputCircuitInfo, prefix: PrefixPackedOutputCircuitInfo,
 			check: func(t *testing.T, v []any) {
@@ -271,7 +271,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			},
 		},
 		{
-			name: "packed single point", typeID: 20, pointType: 11, asdu: "M_PS_NA_1",
+			name: "packed single point", typeID: 20, pointType: 12, asdu: "M_PS_NA_1",
 			body:   `{"ioa":100,"scd":65295,"st":"1111111100001111","cd":"0000000000000000","qds":0,"ov":false,"bl":false,"sb":false,"nt":false,"iv":false}`,
 			stable: StablePackedSinglePointWithSCD, prefix: PrefixPackedSinglePointWithSCD,
 			check: func(t *testing.T, v []any) {
@@ -313,7 +313,7 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 
 func TestFromMsgBodyUnknownFallsBackToUnknownStable(t *testing.T) {
 	m := validMsg()
-	m.Asdu, m.AsduTypeId, m.PointType = "200", 200, 20
+	m.Asdu, m.AsduTypeId, m.PointType = "200", 200, 21
 	m.BodyRaw = `{"ioa":100,"custom":"x"}`
 
 	point, ok := FromMsgBody(m)
@@ -340,9 +340,10 @@ func TestFromMsgBodyRejectsControlAndMismatch(t *testing.T) {
 		mod  func(*streamevent.MsgBody)
 	}{
 		{"control direction", func(m *streamevent.MsgBody) {
-			m.Asdu, m.AsduTypeId, m.PointType = "C_SE_NC_1", 50, 17
+			m.Asdu, m.AsduTypeId, m.PointType = "C_SE_NC_1", 50, 18
 		}},
 		{"point type mismatch", func(m *streamevent.MsgBody) { m.PointType = 2 }},
+		{"point type unspecified", func(m *streamevent.MsgBody) { m.PointType = 0 }},
 		{"type id out of range", func(m *streamevent.MsgBody) { m.AsduTypeId = 256 }},
 		{"type id negative", func(m *streamevent.MsgBody) { m.AsduTypeId = -1 }},
 	}
@@ -372,7 +373,7 @@ func TestFromMsgBodyBatchCountsIgnored(t *testing.T) {
 	valid2 := validMsg()
 	valid2.BodyRaw = `{"ioa":2,"value":false}`
 	control := validMsg()
-	control.Asdu, control.AsduTypeId, control.PointType = "C_SC_NA_1", 45, 12
+	control.Asdu, control.AsduTypeId, control.PointType = "C_SC_NA_1", 45, 13
 
 	points, ignored := FromMsgBodyBatch([]*streamevent.MsgBody{
 		valid1,
@@ -472,7 +473,7 @@ func TestPointTable(t *testing.T) {
 
 func TestValueExtractionHandlesStringNumbers(t *testing.T) {
 	m := validMsg()
-	m.Asdu, m.AsduTypeId, m.PointType = "M_ME_NC_1", 13, 6
+	m.Asdu, m.AsduTypeId, m.PointType = "M_ME_NC_1", 13, 7
 	m.BodyRaw = `{"ioa":100,"value":"220.5","qds":"0","iv":"false"}`
 
 	point, ok := FromMsgBody(m)
@@ -492,7 +493,7 @@ func TestValueExtractionHandlesStringNumbers(t *testing.T) {
 
 func TestMissingFieldsBecomeNil(t *testing.T) {
 	m := validMsg()
-	m.Asdu, m.AsduTypeId, m.PointType = "M_ME_ND_1", 21, 3
+	m.Asdu, m.AsduTypeId, m.PointType = "M_ME_ND_1", 21, 4
 	m.BodyRaw = `{"ioa":100,"value":16384}`
 
 	point, ok := FromMsgBody(m)

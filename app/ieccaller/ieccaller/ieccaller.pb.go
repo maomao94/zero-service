@@ -2474,7 +2474,7 @@ type TypeChItem struct {
 	AsduTypeId    int32                  `protobuf:"varint,1,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`         // 104 类型标识符，例如 1
 	Asdu          string                 `protobuf:"bytes,2,opt,name=asdu,proto3" json:"asdu,omitempty"`                                          // 104 类型英文名，例如 M_SP_NA_1
 	AsduTypeCh    string                 `protobuf:"bytes,3,opt,name=asdu_type_ch,json=asduTypeCh,proto3" json:"asdu_type_ch,omitempty"`          // 104 类型中文名，例如 单点信息
-	PointType     int32                  `protobuf:"varint,4,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`              // 业务汇总分类，例如 0；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
+	PointType     int32                  `protobuf:"varint,4,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`              // 业务汇总分类，例如 1（单点遥信；0 表示未指定）；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
 	PointTypeName string                 `protobuf:"bytes,5,opt,name=point_type_name,json=pointTypeName,proto3" json:"point_type_name,omitempty"` // 业务汇总分类英文名，例如 SinglePoint
 	PointTypeCh   string                 `protobuf:"bytes,6,opt,name=point_type_ch,json=pointTypeCh,proto3" json:"point_type_ch,omitempty"`       // 业务汇总分类中文名，例如 单点信息
 	unknownFields protoimpl.UnknownFields
@@ -2635,7 +2635,7 @@ func (*ListPointTypeChReq) Descriptor() ([]byte, []int) {
 
 type PointTypeChItem struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	PointType     int32                  `protobuf:"varint,1,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`               // 业务汇总分类，例如 0；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
+	PointType     int32                  `protobuf:"varint,1,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`               // 业务汇总分类，例如 1（单点遥信；0 表示未指定）；与消息体 pointType、iecscope 查询参数同一套编号，可直接回传
 	PointTypeName string                 `protobuf:"bytes,2,opt,name=point_type_name,json=pointTypeName,proto3" json:"point_type_name,omitempty"`  // 英文名，例如 SinglePoint
 	PointTypeCh   string                 `protobuf:"bytes,3,opt,name=point_type_ch,json=pointTypeCh,proto3" json:"point_type_ch,omitempty"`        // 中文名，例如 单点信息
 	Monitoring    bool                   `protobuf:"varint,4,opt,name=monitoring,proto3" json:"monitoring,omitempty"`                              // 是否监视方向（可落库、可经 iecscope 查询）；命令与系统类型为 false

@@ -2,20 +2,22 @@
 // 枚举类型
 // ========================================
 
+// 与后端 iecscope.PointType / 消息体 pointType 同一套编号：
+// 0 保留为 UNSPECIFIED 未指定，有效类型从 1 开始。
 export enum PointType {
-  SINGLE_POINT = 0,
-  DOUBLE_POINT = 1,
-  MEASURED_SCALED = 2,
-  MEASURED_NORMAL = 3,
-  STEP_POSITION = 4,
-  BIT_STRING32 = 5,
-  MEASURED_FLOAT = 6,
-  COUNTER = 7,
-  PROTECTION_EVENT = 8,
-  PACKED_START_EVENT = 9,
-  PACKED_OUTPUT_CIRCUIT = 10,
-  PACKED_SINGLE_POINT = 11,
-  UNKNOWN = 20,
+  SINGLE_POINT = 1,
+  DOUBLE_POINT = 2,
+  MEASURED_SCALED = 3,
+  MEASURED_NORMAL = 4,
+  STEP_POSITION = 5,
+  BIT_STRING32 = 6,
+  MEASURED_FLOAT = 7,
+  COUNTER = 8,
+  PROTECTION_EVENT = 9,
+  PACKED_START_EVENT = 10,
+  PACKED_OUTPUT_CIRCUIT = 11,
+  PACKED_SINGLE_POINT = 12,
+  UNKNOWN = 21,
 }
 
 export enum PointValueType {
@@ -1014,15 +1016,17 @@ const POINT_TYPE_FROM_STRING: Record<string, PointType> = {
 export function resolvePointType(value: PointType | string | number | undefined): PointType | undefined {
   if (value === undefined || value === null) return undefined
   if (typeof value === 'string') {
+    if (value === 'POINT_TYPE_UNSPECIFIED') return undefined
     const mapped = POINT_TYPE_FROM_STRING[value]
     if (mapped !== undefined) return mapped
     const n = Number(value)
-    return Number.isNaN(n) ? undefined : (n as PointType)
+    return Number.isNaN(n) || n === 0 ? undefined : (n as PointType)
   }
-  return value as PointType
+  return value === 0 ? undefined : (value as PointType)
 }
 
 export function pointTypeLabel(value?: PointType | string | number): string {
+  if (value === 0 || value === '0' || value === 'POINT_TYPE_UNSPECIFIED') return '未指定'
   const resolved = resolvePointType(value)
   if (resolved === undefined) return String(value ?? '未知')
   return POINT_TYPE_LABELS[resolved]?.label ?? `类型 ${resolved}`

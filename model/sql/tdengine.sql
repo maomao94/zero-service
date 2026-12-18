@@ -29,19 +29,20 @@
 --   9. 设备与业务类型是 TAG，不是列；建子表前必须确定值，未匹配写 __unassigned__。
 --
 -- 表与 typeId / pointType 对应关系（超表名 = iec_ + asdutype.DataType 的 snake_case）：
---   iec_single_point                                     1、2、30          pointType 0
---   iec_double_point                                     3、4、31          pointType 1
---   iec_measured_value_scaled                            11、12、35        pointType 2
---   iec_measured_value_normal                            9、10、21、34     pointType 3
---   iec_step_position                                    5、6、32          pointType 4
---   iec_bit_string32                                     7、8、33          pointType 5
---   iec_measured_value_float                             13、14、36        pointType 6
---   iec_integrated_totals                                15、16、37        pointType 7
---   iec_event_of_protection_equipment                    17、38            pointType 8
---   iec_packed_start_events_of_protection_equipment      18、39            pointType 9
---   iec_packed_output_circuit_info                       19、40            pointType 10
---   iec_packed_single_point_with_scd                     20                pointType 11
---   iec_unknown                                          其他/解析失败      pointType 20
+-- pointType 有效编号从 1 开始，0 保留为未指定值。
+--   iec_single_point                                     1、2、30          pointType 1
+--   iec_double_point                                     3、4、31          pointType 2
+--   iec_measured_value_scaled                            11、12、35        pointType 3
+--   iec_measured_value_normal                            9、10、21、34     pointType 4
+--   iec_step_position                                    5、6、32          pointType 5
+--   iec_bit_string32                                     7、8、33          pointType 6
+--   iec_measured_value_float                             13、14、36        pointType 7
+--   iec_integrated_totals                                15、16、37        pointType 8
+--   iec_event_of_protection_equipment                    17、38            pointType 9
+--   iec_packed_start_events_of_protection_equipment      18、39            pointType 10
+--   iec_packed_output_circuit_info                       19、40            pointType 11
+--   iec_packed_single_point_with_scd                     20                pointType 12
+--   iec_unknown                                          其他/解析失败      pointType 21
 --
 -- 子表前缀：
 --   sp_  dp_  ms_  mn_  stp_  bo_  mf_  ctr_  ep_  eps_  epo_  ps_  unk_
