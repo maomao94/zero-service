@@ -57,7 +57,7 @@
 | 曲线分析 | 选择数据类型与最多 5 个点位同图对比、降采样、CSV 导出 | `querySeries` |
 | 原始记录 | 每个 Tab 独立筛选，按类型查单/多点位或整类历史记录，支持传送原因与主值三态/开闭区间筛选、动态列、游标分页 | `queryRecords` |
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
-| 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、当前查询、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
+| 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、正在执行的 SQL、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
 | SQL 管理器 | 只读 SQL、对象树、表结构、执行历史 | `queryRaw`、`listTables`、`describeTable` |
 | 数据字典 | 点位类型、ASDU、品质、状态、命令枚举 | `getDataDictionary` |
@@ -205,7 +205,7 @@
 - **初始化加载范围**：进入存储运维页时自动加载除统计数据量（`getStableDataMetrics`）外的全部接口，统计数据量仍需手动开启「统计数据量」开关或点击行内「统计」按需触发。
 
 <div align="center">
-  <img src="../images/iecscope/storage-ops.png" alt="存储运维：TDengine 数据库信息、磁盘占用与超表统计" style="max-width: 92%; height: auto;" />
+  <img src="../images/iecscope/storage-ops.png" alt="存储运维：TDengine 数据库信息、磁盘占用、运行态指标与正在执行的 SQL" style="max-width: 92%; height: auto;" />
 </div>
 
 ## 9. 服务管理（Docker 运维）
