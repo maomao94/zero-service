@@ -17,7 +17,7 @@ Layout parameters:
   --capacitors            电容器组数量（默认 12）
   --reactors              电抗器数量（默认 4）
   --station-transformers  站用变数量（默认 4）
-  --db-type               关系库 SQL 方言：mysql 或 postgres（默认 mysql）
+  --db-type               关系库 SQL 方言：mysql、postgres 或 opengauss（默认 mysql）
 
 Optional TSV catalog outputs in --out-dir:
   devices.tsv: device_id, device_name, dept_code
@@ -140,7 +140,9 @@ def normalize_db_type(value):
         return "mysql"
     if raw in ("postgres", "postgresql", "pgsql", "pg"):
         return "postgres"
-    raise ValueError(f"不支持的 db_type: {value!r}，仅支持 mysql / postgres")
+    if raw in ("opengauss", "open_gauss", "gaussdb"):
+        return "opengauss"
+    raise ValueError(f"不支持的 db_type: {value!r}，仅支持 mysql / postgres / opengauss")
 
 
 def parse_int_list(raw, name, allow_empty=False):
@@ -813,9 +815,10 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
     if not link_id:
         link_id = link_id_from_key(link_key)
     point_prefix = f"{link_id}_{coa}_"
-    is_pg = db_type == "postgres"
+    is_pg = db_type in ("postgres", "opengauss")
+    is_opengauss = db_type == "opengauss"
     lines = [
-        "-- IEC 104 测试环境预设点位与设备初始化脚本（MySQL / PostgreSQL）。",
+        "-- IEC 104 测试环境预设点位与设备初始化脚本（MySQL / PostgreSQL / openGauss）。",
         f"-- SQL 方言：{db_type}。",
         f"-- 目标链路：station={station}, link_key={link_key}, link_id={link_id}, host={host}, port={port}, coa={coa}。",
         "-- 由 scripts/iec_preset_seed.py 生成；可重复执行刷新测试环境。",
@@ -836,7 +839,12 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         "  ('01a24f9b963b75bc89efa4c3ece92d31', 'alarm', '告警', 20, 1),",
         "  ('01a24f9b9cca7e099fdb4aaa02859a69', 'normal', '普通', 40, 1)",
     ]
-    if is_pg:
+    if is_opengauss:
+        lines.append(
+            "ON DUPLICATE KEY UPDATE name = EXCLUDED.name, "
+            "sort = EXCLUDED.sort, enabled = EXCLUDED.enabled;"
+        )
+    elif is_pg:
         lines.append(
             "ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, "
             "sort = EXCLUDED.sort, enabled = EXCLUDED.enabled;"
@@ -866,7 +874,12 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
     if batch:
         lines.append(",\n".join(batch) + ",")
     lines[-1] = lines[-1].rstrip(",")
-    if is_pg:
+    if is_opengauss:
+        # openGauss 不允许 ON DUPLICATE KEY UPDATE 更新主键/唯一键字段。
+        lines.append("ON DUPLICATE KEY UPDATE")
+        lines.append("  device_name = EXCLUDED.device_name,")
+        lines.append("  dept_code = EXCLUDED.dept_code,")
+    elif is_pg:
         lines.append("ON CONFLICT (station, device_id) DO UPDATE SET")
         lines.append("  id = EXCLUDED.id,")
         lines.append("  device_name = EXCLUDED.device_name,")
@@ -1040,7 +1053,7 @@ def main():
                         help="站用变数量（默认 4）")
     parser.add_argument("--db-type", type=normalize_db_type,
                         default=pick("db_type", "DB_TYPE", "mysql"),
-                        help="关系库 SQL 方言：mysql 或 postgres（默认 mysql）")
+                        help="关系库 SQL 方言：mysql、postgres 或 opengauss（默认 mysql）")
     args = parser.parse_args()
 
     STATION = args.station
