@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem, PointMappingItem } from '../types'
+import { pointTypeLabel } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
@@ -93,23 +94,28 @@ export function DevicesPage(props: Props) {
     }
   }
 
-  // 从站点/装置详情跳转进入时，同步外部筛选条件并自动查询当前范围。
+  // 从站点/装置详情跳转进入或场站/装置变化时，只同步筛选条件，不自动查询。
   useEffect(() => {
     const nextLinkIds = props.linkId ? [props.linkId] : []
     setLinkIds(nextLinkIds)
     setDeviceIds([])
     setPointIds([])
     setPageNum(1)
-    if (props.stationId || props.linkId) {
-      void queryDevices(1, pageSize, {
-        stationId: props.stationId,
-        linkIds: nextLinkIds,
-        deviceIds: [],
-        pointIds: [],
-      })
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.stationId, props.linkId])
+
+  // 重置筛选条件并清空当前结果，不自动查询。
+  function resetFilters() {
+    props.onStationChange('')
+    setLinkIds([])
+    setDeviceIds([])
+    setPointIds([])
+    setKeyword('')
+    setSelectedRowKeys([])
+    setPageNum(1)
+    setItems([])
+    setTotal(0)
+  }
 
   // 加载设备绑定的点位列表
   async function loadDevicePoints(device: DeviceItem, page: number, size: number) {
@@ -188,7 +194,7 @@ export function DevicesPage(props: Props) {
     if (record.pointCount > 0) {
       Modal.warning({
         title: '无法删除',
-        content: `设备 ${record.deviceId} 下还有 ${record.pointCount} 个关联点位，请先在「点位映射」中解绑后再删除。`,
+        content: `设备 ${record.deviceId} 下还有 ${record.pointCount} 个关联点位，请先在「点位管理」中解绑后再删除。`,
         okText: '知道了',
       })
       return
@@ -452,6 +458,12 @@ export function DevicesPage(props: Props) {
               查询
             </Button>
             <Button
+              icon={<ReloadOutlined />}
+              onClick={resetFilters}
+            >
+              重置
+            </Button>
+            <Button
               type="primary"
               icon={<PlusOutlined />}
               onClick={openCreateModal}
@@ -600,6 +612,13 @@ export function DevicesPage(props: Props) {
               render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : ''),
             },
             {
+              title: '点位类型',
+              dataIndex: 'pointType',
+              key: 'pointType',
+              width: 150,
+              render: (value?: PointMappingItem['pointType']) => (value ? pointTypeLabel(value) : '-'),
+            },
+            {
               title: '业务类型',
               dataIndex: 'businessType',
               key: 'businessType',
@@ -645,12 +664,12 @@ export function DevicesPage(props: Props) {
               }
             },
           }}
-          scroll={{ x: 850 }}
+          scroll={{ x: 1000 }}
           size="small"
         />
       </Modal>
 
-      {/* 点位映射详情弹窗 */}
+      {/* 点位详情弹窗 */}
       <PointMappingDetailModal
         record={pointDetailRecord}
         onClose={() => setPointDetailRecord(null)}

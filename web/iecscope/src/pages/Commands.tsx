@@ -524,7 +524,7 @@ export function CommandsPage(props: Props) {
       setHost(link.host)
       setPort(link.port || 2404)
     } else {
-      message.warning('该装置暂无可用的映射地址，请切换到手动填写')
+      message.warning('该装置暂无可用的从站地址，请切换到手动填写')
     }
   }
 
@@ -843,7 +843,7 @@ export function CommandsPage(props: Props) {
         showIcon
         closable
         message="控制命令会直接操作现场设备"
-        description="装置号（linkKey）是链路身份，IP/端口取该装置最近一次映射值。控制点 COA/IOA 与监视点地址不能复用，请按从站控制点表手动填写。"
+        description="装置号（linkKey）是链路身份，IP/端口取该装置最近一次点位配置值。控制点 COA/IOA 与监视点地址不能复用，请按从站控制点表手动填写。"
         style={{ marginBottom: 16 }}
       />
 
@@ -933,7 +933,7 @@ export function CommandsPage(props: Props) {
                     {selectedLink.pointCount} 个点位
                   </Typography.Text>
                   <span style={{ marginLeft: 'auto', fontFamily: 'monospace' }}>
-                    {selectedLink.host ? `${selectedLink.host}:${selectedLink.port}` : '暂无映射地址'}
+                    {selectedLink.host ? `${selectedLink.host}:${selectedLink.port}` : '暂无从站地址'}
                   </span>
                 </div>
               )}
@@ -944,7 +944,7 @@ export function CommandsPage(props: Props) {
                     label="从站地址"
                     required
                     style={{ marginBottom: 12 }}
-                    extra={pickMode === 'link' ? '取自所选装置最近映射' : '已配置链路的从站地址'}
+                    extra={pickMode === 'link' ? '取自所选装置最近点位配置' : '已配置链路的从站地址'}
                   >
                     <Input
                       value={host}

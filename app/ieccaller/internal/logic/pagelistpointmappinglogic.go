@@ -82,7 +82,7 @@ func normalizePointTypes(values []int32) ([]int, error) {
 	for _, value := range values {
 		pointType := int(value)
 		dataType := asdutype.DataType(pointType)
-		if !asdutype.IsMonitoring(dataType) && dataType != asdutype.UNKNOWN {
+		if !asdutype.IsMonitoring(dataType) {
 			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "pointTypes 包含不支持的类别")
 		}
 		if _, ok := seen[pointType]; ok {

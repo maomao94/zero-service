@@ -43,11 +43,9 @@ func TestStable(t *testing.T) {
 			wantOK:     true,
 		},
 		{
-			name:       "unknown falls back",
-			dataType:   asdutype.UNKNOWN,
-			wantStable: StableUnknown,
-			wantColumn: "",
-			wantOK:     true,
+			name:     "unknown rejected",
+			dataType: asdutype.UNKNOWN,
+			wantOK:   false,
 		},
 		{
 			name:     "control direction rejected",

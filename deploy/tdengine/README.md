@@ -75,7 +75,7 @@ docker exec tdengine taos -s "use iec104; show stables;"
 
 streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单源维护在 `model/sql/tdengine.sql`）：
 
-协议数据按信息体结构拆为 12 张超表，另加 `iec_unknown` 兜底，共 13 张：
+协议数据按信息体结构拆为 12 张超表：
 
 | 超表 | 用途 |
 | --- | --- |
@@ -91,7 +91,6 @@ streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单
 | `iec104.iec_packed_start_events_of_protection_equipment` | 继电保护成组启动事件（18、39） |
 | `iec104.iec_packed_output_circuit_info` | 继电保护成组输出电路信息（19、40） |
 | `iec104.iec_packed_single_point_with_scd` | 带变位检出的成组单点信息（20） |
-| `iec104.iec_unknown` | 未知类型/解析失败兜底 |
 
 > 超表命名规则：`iec_` + `common/iec104/asdutype.DataType` 名称的 snake_case，协议类型、Go 常量与超表名保持同一口径。
 > 2026-12-14 起超表名已按该规则统一（旧名 `iec_measured_scaled`、`iec_counter`、`iec_protection_event` 等不再使用）；旧库重跑本目录 `deploy.sh init` 会补建新表，旧表可在确认历史数据后手动清理。
@@ -121,7 +120,7 @@ docker exec tdengine taos -s "$(cat model/sql/tdengine.sql)"                    
 3. 在 SQL 编辑器中依次粘贴执行（支持一条或多条 SQL）：
    - `deploy/tdengine/init.d/01-create_iec104.sql` 的建库语句（`CREATE DATABASE IF NOT EXISTS iec104 ...`）
    - `model/sql/tdengine.sql` 的超表 DDL（`CREATE STABLE IF NOT EXISTS ...`）
-4. 左侧库表树中确认 `iec104` 库下出现 13 张 `iec_*` 超表（`iec_single_point`、`iec_integrated_totals` 等）
+4. 左侧库表树中确认 `iec104` 库下出现 12 张 `iec_*` 超表（`iec_single_point`、`iec_integrated_totals` 等）
 
 > Web 端与命令行方式等价，均幂等可重跑；SQL 编辑器执行的历史可收藏复用。
 
@@ -290,7 +289,7 @@ IEC 104 链路支持两套 TDengine 实例，互不重复：
 两套实例都需执行相同的建库与超表 DDL：
 
 ```bash
-docker exec tdengine taos -s "$(cat init.sql)"    # 建库 + 13 张 iec_* 超表
+docker exec tdengine taos -s "$(cat init.sql)"    # 建库 + 12 张 iec_* 超表
 curl -u root:taosdata -d "show iec104.stables" http://127.0.0.1:6041/rest/sql
 ```
 

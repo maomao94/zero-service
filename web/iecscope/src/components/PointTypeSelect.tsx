@@ -1,5 +1,6 @@
 import { Select, Tag } from 'antd'
 import { POINT_TYPE_LABELS, PointType } from '../types'
+import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface PointTypeOption {
   value: number
@@ -85,6 +86,11 @@ interface PointTypeMultiSelectProps {
 
 // 点位类型多选下拉：用于筛选项，支持中文名/英文名/编号搜索。
 export function PointTypeMultiSelect(props: PointTypeMultiSelectProps) {
+  const selectedValues = props.value ?? []
+  const pointTypeOptionLabel = (value: string | number) => {
+    const meta = POINT_TYPE_LABELS[Number(value) as PointType]
+    return meta?.label ?? String(value)
+  }
   return (
     <Select<number[], PointTypeOption>
       mode="multiple"
@@ -97,6 +103,14 @@ export function PointTypeMultiSelect(props: PointTypeMultiSelectProps) {
       options={buildPointTypeOptions(props.types)}
       showSearch
       maxTagCount="responsive"
+      maxTagPlaceholder={(omittedValues) => (
+        <TagOverflowPopover
+          omittedValues={omittedValues}
+          selectedValues={selectedValues}
+          getLabel={pointTypeOptionLabel}
+          onChange={(values) => props.onChange?.(values.map(Number))}
+        />
+      )}
       maxCount={props.maxCount}
       popupMatchSelectWidth={false}
       optionRender={renderPointTypeOption}

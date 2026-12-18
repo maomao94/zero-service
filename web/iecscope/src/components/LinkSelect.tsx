@@ -5,6 +5,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
 import { DetailCard, useDetailCard } from './DetailCard'
+import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface LinkSelectProps {
   settings: Settings
@@ -76,25 +77,40 @@ export function LinkSelect(props: LinkSelectProps) {
     }
   }, [props.stationId])
 
+  const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
+  const handleChange = (value: string | string[]) => {
+    props.onChange?.(value)
+    if (props.onChangeLink) {
+      const selected = links.find((link) => link.linkId === value)
+      props.onChangeLink(selected)
+    }
+  }
+  const linkTagLabel = (value: string | number) => {
+    const link = links.find((item) => item.linkId === String(value))
+    return link ? linkLabel(link) : String(value)
+  }
+
   return (
     <>
       <Select
         mode={props.mode}
         placeholder={props.placeholder || '选择装置'}
         value={props.value || undefined}
-        onChange={(value) => {
-          props.onChange?.(value)
-          if (props.onChangeLink) {
-            const selected = links.find((link) => link.linkId === value)
-            props.onChangeLink(selected)
-          }
-        }}
+        onChange={handleChange}
         style={props.style || { width: 300 }}
         allowClear={props.allowClear !== false}
         showSearch={{ filterOption: filterLink }}
         loading={loading}
         disabled={props.disabled || !props.stationId}
         maxTagCount="responsive"
+        maxTagPlaceholder={(omittedValues) => (
+          <TagOverflowPopover
+            omittedValues={omittedValues}
+            selectedValues={selectedValues}
+            getLabel={linkTagLabel}
+            onChange={(values) => handleChange(values.map(String))}
+          />
+        )}
         options={links.map<LinkOption>((link) => ({
           value: link.linkId,
           // 选中后展示业务键，link_id 不直接暴露在选项文案里。
@@ -117,7 +133,7 @@ export function LinkSelect(props: LinkSelectProps) {
                       <div><strong>装置业务键：</strong>{linkLabel(link)}</div>
                       <div><strong>技术标识：</strong>{link.linkId}</div>
                       <div><strong>所属站点：</strong>{link.stationId}</div>
-                      <div><strong>从站地址：</strong>{endpoint || '暂无映射地址'}</div>
+                      <div><strong>从站地址：</strong>{endpoint || '暂无从站地址'}</div>
                       <div><strong>关联点位：</strong>{link.pointCount}个</div>
                     </div>
                   ),

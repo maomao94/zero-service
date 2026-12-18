@@ -75,7 +75,7 @@ export function BusinessTypesPage(props: Props) {
         <div>
           <p>即将停用业务类型：<code style={{ color: '#1890ff' }}>{record.code}</code> ({record.name})</p>
           <p style={{ color: '#ff4d4f', marginTop: 8 }}>
-            停用后，该业务类型将在新建点位映射时不可选。已有的点位映射不受影响。
+            停用后，该业务类型将在新增点位时不可选。已有点位不受影响。
           </p>
         </div>
       ),

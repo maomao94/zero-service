@@ -256,8 +256,8 @@ type PointTypeCh struct {
 	Name string
 	// NameZh 中文名称，例如 单点信息。
 	NameZh string
-	// Monitoring 是否监视方向：可落库、可经 iecscope 查询；命令、系统与未知兜底类型为 false。
-	// 未知类型(21)的数据落 iec_unknown 兜底表可查，但不建议作为前端主动下拉的选项。
+	// Monitoring 是否监视方向：可落库、可经 iecscope 查询；命令、系统与未知类型为 false。
+	// 未知类型(21)不落库，仅保留编号口径，不作为前端主动下拉的选项。
 	Monitoring bool
 	// AsduTypeCount 该分类覆盖的 ASDU 类型数，例如单点覆盖 3 种时标变体。
 	AsduTypeCount int

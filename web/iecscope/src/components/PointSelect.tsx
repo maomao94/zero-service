@@ -4,8 +4,10 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { displayUnassigned } from '../lib/format'
 import type { PointMappingItem } from '../types'
+import { pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { DetailCard, useDetailCard } from './DetailCard'
+import { TagOverflowPopover } from './TagOverflowPopover'
 
 type MatchMode = 'fuzzy' | 'exact'
 
@@ -140,6 +142,12 @@ export function PointSelect(props: PointSelectProps) {
     props.onChange(list)
   }
 
+  const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
+  const pointLabel = (value: string | number) => {
+    const point = points.find((item) => item.pointId === String(value))
+    return point?.pointName || String(value)
+  }
+
   return (
     <>
       <Select
@@ -156,6 +164,14 @@ export function PointSelect(props: PointSelectProps) {
         onPopupScroll={handleScroll}
         filterOption={false}
         maxTagCount="responsive"
+        maxTagPlaceholder={(omittedValues) => (
+          <TagOverflowPopover
+            omittedValues={omittedValues}
+            selectedValues={selectedValues}
+            getLabel={pointLabel}
+            onChange={(values) => handleChange(values.map(String))}
+          />
+        )}
         maxCount={props.maxCount}
         notFoundContent={
           matchMode === 'exact' && searchInput && !looksLikePointID(searchInput)
@@ -217,6 +233,7 @@ export function PointSelect(props: PointSelectProps) {
                       <div><strong>设备ID：</strong>{displayUnassigned(p.deviceId)}</div>
                       <div><strong>设备名称：</strong>{displayUnassigned(p.deviceName)}</div>
                       <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
+                      <div><strong>点位类型：</strong>{p.pointType ? pointTypeLabel(p.pointType) : '-'}</div>
                     </div>
                   ),
                 })

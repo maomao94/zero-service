@@ -971,6 +971,23 @@ export const POINT_TYPE_LABELS: Record<PointType, { label: string; short: string
   [PointType.UNKNOWN]: { label: '未知类型', short: 'UNK', en: 'UNKNOWN', color: '#6b7280' },
 }
 
+// 点位类型与 TDengine 超表一一对应（与 common/iec104/rawpoint 常量保持一致）。
+export const POINT_TYPE_STABLE: Record<PointType, string> = {
+  [PointType.SINGLE_POINT]: 'iec_single_point',
+  [PointType.DOUBLE_POINT]: 'iec_double_point',
+  [PointType.MEASURED_SCALED]: 'iec_measured_value_scaled',
+  [PointType.MEASURED_NORMAL]: 'iec_measured_value_normal',
+  [PointType.STEP_POSITION]: 'iec_step_position',
+  [PointType.BIT_STRING32]: 'iec_bit_string32',
+  [PointType.MEASURED_FLOAT]: 'iec_measured_value_float',
+  [PointType.COUNTER]: 'iec_integrated_totals',
+  [PointType.PROTECTION_EVENT]: 'iec_event_of_protection_equipment',
+  [PointType.PACKED_START_EVENT]: 'iec_packed_start_events_of_protection_equipment',
+  [PointType.PACKED_OUTPUT_CIRCUIT]: 'iec_packed_output_circuit_info',
+  [PointType.PACKED_SINGLE_POINT]: 'iec_packed_single_point_with_scd',
+  [PointType.UNKNOWN]: 'iec_unknown',
+}
+
 export const AGGREGATE_FUNC_LABELS: Record<AggregateFunc, string> = {
   [AggregateFunc.UNSPECIFIED]: '未指定',
   [AggregateFunc.AVG]: '平均值',
@@ -1033,6 +1050,13 @@ export function pointTypeLabel(value?: PointType | string | number): string {
   const resolved = resolvePointType(value)
   if (resolved === undefined) return String(value ?? '未知')
   return POINT_TYPE_LABELS[resolved]?.label ?? `类型 ${resolved}`
+}
+
+// 根据点位类型推导落库超表；点位类型未指定或无法识别时返回空串。
+export function pointTypeStable(value?: PointType | string | number): string {
+  const resolved = resolvePointType(value)
+  if (resolved === undefined) return ''
+  return POINT_TYPE_STABLE[resolved] ?? ''
 }
 
 export function pointTypeShort(value?: PointType | string | number): string {

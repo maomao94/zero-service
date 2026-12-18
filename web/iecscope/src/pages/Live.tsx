@@ -237,7 +237,7 @@ export function LivePage(props: Props) {
     }
   }
 
-  // 条件变更：清空当前游标与结果，从第一页重新查询。
+  // 条件变更：只更新草稿筛选并清空当前游标/结果，必须由用户点击「刷新快照」查询。
   const patchFilter = (tabId: string, patch: Partial<TabData>) => {
     const cur = tabData.get(tabId)
     if (!cur) return
@@ -257,9 +257,6 @@ export function LivePage(props: Props) {
       next.set(tabId, nextData)
       return next
     })
-    if (props.stationId) {
-      void queryData(tabId, 0, nextData)
-    }
   }
 
   // 切换分页大小
@@ -267,7 +264,7 @@ export function LivePage(props: Props) {
     patchFilter(tabId, { pageSize: size })
   }
 
-  // 场站变化后装置、点位、设备均已失效：清空筛选与游标，按新场站重查第一页。
+  // 场站变化后装置、点位、设备均已失效：只清空筛选与游标，不自动查询。
   const changeStation = (value: string) => {
     props.onStationChange(value)
     setLinkIds([])
@@ -287,14 +284,9 @@ export function LivePage(props: Props) {
       })
     }
     setTabData(nextMap)
-    if (!value) return
-    for (const [id] of entries) {
-      const nextData = nextMap.get(id)
-      if (nextData) void queryData(id, 0, nextData, { stationId: value, linkIds: [] })
-    }
   }
 
-  // 装置变化后点位失效：清空各 Tab 点位与游标，按新装置重查第一页。
+  // 装置变化后点位失效：只清空各 Tab 点位与游标，不自动查询。
   const changeLinks = (value: string[]) => {
     setLinkIds(value)
     const entries = [...tabData.entries()]
@@ -312,11 +304,6 @@ export function LivePage(props: Props) {
       })
     }
     setTabData(nextMap)
-    if (!props.stationId) return
-    for (const [id] of entries) {
-      const nextData = nextMap.get(id)
-      if (nextData) void queryData(id, 0, nextData, { stationId: props.stationId, linkIds: value })
-    }
   }
 
   // 生成表格列

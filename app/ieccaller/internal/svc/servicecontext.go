@@ -12,6 +12,7 @@ import (
 	"zero-service/common/gormx"
 	"zero-service/common/grpcx"
 	"zero-service/common/iec104"
+	"zero-service/common/iec104/asdutype"
 	"zero-service/common/iec104/client"
 	"zero-service/common/iec104/types"
 	"zero-service/common/iec104/util"
@@ -170,6 +171,13 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 	key, _ := data.GetKey()
 	data.Time = carbonx.NowDateTimeMicro()
 
+	// 推送前校验当前 ASDU 点位类型合法：必须是监视方向且与 asduTypeId 推导值一致。
+	if !asdutype.IsMonitoringType(data.AsduTypeId, data.PointType) {
+		logx.WithContext(ctx).Errorf("invalid point type, skip push | 点位类型非法，跳过推送, pointId: %s, station: %s, pointType: %d, asduTypeId: %d, msgId: %s",
+			data.PointId, data.Station, data.PointType, data.AsduTypeId, data.MsgId)
+		return nil
+	}
+
 	query, exist, err := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
 	if err != nil {
 		return fmt.Errorf("point mapping cache lookup failed: %w", err)
@@ -195,6 +203,31 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 		if query.EnablePush != 1 {
 			logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
 			return nil
+		}
+		// 已有点位历史 point_type 可能为 0：幂等回填为当前 ASDU 类型后再做一致性校验。
+		if query.PointType == 0 {
+			filled, err := svc.DevicePointMappingStore.FillPointTypeIfUnset(ctx, data.PointId, data.PointType)
+			if err != nil {
+				return fmt.Errorf("fill point type failed: %w", err)
+			}
+			if filled {
+				query.PointType = data.PointType
+			} else {
+				// 回填未生效通常是并发实例抢先写入，清缓存后回源读取最新映射再判断。
+				if err := svc.DevicePointMappingStore.RemoveCache(ctx, data.PointId); err != nil {
+					return fmt.Errorf("clear point mapping cache failed: %w", err)
+				}
+				latest, ok, err := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
+				if err != nil {
+					return fmt.Errorf("reload point mapping failed: %w", err)
+				}
+				if !ok {
+					logx.WithContext(ctx).Errorf("point mapping missing after fill, skip push | 点位映射回填后不存在，跳过推送, pointId: %s, station: %s, msgId: %s",
+						data.PointId, data.Station, data.MsgId)
+					return nil
+				}
+				query = latest
+			}
 		}
 		// 推送前校验点位类型，不一致时跳过推送并打印 error 日志。
 		if query.PointType != data.PointType {

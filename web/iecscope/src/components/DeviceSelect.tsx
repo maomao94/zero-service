@@ -4,6 +4,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem } from '../types'
 import { DetailCard, useDetailCard } from './DetailCard'
+import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface DeviceSelectProps {
   settings: Settings
@@ -85,6 +86,13 @@ export function DeviceSelect(props: DeviceSelectProps) {
     }
   }, [props.stationId, props.linkIds])
 
+  const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
+  const deviceLabel = (value: string | number) => {
+    const device = devices.find((item) => item.deviceId === String(value))
+    if (!device) return String(value)
+    return device.deviceName ? `${device.deviceId} (${device.deviceName})` : device.deviceId
+  }
+
   return (
     <>
       <Select
@@ -101,6 +109,14 @@ export function DeviceSelect(props: DeviceSelectProps) {
         onPopupScroll={handleScroll}
         filterOption={false}
         maxTagCount="responsive"
+        maxTagPlaceholder={(omittedValues) => (
+          <TagOverflowPopover
+            omittedValues={omittedValues}
+            selectedValues={selectedValues}
+            getLabel={deviceLabel}
+            onChange={(values) => props.onChange?.(values.map(String))}
+          />
+        )}
         options={devices.map((d) => ({
           label: (
             <div
