@@ -23,72 +23,77 @@ const (
 
 // PointType 点位业务分类，仅覆盖 IEC 104 监视方向。
 //
-// 编号与消息体 pointType（业务汇总分类）完全同一套：单点 0 … 成组单点 11、未知 20。
+// 编号与消息体 pointType（业务汇总分类）完全同一套：0 保留为未指定，
+// 有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。
 // 前端从推送消息、ListTypeCh 或数据字典拿到的 pointType 数值可直接回传本服务的查询参数。
-// 数据类接口的 point_type 为必填语义；proto3 零值即单点遥信（0），
-// 省略时按单点查询，服务端不再区分「漏传」与「显式传 0」。
+// 数据类接口的 point_type 为必填语义；proto3 零值即 POINT_TYPE_UNSPECIFIED（0），
+// 省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 type PointType int32
 
 const (
+	// 未指定（proto3 零值），服务端拒绝。
+	PointType_POINT_TYPE_UNSPECIFIED PointType = 0
 	// 单点遥信。
-	PointType_POINT_TYPE_SINGLE_POINT PointType = 0
+	PointType_POINT_TYPE_SINGLE_POINT PointType = 1
 	// 双点遥信。
-	PointType_POINT_TYPE_DOUBLE_POINT PointType = 1
+	PointType_POINT_TYPE_DOUBLE_POINT PointType = 2
 	// 标度化遥测。
-	PointType_POINT_TYPE_MEASURED_SCALED PointType = 2
+	PointType_POINT_TYPE_MEASURED_SCALED PointType = 3
 	// 归一化遥测。
-	PointType_POINT_TYPE_MEASURED_NORMAL PointType = 3
+	PointType_POINT_TYPE_MEASURED_NORMAL PointType = 4
 	// 步位置。
-	PointType_POINT_TYPE_STEP_POSITION PointType = 4
+	PointType_POINT_TYPE_STEP_POSITION PointType = 5
 	// 32 位状态。
-	PointType_POINT_TYPE_BIT_STRING32 PointType = 5
+	PointType_POINT_TYPE_BIT_STRING32 PointType = 6
 	// 短浮点遥测。
-	PointType_POINT_TYPE_MEASURED_FLOAT PointType = 6
+	PointType_POINT_TYPE_MEASURED_FLOAT PointType = 7
 	// 累计量（电能等）。
-	PointType_POINT_TYPE_COUNTER PointType = 7
+	PointType_POINT_TYPE_COUNTER PointType = 8
 	// 继电保护事件。
-	PointType_POINT_TYPE_PROTECTION_EVENT PointType = 8
+	PointType_POINT_TYPE_PROTECTION_EVENT PointType = 9
 	// 继电保护成组启动事件。
-	PointType_POINT_TYPE_PACKED_START_EVENT PointType = 9
+	PointType_POINT_TYPE_PACKED_START_EVENT PointType = 10
 	// 继电保护成组输出电路。
-	PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT PointType = 10
+	PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT PointType = 11
 	// 带变位检出的成组单点。
-	PointType_POINT_TYPE_PACKED_SINGLE_POINT PointType = 11
+	PointType_POINT_TYPE_PACKED_SINGLE_POINT PointType = 12
 	// 未知类型兜底。
-	PointType_POINT_TYPE_UNKNOWN PointType = 20
+	PointType_POINT_TYPE_UNKNOWN PointType = 21
 )
 
 // Enum value maps for PointType.
 var (
 	PointType_name = map[int32]string{
-		0:  "POINT_TYPE_SINGLE_POINT",
-		1:  "POINT_TYPE_DOUBLE_POINT",
-		2:  "POINT_TYPE_MEASURED_SCALED",
-		3:  "POINT_TYPE_MEASURED_NORMAL",
-		4:  "POINT_TYPE_STEP_POSITION",
-		5:  "POINT_TYPE_BIT_STRING32",
-		6:  "POINT_TYPE_MEASURED_FLOAT",
-		7:  "POINT_TYPE_COUNTER",
-		8:  "POINT_TYPE_PROTECTION_EVENT",
-		9:  "POINT_TYPE_PACKED_START_EVENT",
-		10: "POINT_TYPE_PACKED_OUTPUT_CIRCUIT",
-		11: "POINT_TYPE_PACKED_SINGLE_POINT",
-		20: "POINT_TYPE_UNKNOWN",
+		0:  "POINT_TYPE_UNSPECIFIED",
+		1:  "POINT_TYPE_SINGLE_POINT",
+		2:  "POINT_TYPE_DOUBLE_POINT",
+		3:  "POINT_TYPE_MEASURED_SCALED",
+		4:  "POINT_TYPE_MEASURED_NORMAL",
+		5:  "POINT_TYPE_STEP_POSITION",
+		6:  "POINT_TYPE_BIT_STRING32",
+		7:  "POINT_TYPE_MEASURED_FLOAT",
+		8:  "POINT_TYPE_COUNTER",
+		9:  "POINT_TYPE_PROTECTION_EVENT",
+		10: "POINT_TYPE_PACKED_START_EVENT",
+		11: "POINT_TYPE_PACKED_OUTPUT_CIRCUIT",
+		12: "POINT_TYPE_PACKED_SINGLE_POINT",
+		21: "POINT_TYPE_UNKNOWN",
 	}
 	PointType_value = map[string]int32{
-		"POINT_TYPE_SINGLE_POINT":          0,
-		"POINT_TYPE_DOUBLE_POINT":          1,
-		"POINT_TYPE_MEASURED_SCALED":       2,
-		"POINT_TYPE_MEASURED_NORMAL":       3,
-		"POINT_TYPE_STEP_POSITION":         4,
-		"POINT_TYPE_BIT_STRING32":          5,
-		"POINT_TYPE_MEASURED_FLOAT":        6,
-		"POINT_TYPE_COUNTER":               7,
-		"POINT_TYPE_PROTECTION_EVENT":      8,
-		"POINT_TYPE_PACKED_START_EVENT":    9,
-		"POINT_TYPE_PACKED_OUTPUT_CIRCUIT": 10,
-		"POINT_TYPE_PACKED_SINGLE_POINT":   11,
-		"POINT_TYPE_UNKNOWN":               20,
+		"POINT_TYPE_UNSPECIFIED":           0,
+		"POINT_TYPE_SINGLE_POINT":          1,
+		"POINT_TYPE_DOUBLE_POINT":          2,
+		"POINT_TYPE_MEASURED_SCALED":       3,
+		"POINT_TYPE_MEASURED_NORMAL":       4,
+		"POINT_TYPE_STEP_POSITION":         5,
+		"POINT_TYPE_BIT_STRING32":          6,
+		"POINT_TYPE_MEASURED_FLOAT":        7,
+		"POINT_TYPE_COUNTER":               8,
+		"POINT_TYPE_PROTECTION_EVENT":      9,
+		"POINT_TYPE_PACKED_START_EVENT":    10,
+		"POINT_TYPE_PACKED_OUTPUT_CIRCUIT": 11,
+		"POINT_TYPE_PACKED_SINGLE_POINT":   12,
+		"POINT_TYPE_UNKNOWN":               21,
 	}
 )
 
@@ -796,7 +801,7 @@ func (x *PointItem) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *PointItem) GetValueType() PointValueType {
@@ -855,10 +860,10 @@ func (x *PointItem) GetBusinessType() string {
 // 等派生字段由 ieccaller 写入 body_raw，查询层解析复用、不重算。
 //
 // 品质字随信息体而变，不在公共头平铺：
-//   - 状态量 / 模拟量（point_type 0~6、11）：qds + ov/bl/sb/nt/iv；
-//   - 累计量（point_type 7）：品质在 value 内（hasCarry/isAdjusted/isInvalid），没有 qds；
-//   - 保护事件（point_type 8~10）：qdp + ei/bl/sb/nt/iv，没有 qds 与 ov；
-//   - 未识别（point_type 20）：body 为空，只能看 body_raw。
+//   - 状态量 / 模拟量（point_type 1~7、12）：qds + ov/bl/sb/nt/iv；
+//   - 累计量（point_type 8）：品质在 value 内（hasCarry/isAdjusted/isInvalid），没有 qds；
+//   - 保护事件（point_type 9~11）：qdp + ei/bl/sb/nt/iv，没有 qds 与 ov；
+//   - 未识别（point_type 21）：body 为空，只能看 body_raw。
 type PointRecord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ==== 公共头：全部 point_type 都有 ====
@@ -1042,7 +1047,7 @@ func (x *PointRecord) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *PointRecord) GetDeviceName() string {
@@ -1179,62 +1184,62 @@ type isPointRecord_Body interface {
 }
 
 type PointRecord_SinglePoint struct {
-	// 单点遥信，point_type 0。
+	// 单点遥信，point_type 1。
 	SinglePoint *SinglePointInfo `protobuf:"bytes,17,opt,name=single_point,json=singlePoint,proto3,oneof"`
 }
 
 type PointRecord_DoublePoint struct {
-	// 双点遥信，point_type 1。
+	// 双点遥信，point_type 2。
 	DoublePoint *DoublePointInfo `protobuf:"bytes,18,opt,name=double_point,json=doublePoint,proto3,oneof"`
 }
 
 type PointRecord_MeasuredScaled struct {
-	// 标度化遥测，point_type 2。
+	// 标度化遥测，point_type 3。
 	MeasuredScaled *MeasuredValueScaledInfo `protobuf:"bytes,19,opt,name=measured_scaled,json=measuredScaled,proto3,oneof"`
 }
 
 type PointRecord_MeasuredNormal struct {
-	// 归一化遥测，point_type 3。
+	// 归一化遥测，point_type 4。
 	MeasuredNormal *MeasuredValueNormalInfo `protobuf:"bytes,20,opt,name=measured_normal,json=measuredNormal,proto3,oneof"`
 }
 
 type PointRecord_StepPosition struct {
-	// 步位置，point_type 4。
+	// 步位置，point_type 5。
 	StepPosition *StepPositionInfo `protobuf:"bytes,21,opt,name=step_position,json=stepPosition,proto3,oneof"`
 }
 
 type PointRecord_BitString32 struct {
-	// 32 位比特串，point_type 5。
+	// 32 位比特串，point_type 6。
 	BitString32 *BitString32Info `protobuf:"bytes,22,opt,name=bit_string32,json=bitString32,proto3,oneof"`
 }
 
 type PointRecord_MeasuredFloat struct {
-	// 短浮点遥测，point_type 6。
+	// 短浮点遥测，point_type 7。
 	MeasuredFloat *MeasuredValueFloatInfo `protobuf:"bytes,23,opt,name=measured_float,json=measuredFloat,proto3,oneof"`
 }
 
 type PointRecord_Counter struct {
-	// 累计量，point_type 7。
+	// 累计量，point_type 8。
 	Counter *BinaryCounterReadingInfo `protobuf:"bytes,24,opt,name=counter,proto3,oneof"`
 }
 
 type PointRecord_ProtectionEvent struct {
-	// 继电保护事件，point_type 8。
+	// 继电保护事件，point_type 9。
 	ProtectionEvent *EventOfProtectionEquipmentInfo `protobuf:"bytes,25,opt,name=protection_event,json=protectionEvent,proto3,oneof"`
 }
 
 type PointRecord_PackedStartEvent struct {
-	// 继电保护成组启动事件，point_type 9。
+	// 继电保护成组启动事件，point_type 10。
 	PackedStartEvent *PackedStartEventsOfProtectionEquipmentInfo `protobuf:"bytes,26,opt,name=packed_start_event,json=packedStartEvent,proto3,oneof"`
 }
 
 type PointRecord_PackedOutputCircuit struct {
-	// 继电保护成组输出电路，point_type 10。
+	// 继电保护成组输出电路，point_type 11。
 	PackedOutputCircuit *PackedOutputCircuitInfo `protobuf:"bytes,27,opt,name=packed_output_circuit,json=packedOutputCircuit,proto3,oneof"`
 }
 
 type PointRecord_PackedSinglePoint struct {
-	// 带变位检出的成组单点，point_type 11。
+	// 带变位检出的成组单点，point_type 12。
 	PackedSinglePoint *PackedSinglePointWithSCDInfo `protobuf:"bytes,28,opt,name=packed_single_point,json=packedSinglePoint,proto3,oneof"`
 }
 
@@ -4051,7 +4056,7 @@ type QueryLatestReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围，point_ids 最多 200 个。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+	// 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
 	PointType PointType `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 每页条数，默认 200，最大 1000。
 	// 注意：如果 scope.point_ids 不为空，实际返回条数 ≤ min(page_size, len(point_ids))。
@@ -4103,7 +4108,7 @@ func (x *QueryLatestReq) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *QueryLatestReq) GetPageSize() int64 {
@@ -4303,7 +4308,7 @@ type QuerySeriesReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 点位类型，必填；前端必须先选类型再选点位。
 	// 用于直接定位超表与主值列，服务端不再反查点位所属超表。
-	// proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+	// proto3 零值为 UNSPECIFIED，调用方必须显式传入选中的类型。
 	PointType PointType `protobuf:"varint,1,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 点位全局唯一标识。
 	PointId string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
@@ -4362,7 +4367,7 @@ func (x *QuerySeriesReq) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *QuerySeriesReq) GetPointId() string {
@@ -4620,7 +4625,7 @@ func (x *ValueFilter) GetBoolValue() bool {
 type QueryRecordsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 点位类型，必填；用于直接定位超表与主值列，服务端不再反查点位所属超表。
-	// proto3 零值为单点遥信，调用方必须显式传入选中的类型。
+	// proto3 零值为 UNSPECIFIED，调用方必须显式传入选中的类型。
 	PointType PointType `protobuf:"varint,1,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 点位集合，最多 200 个；为空表示该类型下的全部点位（整表单页扫描）。
 	PointIds []string `protobuf:"bytes,2,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
@@ -4684,7 +4689,7 @@ func (x *QueryRecordsReq) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *QueryRecordsReq) GetPointIds() []string {
@@ -4954,7 +4959,7 @@ func (x *TypeStat) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *TypeStat) GetPointCount() int64 {
@@ -5048,7 +5053,7 @@ type QueryPointStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+	// 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
 	PointType PointType `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
 	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
@@ -5109,7 +5114,7 @@ func (x *QueryPointStatsReq) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *QueryPointStatsReq) GetStartTime() string {
@@ -5258,7 +5263,7 @@ func (x *PointStat) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *PointStat) GetDataCount() int64 {
@@ -5689,7 +5694,7 @@ type QueryAnalogStatsReq struct {
 	// 业务过滤范围，缩小统计范围。
 	// 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// 点位类型；仅允许三种模拟量，省略时按零值单点遥信处理。
+	// 点位类型；仅允许三种模拟量，省略或传 0（UNSPECIFIED）会被拒绝。
 	PointType PointType `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
 	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
@@ -5748,7 +5753,7 @@ func (x *QueryAnalogStatsReq) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *QueryAnalogStatsReq) GetStartTime() string {
@@ -6017,7 +6022,7 @@ type QueryCountStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// 点位类型；一次只查一种业务模型，省略时按零值单点遥信处理。
+	// 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
 	PointType PointType `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
 	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
@@ -6072,7 +6077,7 @@ func (x *QueryCountStatsReq) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *QueryCountStatsReq) GetStartTime() string {
@@ -6433,7 +6438,7 @@ type QueryPointAnalogStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围，point_ids 必填且最多 200 个。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
-	// 点位类型；仅允许三种模拟量，省略时按零值单点遥信处理。
+	// 点位类型；仅允许三种模拟量，省略或传 0（UNSPECIFIED）会被拒绝。
 	PointType PointType `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
 	// 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
 	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
@@ -6490,7 +6495,7 @@ func (x *QueryPointAnalogStatsReq) GetPointType() PointType {
 	if x != nil {
 		return x.PointType
 	}
-	return PointType_POINT_TYPE_SINGLE_POINT
+	return PointType_POINT_TYPE_UNSPECIFIED
 }
 
 func (x *QueryPointAnalogStatsReq) GetStartTime() string {
@@ -11839,22 +11844,23 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\"O\n" +
 	"\x12ClearStableDataRes\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12!\n" +
-	"\fdeleted_rows\x18\x02 \x01(\x03R\vdeletedRows*\x9d\x03\n" +
-	"\tPointType\x12\x1b\n" +
-	"\x17POINT_TYPE_SINGLE_POINT\x10\x00\x12\x1b\n" +
-	"\x17POINT_TYPE_DOUBLE_POINT\x10\x01\x12\x1e\n" +
-	"\x1aPOINT_TYPE_MEASURED_SCALED\x10\x02\x12\x1e\n" +
-	"\x1aPOINT_TYPE_MEASURED_NORMAL\x10\x03\x12\x1c\n" +
-	"\x18POINT_TYPE_STEP_POSITION\x10\x04\x12\x1b\n" +
-	"\x17POINT_TYPE_BIT_STRING32\x10\x05\x12\x1d\n" +
-	"\x19POINT_TYPE_MEASURED_FLOAT\x10\x06\x12\x16\n" +
-	"\x12POINT_TYPE_COUNTER\x10\a\x12\x1f\n" +
-	"\x1bPOINT_TYPE_PROTECTION_EVENT\x10\b\x12!\n" +
-	"\x1dPOINT_TYPE_PACKED_START_EVENT\x10\t\x12$\n" +
-	" POINT_TYPE_PACKED_OUTPUT_CIRCUIT\x10\n" +
-	"\x12\"\n" +
-	"\x1ePOINT_TYPE_PACKED_SINGLE_POINT\x10\v\x12\x16\n" +
-	"\x12POINT_TYPE_UNKNOWN\x10\x14*\x83\x01\n" +
+	"\fdeleted_rows\x18\x02 \x01(\x03R\vdeletedRows*\xb9\x03\n" +
+	"\tPointType\x12\x1a\n" +
+	"\x16POINT_TYPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17POINT_TYPE_SINGLE_POINT\x10\x01\x12\x1b\n" +
+	"\x17POINT_TYPE_DOUBLE_POINT\x10\x02\x12\x1e\n" +
+	"\x1aPOINT_TYPE_MEASURED_SCALED\x10\x03\x12\x1e\n" +
+	"\x1aPOINT_TYPE_MEASURED_NORMAL\x10\x04\x12\x1c\n" +
+	"\x18POINT_TYPE_STEP_POSITION\x10\x05\x12\x1b\n" +
+	"\x17POINT_TYPE_BIT_STRING32\x10\x06\x12\x1d\n" +
+	"\x19POINT_TYPE_MEASURED_FLOAT\x10\a\x12\x16\n" +
+	"\x12POINT_TYPE_COUNTER\x10\b\x12\x1f\n" +
+	"\x1bPOINT_TYPE_PROTECTION_EVENT\x10\t\x12!\n" +
+	"\x1dPOINT_TYPE_PACKED_START_EVENT\x10\n" +
+	"\x12$\n" +
+	" POINT_TYPE_PACKED_OUTPUT_CIRCUIT\x10\v\x12\"\n" +
+	"\x1ePOINT_TYPE_PACKED_SINGLE_POINT\x10\f\x12\x16\n" +
+	"\x12POINT_TYPE_UNKNOWN\x10\x15*\x83\x01\n" +
 	"\x0ePointValueType\x12 \n" +
 	"\x1cPOINT_VALUE_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15POINT_VALUE_TYPE_BOOL\x10\x01\x12\x18\n" +

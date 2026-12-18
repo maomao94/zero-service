@@ -336,9 +336,9 @@ export function StatsPage(props: Props) {
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
   const [activeWindow, setActiveWindow] = useState('5m')
 
-  const [pointTypeStats, setPointTypeStats] = useState(0)
-  const [pointTypeAnalog, setPointTypeAnalog] = useState(6)
-  const [pointTypeCount, setPointTypeCount] = useState(0)
+  const [pointTypeStats, setPointTypeStats] = useState<number>(PointType.SINGLE_POINT)
+  const [pointTypeAnalog, setPointTypeAnalog] = useState<number>(PointType.MEASURED_FLOAT)
+  const [pointTypeCount, setPointTypeCount] = useState<number>(PointType.SINGLE_POINT)
 
   const [intervalMode, setIntervalMode] = useState<'auto' | 'manual'>('auto')
   const [intervalGo, setIntervalGo] = useState('1h')

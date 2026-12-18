@@ -29,7 +29,7 @@
   "port": 2404,
   "asdu": "M_SP_NA_1",
   "asduTypeId": 1,
-  "pointType": 0,
+  "pointType": 1,
   "coa": 1001,
   "cot": 3,
   "body": {
@@ -74,7 +74,7 @@
 | `port` | int | IEC 104 从站端口。 |
 | `asdu` | string | 104 类型英文名，例如 `M_SP_NA_1`。 |
 | `asduTypeId` | int | 104 类型标识符，例如 `1`。完整映射见[第 2 节](#2-asdu-类型映射表)。 |
-| `pointType` | int | 业务汇总分类编号，例如 `0`。 |
+| `pointType` | int | 业务汇总分类编号（从 1 开始，0 保留为未指定），例如 `1`。 |
 | `coa` | uint | 公共地址，有效范围 1 至 65535；0 为无效公共地址会被拒绝，65535 通常用作全局地址。 |
 | `cot` | int | 传送原因（COT），直接取自 ASDU 报文，不做名称映射；`3`=突发/自发（真实变化），`20`=响应站召唤（总召唤快照）。 |
 | `body` | object | 信息体对象，结构随 `asduTypeId` 变化。完整结构见[第 3 节](#3-信息体结构详解)。 |
@@ -92,7 +92,7 @@
 > **落库校验**：`iecstash` 与 `streamevent` 在写入时序库前只做类型与链路标识校验，不通过则整条丢弃并计入 `ignored`，不影响同批其它报文。
 >
 > - `asduTypeId` 必须是监视方向类型（1~21、30~41）；控制方向（45~64、100~107）不落库。
-> - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 0、`M_ME_NC_1` 为 6）。
+> - `pointType` 必须与 `asduTypeId` 的推导值一致（例如 `M_SP_NA_1` 为 1、`M_ME_NC_1` 为 7）；0 表示未指定，不能作为有效报文分类。
 > - `station` 必填，最大 64 字节；只作为 `tag_station`，不参与唯一键。
 > - `cot` 直接取自报文并落 TDengine `cot` 普通列，不做名称映射；告警侧通常只处理 `cot=3`（突发/自发），忽略 `cot=20`（响应站召唤）的总召唤快照。
 > - `host` 必填，最大 64 字节；`port` 必须在 1~65535。
@@ -121,7 +121,7 @@
   "port": 2404,
   "asdu": "M_SP_NA_1",
   "asduTypeId": 1,
-  "pointType": 0,
+  "pointType": 1,
   "coa": 1001,
   "cot": 3,
   "body": { "ioa": 2001, "value": true },
@@ -263,12 +263,12 @@ device_123/alarm/M_SP_NA_1
 
 | 模型族 | 值语义 | 信息体结构体 | pointType |
 | --- | --- | --- | --- |
-| 状态量 | 布尔或离散状态，按位表达开关、刀闸、档位 | SinglePointInfo、DoublePointInfo、StepPositionInfo、BitString32Info、PackedSinglePointWithSCDInfo | 0、1、4、5、11 |
-| 模拟量 | 连续数值，带工程量纲 | MeasuredValueScaledInfo、MeasuredValueNormalInfo、MeasuredValueFloatInfo | 2、3、6 |
-| 累计量 | 计数器读数，含顺序号、进位和人工调整标志 | BinaryCounterReadingInfo | 7 |
-| 保护事件 | 保护动作事件码，含动作相对时间和输出电路 | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo、PackedOutputCircuitInfo | 8、9、10 |
+| 状态量 | 布尔或离散状态，按位表达开关、刀闸、档位 | SinglePointInfo、DoublePointInfo、StepPositionInfo、BitString32Info、PackedSinglePointWithSCDInfo | 1、2、5、6、12 |
+| 模拟量 | 连续数值，带工程量纲 | MeasuredValueScaledInfo、MeasuredValueNormalInfo、MeasuredValueFloatInfo | 3、4、7 |
+| 累计量 | 计数器读数，含顺序号、进位和人工调整标志 | BinaryCounterReadingInfo | 8 |
+| 保护事件 | 保护动作事件码，含动作相对时间和输出电路 | EventOfProtectionEquipmentInfo、PackedStartEventsOfProtectionEquipmentInfo、PackedOutputCircuitInfo | 9、10、11 |
 
-> 模型族只描述数据语义，不绑定存储引擎。落到哪种时序库、是否分表、表名如何生成，由消费方决定；`pointType=19`（初始化结束）和 `20`（未识别）不推送，没有信息体结构。
+> 模型族只描述数据语义，不绑定存储引擎。落到哪种时序库、是否分表、表名如何生成，由消费方决定；`pointType=20`（初始化结束）和 `21`（未识别）不推送，没有信息体结构。
 
 #### 2.1.2 字段模板
 
@@ -308,40 +308,40 @@ device_123/alarm/M_SP_NA_1
 
 | PointType | AsduTypeId | ASDU | Body 结构体 | 说明 |
 | --- | --- | --- | --- | --- |
-| 0 | 1 | M_SP_NA_1 | `SinglePointInfo` | 单点遥信，不带时标。 |
-| 0 | 2 | M_SP_TA_1 | `SinglePointInfo` | 单点遥信，带 CP24Time2a 时标。 |
-| 0 | 30 | M_SP_TB_1 | `SinglePointInfo` | 单点遥信，带 CP56Time2a 时标。 |
-| 1 | 3 | M_DP_NA_1 | `DoublePointInfo` | 双点遥信，不带时标。 |
-| 1 | 4 | M_DP_TA_1 | `DoublePointInfo` | 双点遥信，带 CP24Time2a 时标。 |
-| 1 | 31 | M_DP_TB_1 | `DoublePointInfo` | 双点遥信，带 CP56Time2a 时标。 |
-| 2 | 11 | M_ME_NB_1 | `MeasuredValueScaledInfo` | 标度化遥测值，不带时标。 |
-| 2 | 12 | M_ME_TB_1 | `MeasuredValueScaledInfo` | 标度化遥测值，带 CP24Time2a 时标。 |
-| 2 | 35 | M_ME_TE_1 | `MeasuredValueScaledInfo` | 标度化遥测值，带 CP56Time2a 时标。 |
-| 3 | 9 | M_ME_NA_1 | `MeasuredValueNormalInfo` | 归一化遥测值，不带时标。 |
-| 3 | 10 | M_ME_TA_1 | `MeasuredValueNormalInfo` | 归一化遥测值，带 CP24Time2a 时标。 |
-| 3 | 21 | M_ME_ND_1 | `MeasuredValueNormalInfo` | 归一化遥测值，不带品质描述。 |
-| 3 | 34 | M_ME_TD_1 | `MeasuredValueNormalInfo` | 归一化遥测值，带 CP56Time2a 时标。 |
-| 4 | 5 | M_ST_NA_1 | `StepPositionInfo` | 步位置信息，不带时标。 |
-| 4 | 6 | M_ST_TA_1 | `StepPositionInfo` | 步位置信息，带 CP24Time2a 时标。 |
-| 4 | 32 | M_ST_TB_1 | `StepPositionInfo` | 步位置信息，带 CP56Time2a 时标。 |
-| 5 | 7 | M_BO_NA_1 | `BitString32Info` | 32 位比特串，不带时标。 |
-| 5 | 8 | M_BO_TA_1 | `BitString32Info` | 32 位比特串，带 CP24Time2a 时标。 |
-| 5 | 33 | M_BO_TB_1 | `BitString32Info` | 32 位比特串，带 CP56Time2a 时标。 |
-| 6 | 13 | M_ME_NC_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，不带时标。 |
-| 6 | 14 | M_ME_TC_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，带 CP24Time2a 时标。 |
-| 6 | 36 | M_ME_TF_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，带 CP56Time2a 时标。 |
-| 7 | 15 | M_IT_NA_1 | `BinaryCounterReadingInfo` | 累计量，不带时标。 |
-| 7 | 16 | M_IT_TA_1 | `BinaryCounterReadingInfo` | 累计量，带 CP24Time2a 时标。 |
-| 7 | 37 | M_IT_TB_1 | `BinaryCounterReadingInfo` | 累计量，带 CP56Time2a 时标。 |
-| 8 | 17 | M_EP_TA_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
-| 8 | 38 | M_EP_TD_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
-| 9 | 18 | M_EP_TB_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
-| 9 | 39 | M_EP_TE_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
-| 10 | 19 | M_EP_TC_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
-| 10 | 40 | M_EP_TF_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
-| 11 | 20 | M_PS_NA_1 | `PackedSinglePointWithSCDInfo` | 带变位检出的成组单点信息。 |
-| 19 | 70 | M_EI_NA_1 | 不推送 | 初始化结束，仅记录日志。 |
-| 20 | 其他 | UNKNOWN | 不推送 | 未识别 ASDU，仅记录日志。 |
+| 1 | 1 | M_SP_NA_1 | `SinglePointInfo` | 单点遥信，不带时标。 |
+| 1 | 2 | M_SP_TA_1 | `SinglePointInfo` | 单点遥信，带 CP24Time2a 时标。 |
+| 1 | 30 | M_SP_TB_1 | `SinglePointInfo` | 单点遥信，带 CP56Time2a 时标。 |
+| 2 | 3 | M_DP_NA_1 | `DoublePointInfo` | 双点遥信，不带时标。 |
+| 2 | 4 | M_DP_TA_1 | `DoublePointInfo` | 双点遥信，带 CP24Time2a 时标。 |
+| 2 | 31 | M_DP_TB_1 | `DoublePointInfo` | 双点遥信，带 CP56Time2a 时标。 |
+| 3 | 11 | M_ME_NB_1 | `MeasuredValueScaledInfo` | 标度化遥测值，不带时标。 |
+| 3 | 12 | M_ME_TB_1 | `MeasuredValueScaledInfo` | 标度化遥测值，带 CP24Time2a 时标。 |
+| 3 | 35 | M_ME_TE_1 | `MeasuredValueScaledInfo` | 标度化遥测值，带 CP56Time2a 时标。 |
+| 4 | 9 | M_ME_NA_1 | `MeasuredValueNormalInfo` | 归一化遥测值，不带时标。 |
+| 4 | 10 | M_ME_TA_1 | `MeasuredValueNormalInfo` | 归一化遥测值，带 CP24Time2a 时标。 |
+| 4 | 21 | M_ME_ND_1 | `MeasuredValueNormalInfo` | 归一化遥测值，不带品质描述。 |
+| 4 | 34 | M_ME_TD_1 | `MeasuredValueNormalInfo` | 归一化遥测值，带 CP56Time2a 时标。 |
+| 5 | 5 | M_ST_NA_1 | `StepPositionInfo` | 步位置信息，不带时标。 |
+| 5 | 6 | M_ST_TA_1 | `StepPositionInfo` | 步位置信息，带 CP24Time2a 时标。 |
+| 5 | 32 | M_ST_TB_1 | `StepPositionInfo` | 步位置信息，带 CP56Time2a 时标。 |
+| 6 | 7 | M_BO_NA_1 | `BitString32Info` | 32 位比特串，不带时标。 |
+| 6 | 8 | M_BO_TA_1 | `BitString32Info` | 32 位比特串，带 CP24Time2a 时标。 |
+| 6 | 33 | M_BO_TB_1 | `BitString32Info` | 32 位比特串，带 CP56Time2a 时标。 |
+| 7 | 13 | M_ME_NC_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，不带时标。 |
+| 7 | 14 | M_ME_TC_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，带 CP24Time2a 时标。 |
+| 7 | 36 | M_ME_TF_1 | `MeasuredValueFloatInfo` | 短浮点遥测值，带 CP56Time2a 时标。 |
+| 8 | 15 | M_IT_NA_1 | `BinaryCounterReadingInfo` | 累计量，不带时标。 |
+| 8 | 16 | M_IT_TA_1 | `BinaryCounterReadingInfo` | 累计量，带 CP24Time2a 时标。 |
+| 8 | 37 | M_IT_TB_1 | `BinaryCounterReadingInfo` | 累计量，带 CP56Time2a 时标。 |
+| 9 | 17 | M_EP_TA_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 9 | 38 | M_EP_TD_1 | `EventOfProtectionEquipmentInfo` | 继电保护事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
+| 10 | 18 | M_EP_TB_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 10 | 39 | M_EP_TE_1 | `PackedStartEventsOfProtectionEquipmentInfo` | 继电保护成组启动事件，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
+| 11 | 19 | M_EP_TC_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP24Time2a 时标和 CP16Time2a 动作时间。 |
+| 11 | 40 | M_EP_TF_1 | `PackedOutputCircuitInfoInfo` | 继电保护成组输出电路信息，带 CP56Time2a 时标和 CP16Time2a 动作时间。 |
+| 12 | 20 | M_PS_NA_1 | `PackedSinglePointWithSCDInfo` | 带变位检出的成组单点信息。 |
+| 20 | 70 | M_EI_NA_1 | 不推送 | 初始化结束，仅记录日志。 |
+| 21 | 其他 | UNKNOWN | 不推送 | 未识别 ASDU，仅记录日志。 |
 
 > Body 结构体名与 `facade/streamevent/streamevent.proto` 的同名 message 对应，可据此前置生成强类型解析代码；唯一例外是 `PackedOutputCircuitInfoInfo`，其对应的 gRPC message 为 `PackedOutputCircuitInfo`，JSON 字段一致。
 

@@ -213,7 +213,7 @@ raw = '''{
   "port": 2404,
   "asdu": "M_SP_NA_1",
   "asduTypeId": 1,
-  "pointType": 0,
+  "pointType": 1,
   "coa": 1,
   "body": {
     "ioa": 2001,

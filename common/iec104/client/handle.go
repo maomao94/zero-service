@@ -197,7 +197,7 @@ type TypeCh struct {
 	AsduTypeId int
 	Asdu       string
 	AsduTypeCh string
-	// PointType 业务汇总分类编号（0 基），与消息体 pointType、iecscope 查询参数同一套编号。
+	// PointType 业务汇总分类编号（1 基，0 表示未指定），与消息体 pointType、iecscope 查询参数同一套编号。
 	PointType     int
 	PointTypeName string
 	PointTypeCh   string

@@ -22,19 +22,19 @@
 -- 0. 超表字典：类型中文名、子表前缀、值列
 --    point_type 取值见 tdengine.sql 头部注释；asdu_type_ids 为 104 类型标识符。
 -- ---------------------------------------------------------------------------
-SELECT 'iec_single_point'                                      AS stable_name, '单点遥信'               AS type_name, 'sp_'  AS table_prefix, 'ioa_value'       AS value_column, '1,2,30'      AS asdu_type_ids, 0  AS point_type
-UNION ALL SELECT 'iec_double_point',                                      '双点遥信',               'dp_',  'ioa_value',       '3,4,31',    1
-UNION ALL SELECT 'iec_step_position',                                     '步位置信息',             'stp_', 'ioa_value',       '5,6,32',    4
-UNION ALL SELECT 'iec_bit_string32',                                      '32 位比特串',            'bo_',  'ioa_value',       '7,8,33',    5
-UNION ALL SELECT 'iec_measured_value_normal',                             '归一化遥测值',           'mn_',  'ioa_value',       '9,10,21,34', 3
-UNION ALL SELECT 'iec_measured_value_scaled',                             '标度化遥测值',           'ms_',  'ioa_value',       '11,12,35',  2
-UNION ALL SELECT 'iec_measured_value_float',                              '短浮点遥测值',           'mf_',  'ioa_value',       '13,14,36',  6
-UNION ALL SELECT 'iec_integrated_totals',                                 '累计量',                 'ctr_', 'counter_reading', '15,16,37',  7
-UNION ALL SELECT 'iec_event_of_protection_equipment',                     '继电保护事件',           'ep_',  'event',           '17,38',     8
-UNION ALL SELECT 'iec_packed_start_events_of_protection_equipment',       '继电保护成组启动事件',   'eps_', 'event',           '18,39',     9
-UNION ALL SELECT 'iec_packed_output_circuit_info',                        '继电保护成组输出电路信息', 'epo_', 'oci',           '19,40',     10
-UNION ALL SELECT 'iec_packed_single_point_with_scd',                      '带变位检出的成组单点信息', 'ps_',  'scd',           '20',        11
-UNION ALL SELECT 'iec_unknown',                                           '未知类型兜底',           'unk_', '无（仅 body_raw）', '其他',      20;
+SELECT 'iec_single_point'                                      AS stable_name, '单点遥信'               AS type_name, 'sp_'  AS table_prefix, 'ioa_value'       AS value_column, '1,2,30'      AS asdu_type_ids, 1  AS point_type
+UNION ALL SELECT 'iec_double_point',                                      '双点遥信',               'dp_',  'ioa_value',       '3,4,31',    2
+UNION ALL SELECT 'iec_step_position',                                     '步位置信息',             'stp_', 'ioa_value',       '5,6,32',    5
+UNION ALL SELECT 'iec_bit_string32',                                      '32 位比特串',            'bo_',  'ioa_value',       '7,8,33',    6
+UNION ALL SELECT 'iec_measured_value_normal',                             '归一化遥测值',           'mn_',  'ioa_value',       '9,10,21,34', 4
+UNION ALL SELECT 'iec_measured_value_scaled',                             '标度化遥测值',           'ms_',  'ioa_value',       '11,12,35',  3
+UNION ALL SELECT 'iec_measured_value_float',                              '短浮点遥测值',           'mf_',  'ioa_value',       '13,14,36',  7
+UNION ALL SELECT 'iec_integrated_totals',                                 '累计量',                 'ctr_', 'counter_reading', '15,16,37',  8
+UNION ALL SELECT 'iec_event_of_protection_equipment',                     '继电保护事件',           'ep_',  'event',           '17,38',     9
+UNION ALL SELECT 'iec_packed_start_events_of_protection_equipment',       '继电保护成组启动事件',   'eps_', 'event',           '18,39',     10
+UNION ALL SELECT 'iec_packed_output_circuit_info',                        '继电保护成组输出电路信息', 'epo_', 'oci',           '19,40',     11
+UNION ALL SELECT 'iec_packed_single_point_with_scd',                      '带变位检出的成组单点信息', 'ps_',  'scd',           '20',        12
+UNION ALL SELECT 'iec_unknown',                                           '未知类型兜底',           'unk_', '无（仅 body_raw）', '其他',      21;
 
 -- 派生列补充：以下列均由写入侧根据原始报文计算后落库，可直接 SELECT：
 --   iec_bit_string32：bsi（32 位二进制串）；

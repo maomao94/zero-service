@@ -10,30 +10,31 @@ import (
 )
 
 // DataType 信息体业务分类，取值与 docs/iec104/iec104-message.md 的 pointType 一致。
+// 0 保留为未指定值（Go 零值），有效业务分类从 1 开始。
 type DataType int
 
 const (
-	SinglePoint                            DataType = iota // 单点信息
-	DoublePoint                                            // 双点信息
-	MeasuredValueScaled                                    // 测量值，标度化值信息
-	MeasuredValueNormal                                    // 测量值，规一化值信息
-	StepPosition                                           // 步位置信息
-	BitString32                                            // 比特位串信息
-	MeasuredValueFloat                                     // 测量值，短浮点数信息
-	IntegratedTotals                                       // 累计量信息
-	EventOfProtectionEquipment                             // 继电器保护设备事件信息
-	PackedStartEventsOfProtectionEquipment                 // 继电器保护设备事件信息
-	PackedOutputCircuitInfo                                // 继电器保护设备成组输出电路信息
-	PackedSinglePointWithSCD                               // 带变位检出的成组单点信息
-	SetSingleCommand                                       // 单点命令
-	SetDoubleCommand                                       // 双点命令
-	SetStepCommand                                         // 步调节命令
-	SetSetpointNormalized                                  // 归一化设点命令
-	SetSetpointScaled                                      // 标度化设点命令
-	SetSetpointFloat                                       // 短浮点设点命令
-	SetBitstringCommand                                    // 32 位位串命令
-	EndOfInitialization                                    // 初始化结束 (M_EI_NA_1)
-	UNKNOWN                                                // 未知的
+	SinglePoint                            DataType = iota + 1 // 单点信息
+	DoublePoint                                                // 双点信息
+	MeasuredValueScaled                                        // 测量值，标度化值信息
+	MeasuredValueNormal                                        // 测量值，规一化值信息
+	StepPosition                                               // 步位置信息
+	BitString32                                                // 比特位串信息
+	MeasuredValueFloat                                         // 测量值，短浮点数信息
+	IntegratedTotals                                           // 累计量信息
+	EventOfProtectionEquipment                                 // 继电器保护设备事件信息
+	PackedStartEventsOfProtectionEquipment                     // 继电器保护设备事件信息
+	PackedOutputCircuitInfo                                    // 继电器保护设备成组输出电路信息
+	PackedSinglePointWithSCD                                   // 带变位检出的成组单点信息
+	SetSingleCommand                                           // 单点命令
+	SetDoubleCommand                                           // 双点命令
+	SetStepCommand                                             // 步调节命令
+	SetSetpointNormalized                                      // 归一化设点命令
+	SetSetpointScaled                                          // 标度化设点命令
+	SetSetpointFloat                                           // 短浮点设点命令
+	SetBitstringCommand                                        // 32 位位串命令
+	EndOfInitialization                                        // 初始化结束 (M_EI_NA_1)
+	UNKNOWN                                                    // 未知的
 )
 
 // GetDataType 按 ASDU 类型标识符返回信息体业务分类。
