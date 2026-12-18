@@ -41,7 +41,7 @@ interface Props {
 }
 
 const CARD_WIDTH = 280
-const CARD_HEIGHT = 210
+const CARD_HEIGHT = 260
 
 export function DetailCard({ state, onMouseEnter, onMouseLeave }: Props) {
   if (!state) return null

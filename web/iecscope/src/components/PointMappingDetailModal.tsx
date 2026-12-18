@@ -9,7 +9,7 @@ interface Props {
   businessTypeLabel?: (code?: string) => string
 }
 
-// 点位映射详情弹窗：点位映射页与设备详情弹窗共用，保证详情字段展示一致。
+// 点位详情弹窗：点位管理页与设备详情弹窗共用，保证详情字段展示一致。
 export function PointMappingDetailModal(props: Props) {
   const { record, onClose, businessTypeLabel } = props
   const bizLabel = (code?: string) => {
@@ -20,7 +20,7 @@ export function PointMappingDetailModal(props: Props) {
 
   return (
     <Modal
-      title="点位映射详情"
+      title="点位详情"
       open={!!record}
       onCancel={onClose}
       footer={null}

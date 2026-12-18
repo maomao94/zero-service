@@ -91,7 +91,7 @@ import { PointSelect } from '@/components'
 **特性：**
 - 依赖场站（stationId）自动加载点位列表
 - 显示紫色站点Tag + 蓝色装置Tag
-- Tooltip显示详细信息（点位ID、站点、装置、设备ID、设备名称、业务类型）
+- Tooltip显示详细信息（点位ID、点位名称、站点、装置、设备ID、设备名称、业务类型、点位类型）
 - 支持模糊搜索
 - 支持滚动加载
 - 支持maxCount限制最大选择数量

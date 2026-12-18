@@ -48,7 +48,7 @@ export const LINK_COMMAND_DEFS: Record<LinkCommandKey, LinkCommandDef> = {
 }
 
 function endpointText(link?: LinkItem): string {
-  if (!link?.host) return '暂无映射地址'
+  if (!link?.host) return '暂无从站地址'
   return `${link.host}:${link.port}`
 }
 
@@ -110,7 +110,7 @@ export function LinkCommandModal(props: Props) {
       return null
     }
     if (!selectedLink.host) {
-      message.warning('该装置暂无可用映射地址，无法下发命令')
+      message.warning('该装置暂无可用从站地址，无法下发命令')
       return null
     }
     if (coa === null || coa < 1 || coa > 65535) {
