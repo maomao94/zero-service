@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"time"
+	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/config"
 	iecmqtt "zero-service/app/ieccaller/mqtt"
 	"zero-service/common/carbonx"
@@ -207,6 +208,15 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 				logx.WithContext(ctx).Errorf("sync point mapping host/port failed | 同步点位映射 host/port 失败, pointId: %s, host: %s, port: %d, error: %v",
 					data.PointId, data.Host, data.Port, err)
 			} else {
+				// 先清理本地缓存，再广播通知其他实例清理，避免旧 host/port 继续从缓存读出。
+				if err := svc.DevicePointMappingStore.RemoveCache(ctx, data.PointId); err != nil {
+					logx.WithContext(ctx).Errorf("clear point mapping cache failed | 清理点位映射缓存失败, pointId: %s, error: %v", data.PointId, err)
+				}
+				if err := svc.PushPbBroadcast(ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, &ieccaller.ClearPointMappingCacheReq{
+					Keys: []string{data.PointId},
+				}); err != nil {
+					logx.WithContext(ctx).Errorf("broadcast clear point mapping cache failed | 广播清理点位映射缓存失败, pointId: %s, error: %v", data.PointId, err)
+				}
 				query.Host = data.Host
 				query.Port = data.Port
 			}

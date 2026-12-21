@@ -91,6 +91,9 @@ func TestPushASDUSyncsMappingHostPortFromActualAddress(t *testing.T) {
 	flushMqttAsdu(svcCtx)
 
 	assertTopics(t, fake.topics(), []string{"iec/asdu/10.0.0.2"})
+	if _, ok := svcCtx.DevicePointMappingStore.GetCache(context.Background(), data.PointId); ok {
+		t.Fatalf("point mapping cache is not cleared after host/port sync")
+	}
 	query, ok, err := svcCtx.DevicePointMappingStore.FindCacheOneByPointID(context.Background(), data.PointId)
 	if err != nil || !ok {
 		t.Fatalf("FindCacheOneByPointID = (%v, %v)", ok, err)

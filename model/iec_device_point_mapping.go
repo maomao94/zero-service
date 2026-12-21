@@ -657,7 +657,7 @@ func (s *DevicePointMappingStore) FillPointTypeIfUnset(ctx context.Context, poin
 
 // UpdateHostPortByPointID 用当前 ASDU 的实际链路地址同步点位映射的 host/port。
 // 装置变更 IP 后，历史映射记录了旧地址，会导致映射查询与控制指令仍路由到旧地址；
-// 推送链路以设备真实地址为准，更新成功后同步刷新本地缓存。
+// 推送链路以设备真实地址为准，更新后由调用方清理点位映射缓存。
 func (s *DevicePointMappingStore) UpdateHostPortByPointID(ctx context.Context, pointID string, host string, port int) (bool, error) {
 	pointID = strings.TrimSpace(pointID)
 	host = strings.TrimSpace(host)
@@ -669,15 +669,6 @@ func (s *DevicePointMappingStore) UpdateHostPortByPointID(ctx context.Context, p
 		Updates(map[string]any{"host": host, "port": port})
 	if result.Error != nil {
 		return false, result.Error
-	}
-
-	key := s.GenerateCacheKey(pointID)
-	if val, ok := s.cache.Get(key); ok {
-		if entry, ok := val.(CacheEntry[IecDevicePointMapping]); ok && entry.Valid {
-			entry.Data.Host = host
-			entry.Data.Port = port
-			s.cache.Set(key, entry)
-		}
 	}
 	return result.RowsAffected > 0, nil
 }
