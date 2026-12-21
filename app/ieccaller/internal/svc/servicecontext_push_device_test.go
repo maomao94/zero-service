@@ -71,6 +71,42 @@ func TestPushASDUUnassignedDevicePushes(t *testing.T) {
 	}
 }
 
+// 装置变更 IP 后：消息按当前 ASDU 的真实 host/port 推送，并同步更新缓存与库中的历史映射。
+func TestPushASDUSyncsMappingHostPortFromActualAddress(t *testing.T) {
+	svcCtx, fake, db := newDevicePushServiceContext(t)
+	mapping := &model.IecDevicePointMapping{
+		Station: testStationID, LinkKey: "link-1", Host: "10.0.0.1", Port: 2404,
+		Coa: 1, Ioa: int(testIoa), DeviceId: util.Unassigned, PointType: 1,
+	}
+	if err := db.WithContext(context.Background()).Create(mapping).Error; err != nil {
+		t.Fatalf("create mapping: %v", err)
+	}
+
+	data := newDeviceTestMsgBody()
+	data.Host = "10.0.0.2"
+	data.Port = 2405
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	assertTopics(t, fake.topics(), []string{"iec/asdu/10.0.0.2"})
+	query, ok, err := svcCtx.DevicePointMappingStore.FindCacheOneByPointID(context.Background(), data.PointId)
+	if err != nil || !ok {
+		t.Fatalf("FindCacheOneByPointID = (%v, %v)", ok, err)
+	}
+	if query.Host != "10.0.0.2" || query.Port != 2405 {
+		t.Fatalf("cached host/port = %q/%d, want 10.0.0.2/2405", query.Host, query.Port)
+	}
+	var stored model.IecDevicePointMapping
+	if err := db.WithContext(context.Background()).Where("id = ?", mapping.Id).First(&stored).Error; err != nil {
+		t.Fatalf("reload mapping: %v", err)
+	}
+	if stored.Host != "10.0.0.2" || stored.Port != 2405 {
+		t.Fatalf("stored host/port = %q/%d, want 10.0.0.2/2405", stored.Host, stored.Port)
+	}
+}
+
 // 已配置设备但设备表查不到：跳过推送，不报错。
 func TestPushASDUSkipsWhenConfiguredDeviceMissing(t *testing.T) {
 	svcCtx, fake, db := newDevicePushServiceContext(t)

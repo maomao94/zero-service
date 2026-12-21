@@ -655,6 +655,33 @@ func (s *DevicePointMappingStore) FillPointTypeIfUnset(ctx context.Context, poin
 	return true, nil
 }
 
+// UpdateHostPortByPointID 用当前 ASDU 的实际链路地址同步点位映射的 host/port。
+// 装置变更 IP 后，历史映射记录了旧地址，会导致映射查询与控制指令仍路由到旧地址；
+// 推送链路以设备真实地址为准，更新成功后同步刷新本地缓存。
+func (s *DevicePointMappingStore) UpdateHostPortByPointID(ctx context.Context, pointID string, host string, port int) (bool, error) {
+	pointID = strings.TrimSpace(pointID)
+	host = strings.TrimSpace(host)
+	if pointID == "" || host == "" || port < 1 || port > 65535 {
+		return false, nil
+	}
+	result := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Where("point_id = ?", pointID).
+		Updates(map[string]any{"host": host, "port": port})
+	if result.Error != nil {
+		return false, result.Error
+	}
+
+	key := s.GenerateCacheKey(pointID)
+	if val, ok := s.cache.Get(key); ok {
+		if entry, ok := val.(CacheEntry[IecDevicePointMapping]); ok && entry.Valid {
+			entry.Data.Host = host
+			entry.Data.Port = port
+			s.cache.Set(key, entry)
+		}
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // RemoveCacheByDevice 清除某设备下所有点位的映射缓存，返回实际清除的缓存条数。
 // 设备新增/改名/删除后调用，保证推送链路立即读取到最新设备信息。
 func (s *DevicePointMappingStore) RemoveCacheByDevice(ctx context.Context, station, deviceID string) (int64, error) {

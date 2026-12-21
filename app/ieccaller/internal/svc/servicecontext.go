@@ -200,6 +200,17 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 		}
 	}
 	if query != nil {
+		// 推送与历史点位映射都以本次 ASDU 来自的真实链路地址为准：装置变更 IP 后，
+		// 缓存/库中的旧 host/port 不能继续下发，同时回写映射，避免查询与控制指令仍指向旧地址。
+		if query.Host != data.Host || query.Port != data.Port {
+			if _, err := svc.DevicePointMappingStore.UpdateHostPortByPointID(ctx, data.PointId, data.Host, data.Port); err != nil {
+				logx.WithContext(ctx).Errorf("sync point mapping host/port failed | 同步点位映射 host/port 失败, pointId: %s, host: %s, port: %d, error: %v",
+					data.PointId, data.Host, data.Port, err)
+			} else {
+				query.Host = data.Host
+				query.Port = data.Port
+			}
+		}
 		if query.EnablePush != 1 {
 			logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
 			return nil
