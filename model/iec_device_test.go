@@ -2,7 +2,6 @@ package model
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"testing"
 
@@ -44,7 +43,7 @@ func TestIecDeviceAssociation(t *testing.T) {
 		Port:     2404,
 		Coa:      1,
 		Ioa:      1,
-		PointId:  sql.NullString{String: pointID, Valid: true},
+		PointId:  pointID,
 		DeviceId: "D1",
 	}).Error; err != nil {
 		t.Fatalf("create mapping: %v", err)

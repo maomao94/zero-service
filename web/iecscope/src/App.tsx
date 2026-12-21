@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, X } from 'lucide-react'
+import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, Upload as UploadIcon, Download as DownloadIcon, X } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
 import { useTheme } from './hooks/useTheme'
@@ -20,9 +20,12 @@ import { CommandsPage } from './pages/Commands'
 import { BusinessTypesPage } from './pages/BusinessTypes'
 import { StoragePage } from './pages/Storage'
 import { ServiceManagementPage } from './pages/ServiceManagement'
+import { ImportCenterPage } from './pages/ImportCenter'
+import { DownloadCenterPage } from './pages/DownloadCenter'
 import { ErrorAlert } from './components/ErrorAlert'
+import { LedgerType } from './types'
 
-type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'services' | 'sql' | 'dict' | 'commands' | 'businesstypes'
+type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports' | 'downloads' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'services' | 'sql' | 'dict' | 'commands' | 'businesstypes'
 
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
@@ -30,6 +33,8 @@ const NAV_ITEMS = [
   { key: 'links' as const, label: '装置目录', icon: Link2 },
   { key: 'points' as const, label: '点位管理', icon: MapPin },
   { key: 'devices' as const, label: '设备管理', icon: MonitorSmartphone },
+  { key: 'imports' as const, label: '导入中心', icon: UploadIcon },
+  { key: 'downloads' as const, label: '下载中心', icon: DownloadIcon },
   { key: 'businesstypes' as const, label: '业务类型', icon: Tag },
   { key: 'commands' as const, label: '控制指令', icon: Command },
   { key: 'live' as const, label: '实时快照', icon: Zap },
@@ -54,6 +59,7 @@ export function App() {
   const [linkId, setLinkId] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [showSettings, setShowSettings] = useState(false)
+  const [importPreset, setImportPreset] = useState<{ ledgerType: LedgerType; nonce: number } | undefined>()
 
   // 初始化主题系统
   useTheme()
@@ -168,6 +174,11 @@ export function App() {
             onStationChange={setStationId}
             onLinkChange={setLinkId}
             onError={handleError}
+            onOpenImport={(ledgerType) => {
+              setImportPreset({ ledgerType, nonce: Date.now() })
+              openPage('imports')
+            }}
+            onOpenDownloads={() => openPage('downloads')}
           />
         )
       case 'devices':
@@ -181,8 +192,23 @@ export function App() {
               setLinkId('')
             }}
             onError={handleError}
+            onOpenImport={(ledgerType) => {
+              setImportPreset({ ledgerType, nonce: Date.now() })
+              openPage('imports')
+            }}
+            onOpenDownloads={() => openPage('downloads')}
           />
         )
+      case 'imports':
+        return (
+          <ImportCenterPage
+            settings={settings}
+            onError={handleError}
+            preset={importPreset}
+          />
+        )
+      case 'downloads':
+        return <DownloadCenterPage settings={settings} onError={handleError} active={page === 'downloads'} />
       case 'live':
         return (
           <LivePage
@@ -231,7 +257,7 @@ export function App() {
       <aside className="app-sidebar">
         <div className="sidebar-header">
           <h2>IEC 104 监控平台</h2>
-          <p>IEC 104</p>
+          <p className="sidebar-subtitle">IEC 104 · 电力自动化</p>
         </div>
         <nav className="sidebar-nav">
           {NAV_ITEMS.map((item) => {

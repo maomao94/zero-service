@@ -137,6 +137,30 @@ func (s *IecScopeServer) ListDevices(ctx context.Context, in *iecscope.ListDevic
 	return l.ListDevices(in)
 }
 
+// 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
+func (s *IecScopeServer) CreateImportTask(ctx context.Context, in *iecscope.CreateImportTaskReq) (*iecscope.CreateImportTaskRes, error) {
+	l := logic.NewCreateImportTaskLogic(ctx, s.svcCtx)
+	return l.CreateImportTask(in)
+}
+
+// 导入中心：分页查询台账导入任务状态与导入结果。
+func (s *IecScopeServer) ListImportTasks(ctx context.Context, in *iecscope.ListImportTasksReq) (*iecscope.ListImportTasksRes, error) {
+	l := logic.NewListImportTasksLogic(ctx, s.svcCtx)
+	return l.ListImportTasks(in)
+}
+
+// 下载中心：创建台账异步导出任务（分批查询关系库并流式写入共享卷文件），支持设备表台账与点表台账。
+func (s *IecScopeServer) CreateExportTask(ctx context.Context, in *iecscope.CreateExportTaskReq) (*iecscope.CreateExportTaskRes, error) {
+	l := logic.NewCreateExportTaskLogic(ctx, s.svcCtx)
+	return l.CreateExportTask(in)
+}
+
+// 下载中心：分页查询台账导出任务状态、进度与导出文件信息。
+func (s *IecScopeServer) ListExportTasks(ctx context.Context, in *iecscope.ListExportTasksReq) (*iecscope.ListExportTasksRes, error) {
+	l := logic.NewListExportTasksLogic(ctx, s.svcCtx)
+	return l.ListExportTasks(in)
+}
+
 // 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 func (s *IecScopeServer) ListTables(ctx context.Context, in *iecscope.ListTablesReq) (*iecscope.ListTablesRes, error) {
 	l := logic.NewListTablesLogic(ctx, s.svcCtx)

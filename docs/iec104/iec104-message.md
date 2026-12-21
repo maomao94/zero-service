@@ -204,7 +204,7 @@ device_123/alarm/M_SP_NA_1
 | `link_id` | string | 链路技术标识，必填，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
 | `host` | string | 从站 IP 或域名，必填非空；可通过 `UpdatePointMapping` 编辑。 |
 | `port` | int | 从站端口，必填，范围 1-65535；可通过 `UpdatePointMapping` 编辑。 |
-| `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`；由地址自动推导，允许 NULL 等待首个 ASDU 回填。 |
+| `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`；由地址自动推导，必填非空（NOT NULL）。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。非保留值须为 1~64 字节合法 UTF-8，不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符；入站消费侧遇到非法 `pm.deviceId` 会回落 `__unassigned__`。 |

@@ -116,16 +116,16 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	}
 
 	// 清除该点位的缓存（本地）
-	if updated.PointId.Valid && updated.PointId.String != "" {
-		store.RemoveCache(l.ctx, updated.PointId.String)
+	if updated.PointId != "" {
+		store.RemoveCache(l.ctx, updated.PointId)
 	}
 
 	// 广播清除缓存（通知其他实例）
-	if updated.PointId.Valid && updated.PointId.String != "" {
+	if updated.PointId != "" {
 		if err := l.svcCtx.PushPbBroadcast(l.ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, &ieccaller.ClearPointMappingCacheReq{
-			Keys: []string{updated.PointId.String},
+			Keys: []string{updated.PointId},
 		}); err != nil {
-			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", updated.PointId.String, err)
+			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", updated.PointId, err)
 		}
 	}
 

@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
-import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert, Dropdown } from 'antd'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
-import type { PointMappingItem, StationItem, LinkItem } from '../types'
-import { PointType, pointTypeLabel, pointTypeStable } from '../types'
+import type { CreateExportTaskRes, PointMappingItem, StationItem, LinkItem } from '../types'
+import { LedgerExportFormat, LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
 
 interface Props {
@@ -16,6 +16,8 @@ interface Props {
   onStationChange: (value: string) => void
   onLinkChange: (value: string) => void
   onError: (message: string) => void
+  onOpenImport?: (ledgerType: LedgerType) => void
+  onOpenDownloads?: () => void
 }
 
 export function PointsPage(props: Props) {
@@ -29,6 +31,7 @@ export function PointsPage(props: Props) {
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [loading, setLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [stations, setStations] = useState<StationItem[]>([])
   const [links, setLinks] = useState<LinkItem[]>([])
   const [bizTypes, setBizTypes] = useState<{ code: string; name: string; enabled: boolean }[]>([])
@@ -123,6 +126,34 @@ export function PointsPage(props: Props) {
     setPageNum(1)
     setItems([])
     setTotal(0)
+  }
+
+  // 按当前筛选条件导出点表台账，创建任务后跳转下载中心查看进度并下载。
+  async function handleExport(format: LedgerExportFormat) {
+    setExporting(true)
+    try {
+      const filter: Record<string, unknown> = {}
+      if (props.stationId) filter.stationId = props.stationId
+      if (props.linkId) filter.linkIds = [props.linkId]
+      if (deviceIds.length > 0) filter.deviceIds = deviceIds
+      if (pointIds.length > 0) filter.pointIds = pointIds
+      if (businessType) filter.businessType = businessType
+      if (pointTypes.length > 0) filter.pointTypes = pointTypes
+      if (keyword.trim()) filter.keyword = keyword.trim()
+      await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
+        ledgerType: LedgerType.POINT,
+        format,
+        filter,
+      })
+      message.success('导出任务已创建，请在下载中心查看')
+      props.onOpenDownloads?.()
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(`发起导出失败：${msg}`)
+    } finally {
+      setExporting(false)
+    }
   }
 
   async function query(page: number, size?: number) {
@@ -678,6 +709,26 @@ export function PointsPage(props: Props) {
             >
               批量清空缓存 ({selectedRowKeys.length})
             </Button>
+            <Button
+              icon={<UploadOutlined />}
+              onClick={() => props.onOpenImport?.(LedgerType.POINT)}
+            >
+              导入台账
+            </Button>
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  { key: 'xlsx', label: '导出 Excel (.xlsx)' },
+                  { key: 'csv', label: '导出 CSV (.csv)' },
+                ],
+                onClick: ({ key }) => void handleExport(key === 'csv' ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX),
+              }}
+            >
+              <Button icon={<DownloadOutlined />} loading={exporting} title="按当前筛选条件导出到下载中心">
+                导出台账
+              </Button>
+            </Dropdown>
           </Space>
         </Space>
       </Card>

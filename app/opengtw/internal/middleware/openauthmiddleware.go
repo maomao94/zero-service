@@ -47,6 +47,16 @@ func NewOpenAuthMiddleware(cache *CredentialCache, encryptionKey string, nonceRe
 }
 
 func (m *OpenAuthMiddleware) Handle(next http.HandlerFunc) http.HandlerFunc {
+	return m.handle(next, true)
+}
+
+// HandleBasicOnly 仅校验 Basic 凭据，不要求签名应用额外提供 X-Sign。
+// 用于 multipart 上传与文件临时下载地址申请等无法按 JSON 签名协议构造 body 的文件接口。
+func (m *OpenAuthMiddleware) HandleBasicOnly(next http.HandlerFunc) http.HandlerFunc {
+	return m.handle(next, false)
+}
+
+func (m *OpenAuthMiddleware) handle(next http.HandlerFunc, requireSignature bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		appID, secret, ok := r.BasicAuth()
 		if !ok || appID == "" || secret == "" {
@@ -67,7 +77,7 @@ func (m *OpenAuthMiddleware) Handle(next http.HandlerFunc) http.HandlerFunc {
 			gtwx.WriteError(r.Context(), w, xerrors.New(code, errorMessage(code)))
 			return
 		}
-		if cred.SignRequired {
+		if requireSignature && cred.SignRequired {
 			if err := m.verifySignature(r, cred, appID); err != nil {
 				// 对外统一 130006，真实原因只写服务端日志，避免泄露时间窗/nonce/key 细节。
 				logx.WithContext(r.Context()).Errorf("openapi signature verify failed app_id=%s: %v", appID, err)

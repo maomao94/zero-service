@@ -1,0 +1,552 @@
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Alert, Button, Card, Select, Space, Tag, message } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import { CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DownloadOutlined, FileExcelOutlined, FileTextOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons'
+import { invoke, requestFileDownloadUrl } from '../lib/api'
+import type { Settings } from '../lib/api'
+import { computeProgressPercent, formatDurationMs, formatProgressPercent } from '../lib/format'
+import { syncServerClock } from '../lib/serverClock'
+import { CopyableText, EllipsisText, ResizableTable, TaskProgress } from '../components'
+import {
+  ExportTaskStatus,
+  LedgerExportFormat,
+  LedgerType,
+  resolveExportFormat,
+  resolveExportTaskStatus,
+  resolveLedgerType,
+} from '../types'
+import type { CreateExportTaskRes, ExportTaskItem, ListExportTasksRes } from '../types'
+
+interface Props {
+  settings: Settings
+  onError: (message: string) => void
+  active?: boolean
+}
+
+function ledgerTypeLabel(value: LedgerType | string): string {
+  const resolved = resolveLedgerType(value)
+  if (resolved === LedgerType.DEVICE) return '设备表台账'
+  if (resolved === LedgerType.POINT) return '点表台账'
+  return '未知类型'
+}
+
+function exportStatusMeta(value: ExportTaskStatus | string): { label: string; color: string; icon: ReactNode } {
+  const resolved = resolveExportTaskStatus(value)
+  switch (resolved) {
+    case ExportTaskStatus.PENDING:
+      return { label: '待处理', color: 'default', icon: <ClockCircleOutlined /> }
+    case ExportTaskStatus.RUNNING:
+      return { label: '导出中', color: 'processing', icon: <SyncOutlined spin /> }
+    case ExportTaskStatus.SUCCEEDED:
+      return { label: '成功', color: 'success', icon: <CheckCircleOutlined /> }
+    case ExportTaskStatus.FAILED:
+      return { label: '失败', color: 'error', icon: <CloseCircleOutlined /> }
+    case ExportTaskStatus.EXPIRED:
+      return { label: '已过期', color: 'warning', icon: <ClockCircleOutlined /> }
+    default:
+      return { label: '未知', color: 'default', icon: <ClockCircleOutlined /> }
+  }
+}
+
+function countText(value: number | string | undefined): string {
+  if (value === undefined || value === null || value === '') return '0'
+  const numeric = Number(value)
+  return Number.isNaN(numeric) ? String(value) : numeric.toLocaleString()
+}
+
+function formatFileSize(value: number | string | undefined): string {
+  const bytes = Number(value ?? 0)
+  if (!bytes || Number.isNaN(bytes) || bytes <= 0) return '-'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(2)} MB`
+  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
+}
+
+function resolveDownloadUrl(settings: Settings, raw: string): string {
+  if (/^https?:\/\//i.test(raw)) return raw
+  return `${settings.baseUrl.replace(/\/$/, '')}/${raw.replace(/^\//, '')}`
+}
+
+export function DownloadCenterPage(props: Props) {
+  const [ledgerType, setLedgerType] = useState<LedgerType>(LedgerType.DEVICE)
+  const [format, setFormat] = useState<LedgerExportFormat>(LedgerExportFormat.XLSX)
+  const [submitting, setSubmitting] = useState(false)
+
+  const [taskLedgerTypeFilter, setTaskLedgerTypeFilter] = useState<LedgerType>(LedgerType.UNSPECIFIED)
+  const [taskStatusFilter, setTaskStatusFilter] = useState<ExportTaskStatus>(ExportTaskStatus.UNSPECIFIED)
+
+  const [items, setItems] = useState<ExportTaskItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [loading, setLoading] = useState(false)
+  const [hasGlobalActiveTask, setHasGlobalActiveTask] = useState(false)
+
+  async function loadTasks(
+    nextPage = pageNum,
+    nextSize = pageSize,
+    silent = false,
+    nextLedgerType = taskLedgerTypeFilter,
+    nextStatus = taskStatusFilter,
+  ) {
+    if (!silent) setLoading(true)
+    try {
+      const request: Record<string, unknown> = {
+        pageNum: nextPage,
+        pageSize: nextSize,
+      }
+      if (nextLedgerType !== LedgerType.UNSPECIFIED) {
+        request.ledgerType = nextLedgerType
+      }
+      if (nextStatus !== ExportTaskStatus.UNSPECIFIED) {
+        request.status = nextStatus
+      }
+      const res = await invoke<ListExportTasksRes>(props.settings, 'iecscope.listExportTasks', request)
+      const nextItems = res.items ?? []
+      const nextTotal = Number(res.total ?? 0)
+      const runningTask = nextItems.find((task) => resolveExportTaskStatus(task.status) === ExportTaskStatus.RUNNING)
+      if (runningTask) syncServerClock(props.settings.baseUrl, runningTask.updateTime)
+      setItems(nextItems)
+      setTotal(Number.isNaN(nextTotal) ? 0 : nextTotal)
+      setPageNum(Number(res.pageNum ?? nextPage) || nextPage)
+      setPageSize(Number(res.pageSize ?? nextSize) || nextSize)
+      props.onError('')
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      if (!silent) {
+        props.onError(msg)
+        message.error(`加载导出任务失败：${msg}`)
+      }
+    } finally {
+      if (!silent) setLoading(false)
+    }
+  }
+
+  async function refreshGlobalActiveTask() {
+    try {
+      const [pending, running] = await Promise.all([
+        invoke<ListExportTasksRes>(props.settings, 'iecscope.listExportTasks', {
+          pageNum: 1,
+          pageSize: 1,
+          status: ExportTaskStatus.PENDING,
+        }),
+        invoke<ListExportTasksRes>(props.settings, 'iecscope.listExportTasks', {
+          pageNum: 1,
+          pageSize: 1,
+          status: ExportTaskStatus.RUNNING,
+        }),
+      ])
+      const pendingTotal = Number(pending.total ?? 0)
+      const runningTotal = Number(running.total ?? 0)
+      setHasGlobalActiveTask(pendingTotal > 0 || runningTotal > 0)
+    } catch {
+      // 活跃任务探测失败不打断当前列表刷新
+    }
+  }
+
+  useEffect(() => {
+    void loadTasks(1, pageSize, false)
+    void refreshGlobalActiveTask()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!props.active) return
+    void loadTasks(1, pageSize, false)
+    void refreshGlobalActiveTask()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.active])
+
+  const hasActiveTask = items.some((task) => {
+    const status = resolveExportTaskStatus(task.status)
+    return status === ExportTaskStatus.PENDING || status === ExportTaskStatus.RUNNING
+  })
+  const shouldPollTasks = hasActiveTask || hasGlobalActiveTask
+
+  useEffect(() => {
+    if (!shouldPollTasks) return
+    const timer = window.setInterval(() => {
+      void loadTasks(pageNum, pageSize, true)
+      void refreshGlobalActiveTask()
+    }, 1000)
+    return () => window.clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldPollTasks, pageNum, pageSize, taskLedgerTypeFilter, taskStatusFilter])
+
+  function handleTaskLedgerTypeFilterChange(value: LedgerType) {
+    setTaskLedgerTypeFilter(value)
+    setPageNum(1)
+    void loadTasks(1, pageSize, false, value, taskStatusFilter)
+  }
+
+  function handleTaskStatusFilterChange(value: ExportTaskStatus) {
+    setTaskStatusFilter(value)
+    setPageNum(1)
+    void loadTasks(1, pageSize, false, taskLedgerTypeFilter, value)
+  }
+
+  async function handleSubmitExport() {
+    setSubmitting(true)
+    try {
+      const created = await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
+        ledgerType,
+        format,
+      })
+      message.success(`导出任务已创建：${created.task?.id ?? ''}`)
+      syncServerClock(props.settings.baseUrl, created.task?.createTime)
+      setTaskLedgerTypeFilter(LedgerType.UNSPECIFIED)
+      setTaskStatusFilter(ExportTaskStatus.UNSPECIFIED)
+      setHasGlobalActiveTask(true)
+      await loadTasks(1, pageSize, true, LedgerType.UNSPECIFIED, ExportTaskStatus.UNSPECIFIED)
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(`发起导出失败：${msg}`)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleDownload(filePath: string) {
+    const popup = window.open('about:blank', '_blank')
+    try {
+      const result = await requestFileDownloadUrl(props.settings, filePath)
+      const url = resolveDownloadUrl(props.settings, result.url)
+      if (popup) {
+        popup.opener = null
+        popup.location.href = url
+      } else {
+        window.location.assign(url)
+      }
+    } catch (error) {
+      if (popup) popup.close()
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(`申请导出文件下载失败：${msg}`)
+    }
+  }
+
+  const columns: ColumnsType<ExportTaskItem> = [
+    {
+      title: '任务ID',
+      dataIndex: 'id',
+      key: 'id',
+      width: 150,
+      render: (value: string) => value ? <CopyableText text={value} label="任务ID" /> : '-',
+    },
+    {
+      title: '台账类型',
+      dataIndex: 'ledgerType',
+      key: 'ledgerType',
+      width: 120,
+      render: (value: LedgerType | string) => {
+        const resolved = resolveLedgerType(value)
+        return <Tag color={resolved === LedgerType.POINT ? 'purple' : 'blue'}>{ledgerTypeLabel(value)}</Tag>
+      },
+    },
+    {
+      title: '格式',
+      dataIndex: 'format',
+      key: 'format',
+      width: 90,
+      render: (value: LedgerExportFormat | string) => {
+        const resolved = resolveExportFormat(value)
+        const label = resolved === LedgerExportFormat.CSV ? 'CSV' : 'XLSX'
+        return (
+          <Tag icon={resolved === LedgerExportFormat.CSV ? <FileTextOutlined /> : <FileExcelOutlined />} color={resolved === LedgerExportFormat.CSV ? 'cyan' : 'green'}>
+            {label}
+          </Tag>
+        )
+      },
+    },
+    {
+      title: '文件名',
+      dataIndex: 'fileName',
+      key: 'fileName',
+      width: 260,
+      render: (value: string) => value ? <EllipsisText text={value} label="文件名" /> : '-',
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 110,
+      render: (value: ExportTaskStatus | string) => {
+        const meta = exportStatusMeta(value)
+        return <Tag color={meta.color} icon={meta.icon}>{meta.label}</Tag>
+      },
+    },
+    {
+      title: '进度',
+      key: 'progress',
+      width: 260,
+      render: (_, task) => {
+        const status = resolveExportTaskStatus(task.status)
+        const exported = Number(task.exported ?? 0)
+        const totalRows = Number(task.total ?? 0)
+        if (status === ExportTaskStatus.PENDING) {
+          return (
+            <TaskProgress
+              percent={0}
+              label="0%"
+              meta="等待处理"
+              status="normal"
+              since={task.createTime}
+              elapsedLabel="已等待"
+            />
+          )
+        }
+        if (status === ExportTaskStatus.RUNNING) {
+          const percent = computeProgressPercent(exported, totalRows)
+          const meta = `导出中 · 已导出 ${countText(exported)}${totalRows > 0 ? ` / ${countText(totalRows)}` : ''} 行`
+          if (percent === null) {
+            return (
+              <TaskProgress
+                indeterminate
+                label="处理中"
+                meta={meta}
+                status="active"
+                since={task.startTime || task.createTime}
+              />
+            )
+          }
+          return (
+            <TaskProgress
+              percent={percent}
+              label={formatProgressPercent(percent)}
+              status="active"
+              meta={meta}
+              since={task.startTime || task.createTime}
+            />
+          )
+        }
+        if (status === ExportTaskStatus.SUCCEEDED) {
+          return (
+            <TaskProgress
+              percent={100}
+              label="100%"
+              status="success"
+              meta={`已完成 · 共 ${countText(exported || totalRows)} 行`}
+            />
+          )
+        }
+        if (status === ExportTaskStatus.FAILED) {
+          const percent = computeProgressPercent(exported, totalRows) ?? 0
+          return (
+            <TaskProgress
+              percent={percent}
+              label={formatProgressPercent(percent)}
+              status="exception"
+              meta="导出失败"
+            />
+          )
+        }
+        if (status === ExportTaskStatus.EXPIRED) {
+          return (
+            <TaskProgress
+              percent={100}
+              label="100%"
+              status="warning"
+              meta="文件已过期"
+            />
+          )
+        }
+        return '-'
+      },
+    },
+    {
+      title: '已导出/总行数',
+      key: 'rows',
+      width: 140,
+      align: 'right',
+      render: (_, task) => `${countText(task.exported)} / ${countText(task.total)}`,
+    },
+    {
+      title: '文件大小',
+      dataIndex: 'fileSize',
+      key: 'fileSize',
+      width: 110,
+      align: 'right',
+      render: (value: number | string) => formatFileSize(value),
+    },
+    {
+      title: '过期时间',
+      dataIndex: 'expiresAt',
+      key: 'expiresAt',
+      width: 180,
+      render: (value: string) => value || '-',
+    },
+    {
+      title: '错误信息',
+      dataIndex: 'errorMessage',
+      key: 'errorMessage',
+      width: 240,
+      render: (value: string) => value
+        ? <span style={{ color: '#cf1322' }}><EllipsisText text={value} label="错误信息" /></span>
+        : '-',
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'createTime',
+      key: 'createTime',
+      width: 180,
+      render: (value: string) => value || '-',
+    },
+    {
+      title: '完成时间',
+      dataIndex: 'finishTime',
+      key: 'finishTime',
+      width: 180,
+      render: (value: string) => value || '-',
+    },
+    {
+      title: '耗时',
+      dataIndex: 'durationMs',
+      key: 'durationMs',
+      width: 110,
+      render: (value: number | string, task: ExportTaskItem) => {
+        const status = resolveExportTaskStatus(task.status)
+        if (status === ExportTaskStatus.PENDING || status === ExportTaskStatus.RUNNING) return '-'
+        return formatDurationMs(value)
+      },
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 100,
+      fixed: 'right',
+      render: (_, task) => {
+        const status = resolveExportTaskStatus(task.status)
+        if (status !== ExportTaskStatus.SUCCEEDED || !task.filePath) return '-'
+        return (
+          <Button
+            type="link"
+            size="small"
+            icon={<DownloadOutlined />}
+            onClick={() => void handleDownload(task.filePath)}
+          >
+            下载
+          </Button>
+        )
+      },
+    },
+  ]
+
+  return (
+    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ marginBottom: 24 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>下载中心</h1>
+        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          异步导出台账文件，支持设备表台账与点表台账，导出完成后可下载并直接回填后重新导入
+        </p>
+      </div>
+
+      <Card title="发起导出" style={{ marginBottom: 16 }}>
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space wrap align="center">
+            <span style={{ color: '#555' }}>台账类型：</span>
+            <Select
+              value={ledgerType}
+              onChange={(value) => setLedgerType(value)}
+              style={{ width: 180 }}
+              aria-label="导出台账类型"
+              options={[
+                { label: '设备表台账', value: LedgerType.DEVICE },
+                { label: '点表台账', value: LedgerType.POINT },
+              ]}
+            />
+            <span style={{ color: '#555' }}>导出格式：</span>
+            <Select
+              value={format}
+              onChange={(value) => setFormat(value)}
+              style={{ width: 160 }}
+              aria-label="导出格式"
+              options={[
+                { label: 'Excel (.xlsx)', value: LedgerExportFormat.XLSX },
+                { label: 'CSV (.csv)', value: LedgerExportFormat.CSV },
+              ]}
+            />
+            <Button
+              type="primary"
+              icon={<DownloadOutlined />}
+              loading={submitting}
+              onClick={() => void handleSubmitExport()}
+            >
+              创建导出任务
+            </Button>
+          </Space>
+          <Alert
+            type="info"
+            showIcon
+            message="导出说明"
+            description="导出任务由后台单 worker 串行执行，分批查询关系库并流式写入文件，不阻塞当前页面，也避免大文件导出占用网关请求线程；创建任务后可离开本页，列表自动刷新进度。导出列与导入模板一致，可直接回填后重新导入。CSV 导出速度更快，几十万行建议优先选择 CSV；导出文件超过保留期会自动清理。"
+          />
+        </Space>
+      </Card>
+
+      <Card
+        title={`导出任务（共 ${total} 条）`}
+        extra={(
+          <Space size="small" wrap>
+            <span style={{ color: '#555' }}>台账类型：</span>
+            <Select
+              value={taskLedgerTypeFilter}
+              onChange={(value) => handleTaskLedgerTypeFilterChange(value)}
+              style={{ width: 150 }}
+              aria-label="台账类型筛选"
+              options={[
+                { label: '全部类型', value: LedgerType.UNSPECIFIED },
+                { label: '设备表台账', value: LedgerType.DEVICE },
+                { label: '点表台账', value: LedgerType.POINT },
+              ]}
+            />
+            <span style={{ color: '#555' }}>状态：</span>
+            <Select
+              value={taskStatusFilter}
+              onChange={(value) => handleTaskStatusFilterChange(value)}
+              style={{ width: 130 }}
+              aria-label="导出状态筛选"
+              options={[
+                { label: '全部状态', value: ExportTaskStatus.UNSPECIFIED },
+                { label: '待处理', value: ExportTaskStatus.PENDING },
+                { label: '导出中', value: ExportTaskStatus.RUNNING },
+                { label: '成功', value: ExportTaskStatus.SUCCEEDED },
+                { label: '失败', value: ExportTaskStatus.FAILED },
+                { label: '已过期', value: ExportTaskStatus.EXPIRED },
+              ]}
+            />
+            <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadTasks(pageNum, pageSize, false)}>
+              刷新
+            </Button>
+          </Space>
+        )}
+      >
+        <ResizableTable
+          columns={columns}
+          dataSource={items}
+          rowKey="id"
+          loading={loading}
+          pagination={{
+            current: pageNum,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            showQuickJumper: true,
+            showTotal: (value) => `共 ${value} 条`,
+            pageSizeOptions: ['20', '50', '100'],
+            onChange: (page, size) => {
+              const nextSize = size || pageSize
+              setPageNum(page)
+              setPageSize(nextSize)
+              void loadTasks(page, nextSize, false)
+            },
+          }}
+          locale={{ emptyText: '暂无导出任务' }}
+          scroll={{ x: 2510 }}
+        />
+      </Card>
+    </div>
+  )
+}

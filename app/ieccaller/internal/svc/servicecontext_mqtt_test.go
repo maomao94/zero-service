@@ -379,7 +379,7 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 			Coa:        1,
 			Ioa:        int(testIoa),
 			DeviceId:   "device-1",
-			PointName:  "测试点位",
+			PointName:  model.NullableString("测试点位"),
 			PointType:  1,
 			EnablePush: 1,
 			Ext1:       sql.NullString{String: "alarm", Valid: true},

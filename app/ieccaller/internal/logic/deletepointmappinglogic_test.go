@@ -13,12 +13,12 @@ func TestDeletePointMappingRemovesRecordAndCache(t *testing.T) {
 	ctx := context.Background()
 
 	mapping, err := store.Create(ctx, &model.IecDevicePointMapping{
-		Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, PointName: "待删除点位",
+		Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, PointName: model.NullableString("待删除点位"),
 	})
 	if err != nil {
 		t.Fatalf("create mapping: %v", err)
 	}
-	pointID := mapping.PointId.String
+	pointID := mapping.PointId
 	// 先回源一次，确保缓存已写入，再验证删除后缓存失效。
 	if _, ok, err := store.FindCacheOneByPointID(ctx, pointID); err != nil || !ok {
 		t.Fatalf("prime cache = (%v, %v), want (true, nil)", ok, err)

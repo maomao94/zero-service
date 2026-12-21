@@ -48,6 +48,22 @@ SignKeyRevealEnabled: false
 #   Host: 127.0.0.1:6379
 #   Type: node
 #   NonBlock: true
+# 文件上传/下载：文件落在网关容器映射的卷内，目录为 <appId>/<bizType>/<yyyymmdd>/<uuid><ext>。
+# 生产部署需把宿主机目录挂载到 RootPath；本地开发自动创建目录。
+File:
+  RootPath: /opt/nfs
+  # 单文件上限（字节），默认 50 MiB，最大 1023 MiB（上传路由请求体上限 1 GiB）。
+  MaxSize: 52428800
+  # 下载临时票据有效期（秒），默认 1 小时。
+  TicketTTL: 3600
+  # 下载地址前缀：可填相对路径或完整外网地址；默认 /v1/file/download。
+  DownloadUrl: /v1/file/download
+  # 允许跨应用申请下载地址的公共目录前缀；不配置时默认 iecscope/temp/exports 与 iecscope/import-sources。
+  # SharedDownloadPrefixes:
+  #   - iecscope/temp/exports
+  #   - iecscope/import-sources
+  # 票据加密密钥；不配置时从 JwtAuth.AccessSecret 按用途派生，生产可独立配置。
+  # TicketSecret: change-me-file-ticket-secret
 # app/openapi 统一转发服务
 # 使用 Nacos 发现时，用 Target 替换 Endpoints。
 OpenApiConf:

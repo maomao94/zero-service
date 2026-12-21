@@ -53,7 +53,7 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 		Ioa:          1,
 		DeviceId:     "dev-1",
 		BusinessType: "biz-1",
-		PointName:    "旧名称",
+		PointName:    model.NullableString("旧名称"),
 		Description:  sql.NullString{String: "旧备注", Valid: true},
 		Ext1:         sql.NullString{String: "alarm", Valid: true},
 		Ext2:         sql.NullString{String: "ext2", Valid: true},
@@ -102,7 +102,7 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 		t.Fatalf("reload mapping: %v", err)
 	}
 	if persisted.DeviceId != util.Unassigned || persisted.BusinessType != util.Unassigned ||
-		persisted.PointName != "" || persisted.Description.String != "" ||
+		persisted.PointName.String != "" || persisted.Description.String != "" ||
 		persisted.Ext1.String != "" || persisted.Ext2.String != "" ||
 		persisted.Ext3.String != "" || persisted.Ext4.String != "" || persisted.Ext5.String != "" {
 		t.Fatalf("persisted fields not cleared: %+v", persisted)
