@@ -321,7 +321,7 @@ cd app/opengtw && go run . -f etc/opengtw.yaml
 - `Redis`：签名 nonce 防重放存储；仅存在 `signRequired=true` 应用时必填。
 - `JwtAuth.AccessSecret`：管理面 JWT 密钥，默认与 `gtw`/`livegtw` 一致，本地签发的 token 可直接复用。
 - `File`：文件上传/下载配置；本地默认写入 `/opt/nfs`，可改为本地临时目录。生产容器必须把宿主机卷挂载到 `File.RootPath`。
-- 文件上传路由通过 `@server` 独立配置 `timeout: 300s`、`maxBytes: 62914560`；其他路由仍沿用全局 `MaxBytes: 1048576`（1 MiB）。
+- 文件上传路由通过 `@server` 独立配置 `timeout: 300s`、`maxBytes: 1073741824`（1 GiB）；其他路由仍沿用全局 `MaxBytes: 1048576`（1 MiB）。
 
 ## 数据模型
 

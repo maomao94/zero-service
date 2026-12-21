@@ -552,12 +552,32 @@ func TestIecImportTaskStoreLifecycle(t *testing.T) {
 		t.Fatalf("FailStaleActive = (%d,%v), want (1,nil)", rows, err)
 	}
 	staleTask, err := store.FindOne(ctx, stale.Id)
-	if err != nil || staleTask.Status != ImportTaskStatusFailed || staleTask.FileUrl != "" {
+	if err != nil || staleTask.Status != ImportTaskStatusFailed || staleTask.FileUrl != "http://example.com/d.csv" {
 		t.Fatalf("stale task = %+v, err=%v", staleTask, err)
 	}
 	freshTask, err := store.FindOne(ctx, fresh.Id)
 	if err != nil || freshTask.Status != ImportTaskStatusRunning {
 		t.Fatalf("fresh task = %+v, err=%v", freshTask, err)
+	}
+
+	failed := &IecImportTask{
+		LedgerType: ImportLedgerTypeDevice,
+		FileName:   "失败任务.csv",
+		FileUrl:    "http://example.com/failed.csv?ticket=audit-ticket",
+		Status:     ImportTaskStatusRunning,
+	}
+	if err := store.Create(ctx, failed); err != nil {
+		t.Fatalf("create failed task: %v", err)
+	}
+	if err := store.Finish(ctx, failed.Id, ImportTaskResult{
+		Status:       ImportTaskStatusFailed,
+		ErrorMessage: "导入失败",
+	}); err != nil {
+		t.Fatalf("Finish failed task: %v", err)
+	}
+	failedTask, err := store.FindOne(ctx, failed.Id)
+	if err != nil || failedTask.Status != ImportTaskStatusFailed || failedTask.FileUrl != failed.FileUrl {
+		t.Fatalf("failed task = %+v, err=%v", failedTask, err)
 	}
 }
 

@@ -327,7 +327,7 @@ LIMIT 1;
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
 - `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
-- `point_id` 允许为空（等待首个 ASDU 回填），正常情况下映射创建后即由 `link_id + coa + ioa` 推导；
+- `point_id` 必填非空（NOT NULL），由 `link_id + coa + ioa` 推导，格式 `<linkId>_<coa>_<ioa>`；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
 
 **SQL（关系库）**

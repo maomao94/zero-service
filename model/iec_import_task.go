@@ -201,9 +201,6 @@ func (s *IecImportTaskStore) Finish(ctx context.Context, id string, result Impor
 		"error_file_path": NullableString(result.ErrorFilePath),
 		"finished_at":     now,
 	}
-	if result.Status != ImportTaskStatusSucceeded {
-		updates["file_url"] = ""
-	}
 	if user := strings.TrimSpace(result.UpdateUser); user != "" {
 		updates["update_user"] = user
 	}
@@ -221,7 +218,6 @@ func (s *IecImportTaskStore) FailStaleActive(ctx context.Context, cutoff time.Ti
 			"status":        ImportTaskStatusFailed,
 			"error_message": NullableString("任务长时间未完成，已自动标记失败，请重新提交导入"),
 			"finished_at":   time.Now(),
-			"file_url":      "",
 		})
 	return res.RowsAffected, res.Error
 }
