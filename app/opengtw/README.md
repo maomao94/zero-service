@@ -18,7 +18,16 @@
 ```http
 POST /v1/gateway
 GET  /v1/health
+POST /v1/file/upload
+POST /v1/file/download-url
+GET  /v1/file/download?path=...&ticket=...
 ```
+
+`/v1/file/upload` 使用 Basic 鉴权（即使应用开启了 `signRequired` 也不要求 `X-Sign`，便于 multipart 上传），`multipart/form-data` 中传 `file`，可选 `bizType`（默认 `file`）作为业务类型目录。文件写入网关映射卷的 `<RootPath>/<appId>/<bizType>/<yyyymmdd>/<uuid><ext>`，返回相对路径 `path` 与带临时票据的下载地址 `url`（以及 `expiresAt`）。`RootPath`、单文件大小上限、票据有效期和下载地址前缀见下方 `File` 配置。
+
+`/v1/file/download` 不校验 Basic，只校验 `ticket` 的签名、有效期及与 `path` 的绑定关系；票据过期或不匹配返回参数错误。下载成功直接返回文件流，失败仍返回统一信封。
+
+`/v1/file/download-url` 使用 Basic 鉴权，请求体 `{"path":"<appId>/..."}`；只允许申请当前应用目录内的已存在文件，返回相对路径、带临时票据的下载地址及过期时间。`iecscope` 台账问题明细文件与 `opengtw` 共用 `File.RootPath` 映射卷，前端通过本接口换取临时下载地址。
 
 ```json
 {
@@ -31,10 +40,10 @@ GET  /v1/health
 统一响应：
 
 ```json
-{"code": 0, "msg": "ok", "data": {}, "timestamp": 1761120000000}
+{"code": 0, "msg": "ok", "data": {}, "tid": "demo-1", "timestamp": 1761120000000}
 ```
 
-业务错误统一 HTTP 200，结果看 `code`；所有响应带 `X-Request-Id`。`X-Request-Id` 只描述单次 HTTP 请求，由中间件生成或复用请求头，与 body 中的业务请求号 `tid` 无关；`tid` 原样转发给下游，不写入响应头。
+业务错误统一 HTTP 200，结果看 `code`；所有响应带 `X-Request-Id`。响应体的 `tid` 回显请求体中的业务请求号，请求未传时省略；它不写入响应头。`X-Request-Id` 只描述单次 HTTP 请求，由中间件生成或复用请求头，与 body 中的业务请求号 `tid` 无关；`tid` 原样转发给下游，并在响应体中回显。
 
 应用签名为按应用配置的可选能力。`signRequired=false` 时沿用 Basic 鉴权；启用后请求需要携带 `X-Sign: v1:<hex>` 头，`timestamp`/`nonce` 放在 body 中，签名覆盖原始 body 字节，`data` 保持 JSON 对象。规则与示例见 [`docs/open-api/signature.md`](../../docs/open-api/signature.md)。
 
@@ -68,7 +77,12 @@ Authorization: Basic base64(AppKey:AppSecret)
 - `SignKeyEncryptionKey` 和 `Redis`：仅在应用启用 `signRequired` 时配置，用于保护签名 key 和 nonce 防重放。
 - `SignKeyRevealEnabled`：是否允许管理面查看当前 signKey，默认 `false`；开启后建议只在内网暴露 `/open-admin/`。
 - `JwtAuth.AccessSecret`：管理面 JWT 密钥。
-- `MaxBytes`：请求体上限，默认 1 MiB。
+- `File.RootPath`：网关映射卷根目录，默认 `/opt/nfs`；文件按 `<appId>/<bizType>/<yyyymmdd>/<uuid><ext>` 分目录存放。
+- `File.MaxSize`：单文件大小上限，默认 50 MiB；文件上传路由在契约中单独配置 `maxBytes: 1073741824`（1 GiB）、`timeout: 300s`，调整上限时需同步修改 `opengtw.api`。
+- `File.TicketTTL`：下载临时票据有效期，单位秒，默认 3600。
+- `File.DownloadUrl`：下载地址前缀，默认 `/v1/file/download`；可配置为完整外网 URL。
+- `File.TicketSecret`：票据加密密钥；留空时从 `JwtAuth.AccessSecret` 按用途派生，生产建议独立配置。
+- `MaxBytes`：其余路由沿用全局 1 MiB 上限。
 
 ## 本地启动
 

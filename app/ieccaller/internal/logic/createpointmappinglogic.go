@@ -60,11 +60,11 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	if port < 1 || port > 65535 {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "port 超出范围 [1, 65535]")
 	}
-	if coa < 0 || coa > 65535 {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "coa 超出范围 [0, 65535]")
+	if coa < 1 || coa > 65535 {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "coa 超出范围 [1, 65535]")
 	}
-	if ioa < 0 {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "ioa 不能为负数")
+	if ioa < 0 || ioa > 0xFFFFFF {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "ioa 超出范围 [0, 16777215]")
 	}
 
 	// 处理 device_id：为空时自动设置为 __unassigned__，支持显式传入 __unassigned__
@@ -109,7 +109,7 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		Ioa:          int(ioa),
 		DeviceId:     deviceID,
 		BusinessType: businessType,
-		PointName:    strings.TrimSpace(in.GetPointName()),
+		PointName:    model.NullableString(strings.TrimSpace(in.GetPointName())),
 		EnablePush:   int(in.GetEnablePush()), // 直接使用用户传入的值，前端必传
 		Description:  sql.NullString{String: strings.TrimSpace(in.GetDescription()), Valid: in.GetDescription() != ""},
 		Ext1:         sql.NullString{String: strings.TrimSpace(in.GetExt1()), Valid: in.GetExt1() != ""},
@@ -127,16 +127,16 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	}
 
 	// 清除该点位的缓存（本地）
-	if created.PointId.Valid && created.PointId.String != "" {
-		store.RemoveCache(l.ctx, created.PointId.String)
+	if created.PointId != "" {
+		store.RemoveCache(l.ctx, created.PointId)
 	}
 
 	// 广播清除缓存（通知其他实例）
-	if created.PointId.Valid && created.PointId.String != "" {
+	if created.PointId != "" {
 		if err := l.svcCtx.PushPbBroadcast(l.ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, &ieccaller.ClearPointMappingCacheReq{
-			Keys: []string{created.PointId.String},
+			Keys: []string{created.PointId},
 		}); err != nil {
-			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", created.PointId.String, err)
+			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", created.PointId, err)
 		}
 	}
 

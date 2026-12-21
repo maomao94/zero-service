@@ -16,22 +16,44 @@ import (
 
 // Response 是网关统一 HTTP 响应信封。
 // Timestamp 为网关生成响应时的 Unix 毫秒时间戳，不代表客户端请求时间。
+// Tid 回显调用方在请求体中传入的业务请求号，未传入时省略。
 type Response[T any] struct {
 	Code      int    `json:"code"`
 	Msg       string `json:"msg"`
 	Data      T      `json:"data,omitempty"`
+	Tid       string `json:"tid,omitempty"`
 	Timestamp int64  `json:"timestamp"`
+}
+
+type tidKey struct{}
+
+// WithTid 将请求体中的业务请求号 tid 写入上下文，用于在响应信封中回显。
+func WithTid(ctx context.Context, tid string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, tidKey{}, tid)
+}
+
+// TidFromContext 读取当前请求的业务请求号 tid。
+func TidFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	tid, _ := ctx.Value(tidKey{}).(string)
+	return tid
 }
 
 func writeResponse(ctx context.Context, w http.ResponseWriter, response Response[any]) {
 	httpx.OkJsonCtx(ctx, w, response)
 }
 
-func newResponse(code int, msg string, data any) Response[any] {
+func newResponse(ctx context.Context, code int, msg string, data any) Response[any] {
 	return Response[any]{
 		Code:      code,
 		Msg:       msg,
 		Data:      data,
+		Tid:       TidFromContext(ctx),
 		Timestamp: time.Now().UnixMilli(),
 	}
 }
@@ -44,7 +66,7 @@ func newResponse(code int, msg string, data any) Response[any] {
 func WriteError(ctx context.Context, w http.ResponseWriter, err error) {
 	code, msg := errx.NormalizeError(err)
 	code, msg = applyFold(code, msg)
-	writeResponse(ctx, w, newResponse(code, msg, nil))
+	writeResponse(ctx, w, newResponse(ctx, code, msg, nil))
 }
 
 // WriteParseError 将请求解析错误映射为参数错误码。
@@ -54,7 +76,7 @@ func WriteParseError(ctx context.Context, w http.ResponseWriter, err error) {
 
 // WriteOK 以 HTTP 200 + 统一信封返回成功数据。
 func WriteOK(ctx context.Context, w http.ResponseWriter, data any) {
-	writeResponse(ctx, w, newResponse(0, "ok", data))
+	writeResponse(ctx, w, newResponse(ctx, 0, "ok", data))
 }
 
 // UnauthorizedHandler 供 go-zero rest.WithUnauthorizedCallback 使用。

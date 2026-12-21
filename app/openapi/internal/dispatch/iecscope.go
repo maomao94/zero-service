@@ -23,6 +23,10 @@ const (
 	MethodIecScopeGetDataDictionary     = "iecscope.getDataDictionary"
 	MethodIecScopeListBusinessTypes     = "iecscope.listBusinessTypes"
 	MethodIecScopeListDevices           = "iecscope.listDevices"
+	MethodIecScopeCreateImportTask      = "iecscope.createImportTask"
+	MethodIecScopeListImportTasks       = "iecscope.listImportTasks"
+	MethodIecScopeCreateExportTask      = "iecscope.createExportTask"
+	MethodIecScopeListExportTasks       = "iecscope.listExportTasks"
 	MethodIecScopeListTables            = "iecscope.listTables"
 	MethodIecScopeDescribeTable         = "iecscope.describeTable"
 	MethodIecScopeGetStorageStats       = "iecscope.getStorageStats"
@@ -59,6 +63,10 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeGetDataDictionary:     relay(client.GetDataDictionary),
 		MethodIecScopeListBusinessTypes:     relay(client.ListBusinessTypes),
 		MethodIecScopeListDevices:           relay(client.ListDevices),
+		MethodIecScopeCreateImportTask:      relay(client.CreateImportTask),
+		MethodIecScopeListImportTasks:       relay(client.ListImportTasks),
+		MethodIecScopeCreateExportTask:      relay(client.CreateExportTask),
+		MethodIecScopeListExportTasks:       relay(client.ListExportTasks),
 		MethodIecScopeListTables:            relay(client.ListTables),
 		MethodIecScopeDescribeTable:         relay(client.DescribeTable),
 		MethodIecScopeGetStorageStats:       relay(client.GetStorageStats),

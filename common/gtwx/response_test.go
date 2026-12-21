@@ -200,13 +200,48 @@ func TestWriteOK(t *testing.T) {
 		t.Fatalf("unexpected success envelope: %+v", body)
 	}
 	var response struct {
-		Timestamp int64 `json:"timestamp"`
+		Timestamp int64  `json:"timestamp"`
+		Tid       string `json:"tid"`
 	}
 	if err := json.Unmarshal(rr.Body.Bytes(), &response); err != nil {
 		t.Fatalf("decode timestamp: %v", err)
 	}
 	if response.Timestamp <= 0 {
 		t.Fatalf("timestamp should be positive, got %d", response.Timestamp)
+	}
+	if response.Tid != "" {
+		t.Fatalf("tid should be omitted without context, got %q", response.Tid)
+	}
+}
+
+func TestWriteResponseEchoesTidFromContext(t *testing.T) {
+	ctx := WithTid(context.Background(), "req-1")
+
+	rr := httptest.NewRecorder()
+	WriteOK(ctx, rr, map[string]string{"status": "ok"})
+	var okBody struct {
+		Code int    `json:"code"`
+		Tid  string `json:"tid"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &okBody); err != nil {
+		t.Fatalf("decode ok body: %v", err)
+	}
+	if okBody.Code != 0 || okBody.Tid != "req-1" {
+		t.Fatalf("unexpected ok envelope: %+v", okBody)
+	}
+
+	rr = httptest.NewRecorder()
+	WriteError(ctx, rr, xerrors.New(100050, "查询导出任务失败"))
+	var errBody struct {
+		Code int    `json:"code"`
+		Msg  string `json:"msg"`
+		Tid  string `json:"tid"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &errBody); err != nil {
+		t.Fatalf("decode error body: %v", err)
+	}
+	if errBody.Code != 100050 || errBody.Msg != "查询导出任务失败" || errBody.Tid != "req-1" {
+		t.Fatalf("unexpected error envelope: %+v", errBody)
 	}
 }
 

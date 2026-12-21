@@ -67,6 +67,14 @@ service IecScope {
   rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
   // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
+  // 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
+  rpc CreateImportTask(CreateImportTaskReq) returns (CreateImportTaskRes);
+  // 导入中心：分页查询台账导入任务状态与导入结果。
+  rpc ListImportTasks(ListImportTasksReq) returns (ListImportTasksRes);
+  // 下载中心：创建台账异步导出任务（分批查询关系库并流式写入共享卷文件），支持设备表台账与点表台账。
+  rpc CreateExportTask(CreateExportTaskReq) returns (CreateExportTaskRes);
+  // 下载中心：分页查询台账导出任务状态、进度与导出文件信息。
+  rpc ListExportTasks(ListExportTasksReq) returns (ListExportTasksRes);
   // 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
   // 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
   rpc ListTables(ListTablesReq) returns (ListTablesRes);
@@ -177,6 +185,56 @@ enum AggregateFunc {
   AGG_FUNC_SUM = 6;
   // 窗口内记录条数。
   AGG_FUNC_COUNT = 7;
+}
+
+// LedgerType 台账文件类型（导入中心）。
+enum LedgerType {
+  // 未指定（创建任务时会被拒绝）。
+  LEDGER_TYPE_UNSPECIFIED = 0;
+  // 设备表台账：刷新 iec_device。
+  LEDGER_TYPE_DEVICE = 1;
+  // 点表台账：刷新 iec_device_point_mapping。
+  LEDGER_TYPE_POINT = 2;
+}
+
+// ImportTaskStatus 台账导入任务状态。
+enum ImportTaskStatus {
+  // 未指定。
+  IMPORT_TASK_STATUS_UNSPECIFIED = 0;
+  // 待处理。
+  IMPORT_TASK_STATUS_PENDING = 1;
+  // 导入中。
+  IMPORT_TASK_STATUS_RUNNING = 2;
+  // 导入成功。
+  IMPORT_TASK_STATUS_SUCCEEDED = 3;
+  // 导入失败。
+  IMPORT_TASK_STATUS_FAILED = 4;
+}
+
+// LedgerExportFormat 台账导出文件格式。
+enum LedgerExportFormat {
+  // 未指定，按 XLSX 处理。
+  LEDGER_EXPORT_FORMAT_UNSPECIFIED = 0;
+  // Excel 工作簿 .xlsx。
+  LEDGER_EXPORT_FORMAT_XLSX = 1;
+  // CSV 文件（UTF-8 BOM）。
+  LEDGER_EXPORT_FORMAT_CSV = 2;
+}
+
+// ExportTaskStatus 台账导出任务状态。
+enum ExportTaskStatus {
+  // 未指定。
+  EXPORT_TASK_STATUS_UNSPECIFIED = 0;
+  // 待处理。
+  EXPORT_TASK_STATUS_PENDING = 1;
+  // 导出中。
+  EXPORT_TASK_STATUS_RUNNING = 2;
+  // 导出成功，文件可下载。
+  EXPORT_TASK_STATUS_SUCCEEDED = 3;
+  // 导出失败。
+  EXPORT_TASK_STATUS_FAILED = 4;
+  // 导出文件超过保留期已清理。
+  EXPORT_TASK_STATUS_EXPIRED = 5;
 }
 
 // PointStatsOrder 点位统计排序方式。
@@ -1591,6 +1649,186 @@ message DeviceItem {
 message ListDevicesRes {
   // 当前页设备项集合。
   repeated DeviceItem items = 1 [json_name = "items"];
+  // 满足筛选条件的总条数。
+  int64 total = 2 [json_name = "total"];
+  // 当前页码。
+  int64 page_num = 3 [json_name = "pageNum"];
+  // 每页条数。
+  int64 page_size = 4 [json_name = "pageSize"];
+}
+
+// CreateImportTaskReq 创建台账导入任务请求。
+message CreateImportTaskReq {
+  // 网关文件上传接口返回的下载地址，支持相对路径与同网关绝对地址。
+  string url = 1 [json_name = "url"];
+  // 原始台账文件名，用于展示与识别 .csv/.xlsx 格式。
+  string file_name = 2 [json_name = "fileName"];
+  // 台账类型，必填。
+  LedgerType ledger_type = 3 [json_name = "ledgerType"];
+}
+
+// CreateImportTaskRes 创建台账导入任务响应。
+message CreateImportTaskRes {
+  // 已创建的任务详情，初始状态为待处理。
+  ImportTaskItem task = 1 [json_name = "task"];
+}
+
+// ListImportTasksReq 台账导入任务分页请求。
+message ListImportTasksReq {
+  // 每页条数，默认 20，最大 100。
+  int64 page_size = 1 [json_name = "pageSize"];
+  // 页码，从 1 开始。
+  int64 page_num = 2 [json_name = "pageNum"];
+  // 台账类型过滤，可选；未指定表示全部。
+  LedgerType ledger_type = 3 [json_name = "ledgerType"];
+  // 任务状态过滤，可选；未指定表示全部。
+  ImportTaskStatus status = 4 [json_name = "status"];
+}
+
+// ImportTaskItem 台账导入任务项。
+message ImportTaskItem {
+  // 任务主键。
+  string id = 1 [json_name = "id"];
+  // 创建时间（微秒精度）。
+  string create_time = 2 [json_name = "createTime"];
+  // 更新时间（微秒精度）。
+  string update_time = 3 [json_name = "updateTime"];
+  // 创建人/应用标识。
+  string create_user = 4 [json_name = "createUser"];
+  // 台账类型。
+  LedgerType ledger_type = 5 [json_name = "ledgerType"];
+  // 原始文件名。
+  string file_name = 6 [json_name = "fileName"];
+  // 任务状态。
+  ImportTaskStatus status = 7 [json_name = "status"];
+  // 已处理数据总行数（含重复跳过与校验忽略行，失败时为 0）。
+  int64 total = 8 [json_name = "total"];
+  // 新增记录数。
+  int64 created = 9 [json_name = "created"];
+  // 更新记录数（含恢复软删除记录）。
+  int64 updated = 10 [json_name = "updated"];
+  // 文件内重复覆盖而跳过的行数。
+  int64 skipped = 11 [json_name = "skipped"];
+  // 失败原因；成功为空。
+  string error_message = 12 [json_name = "errorMessage"];
+  // 开始处理时间；待处理为空。
+  string start_time = 13 [json_name = "startTime"];
+  // 完成时间；未完成时为空。
+  string finish_time = 14 [json_name = "finishTime"];
+  // 校验失败被忽略的行数。
+  int64 ignored = 15 [json_name = "ignored"];
+  // 问题明细文件相对路径；前端凭此向 opengtw 申请临时下载地址，无问题行时为空。
+  string error_file_path = 16 [json_name = "errorFilePath"];
+  // 上传源文件相对路径（仅网关上传播报路径时填充）；前端凭此向 opengtw 申请临时下载地址，用于审计。
+  string source_file_path = 17 [json_name = "sourceFilePath"];
+  // 任务处理耗时（毫秒），按开始处理时间到完成时间计算；未完成时为 0。
+  int64 duration_ms = 18 [json_name = "durationMs"];
+}
+
+// ListImportTasksRes 台账导入任务分页响应。
+message ListImportTasksRes {
+  // 当前页任务项，按创建时间倒序。
+  repeated ImportTaskItem items = 1 [json_name = "items"];
+  // 满足筛选条件的总条数。
+  int64 total = 2 [json_name = "total"];
+  // 当前页码。
+  int64 page_num = 3 [json_name = "pageNum"];
+  // 每页条数。
+  int64 page_size = 4 [json_name = "pageSize"];
+}
+
+// ExportFilter 台账导出数据筛选条件，与点位管理/设备管理列表筛选口径一致。
+message ExportFilter {
+  // 业务站点过滤，可选。
+  string station_id = 1 [json_name = "stationId"];
+  // 装置（链路）技术标识多选过滤，可选，最多 200 个。
+  repeated string link_ids = 2 [json_name = "linkIds"];
+  // 业务设备标识多选过滤，可选，最多 100 个。
+  repeated string device_ids = 3 [json_name = "deviceIds"];
+  // 点位 ID 多选过滤，可选，最多 200 个；点表导出时优先级高于 keyword。
+  repeated string point_ids = 4 [json_name = "pointIds"];
+  // 业务设备标识单值过滤，可选；优先级低于 device_ids。
+  string device_id = 5 [json_name = "deviceId"];
+  // 业务类型编码过滤，可选（点表导出）。
+  string business_type = 6 [json_name = "businessType"];
+  // 点位类型多选过滤，可选，最多 20 个（点表导出）。
+  repeated PointType point_types = 7 [json_name = "pointTypes"];
+  // 关键字：设备导出匹配设备ID/名称，点表导出匹配点位ID/名称/设备ID/设备名称。
+  string keyword = 8 [json_name = "keyword"];
+  // 机构编码过滤，可选。
+  string dept_code = 9 [json_name = "deptCode"];
+}
+
+// CreateExportTaskReq 创建台账导出任务请求。
+message CreateExportTaskReq {
+  // 台账类型，必填：设备表台账或点表台账。
+  LedgerType ledger_type = 1 [json_name = "ledgerType"];
+  // 导出格式，可选；未指定时默认 XLSX。
+  LedgerExportFormat format = 2 [json_name = "format"];
+  // 导出数据筛选条件，可选；省略时不筛选，导出全部数据。
+  ExportFilter filter = 3 [json_name = "filter"];
+}
+
+// CreateExportTaskRes 创建台账导出任务响应。
+message CreateExportTaskRes {
+  // 已创建的导出任务，初始状态为待处理。
+  ExportTaskItem task = 1 [json_name = "task"];
+}
+
+// ListExportTasksReq 台账导出任务分页请求。
+message ListExportTasksReq {
+  // 每页条数，默认 20，最大 100。
+  int64 page_size = 1 [json_name = "pageSize"];
+  // 页码，从 1 开始。
+  int64 page_num = 2 [json_name = "pageNum"];
+  // 台账类型过滤，可选；未指定表示全部。
+  LedgerType ledger_type = 3 [json_name = "ledgerType"];
+  // 任务状态过滤，可选；未指定表示全部。
+  ExportTaskStatus status = 4 [json_name = "status"];
+}
+
+// ExportTaskItem 台账导出任务项。
+message ExportTaskItem {
+  // 任务主键。
+  string id = 1 [json_name = "id"];
+  // 创建时间（微秒精度）。
+  string create_time = 2 [json_name = "createTime"];
+  // 更新时间（微秒精度）。
+  string update_time = 3 [json_name = "updateTime"];
+  // 创建人/应用标识。
+  string create_user = 4 [json_name = "createUser"];
+  // 台账类型。
+  LedgerType ledger_type = 5 [json_name = "ledgerType"];
+  // 导出格式。
+  LedgerExportFormat format = 6 [json_name = "format"];
+  // 导出文件名，与下载时的附件文件名一致。
+  string file_name = 7 [json_name = "fileName"];
+  // 任务状态。
+  ExportTaskStatus status = 8 [json_name = "status"];
+  // 待导出总行数（统计口径）。
+  int64 total = 9 [json_name = "total"];
+  // 已导出行数。
+  int64 exported = 10 [json_name = "exported"];
+  // 导出文件大小（字节）；未成功或文件已过期时为 0。
+  int64 file_size = 11 [json_name = "fileSize"];
+  // 失败原因；成功为空。
+  string error_message = 12 [json_name = "errorMessage"];
+  // 开始处理时间；待处理为空。
+  string start_time = 13 [json_name = "startTime"];
+  // 完成时间；未完成时为空。
+  string finish_time = 14 [json_name = "finishTime"];
+  // 导出文件相对路径；前端凭此向 opengtw 申请临时下载地址，未成功或已过期时为空。
+  string file_path = 15 [json_name = "filePath"];
+  // 导出文件过期时间；未成功时为空。
+  string expires_at = 16 [json_name = "expiresAt"];
+  // 任务处理耗时（毫秒），按开始处理时间到完成时间计算；未完成时为 0。
+  int64 duration_ms = 17 [json_name = "durationMs"];
+}
+
+// ListExportTasksRes 台账导出任务分页响应。
+message ListExportTasksRes {
+  // 当前页任务项，按创建时间倒序。
+  repeated ExportTaskItem items = 1 [json_name = "items"];
   // 满足筛选条件的总条数。
   int64 total = 2 [json_name = "total"];
   // 当前页码。

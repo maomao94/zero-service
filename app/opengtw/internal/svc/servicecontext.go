@@ -8,6 +8,7 @@ import (
 	"zero-service/app/opengtw/internal/config"
 	"zero-service/app/opengtw/internal/middleware"
 	"zero-service/app/opengtw/internal/model/gormmodel"
+	"zero-service/common/filex"
 	"zero-service/common/gormx"
 	"zero-service/common/grpcx"
 
@@ -29,6 +30,7 @@ type ServiceContext struct {
 	UserAuth        rest.Middleware
 	NoStore         rest.Middleware
 	OpenAuth        rest.Middleware
+	OpenFileAuth    rest.Middleware
 }
 
 func (s *ServiceContext) SigningReady() bool {
@@ -55,6 +57,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
 		zrpc.WithUnaryClientInterceptor(grpcx.AppIDMetadataInterceptor)).Conn())
 
+	openAuth := middleware.NewOpenAuthMiddleware(credentialCache, c.SignKeyEncryptionKey, nonceRedis)
 	return &ServiceContext{
 		Config:          c,
 		DB:              db,
@@ -65,7 +68,8 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		OpenApiCli:      openApiCli,
 		UserAuth:        middleware.NewUserAuthMiddleware(c.JwtAuth.ClaimMapping).Handle,
 		NoStore:         middleware.NewNoStoreMiddleware().Handle,
-		OpenAuth:        middleware.NewOpenAuthMiddleware(credentialCache, c.SignKeyEncryptionKey, nonceRedis).Handle,
+		OpenAuth:        openAuth.Handle,
+		OpenFileAuth:    openAuth.HandleBasicOnly,
 	}
 }
 
@@ -77,4 +81,10 @@ func (s *ServiceContext) RefreshCredentials(ctx context.Context) {
 	if err := s.CredentialCache.Refresh(ctx); err != nil {
 		logx.WithContext(ctx).Errorf("refresh credentials after admin change failed: %v", err)
 	}
+}
+
+// FileTicketSigner 根据文件配置派生下载票据加解密器，未配置专用密钥时复用管理面 JWT 密钥并按用途隔离。
+func (s *ServiceContext) FileTicketSigner() (*filex.TicketSigner, error) {
+	secret := s.Config.File.EffectiveTicketSecret(s.Config.JwtAuth.AccessSecret)
+	return filex.NewTicketSigner(secret)
 }

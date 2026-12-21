@@ -109,7 +109,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 			LinkId:       m.LinkId,
 			Host:         m.Host,
 			Port:         int32(m.Port),
-			PointId:      m.PointId.String,
+			PointId:      m.PointId,
 			Coa:          int32(m.Coa),
 			Ioa:          int32(m.Ioa),
 			DeviceId:     pm.DeviceId,

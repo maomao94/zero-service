@@ -6,6 +6,7 @@ import (
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/errx"
+	"zero-service/model"
 	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"
@@ -43,15 +44,17 @@ func (l *ClearPointMappingCacheLogic) ClearPointMappingCache(in *ieccaller.Clear
 
 	// 按设备清除
 	if len(in.DeviceInfos) > 0 {
+		devices := make([]model.DeviceCacheKey, 0, len(in.DeviceInfos))
 		for _, info := range in.DeviceInfos {
-			if info.Station == "" || info.DeviceId == "" {
+			if info == nil || info.Station == "" || info.DeviceId == "" {
 				continue
 			}
-			cleared, err := l.svcCtx.DevicePointMappingStore.RemoveCacheByDevice(l.ctx, info.Station, info.DeviceId)
-			if err != nil {
-				l.Errorf("clear device mapping cache failed | 清理设备点位缓存失败, station: %s, deviceId: %s, error: %v", info.Station, info.DeviceId, err)
-				continue
-			}
+			devices = append(devices, model.DeviceCacheKey{Station: info.Station, DeviceID: info.DeviceId})
+		}
+		cleared, err := l.svcCtx.DevicePointMappingStore.RemoveCacheByDevices(l.ctx, devices)
+		if err != nil {
+			l.Errorf("clear device mapping cache failed | 清理设备点位缓存失败, devices: %d, error: %v", len(devices), err)
+		} else {
 			clearedCount += cleared
 		}
 	}

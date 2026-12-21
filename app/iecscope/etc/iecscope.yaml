@@ -45,4 +45,44 @@ DB:
   MaxOpenConns: 20
   SlowThreshold: 200ms
   LogLevel: error
+# 导入中心配置：异步下载台账文件并刷新关系库。
+# 支持网关相对地址（按 DownloadBaseUrl 拼接）；访问 OSS 等外部 http/https 地址需配置 AllowedDownloadHosts。
+Import:
+  DownloadBaseUrl: http://127.0.0.1:11005
+  # 可选的外部下载主机白名单；为空时仅允许 DownloadBaseUrl 主机，白名单用于放行 OSS 等外部主机。
+  # AllowedDownloadHosts:
+  #   - oss.example.com
+  MaxFileBytes: 52428800
+  DownloadTimeout: 60s
+  MaxRows: 200000
+  # 超过该时长未闭环的待处理/运行中任务会被周期扫描置为失败。
+  StaleAfter: 24h
+  SweepInterval: 10m
+  # 问题明细文件写入与 opengtw 相同的映射卷目录，供统一票据下载。
+  # 生产部署需保证 iecscope 与 opengtw 挂载同一宿主机卷到 ErrorFileRootPath / File.RootPath。
+  ErrorFileRootPath: /opt/nfs
+  ErrorFilePathPrefix: iecscope/temp/import-errors
+  # 网关上传源文件直接按共享卷相对路径读取；外部 OSS 等第三方导入地址先流式下载归档到共享卷，再由前端凭相对路径申请网关临时下载地址。
+  SourceFileRootPath: /opt/nfs
+  SourceFilePathPrefix: iecscope/import-sources
+  # 问题明细文件与源文件保留时长，超过后后台清理并清空任务路径。
+  FileRetention: 168h
+# 下载中心配置：异步分批查询台账并流式写入共享卷文件，前端通过 opengtw 临时票据下载。
+Export:
+  # 导出文件根目录，需与文件下载服务的存储根目录指向同一映射卷。
+  RootPath: /opt/nfs
+  PathPrefix: iecscope/temp/exports
+  MaxRows: 1000000
+  BatchSize: 1000
+  StaleAfter: 24h
+  SweepInterval: 10m
+  # 导出文件保留时长，超过后后台删除并将任务置为 expired。
+  FileRetention: 168h
+# 下游 ieccaller：导入成功刷新设备/点位映射后清理 ieccaller 内存缓存并集群广播。
+IecCallerConf:
+  # Target: nacos://127.0.0.1:8848/iec-caller?namespaceid=public
+  Endpoints:
+    - 127.0.0.1:21004
+  NonBlock: true
+  Timeout: 120000
 GracePeriod: 10s

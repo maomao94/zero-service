@@ -317,21 +317,22 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 		}
 	}
 	if len(in.DeviceInfos) > 0 {
+		devices := make([]model.DeviceCacheKey, 0, len(in.DeviceInfos))
 		for _, info := range in.DeviceInfos {
 			if info == nil || info.Station == "" || info.DeviceId == "" {
 				continue
 			}
-			cleared, err := b.store.RemoveCacheByDevice(ctx, info.Station, info.DeviceId)
-			if err != nil {
-				logx.WithContext(ctx).WithFields(
-					logx.Field("component", "broadcast"),
-					logx.Field("channel", "mqtt"),
-					logx.Field("station", info.Station),
-					logx.Field("deviceId", info.DeviceId),
-					logx.Field("error", err),
-				).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
-				continue
-			}
+			devices = append(devices, model.DeviceCacheKey{Station: info.Station, DeviceID: info.DeviceId})
+		}
+		cleared, err := b.store.RemoveCacheByDevices(ctx, devices)
+		if err != nil {
+			logx.WithContext(ctx).WithFields(
+				logx.Field("component", "broadcast"),
+				logx.Field("channel", "mqtt"),
+				logx.Field("devices", len(devices)),
+				logx.Field("error", err),
+			).Errorw("remove mqtt broadcast device cache failed | 移除 MQTT 设备缓存失败")
+		} else {
 			clearedCount += cleared
 		}
 	}

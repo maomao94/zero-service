@@ -81,3 +81,51 @@ export function shortId(value: string, max = 28): string {
   if (!value) return '-'
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`
 }
+
+// 任务耗时展示：毫秒 / 秒 / 分秒。
+export function formatDurationMs(value: number | string | null | undefined): string {
+  const ms = Number(value ?? 0)
+  if (!Number.isFinite(ms) || ms < 0) return '-'
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(2)} s`
+  const minutes = Math.floor(ms / 60_000)
+  const seconds = (ms % 60_000) / 1000
+  return `${minutes} 分 ${seconds.toFixed(1)} 秒`
+}
+
+// 滚动耗时展示：不足 1 小时展示 mm:ss，超过 1 小时展示 hh:mm:ss。
+export function formatElapsedClock(ms: number | null | undefined): string {
+  const value = Number(ms ?? 0)
+  if (!Number.isFinite(value) || value < 0) return '00:00'
+  const totalSeconds = Math.floor(value / 1000)
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  if (hours > 0) return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+  return `${pad(minutes)}:${pad(seconds)}`
+}
+
+// 任务进度百分比：总量未知或非法时返回 null，避免除零与超过 100%。
+export function computeProgressPercent(
+  done: number | string | null | undefined,
+  total: number | string | null | undefined,
+): number | null {
+  const doneNum = Number(done ?? 0)
+  const totalNum = Number(total ?? 0)
+  if (!Number.isFinite(doneNum) || !Number.isFinite(totalNum) || totalNum <= 0) return null
+  if (doneNum <= 0) return 0
+  if (doneNum >= totalNum) return 100
+  // 未完成时向下取 0.1，避免四舍五入后提前显示 100%。
+  return Math.max(0, Math.min(99.9, Math.floor((doneNum / totalNum) * 1000) / 10))
+}
+
+export function formatProgressPercent(percent: number | null | undefined): string {
+  if (percent === null || percent === undefined || !Number.isFinite(percent)) return '-'
+  const clamped = Math.min(100, Math.max(0, percent))
+  if (clamped <= 0) return '0%'
+  if (clamped >= 100) return '100%'
+  const truncated = Math.floor(clamped * 10) / 10
+  if (truncated <= 0) return '<0.1%'
+  return `${Number.isInteger(truncated) ? truncated : truncated.toFixed(1)}%`
+}

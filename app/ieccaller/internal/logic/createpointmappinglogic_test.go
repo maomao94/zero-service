@@ -37,6 +37,10 @@ func TestCreatePointMappingValidatesHostAndPort(t *testing.T) {
 		"blank host":            func(r *ieccaller.CreatePointMappingReq) { r.Host = "  " },
 		"port zero":             func(r *ieccaller.CreatePointMappingReq) { r.Port = 0 },
 		"port too big":          func(r *ieccaller.CreatePointMappingReq) { r.Port = 65536 },
+		"coa zero":              func(r *ieccaller.CreatePointMappingReq) { r.Coa = 0 },
+		"coa too big":           func(r *ieccaller.CreatePointMappingReq) { r.Coa = 65536 },
+		"ioa negative":          func(r *ieccaller.CreatePointMappingReq) { r.Ioa = -1 },
+		"ioa too big":           func(r *ieccaller.CreatePointMappingReq) { r.Ioa = 0x1000000 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := req()

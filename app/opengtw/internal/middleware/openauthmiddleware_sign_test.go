@@ -162,4 +162,21 @@ func TestOpenAuthMiddlewareSignature(t *testing.T) {
 	if called, code := send(req, withoutMeta); called || code != int(extproto.Code__1_30_SIGNATURE_INVALID) {
 		t.Fatalf("missing timestamp/nonce should be rejected, called=%v code=%d", called, code)
 	}
+
+	// 文件上传/下载地址申请等文件接口使用 Basic-only 中间件，签名应用无需构造 X-Sign。
+	basicOnlyCalled := false
+	basicOnly := mw.HandleBasicOnly(func(w http.ResponseWriter, r *http.Request) {
+		if got := AppIDFromContext(r.Context()); got != "app_sign" {
+			t.Errorf("app id = %q, want app_sign", got)
+		}
+		basicOnlyCalled = true
+		w.WriteHeader(http.StatusOK)
+	})
+	req = httptest.NewRequest(http.MethodPost, "/v1/file/upload", bytes.NewReader([]byte("multipart-body")))
+	req.SetBasicAuth("app_sign", "sec_sign")
+	basicOnlyRec := httptest.NewRecorder()
+	basicOnly(basicOnlyRec, req)
+	if !basicOnlyCalled {
+		t.Fatalf("basic-only middleware rejected signed app without X-Sign: body=%s", basicOnlyRec.Body.String())
+	}
 }

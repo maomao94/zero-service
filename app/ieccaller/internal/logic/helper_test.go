@@ -44,7 +44,7 @@ func TestToPbDevicePointMappingPreservesStringID(t *testing.T) {
 		LinkId:    "h1",
 		Coa:       1,
 		Ioa:       9001,
-		PointName: "1号主变温度",
+		PointName: model.NullableString("1号主变温度"),
 		PointType: 7,
 	}
 	pb := toPbDevicePointMapping(mapping)

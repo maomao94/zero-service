@@ -31,7 +31,7 @@ func TestListPointsReturnsExtFields(t *testing.T) {
 		Port:        2404,
 		Coa:         1,
 		Ioa:         1,
-		PointName:   "点位1",
+		PointName:   model.NullableString("点位1"),
 		Description: sql.NullString{String: "备注", Valid: true},
 		Ext1:        sql.NullString{String: "1", Valid: true},
 		Ext2:        sql.NullString{String: "2", Valid: true},
