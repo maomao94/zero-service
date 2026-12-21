@@ -503,6 +503,9 @@ func parseRequiredInt(raw, field string) (int, error) {
 		return 0, fmt.Errorf("%s不能为空", field)
 	}
 	if value, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		if value < math.MinInt || value > math.MaxInt {
+			return 0, fmt.Errorf("%s超出范围: %q", field, raw)
+		}
 		return int(value), nil
 	}
 	value, err := strconv.ParseFloat(raw, 64)

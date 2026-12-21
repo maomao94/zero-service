@@ -75,9 +75,7 @@ func GoquExpressionSQL(db *gorm.DB, expression exp.Expression) (string, []any, e
 		return "", nil, fmt.Errorf("goqu expression sql unexpected: %s", sqlText)
 	}
 	outArgs := make([]any, len(args))
-	for i := range args {
-		outArgs[i] = args[i]
-	}
+	copy(outArgs, args)
 	return strings.TrimPrefix(sqlText, selectPrefix), outArgs, nil
 }
 

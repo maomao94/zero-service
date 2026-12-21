@@ -129,13 +129,11 @@ func TestConcurrentManagersCleanupSharedImportSourceSafely(t *testing.T) {
 		SweepInterval:        20 * time.Millisecond,
 		StaleAfter:           time.Hour,
 	}
-	managers := make([]*Manager, 0, 2)
 	for i := 0; i < 2; i++ {
 		manager, err := NewManager(cfg, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 		if err != nil {
 			t.Fatalf("NewManager %d: %v", i, err)
 		}
-		managers = append(managers, manager)
 		t.Cleanup(manager.Stop)
 	}
 	ctx := context.Background()

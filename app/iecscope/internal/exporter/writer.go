@@ -120,13 +120,12 @@ func (w *csvLedgerFileWriter) Abort() {
 }
 
 type xlsxLedgerFileWriter struct {
-	file     *excelize.File
-	stream   *excelize.StreamWriter
-	row      int
-	cells    []any
-	closed   bool
-	tmpPath  string
-	finalErr error
+	file    *excelize.File
+	stream  *excelize.StreamWriter
+	row     int
+	cells   []any
+	closed  bool
+	tmpPath string
 }
 
 func newXLSXLedgerFileWriter(tmpPath string, headers []string) (*xlsxLedgerFileWriter, error) {

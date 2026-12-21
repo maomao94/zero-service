@@ -24,13 +24,11 @@ func TestConcurrentManagersExpireExportFileSafely(t *testing.T) {
 		FileRetention: time.Hour,
 	}
 	store := model.NewIecExportTaskStore(db)
-	managers := make([]*Manager, 0, 2)
 	for i := 0; i < 2; i++ {
 		manager, err := NewManager(cfg, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db))
 		if err != nil {
 			t.Fatalf("NewManager %d: %v", i, err)
 		}
-		managers = append(managers, manager)
 		t.Cleanup(manager.Stop)
 	}
 	relPath := "iecscope/temp/exports/20261221/old.csv"

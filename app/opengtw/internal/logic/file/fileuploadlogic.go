@@ -66,6 +66,10 @@ func (l *FileUploadLogic) FileUpload(req *types.FileUploadRequest) (resp *types.
 	if maxSize <= 0 {
 		return nil, xerrors.New(int(extproto.Code__1_00_INTERNAL), "文件大小限制配置不正确")
 	}
+	rootAbs, err := filepath.Abs(rootPath)
+	if err != nil {
+		return nil, xerrors.New(int(extproto.Code__1_00_INTERNAL), "文件存储目录配置不正确")
+	}
 
 	reader, err := l.r.MultipartReader()
 	if err != nil {
@@ -90,7 +94,7 @@ func (l *FileUploadLogic) FileUpload(req *types.FileUploadRequest) (resp *types.
 		if !renamed {
 			_ = os.Remove(tmpPath)
 		}
-		if !success && finalPath != "" {
+		if !success && finalPath != "" && strings.HasPrefix(finalPath, rootAbs+string(filepath.Separator)) {
 			_ = os.Remove(finalPath)
 		}
 	}()
@@ -177,6 +181,9 @@ func (l *FileUploadLogic) FileUpload(req *types.FileUploadRequest) (resp *types.
 	relPath, fullPath, err := resolveStoredPath(rootPath, relPath)
 	if err != nil {
 		return nil, xerrors.New(int(extproto.Code__1_00_PARAM_INVALID), err.Error())
+	}
+	if !strings.HasPrefix(fullPath, rootAbs+string(filepath.Separator)) {
+		return nil, xerrors.New(int(extproto.Code__1_00_PARAM_INVALID), "文件路径不合法")
 	}
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
 		l.Errorf("create upload target directory failed path=%s: %v", relPath, err)
