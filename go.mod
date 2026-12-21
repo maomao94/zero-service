@@ -76,7 +76,7 @@ require (
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
 	github.com/tidwall/gjson v1.21.3
 	github.com/twitchtv/twirp v8.1.3+incompatible
-	github.com/twpayne/go-geos v0.23.0
+	github.com/twpayne/go-geos v0.24.0
 	github.com/u2takey/ffmpeg-go v0.5.0
 	github.com/uber/h3-go/v4 v4.6.0
 	github.com/wendy512/go-iecp5 v1.2.6
