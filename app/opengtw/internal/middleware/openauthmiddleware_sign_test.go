@@ -165,7 +165,7 @@ func TestOpenAuthMiddlewareSignature(t *testing.T) {
 
 	// 文件上传/下载地址申请等文件接口使用 Basic-only 中间件，签名应用无需构造 X-Sign。
 	basicOnlyCalled := false
-	basicOnly := mw.HandleBasicOnly(func(w http.ResponseWriter, r *http.Request) {
+	basicOnly := NewOpenFileAuthMiddleware(mw).Handle(func(w http.ResponseWriter, r *http.Request) {
 		if got := AppIDFromContext(r.Context()); got != "app_sign" {
 			t.Errorf("app id = %q, want app_sign", got)
 		}

@@ -69,7 +69,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		UserAuth:        middleware.NewUserAuthMiddleware(c.JwtAuth.ClaimMapping).Handle,
 		NoStore:         middleware.NewNoStoreMiddleware().Handle,
 		OpenAuth:        openAuth.Handle,
-		OpenFileAuth:    openAuth.HandleBasicOnly,
+		OpenFileAuth:    middleware.NewOpenFileAuthMiddleware(openAuth).Handle,
 	}
 }
 
