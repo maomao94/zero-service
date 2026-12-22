@@ -26,7 +26,7 @@ func newImportLogicTestContext(t *testing.T) (*svc.ServiceContext, *model.IecImp
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/importlogic.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecImportTask{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecImportTask{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()

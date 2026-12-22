@@ -14,7 +14,7 @@ import (
 func TestListPointsReturnsExtFields(t *testing.T) {
 	dsn := "file:" + t.TempDir() + "/listpoints.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -27,8 +27,6 @@ func TestListPointsReturnsExtFields(t *testing.T) {
 	if _, err := store.Create(ctx, &model.IecDevicePointMapping{
 		Station:     "S1",
 		LinkKey:     "link-1",
-		Host:        "10.0.0.1",
-		Port:        2404,
 		Coa:         1,
 		Ioa:         1,
 		PointName:   model.NullableString("点位1"),
@@ -64,7 +62,7 @@ func TestListPointsReturnsExtFields(t *testing.T) {
 func TestListPointsFiltersPointTypes(t *testing.T) {
 	dsn := "file:" + t.TempDir() + "/listpoints-type.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -78,8 +76,6 @@ func TestListPointsFiltersPointTypes(t *testing.T) {
 		if _, err := store.Create(ctx, &model.IecDevicePointMapping{
 			Station:   "S1",
 			LinkKey:   "link-1",
-			Host:      "10.0.0.1",
-			Port:      2404,
 			Coa:       1,
 			Ioa:       i + 1,
 			PointType: pointType,

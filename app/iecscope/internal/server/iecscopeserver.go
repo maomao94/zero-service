@@ -29,6 +29,12 @@ func (s *IecScopeServer) ListStations(ctx context.Context, in *iecscope.ListStat
 	return l.ListStations(in)
 }
 
+// 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+func (s *IecScopeServer) GetDashboardOverview(ctx context.Context, in *iecscope.GetDashboardOverviewReq) (*iecscope.GetDashboardOverviewRes, error) {
+	l := logic.NewGetDashboardOverviewLogic(ctx, s.svcCtx)
+	return l.GetDashboardOverview(in)
+}
+
 // 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 func (s *IecScopeServer) ListLinks(ctx context.Context, in *iecscope.ListLinksReq) (*iecscope.ListLinksRes, error) {
 	l := logic.NewListLinksLogic(ctx, s.svcCtx)

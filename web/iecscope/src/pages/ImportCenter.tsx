@@ -291,11 +291,13 @@ export function ImportCenterPage(props: Props) {
           )
         }
         if (status === ImportTaskStatus.RUNNING) {
+          const processedCount = Number(task.total)
+          const parsingFile = !Number.isFinite(processedCount) || processedCount <= 0
           // 导入任务流式处理不预统计总行数，无法计算真实百分比，使用动态圆环展示处理中状态。
           return (
             <TaskSpinner
               state="running"
-              meta={`导入中 · 已处理 ${processed} 行`}
+              meta={parsingFile ? '正在解析文件，请稍候…' : `导入中 · 已处理 ${processed} 行`}
               since={task.startTime || task.createTime}
             />
           )

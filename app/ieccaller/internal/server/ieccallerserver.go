@@ -106,7 +106,7 @@ func (s *IecCallerServer) QueryPointMappingById(ctx context.Context, in *ieccall
 	return l.QueryPointMappingById(in)
 }
 
-// 根据 pointId 或 host/port/coa/ioa 查询点位绑定信息
+// 根据 pointId 或 linkId/coa/ioa 查询点位绑定信息
 func (s *IecCallerServer) QueryPointMappingByKey(ctx context.Context, in *ieccaller.QueryPointMappingByKeyReq) (*ieccaller.QueryPointMappingByKeyRes, error) {
 	l := logic.NewQueryPointMappingByKeyLogic(ctx, s.svcCtx)
 	return l.QueryPointMappingByKey(in)
@@ -130,7 +130,7 @@ func (s *IecCallerServer) CreatePointMapping(ctx context.Context, in *ieccaller.
 	return l.CreatePointMapping(in)
 }
 
-// 点位映射维护：更新（可更新 host/port/device_id/business_type/point_name/enable_push/description/ext1~ext5）
+// 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
 func (s *IecCallerServer) UpdatePointMapping(ctx context.Context, in *ieccaller.UpdatePointMappingReq) (*ieccaller.UpdatePointMappingRes, error) {
 	l := logic.NewUpdatePointMappingLogic(ctx, s.svcCtx)
 	return l.UpdatePointMapping(in)

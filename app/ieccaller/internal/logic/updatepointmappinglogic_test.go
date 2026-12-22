@@ -17,7 +17,7 @@ func newPointMappingLogicSvcCtx(t *testing.T) (svc.ServiceContext, *model.Device
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/pointmapping.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -28,6 +28,7 @@ func newPointMappingLogicSvcCtx(t *testing.T) (svc.ServiceContext, *model.Device
 		Config:                  config.Config{},
 		DB:                      db,
 		DevicePointMappingStore: store,
+		IecLinkStore:            model.NewIecLinkStore(db),
 		IecDeviceStore:          model.NewIecDeviceStore(db),
 	}, store
 }
@@ -47,8 +48,6 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 	mapping, err := store.Create(ctx, &model.IecDevicePointMapping{
 		Station:      "S1",
 		LinkKey:      "link-1",
-		Host:         "10.0.0.1",
-		Port:         2404,
 		Coa:          1,
 		Ioa:          1,
 		DeviceId:     "dev-1",
@@ -125,46 +124,5 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 	if filled.GetMapping().GetExt1() != "normal" || filled.GetMapping().GetExt5() != "tail" ||
 		filled.GetMapping().GetPointName() != "新名称" || filled.GetMapping().GetDescription() != "新备注" {
 		t.Fatalf("filled mapping = %+v", filled.GetMapping())
-	}
-}
-
-func TestUpdatePointMappingEditsHostAndPort(t *testing.T) {
-	svcCtx, store := newPointMappingLogicSvcCtx(t)
-	ctx := context.Background()
-
-	mapping, err := store.Create(ctx, &model.IecDevicePointMapping{
-		Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, EnablePush: 1,
-	})
-	if err != nil {
-		t.Fatalf("create mapping: %v", err)
-	}
-	res, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
-		Id:   mapping.Id,
-		Host: " 10.0.0.2 ",
-		Port: 2405,
-	})
-	if err != nil {
-		t.Fatalf("UpdatePointMapping host/port error = %v", err)
-	}
-	if res.GetMapping().GetHost() != "10.0.0.2" || res.GetMapping().GetPort() != 2405 {
-		t.Fatalf("updated host/port = %q/%d, want 10.0.0.2/2405", res.GetMapping().GetHost(), res.GetMapping().GetPort())
-	}
-	persisted, err := store.FindOne(ctx, mapping.Id)
-	if err != nil {
-		t.Fatalf("reload mapping: %v", err)
-	}
-	if persisted.Host != "10.0.0.2" || persisted.Port != 2405 {
-		t.Fatalf("persisted host/port = %q/%d, want 10.0.0.2/2405", persisted.Host, persisted.Port)
-	}
-
-	if _, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
-		Id: mapping.Id, Host: "   ",
-	}); err == nil {
-		t.Fatal("blank host error = nil, want error")
-	}
-	if _, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
-		Id: mapping.Id, Port: 70000,
-	}); err == nil {
-		t.Fatal("invalid port error = nil, want error")
 	}
 }

@@ -25,7 +25,7 @@ func newImporterTestDB(t *testing.T) *gormx.DB {
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/importer.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecImportTask{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecImportTask{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -119,6 +119,14 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	if err := db.Create(&model.IecBusinessType{Code: "telemetry", Name: "遥测", Enabled: 1}).Error; err != nil {
 		t.Fatalf("create business type: %v", err)
 	}
+	links := []model.IecLink{
+		{Station: "S1", LinkKey: "link-1", LinkId: util.LinkIDFromKey("link-1"), Host: "10.0.0.1", Port: 2404},
+		{Station: "S1", LinkKey: "link-2", LinkId: util.LinkIDFromKey("link-2"), Host: "10.0.0.2", Port: 2404},
+		{Station: "S1", LinkKey: "link-3", LinkId: util.LinkIDFromKey("link-3"), Host: "10.0.0.3", Port: 2404},
+	}
+	if err := db.Create(&links).Error; err != nil {
+		t.Fatalf("create links: %v", err)
+	}
 
 	var mu sync.Mutex
 	files := map[string]string{}
@@ -210,9 +218,9 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}
 
 	// 点表台账：引用已存在设备，验证 enable_push=0 与点位类型落库。
-	pointHeader := "场站,装置业务键,从站IP,端口,COA,IOA,设备ID,点位名称,业务类型编码,点位类型,允许推送,备注,扩展1,扩展2,扩展3,扩展4,扩展5,机构编码\n"
-	pointRows := "S1,link-1,10.0.0.1,2404,1,101,D1,点位1,telemetry,7,0,备注,alarm,,,,,dept-1\n" +
-		"S1,link-1,10.0.0.2,2405,2,102,,点位2,,,1,,,,,,,\n"
+	pointHeader := "场站,装置业务键,COA,IOA,设备ID,点位名称,业务类型编码,点位类型,允许推送,备注,扩展1,扩展2,扩展3,扩展4,扩展5,机构编码\n"
+	pointRows := "S1,link-1,1,101,D1,点位1,telemetry,7,0,备注,alarm,,,,,dept-1\n" +
+		"S1,link-1,2,102,,点位2,,,1,,,,,,,\n"
 	pointSource := putFile("/point.csv", pointHeader+pointRows)
 	pointTask := &model.IecImportTask{
 		CreateUser:     "app_import",
@@ -244,8 +252,8 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 
 	// 点位引用不存在设备：忽略该行并生成问题明细，不影响有效行写入。
 	missingDeviceSource := putFile("/point-missing-device.csv", pointHeader+
-		"S1,link-2,10.0.0.9,2404,1,201,D404,点位X,telemetry,,,,,,,,,\n"+
-		"S1,link-2,10.0.0.9,2404,1,202,D1,点位有效,telemetry,,,,,,,,,\n")
+		"S1,link-2,1,201,D404,点位X,telemetry,,,,,,,,,\n"+
+		"S1,link-2,1,202,D1,点位有效,telemetry,,,,,,,,,\n")
 	ignoredDeviceTask := &model.IecImportTask{
 		CreateUser:     "app_import",
 		LedgerType:     model.ImportLedgerTypePoint,
@@ -281,7 +289,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}
 	// 业务类型必须来自已配置且启用的业务类型字典；非法行忽略且导出问题文件。
 	invalidTypeSource := putFile("/point-invalid-business-type.csv", pointHeader+
-		"S1,link-3,10.0.0.14,2404,1,301,,非法业务类型点位,not-configured,,,,,,,,,\n")
+		"S1,link-3,1,301,,非法业务类型点位,not-configured,,,,,,,,,\n")
 	invalidTypeTask := &model.IecImportTask{
 		CreateUser:     "app_import",
 		LedgerType:     model.ImportLedgerTypePoint,
@@ -471,13 +479,18 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 	db := newImporterTestDB(t)
 	ctx := context.Background()
 	taskStore := model.NewIecImportTaskStore(db)
+	if err := db.Create(&model.IecLink{
+		Station: "S1", LinkKey: "link-1", LinkId: util.LinkIDFromKey("link-1"), Host: "10.0.0.1", Port: 2404,
+	}).Error; err != nil {
+		t.Fatalf("create link: %v", err)
+	}
 	clearer := &fakeCacheClearer{}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/device.csv":
 			_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n"))
 		case "/point.csv":
-			_, _ = w.Write([]byte("场站,装置业务键,从站IP,端口,COA,IOA\nS1,link-1,10.0.0.1,2404,1,101\n"))
+			_, _ = w.Write([]byte("场站,装置业务键,COA,IOA\nS1,link-1,1,101\n"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -485,7 +498,7 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 	defer server.Close()
 	root := t.TempDir()
 	deviceSource := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n")
-	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,装置业务键,从站IP,端口,COA,IOA\nS1,link-1,10.0.0.1,2404,1,101\n")
+	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,装置业务键,COA,IOA\nS1,link-1,1,101\n")
 	manager, err := NewManager(config.ImportConfig{
 		RootPath:        root,
 		PathPrefix:      "iecscope/test/import",

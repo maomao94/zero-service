@@ -14,7 +14,7 @@ func newDevicePushServiceContext(t *testing.T) (ServiceContext, *fakeMqttClient,
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/push.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -34,8 +34,6 @@ func createTestMapping(t *testing.T, db *gormx.DB, deviceID string) {
 	mapping := &model.IecDevicePointMapping{
 		Station:   testStationID,
 		LinkKey:   "link-1",
-		Host:      testHost,
-		Port:      testPort,
 		Coa:       1,
 		Ioa:       int(testIoa),
 		DeviceId:  deviceID,
@@ -71,16 +69,10 @@ func TestPushASDUUnassignedDevicePushes(t *testing.T) {
 	}
 }
 
-// 装置变更 IP 后：消息按当前 ASDU 的真实 host/port 推送，并同步更新缓存与库中的历史映射。
-func TestPushASDUSyncsMappingHostPortFromActualAddress(t *testing.T) {
+// 装置地址变化后仍按当前 ASDU 的真实 host/port 推送，不再回写或清理点位映射缓存。
+func TestPushASDSUsesActualAddressWithoutUpdatingMapping(t *testing.T) {
 	svcCtx, fake, db := newDevicePushServiceContext(t)
-	mapping := &model.IecDevicePointMapping{
-		Station: testStationID, LinkKey: "link-1", Host: "10.0.0.1", Port: 2404,
-		Coa: 1, Ioa: int(testIoa), DeviceId: util.Unassigned, PointType: 1,
-	}
-	if err := db.WithContext(context.Background()).Create(mapping).Error; err != nil {
-		t.Fatalf("create mapping: %v", err)
-	}
+	createTestMapping(t, db, util.Unassigned)
 
 	data := newDeviceTestMsgBody()
 	data.Host = "10.0.0.2"
@@ -91,22 +83,28 @@ func TestPushASDUSyncsMappingHostPortFromActualAddress(t *testing.T) {
 	flushMqttAsdu(svcCtx)
 
 	assertTopics(t, fake.topics(), []string{"iec/asdu/10.0.0.2"})
-	if _, ok := svcCtx.DevicePointMappingStore.GetCache(context.Background(), data.PointId); ok {
-		t.Fatalf("point mapping cache is not cleared after host/port sync")
+	if _, ok := svcCtx.DevicePointMappingStore.GetCache(context.Background(), data.PointId); !ok {
+		t.Fatalf("point mapping cache should stay warm after host/port change")
 	}
-	query, ok, err := svcCtx.DevicePointMappingStore.FindCacheOneByPointID(context.Background(), data.PointId)
-	if err != nil || !ok {
-		t.Fatalf("FindCacheOneByPointID = (%v, %v)", ok, err)
+}
+
+// 点位映射的站点/装置身份与当前链路不一致：跳过推送且不输出任何通道。
+func TestPushASDUSkipsWhenMappingIdentityMismatch(t *testing.T) {
+	svcCtx, fake, db := newDevicePushServiceContext(t)
+	createTestMapping(t, db, util.Unassigned)
+
+	data := newDeviceTestMsgBody()
+	data.Station = "OTHER_STATION"
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
 	}
-	if query.Host != "10.0.0.2" || query.Port != 2405 {
-		t.Fatalf("cached host/port = %q/%d, want 10.0.0.2/2405", query.Host, query.Port)
+	flushMqttAsdu(svcCtx)
+
+	if topics := fake.topics(); len(topics) != 0 {
+		t.Fatalf("topics = %v, want none", topics)
 	}
-	var stored model.IecDevicePointMapping
-	if err := db.WithContext(context.Background()).Where("id = ?", mapping.Id).First(&stored).Error; err != nil {
-		t.Fatalf("reload mapping: %v", err)
-	}
-	if stored.Host != "10.0.0.2" || stored.Port != 2405 {
-		t.Fatalf("stored host/port = %q/%d, want 10.0.0.2/2405", stored.Host, stored.Port)
+	if data.Pm != nil {
+		t.Fatalf("Pm = %+v, want nil", data.Pm)
 	}
 }
 
@@ -187,11 +185,11 @@ func TestPushASDUSkipsWhenPointTypeMismatch(t *testing.T) {
 	}
 }
 
-// 历史映射 point_type=0：幂等回填为当前 ASDU 类型并正常推送，缓存同步更新。
-func TestPushASDUFillsLegacyPointTypeAndPushes(t *testing.T) {
+// 映射 point_type=0 属于异常配置：跳过推送并打印 error，不再回填。
+func TestPushASDUSkipsWhenMappingPointTypeMissing(t *testing.T) {
 	svcCtx, fake, db := newDevicePushServiceContext(t)
 	mapping := &model.IecDevicePointMapping{
-		Station: testStationID, LinkKey: "link-1", Host: testHost, Port: testPort,
+		Station: testStationID, LinkKey: "link-1",
 		Coa: 1, Ioa: int(testIoa), DeviceId: util.Unassigned, PointType: 0,
 	}
 	if err := db.WithContext(context.Background()).Create(mapping).Error; err != nil {
@@ -205,20 +203,11 @@ func TestPushASDUFillsLegacyPointTypeAndPushes(t *testing.T) {
 	}
 	flushMqttAsdu(svcCtx)
 
-	assertTopics(t, fake.topics(), []string{"iec/asdu/" + testHost})
-	query, ok, err := svcCtx.DevicePointMappingStore.FindCacheOneByPointID(context.Background(), data.PointId)
-	if err != nil || !ok {
-		t.Fatalf("FindCacheOneByPointID = (%v, %v)", ok, err)
+	if topics := fake.topics(); len(topics) != 0 {
+		t.Fatalf("topics = %v, want none", topics)
 	}
-	if query.PointType != 7 {
-		t.Fatalf("mapping PointType = %d, want 7", query.PointType)
-	}
-	var stored model.IecDevicePointMapping
-	if err := db.WithContext(context.Background()).Where("id = ?", mapping.Id).First(&stored).Error; err != nil {
-		t.Fatalf("reload mapping: %v", err)
-	}
-	if stored.PointType != 7 {
-		t.Fatalf("stored PointType = %d, want 7", stored.PointType)
+	if data.Pm != nil {
+		t.Fatalf("Pm = %+v, want nil", data.Pm)
 	}
 }
 

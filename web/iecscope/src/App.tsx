@@ -179,6 +179,11 @@ export function App() {
               openPage('imports')
             }}
             onOpenDownloads={() => openPage('downloads')}
+            onOpenLinks={(station) => {
+              setStationId(station)
+              setLinkId('')
+              openPage('links')
+            }}
           />
         )
       case 'devices':

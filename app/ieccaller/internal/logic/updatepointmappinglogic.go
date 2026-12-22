@@ -41,24 +41,6 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	// description/ext1~ext5）都整字段覆盖，留空即清空/恢复未分配默认值。
 	updates := make(map[string]any)
 
-	// 从站地址/端口允许编辑；未传（空串/0）保持原值，传入时必须合法。
-	if in.GetHost() != "" {
-		host := strings.TrimSpace(in.GetHost())
-		if host == "" {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "host 不能为空")
-		}
-		if len(host) > util.HostMaxBytes {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "host 长度不能超过 %d 字节", util.HostMaxBytes)
-		}
-		updates["host"] = host
-	}
-	if in.GetPort() != 0 {
-		if in.GetPort() < 1 || in.GetPort() > 65535 {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "port 超出范围 [1, 65535]")
-		}
-		updates["port"] = int(in.GetPort())
-	}
-
 	// 设备留空时恢复 __unassigned__（取消设备绑定），支持未配置点位直接推送。
 	deviceID := strings.TrimSpace(in.GetDeviceId())
 	if deviceID == "" {

@@ -20,18 +20,26 @@ interface Props {
 export function LinksPage(props: Props) {
   const [items, setItems] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [total, setTotal] = useState(0)
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   // 装置目录每行就是目标装置，命令弹窗无需再选择装置
   const [pending, setPending] = useState<{ def: LinkCommandDef; link: LinkItem } | null>(null)
   const [detailLink, setDetailLink] = useState<LinkItem | null>(null)
 
-  async function query() {
+  async function query(page = pageNum, size = pageSize) {
     setLoading(true)
     try {
-      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
+      const res = await invoke<{ items: LinkItem[]; total?: number }>(props.settings, 'iecscope.listLinks', {
         stationId: props.stationId || undefined,
+        pageNum: page,
+        pageSize: size,
       })
       setItems(res.items ?? [])
+      setTotal(res.total ?? res.items?.length ?? 0)
+      setPageNum(page)
+      setPageSize(size)
       message.success(`加载了 ${res.items?.length ?? 0} 个装置`)
       props.onError('')
     } catch (error) {
@@ -148,7 +156,7 @@ export function LinksPage(props: Props) {
             onChange={props.onStationChange}
             style={{ width: 300 }}
           />
-          <Button type="primary" icon={<SearchOutlined />} onClick={() => void query()} loading={loading}>
+          <Button type="primary" icon={<SearchOutlined />} onClick={() => void query(1)} loading={loading}>
             查询装置
           </Button>
         </Space>
@@ -169,18 +177,23 @@ export function LinksPage(props: Props) {
         </Row>
       )}
 
-      <Card title={`装置目录（${items.length}）`}>
+      <Card title={`装置目录（${total}）`}>
         <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey="linkId"
           loading={loading}
           pagination={{
+            current: pageNum,
+            pageSize,
+            total,
             showSizeChanger: true,
             showQuickJumper: true,
-            showTotal: (total) => `共 ${total} 条`,
-            defaultPageSize: 20,
-            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
+            showTotal: (t) => `共 ${t} 条`,
+            pageSizeOptions: ['20', '50', '100', '200'],
+            onChange: (page, size) => {
+              void query(page, size || pageSize)
+            },
           }}
           locale={{ emptyText: '点击「查询装置」加载目录' }}
           scroll={{ x: 1000 }}

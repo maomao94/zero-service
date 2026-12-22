@@ -30,8 +30,6 @@ var deviceLedgerColumns = []ledgerColumnSpec{
 var pointLedgerColumns = []ledgerColumnSpec{
 	{field: "station", display: "场站", required: true, aliases: []string{"场站", "站点", "station", "stationId", "station_id"}},
 	{field: "linkKey", display: "装置业务键", required: true, aliases: []string{"装置业务键", "链路业务键", "装置键", "linkKey", "link_key"}},
-	{field: "host", display: "从站IP", required: true, aliases: []string{"从站IP", "从站地址", "IP", "host"}},
-	{field: "port", display: "端口", required: true, aliases: []string{"端口", "port"}},
 	{field: "coa", display: "COA", required: true, aliases: []string{"COA", "公共地址", "coa"}},
 	{field: "ioa", display: "IOA", required: true, aliases: []string{"IOA", "信息对象地址", "ioa"}},
 	{field: "deviceId", display: "设备ID", aliases: []string{"设备ID", "设备编号", "deviceId", "device_id"}},
@@ -240,7 +238,6 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 	rowNumber := sheetRow.Number
 	station := strings.TrimSpace(cellValue(sheetRow, headers, "station"))
 	linkKey := strings.TrimSpace(cellValue(sheetRow, headers, "linkKey"))
-	host := strings.TrimSpace(cellValue(sheetRow, headers, "host"))
 	deviceID := strings.TrimSpace(cellValue(sheetRow, headers, "deviceId"))
 	pointName := strings.TrimSpace(cellValue(sheetRow, headers, "pointName"))
 	businessType := strings.TrimSpace(cellValue(sheetRow, headers, "businessType"))
@@ -266,19 +263,6 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 	linkID := util.LinkIDFromKey(linkKey)
 	if linkID == "" {
 		return model.PointImportRow{}, rowError(rowNumber, "装置业务键不合法")
-	}
-	if host == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "从站IP 不能为空")
-	}
-	if !utf8.ValidString(host) || len(host) > util.HostMaxBytes {
-		return model.PointImportRow{}, rowError(rowNumber, "从站IP 长度不能超过 %d 字节", util.HostMaxBytes)
-	}
-	port, err := parseRequiredInt(cellValue(sheetRow, headers, "port"), "端口")
-	if err != nil {
-		return model.PointImportRow{}, rowError(rowNumber, "%v", err)
-	}
-	if port < 1 || port > 65535 {
-		return model.PointImportRow{}, rowError(rowNumber, "端口超出范围 [1, 65535]: %d", port)
 	}
 	coa, err := parseRequiredInt(cellValue(sheetRow, headers, "coa"), "COA")
 	if err != nil {
@@ -342,8 +326,6 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 		Station:      station,
 		LinkKey:      linkKey,
 		LinkID:       linkID,
-		Host:         host,
-		Port:         port,
 		Coa:          coa,
 		Ioa:          ioa,
 		PointID:      pointID,

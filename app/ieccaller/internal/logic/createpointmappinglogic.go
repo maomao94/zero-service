@@ -37,8 +37,6 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	// 验证必填参数
 	station := strings.TrimSpace(in.GetStation())
 	linkKey := strings.TrimSpace(in.GetLinkKey())
-	host := strings.TrimSpace(in.GetHost())
-	port := in.GetPort()
 	coa := in.GetCoa()
 	ioa := in.GetIoa()
 
@@ -50,15 +48,6 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	}
 	if linkKey == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "linkKey 不能为空")
-	}
-	if host == "" {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "host 不能为空")
-	}
-	if len(host) > util.HostMaxBytes {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "host 长度不能超过 %d 字节", util.HostMaxBytes)
-	}
-	if port < 1 || port > 65535 {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "port 超出范围 [1, 65535]")
 	}
 	if coa < 1 || coa > 65535 {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "coa 超出范围 [1, 65535]")
@@ -97,14 +86,24 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	// 创建人/更新人取自调用上下文（用户或开放平台应用），不接受客户端伪造。
 	operator := currentOperator(l.ctx)
 
+	// 装置必须先配置存在，点位映射只关联装置；host/port 由装置表统一维护。
+	linkID := util.LinkIDFromKey(linkKey)
+	link, err := l.svcCtx.IecLinkStore.FindByLinkID(l.ctx, linkID)
+	if err != nil {
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_PARAM_INVALID, err, "装置不存在，请先配置装置")
+	}
+	if link.Station != station {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID,
+			"装置 "+linkKey+" 不属于场站 "+station+"（当前场站 "+link.Station+"）")
+	}
+
 	// 构造点位映射对象
 	mapping := &model.IecDevicePointMapping{
 		CreateUser:   operator,
 		UpdateUser:   operator,
 		Station:      station,
 		LinkKey:      linkKey,
-		Host:         host,
-		Port:         int(port),
+		LinkId:       linkID,
 		Coa:          int(coa),
 		Ioa:          int(ioa),
 		DeviceId:     deviceID,
