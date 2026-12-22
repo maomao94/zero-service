@@ -104,11 +104,11 @@ func (s *TicketSigner) Verify(token string, now time.Time) (*TicketPayload, erro
 	if len(parts) != 3 || parts[0] != TicketVersion || parts[1] == "" || parts[2] == "" {
 		return nil, ErrTicketInvalid
 	}
-	nonce, err := base64.RawURLEncoding.DecodeString(parts[1])
+	nonce, err := base64.RawURLEncoding.Strict().DecodeString(parts[1])
 	if err != nil || len(nonce) != s.aead.NonceSize() {
 		return nil, ErrTicketInvalid
 	}
-	sealed, err := base64.RawURLEncoding.DecodeString(parts[2])
+	sealed, err := base64.RawURLEncoding.Strict().DecodeString(parts[2])
 	if err != nil {
 		return nil, ErrTicketInvalid
 	}
