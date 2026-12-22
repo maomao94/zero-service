@@ -128,6 +128,19 @@ export async function uploadFile(settings: Settings, file: File, bizType = 'ledg
   }
 }
 
+// 通过临时 <a> 触发下载：服务端返回 Content-Disposition: attachment，
+// 不会导航当前页，也避免预先 window.open('about:blank') 在下载完成后残留空白标签页。
+export function triggerFileDownload(url: string) {
+  const link = document.createElement('a')
+  link.href = url
+  link.download = ''
+  link.rel = 'noopener'
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
 export function describeError(error: unknown): string {
   if (error instanceof ApiError) {
     return `[${error.code}] ${error.message}`
