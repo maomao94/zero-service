@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Alert, Button, Card, Select, Space, Tag, Upload, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DownloadOutlined, FileExcelOutlined, ReloadOutlined, SyncOutlined, UploadOutlined } from '@ant-design/icons'
-import { invoke, requestFileDownloadUrl, uploadFile } from '../lib/api'
+import { invoke, requestFileDownloadUrl, triggerFileDownload, uploadFile } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatDurationMs } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
@@ -201,18 +201,11 @@ export function ImportCenterPage(props: Props) {
   }
 
   async function handleDownloadFile(relPath: string, label: string) {
-    const popup = window.open('about:blank', '_blank')
     try {
       const result = await requestFileDownloadUrl(props.settings, relPath)
       const url = resolveDownloadUrl(props.settings, result.url)
-      if (popup) {
-        popup.opener = null
-        popup.location.href = url
-      } else {
-        window.location.assign(url)
-      }
+      triggerFileDownload(url)
     } catch (error) {
-      if (popup) popup.close()
       const msg = error instanceof Error ? error.message : String(error)
       props.onError(msg)
       message.error(`申请${label}下载失败：${msg}`)

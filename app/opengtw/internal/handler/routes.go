@@ -67,6 +67,12 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 					Handler: file.FileDownloadUrlHandler(serverCtx),
 				},
 				{
+					// 批量申请文件临时下载地址（Basic 鉴权，单项失败不影响整批，单次最多 100 条）
+					Method:  http.MethodPost,
+					Path:    "/file/download-url/batch",
+					Handler: file.FileDownloadUrlBatchHandler(serverCtx),
+				},
+				{
 					// 上传文件（multipart/form-data，字段 file）
 					Method:  http.MethodPost,
 					Path:    "/file/upload",

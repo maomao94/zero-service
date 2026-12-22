@@ -20,6 +20,7 @@ POST /v1/gateway
 GET  /v1/health
 POST /v1/file/upload
 POST /v1/file/download-url
+POST /v1/file/download-url/batch
 GET  /v1/file/download?path=...&ticket=...
 ```
 
@@ -28,6 +29,8 @@ GET  /v1/file/download?path=...&ticket=...
 `/v1/file/download` 不校验 Basic，只校验 `ticket` 的签名、有效期及与 `path` 的绑定关系；票据过期或不匹配返回参数错误。下载成功直接返回文件流，失败仍返回统一信封。
 
 `/v1/file/download-url` 使用 Basic 鉴权，请求体 `{"path":"<appId>/..."}`；只允许申请当前应用目录内的已存在文件，返回相对路径、带临时票据的下载地址及过期时间。`iecscope` 台账问题明细文件与 `opengtw` 共用 `File.RootPath` 映射卷，前端通过本接口换取临时下载地址。
+
+`/v1/file/download-url/batch` 使用同样的 Basic 鉴权，请求体 `{"paths":["<appId>/...", ...]}`，单次最多 100 条。成功时外层 `code=0`，`items` 与入参顺序一一对应，每项包含原样回显的 `path`、成功时的 `url`/`expiresAt`，失败时的非 0 `code`/`msg`；单项失败不影响其它项，同一批次的 `expiresAt` 相同。
 
 ```json
 {

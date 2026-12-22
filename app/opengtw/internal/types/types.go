@@ -49,6 +49,22 @@ type FileDownloadRequest struct {
 	Ticket string `form:"ticket,optional"` // 临时下载票据
 }
 
+type FileDownloadUrlBatchItem struct {
+	Path      string `json:"path"`               // 请求中的原始路径，按入参顺序原样回显
+	Url       string `json:"url,optional"`       // 带临时票据的下载地址（成功时返回）
+	ExpiresAt string `json:"expiresAt,optional"` // 下载票据过期时间（成功时返回）
+	Code      int    `json:"code"`               // 0 表示成功，非 0 为该项失败错误码
+	Msg       string `json:"msg,optional"`       // 失败原因
+}
+
+type FileDownloadUrlBatchReply struct {
+	Items []FileDownloadUrlBatchItem `json:"items"` // 与请求 paths 顺序一一对应
+}
+
+type FileDownloadUrlBatchRequest struct {
+	Paths []string `json:"paths"` // 需要批量申请下载地址的相对文件路径，单次最多 100 条
+}
+
 type FileDownloadUrlReply struct {
 	Path      string `json:"path"`      // 归一化后的相对文件路径
 	Url       string `json:"url"`       // 带临时票据的下载地址

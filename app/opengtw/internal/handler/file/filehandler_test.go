@@ -131,6 +131,105 @@ func doDownloadUrlRequest(t *testing.T, svcCtx *svc.ServiceContext, appID, path 
 	return rec
 }
 
+func doBatchDownloadUrlRequest(t *testing.T, svcCtx *svc.ServiceContext, appID string, paths []string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, _ := json.Marshal(types.FileDownloadUrlBatchRequest{Paths: paths})
+	req := httptest.NewRequest(http.MethodPost, "/v1/file/download-url/batch", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if appID != "" {
+		req = req.WithContext(middleware.WithAppID(req.Context(), appID))
+	}
+	rec := httptest.NewRecorder()
+	FileDownloadUrlBatchHandler(svcCtx)(rec, req)
+	return rec
+}
+
+func TestFileDownloadUrlBatch(t *testing.T) {
+	svcCtx, root := newFileTestContext(t, 1<<20)
+	appID := "app_abc123"
+	paths := []string{
+		appID + "/file/20261222/a.png",
+		appID + "/file/20261222/b.jpg",
+		appID + "/file/20261222/missing.png",
+		"app_other/file/a.png",
+		"",
+	}
+	for _, p := range paths[:2] {
+		fullPath := filepath.Join(root, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(fullPath, []byte(filepath.Base(p)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	rec := doBatchDownloadUrlRequest(t, svcCtx, appID, paths)
+	envelope := decodeEnvelope[types.FileDownloadUrlBatchReply](t, rec)
+	if envelope.Code != 0 {
+		t.Fatalf("code = %d, msg = %s", envelope.Code, envelope.Msg)
+	}
+	if len(envelope.Data.Items) != len(paths) {
+		t.Fatalf("items len = %d, want %d", len(envelope.Data.Items), len(paths))
+	}
+	for i, rawPath := range paths {
+		if envelope.Data.Items[i].Path != rawPath {
+			t.Fatalf("item[%d].path = %q, want %q", i, envelope.Data.Items[i].Path, rawPath)
+		}
+	}
+	if envelope.Data.Items[0].Code != 0 || envelope.Data.Items[1].Code != 0 {
+		t.Fatalf("expected first two items ok: %+v", envelope.Data.Items[:2])
+	}
+	if envelope.Data.Items[0].Url == "" || envelope.Data.Items[0].ExpiresAt == "" {
+		t.Fatalf("item[0] missing url/expiresAt: %+v", envelope.Data.Items[0])
+	}
+	if envelope.Data.Items[0].ExpiresAt != envelope.Data.Items[1].ExpiresAt {
+		t.Fatalf("batch items should share expiresAt: %q vs %q", envelope.Data.Items[0].ExpiresAt, envelope.Data.Items[1].ExpiresAt)
+	}
+	if envelope.Data.Items[2].Code != int(extproto.Code__1_00_FILE_NOT_FOUND) {
+		t.Fatalf("missing item code = %d, msg = %s", envelope.Data.Items[2].Code, envelope.Data.Items[2].Msg)
+	}
+	if envelope.Data.Items[3].Code != int(extproto.Code__1_00_UNAUTHORIZED) {
+		t.Fatalf("other app item code = %d, msg = %s", envelope.Data.Items[3].Code, envelope.Data.Items[3].Msg)
+	}
+	if envelope.Data.Items[4].Code != int(extproto.Code__1_00_PARAM_MISSING) {
+		t.Fatalf("empty path item code = %d, msg = %s", envelope.Data.Items[4].Code, envelope.Data.Items[4].Msg)
+	}
+
+	downloadReq := httptest.NewRequest(http.MethodGet, envelope.Data.Items[0].Url, nil)
+	downloadRec := httptest.NewRecorder()
+	FileDownloadHandler(svcCtx)(downloadRec, downloadReq)
+	if downloadRec.Code != http.StatusOK || downloadRec.Body.String() != "a.png" {
+		t.Fatalf("download status = %d, body = %q", downloadRec.Code, downloadRec.Body.String())
+	}
+}
+
+func TestFileDownloadUrlBatchErrors(t *testing.T) {
+	svcCtx, _ := newFileTestContext(t, 1<<20)
+	t.Run("empty paths", func(t *testing.T) {
+		rec := doBatchDownloadUrlRequest(t, svcCtx, "app_abc123", []string{})
+		if got := decodeEnvelope[any](t, rec).Code; got != int(extproto.Code__1_00_PARAM_MISSING) {
+			t.Fatalf("code = %d", got)
+		}
+	})
+	t.Run("missing app", func(t *testing.T) {
+		rec := doBatchDownloadUrlRequest(t, svcCtx, "", []string{"app_abc123/file/a.png"})
+		if got := decodeEnvelope[any](t, rec).Code; got != int(extproto.Code__1_00_UNAUTHORIZED) {
+			t.Fatalf("code = %d", got)
+		}
+	})
+	t.Run("too many paths", func(t *testing.T) {
+		paths := make([]string, 101)
+		for i := range paths {
+			paths[i] = "app_abc123/file/a.png"
+		}
+		rec := doBatchDownloadUrlRequest(t, svcCtx, "app_abc123", paths)
+		if got := decodeEnvelope[any](t, rec).Code; got != int(extproto.Code__1_00_PARAM_INVALID) {
+			t.Fatalf("code = %d", got)
+		}
+	})
+}
+
 func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 	svcCtx, root := newFileTestContext(t, 1<<20)
 	appID := "app_abc123"
