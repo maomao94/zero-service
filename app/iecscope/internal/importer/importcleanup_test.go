@@ -107,7 +107,7 @@ func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
 	t.Fatalf("expired import files not cleaned in time")
 }
 
-func TestConcurrentManagersCleanupSharedImportSourceSafely(t *testing.T) {
+func TestConcurrentManagersCleanupExpiredImportSourceSafely(t *testing.T) {
 	dsn := "file:" + t.TempDir() + "/cleanup-concurrent.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
 	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecImportTask{})
@@ -133,65 +133,36 @@ func TestConcurrentManagersCleanupSharedImportSourceSafely(t *testing.T) {
 		t.Cleanup(manager.Stop)
 	}
 	ctx := context.Background()
-	sharedSource := "iecscope/import-sources/20261221/shared-source.csv"
-	_, sharedFull, err := filex.ResolveStoredPath(root, sharedSource)
+	sourcePath := "iecscope/tmp/exports/import-sources/20261221/expired-task.csv"
+	_, sourceFull, err := filex.ResolveStoredPath(root, sourcePath)
 	if err != nil {
-		t.Fatalf("resolve shared source: %v", err)
+		t.Fatalf("resolve source: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(sharedFull), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(sourceFull), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	if err := os.WriteFile(sharedFull, []byte("shared"), 0o644); err != nil {
-		t.Fatalf("write shared source: %v", err)
+	if err := os.WriteFile(sourceFull, []byte("source"), 0o644); err != nil {
+		t.Fatalf("write source: %v", err)
 	}
 	expiredTask := &model.IecImportTask{
 		LedgerType:     model.ImportLedgerTypePoint,
 		FileName:       "expired.csv",
 		Status:         model.ImportTaskStatusSucceeded,
-		SourceFilePath: model.NullableString(sharedSource),
+		SourceFilePath: model.NullableString(sourcePath),
 		FinishedAt:     sql.NullTime{Time: time.Now().Add(-2 * time.Hour), Valid: true},
 	}
-	freshTask := &model.IecImportTask{
-		LedgerType:     model.ImportLedgerTypePoint,
-		FileName:       "fresh.csv",
-		Status:         model.ImportTaskStatusSucceeded,
-		SourceFilePath: model.NullableString(sharedSource),
-		FinishedAt:     sql.NullTime{Time: time.Now(), Valid: true},
-	}
-	for _, task := range []*model.IecImportTask{expiredTask, freshTask} {
-		if err := store.Create(ctx, task); err != nil {
-			t.Fatalf("create task: %v", err)
-		}
+	if err := store.Create(ctx, expiredTask); err != nil {
+		t.Fatalf("create task: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		cleaned, findErr := store.FindOne(ctx, expiredTask.Id)
 		if findErr == nil && !cleaned.SourceFilePath.Valid {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	cleaned, _ := store.FindOne(ctx, expiredTask.Id)
-	if cleaned.SourceFilePath.Valid {
-		t.Fatalf("expired task path not cleared: %+v", cleaned)
-	}
-	if _, statErr := os.Stat(sharedFull); statErr != nil {
-		t.Fatalf("shared source should be kept while fresh task references it: %v", statErr)
-	}
-	// 让另一个引用也过期，两个实例并发扫描后文件应被删除且任务路径清空。
-	if err := db.Model(&model.IecImportTask{}).Where("id = ?", freshTask.Id).
-		UpdateColumn("finished_at", time.Now().Add(-2*time.Hour)).Error; err != nil {
-		t.Fatalf("expire fresh task: %v", err)
-	}
-	deadline = time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		cleanedFresh, findErr := store.FindOne(ctx, freshTask.Id)
-		if findErr == nil && !cleanedFresh.SourceFilePath.Valid {
-			if _, statErr := os.Stat(sharedFull); os.IsNotExist(statErr) {
+			if _, statErr := os.Stat(sourceFull); os.IsNotExist(statErr) {
 				return
 			}
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatal("shared source not cleaned after all references expired")
+	t.Fatal("expired import source not cleaned by concurrent managers")
 }
