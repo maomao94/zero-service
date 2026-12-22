@@ -395,7 +395,7 @@ export function DownloadCenterPage(props: Props) {
       title: '过期时间',
       dataIndex: 'expiresAt',
       key: 'expiresAt',
-      width: 160,
+      width: 200,
       render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{value}</span> : '-',
     },
     {
@@ -411,14 +411,14 @@ export function DownloadCenterPage(props: Props) {
       title: '创建时间',
       dataIndex: 'createTime',
       key: 'createTime',
-      width: 160,
+      width: 200,
       render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{value}</span> : '-',
     },
     {
       title: '耗时',
       dataIndex: 'durationMs',
       key: 'durationMs',
-      width: 84,
+      width: 110,
       render: (value: number | string, task: ExportTaskItem) => {
         const status = resolveExportTaskStatus(task.status)
         if (status === ExportTaskStatus.PENDING || status === ExportTaskStatus.RUNNING) return '-'
