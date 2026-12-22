@@ -132,10 +132,20 @@ func TestCreateExportTaskValidation(t *testing.T) {
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},
 		{
+			name: "point export missing station",
+			req: &iecscope.CreateExportTaskReq{
+				LedgerType: iecscope.LedgerType_LEDGER_TYPE_POINT,
+			},
+			code: extproto.Code__1_00_PARAM_INVALID,
+		},
+		{
 			name: "invalid filter point type",
 			req: &iecscope.CreateExportTaskReq{
 				LedgerType: iecscope.LedgerType_LEDGER_TYPE_POINT,
-				Filter:     &iecscope.ExportFilter{PointTypes: []iecscope.PointType{iecscope.PointType(99)}},
+				Filter: &iecscope.ExportFilter{
+					StationId:  "S1",
+					PointTypes: []iecscope.PointType{iecscope.PointType(99)},
+				},
 			},
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},

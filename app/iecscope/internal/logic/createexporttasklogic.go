@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"zero-service/app/iecscope/iecscope"
@@ -44,6 +45,10 @@ func (l *CreateExportTaskLogic) CreateExportTask(in *iecscope.CreateExportTaskRe
 	if err != nil {
 		return nil, err
 	}
+	// 点表体量大，按场站维度导出，避免全局导出触发导出行数上限。
+	if ledgerType == model.ImportLedgerTypePoint && strings.TrimSpace(filter.Station) == "" {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "点表台账导出必须选择场站")
+	}
 	if l.svcCtx == nil || l.svcCtx.ExportTaskStore == nil || l.svcCtx.ExportManager == nil {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_INTERNAL, "下载中心未初始化")
 	}
@@ -63,7 +68,7 @@ func (l *CreateExportTaskLogic) CreateExportTask(in *iecscope.CreateExportTaskRe
 		UpdateUser: operator,
 		LedgerType: ledgerType,
 		Format:     format,
-		FileName:   exporter.BuildExportFileName(ledgerType, format, taskID, time.Now()),
+		FileName:   exporter.BuildExportFileName(ledgerType, format, filter.Station, taskID, time.Now()),
 		FilterJSON: filterJSON,
 		Status:     model.ExportTaskStatusPending,
 	}

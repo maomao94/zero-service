@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Alert, Button, Card, Select, Space, Tag, message } from 'antd'
+import { Alert, Button, Card, Form, Input, Modal, Select, Space, Tag, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DownloadOutlined, FileExcelOutlined, FileTextOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons'
 import { invoke, requestFileDownloadUrl, triggerFileDownload } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { computeProgressPercent, formatDurationMs, formatProgressPercent } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
-import { CopyableText, EllipsisText, ResizableTable, TaskProgress } from '../components'
+import { BusinessTypeSelect, CopyableText, DeviceSelect, EllipsisText, LinkSelect, PointTypeMultiSelect, ResizableTable, StationSelect, TaskProgress } from '../components'
 import {
   ExportTaskStatus,
   LedgerExportFormat,
@@ -74,6 +74,13 @@ export function DownloadCenterPage(props: Props) {
   const [ledgerType, setLedgerType] = useState<LedgerType>(LedgerType.DEVICE)
   const [format, setFormat] = useState<LedgerExportFormat>(LedgerExportFormat.XLSX)
   const [submitting, setSubmitting] = useState(false)
+  const [exportModalOpen, setExportModalOpen] = useState(false)
+  const [stationId, setStationId] = useState('')
+  const [linkId, setLinkId] = useState('')
+  const [deviceIds, setDeviceIds] = useState<string[]>([])
+  const [businessType, setBusinessType] = useState('')
+  const [pointTypes, setPointTypes] = useState<number[]>([])
+  const [keyword, setKeyword] = useState('')
 
   const [taskLedgerTypeFilter, setTaskLedgerTypeFilter] = useState<LedgerType>(LedgerType.UNSPECIFIED)
   const [taskStatusFilter, setTaskStatusFilter] = useState<ExportTaskStatus>(ExportTaskStatus.UNSPECIFIED)
@@ -188,15 +195,40 @@ export function DownloadCenterPage(props: Props) {
     void loadTasks(1, pageSize, false, taskLedgerTypeFilter, value)
   }
 
+  function openExportModal() {
+    setStationId('')
+    setLinkId('')
+    setDeviceIds([])
+    setBusinessType('')
+    setPointTypes([])
+    setKeyword('')
+    setExportModalOpen(true)
+  }
+
   async function handleSubmitExport() {
+    if (ledgerType === LedgerType.POINT && !stationId) {
+      message.warning('点表台账导出必须选择场站')
+      return
+    }
+    const filter: Record<string, unknown> = {}
+    if (stationId) filter.stationId = stationId
+    if (linkId) filter.linkIds = [linkId]
+    if (deviceIds.length > 0) filter.deviceIds = deviceIds
+    if (keyword.trim()) filter.keyword = keyword.trim()
+    if (ledgerType === LedgerType.POINT) {
+      if (businessType) filter.businessType = businessType
+      if (pointTypes.length > 0) filter.pointTypes = pointTypes
+    }
     setSubmitting(true)
     try {
       const created = await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
         ledgerType,
         format,
+        filter,
       })
       message.success(`导出任务已创建：${created.task?.id ?? ''}`)
       syncServerClock(props.settings.baseUrl, created.task?.createTime)
+      setExportModalOpen(false)
       setTaskLedgerTypeFilter(LedgerType.UNSPECIFIED)
       setTaskStatusFilter(ExportTaskStatus.UNSPECIFIED)
       setHasGlobalActiveTask(true)
@@ -227,14 +259,14 @@ export function DownloadCenterPage(props: Props) {
       title: '任务ID',
       dataIndex: 'id',
       key: 'id',
-      width: 150,
+      width: 120,
       render: (value: string) => value ? <CopyableText text={value} label="任务ID" /> : '-',
     },
     {
       title: '台账类型',
       dataIndex: 'ledgerType',
       key: 'ledgerType',
-      width: 120,
+      width: 96,
       render: (value: LedgerType | string) => {
         const resolved = resolveLedgerType(value)
         return <Tag color={resolved === LedgerType.POINT ? 'purple' : 'blue'}>{ledgerTypeLabel(value)}</Tag>
@@ -244,7 +276,7 @@ export function DownloadCenterPage(props: Props) {
       title: '格式',
       dataIndex: 'format',
       key: 'format',
-      width: 90,
+      width: 72,
       render: (value: LedgerExportFormat | string) => {
         const resolved = resolveExportFormat(value)
         const label = resolved === LedgerExportFormat.CSV ? 'CSV' : 'XLSX'
@@ -259,14 +291,14 @@ export function DownloadCenterPage(props: Props) {
       title: '文件名',
       dataIndex: 'fileName',
       key: 'fileName',
-      width: 260,
+      width: 200,
       render: (value: string) => value ? <EllipsisText text={value} label="文件名" /> : '-',
     },
     {
       title: '状态',
       dataIndex: 'status',
       key: 'status',
-      width: 110,
+      width: 96,
       render: (value: ExportTaskStatus | string) => {
         const meta = exportStatusMeta(value)
         return <Tag color={meta.color} icon={meta.icon}>{meta.label}</Tag>
@@ -294,7 +326,7 @@ export function DownloadCenterPage(props: Props) {
         }
         if (status === ExportTaskStatus.RUNNING) {
           const percent = computeProgressPercent(exported, totalRows)
-          const meta = `导出中 · 已导出 ${countText(exported)}${totalRows > 0 ? ` / ${countText(totalRows)}` : ''} 行`
+          const meta = `导出中 · ${countText(exported)}${totalRows > 0 ? ` / ${countText(totalRows)}` : ''} 行`
           if (percent === null) {
             return (
               <TaskProgress
@@ -351,17 +383,10 @@ export function DownloadCenterPage(props: Props) {
       },
     },
     {
-      title: '已导出/总行数',
-      key: 'rows',
-      width: 140,
-      align: 'right',
-      render: (_, task) => `${countText(task.exported)} / ${countText(task.total)}`,
-    },
-    {
       title: '文件大小',
       dataIndex: 'fileSize',
       key: 'fileSize',
-      width: 110,
+      width: 84,
       align: 'right',
       render: (value: number | string) => formatFileSize(value),
     },
@@ -369,14 +394,14 @@ export function DownloadCenterPage(props: Props) {
       title: '过期时间',
       dataIndex: 'expiresAt',
       key: 'expiresAt',
-      width: 180,
-      render: (value: string) => value || '-',
+      width: 160,
+      render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{value}</span> : '-',
     },
     {
       title: '错误信息',
       dataIndex: 'errorMessage',
       key: 'errorMessage',
-      width: 240,
+      width: 180,
       render: (value: string) => value
         ? <span style={{ color: '#cf1322' }}><EllipsisText text={value} label="错误信息" /></span>
         : '-',
@@ -385,21 +410,14 @@ export function DownloadCenterPage(props: Props) {
       title: '创建时间',
       dataIndex: 'createTime',
       key: 'createTime',
-      width: 180,
-      render: (value: string) => value || '-',
-    },
-    {
-      title: '完成时间',
-      dataIndex: 'finishTime',
-      key: 'finishTime',
-      width: 180,
-      render: (value: string) => value || '-',
+      width: 160,
+      render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{value}</span> : '-',
     },
     {
       title: '耗时',
       dataIndex: 'durationMs',
       key: 'durationMs',
-      width: 110,
+      width: 84,
       render: (value: number | string, task: ExportTaskItem) => {
         const status = resolveExportTaskStatus(task.status)
         if (status === ExportTaskStatus.PENDING || status === ExportTaskStatus.RUNNING) return '-'
@@ -409,7 +427,7 @@ export function DownloadCenterPage(props: Props) {
     {
       title: '操作',
       key: 'actions',
-      width: 100,
+      width: 80,
       fixed: 'right',
       render: (_, task) => {
         const status = resolveExportTaskStatus(task.status)
@@ -465,8 +483,7 @@ export function DownloadCenterPage(props: Props) {
             <Button
               type="primary"
               icon={<DownloadOutlined />}
-              loading={submitting}
-              onClick={() => void handleSubmitExport()}
+              onClick={openExportModal}
             >
               创建导出任务
             </Button>
@@ -475,7 +492,7 @@ export function DownloadCenterPage(props: Props) {
             type="info"
             showIcon
             message="导出说明"
-            description="导出任务由后台单 worker 串行执行，分批查询关系库并流式写入文件，不阻塞当前页面，也避免大文件导出占用网关请求线程；创建任务后可离开本页，列表自动刷新进度。导出列与导入模板一致，可直接回填后重新导入。CSV 导出速度更快，几十万行建议优先选择 CSV；导出文件超过保留期会自动清理。"
+            description="导出任务由后台单 worker 串行执行，分批查询关系库并流式写入文件，不阻塞当前页面，也避免大文件导出占用网关请求线程；点击创建导出任务后按台账类型补充筛选条件，点表台账必须选择场站按站导出。创建任务后可离开本页，列表自动刷新进度。导出列与导入模板一致，可直接回填后重新导入。CSV 导出速度更快，几十万行建议优先选择 CSV；导出文件超过保留期会自动清理。"
           />
         </Space>
       </Card>
@@ -538,9 +555,110 @@ export function DownloadCenterPage(props: Props) {
             },
           }}
           locale={{ emptyText: '暂无导出任务' }}
-          scroll={{ x: 2510 }}
+          scroll={{ x: 1500 }}
         />
       </Card>
+
+      <Modal
+        title={`补充导出条件 - ${ledgerTypeLabel(ledgerType)}`}
+        open={exportModalOpen}
+        width={640}
+        okText="创建导出任务"
+        cancelText="取消"
+        confirmLoading={submitting}
+        onOk={() => void handleSubmitExport()}
+        onCancel={() => setExportModalOpen(false)}
+        destroyOnHidden
+      >
+        <Alert
+          type={ledgerType === LedgerType.POINT ? 'info' : 'warning'}
+          showIcon
+          style={{ marginBottom: 16 }}
+          message={ledgerType === LedgerType.POINT
+            ? '点表台账必须选择场站，可继续补充装置、设备、业务类型、点位类型或关键词缩小导出范围。'
+            : '设备表台账可按需补充场站、装置、设备或关键词条件，不填写则导出全部设备。'}
+        />
+        <Form layout="vertical">
+          <Form.Item
+            label="场站"
+            required={ledgerType === LedgerType.POINT}
+            tooltip={ledgerType === LedgerType.POINT ? '点表台账按场站维度导出，必选' : '不选择则导出全部场站设备'}
+          >
+            <StationSelect
+              settings={props.settings}
+              value={stationId}
+              onChange={(value) => {
+                setStationId(value || '')
+                setLinkId('')
+                setDeviceIds([])
+              }}
+              style={{ width: '100%' }}
+              placeholder={ledgerType === LedgerType.POINT ? '选择场站（必选）' : '选择场站（可选）'}
+            />
+          </Form.Item>
+          <Form.Item label="装置">
+            <LinkSelect
+              settings={props.settings}
+              stationId={stationId}
+              value={linkId}
+              onChange={(value) => {
+                setLinkId(Array.isArray(value) ? value[0] || '' : value || '')
+                setDeviceIds([])
+              }}
+              style={{ width: '100%' }}
+              placeholder={stationId ? '选择装置（可选）' : '请先选择场站'}
+              allowClear
+            />
+          </Form.Item>
+          <Form.Item label="设备ID">
+            <DeviceSelect
+              settings={props.settings}
+              stationId={stationId}
+              linkIds={linkId ? [linkId] : undefined}
+              value={deviceIds}
+              onChange={(value) => setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])}
+              mode="tags"
+              style={{ width: '100%' }}
+              placeholder={stationId ? '设备ID（可多选或输入，可选）' : '请先选择场站'}
+              allowClear
+            />
+          </Form.Item>
+          {ledgerType === LedgerType.POINT && (
+            <>
+              <Form.Item label="业务类型">
+                <BusinessTypeSelect
+                  settings={props.settings}
+                  value={businessType}
+                  onChange={(value) => setBusinessType(Array.isArray(value) ? value[0] || '' : value || '')}
+                  style={{ width: '100%' }}
+                  placeholder="选择业务类型（可选）"
+                  allowClear
+                />
+              </Form.Item>
+              <Form.Item label="点位类型">
+                <PointTypeMultiSelect
+                  value={pointTypes}
+                  onChange={setPointTypes}
+                  style={{ width: '100%' }}
+                  placeholder="点位类型（可多选，可选）"
+                  allowClear
+                  maxCount={20}
+                />
+              </Form.Item>
+            </>
+          )}
+          <Form.Item label="关键词">
+            <Input
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder={ledgerType === LedgerType.POINT
+                ? '支持点位ID/点位名称/设备ID/设备名称，可选'
+                : '支持设备ID/设备名称等模糊查询，可选'}
+              allowClear
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   )
 }

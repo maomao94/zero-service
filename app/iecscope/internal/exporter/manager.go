@@ -95,8 +95,8 @@ func (m *Manager) Stop() {
 	m.wg.Wait()
 }
 
-// BuildExportFileName 生成可读且唯一的导出文件名，例如 设备表台账-20261221131500-abcd1234.xlsx。
-func BuildExportFileName(ledgerType, format, taskID string, now time.Time) string {
+// BuildExportFileName 生成可读且唯一的导出文件名，例如 点表台账-S1-20261221131500-abcd1234.xlsx。
+func BuildExportFileName(ledgerType, format, station, taskID string, now time.Time) string {
 	label := "台账"
 	switch ledgerType {
 	case model.ImportLedgerTypeDevice:
@@ -112,7 +112,39 @@ func BuildExportFileName(ledgerType, format, taskID string, now time.Time) strin
 	if format == model.ExportFormatCSV {
 		ext = "csv"
 	}
-	return fmt.Sprintf("%s-%s-%s.%s", label, carbonx.FormatDateTimeCompact(now, "Asia/Shanghai"), shortID, ext)
+	parts := make([]string, 0, 4)
+	parts = append(parts, label)
+	if station = sanitizeExportFileNamePart(station); station != "" {
+		parts = append(parts, station)
+	}
+	parts = append(parts, carbonx.FormatDateTimeCompact(now, "Asia/Shanghai"), shortID)
+	return strings.Join(parts, "-") + "." + ext
+}
+
+// sanitizeExportFileNamePart 清理场站标识中的路径分隔符与控制字符，避免导出文件名越出目标目录。
+func sanitizeExportFileNamePart(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range value {
+		switch r {
+		case '/', '\\', ':', '*', '?', '"', '<', '>', '|':
+			b.WriteRune('_')
+		default:
+			if r < 0x20 || r == 0x7f {
+				b.WriteRune('_')
+			} else {
+				b.WriteRune(r)
+			}
+		}
+	}
+	cleaned := strings.Trim(b.String(), ". ")
+	if cleaned == "" {
+		return ""
+	}
+	return cleaned
 }
 
 func (m *Manager) sweepLoop() {
@@ -287,7 +319,7 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecExportTask) model.
 	}
 	maxRows := int64(m.cfg.EffectiveMaxRows())
 	if total > maxRows {
-		return fail(fmt.Sprintf("导出行数超过上限（%d 行）", maxRows))
+		return fail(fmt.Sprintf("导出行数超过上限（%d 行），请缩小筛选范围或按场站分批导出", maxRows))
 	}
 	if format == model.ExportFormatXLSX && total > maxXLSXDataRows {
 		return fail(fmt.Sprintf("导出行数超过 Excel 单表上限（%d 行），请改用 CSV 格式导出", maxXLSXDataRows))
