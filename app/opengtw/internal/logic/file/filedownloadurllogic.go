@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"zero-service/app/opengtw/internal/config"
 	"zero-service/app/opengtw/internal/middleware"
 	"zero-service/app/opengtw/internal/svc"
 	"zero-service/app/opengtw/internal/types"
@@ -43,15 +44,44 @@ func (l *FileDownloadUrlLogic) FileDownloadUrl(req *types.FileDownloadUrlRequest
 	if !validSegment(appID) {
 		return nil, xerrors.New(int(extproto.Code__1_00_UNAUTHORIZED), "缺少应用身份")
 	}
-	relPath, err := filex.CleanStoredPath(req.Path)
+	fileCfg := l.svcCtx.Config.File
+	signer, err := l.svcCtx.FileTicketSigner()
+	if err != nil {
+		l.Errorf("init file ticket signer failed: %v", err)
+		return nil, xerrors.New(int(extproto.Code__1_00_FILE_DOWNLOAD_FAILED), "生成下载票据失败")
+	}
+	issuer := &downloadUrlIssuer{
+		Logger:    l.Logger,
+		fileCfg:   fileCfg,
+		appID:     appID,
+		signer:    signer,
+		expiresAt: time.Now().Add(time.Duration(fileCfg.EffectiveTicketTTL()) * time.Second),
+	}
+	return issuer.issue(req.Path)
+}
+
+// downloadUrlIssuer 复用已初始化的票据签名器与统一过期时间，批量签发时只初始化一次。
+type downloadUrlIssuer struct {
+	logx.Logger
+	fileCfg   config.FileConfig
+	appID     string
+	signer    *filex.TicketSigner
+	expiresAt time.Time
+}
+
+// issue 校验路径权限和文件存在性，并签发单条带票据下载地址。
+func (i *downloadUrlIssuer) issue(rawPath string) (*types.FileDownloadUrlReply, error) {
+	if strings.TrimSpace(rawPath) == "" {
+		return nil, xerrors.New(int(extproto.Code__1_00_PARAM_MISSING), "path 不能为空")
+	}
+	relPath, err := filex.CleanStoredPath(rawPath)
 	if err != nil {
 		return nil, xerrors.New(int(extproto.Code__1_00_PARAM_INVALID), err.Error())
 	}
-	fileCfg := l.svcCtx.Config.File
-	if !fileDownloadPathAllowed(relPath, appID, fileCfg.EffectiveSharedDownloadPrefixes()) {
+	if !fileDownloadPathAllowed(relPath, i.appID, i.fileCfg.EffectiveSharedDownloadPrefixes()) {
 		return nil, xerrors.New(int(extproto.Code__1_00_UNAUTHORIZED), "无权申请该文件下载地址")
 	}
-	_, fullPath, err := resolveStoredPath(fileCfg.EffectiveRootPath(), relPath)
+	_, fullPath, err := resolveStoredPath(i.fileCfg.EffectiveRootPath(), relPath)
 	if err != nil {
 		return nil, xerrors.New(int(extproto.Code__1_00_PARAM_INVALID), err.Error())
 	}
@@ -60,32 +90,26 @@ func (l *FileDownloadUrlLogic) FileDownloadUrl(req *types.FileDownloadUrlRequest
 		if os.IsNotExist(err) {
 			return nil, xerrors.New(int(extproto.Code__1_00_FILE_NOT_FOUND), "文件不存在")
 		}
-		l.Errorf("stat file failed path=%s: %v", relPath, err)
+		i.Errorf("stat file failed path=%s: %v", relPath, err)
 		return nil, xerrors.New(int(extproto.Code__1_00_FILE_DOWNLOAD_FAILED), "文件下载失败")
 	}
 	if stat.IsDir() {
 		return nil, xerrors.New(int(extproto.Code__1_00_FILE_NOT_FOUND), "文件不存在")
 	}
-	signer, err := l.svcCtx.FileTicketSigner()
+	ticket, err := i.signer.Issue(relPath, i.appID, i.expiresAt)
 	if err != nil {
-		l.Errorf("init file ticket signer failed: %v", err)
+		i.Errorf("issue file ticket failed path=%s: %v", relPath, err)
 		return nil, xerrors.New(int(extproto.Code__1_00_FILE_DOWNLOAD_FAILED), "生成下载票据失败")
 	}
-	expiresAt := time.Now().Add(time.Duration(fileCfg.EffectiveTicketTTL()) * time.Second)
-	ticket, err := signer.Issue(relPath, appID, expiresAt)
+	downloadUrl, err := buildDownloadUrl(i.fileCfg.EffectiveDownloadUrl(), relPath, ticket)
 	if err != nil {
-		l.Errorf("issue file ticket failed path=%s: %v", relPath, err)
-		return nil, xerrors.New(int(extproto.Code__1_00_FILE_DOWNLOAD_FAILED), "生成下载票据失败")
-	}
-	downloadUrl, err := buildDownloadUrl(fileCfg.EffectiveDownloadUrl(), relPath, ticket)
-	if err != nil {
-		l.Errorf("build file download url failed: %v", err)
+		i.Errorf("build file download url failed: %v", err)
 		return nil, xerrors.New(int(extproto.Code__1_00_FILE_DOWNLOAD_FAILED), "生成下载地址失败")
 	}
 	return &types.FileDownloadUrlReply{
 		Path:      relPath,
 		Url:       downloadUrl,
-		ExpiresAt: carbonx.FormatDateTime(expiresAt),
+		ExpiresAt: carbonx.FormatDateTime(i.expiresAt),
 	}, nil
 }
 

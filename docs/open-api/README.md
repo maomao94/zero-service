@@ -191,6 +191,28 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 
 需要临时下载地址时，调用 `POST /v1/file/download-url`（Basic 鉴权，JSON 传 `path`，不要求 `X-Sign`），网关校验 `path` 位于当前应用目录（`<appId>/`）下或配置的公共共享目录前缀（`File.SharedDownloadPrefixes`，默认 `iecscope/tmp/exports`、`iecscope/import-sources`）下且文件存在，返回 `{path, url, expiresAt}`；随后前端直接访问返回的 `url` 下载文件。
 
+列表等一次需要多个文件下载地址的场景，调用 `POST /v1/file/download-url/batch`（Basic 鉴权，不要求 `X-Sign`），请求体 `{"paths":["<appId>/...", ...]}`，单次最多 100 条：
+
+```json
+{
+  "paths": [
+    "app_0123456789ab/monitor/20261222/a.jpg",
+    "app_0123456789ab/monitor/20261222/missing.jpg"
+  ]
+}
+```
+
+成功时外层 `code=0`，`data.items` 与入参 `paths` 顺序一一对应，每项 `path` 原样回显，成功项带 `url`、`expiresAt` 且 `code=0`，失败项带非 0 的 `code` 与 `msg`；单项失败不影响同批其他项，同一批次各成功项的 `expiresAt` 相同，便于上游按过期时间缓存。外层错误码只用于整批参数问题：`paths` 为空返回 `100021`，超过 100 条返回 `100022`，缺少/非法应用凭据仍由 Basic 鉴权返回 `130002`/`130001`。
+
+```json
+{
+  "items": [
+    {"path": "app_0123456789ab/monitor/20261222/a.jpg", "url": "/v1/file/download?path=...&ticket=...", "expiresAt": "2026-12-22 11:00:00", "code": 0},
+    {"path": "app_0123456789ab/monitor/20261222/missing.jpg", "code": 100270, "msg": "文件不存在"}
+  ]
+}
+```
+
 ### 台账异步导入（导入中心）
 
 用于把设备表台账、点表台账异步解析并刷新关系库，`iecscope` 提供任务持久化、异步执行与状态查询：

@@ -119,6 +119,19 @@ type (
 		Url       string `json:"url"` // 带临时票据的下载地址
 		ExpiresAt string `json:"expiresAt"` // 下载票据过期时间
 	}
+	FileDownloadUrlBatchRequest {
+		Paths []string `json:"paths"` // 需要批量申请下载地址的相对文件路径，单次最多 100 条
+	}
+	FileDownloadUrlBatchItem {
+		Path      string `json:"path"` // 请求中的原始路径，按入参顺序原样回显
+		Url       string `json:"url,optional"` // 带临时票据的下载地址（成功时返回）
+		ExpiresAt string `json:"expiresAt,optional"` // 下载票据过期时间（成功时返回）
+		Code      int    `json:"code"` // 0 表示成功，非 0 为该项失败错误码
+		Msg       string `json:"msg,optional"` // 失败原因
+	}
+	FileDownloadUrlBatchReply {
+		Items []FileDownloadUrlBatchItem `json:"items"` // 与请求 paths 顺序一一对应
+	}
 )
 
 @server (
@@ -185,6 +198,10 @@ service opengtw {
 	@doc "申请文件临时下载地址（Basic 鉴权，仅允许申请当前应用目录内文件）"
 	@handler fileDownloadUrl
 	post /file/download-url (FileDownloadUrlRequest) returns (FileDownloadUrlReply)
+
+	@doc "批量申请文件临时下载地址（Basic 鉴权，单项失败不影响整批，单次最多 100 条）"
+	@handler fileDownloadUrlBatch
+	post /file/download-url/batch (FileDownloadUrlBatchRequest) returns (FileDownloadUrlBatchReply)
 }
 
 @server (
