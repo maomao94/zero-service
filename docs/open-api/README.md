@@ -227,18 +227,18 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 - `iecscope` 周期扫描任务表（默认每 10 分钟），把超过 `Import.StaleAfter`（默认 24 小时）仍未闭环的 `PENDING` / `RUNNING` 任务标记为失败，避免实例异常退出后任务长期悬挂；不依赖实例/节点标识，适合分布式部署。
 - 导入成功后不删除归档源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；所有台账地址统一由后台流式下载归档到共享卷 `iecscope/tmp/exports/import-sources/<yyyymmdd>/<taskId>.<ext>`（`Import.RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/exports`）后解析该归档文件，前端凭 `source_file_path` 调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 的流式下载接口（`Download` 返回 `io.ReadCloser`），边下载边写目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；仅允许 `http/https` 绝对地址，保留大小限制、超时与禁止重定向。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由 `Import.SweepInterval` 周期任务清理并清空任务路径。
 - 问题明细 `.xlsx` 写入与 `opengtw` 相同的映射卷（`iecscope/tmp/exports/import-errors/<yyyymmdd>/<taskId>-error.xlsx`），`iecscope` 与 `opengtw` 需挂载同一宿主机目录；`iecscope` 只保存并返回相对路径，前端使用 Basic 凭据调用 `POST /v1/file/download-url` 申请带临时票据的下载地址。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除文件并清空任务路径。
-- 模板文件直接放在前端静态目录 `web/iecscope/public/templates/`：`device-ledger-template.xlsx`、`point-ledger-template.xlsx`，页面「导入中心」可直接下载。
+- 模板文件直接放在前端静态目录 `web/iecscope/public/templates/`：`device-ledger-template.csv`、`point-ledger-template.csv`，页面「导入中心」可直接下载。
 
 ### 台账异步导出（下载中心）
 
 用于把关系库中的设备表台账、点表台账异步导出为可直接回填的 XLSX/CSV 文件：
 
-1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（`LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，默认 XLSX）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`）。接口立即返回 `PENDING` 任务，后台由当前 `iecscope` 实例单 worker 串行执行。
+1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（支持 `LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，未指定时默认 CSV）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`）。接口立即返回 `PENDING` 任务，后台由当前 `iecscope` 实例单 worker 串行执行。
 2. 通过 `iecscope.listExportTasks` 分页查询任务状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED`）、`total`、`exported`、`fileSize`、`filePath`、`expiresAt`、`durationMs`（处理耗时毫秒）与 `errorMessage`；`RUNNING` 时按批刷新 `exported`，前端轮询获取进度。
 3. 导出完成后，前端使用 Basic 凭据调用 `POST /v1/file/download-url`，传入 `filePath`（相对路径 `iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），再访问返回的临时下载地址；opengtw 通过 `File.SharedDownloadPrefixes`（默认包含 `iecscope/tmp/exports`、`iecscope/import-sources`）允许公共目录申请下载。
 
-- 导出列与导入模板完全一致，可直接回填后重新导入；CSV 带 UTF-8 BOM，XLSX 使用流式写入。
-- 后台按主键游标分批查询（默认每批 1000 行）并流式落盘，内存占用与总行数无关；默认上限 100 万行，XLSX 受单表 1048575 数据行限制，超出请使用 CSV。
+- 导出列与导入模板完全一致，可直接回填后重新导入；CSV 带 UTF-8 BOM，前端不传 `format` 时默认导出 CSV；XLSX 与 CSV 均使用流式写入。
+- 后台按主键游标分批查询（默认每批 1000 行）并流式落盘，内存占用与总行数无关；默认上限 100 万行，XLSX 受单表 1048575 数据行限制。
 - 导出文件默认保留 7 天（`Export.FileRetention`），到期由周期任务删除文件并把任务置为 `EXPIRED`；超时未完成的任务按 `Export.StaleAfter`（默认 24 小时）置为失败。
 - 关系库新增 `iec_export_task` 表，开发/测试模式自动建表；生产部署前需按模型创建。
 

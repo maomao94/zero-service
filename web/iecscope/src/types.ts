@@ -1168,10 +1168,10 @@ export function resolveExportTaskStatus(value: ExportTaskStatus | string | numbe
 }
 
 export function resolveExportFormat(value: LedgerExportFormat | string | number | undefined): LedgerExportFormat {
-  if (value === undefined || value === null) return LedgerExportFormat.XLSX
+  if (value === undefined || value === null) return LedgerExportFormat.CSV
   if (typeof value === 'number') return value === LedgerExportFormat.CSV ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX
-  if (value === 'LEDGER_EXPORT_FORMAT_CSV') return LedgerExportFormat.CSV
-  if (value === 'LEDGER_EXPORT_FORMAT_XLSX' || value === 'LEDGER_EXPORT_FORMAT_UNSPECIFIED') return LedgerExportFormat.XLSX
+  if (value === 'LEDGER_EXPORT_FORMAT_CSV' || value === 'LEDGER_EXPORT_FORMAT_UNSPECIFIED') return LedgerExportFormat.CSV
+  if (value === 'LEDGER_EXPORT_FORMAT_XLSX') return LedgerExportFormat.XLSX
   const numeric = Number(value)
   return numeric === LedgerExportFormat.CSV ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX
 }

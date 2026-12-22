@@ -428,14 +428,14 @@ export function ImportCenterPage(props: Props) {
 
       <Card title="模板下载" style={{ marginBottom: 16 }}>
         <Space wrap size="middle">
-          <Button icon={<DownloadOutlined />} onClick={() => downloadTemplate('device-ledger-template.xlsx', '设备表台账模板.xlsx')}>
+          <Button icon={<DownloadOutlined />} onClick={() => downloadTemplate('device-ledger-template.csv', '设备表台账模板.csv')}>
             设备表台账模板
           </Button>
-          <Button icon={<DownloadOutlined />} onClick={() => downloadTemplate('point-ledger-template.xlsx', '点表台账模板.xlsx')}>
+          <Button icon={<DownloadOutlined />} onClick={() => downloadTemplate('point-ledger-template.csv', '点表台账模板.csv')}>
             点表台账模板
           </Button>
           <span style={{ color: '#888', fontSize: 13 }}>
-            模板列说明见文件内「填写说明」工作表；设备表台账的场站、设备ID、设备名称必填，机构编码选填；点表台账业务类型编码必须是业务类型中已配置且启用的编码。
+            模板为 UTF-8 编码 CSV，第 1 行为表头，请勿修改表头名称（带 * 为必填列）；设备表台账的场站、设备ID、设备名称必填，机构编码选填；点表台账业务类型编码必须是业务类型中已配置且启用的编码，点位类型填写支持的中文名称，允许推送填写 是/否。
           </span>
         </Space>
       </Card>

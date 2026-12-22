@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Card, Button, Input, Space, Modal, Form, message, Tooltip, Dropdown } from 'antd'
+import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { CreateExportTaskRes, DeviceItem, PointMappingItem } from '../types'
-import { LedgerExportFormat, LedgerType, pointTypeLabel } from '../types'
+import { LedgerType, pointTypeLabel } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
@@ -97,8 +97,8 @@ export function DevicesPage(props: Props) {
     }
   }
 
-  // 按当前筛选条件导出设备台账，创建任务后跳转下载中心查看进度并下载。
-  async function handleExport(format: LedgerExportFormat) {
+  // 按当前筛选条件导出设备台账（CSV），创建任务后跳转下载中心查看进度并下载。
+  async function handleExport() {
     setExporting(true)
     try {
       const filter: Record<string, unknown> = {}
@@ -109,7 +109,6 @@ export function DevicesPage(props: Props) {
       if (keyword.trim()) filter.keyword = keyword.trim()
       await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
         ledgerType: LedgerType.DEVICE,
-        format,
         filter,
       })
       message.success('导出任务已创建，请在下载中心查看')
@@ -512,20 +511,14 @@ export function DevicesPage(props: Props) {
             >
               导入台账
             </Button>
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [
-                  { key: 'xlsx', label: '导出 Excel (.xlsx)' },
-                  { key: 'csv', label: '导出 CSV (.csv)' },
-                ],
-                onClick: ({ key }) => void handleExport(key === 'csv' ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX),
-              }}
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exporting}
+              title="按当前筛选条件导出 CSV 台账到下载中心"
+              onClick={() => void handleExport()}
             >
-              <Button icon={<DownloadOutlined />} loading={exporting} title="按当前筛选条件导出到下载中心">
-                导出台账
-              </Button>
-            </Dropdown>
+              导出台账
+            </Button>
           </Space>
         </Space>
       </Card>

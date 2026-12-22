@@ -199,8 +199,9 @@ func exportFilterFromPb(in *iecscope.ExportFilter) (model.ExportFilter, error) {
 
 func exportFormatFromPb(value iecscope.LedgerExportFormat) (string, bool) {
 	switch value {
-	case iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED,
-		iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX:
+	case iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED:
+		return model.ExportFormatCSV, true
+	case iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX:
 		return model.ExportFormatXLSX, true
 	case iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV:
 		return model.ExportFormatCSV, true

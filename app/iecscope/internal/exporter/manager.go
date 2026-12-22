@@ -95,7 +95,7 @@ func (m *Manager) Stop() {
 	m.wg.Wait()
 }
 
-// BuildExportFileName 生成可读且唯一的导出文件名，例如 点表台账-S1-20261221131500-abcd1234.xlsx。
+// BuildExportFileName 生成可读且唯一的导出文件名，例如 点表台账-S1-20261221131500-abcd1234.csv。
 func BuildExportFileName(ledgerType, format, station, taskID string, now time.Time) string {
 	label := "台账"
 	switch ledgerType {
@@ -108,9 +108,9 @@ func BuildExportFileName(ledgerType, format, station, taskID string, now time.Ti
 	if len(shortID) > 8 {
 		shortID = shortID[len(shortID)-8:]
 	}
-	ext := "xlsx"
-	if format == model.ExportFormatCSV {
-		ext = "csv"
+	ext := "csv"
+	if format == model.ExportFormatXLSX {
+		ext = "xlsx"
 	}
 	parts := make([]string, 0, 4)
 	parts = append(parts, label)
@@ -293,7 +293,7 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecExportTask) model.
 	}
 	format := strings.TrimSpace(task.Format)
 	if format == "" {
-		format = model.ExportFormatXLSX
+		format = model.ExportFormatCSV
 	}
 	if format != model.ExportFormatXLSX && format != model.ExportFormatCSV {
 		return fail("不支持的导出格式")

@@ -72,7 +72,6 @@ function resolveDownloadUrl(settings: Settings, raw: string): string {
 
 export function DownloadCenterPage(props: Props) {
   const [ledgerType, setLedgerType] = useState<LedgerType>(LedgerType.DEVICE)
-  const [format, setFormat] = useState<LedgerExportFormat>(LedgerExportFormat.XLSX)
   const [submitting, setSubmitting] = useState(false)
   const [exportModalOpen, setExportModalOpen] = useState(false)
   const [stationId, setStationId] = useState('')
@@ -223,7 +222,6 @@ export function DownloadCenterPage(props: Props) {
     try {
       const created = await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
         ledgerType,
-        format,
         filter,
       })
       message.success(`导出任务已创建：${created.task?.id ?? ''}`)
@@ -472,17 +470,6 @@ export function DownloadCenterPage(props: Props) {
                 { label: '点表台账', value: LedgerType.POINT },
               ]}
             />
-            <span style={{ color: '#555' }}>导出格式：</span>
-            <Select
-              value={format}
-              onChange={(value) => setFormat(value)}
-              style={{ width: 160 }}
-              aria-label="导出格式"
-              options={[
-                { label: 'Excel (.xlsx)', value: LedgerExportFormat.XLSX },
-                { label: 'CSV (.csv)', value: LedgerExportFormat.CSV },
-              ]}
-            />
             <Button
               type="primary"
               icon={<DownloadOutlined />}
@@ -495,7 +482,7 @@ export function DownloadCenterPage(props: Props) {
             type="info"
             showIcon
             message="导出说明"
-            description="导出任务由后台单 worker 串行执行，分批查询关系库并流式写入文件，不阻塞当前页面，也避免大文件导出占用网关请求线程；点击创建导出任务后按台账类型补充筛选条件，点表台账必须选择场站按站导出。创建任务后可离开本页，列表自动刷新进度。导出列与导入模板一致，可直接回填后重新导入。CSV 导出速度更快，几十万行建议优先选择 CSV；导出文件超过保留期会自动清理。"
+            description="导出任务由后台单 worker 串行执行，分批查询关系库并流式写入 CSV 文件（UTF-8 BOM），不阻塞当前页面，也避免大文件导出占用网关请求线程；点击创建导出任务后按台账类型补充筛选条件，点表台账必须选择场站按站导出。创建任务后可离开本页，列表自动刷新进度。导出列与导入模板一致，可直接回填后重新导入；导出文件超过保留期会自动清理。"
           />
         </Space>
       </Card>

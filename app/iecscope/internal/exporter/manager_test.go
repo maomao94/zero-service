@@ -384,10 +384,10 @@ func TestManagerExportRowLimitAndFormatFallback(t *testing.T) {
 		t.Fatalf("failed task filePath = %q", task.FilePath.String)
 	}
 
-	// 未指定格式按 XLSX 处理。
+	// 未指定格式按 CSV 处理。
 	manager2, store2 := newTestManager(t, db, config.ExportConfig{MaxRows: 100})
 	task2 := createAndRunExportTask(t, manager2, store2, model.ImportLedgerTypeDevice, "")
-	if task2.Status != model.ExportTaskStatusSucceeded || !strings.HasSuffix(task2.FileName, ".xlsx") {
+	if task2.Status != model.ExportTaskStatusSucceeded || !strings.HasSuffix(task2.FileName, ".csv") {
 		t.Fatalf("default format task = %+v", task2)
 	}
 }

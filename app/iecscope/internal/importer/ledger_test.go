@@ -318,8 +318,8 @@ func TestFrontendLedgerTemplatesParse(t *testing.T) {
 		cols   []ledgerColumnSpec
 		fields []string
 	}{
-		{"device-ledger-template.xlsx", deviceLedgerColumns, []string{"station", "deviceId", "deviceName", "deptCode"}},
-		{"point-ledger-template.xlsx", pointLedgerColumns, []string{"station", "linkKey", "host", "port", "coa", "ioa", "deviceId", "pointName", "businessType", "pointType", "enablePush", "description", "ext1", "ext2", "ext3", "ext4", "ext5", "deptCode"}},
+		{"device-ledger-template.csv", deviceLedgerColumns, []string{"station", "deviceId", "deviceName", "deptCode"}},
+		{"point-ledger-template.csv", pointLedgerColumns, []string{"station", "linkKey", "host", "port", "coa", "ioa", "deviceId", "pointName", "businessType", "pointType", "enablePush", "description", "ext1", "ext2", "ext3", "ext4", "ext5", "deptCode"}},
 	}
 	for _, tc := range cases {
 		path := filepath.Join("..", "..", "..", "..", "web", "iecscope", "public", "templates", tc.file)
@@ -327,9 +327,15 @@ func TestFrontendLedgerTemplatesParse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read template %s: %v", tc.file, err)
 		}
+		if !bytes.HasPrefix(data, []byte("\xEF\xBB\xBF")) {
+			t.Fatalf("%s missing UTF-8 BOM", tc.file)
+		}
 		rows, err := parseLedgerSheet(data, tc.file, 100)
 		if err != nil {
 			t.Fatalf("parse template %s: %v", tc.file, err)
+		}
+		if len(rows) != 1 {
+			t.Fatalf("%s rows = %d, want header row only", tc.file, len(rows))
 		}
 		headerIndex, headers, err := locateHeader(rows, tc.cols)
 		if err != nil {
@@ -338,51 +344,19 @@ func TestFrontendLedgerTemplatesParse(t *testing.T) {
 		if headerIndex != 0 {
 			t.Fatalf("%s header index = %d, want 0", tc.file, headerIndex)
 		}
+		for i, spec := range tc.cols {
+			want := spec.display
+			if spec.required {
+				want += "*"
+			}
+			if i >= len(rows[0].Cells) || rows[0].Cells[i] != want {
+				t.Fatalf("%s col %d header = %q, want %q", tc.file, i+1, rows[0].Cells[i], want)
+			}
+		}
 		for _, field := range tc.fields {
 			if _, ok := headers[field]; !ok {
 				t.Fatalf("%s missing column %s", tc.file, field)
 			}
-		}
-		assertTemplateHeaderStyle(t, tc.file, data)
-		assertTemplateRequiredMarks(t, tc.file, data, tc.cols)
-		if tc.file == "point-ledger-template.xlsx" {
-			assertPointTemplateValidations(t, data)
-		}
-	}
-}
-
-func assertTemplateRequiredMarks(t *testing.T, fileName string, data []byte, specs []ledgerColumnSpec) {
-	t.Helper()
-	file, err := excelize.OpenReader(bytes.NewReader(data))
-	if err != nil {
-		t.Fatalf("open template %s: %v", fileName, err)
-	}
-	defer func() { _ = file.Close() }()
-	for i, spec := range specs {
-		cell, err := excelize.CoordinatesToCellName(i+1, 1)
-		if err != nil {
-			t.Fatalf("cell name %s col %d: %v", fileName, i+1, err)
-		}
-		got, err := file.GetCellValue("台账", cell)
-		if err != nil {
-			t.Fatalf("get cell %s %s: %v", fileName, cell, err)
-		}
-		want := spec.display
-		if spec.required {
-			want += "*"
-		}
-		if got != want {
-			t.Fatalf("%s %s header = %q, want %q", fileName, cell, got, want)
-		}
-		if !spec.required {
-			continue
-		}
-		runs, err := file.GetCellRichText("台账", cell)
-		if err != nil {
-			t.Fatalf("get rich text %s %s: %v", fileName, cell, err)
-		}
-		if len(runs) != 2 || runs[1].Text != "*" || runs[1].Font == nil || !strings.EqualFold(runs[1].Font.Color, "FF0000") {
-			t.Fatalf("%s %s required mark runs = %+v, want red *", fileName, cell, runs)
 		}
 	}
 }
@@ -404,91 +378,4 @@ func TestParseLedgerHeadersIgnoreRequiredMarker(t *testing.T) {
 	if skipped != 0 || len(pointRows) != 1 || pointRows[0].DeviceID != "dev-1" {
 		t.Fatalf("point rows=%+v skipped=%d", pointRows, skipped)
 	}
-}
-
-func assertTemplateHeaderStyle(t *testing.T, fileName string, data []byte) {
-	t.Helper()
-	file, err := excelize.OpenReader(bytes.NewReader(data))
-	if err != nil {
-		t.Fatalf("open template %s: %v", fileName, err)
-	}
-	defer func() { _ = file.Close() }()
-	styleID, err := file.GetCellStyle("台账", "A1")
-	if err != nil {
-		t.Fatalf("get header style %s: %v", fileName, err)
-	}
-	style, err := file.GetStyle(styleID)
-	if err != nil {
-		t.Fatalf("get style %s: %v", fileName, err)
-	}
-	if style.Font == nil || !style.Font.Bold {
-		t.Fatalf("%s header font is not bold", fileName)
-	}
-	if style.Fill.Type != "pattern" || len(style.Fill.Color) == 0 || !strings.EqualFold(style.Fill.Color[0], "D9D9D9") {
-		t.Fatalf("%s header fill = %+v, want gray D9D9D9", fileName, style.Fill)
-	}
-}
-
-func assertPointTemplateValidations(t *testing.T, data []byte) {
-	t.Helper()
-	file, err := excelize.OpenReader(bytes.NewReader(data))
-	if err != nil {
-		t.Fatalf("open point template: %v", err)
-	}
-	defer func() { _ = file.Close() }()
-	validations, err := file.GetDataValidations("台账")
-	if err != nil {
-		t.Fatalf("get point template validations: %v", err)
-	}
-	bySqref := make(map[string]*excelize.DataValidation, len(validations))
-	for _, dv := range validations {
-		bySqref[dv.Sqref] = dv
-	}
-	cases := []struct {
-		sqref string
-		want  []string
-	}{
-		{"I2:I1048576", []string{"telesignal", "telemetry", "alarm", "normal", "__unassigned__"}},
-		{"J2:J1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}},
-		{"K2:K1048576", []string{"是", "否"}},
-	}
-	for _, tc := range cases {
-		dv, ok := bySqref[tc.sqref]
-		if !ok {
-			t.Fatalf("missing data validation on %s", tc.sqref)
-		}
-		if dv.Type != "list" || !dv.ShowErrorMessage || !dv.AllowBlank {
-			t.Fatalf("validation on %s = %+v, want list with error alert and blank allowed", tc.sqref, dv)
-		}
-		got := parseDropListFormula(dv.Formula1)
-		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
-			t.Fatalf("validation on %s options = %v, want %v", tc.sqref, got, tc.want)
-		}
-		for _, option := range got {
-			switch tc.sqref[0] {
-			case 'I':
-				if option == "" || len(option) > util.BusinessTypeMaxBytes {
-					t.Fatalf("invalid business type option %q", option)
-				}
-			case 'J':
-				if _, err := parsePointTypeCell(option); err != nil {
-					t.Fatalf("point type option %q rejected by parser: %v", option, err)
-				}
-			case 'K':
-				if _, err := parseEnablePushCell(option); err != nil {
-					t.Fatalf("enable push option %q rejected by parser: %v", option, err)
-				}
-			}
-		}
-	}
-}
-
-func parseDropListFormula(formula string) []string {
-	formula = strings.TrimSpace(formula)
-	formula = strings.TrimPrefix(formula, `"`)
-	formula = strings.TrimSuffix(formula, `"`)
-	if formula == "" {
-		return nil
-	}
-	return strings.Split(formula, ",")
 }
