@@ -678,6 +678,31 @@ func TestCreatePointMappingValidatesRequiredFields(t *testing.T) {
 	}
 }
 
+func TestListLinkPointCountsScopedToCurrentPageLinks(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+	linkA, linkB := util.LinkIDFromKey("link-a"), util.LinkIDFromKey("link-b")
+	mappings := []IecDevicePointMapping{
+		{Station: "S1", LinkKey: "link-a", LinkId: linkA, Coa: 1, Ioa: 1},
+		{Station: "S1", LinkKey: "link-a", LinkId: linkA, Coa: 1, Ioa: 2},
+		{Station: "S1", LinkKey: "link-b", LinkId: linkB, Coa: 1, Ioa: 3},
+	}
+	if err := store.db.WithContext(ctx).Create(&mappings).Error; err != nil {
+		t.Fatalf("create mappings: %v", err)
+	}
+	counts, err := store.ListLinkPointCounts(ctx, []string{linkA})
+	if err != nil {
+		t.Fatalf("ListLinkPointCounts: %v", err)
+	}
+	if len(counts) != 1 || counts[0].LinkId != linkA || counts[0].PointCount != 2 {
+		t.Fatalf("counts = %+v, want only %s=2", counts, linkA)
+	}
+	empty, err := store.ListLinkPointCounts(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty counts = %+v, err = %v", empty, err)
+	}
+}
+
 func TestUpdatePointMappingIgnoresHostPort(t *testing.T) {
 	store := newPointMappingTestStore(t)
 	ctx := context.Background()

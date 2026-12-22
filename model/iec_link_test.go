@@ -50,4 +50,19 @@ func TestUpsertFromClientCreatesAndUpdates(t *testing.T) {
 	if got.Host != "10.0.0.2" || got.Port != 2405 {
 		t.Fatalf("persisted link = %+v", got)
 	}
+	for _, key := range []string{"link-2", "link-3"} {
+		_, err := store.UpsertFromClient(ctx, IecLinkSeed{
+			Station: "S1", LinkKey: key, LinkId: util.LinkIDFromKey(key), Host: "10.0.0.9", Port: 2404,
+		})
+		if err != nil {
+			t.Fatalf("seed %s: %v", key, err)
+		}
+	}
+	countByStation, err := store.CountByStation(ctx, "S1")
+	if err != nil {
+		t.Fatalf("CountByStation: %v", err)
+	}
+	if countByStation != 3 {
+		t.Fatalf("CountByStation(S1) = %d, want 3", countByStation)
+	}
 }

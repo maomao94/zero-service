@@ -20,11 +20,21 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   async function load() {
     setLoading(true)
     try {
-      const stns = await invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {
-        pageNum: 1,
-        pageSize: 200,
-      })
-      setStations(stns.items ?? [])
+      const pageSize = 200
+      const all: StationItem[] = []
+      let page = 1
+      while (true) {
+        const res = await invoke<{ items: StationItem[]; total?: number }>(settings, 'iecscope.listStations', {
+          pageNum: page,
+          pageSize,
+        })
+        const loaded = res.items ?? []
+        all.push(...loaded)
+        const total = res.total ?? all.length
+        if (loaded.length === 0 || all.length >= total) break
+        page += 1
+      }
+      setStations(all)
       setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
       onError('')
     } catch (error) {

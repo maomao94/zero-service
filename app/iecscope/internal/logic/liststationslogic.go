@@ -45,25 +45,11 @@ func (l *ListStationsLogic) ListStations(in *iecscope.ListStationsReq) (*iecscop
 	}
 
 	var (
-		stats             []model.StationStat
-		total             int64
-		stationPointCount []model.StationPointCount
+		stats []model.StationStat
+		total int64
 	)
-	pointStationIDs := []string(nil)
-	if station != "" {
-		pointStationIDs = []string{station}
-	}
-	if err := mr.Finish(
-		func() error {
-			var queryErr error
-			stats, total, queryErr = l.svcCtx.IecLinkStore.ListStationStats(l.ctx, station, pageNum, pageSize)
-			return queryErr
-		}, func() error {
-			var queryErr error
-			stationPointCount, queryErr = l.svcCtx.DevicePointMappingStore.ListStationPointCounts(l.ctx, pointStationIDs)
-			return queryErr
-		},
-	); err != nil {
+	stats, total, err = l.svcCtx.IecLinkStore.ListStationStats(l.ctx, station, pageNum, pageSize)
+	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询站点目录失败")
 	}
 	stationIDs := make([]string, 0, len(stats))
@@ -71,20 +57,26 @@ func (l *ListStationsLogic) ListStations(in *iecscope.ListStationsReq) (*iecscop
 		stationIDs = append(stationIDs, s.StationId)
 	}
 	pointCountByStation := make(map[string]int64, len(stats))
+	deviceCounts := make(map[string]int64, len(stats))
 	if len(stationIDs) > 0 {
-		wanted := make(map[string]struct{}, len(stationIDs))
-		for _, id := range stationIDs {
-			wanted[id] = struct{}{}
+		var stationPointCount []model.StationPointCount
+		if err := mr.Finish(
+			func() error {
+				var queryErr error
+				stationPointCount, queryErr = l.svcCtx.DevicePointMappingStore.ListStationPointCounts(l.ctx, stationIDs)
+				return queryErr
+			},
+			func() error {
+				var queryErr error
+				deviceCounts, queryErr = l.svcCtx.IecDeviceStore.CountByStations(l.ctx, stationIDs)
+				return queryErr
+			},
+		); err != nil {
+			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询站点目录统计失败")
 		}
 		for _, count := range stationPointCount {
-			if _, ok := wanted[count.StationId]; ok {
-				pointCountByStation[count.StationId] = count.PointCount
-			}
+			pointCountByStation[count.StationId] = count.PointCount
 		}
-	}
-	deviceCounts, err := l.svcCtx.IecDeviceStore.CountByStations(l.ctx, stationIDs)
-	if err != nil {
-		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询站点设备数失败")
 	}
 	items := make([]*iecscope.StationItem, 0, len(stats))
 	for _, s := range stats {

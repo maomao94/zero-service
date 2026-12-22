@@ -47,6 +47,7 @@ type ServiceContext struct {
 
 // NewServiceContext 创建服务上下文。
 func NewServiceContext(c config.Config) *ServiceContext {
+	logx.Must(logx.SetUp(c.Log))
 	db, err := tsdbx.NewDB(c.Tsdb)
 	logx.Must(err)
 	relationDB := gormx.MustOpenWithConf(c.DB)

@@ -408,16 +408,14 @@ func (s *DevicePointMappingStore) ListStationPointCounts(ctx context.Context, st
 	return rows, nil
 }
 
-// ListLinkPointCounts 实时按装置聚合点位数，可按站点 / 装置业务键过滤。
-func (s *DevicePointMappingStore) ListLinkPointCounts(ctx context.Context, stationID, linkKey string) ([]LinkPointCount, error) {
+// ListLinkPointCounts 实时按装置聚合点位数；linkIDs 为空时返回空结果。
+func (s *DevicePointMappingStore) ListLinkPointCounts(ctx context.Context, linkIDs []string) ([]LinkPointCount, error) {
+	if len(linkIDs) == 0 {
+		return []LinkPointCount{}, nil
+	}
 	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
-		Select("link_id, COUNT(*) AS point_count")
-	if stationID != "" {
-		db = db.Where("station = ?", stationID)
-	}
-	if linkKey != "" {
-		db = db.Where("link_key = ?", linkKey)
-	}
+		Select("link_id, COUNT(*) AS point_count").
+		Where("link_id IN ?", linkIDs)
 	var rows []LinkPointCount
 	if err := db.Group("link_id").Order("link_id").Find(&rows).Error; err != nil {
 		return nil, err
@@ -1050,14 +1048,24 @@ func filterValidPointRows(tx *gorm.DB, rows []PointImportRow) ([]PointImportRow,
 	for _, row := range rows {
 		if existing, ok := existingLinks[row.LinkID]; ok {
 			if existing.Station != strings.TrimSpace(row.Station) || existing.LinkKey != strings.TrimSpace(row.LinkKey) {
-				return nil, nil, &ImportValidationError{Message: fmt.Sprintf(
-					"第 %d 行装置 %s 当前归属场站/业务键为 %s/%s，与导入行 %s/%s 不一致",
-					row.RowNumber, row.LinkKey, existing.Station, existing.LinkKey, row.Station, row.LinkKey)}
+				issues = append(issues, ImportIssue{
+					RowNumber: row.RowNumber,
+					Values:    row.RawValues,
+					Reason: fmt.Sprintf(
+						"装置 %s 当前归属场站/业务键为 %s/%s，与导入行 %s/%s 不一致",
+						row.LinkKey, existing.Station, existing.LinkKey, row.Station, row.LinkKey),
+				})
+				continue
 			}
 		} else {
-			return nil, nil, &ImportValidationError{Message: fmt.Sprintf(
-				"第 %d 行装置 %s 不存在，请先配置装置（场站 %s）后再导入点位台账",
-				row.RowNumber, row.LinkKey, row.Station)}
+			issues = append(issues, ImportIssue{
+				RowNumber: row.RowNumber,
+				Values:    row.RawValues,
+				Reason: fmt.Sprintf(
+					"装置 %s 不存在，请先配置装置（场站 %s）后再导入点位台账",
+					row.LinkKey, row.Station),
+			})
+			continue
 		}
 		if assignedImportValue(row.DeviceID) {
 			if _, ok := foundDevices[importingDeviceKey{station: row.Station, deviceID: row.DeviceID}]; !ok {

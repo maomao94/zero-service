@@ -195,6 +195,17 @@ func (s *IecLinkStore) FindByScope(ctx context.Context, stationID, linkKey, link
 	return &link, nil
 }
 
+// CountByStation 统计指定站点在装置表中的装置数量。
+func (s *IecLinkStore) CountByStation(ctx context.Context, stationID string) (int64, error) {
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&IecLink{}).
+		Where("station = ?", strings.TrimSpace(stationID)).
+		Count(&count).Error; err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 // ListStationStats 按站点聚合装置数量，支持真分页；点位数由点表实时聚合补齐。
 func (s *IecLinkStore) ListStationStats(ctx context.Context, stationID string, page, pageSize int64) ([]StationStat, int64, error) {
 	base := s.db.WithContext(ctx).Model(&IecLink{})

@@ -568,6 +568,54 @@ func TestImportPointMappingsSkipsInvalidRows(t *testing.T) {
 	}
 }
 
+func TestImportPointMappingsIgnoresMissingAndMismatchedLinkRows(t *testing.T) {
+	db := newImportTestDB(t)
+	ctx := context.Background()
+	seedImportLinks(t, db,
+		IecLink{Station: "S1", LinkKey: "link-ok", LinkId: util.LinkIDFromKey("link-ok"), Host: "10.0.0.1", Port: 2404},
+		IecLink{Station: "S2", LinkKey: "link-other", LinkId: util.LinkIDFromKey("link-other"), Host: "10.0.0.2", Port: 2404},
+	)
+	rows := []PointImportRow{
+		{
+			RowNumber: 2, RawValues: []string{"S1", "link-missing"},
+			Station: "S1", LinkKey: "link-missing", LinkID: util.LinkIDFromKey("link-missing"),
+			Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__",
+		},
+		{
+			RowNumber: 3, RawValues: []string{"S1", "link-other"},
+			Station: "S1", LinkKey: "link-other", LinkID: util.LinkIDFromKey("link-other"),
+			Coa: 1, Ioa: 2, DeviceID: "__unassigned__", BusinessType: "__unassigned__",
+		},
+		{
+			RowNumber: 4, RawValues: []string{"S1", "link-ok"},
+			Station: "S1", LinkKey: "link-ok", LinkID: util.LinkIDFromKey("link-ok"),
+			Coa: 1, Ioa: 3, DeviceID: "__unassigned__", BusinessType: "__unassigned__",
+		},
+	}
+	var issues []ImportIssue
+	stats, err := NewDevicePointMappingStore(db).ImportPointMappingsStream(ctx, "app", sliceImportSource(rows), ImportCallbacks{
+		OnIssue: func(issue ImportIssue) error {
+			issues = append(issues, issue)
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("ImportPointMappingsStream: %v", err)
+	}
+	if stats.Total != 3 || stats.Created != 1 || stats.Ignored != 2 {
+		t.Fatalf("stats = %+v, want total=3 created=1 ignored=2", stats)
+	}
+	if len(issues) != 2 {
+		t.Fatalf("issues = %+v, want 2", issues)
+	}
+	if issues[0].RowNumber != 2 || !strings.Contains(issues[0].Reason, "不存在") {
+		t.Fatalf("missing link issue = %+v", issues[0])
+	}
+	if issues[1].RowNumber != 3 || !strings.Contains(issues[1].Reason, "不一致") {
+		t.Fatalf("mismatched link issue = %+v", issues[1])
+	}
+}
+
 func utilPointID(t *testing.T, linkID string, coa, ioa int) string {
 	t.Helper()
 	id := util.PointID(linkID, uint32(coa), int64(ioa))

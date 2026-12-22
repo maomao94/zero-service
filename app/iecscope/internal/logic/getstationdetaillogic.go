@@ -43,6 +43,10 @@ func (l *GetStationDetailLogic) GetStationDetail(in *iecscope.GetStationDetailRe
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询站点绑定统计失败")
 	}
+	linkCount, err := l.svcCtx.IecLinkStore.CountByStation(l.ctx, station)
+	if err != nil {
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询站点装置数失败")
+	}
 	deviceStat, err := l.svcCtx.IecDeviceStore.GetStationDeviceBindingStat(l.ctx, station)
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询站点设备统计失败")
@@ -54,7 +58,7 @@ func (l *GetStationDetailLogic) GetStationDetail(in *iecscope.GetStationDetailRe
 
 	return &iecscope.GetStationDetailRes{
 		StationId:                     station,
-		LinkCount:                     pointStat.LinkCount,
+		LinkCount:                     linkCount,
 		PointCount:                    pointStat.PointCount,
 		DeviceCount:                   deviceStat.DeviceCount,
 		BoundDeviceCount:              deviceStat.BoundDeviceCount,

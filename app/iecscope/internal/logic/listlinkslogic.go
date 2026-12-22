@@ -8,11 +8,9 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/errx"
 	"zero-service/common/iec104/util"
-	"zero-service/model"
 	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // ListLinksLogic 装置目录查询。
@@ -48,34 +46,22 @@ func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLin
 	if err != nil {
 		return nil, err
 	}
-	var (
-		links          []model.IecLink
-		total          int64
-		pointCountRows []model.LinkPointCount
-	)
-	if err := mr.Finish(
-		func() error {
-			var queryErr error
-			links, total, queryErr = l.svcCtx.IecLinkStore.List(l.ctx, station, linkKey, pageNum, pageSize)
-			return queryErr
-		}, func() error {
-			var queryErr error
-			pointCountRows, queryErr = l.svcCtx.DevicePointMappingStore.ListLinkPointCounts(l.ctx, station, linkKey)
-			return queryErr
-		},
-	); err != nil {
+	links, total, err := l.svcCtx.IecLinkStore.List(l.ctx, station, linkKey, pageNum, pageSize)
+	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询装置目录失败")
 	}
 	pointCountByLink := make(map[string]int64, len(links))
 	if len(links) > 0 {
-		wanted := make(map[string]struct{}, len(links))
+		linkIDs := make([]string, 0, len(links))
 		for i := range links {
-			wanted[links[i].LinkId] = struct{}{}
+			linkIDs = append(linkIDs, links[i].LinkId)
+		}
+		pointCountRows, err := l.svcCtx.DevicePointMappingStore.ListLinkPointCounts(l.ctx, linkIDs)
+		if err != nil {
+			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询装置点位数失败")
 		}
 		for _, count := range pointCountRows {
-			if _, ok := wanted[count.LinkId]; ok {
-				pointCountByLink[count.LinkId] = count.PointCount
-			}
+			pointCountByLink[count.LinkId] = count.PointCount
 		}
 	}
 	items := make([]*iecscope.LinkItem, 0, len(links))

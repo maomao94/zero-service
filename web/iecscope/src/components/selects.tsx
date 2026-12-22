@@ -3,6 +3,27 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem, LinkItem, StationItem } from '../types'
 
+const ALL_PAGE_SIZE = 200
+
+async function loadAllPages<T>(
+  fetchPage: (pageNum: number, pageSize: number) => Promise<{ items: T[]; total?: number }>
+): Promise<T[]> {
+  const all: T[] = []
+  let page = 1
+  while (true) {
+    const res = await fetchPage(page, ALL_PAGE_SIZE)
+    const loaded = res.items ?? []
+    all.push(...loaded)
+    if (
+      loaded.length === 0 ||
+      (res.total !== undefined ? all.length >= res.total : loaded.length < ALL_PAGE_SIZE)
+    ) {
+      return all
+    }
+    page += 1
+  }
+}
+
 // ============ 活跃窗口预设选择器 ============
 const ACTIVE_WINDOWS = [
   { value: '1m', label: '1 分钟' },
@@ -48,11 +69,13 @@ export function StationSelect({
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {
-        pageNum: 1,
-        pageSize: 200,
-      })
-      setStations(res.items ?? [])
+      const items = await loadAllPages<StationItem>((pageNum, pageSize) =>
+        invoke<{ items: StationItem[]; total?: number }>(settings, 'iecscope.listStations', {
+          pageNum,
+          pageSize,
+        })
+      )
+      setStations(items)
       fetched.current = true
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error))
@@ -108,12 +131,14 @@ export function LinkSelect({
     async function load() {
       setLoading(true)
       try {
-        const res = await invoke<{ items: LinkItem[] }>(settings, 'iecscope.listLinks', {
-          stationId: stationId || undefined,
-          pageNum: 1,
-          pageSize: 200,
-        })
-        if (!cancelled) setLinks(res.items ?? [])
+        const items = await loadAllPages<LinkItem>((pageNum, pageSize) =>
+          invoke<{ items: LinkItem[]; total?: number }>(settings, 'iecscope.listLinks', {
+            stationId: stationId || undefined,
+            pageNum,
+            pageSize,
+          })
+        )
+        if (!cancelled) setLinks(items)
       } catch (error) {
         if (!cancelled) onError(error instanceof Error ? error.message : String(error))
       } finally {

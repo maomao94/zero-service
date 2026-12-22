@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Descriptions, InputNumber, Modal, Select, Space, message } from 'antd'
 import { ExclamationCircleFilled } from '@ant-design/icons'
 import { invoke } from '../lib/api'
@@ -66,6 +66,8 @@ interface Props {
   onSent?: () => void
 }
 
+const LINK_COMMAND_PAGE_SIZE = 20
+
 /**
  * 链路命令弹窗：测试命令 / 总召唤。
  *
@@ -76,35 +78,67 @@ export function LinkCommandModal(props: Props) {
   const [step, setStep] = useState<'config' | 'confirm'>('config')
   const [links, setLinks] = useState<LinkItem[]>([])
   const [linksLoading, setLinksLoading] = useState(false)
+  const [linksTotal, setLinksTotal] = useState(0)
+  const linksLoadingRef = useRef(false)
+  const linksPageRef = useRef(1)
+  const linksRequestSeq = useRef(0)
   const [linkId, setLinkId] = useState(props.link?.linkId ?? '')
   const [coa, setCoa] = useState<number | null>(1)
   const [sending, setSending] = useState(false)
 
   const selectedLink = props.link ?? links.find((link) => link.linkId === linkId)
 
+  async function loadLinksPage(page: number, reset: boolean) {
+    if (props.link || !props.stationId) return
+    if (linksLoadingRef.current && !reset) return
+    const seq = reset ? ++linksRequestSeq.current : linksRequestSeq.current
+    linksLoadingRef.current = true
+    setLinksLoading(true)
+    try {
+      const res = await invoke<{ items: LinkItem[]; total?: number }>(props.settings, 'iecscope.listLinks', {
+        stationId: props.stationId,
+        pageNum: page,
+        pageSize: LINK_COMMAND_PAGE_SIZE,
+      })
+      if (seq !== linksRequestSeq.current) return
+      const loaded = res.items ?? []
+      const total = res.total ?? loaded.length
+      linksPageRef.current = page
+      setLinksTotal(total)
+      setLinks((prev) => (reset ? loaded : [...prev, ...loaded]))
+      // 单装置场站直接带出目标，省掉一次无意义的选择
+      if (reset && total === 1 && loaded.length === 1) setLinkId(loaded[0].linkId)
+    } catch (error) {
+      if (seq !== linksRequestSeq.current) return
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(`加载装置失败：${msg}`)
+    } finally {
+      if (seq === linksRequestSeq.current) {
+        linksLoadingRef.current = false
+        setLinksLoading(false)
+      }
+    }
+  }
+
   useEffect(() => {
     if (props.link || !props.stationId) return
-    setLinksLoading(true)
-    void invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
-      stationId: props.stationId,
-      pageNum: 1,
-      pageSize: 200,
-    })
-      .then((res) => {
-        const loaded = res.items ?? []
-        setLinks(loaded)
-        // 单装置场站直接带出目标，省掉一次无意义的选择
-        if (loaded.length === 1) setLinkId(loaded[0].linkId)
-      })
-      .catch((error) => {
-        const msg = error instanceof Error ? error.message : String(error)
-        props.onError(msg)
-        message.error(`加载装置失败：${msg}`)
-      })
-      .finally(() => setLinksLoading(false))
-    // 只在弹窗挂载时加载一次；场站与装置入口互斥
+    setLinkId('')
+    setLinks([])
+    setLinksTotal(0)
+    linksPageRef.current = 1
+    void loadLinksPage(1, true)
+    // 只在场站入口初始化一次；场站与装置入口互斥
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [props.stationId, props.link, props.settings])
+
+  function handlePopupScroll(event: React.UIEvent<HTMLDivElement>) {
+    const target = event.currentTarget
+    if (!props.stationId || linksLoadingRef.current || links.length >= linksTotal) return
+    if (target.scrollHeight - target.scrollTop - target.clientHeight <= 32) {
+      void loadLinksPage(linksPageRef.current + 1, false)
+    }
+  }
 
   function validate(): number | null {
     if (!selectedLink) {
@@ -254,6 +288,7 @@ export function LinkCommandModal(props: Props) {
                               .includes(input.trim().toLowerCase()),
                         }}
                         onChange={(value: string) => setLinkId(value)}
+                        onPopupScroll={handlePopupScroll}
                         notFoundContent={linksLoading ? '加载中…' : '该场站暂无装置'}
                         options={links.map((link) => ({
                           value: link.linkId,

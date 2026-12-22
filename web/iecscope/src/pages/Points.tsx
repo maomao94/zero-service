@@ -5,7 +5,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
-import type { CreateExportTaskRes, PointMappingItem, StationItem, LinkItem } from '../types'
+import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
 
@@ -33,8 +33,6 @@ export function PointsPage(props: Props) {
   const [pageSize, setPageSize] = useState(50)
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const [stations, setStations] = useState<StationItem[]>([])
-  const [links, setLinks] = useState<LinkItem[]>([])
   const [bizTypes, setBizTypes] = useState<{ code: string; name: string; enabled: boolean }[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [modalVisible, setModalVisible] = useState(false)
@@ -59,35 +57,6 @@ export function PointsPage(props: Props) {
   const [mappingDeleteRecord, setMappingDeleteRecord] = useState<PointMappingItem | null>(null)
   const [mappingDeleteSubmitting, setMappingDeleteSubmitting] = useState(false)
 
-  async function loadStations() {
-    try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {
-        pageNum: 1,
-        pageSize: 200,
-      })
-      setStations(res.items ?? [])
-    } catch (error) {
-      message.error('加载场站失败')
-    }
-  }
-
-  async function loadLinks(stationId: string) {
-    if (!stationId) {
-      setLinks([])
-      return
-    }
-    try {
-      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
-        stationId,
-        pageNum: 1,
-        pageSize: 200,
-      })
-      setLinks(res.items ?? [])
-    } catch (error) {
-      message.error('加载装置失败')
-    }
-  }
-
   async function loadBusinessTypes() {
     try {
       const res = await invoke<{ items: { code: string; name: string; enabled: boolean }[] }>(
@@ -102,14 +71,8 @@ export function PointsPage(props: Props) {
   }
 
   React.useEffect(() => {
-    if (stations.length === 0) void loadStations()
     if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
-
-  // 加载links（依赖stationId）
-  React.useEffect(() => {
-    void loadLinks(props.stationId)
-  }, [props.stationId])
 
   // 场站/装置筛选变化时只重置子筛选和页码，必须由用户点击「查询点位」再请求数据。
   React.useEffect(() => {
@@ -203,10 +166,9 @@ export function PointsPage(props: Props) {
   // 新增点位
   async function createPointMapping(values: any) {
     try {
-      const targetLink = links.find(l => l.linkId === values.linkId)
       await invoke(props.settings, 'ieccaller.createPointMapping', {
         station: values.station,
-        linkKey: values.linkKey || targetLink?.linkKey || values.linkId,
+        linkKey: values.linkKey,
         coa: values.coa,
         ioa: values.ioa,
         pointName: values.pointName?.trim() || undefined,
@@ -789,6 +751,9 @@ export function PointsPage(props: Props) {
                   placeholder="选择场站"
                   allowClear
                 />
+              </Form.Item>
+              <Form.Item name="linkKey" hidden>
+                <Input />
               </Form.Item>
               <Form.Item
                 label="选择装置"
