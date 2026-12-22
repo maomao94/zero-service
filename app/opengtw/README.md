@@ -81,7 +81,7 @@ Authorization: Basic base64(AppKey:AppSecret)
 - `SignKeyRevealEnabled`：是否允许管理面查看当前 signKey，默认 `false`；开启后建议只在内网暴露 `/open-admin/`。
 - `JwtAuth.AccessSecret`：管理面 JWT 密钥。
 - `File.RootPath`：网关映射卷根目录，默认 `/opt/nfs`；文件按 `<appId>/<bizType>/<yyyymmdd>/<uuid><ext>` 分目录存放。
-- `File.MaxSize`：单文件大小上限，默认 50 MiB；文件上传路由在契约中单独配置 `maxBytes: 1073741824`（1 GiB）、`timeout: 300s`，调整上限时需同步修改 `opengtw.api`。
+- `File.MaxSize`：单文件大小上限，默认 100 MiB；文件上传路由在契约中单独配置 `maxBytes: 1073741824`（1 GiB）、`timeout: 300s`，调整上限时需同步修改 `opengtw.api`。
 - `File.TicketTTL`：下载临时票据有效期，单位秒，默认 3600；上传接口可通过 `ticketTTL` 参数按需申请更长有效期（为正整数秒）。
 - `File.DownloadUrl`：下载地址前缀，默认 `/v1/file/download`；可配置为完整外网 URL。
 - `File.TicketSecret`：票据加密密钥；留空时从 `JwtAuth.AccessSecret` 按用途派生，生产建议独立配置。

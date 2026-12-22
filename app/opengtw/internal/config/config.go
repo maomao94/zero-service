@@ -12,7 +12,7 @@ import (
 
 const (
 	DefaultFileRootPath    = "/opt/nfs"
-	DefaultFileMaxSize     = 50 << 20
+	DefaultFileMaxSize     = 100 << 20
 	DefaultFileTicketTTL   = 3600
 	DefaultFileDownloadUrl = "/v1/file/download"
 	// FileMultipartOverhead 是上传 multipart 请求体除文件内容外的预留大小（1 MiB）。
@@ -28,8 +28,8 @@ const (
 type FileConfig struct {
 	// RootPath 是网关容器内映射的卷根目录。
 	RootPath string `json:",default=/opt/nfs"`
-	// MaxSize 是单个文件大小上限（字节），默认 50 MiB，最大 1023 MiB（上传路由请求体上限 1 GiB 预留 1 MiB multipart 开销）。
-	MaxSize int64 `json:",default=52428800"`
+	// MaxSize 是单个文件大小上限（字节），默认 100 MiB，最大 1023 MiB（上传路由请求体上限 1 GiB 预留 1 MiB multipart 开销）。
+	MaxSize int64 `json:",default=104857600"`
 	// TicketTTL 是下载临时票据有效期（秒），上传接口可通过 ticketTTL 参数自定义。
 	TicketTTL int64 `json:",default=3600"`
 	// TicketSecret 是票据 AES-256-GCM 加密密钥；不配置时从 JwtAuth.AccessSecret 按用途派生，生产建议独立配置。
