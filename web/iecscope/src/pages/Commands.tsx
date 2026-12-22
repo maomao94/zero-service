@@ -843,7 +843,7 @@ export function CommandsPage(props: Props) {
         showIcon
         closable
         message="控制命令会直接操作现场设备"
-        description="装置号（linkKey）是链路身份，IP/端口取该装置最近一次点位配置值。控制点 COA/IOA 与监视点地址不能复用，请按从站控制点表手动填写。"
+        description="装置号（linkKey）是链路身份，IP/端口取自装置表 iec_link（由 IecServerConfig 同步）。控制点 COA/IOA 与监视点地址不能复用，请按从站控制点表手动填写。"
         style={{ marginBottom: 16 }}
       />
 
@@ -944,7 +944,7 @@ export function CommandsPage(props: Props) {
                     label="从站地址"
                     required
                     style={{ marginBottom: 12 }}
-                    extra={pickMode === 'link' ? '取自所选装置最近点位配置' : '已配置链路的从站地址'}
+                    extra={pickMode === 'link' ? '取自装置表 iec_link' : '已配置链路的从站地址'}
                   >
                     <Input
                       value={host}

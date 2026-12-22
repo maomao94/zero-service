@@ -183,11 +183,17 @@ def split_sql_statements(sql_text):
 
 def verify_relational(refresh_cursor, db_type, station, link_key):
     refresh_cursor.execute(
-        "SELECT COUNT(*), COUNT(DISTINCT point_name), "
-        "SUM(CASE WHEN device_id='__unassigned__' THEN 1 ELSE 0 END), "
-        "SUM(CASE WHEN business_type='__unassigned__' THEN 1 ELSE 0 END) "
-        "FROM iec_device_point_mapping "
-        "WHERE is_deleted=0 AND station=%s AND link_key=%s",
+        "SELECT COUNT(*) FROM iec_link WHERE is_deleted=0 AND station=%s AND link_key=%s",
+        (station, link_key),
+    )
+    print(f"[{db_type}] refreshed links count={refresh_cursor.fetchone()[0]}")
+    refresh_cursor.execute(
+        "SELECT COUNT(*), COUNT(DISTINCT m.point_name), "
+        "SUM(CASE WHEN m.device_id='__unassigned__' THEN 1 ELSE 0 END), "
+        "SUM(CASE WHEN m.business_type='__unassigned__' THEN 1 ELSE 0 END) "
+        "FROM iec_device_point_mapping m "
+        "JOIN iec_link l ON l.link_id=m.link_id AND l.is_deleted=0 "
+        "WHERE m.is_deleted=0 AND m.station=%s AND m.link_key=%s",
         (station, link_key),
     )
     row = refresh_cursor.fetchone()
