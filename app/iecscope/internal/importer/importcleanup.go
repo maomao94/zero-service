@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"database/sql"
 	"os"
 	"strings"
 	"time"
@@ -25,7 +26,7 @@ func (m *Manager) cleanupExpiredFiles(ctx context.Context) {
 	for i := range tasks {
 		task := &tasks[i]
 		taskCtx := logx.ContextWithFields(ctx, logx.Field("task_id", task.Id))
-		if err := m.removeImportTaskFiles(ctx, task, cutoff); err != nil {
+		if err := m.removeImportTaskFiles(task); err != nil {
 			logx.WithContext(taskCtx).Errorf("remove expired import file failed: %v", err)
 			continue
 		}
@@ -35,33 +36,30 @@ func (m *Manager) cleanupExpiredFiles(ctx context.Context) {
 	}
 }
 
-// removeImportTaskFiles 删除已归任务所有的文件；多实例并发清理时删除按不存在幂等处理，
-// 共享源文件仍被其他未过期任务引用时只解绑本任务路径，由最后一个引用过期时删除。
-func (m *Manager) removeImportTaskFiles(ctx context.Context, task *model.IecImportTask, cutoff time.Time) error {
+// removeImportTaskFiles 删除任务归档的问题明细文件与源文件；多实例并发清理时删除按不存在幂等处理。
+func (m *Manager) removeImportTaskFiles(task *model.IecImportTask) error {
 	if task == nil {
 		return nil
 	}
-	if task.ErrorFilePath.Valid {
-		if path := strings.TrimSpace(task.ErrorFilePath.String); path != "" {
-			if err := removeImportStoredFile(m.cfg.EffectiveRootPath(), path); err != nil {
-				return err
-			}
+	for _, path := range []string{
+		nullableFilePath(task.ErrorFilePath),
+		nullableFilePath(task.SourceFilePath),
+	} {
+		if path == "" {
+			continue
 		}
-	}
-	if task.SourceFilePath.Valid {
-		if path := strings.TrimSpace(task.SourceFilePath.String); path != "" {
-			referenced, err := m.store.SourceFileReferencedByOtherTask(ctx, task.Id, path, cutoff)
-			if err != nil {
-				return err
-			}
-			if !referenced {
-				if err := removeImportStoredFile(m.cfg.EffectiveRootPath(), path); err != nil {
-					return err
-				}
-			}
+		if err := removeImportStoredFile(m.cfg.EffectiveRootPath(), path); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+func nullableFilePath(value sql.NullString) string {
+	if !value.Valid {
+		return ""
+	}
+	return strings.TrimSpace(value.String)
 }
 
 func removeImportStoredFile(rootPath, relPath string) error {

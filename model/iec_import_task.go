@@ -170,19 +170,6 @@ func (s *IecImportTaskStore) ClearFilePaths(ctx context.Context, id string) erro
 		}).Error
 }
 
-// SourceFileReferencedByOtherTask 判断源文件是否仍被其他未过期任务引用，避免并发清理误删共享源文件。
-func (s *IecImportTaskStore) SourceFileReferencedByOtherTask(ctx context.Context, id, path string, cutoff time.Time) (bool, error) {
-	var count int64
-	err := s.db.WithContext(ctx).Model(&IecImportTask{}).
-		Where("id <> ? AND (source_file_path = ? OR error_file_path = ?) AND (finished_at IS NULL OR finished_at > ?)",
-			id, path, path, cutoff).
-		Count(&count).Error
-	if err != nil {
-		return false, err
-	}
-	return count > 0, nil
-}
-
 // Finish 写入最终状态与统计；保留源文件地址与相对路径用于审计下载。
 func (s *IecImportTaskStore) Finish(ctx context.Context, id string, result ImportTaskResult) error {
 	now := time.Now()
