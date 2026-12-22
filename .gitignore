@@ -69,3 +69,5 @@ deploy/tdengine/data/
 deploy/tdengine/log/
 # Redis 本地部署持久化
 deploy/redis/data/
+# 中间件（Kafka）本地部署持久化
+deploy/middleware/data/

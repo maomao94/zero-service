@@ -67,19 +67,27 @@ go run . -f etc/trigger.yaml
 仓库提供的 `deploy/docker-compose.yml` 是部署模板，不是开箱即用的本地开发环境。使用前至少检查以下内容：
 
 - `${REGISTER}` 和 `${MAIN_TAG}` 镜像变量；
-- Kafka 对外广播地址；
-- Filebeat、日志和隔离装置的宿主机路径；
+- 公共路径变量 `APP_ETC_DIR`、`APP_LOG_DIR`、`NFS_DIR`、`BRIDGEDUMP_DIR`；
+- 中间件编排 `deploy/middleware/docker-compose.yaml` 里的 `KAFKA_ADVERTISE_HOST`；
 - `network_mode: host`、特权容器和外部依赖是否符合部署环境。
 
 ```bash
 cd deploy
+
+# 先启动中间件（Kafka / EMQX / Filebeat / Kafdrop）
+cd middleware
+export KAFKA_ADVERTISE_HOST=<宿主机IP或域名>
+docker compose -f docker-compose.yaml up -d
+
+# 再启动 IEC 生态应用
+cd ..
 export REGISTER=your-registry
 export MAIN_TAG=latest
 docker compose config
 docker compose up -d
 ```
 
-模板默认包含 Kafka、Filebeat、`ieccaller`、`iecstash`、`bridgegtw`、`bridgedump` 和 Kafdrop。修改模板后再启动，避免直接沿用示例中的主机地址和挂载路径。
+应用模板包含 `ieccaller`、`iecstash`、`streamevent`、`iecscope`、`openapi`、`opengtw`、`bridgegtw`、`bridgedump`（`--profile simulator` 可额外启动调试用 `iecagent`）；Kafka、EMQX、Filebeat、Kafdrop 在 `deploy/middleware/` 单独编排。修改模板后再启动，避免直接沿用示例中的主机地址和挂载路径。
 
 ## 验证
 

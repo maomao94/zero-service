@@ -2,7 +2,7 @@
 
 `deploy/` 放本地开发与现场部署用的模板集合：每个子目录自带 `docker-compose` 与运维脚本，独立成项目，互不共享容器、网络和生命周期。这里的编排不是开箱即用的生产环境，使用前必须替换镜像、宿主机路径和端口。
 
-业务服务本身的镜像模板是根目录的 [`docker-compose.yml`](./docker-compose.yml)（默认含 Kafka、Filebeat、`ieccaller`、`iecstash`、`bridgegtw`、`bridgedump` 与 Kafdrop），用法见[部署指南](../docs/deployment.md)。
+IEC 生态业务应用编排是 [`docker-compose.yml`](./docker-compose.yml)（含 `ieccaller`、`iecstash`、`streamevent`、`iecscope`、`openapi`、`opengtw`、`bridgegtw`、`bridgedump`，以及可选调试用 `iecagent`），用法见[部署指南](../docs/deployment.md)。Kafka、EMQX、Filebeat、Kafdrop 等中间件拆到 [`middleware/`](./middleware/README.md) 单独编排。
 
 ## 目录导航
 
@@ -20,6 +20,7 @@
 | [`nginx/`](./nginx/README.md) | Web 网关：前端托管、反代、TLS、健康检查 | `build-web.sh` · `deploy.sh` |
 | [`livekit/`](./livekit/README.md) | LiveKit + Egress 录制与 Token 脚本 | `start.sh` · `stop.sh` · `gen-token.sh` |
 | [`sipmediagw/`](./sipmediagw/README.md) | SIPMediaGW 完整部署单元（Kamailio/Coturn/Homer） | `provision.sh` |
+| [`middleware/`](./middleware/README.md) | IEC 中间件：Kafka + EMQX + Filebeat + Kafdrop | `docker-compose.yaml` |
 | [`filebeat/`](./filebeat/conf/filebeat.yml) | 日志采集配置 | `conf/filebeat.yml` |
 | [`tls/`](./tls/gen-tls.sh) | 自签 TLS 证书生成（供 nginx 使用） | `gen-tls.sh` |
 | [`base-image/`](./base-image/README.md) | 业务镜像的两层运行基础环境（`base-runtime`：bash、排查命令、CA；`env-runtime`：base + GEOS、ffmpeg） | `Dockerfile` |
@@ -35,8 +36,8 @@
 推荐顺序（与上图编号一致）：
 
 1. **① 基础依赖**：`kingbase`（或 `postgres`/`mysql`/`opengauss`）、`redis`，需要时序或向量能力时再加 `tdengine`、`milvus`；数据迁移在库就绪后执行 `kdts` 或 `dbswitch`。
-2. **② 中间件与流媒体**：`livekit`、`sipmediagw`；Kafka 使用根目录 `docker-compose.yml` 或自建集群。
-3. **③ 业务服务**：按目标链路上线，例如 IEC 104 需要 `ieccaller` + `iecstash` + `facade/streamevent`；`filebeat` 随业务服务一起采集日志。
+2. **② 中间件与流媒体**：`middleware/`（Kafka + EMQX + Filebeat + Kafdrop）、`livekit`、`sipmediagw`；Kafka 也可改用自建集群。
+3. **③ 业务服务**：部署 [`docker-compose.yml`](./docker-compose.yml)，按目标链路上线；IEC 104 完整生态需要 `ieccaller` + `iecstash` + `streamevent` + `iecscope` + `openapi` + `opengtw`，`bridgegtw`/`bridgedump` 按现场需要启用。
 4. **④ 入口**：`tls` 生成证书后部署 `nginx`，再按需接入 `web/` 前端产物。
 
 ## 业务服务镜像构建与部署
