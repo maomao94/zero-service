@@ -372,7 +372,7 @@ func (ImportTaskStatus) EnumDescriptor() ([]byte, []int) {
 type LedgerExportFormat int32
 
 const (
-	// 未指定，按 XLSX 处理。
+	// 未指定，按 CSV 处理。
 	LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED LedgerExportFormat = 0
 	// Excel 工作簿 .xlsx。
 	LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX LedgerExportFormat = 1
@@ -8488,7 +8488,7 @@ type CreateExportTaskReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 台账类型，必填：设备表台账或点表台账。
 	LedgerType LedgerType `protobuf:"varint,1,opt,name=ledger_type,json=ledgerType,proto3,enum=iecscope.LedgerType" json:"ledger_type,omitempty"`
-	// 导出格式，可选；未指定时默认 XLSX。
+	// 导出格式，可选；支持 XLSX / CSV，未指定时默认 CSV。
 	Format LedgerExportFormat `protobuf:"varint,2,opt,name=format,proto3,enum=iecscope.LedgerExportFormat" json:"format,omitempty"`
 	// 导出数据筛选条件，可选；省略时不筛选，导出全部数据。
 	Filter        *ExportFilter `protobuf:"bytes,3,opt,name=filter,proto3" json:"filter,omitempty"`

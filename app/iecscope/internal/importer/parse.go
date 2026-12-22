@@ -13,13 +13,16 @@ import (
 	"unicode/utf8"
 
 	"github.com/xuri/excelize/v2"
+	"github.com/zeromicro/go-zero/core/logx"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/transform"
 )
 
 const (
 	// maxWorkbookDecompressedBytes XLSX 工作簿解压后总大小上限，防止压缩炸弹占用过多空间。
-	maxWorkbookDecompressedBytes = 256 << 20
+	// 导出上限为 100 万行，实测 100 万行点表导出的 sheet XML 解压后约 960MB，需留足余量；
+	// 解析按流式读取，超出 maxSheetMemoryBytes 的工作表由 excelize 落临时文件，不会整体驻留内存。
+	maxWorkbookDecompressedBytes = 4 << 30
 	// maxSheetMemoryBytes XLSX 工作表/共享字符串在内存中展开的上限，超过后由 excelize 落临时文件。
 	maxSheetMemoryBytes = 16 << 20
 	// maxLedgerColumns 单个台账工作表允许读取的最大列数，防止异常样式列撑爆内存。
@@ -274,7 +277,7 @@ func iterateXLSXRows(data []byte, emit func(ledgerSheetRow) error) error {
 		UnzipXMLSizeLimit: maxSheetMemoryBytes,
 	})
 	if err != nil {
-		return errors.New("文件不是有效的 XLSX 工作簿")
+		return xlsxOpenError(err)
 	}
 	defer func() { _ = file.Close() }()
 	return iterateXLSXWorkbook(file, emit)
@@ -289,10 +292,16 @@ func iterateXLSXRowsFile(filePath string, emit func(ledgerSheetRow) error) error
 		UnzipXMLSizeLimit: maxSheetMemoryBytes,
 	})
 	if err != nil {
-		return errors.New("文件不是有效的 XLSX 工作簿")
+		return xlsxOpenError(err)
 	}
 	defer func() { _ = file.Close() }()
 	return iterateXLSXWorkbook(file, emit)
+}
+
+// xlsxOpenError 记录 excelize 的真实打开失败原因，并向用户返回不误导的错误提示。
+func xlsxOpenError(err error) error {
+	logx.Errorf("open xlsx workbook failed: %v", err)
+	return errors.New("XLSX 工作簿解析失败，文件可能已损坏或解压后超出大小限制")
 }
 
 func iterateXLSXWorkbook(file *excelize.File, emit func(ledgerSheetRow) error) error {

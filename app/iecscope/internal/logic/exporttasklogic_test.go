@@ -108,6 +108,26 @@ func TestCreateExportTaskRunsAsyncWithoutAppID(t *testing.T) {
 	t.Fatal("export task not finished before timeout")
 }
 
+func TestExportFormatFromPbDefaultsToCSV(t *testing.T) {
+	cases := []struct {
+		value iecscope.LedgerExportFormat
+		want  string
+	}{
+		{iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED, model.ExportFormatCSV},
+		{iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV, model.ExportFormatCSV},
+		{iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX, model.ExportFormatXLSX},
+	}
+	for _, tc := range cases {
+		got, ok := exportFormatFromPb(tc.value)
+		if !ok || got != tc.want {
+			t.Fatalf("exportFormatFromPb(%v) = (%q, %v), want (%q, true)", tc.value, got, ok, tc.want)
+		}
+	}
+	if got, ok := exportFormatFromPb(iecscope.LedgerExportFormat(99)); ok || got != "" {
+		t.Fatalf("exportFormatFromPb(invalid) = (%q, %v), want (\"\", false)", got, ok)
+	}
+}
+
 func TestCreateExportTaskValidation(t *testing.T) {
 	svcCtx, _ := newExportLogicTestContext(t)
 	ctx := context.Background()

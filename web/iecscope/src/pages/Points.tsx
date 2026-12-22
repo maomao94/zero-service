@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
-import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert, Dropdown } from 'antd'
+import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { CreateExportTaskRes, PointMappingItem, StationItem, LinkItem } from '../types'
-import { LedgerExportFormat, LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
+import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
 
 interface Props {
@@ -128,8 +128,8 @@ export function PointsPage(props: Props) {
     setTotal(0)
   }
 
-  // 按当前筛选条件导出点表台账，创建任务后跳转下载中心查看进度并下载。
-  async function handleExport(format: LedgerExportFormat) {
+  // 按当前筛选条件导出点表台账（CSV），创建任务后跳转下载中心查看进度并下载。
+  async function handleExport() {
     if (!props.stationId) {
       message.warning('导出点表台账前请先选择场站')
       return
@@ -145,7 +145,6 @@ export function PointsPage(props: Props) {
       if (keyword.trim()) filter.keyword = keyword.trim()
       await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
         ledgerType: LedgerType.POINT,
-        format,
         filter,
       })
       message.success('导出任务已创建，请在下载中心查看')
@@ -718,20 +717,14 @@ export function PointsPage(props: Props) {
             >
               导入台账
             </Button>
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: [
-                  { key: 'xlsx', label: '导出 Excel (.xlsx)' },
-                  { key: 'csv', label: '导出 CSV (.csv)' },
-                ],
-                onClick: ({ key }) => void handleExport(key === 'csv' ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX),
-              }}
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exporting}
+              title="按当前场站及筛选条件导出 CSV 台账到下载中心，需先选择场站"
+              onClick={() => void handleExport()}
             >
-              <Button icon={<DownloadOutlined />} loading={exporting} title="按当前场站及筛选条件导出到下载中心，需先选择场站">
-                导出台账
-              </Button>
-            </Dropdown>
+              导出台账
+            </Button>
           </Space>
         </Space>
       </Card>

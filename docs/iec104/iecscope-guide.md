@@ -164,7 +164,7 @@
 | `ListDevices` | 设备下拉与设备管理分页，按设备表分页并回填关联点位数 | 设备筛选、分项计量 |
 | `CreateImportTask` | 创建设备表/点表台账异步导入任务（下载地址支持网关与 OSS） | 导入中心 |
 | `ListImportTasks` | 分页查询导入任务状态、统计与失败原因 | 导入中心 |
-| `CreateExportTask` | 创建设备表/点表台账异步导出任务（XLSX/CSV，流式写共享卷文件） | 下载中心 |
+| `CreateExportTask` | 创建设备表/点表台账异步导出任务（XLSX/CSV，默认 CSV，流式写共享卷文件） | 下载中心 |
 | `ListExportTasks` | 分页查询导出任务状态、进度与导出文件信息 | 下载中心 |
 | `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
 | `DescribeTable` | 单张超表的列/标签、业务注释与 CREATE STABLE | SQL 管理器表详情 |
@@ -1137,7 +1137,7 @@ INTERVAL(1n);
 
 用于把关系库中的设备表台账（`iec_device`）与点表台账（`iec_device_point_mapping`）异步导出为可直接回填的台账文件：
 
-1. 调用 `CreateExportTask`，传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（`LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，未指定默认 XLSX）与可选的 `filter`（筛选字段与 `ListPoints` / `ListDevices` 一致，省略时导出全部数据）。接口立即返回 `ExportTaskItem`（初始 `PENDING`），任务在接收请求的 `iecscope` 实例内后台执行；每个进程固定单 worker 串行导出，队列满时立即返回错误并将任务标记失败，不阻塞创建接口。
+1. 调用 `CreateExportTask`，传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（支持 `LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，未指定默认 CSV）与可选的 `filter`（筛选字段与 `ListPoints` / `ListDevices` 一致，省略时导出全部数据）。接口立即返回 `ExportTaskItem`（初始 `PENDING`），任务在接收请求的 `iecscope` 实例内后台执行；每个进程固定单 worker 串行导出，队列满时立即返回错误并将任务标记失败，不阻塞创建接口。
 2. 调用 `ListExportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED`）、`total`、`exported`、`file_size`、`file_path`、`expires_at`、`duration_ms`（处理耗时毫秒）与 `error_message`。`RUNNING` 时按批刷新 `exported`，轮询即可获取实时进度。
 3. 导出完成后 `file_path` 为相对路径（`iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），前端用 Basic 凭据调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址再下载；opengtw `File.SharedDownloadPrefixes` 默认放行公共前缀 `iecscope/tmp/exports`、`iecscope/import-sources`。`File.RootPath` 与 `Export.RootPath` 默认均为 `/opt/nfs`，需挂载同一宿主机卷。
 
