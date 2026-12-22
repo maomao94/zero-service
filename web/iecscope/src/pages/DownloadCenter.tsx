@@ -326,7 +326,10 @@ export function DownloadCenterPage(props: Props) {
         }
         if (status === ExportTaskStatus.RUNNING) {
           const percent = computeProgressPercent(exported, totalRows)
-          const meta = `导出中 · ${countText(exported)}${totalRows > 0 ? ` / ${countText(totalRows)}` : ''} 行`
+          const generatingFile = totalRows > 0 && exported >= totalRows
+          const meta = generatingFile
+            ? '正在生成文件，请稍候...'
+            : `导出中 · ${countText(exported)}${totalRows > 0 ? ` / ${countText(totalRows)}` : ''} 行`
           if (percent === null) {
             return (
               <TaskProgress
