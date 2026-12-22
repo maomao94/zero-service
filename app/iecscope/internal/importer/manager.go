@@ -310,21 +310,29 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 		result.ErrorFilePath = errorPath
 		return result
 	}
-	handleImportErr := func(ledgerName string, importErr error) model.ImportTaskResult {
+	handleImportErr := func(ledgerName string, stats model.ImportProgress, importErr error) model.ImportTaskResult {
 		errorFile.Discard()
+		withStats := func(result model.ImportTaskResult) model.ImportTaskResult {
+			result.Total = stats.Total
+			result.Created = stats.Created
+			result.Updated = stats.Updated
+			result.Skipped = stats.Skipped
+			result.Ignored = stats.Ignored
+			return result
+		}
 		if errorFileErr != nil {
 			logx.WithContext(ctx).Errorf("save import error file failed: %v", errorFileErr)
-			return fail("保存问题明细文件失败，请稍后重试或联系管理员")
+			return withStats(fail("保存问题明细文件失败，请稍后重试或联系管理员"))
 		}
 		var validationErr *model.ImportValidationError
 		if errors.As(importErr, &validationErr) {
-			return fail(validationErr.Error())
+			return withStats(fail(validationErr.Error()))
 		}
 		logx.WithContext(ctx).Errorf("import %s failed: %v", ledgerName, importErr)
 		if ledgerName == "devices" {
-			return fail("写入设备关系库失败，请稍后重试或联系管理员")
+			return withStats(fail("写入设备关系库失败，请稍后重试或联系管理员"))
 		}
-		return fail("写入点位映射关系库失败，请稍后重试或联系管理员")
+		return withStats(fail("写入点位映射关系库失败，请稍后重试或联系管理员"))
 	}
 
 	switch task.LedgerType {
@@ -341,7 +349,10 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 				}, reject)
 			}, callbacks)
 		if importErr != nil {
-			return handleImportErr("devices", importErr)
+			if stats.Created+stats.Updated > 0 {
+				m.enqueueCacheClear(task.Id, nil, deviceInfoValues(deviceCache))
+			}
+			return handleImportErr("devices", stats, importErr)
 		}
 		return success(stats, nil, deviceInfoValues(deviceCache))
 
@@ -361,7 +372,10 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 				}, reject)
 			}, callbacks)
 		if importErr != nil {
-			return handleImportErr("point mappings", importErr)
+			if stats.Created+stats.Updated > 0 {
+				m.enqueueCacheClear(task.Id, stringSetValues(pointCache), nil)
+			}
+			return handleImportErr("point mappings", stats, importErr)
 		}
 		return success(stats, stringSetValues(pointCache), nil)
 

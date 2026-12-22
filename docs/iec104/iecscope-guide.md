@@ -1087,7 +1087,7 @@ INTERVAL(1n);
 - 点表台账的业务类型编码（除 `__unassigned__` 外）必须在 `iec_business_type` 中已配置且启用；设备ID 非未分配时必须在同场站设备表中存在。
 - 支持 `.xlsx` 与 `.csv`（UTF-8 / GB18030），XLSX 使用 excelize 流式读取第一个工作表；下载后按行流式解析、每 500 行批量 upsert，不一次性载入整表行数据；同文件内重复业务键按最后一行覆盖并计入 `skipped`。
 - 单行解析失败或点表设备/业务类型校验失败会跳过该行并计入 `ignored`，问题行按模板列 + `行号` + `错误原因` 写入问题明细 `.xlsx`；任务成功后 `error_file_path` 为相对路径（如 `iecscope/tmp/exports/import-errors/<yyyymmdd>/<taskId>-error.xlsx`，无忽略行时为空），前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址，再访问返回的 `url` 下载。问题文件写入与 `opengtw` 相同的映射卷（`Import.RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/exports`），部署时需给 `iecscope` 容器挂载与 `opengtw` `File.RootPath` 相同的宿主机目录。
-- 有效行写入按 500 行批量 upsert、单事务提交；文件结构错误、问题文件写入失败或数据库错误仍会使任务失败并整体回滚，`error_message` 给出原因。
+- 有效行写入按 500 行批量 upsert、每批独立事务提交；数据库错误或文件结构/解析错误只回滚当前失败批次，此前已提交批次的数据与统计保留，任务标记失败并在 `error_message` 给出原因；问题文件写入失败同样不会回滚已提交批次。
 - 导入/导出任务列表返回 `duration_ms`（开始处理到完成时间，毫秒；未完成为 0），前端任务列表展示「耗时」列；运行中任务的秒数不计入该字段，待任务完成或失败后固定。
 - 导入成功后不删除归档源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；所有 `http/https` 台账地址均由后台统一流式下载归档到共享卷 `iecscope/tmp/exports/import-sources/<yyyymmdd>/<taskId>.<ext>`（`Import.PathPrefix` 默认 `iecscope/tmp/exports`、`Import.RootPath` 默认 `/opt/nfs`）后回写 `source_file_path` 并解析该归档文件，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 流式下载（`Download` 返回 `io.ReadCloser`），边下载边写入目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；仅允许 `http/https` 绝对地址，保留大小限制、超时与禁止重定向。问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除并清空任务路径。
 - 导入成功后，后台异步按更新设备清理 `ieccaller` 设备关联点位缓存、按更新点位清理点位缓存（单分片独立超时，失败仅记录日志，不阻塞任务完成）；`ieccaller` 在集群模式下会继续广播各实例，清理能力依赖 `IecCallerConf` 配置。
@@ -1129,7 +1129,7 @@ INTERVAL(1n);
 
 - 全空行直接跳过，不计入 `ignored` 也不写入问题明细；全部数据行都校验失败时任务仍可标记成功，仅 `ignored` 计数并输出问题明细文件。
 - 同文件内重复业务键（设备表 `场站 + 设备ID`、点表 `link_id + COA + IOA`）保留最后一行，其余行计入 `skipped`，不写入问题明细。
-- 文件结构错误（非 `.xlsx`/`.csv`、XLSX 损坏、前 10 个非空行内找不到有效表头或缺少必填列、没有有效数据行、超过 `Import.MaxRows`、CSV 格式或编码无法识别）、问题明细文件写入/保存失败或数据库写入失败会使整个任务失败并回滚，不会生成问题明细文件。
+- 文件结构错误（非 `.xlsx`/`.csv`、XLSX 损坏、前 10 个非空行内找不到有效表头或缺少必填列、没有有效数据行、超过 `Import.MaxRows`、CSV 格式或编码无法识别）、问题明细文件写入/保存失败或数据库写入失败会使任务失败，不生成问题明细文件；无论数据库错误还是文件结构/解析错误，都只回滚当前失败批次，此前已提交批次的数据与统计保留，可通过重新导入同一文件幂等补齐。
 
 ## 下载中心接口
 
