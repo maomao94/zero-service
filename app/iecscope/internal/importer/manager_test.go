@@ -644,7 +644,7 @@ func TestManagerClearsCacheAsyncWithoutBlockingTaskFinish(t *testing.T) {
 	}
 }
 
-func TestManagerRollsBackWhenErrorFileSaveFails(t *testing.T) {
+func TestManagerKeepsCommittedRowsWhenErrorFileSaveFails(t *testing.T) {
 	db := newImporterTestDB(t)
 	ctx := context.Background()
 	taskStore := model.NewIecImportTaskStore(db)
@@ -686,12 +686,15 @@ func TestManagerRollsBackWhenErrorFileSaveFails(t *testing.T) {
 	if finished.Status != model.ImportTaskStatusFailed || !strings.Contains(finished.ErrorMessage.String, "保存问题明细文件失败") {
 		t.Fatalf("finished task = %+v", finished)
 	}
+	if finished.Total != 2 || finished.Created != 1 || finished.Ignored != 1 {
+		t.Fatalf("finished task stats = %+v, want committed batch stats retained", finished)
+	}
 	var count int64
 	if err := db.Model(&model.IecDevice{}).Count(&count).Error; err != nil {
 		t.Fatalf("count devices: %v", err)
 	}
-	if count != 0 {
-		t.Fatalf("device count = %d, want 0 after rollback", count)
+	if count != 1 {
+		t.Fatalf("device count = %d, want 1 from committed batch", count)
 	}
 }
 

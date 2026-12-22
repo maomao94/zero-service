@@ -9,7 +9,6 @@ import (
 	"zero-service/common/gormx"
 	"zero-service/common/iec104/util"
 
-	"github.com/doug-martin/goqu/v9"
 	"gorm.io/gorm"
 )
 
@@ -77,7 +76,7 @@ type ImportIssue struct {
 type ImportCallbacks struct {
 	OnIssue    func(ImportIssue) error
 	OnProgress func(ImportProgress)
-	// OnBeforeCommit 在全部批次写入完成、事务提交前调用；返回错误会使导入整体回滚。
+	// OnBeforeCommit 在全部批次提交完成后调用；返回错误会使任务失败，但已提交批次保留。
 	OnBeforeCommit func() error
 }
 
@@ -106,9 +105,10 @@ type importAbortError struct {
 func (e *importAbortError) Error() string { return e.err.Error() }
 func (e *importAbortError) Unwrap() error { return e.err }
 
-// importStream 流式批量导入的公共骨架：边解析边按批过滤、去重并写入，整个导入在同一事务内完成。
+// importStream 流式批量导入的公共骨架：边解析边按批过滤、去重并写入，每批独立事务提交。
 // 单行非法数据通过 reject 或 filter 跳过并计入 Ignored，不会中断其他有效行；
 // 同批重复业务键保留最后一行；跨批重复业务键仍按最后一行刷新数据，但所有重复行都计入 Skipped。
+// 某批数据库错误只回滚当前批并终止导入，此前已提交批次的数据和统计保留。
 // 仅文件结构、解析格式或数据库错误会返回 error 并使任务失败。
 func importStream[T any, K comparable](
 	ctx context.Context,
@@ -120,15 +120,19 @@ func importStream[T any, K comparable](
 	if source == nil {
 		return stats, nil
 	}
-	err = db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		seen := make(map[K]struct{})
-		batch := make([]T, 0, importBatchSize)
-		processed := 0
+	seen := make(map[K]struct{})
+	batch := make([]T, 0, importBatchSize)
+	processed := 0
+	var pendingIgnored int64
 
-		flush := func() error {
-			if len(batch) == 0 && processed == 0 {
-				return nil
-			}
+	flush := func() error {
+		if len(batch) == 0 && processed == 0 {
+			return nil
+		}
+		batchStats := stats
+		batchStats.Ignored += pendingIgnored
+		batchSeen := make([]K, 0, len(batch))
+		txErr := db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 			validRows := batch
 			if options.filter != nil && len(batch) > 0 {
 				filtered, issues, filterErr := options.filter(tx, batch)
@@ -141,7 +145,7 @@ func importStream[T any, K comparable](
 							return issueErr
 						}
 					}
-					stats.Ignored++
+					batchStats.Ignored++
 				}
 				validRows = filtered
 			}
@@ -152,71 +156,78 @@ func importStream[T any, K comparable](
 					return prepareErr
 				}
 				for i, key := range keys {
-					stats.Skipped += duplicateCounts[i]
+					batchStats.Skipped += duplicateCounts[i]
 					if _, seenBefore := seen[key]; seenBefore {
 						// 该批次已按最后一行刷新，但相对更早批次仍属于重复行。
-						stats.Skipped++
+						batchStats.Skipped++
 						continue
 					}
-					seen[key] = struct{}{}
+					batchSeen = append(batchSeen, key)
 					if _, exists := existing[key]; exists {
-						stats.Updated++
+						batchStats.Updated++
 					} else {
-						stats.Created++
+						batchStats.Created++
 					}
 				}
 			}
-			batch = batch[:0]
-			processed = 0
-			stats.Total = stats.Created + stats.Updated + stats.Skipped + stats.Ignored
-			if callbacks.OnProgress != nil {
-				callbacks.OnProgress(stats)
-			}
+			return nil
+		})
+		if txErr != nil {
+			return txErr
+		}
+		for _, key := range batchSeen {
+			seen[key] = struct{}{}
+		}
+		stats = batchStats
+		batch = batch[:0]
+		processed = 0
+		pendingIgnored = 0
+		stats.Total = stats.Created + stats.Updated + stats.Skipped + stats.Ignored
+		if callbacks.OnProgress != nil {
+			callbacks.OnProgress(stats)
+		}
+		return nil
+	}
+	emit := func(row T) error {
+		batch = append(batch, row)
+		processed++
+		if processed < importBatchSize {
 			return nil
 		}
-		emit := func(row T) error {
-			batch = append(batch, row)
-			processed++
-			if processed < importBatchSize {
-				return nil
+		if flushErr := flush(); flushErr != nil {
+			return &importAbortError{err: flushErr}
+		}
+		return nil
+	}
+	reject := func(issue ImportIssue) error {
+		if callbacks.OnIssue != nil {
+			if issueErr := callbacks.OnIssue(issue); issueErr != nil {
+				return &importAbortError{err: issueErr}
 			}
+		}
+		pendingIgnored++
+		processed++
+		if processed >= importBatchSize {
 			if flushErr := flush(); flushErr != nil {
 				return &importAbortError{err: flushErr}
 			}
-			return nil
-		}
-		reject := func(issue ImportIssue) error {
-			if callbacks.OnIssue != nil {
-				if issueErr := callbacks.OnIssue(issue); issueErr != nil {
-					return &importAbortError{err: issueErr}
-				}
-			}
-			stats.Ignored++
-			processed++
-			if processed >= importBatchSize {
-				if flushErr := flush(); flushErr != nil {
-					return &importAbortError{err: flushErr}
-				}
-			}
-			return nil
-		}
-		if srcErr := source(emit, reject); srcErr != nil {
-			var abort *importAbortError
-			if errors.As(srcErr, &abort) {
-				return abort.err
-			}
-			return &ImportValidationError{Message: srcErr.Error()}
-		}
-		if flushErr := flush(); flushErr != nil {
-			return flushErr
-		}
-		if callbacks.OnBeforeCommit != nil {
-			return callbacks.OnBeforeCommit()
 		}
 		return nil
-	})
-	if err != nil {
-		return ImportProgress{}, err
+	}
+	if srcErr := source(emit, reject); srcErr != nil {
+		var abort *importAbortError
+		if errors.As(srcErr, &abort) {
+			return stats, abort.err
+		}
+		return stats, &ImportValidationError{Message: srcErr.Error()}
+	}
+	if flushErr := flush(); flushErr != nil {
+		return stats, flushErr
+	}
+	if callbacks.OnBeforeCommit != nil {
+		if commitErr := callbacks.OnBeforeCommit(); commitErr != nil {
+			return stats, commitErr
+		}
 	}
 	return stats, nil
 }
@@ -292,8 +303,7 @@ type batchUpdateColumn[T any] struct {
 	value func(T) any
 }
 
-// batchUpdateByID 使用 CASE id WHEN ... 批量更新，兼容 openGauss/MySQL/PostgreSQL/SQLite。
-// 更新表达式由 goqu 生成，最终通过 GORM 标准 Updates 链路执行，保留日志、脱敏和追踪配置。
+// batchUpdateByID 按主键批量更新多行，底层根据数据库方言分发到对应的批量更新 SQL 模板。
 // model 与 column.name 仅接受代码内常量，不能传入外部输入。
 func batchUpdateByID[T any](
 	tx *gorm.DB,
@@ -307,33 +317,18 @@ func batchUpdateByID[T any](
 	if len(updates) == 0 {
 		return nil
 	}
-	updatesBySet := make(map[string]any, len(columns)+4)
-	for _, column := range columns {
-		caseExpr := goqu.Case().Value(goqu.C("id"))
-		for _, update := range updates {
-			caseExpr = caseExpr.When(idOf(update), column.value(update))
-		}
-		caseExpr = caseExpr.Else(goqu.C(column.name))
-		exprSQL, args, err := dbx.GoquExpressionSQL(tx, caseExpr)
-		if err != nil {
-			return err
-		}
-		updatesBySet[column.name] = gorm.Expr(exprSQL, args...)
+	updateColumns := make([]dbx.BatchUpdateColumn[T], len(columns))
+	for i, column := range columns {
+		updateColumns[i] = dbx.BatchUpdateColumn[T]{Name: column.name, Value: column.value}
 	}
+	fixed := make([]dbx.BatchUpdateSet, 0, 4)
 	if operator != "" {
-		updatesBySet["update_user"] = operator
+		fixed = append(fixed, dbx.BatchUpdateSet{Name: "update_user", Value: operator})
 	}
-	updatesBySet["update_time"] = now
-	updatesBySet["is_deleted"] = 0
-	updatesBySet["delete_time"] = nil
-
-	ids := make([]string, 0, len(updates))
-	for _, update := range updates {
-		ids = append(ids, idOf(update))
-	}
-	return tx.Unscoped().
-		Session(&gorm.Session{SkipHooks: true}).
-		Model(model).
-		Where("id IN ?", ids).
-		Updates(updatesBySet).Error
+	fixed = append(fixed,
+		dbx.BatchUpdateSet{Name: "update_time", Value: now},
+		dbx.BatchUpdateSet{Name: "is_deleted", Value: 0},
+		dbx.BatchUpdateSet{Name: "delete_time", Value: nil},
+	)
+	return dbx.BatchUpdateByID(tx, model, updates, idOf, updateColumns, fixed)
 }

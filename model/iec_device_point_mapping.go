@@ -982,7 +982,8 @@ func (s *DevicePointMappingStore) ImportPointMappings(ctx context.Context, rows 
 }
 
 // ImportPointMappingsStream 流式批量刷新点位映射：边解析边按 500 行分批校验设备并 upsert。
-// 单行格式错误或跨行校验失败的行会被跳过并计入 Ignored，数据库写入失败仍整体回滚。
+// 单行格式错误或跨行校验失败的行会被跳过并计入 Ignored；每批独立事务提交，
+// 数据库写入失败只回滚当前批并保留已提交批次数与统计。
 func (s *DevicePointMappingStore) ImportPointMappingsStream(ctx context.Context, operator string, source func(emit func(PointImportRow) error, reject func(ImportIssue) error) error, callbacks ImportCallbacks) (ImportProgress, error) {
 	operator = strings.TrimSpace(operator)
 	return importStream(ctx, s.db, source, importStreamOptions[PointImportRow, importingPointKey]{

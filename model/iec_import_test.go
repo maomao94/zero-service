@@ -129,6 +129,94 @@ func TestImportDevicesRollsBackAndWrapsSourceError(t *testing.T) {
 	}
 }
 
+func TestImportDevicesBatchCommitKeepsPriorBatchesAndStats(t *testing.T) {
+	db := newImportTestDB(t)
+	ctx := context.Background()
+	store := NewIecDeviceStore(db)
+
+	createCalls := 0
+	if err := db.Callback().Create().Before("gorm:create").Register("test:fail_second_device_batch", func(tx *gorm.DB) {
+		if tx.Statement.Table != "iec_device" {
+			return
+		}
+		createCalls++
+		if createCalls == 2 {
+			tx.AddError(errors.New("模拟第二批写入失败"))
+		}
+	}); err != nil {
+		t.Fatalf("register create callback: %v", err)
+	}
+
+	var progressList []ImportProgress
+	stats, err := store.ImportDevicesStream(ctx, "app_test", func(emit func(DeviceImportRow) error, reject func(ImportIssue) error) error {
+		for i := 0; i < 500; i++ {
+			if emitErr := emit(DeviceImportRow{Station: "S1", DeviceID: fmt.Sprintf("D%04d", i), DeviceName: "设备", DeptCode: "dept-1"}); emitErr != nil {
+				return emitErr
+			}
+		}
+		// 第二批 499 条有效 + 1 条忽略行，该批写入失败时这些统计都不应计入。
+		for i := 500; i < 999; i++ {
+			if emitErr := emit(DeviceImportRow{Station: "S1", DeviceID: fmt.Sprintf("D%04d", i), DeviceName: "设备", DeptCode: "dept-1"}); emitErr != nil {
+				return emitErr
+			}
+		}
+		return reject(ImportIssue{RowNumber: 1002, Reason: "模拟非法行"})
+	}, ImportCallbacks{
+		OnIssue: func(ImportIssue) error { return nil },
+		OnProgress: func(progress ImportProgress) {
+			progressList = append(progressList, progress)
+		},
+	})
+	if err == nil || !strings.Contains(err.Error(), "模拟第二批写入失败") {
+		t.Fatalf("err = %v, want second batch error", err)
+	}
+	if stats.Created != 500 || stats.Updated != 0 || stats.Ignored != 0 || stats.Skipped != 0 || stats.Total != 500 {
+		t.Fatalf("stats = %+v, want only first committed batch stats", stats)
+	}
+	if len(progressList) != 1 || progressList[0] != (ImportProgress{Total: 500, Created: 500}) {
+		t.Fatalf("progress = %+v, want one committed batch progress", progressList)
+	}
+	var count int64
+	if err := db.Model(&IecDevice{}).Where("station = ?", "S1").Count(&count).Error; err != nil {
+		t.Fatalf("count devices: %v", err)
+	}
+	if count != 500 {
+		t.Fatalf("device count = %d, want 500 from committed first batch", count)
+	}
+}
+
+func TestImportDevicesPreservesCommittedStatsOnSourceError(t *testing.T) {
+	db := newImportTestDB(t)
+	ctx := context.Background()
+	store := NewIecDeviceStore(db)
+
+	stats, err := store.ImportDevicesStream(ctx, "app_test", func(emit func(DeviceImportRow) error, reject func(ImportIssue) error) error {
+		for i := 0; i < 500; i++ {
+			if emitErr := emit(DeviceImportRow{Station: "S1", DeviceID: fmt.Sprintf("D%04d", i), DeviceName: "设备", DeptCode: "dept-1"}); emitErr != nil {
+				return emitErr
+			}
+		}
+		return errors.New("第 502 行：设备名称不能为空")
+	}, ImportCallbacks{})
+	if err == nil {
+		t.Fatal("ImportDevicesStream error = nil, want validation error")
+	}
+	var validationErr *ImportValidationError
+	if !errors.As(err, &validationErr) {
+		t.Fatalf("err = %v, want ImportValidationError", err)
+	}
+	if stats.Created != 500 || stats.Total != 500 {
+		t.Fatalf("stats = %+v, want committed first batch stats", stats)
+	}
+	var count int64
+	if err := db.Model(&IecDevice{}).Where("station = ?", "S1").Count(&count).Error; err != nil {
+		t.Fatalf("count devices: %v", err)
+	}
+	if count != 500 {
+		t.Fatalf("device count = %d, want 500 from committed first batch", count)
+	}
+}
+
 func TestImportDevicesReportsProgressPerBatch(t *testing.T) {
 	db := newImportTestDB(t)
 	ctx := context.Background()

@@ -507,7 +507,7 @@ func (s *IecDeviceStore) ImportDevices(ctx context.Context, rows []DeviceImportR
 }
 
 // ImportDevicesStream 流式批量刷新设备表：边解析边按 500 行分批 upsert，内存占用与文件行数无关。
-// 单行格式错误由解析层回调跳过，数据库写入失败仍整体回滚。
+// 单行格式错误由解析层回调跳过；每批独立事务提交，数据库写入失败只回滚当前批并保留已提交批次数与统计。
 func (s *IecDeviceStore) ImportDevicesStream(ctx context.Context, operator string, source func(emit func(DeviceImportRow) error, reject func(ImportIssue) error) error, callbacks ImportCallbacks) (ImportProgress, error) {
 	operator = strings.TrimSpace(operator)
 	return importStream(ctx, s.db, source, importStreamOptions[DeviceImportRow, importingDeviceKey]{
