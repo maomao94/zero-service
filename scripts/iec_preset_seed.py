@@ -876,7 +876,46 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         )
     lines += [
         "",
-        "-- 1. 设备实体：覆盖主设备、部件、测控/保护/计量等不同层级。",
+        "-- 1. 装置（链路）元数据：host/port 统一维护在 iec_link。",
+        "INSERT INTO iec_link",
+        "  (id, create_time, update_time, is_deleted, create_user, update_user, station, link_key, link_id, host, port)",
+        "VALUES",
+        f"  ({sql_quote(uuidv7(0x20000, 'link:' + link_key))}, NOW(), NOW(), 0, 'init104', 'init104', "
+        f"{sql_quote(station)}, {sql_quote(link_key)}, {sql_quote(link_id)}, {sql_quote(host)}, {port})",
+    ]
+    if is_opengauss:
+        lines += [
+            "ON DUPLICATE KEY UPDATE",
+            "  station = EXCLUDED.station,",
+            "  link_key = EXCLUDED.link_key,",
+            "  link_id = EXCLUDED.link_id,",
+            "  host = EXCLUDED.host,",
+            "  port = EXCLUDED.port,",
+        ]
+    elif is_pg:
+        lines += [
+            "ON CONFLICT (link_key) DO UPDATE SET",
+            "  station = EXCLUDED.station,",
+            "  link_id = EXCLUDED.link_id,",
+            "  host = EXCLUDED.host,",
+            "  port = EXCLUDED.port,",
+        ]
+    else:
+        lines += [
+            "ON DUPLICATE KEY UPDATE",
+            "  station = VALUES(station),",
+            "  link_key = VALUES(link_key),",
+            "  link_id = VALUES(link_id),",
+            "  host = VALUES(host),",
+            "  port = VALUES(port),",
+        ]
+    lines += [
+        "  is_deleted = 0,",
+        "  delete_time = NULL,",
+        "  update_time = NOW(),",
+        "  update_user = 'init104';",
+        "",
+        "-- 2. 设备实体：覆盖主设备、部件、测控/保护/计量等不同层级。",
         "INSERT INTO iec_device",
         "  (id, create_time, update_time, is_deleted, create_user, update_user, dept_code, station, device_id, device_name)",
         "VALUES",
@@ -923,7 +962,7 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         drop_temp_sql = ["DROP TEMPORARY TABLE IF EXISTS tmp_104_point_init;"]
         temp_suffix = ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
     lines += [
-        "-- 2. 临时表承载点位预设数据，避免逐条 UPDATE。",
+        "-- 3. 临时表承载点位预设数据，避免逐条 UPDATE。",
         *drop_temp_sql,
         "CREATE TEMPORARY TABLE tmp_104_point_init (",
         "  id VARCHAR(64) NOT NULL PRIMARY KEY,",
@@ -954,19 +993,19 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
     lines.append("")
 
     lines += [
-        "-- 3. 补齐缺失点位映射（已存在的点位不重复插入）。",
+        "-- 4. 补齐缺失点位映射（已存在的点位不重复插入）。",
         "INSERT INTO iec_device_point_mapping",
         "  (id, create_time, update_time, is_deleted, create_user, update_user, dept_code,",
-        "   station, link_key, link_id, host, port, point_id, coa, ioa, device_id, business_type, point_type, point_name, enable_push)",
+        "   station, link_key, link_id, point_id, coa, ioa, device_id, business_type, point_type, point_name, enable_push)",
         "SELECT t.id, NOW(), NOW(), 0, 'init104', 'init104', " + sql_quote(dept_code) + ",",
-        f"       {sql_quote(station)}, {sql_quote(link_key)}, {sql_quote(link_id)}, {sql_quote(host)}, {port},",
+        f"       {sql_quote(station)}, {sql_quote(link_key)}, {sql_quote(link_id)},",
         f"       CONCAT({sql_quote(point_prefix)}, t.ioa), {coa}, t.ioa, t.device_id, t.business_type, t.point_type, t.point_name, 1",
         "FROM tmp_104_point_init t",
         "LEFT JOIN iec_device_point_mapping m",
         f"  ON m.is_deleted = 0 AND m.link_id = {sql_quote(link_id)} AND m.coa = {coa} AND m.ioa = t.ioa",
         "WHERE m.id IS NULL;",
         "",
-        "-- 4. 更新当前测试环境已有点位的点位名称、设备绑定和业务类型。",
+        "-- 5. 更新当前测试环境已有点位的点位名称、设备绑定和业务类型。",
     ]
     if is_pg:
         lines += [
@@ -1007,14 +1046,17 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         ]
     lines += [
         "",
-        "-- 5. 清理临时表。",
+        "-- 6. 清理临时表。",
         *drop_temp_sql,
         "",
         "-- 核对参考：",
-        "-- SELECT COUNT(*) AS points, COUNT(DISTINCT point_name) AS names,",
-        "--        SUM(CASE WHEN device_id = '__unassigned__' THEN 1 ELSE 0 END) AS unassigned",
-        "--   FROM iec_device_point_mapping",
-        f"--  WHERE is_deleted = 0 AND station = {sql_quote(station)} AND link_key = {sql_quote(link_key)};",
+        "-- SELECT l.station, l.link_key, l.link_id, l.host, l.port, COUNT(m.id) AS points,",
+        "--        COUNT(DISTINCT m.point_name) AS names",
+        "--   FROM iec_link l",
+        "--   LEFT JOIN iec_device_point_mapping m",
+        "--     ON m.link_id = l.link_id AND m.is_deleted = 0",
+        f"--  WHERE l.is_deleted = 0 AND l.station = {sql_quote(station)} AND l.link_key = {sql_quote(link_key)}",
+        "--  GROUP BY l.station, l.link_key, l.link_id, l.host, l.port;",
         f"-- SELECT COUNT(*) AS devices FROM iec_device WHERE is_deleted = 0 AND station = {sql_quote(station)};",
     ]
     with open(path, "w") as f:
