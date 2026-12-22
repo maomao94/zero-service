@@ -87,6 +87,8 @@ export function LinkCommandModal(props: Props) {
     setLinksLoading(true)
     void invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
       stationId: props.stationId,
+      pageNum: 1,
+      pageSize: 200,
     })
       .then((res) => {
         const loaded = res.items ?? []

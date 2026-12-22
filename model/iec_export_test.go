@@ -58,12 +58,12 @@ func TestStreamExportUsesIDCursorBatches(t *testing.T) {
 	if deviceRows != 4 || len(deviceBatches) != 2 || deviceBatches[0] != 2 || deviceBatches[1] != 2 {
 		t.Fatalf("device rows=%d batches=%v, want 4 rows in 2+2 batches", deviceRows, deviceBatches)
 	}
+	seedImportLinks(t, db, IecLink{Station: "S1", LinkKey: "link-1", LinkId: "h1", Host: "10.0.0.1", Port: 2404})
 	pointStore := NewDevicePointMappingStore(db)
 	seedPoints := make([]PointImportRow, 0, 3)
 	for i := 1; i <= 3; i++ {
 		seedPoints = append(seedPoints, PointImportRow{
-			Station: "S1", LinkKey: "link-1", LinkID: "h1", Host: "10.0.0.1", Port: 2404,
-			Coa: 1, Ioa: i, DeviceID: "__unassigned__", BusinessType: "__unassigned__",
+			Station: "S1", LinkKey: "link-1", LinkID: "h1", Coa: 1, Ioa: i, DeviceID: "__unassigned__", BusinessType: "__unassigned__",
 		})
 	}
 	if _, _, err := pointStore.ImportPointMappings(ctx, seedPoints, "seed", nil); err != nil {
@@ -95,10 +95,14 @@ func TestExportQuerySubqueriesRespectSoftDelete(t *testing.T) {
 	}
 	linkA, linkB := "link-a", "link-b"
 	linkIDA, linkIDB := util.LinkIDFromKey(linkA), util.LinkIDFromKey(linkB)
+	seedImportLinks(t, db,
+		IecLink{Station: "S1", LinkKey: linkA, LinkId: linkIDA, Host: "10.0.0.1", Port: 2404},
+		IecLink{Station: "S1", LinkKey: linkB, LinkId: linkIDB, Host: "10.0.0.2", Port: 2404},
+	)
 	mappingStore := NewDevicePointMappingStore(db)
 	if _, _, err := mappingStore.ImportPointMappings(ctx, []PointImportRow{
-		{Station: "S1", LinkKey: linkA, LinkID: linkIDA, Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceID: "D1", BusinessType: "__unassigned__", PointName: "温度"},
-		{Station: "S1", LinkKey: linkB, LinkID: linkIDB, Host: "10.0.0.1", Port: 2404, Coa: 2, Ioa: 2, DeviceID: "D1", BusinessType: "__unassigned__", PointName: "开关"},
+		{Station: "S1", LinkKey: linkA, LinkID: linkIDA, Coa: 1, Ioa: 1, DeviceID: "D1", BusinessType: "__unassigned__", PointName: "温度"},
+		{Station: "S1", LinkKey: linkB, LinkID: linkIDB, Coa: 2, Ioa: 2, DeviceID: "D1", BusinessType: "__unassigned__", PointName: "开关"},
 	}, "seed", nil); err != nil {
 		t.Fatalf("seed mappings: %v", err)
 	}

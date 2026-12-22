@@ -64,10 +64,10 @@ func TestParseDeviceLedgerAllowsEmptyDeptCode(t *testing.T) {
 }
 
 func TestParsePointLedgerCSV(t *testing.T) {
-	header := []string{"场站", "装置业务键", "从站IP", "端口", "COA", "IOA", "设备ID", "点位名称", "业务类型编码", "点位类型", "允许推送", "备注", "扩展1", "扩展2", "扩展3", "扩展4", "扩展5", "机构编码"}
-	rowA := []string{"S1", "link-1", "10.0.0.1", "2404", "1", "101", "dev-1", "温度", "telemetry", "短浮点遥测", "0", "备注", "alarm", "", "", "", "", "dept-1"}
-	rowB := []string{"S1", "link-1", "10.0.0.2", "2405", "1", "101", "dev-2", "温度-覆盖", "telemetry", "TYPE_INVALID", "0", "备注", "normal", "", "", "", "", "dept-2"}
-	rowC := []string{"S1", "link-1", "10.0.0.3", "2406", "2", "102", "", "未分配", "", "", "1", "备注", "", "", "", "", "", "dept-3"}
+	header := []string{"场站", "装置业务键", "COA", "IOA", "设备ID", "点位名称", "业务类型编码", "点位类型", "允许推送", "备注", "扩展1", "扩展2", "扩展3", "扩展4", "扩展5", "机构编码"}
+	rowA := []string{"S1", "link-1", "1", "101", "dev-1", "温度", "telemetry", "短浮点遥测", "0", "备注", "alarm", "", "", "", "", "dept-1"}
+	rowB := []string{"S1", "link-1", "1", "101", "dev-2", "温度-覆盖", "telemetry", "TYPE_INVALID", "0", "备注", "normal", "", "", "", "", "dept-2"}
+	rowC := []string{"S1", "link-1", "2", "102", "", "未分配", "", "", "1", "备注", "", "", "", "", "", "dept-3"}
 	csvText := strings.Join(header, ",") + "\n" +
 		strings.Join(rowA, ",") + "\n" +
 		strings.Join(rowB, ",") + "\n" +
@@ -79,7 +79,7 @@ func TestParsePointLedgerCSV(t *testing.T) {
 		t.Fatalf("invalid point type err = %v", err)
 	}
 
-	rowB[9] = "MEASURED_FLOAT"
+	rowB[7] = "MEASURED_FLOAT"
 	csvText = strings.Join(header, ",") + "\n" +
 		strings.Join(rowA, ",") + "\n" +
 		strings.Join(rowB, ",") + "\n" +
@@ -115,8 +115,8 @@ func TestParsePointLedgerCSV(t *testing.T) {
 }
 
 func TestParsePointLedgerRejectsZeroCOA(t *testing.T) {
-	header := "场站,装置业务键,从站IP,端口,COA,IOA\n"
-	csvText := header + "S1,link-1,10.0.0.1,2404,0,101\n"
+	header := "场站,装置业务键,COA,IOA\n"
+	csvText := header + "S1,link-1,0,101\n"
 	var (
 		valid  []model.PointImportRow
 		issues []model.ImportIssue
@@ -319,7 +319,7 @@ func TestFrontendLedgerTemplatesParse(t *testing.T) {
 		fields []string
 	}{
 		{"device-ledger-template.xlsx", deviceLedgerColumns, []string{"station", "deviceId", "deviceName", "deptCode"}},
-		{"point-ledger-template.xlsx", pointLedgerColumns, []string{"station", "linkKey", "host", "port", "coa", "ioa", "deviceId", "pointName", "businessType", "pointType", "enablePush", "description", "ext1", "ext2", "ext3", "ext4", "ext5", "deptCode"}},
+		{"point-ledger-template.xlsx", pointLedgerColumns, []string{"station", "linkKey", "coa", "ioa", "deviceId", "pointName", "businessType", "pointType", "enablePush", "description", "ext1", "ext2", "ext3", "ext4", "ext5", "deptCode"}},
 	}
 	for _, tc := range cases {
 		path := filepath.Join("..", "..", "..", "..", "web", "iecscope", "public", "templates", tc.file)
@@ -396,7 +396,7 @@ func TestParseLedgerHeadersIgnoreRequiredMarker(t *testing.T) {
 	if skipped != 0 || len(deviceRows) != 1 || deviceRows[0].DeviceName != "设备1" {
 		t.Fatalf("device rows=%+v skipped=%d", deviceRows, skipped)
 	}
-	pointCSV := "场站*,装置业务键*,从站IP*,端口*,COA*,IOA*,设备ID\nS1,link-1,10.0.0.1,2404,1,101,dev-1\n"
+	pointCSV := "场站*,装置业务键*,COA*,IOA*,设备ID\nS1,link-1,1,101,dev-1\n"
 	pointRows, skipped, err := ParsePointLedger("point.csv", []byte(pointCSV), 100)
 	if err != nil {
 		t.Fatalf("ParsePointLedger with required marks: %v", err)
@@ -444,15 +444,15 @@ func assertPointTemplateValidations(t *testing.T, data []byte) {
 	for _, dv := range validations {
 		bySqref[dv.Sqref] = dv
 	}
-	if _, ok := bySqref["I2:I1048576"]; ok {
+	if _, ok := bySqref["G2:G1048576"]; ok {
 		t.Fatal("business type column should not have a fixed dropdown validation")
 	}
 	cases := []struct {
 		sqref string
 		want  []string
 	}{
-		{"J2:J1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}},
-		{"K2:K1048576", []string{"是", "否"}},
+		{"H2:H1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}},
+		{"I2:I1048576", []string{"是", "否"}},
 	}
 	for _, tc := range cases {
 		dv, ok := bySqref[tc.sqref]
@@ -468,11 +468,11 @@ func assertPointTemplateValidations(t *testing.T, data []byte) {
 		}
 		for _, option := range got {
 			switch tc.sqref[0] {
-			case 'J':
+			case 'H':
 				if _, err := parsePointTypeCell(option); err != nil {
 					t.Fatalf("point type option %q rejected by parser: %v", option, err)
 				}
-			case 'K':
+			case 'I':
 				if _, err := parseEnablePushCell(option); err != nil {
 					t.Fatalf("enable push option %q rejected by parser: %v", option, err)
 				}

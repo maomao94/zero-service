@@ -24,7 +24,7 @@ func newExportLogicTestContext(t *testing.T) (*svc.ServiceContext, *model.IecExp
 	root := t.TempDir()
 	dsn := "file:" + t.TempDir() + "/exportlogic.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecExportTask{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecExportTask{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()

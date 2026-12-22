@@ -36,8 +36,6 @@ func pointExportRow(mapping model.IecDevicePointMapping) []string {
 	return []string{
 		mapping.Station,
 		mapping.LinkKey,
-		mapping.Host,
-		strconv.Itoa(mapping.Port),
 		strconv.Itoa(mapping.Coa),
 		strconv.Itoa(mapping.Ioa),
 		mapping.DeviceId,

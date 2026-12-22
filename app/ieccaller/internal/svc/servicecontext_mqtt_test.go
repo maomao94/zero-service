@@ -137,7 +137,7 @@ func newTestMappingStore(t *testing.T) (*gormx.DB, *model.DevicePointMappingStor
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/mapping.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -374,8 +374,6 @@ func TestPushASDUDeviceTopicRequiresPointMapping(t *testing.T) {
 			Station:    testStationID,
 			LinkKey:    linkKey,
 			LinkId:     util.LinkIDFromKey(linkKey),
-			Host:       testHost,
-			Port:       testPort,
 			Coa:        1,
 			Ioa:        int(testIoa),
 			DeviceId:   "device-1",

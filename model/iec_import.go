@@ -45,8 +45,6 @@ type PointImportRow struct {
 	Station      string
 	LinkKey      string
 	LinkID       string
-	Host         string
-	Port         int
 	Coa          int
 	Ioa          int
 	PointID      string

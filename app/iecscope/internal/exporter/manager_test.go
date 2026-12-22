@@ -39,7 +39,7 @@ func newExporterTestDB(t *testing.T) *gormx.DB {
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/exporter.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecExportTask{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecExportTask{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -194,8 +194,6 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		Station:      "S1",
 		LinkKey:      linkKey,
 		LinkId:       linkID,
-		Host:         "10.0.0.1",
-		Port:         2404,
 		Coa:          1,
 		Ioa:          101,
 		PointId:      util.PointID(linkID, 1, 101),
@@ -212,8 +210,6 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		Station:    "S1",
 		LinkKey:    linkKey,
 		LinkId:     linkID,
-		Host:       "10.0.0.1",
-		Port:       2404,
 		Coa:        1,
 		Ioa:        102,
 		PointId:    util.PointID(linkID, 1, 102),
@@ -274,9 +270,9 @@ func TestManagerExportsFilteredDeviceAndPointLedgers(t *testing.T) {
 	linkA, linkB, linkC := "link-a", "link-b", "link-c"
 	linkIDA, linkIDB, linkIDC := util.LinkIDFromKey(linkA), util.LinkIDFromKey(linkB), util.LinkIDFromKey(linkC)
 	mappings := []*model.IecDevicePointMapping{
-		{Station: "S1", LinkKey: linkA, LinkId: linkIDA, Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, PointId: util.PointID(linkIDA, 1, 1), DeviceId: "D1", BusinessType: "telemetry", PointType: 7, PointName: model.NullableString("温度"), EnablePush: 1, DeptCode: "dept-1"},
-		{Station: "S1", LinkKey: linkB, LinkId: linkIDB, Host: "10.0.0.2", Port: 2404, Coa: 1, Ioa: 2, PointId: util.PointID(linkIDB, 1, 2), DeviceId: "D2", BusinessType: "telesignal", PointType: 1, PointName: model.NullableString("开关"), EnablePush: 1, DeptCode: "dept-1"},
-		{Station: "S2", LinkKey: linkC, LinkId: linkIDC, Host: "10.0.0.3", Port: 2404, Coa: 1, Ioa: 3, PointId: util.PointID(linkIDC, 1, 3), DeviceId: "D3", BusinessType: "telemetry", PointType: 7, PointName: model.NullableString("温度2"), EnablePush: 1, DeptCode: "dept-2"},
+		{Station: "S1", LinkKey: linkA, LinkId: linkIDA, Coa: 1, Ioa: 1, PointId: util.PointID(linkIDA, 1, 1), DeviceId: "D1", BusinessType: "telemetry", PointType: 7, PointName: model.NullableString("温度"), EnablePush: 1, DeptCode: "dept-1"},
+		{Station: "S1", LinkKey: linkB, LinkId: linkIDB, Coa: 1, Ioa: 2, PointId: util.PointID(linkIDB, 1, 2), DeviceId: "D2", BusinessType: "telesignal", PointType: 1, PointName: model.NullableString("开关"), EnablePush: 1, DeptCode: "dept-1"},
+		{Station: "S2", LinkKey: linkC, LinkId: linkIDC, Coa: 1, Ioa: 3, PointId: util.PointID(linkIDC, 1, 3), DeviceId: "D3", BusinessType: "telemetry", PointType: 7, PointName: model.NullableString("温度2"), EnablePush: 1, DeptCode: "dept-2"},
 	}
 	for _, mapping := range mappings {
 		if err := db.Create(mapping).Error; err != nil {

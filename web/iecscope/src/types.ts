@@ -286,8 +286,6 @@ export interface PointMappingItem {
   stationId: string
   linkKey: string
   linkId: string
-  host: string
-  port: number
   pointId: string
   coa: number
   ioa: number
@@ -731,11 +729,15 @@ export interface TableDetail {
 
 export interface ListStationsReq {
   stationId?: string
+  pageNum?: number
+  pageSize?: number
 }
 
 export interface ListLinksReq {
   stationId?: string
   linkKey?: string
+  pageNum?: number
+  pageSize?: number
 }
 
 export interface GetStationDetailReq {
@@ -947,10 +949,12 @@ export interface ClearStableDataReq {
 
 export interface ListStationsRes {
   items: StationItem[]
+  total: number
 }
 
 export interface ListLinksRes {
   items: LinkItem[]
+  total: number
 }
 
 export type GetStationDetailRes = StationDetail

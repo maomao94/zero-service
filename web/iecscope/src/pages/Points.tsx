@@ -18,6 +18,7 @@ interface Props {
   onError: (message: string) => void
   onOpenImport?: (ledgerType: LedgerType) => void
   onOpenDownloads?: () => void
+  onOpenLinks?: (stationId: string) => void
 }
 
 export function PointsPage(props: Props) {
@@ -60,7 +61,10 @@ export function PointsPage(props: Props) {
 
   async function loadStations() {
     try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
+      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {
+        pageNum: 1,
+        pageSize: 200,
+      })
       setStations(res.items ?? [])
     } catch (error) {
       message.error('加载场站失败')
@@ -75,6 +79,8 @@ export function PointsPage(props: Props) {
     try {
       const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
         stationId,
+        pageNum: 1,
+        pageSize: 200,
       })
       setLinks(res.items ?? [])
     } catch (error) {
@@ -200,9 +206,7 @@ export function PointsPage(props: Props) {
       const targetLink = links.find(l => l.linkId === values.linkId)
       await invoke(props.settings, 'ieccaller.createPointMapping', {
         station: values.station,
-        linkKey: targetLink?.linkKey || values.linkId,
-        host: String(values.host ?? '').trim(),
-        port: values.port,
+        linkKey: values.linkKey || targetLink?.linkKey || values.linkId,
         coa: values.coa,
         ioa: values.ioa,
         pointName: values.pointName?.trim() || undefined,
@@ -234,8 +238,6 @@ export function PointsPage(props: Props) {
       await invoke(props.settings, 'ieccaller.updatePointMapping', {
         id: String(currentRecord.id),
         // 整条表单提交：编辑区字段全部显式传值，留空传空串清空/恢复未分配。
-        host: String(values.host ?? '').trim(),
-        port: values.port,
         pointName: values.pointName || '',
         deviceId: values.deviceId || '',
         businessType: values.businessType || '',
@@ -404,8 +406,6 @@ export function PointsPage(props: Props) {
     setEditMode(true)
     setCurrentRecord(record)
     form.setFieldsValue({
-      host: record.host || '',
-      port: record.port,
       pointName: record.pointName || '',
       deviceId: record.deviceId === UNASSIGNED_CODE ? '' : record.deviceId,
       businessType: record.businessType === UNASSIGNED_CODE ? '' : record.businessType,
@@ -462,20 +462,14 @@ export function PointsPage(props: Props) {
       dataIndex: 'linkKey',
       key: 'linkKey',
       width: 200,
-      render: (text) => <code style={{ fontSize: '12px' }}>{text}</code>,
-    },
-    {
-      title: '从站地址',
-      dataIndex: 'host',
-      key: 'host',
-      width: 150,
-    },
-    {
-      title: '端口',
-      dataIndex: 'port',
-      key: 'port',
-      width: 80,
-      align: 'right',
+      render: (text: string, record) =>
+        props.onOpenLinks ? (
+          <Button type="link" size="small" style={{ padding: 0 }} onClick={() => props.onOpenLinks?.(record.stationId)}>
+            <code style={{ fontSize: '12px' }}>{text}</code>
+          </Button>
+        ) : (
+          <code style={{ fontSize: '12px' }}>{text}</code>
+        ),
     },
     {
       title: 'COA',
@@ -806,6 +800,7 @@ export function PointsPage(props: Props) {
                   stationId={watchedStation}
                   placeholder="选择装置"
                   allowClear
+                  onChangeLink={(link) => form.setFieldValue('linkKey', link?.linkKey || '')}
                 />
               </Form.Item>
               <Space style={{ width: '100%' }} size="large">
@@ -836,27 +831,6 @@ export function PointsPage(props: Props) {
               <div><strong>COA:</strong> {currentRecord?.coa} / <strong>IOA:</strong> {currentRecord?.ioa}</div>
             </div>
           )}
-          <Space style={{ width: '100%' }} size="large">
-            <Form.Item
-              label="从站地址"
-              name="host"
-              rules={[
-                { required: true, whitespace: true, message: '请输入从站地址' },
-                { max: 64, message: '从站地址长度不能超过64个字符' },
-              ]}
-              style={{ marginBottom: 0 }}
-            >
-              <Input placeholder="例如: 192.168.1.100" style={{ width: 200 }} />
-            </Form.Item>
-            <Form.Item
-              label="端口"
-              name="port"
-              rules={[{ required: true, message: '请输入端口' }]}
-              style={{ marginBottom: 0 }}
-            >
-              <InputNumber placeholder="2404" min={1} max={65535} style={{ width: 120 }} />
-            </Form.Item>
-          </Space>
           <Form.Item
             label="点位名称（可选）"
             name="pointName"

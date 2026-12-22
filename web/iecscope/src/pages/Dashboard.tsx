@@ -20,7 +20,10 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   async function load() {
     setLoading(true)
     try {
-      const stns = await invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {})
+      const stns = await invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {
+        pageNum: 1,
+        pageSize: 200,
+      })
       setStations(stns.items ?? [])
       setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
       onError('')

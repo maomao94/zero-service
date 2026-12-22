@@ -19,13 +19,22 @@ func newImportTestDB(t *testing.T) *gormx.DB {
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/import.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&IecDevice{}, &IecDevicePointMapping{}, &IecImportTask{})
+	db.MustAutoMigrate(&IecDevice{}, &IecDevicePointMapping{}, &IecImportTask{}, &IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
 		}
 	})
 	return db
+}
+
+func seedImportLinks(t *testing.T, db *gormx.DB, links ...IecLink) {
+	t.Helper()
+	for i := range links {
+		if err := db.WithContext(context.Background()).Create(&links[i]).Error; err != nil {
+			t.Fatalf("seed link %s: %v", links[i].LinkKey, err)
+		}
+	}
 }
 
 func TestImportDevicesCreatesUpdatesAndRestores(t *testing.T) {
@@ -299,6 +308,7 @@ func TestImportDevicesLookupQueryCountStable(t *testing.T) {
 func TestImportPointMappingsLookupQueryCountStable(t *testing.T) {
 	db := newImportTestDB(t)
 	ctx := context.Background()
+	seedImportLinks(t, db, IecLink{Station: "S1", LinkKey: "link-1", LinkId: "h1", Host: "10.0.0.1", Port: 2404})
 	queryCount := 0
 	db.Callback().Query().After("gorm:query").Register("test:count_point_import_select", func(*gorm.DB) {
 		queryCount++
@@ -310,8 +320,6 @@ func TestImportPointMappingsLookupQueryCountStable(t *testing.T) {
 			Station:      "S1",
 			LinkKey:      "link-1",
 			LinkID:       "h1",
-			Host:         "10.0.0.1",
-			Port:         2404,
 			Coa:          1,
 			Ioa:          i,
 			DeviceID:     "__unassigned__",
@@ -325,8 +333,8 @@ func TestImportPointMappingsLookupQueryCountStable(t *testing.T) {
 	if stats.Created != 501 || stats.Updated != 0 {
 		t.Fatalf("stats = %+v, want created=501", stats)
 	}
-	if queryCount > 2 {
-		t.Fatalf("pre-query count = %d, want <= 2 (one per batch)", queryCount)
+	if queryCount > 4 {
+		t.Fatalf("pre-query count = %d, want <= 4 (constant per batch)", queryCount)
 	}
 }
 
@@ -357,19 +365,23 @@ func TestImportDevicesAndPointsLookupAcrossGroups(t *testing.T) {
 
 	mappingStore := NewDevicePointMappingStore(db)
 	linkA, linkB := util.LinkIDFromKey("link-a"), util.LinkIDFromKey("link-b")
+	seedImportLinks(t, db,
+		IecLink{Station: "S1", LinkKey: "link-a", LinkId: linkA, Host: "10.0.0.1", Port: 2404},
+		IecLink{Station: "S1", LinkKey: "link-b", LinkId: linkB, Host: "10.0.0.2", Port: 2404},
+	)
 	seedPoints := []PointImportRow{
-		{Station: "S1", LinkKey: "link-a", LinkID: linkA, Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "旧点位A1"},
-		{Station: "S1", LinkKey: "link-a", LinkID: linkA, Host: "10.0.0.1", Port: 2404, Coa: 2, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "旧点位A2"},
-		{Station: "S1", LinkKey: "link-b", LinkID: linkB, Host: "10.0.0.2", Port: 2404, Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "旧点位B1"},
+		{Station: "S1", LinkKey: "link-a", LinkID: linkA, Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "旧点位A1"},
+		{Station: "S1", LinkKey: "link-a", LinkID: linkA, Coa: 2, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "旧点位A2"},
+		{Station: "S1", LinkKey: "link-b", LinkID: linkB, Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "旧点位B1"},
 	}
 	if _, _, err := mappingStore.ImportPointMappings(ctx, seedPoints, "seed", nil); err != nil {
 		t.Fatalf("seed points: %v", err)
 	}
 	pointStats, err := mappingStore.ImportPointMappingsStream(ctx, "app_test", sliceImportSource([]PointImportRow{
-		{Station: "S1", LinkKey: "link-a", LinkID: linkA, Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "新点位A1"},
-		{Station: "S1", LinkKey: "link-a", LinkID: linkA, Host: "10.0.0.1", Port: 2404, Coa: 2, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "新点位A2"},
-		{Station: "S1", LinkKey: "link-b", LinkID: linkB, Host: "10.0.0.2", Port: 2404, Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "新点位B1"},
-		{Station: "S1", LinkKey: "link-b", LinkID: linkB, Host: "10.0.0.2", Port: 2404, Coa: 1, Ioa: 2, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "新增点位B2"},
+		{Station: "S1", LinkKey: "link-a", LinkID: linkA, Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "新点位A1"},
+		{Station: "S1", LinkKey: "link-a", LinkID: linkA, Coa: 2, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "新点位A2"},
+		{Station: "S1", LinkKey: "link-b", LinkID: linkB, Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "新点位B1"},
+		{Station: "S1", LinkKey: "link-b", LinkID: linkB, Coa: 1, Ioa: 2, DeviceID: "__unassigned__", BusinessType: "__unassigned__", PointName: "新增点位B2"},
 	}), ImportCallbacks{})
 	if err != nil {
 		t.Fatalf("point import: %v", err)
@@ -403,8 +415,6 @@ func TestImportPointMappingsUpsertPreserveAndBulk(t *testing.T) {
 		Station:      "S1",
 		LinkKey:      "link-1",
 		LinkID:       "h1",
-		Host:         "10.0.0.1",
-		Port:         2404,
 		Coa:          1,
 		Ioa:          1,
 		DeviceID:     "__unassigned__",
@@ -417,6 +427,10 @@ func TestImportPointMappingsUpsertPreserveAndBulk(t *testing.T) {
 	}}
 	// LinkID/PointID 实际由 linkKey 推导，这里覆盖为合法值。
 	rows[0].LinkID = "h" + "2p"
+	seedImportLinks(t, db,
+		IecLink{Station: "S1", LinkKey: "link-1", LinkId: rows[0].LinkID, Host: "10.0.0.1", Port: 2404},
+		IecLink{Station: "S1", LinkKey: "bulk-link", LinkId: "hbulk", Host: "10.0.0.3", Port: 2404},
+	)
 	created, updated, err := store.ImportPointMappings(ctx, rows, "app_test", nil)
 	if err != nil {
 		t.Fatalf("ImportPointMappings initial: %v", err)
@@ -438,8 +452,6 @@ func TestImportPointMappingsUpsertPreserveAndBulk(t *testing.T) {
 		Station:      "S1",
 		LinkKey:      "link-1",
 		LinkID:       rows[0].LinkID,
-		Host:         "10.0.0.2",
-		Port:         2405,
 		Coa:          1,
 		Ioa:          1,
 		PointName:    "点位1-改",
@@ -456,7 +468,7 @@ func TestImportPointMappingsUpsertPreserveAndBulk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("find updated mapping: %v", err)
 	}
-	if updatedRow.Host != "10.0.0.2" || updatedRow.Port != 2405 || updatedRow.PointName.String != "点位1-改" {
+	if updatedRow.PointName.String != "点位1-改" {
 		t.Fatalf("updated mapping = %+v", updatedRow)
 	}
 	if updatedRow.PointType != 7 || updatedRow.EnablePush != 0 {
@@ -475,8 +487,6 @@ func TestImportPointMappingsUpsertPreserveAndBulk(t *testing.T) {
 			Station:      "S1",
 			LinkKey:      linkKey,
 			LinkID:       linkID,
-			Host:         "10.0.1.1",
-			Port:         2404,
 			Coa:          1,
 			Ioa:          i + 1,
 			DeviceID:     "__unassigned__",
@@ -511,15 +521,19 @@ func TestImportPointMappingsSkipsInvalidRows(t *testing.T) {
 		t.Fatalf("import device: %v", err)
 	}
 	store := NewDevicePointMappingStore(db)
+	seedImportLinks(t, db,
+		IecLink{Station: "S1", LinkKey: "link-bad", LinkId: util.LinkIDFromKey("link-bad"), Host: "10.0.0.1", Port: 2404},
+		IecLink{Station: "S1", LinkKey: "link-ok", LinkId: util.LinkIDFromKey("link-ok"), Host: "10.0.0.2", Port: 2404},
+	)
 	rows := []PointImportRow{
 		{
 			RowNumber: 2, RawValues: []string{"S1", "link-bad"}, Station: "S1", LinkKey: "link-bad",
-			LinkID: util.LinkIDFromKey("link-bad"), Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1,
+			LinkID: util.LinkIDFromKey("link-bad"), Coa: 1, Ioa: 1,
 			DeviceID: "D404", BusinessType: "telemetry",
 		},
 		{
 			RowNumber: 3, RawValues: []string{"S1", "link-ok"}, Station: "S1", LinkKey: "link-ok",
-			LinkID: util.LinkIDFromKey("link-ok"), Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 2,
+			LinkID: util.LinkIDFromKey("link-ok"), Coa: 1, Ioa: 2,
 			DeviceID: "D1", BusinessType: "telemetry",
 		},
 	}
@@ -675,13 +689,12 @@ func TestImportPointMappingsStoresEmptyDeptCodeAsEmptyString(t *testing.T) {
 	store := NewDevicePointMappingStore(db)
 	linkKey := "link-empty-dept"
 	linkID := util.LinkIDFromKey(linkKey)
+	seedImportLinks(t, db, IecLink{Station: "S1", LinkKey: linkKey, LinkId: linkID, Host: "10.0.0.1", Port: 2404})
 	pointID := util.PointID(linkID, 1, 1)
 	rows := []PointImportRow{{
 		Station:      "S1",
 		LinkKey:      linkKey,
 		LinkID:       linkID,
-		Host:         "10.0.0.1",
-		Port:         2404,
 		Coa:          1,
 		Ioa:          1,
 		PointID:      pointID,

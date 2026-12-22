@@ -48,7 +48,10 @@ export function StationSelect({
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {})
+      const res = await invoke<{ items: StationItem[] }>(settings, 'iecscope.listStations', {
+        pageNum: 1,
+        pageSize: 200,
+      })
       setStations(res.items ?? [])
       fetched.current = true
     } catch (error) {
@@ -107,6 +110,8 @@ export function LinkSelect({
       try {
         const res = await invoke<{ items: LinkItem[] }>(settings, 'iecscope.listLinks', {
           stationId: stationId || undefined,
+          pageNum: 1,
+          pageSize: 200,
         })
         if (!cancelled) setLinks(res.items ?? [])
       } catch (error) {

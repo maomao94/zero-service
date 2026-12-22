@@ -37,6 +37,7 @@ type ServiceContext struct {
 	RelationDB              *gormx.DB
 	BusinessTypeStore       *model.BusinessTypeStore
 	DevicePointMappingStore *model.DevicePointMappingStore
+	IecLinkStore            *model.IecLinkStore
 	IecDeviceStore          *model.IecDeviceStore
 	ImportTaskStore         *model.IecImportTaskStore
 	ImportManager           *importer.Manager
@@ -50,10 +51,11 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	logx.Must(err)
 	relationDB := gormx.MustOpenWithConf(c.DB)
 	if c.Mode == service.DevMode || c.Mode == service.TestMode {
-		relationDB.MustAutoMigrate(&model.IecImportTask{}, &model.IecExportTask{})
+		relationDB.MustAutoMigrate(&model.IecImportTask{}, &model.IecExportTask{}, &model.IecLink{})
 	}
 	businessTypeStore := model.NewBusinessTypeStore(relationDB)
 	devicePointMappingStore := model.NewDevicePointMappingStore(relationDB)
+	iecLinkStore := model.NewIecLinkStore(relationDB)
 	iecDeviceStore := model.NewIecDeviceStore(relationDB)
 	importTaskStore := model.NewIecImportTaskStore(relationDB)
 	exportTaskStore := model.NewIecExportTaskStore(relationDB)
@@ -74,6 +76,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		RelationDB:              relationDB,
 		BusinessTypeStore:       businessTypeStore,
 		DevicePointMappingStore: devicePointMappingStore,
+		IecLinkStore:            iecLinkStore,
 		IecDeviceStore:          iecDeviceStore,
 		ImportTaskStore:         importTaskStore,
 		ImportManager:           importManager,

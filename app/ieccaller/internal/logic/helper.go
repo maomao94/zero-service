@@ -67,8 +67,6 @@ func toPbDevicePointMapping(m *model.IecDevicePointMapping) *ieccaller.PbDeviceP
 		DeptCode:     m.DeptCode,
 		Station:      m.Station,
 		LinkId:       m.LinkId,
-		Host:         m.Host,
-		Port:         int64(m.Port),
 		PointId:      m.PointId,
 		Coa:          int64(m.Coa),
 		Ioa:          int64(m.Ioa),
