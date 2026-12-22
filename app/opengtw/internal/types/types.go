@@ -45,8 +45,9 @@ type DisableAppRequest struct {
 }
 
 type FileDownloadRequest struct {
-	Path   string `form:"path,optional"`   // 上传返回的相对文件路径
-	Ticket string `form:"ticket,optional"` // 临时下载票据
+	Path     string `form:"path,optional"`     // 上传返回的相对文件路径
+	Ticket   string `form:"ticket,optional"`   // 临时下载票据
+	Filename string `form:"filename,optional"` // 可选下载文件名（仅影响 Content-Disposition），不传使用存储文件名
 }
 
 type FileDownloadUrlBatchItem struct {

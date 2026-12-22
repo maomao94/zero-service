@@ -187,7 +187,7 @@ Content-Type: multipart/form-data
 GET /v1/file/download?path=<path>&ticket=<ticket>
 ```
 
-下载接口不校验 Basic，只校验临时票据的 AES-256-GCM 解密认证、有效期及与 `path` 的绑定关系；成功时直接返回文件流，失败返回统一信封。可通过 `File.DownloadUrl` 配置返回的地址前缀（相对路径或完整外网 URL）。
+下载接口不校验 Basic，只校验临时票据的 AES-256-GCM 解密认证、有效期及与 `path` 的绑定关系；成功时直接返回文件流，失败返回统一信封。可通过 `File.DownloadUrl` 配置返回的地址前缀（相对路径或完整外网 URL）。下载接口支持可选查询参数 `filename` 覆盖响应头 `Content-Disposition` 中的下载文件名，会清理路径与控制字符，为空或超过 255 字节时回退存储文件名；导入中心源文件下载使用任务接口返回的 `fileName`。
 
 需要临时下载地址时，调用 `POST /v1/file/download-url`（Basic 鉴权，JSON 传 `path`，不要求 `X-Sign`），网关校验 `path` 位于当前应用目录（`<appId>/`）下或配置的公共共享目录前缀（`File.SharedDownloadPrefixes`，默认 `iecscope/tmp/exports`、`iecscope/import-sources`）下且文件存在，返回 `{path, url, expiresAt}`；随后前端直接访问返回的 `url` 下载文件。
 

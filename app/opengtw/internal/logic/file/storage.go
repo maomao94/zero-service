@@ -100,6 +100,16 @@ func safeExtension(fileName string) string {
 	return ext
 }
 
+// resolveDownloadFileName 优先使用调用方指定的下载文件名，清理路径与控制字符后生效；
+// 为空或超过 255 字节时回退存储文件名，避免异常响应头。
+func resolveDownloadFileName(raw, fallback string) string {
+	name := sanitizeOriginalFileName(raw)
+	if name == "" || len(name) > 255 {
+		return fallback
+	}
+	return name
+}
+
 // resolveStoredPath 把相对路径映射到网关卷内，确保不会通过 .. 或绝对路径逃逸根目录。
 func resolveStoredPath(rootPath, raw string) (string, string, error) {
 	if strings.TrimSpace(rootPath) == "" {
