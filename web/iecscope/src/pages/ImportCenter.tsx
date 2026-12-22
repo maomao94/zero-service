@@ -394,14 +394,14 @@ export function ImportCenterPage(props: Props) {
       title: '创建时间',
       dataIndex: 'createTime',
       key: 'createTime',
-      width: 180,
+      width: 200,
       render: (value: string) => value || '-',
     },
     {
       title: '完成时间',
       dataIndex: 'finishTime',
       key: 'finishTime',
-      width: 180,
+      width: 200,
       render: (value: string) => value || '-',
     },
     {
