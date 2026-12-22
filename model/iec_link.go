@@ -195,6 +195,45 @@ func (s *IecLinkStore) FindByScope(ctx context.Context, stationID, linkKey, link
 	return &link, nil
 }
 
+// CountTotals 统计装置表总装置数与去重场站数。
+func (s *IecLinkStore) CountTotals(ctx context.Context) (stations, links int64, err error) {
+	type totals struct {
+		Stations int64 `gorm:"column:stations"`
+		Links    int64 `gorm:"column:links"`
+	}
+	var row totals
+	if err := s.db.WithContext(ctx).Model(&IecLink{}).
+		Select("COUNT(DISTINCT station) AS stations, COUNT(*) AS links").
+		Scan(&row).Error; err != nil {
+		return 0, 0, err
+	}
+	return row.Stations, row.Links, nil
+}
+
+// CountByStations 按站点统计装置表记录数，返回 station → 装置数。
+func (s *IecLinkStore) CountByStations(ctx context.Context, stationIDs []string) (map[string]int64, error) {
+	out := make(map[string]int64, len(stationIDs))
+	if len(stationIDs) == 0 {
+		return out, nil
+	}
+	type countRow struct {
+		Station string `gorm:"column:station"`
+		Cnt     int64  `gorm:"column:cnt"`
+	}
+	var rows []countRow
+	if err := s.db.WithContext(ctx).Model(&IecLink{}).
+		Select("station, COUNT(*) AS cnt").
+		Where("station IN ?", stationIDs).
+		Group("station").
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.Station] = row.Cnt
+	}
+	return out, nil
+}
+
 // CountByStation 统计指定站点在装置表中的装置数量。
 func (s *IecLinkStore) CountByStation(ctx context.Context, stationID string) (int64, error) {
 	var count int64

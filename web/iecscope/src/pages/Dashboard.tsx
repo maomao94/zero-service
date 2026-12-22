@@ -12,29 +12,24 @@ interface Props {
   onError: (message: string) => void
 }
 
+interface DashboardOverview {
+  stationCount?: number | string
+  linkCount?: number | string
+  pointCount?: number | string
+  deviceCount?: number | string
+  topStations?: StationItem[]
+}
+
 export function Dashboard({ settings, onNavigate, onError }: Props) {
   const [loading, setLoading] = useState(true)
-  const [stations, setStations] = useState<StationItem[]>([])
+  const [overview, setOverview] = useState<DashboardOverview>({})
   const [loadedAt, setLoadedAt] = useState('')
 
   async function load() {
     setLoading(true)
     try {
-      const pageSize = 200
-      const all: StationItem[] = []
-      let page = 1
-      while (true) {
-        const res = await invoke<{ items: StationItem[]; total?: number }>(settings, 'iecscope.listStations', {
-          pageNum: page,
-          pageSize,
-        })
-        const loaded = res.items ?? []
-        all.push(...loaded)
-        const total = res.total ?? all.length
-        if (loaded.length === 0 || all.length >= total) break
-        page += 1
-      }
-      setStations(all)
+      const res = await invoke<DashboardOverview>(settings, 'iecscope.getDashboardOverview', { topN: 10 })
+      setOverview(res ?? {})
       setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
       onError('')
     } catch (error) {
@@ -57,23 +52,37 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     )
   }
 
-  const totalStations = stations.length
-  const totalLinks = stations.reduce((sum, s) => sum + (Number(s.linkCount) || 0), 0)
-  const totalPoints = stations.reduce((sum, s) => sum + (Number(s.pointCount) || 0), 0)
-  const totalDevices = stations.reduce((sum, s) => sum + (Number(s.deviceCount) || 0), 0)
+  const totalStations = Number(overview.stationCount ?? 0)
+  const totalLinks = Number(overview.linkCount ?? 0)
+  const totalPoints = Number(overview.pointCount ?? 0)
+  const totalDevices = Number(overview.deviceCount ?? 0)
+  const topStations = overview.topStations ?? []
+  const topPointSum = topStations.reduce((sum, station) => sum + (Number(station.pointCount) || 0), 0)
+  const otherPointCount = Math.max(totalPoints - topPointSum, 0)
+  const chartLabels = topStations.map((station) => station.stationId)
+  const chartValues = topStations.map((station) => Number(station.pointCount) || 0)
+  if (otherPointCount > 0) {
+    chartLabels.push('其他')
+    chartValues.push(otherPointCount)
+  }
 
-  // 点位类型统计（从站点数据汇总）
+  // 点位规模分布：Top N 场站 + 其他（后端按点位数倒序返回）。
   const stationChartOption = {
-    title: { text: '场站规模分布', left: 'center', top: 10, textStyle: { fontSize: 14 } },
+    title: {
+      text: otherPointCount > 0 ? `场站规模分布（点位数 Top ${topStations.length} + 其他）` : `场站规模分布（点位数 Top ${topStations.length}）`,
+      left: 'center',
+      top: 10,
+      textStyle: { fontSize: 14 },
+    },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
       formatter: '{b}<br/>点位数: {c}',
     },
-    grid: { left: 60, right: 20, bottom: 50, top: 50 },
+    grid: { left: 70, right: 20, bottom: 60, top: 50 },
     xAxis: {
       type: 'category',
-      data: stations.slice(0, 10).map((s) => s.stationId),
+      data: chartLabels,
       axisLabel: { rotate: 30, fontSize: 11 },
     },
     yAxis: {
@@ -84,9 +93,9 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     series: [
       {
         type: 'bar',
-        data: stations.slice(0, 10).map((s) => Number(s.pointCount) || 0),
+        data: chartValues,
         itemStyle: { color: '#1890ff', borderRadius: [4, 4, 0, 0] },
-        barWidth: '50%',
+        barMaxWidth: 80,
       },
     ],
   }

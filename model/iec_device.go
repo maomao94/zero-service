@@ -220,6 +220,15 @@ type DeviceBindingStat struct {
 	BoundDeviceCount int64 `gorm:"column:bound_device_count"`
 }
 
+// CountAll 统计设备表总记录数。
+func (s *IecDeviceStore) CountAll(ctx context.Context) (int64, error) {
+	var count int64
+	if err := s.db.WithContext(ctx).Model(&IecDevice{}).Count(&count).Error; err != nil {
+		return 0, err
+	}
+	return count, nil
+}
+
 // CountByStations 按站点统计设备表记录数，返回 station → 设备数。
 func (s *IecDeviceStore) CountByStations(ctx context.Context, stationIDs []string) (map[string]int64, error) {
 	out := make(map[string]int64, len(stationIDs))

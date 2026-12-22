@@ -5,6 +5,7 @@ import "zero-service/app/iecscope/iecscope"
 // IECScope 网关方法。
 const (
 	MethodIecScopeListStations          = "iecscope.listStations"
+	MethodIecScopeGetDashboardOverview  = "iecscope.getDashboardOverview"
 	MethodIecScopeListLinks             = "iecscope.listLinks"
 	MethodIecScopeGetStationDetail      = "iecscope.getStationDetail"
 	MethodIecScopeGetLinkDetail         = "iecscope.getLinkDetail"
@@ -45,6 +46,7 @@ const (
 func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 	return map[string]Handler{
 		MethodIecScopeListStations:          relay(client.ListStations),
+		MethodIecScopeGetDashboardOverview:  relay(client.GetDashboardOverview),
 		MethodIecScopeListLinks:             relay(client.ListLinks),
 		MethodIecScopeGetStationDetail:      relay(client.GetStationDetail),
 		MethodIecScopeGetLinkDetail:         relay(client.GetLinkDetail),

@@ -24,6 +24,8 @@ option java_outer_classname = "IecScopeProto";
 service IecScope {
   // 站点目录：站点下的装置数与点位数（关系库元数据口径）。
   rpc ListStations(ListStationsReq) returns (ListStationsRes);
+  // 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+  rpc GetDashboardOverview(GetDashboardOverviewReq) returns (GetDashboardOverviewRes);
   // 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
   rpc ListLinks(ListLinksReq) returns (ListLinksRes);
   // 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
@@ -796,6 +798,26 @@ message ListStationsRes {
   repeated StationItem items = 1 [json_name = "items"];
   // 满足条件的站点总数。
   int64 total = 2 [json_name = "total"];
+}
+
+// GetDashboardOverviewReq 大屏概览请求。
+message GetDashboardOverviewReq {
+  // 返回的场站排行数量，默认 10，最大 20。
+  int64 top_n = 1 [json_name = "topN"];
+}
+
+// GetDashboardOverviewRes 大屏概览响应。
+message GetDashboardOverviewRes {
+  // 场站总数（关系库装置表去重场站数）。
+  int64 station_count = 1 [json_name = "stationCount"];
+  // 装置（链路）总数（关系库装置表）。
+  int64 link_count = 2 [json_name = "linkCount"];
+  // 点位总数（关系库点位映射表）。
+  int64 point_count = 3 [json_name = "pointCount"];
+  // 设备总数（关系库设备表）。
+  int64 device_count = 4 [json_name = "deviceCount"];
+  // 按点位数倒序排列的 Top N 场站（同点位数按 stationId 升序）。
+  repeated StationItem top_stations = 5 [json_name = "topStations"];
 }
 
 // ListLinksReq 装置目录请求。

@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	IecScope_ListStations_FullMethodName          = "/iecscope.IecScope/ListStations"
+	IecScope_GetDashboardOverview_FullMethodName  = "/iecscope.IecScope/GetDashboardOverview"
 	IecScope_ListLinks_FullMethodName             = "/iecscope.IecScope/ListLinks"
 	IecScope_GetStationDetail_FullMethodName      = "/iecscope.IecScope/GetStationDetail"
 	IecScope_GetLinkDetail_FullMethodName         = "/iecscope.IecScope/GetLinkDetail"
@@ -78,6 +79,8 @@ const (
 type IecScopeClient interface {
 	// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
 	ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error)
+	// 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+	GetDashboardOverview(ctx context.Context, in *GetDashboardOverviewReq, opts ...grpc.CallOption) (*GetDashboardOverviewRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error)
 	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
@@ -183,6 +186,16 @@ func (c *iecScopeClient) ListStations(ctx context.Context, in *ListStationsReq, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListStationsRes)
 	err := c.cc.Invoke(ctx, IecScope_ListStations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetDashboardOverview(ctx context.Context, in *GetDashboardOverviewReq, opts ...grpc.CallOption) (*GetDashboardOverviewRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDashboardOverviewRes)
+	err := c.cc.Invoke(ctx, IecScope_GetDashboardOverview_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -560,6 +573,8 @@ func (c *iecScopeClient) ClearStableData(ctx context.Context, in *ClearStableDat
 type IecScopeServer interface {
 	// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
 	ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error)
+	// 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+	GetDashboardOverview(context.Context, *GetDashboardOverviewReq) (*GetDashboardOverviewRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error)
 	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
@@ -663,6 +678,9 @@ type UnimplementedIecScopeServer struct{}
 
 func (UnimplementedIecScopeServer) ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListStations not implemented")
+}
+func (UnimplementedIecScopeServer) GetDashboardOverview(context.Context, *GetDashboardOverviewReq) (*GetDashboardOverviewRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDashboardOverview not implemented")
 }
 func (UnimplementedIecScopeServer) ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLinks not implemented")
@@ -804,6 +822,24 @@ func _IecScope_ListStations_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).ListStations(ctx, req.(*ListStationsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetDashboardOverview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDashboardOverviewReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetDashboardOverview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetDashboardOverview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetDashboardOverview(ctx, req.(*GetDashboardOverviewReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1448,6 +1484,10 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListStations",
 			Handler:    _IecScope_ListStations_Handler,
+		},
+		{
+			MethodName: "GetDashboardOverview",
+			Handler:    _IecScope_GetDashboardOverview_Handler,
 		},
 		{
 			MethodName: "ListLinks",

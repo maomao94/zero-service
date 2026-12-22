@@ -65,4 +65,18 @@ func TestUpsertFromClientCreatesAndUpdates(t *testing.T) {
 	if countByStation != 3 {
 		t.Fatalf("CountByStation(S1) = %d, want 3", countByStation)
 	}
+	stations, links, err := store.CountTotals(ctx)
+	if err != nil {
+		t.Fatalf("CountTotals: %v", err)
+	}
+	if stations != 1 || links != 3 {
+		t.Fatalf("CountTotals = (%d,%d), want (1,3)", stations, links)
+	}
+	byStation, err := store.CountByStations(ctx, []string{"S1", "S2"})
+	if err != nil {
+		t.Fatalf("CountByStations: %v", err)
+	}
+	if byStation["S1"] != 3 || byStation["S2"] != 0 {
+		t.Fatalf("CountByStations = %+v, want S1=3 S2=0", byStation)
+	}
 }
