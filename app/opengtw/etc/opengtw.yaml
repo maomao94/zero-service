@@ -52,8 +52,8 @@ SignKeyRevealEnabled: false
 # 生产部署需把宿主机目录挂载到 RootPath；本地开发自动创建目录。
 File:
   RootPath: /opt/nfs
-  # 单文件上限（字节），默认 50 MiB，最大 1023 MiB（上传路由请求体上限 1 GiB）。
-  MaxSize: 52428800
+  # 单文件上限（字节），默认 100 MiB，最大 1023 MiB（上传路由请求体上限 1 GiB）。
+  MaxSize: 104857600
   # 下载临时票据有效期（秒），默认 1 小时；上传接口可通过 ticketTTL 参数自定义。
   TicketTTL: 3600
   # 下载地址前缀：可填相对路径或完整外网地址；默认 /v1/file/download。
