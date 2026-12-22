@@ -81,7 +81,8 @@ func (l *FileDownloadLogic) FileDownload(req *types.FileDownloadRequest, w http.
 	if contentType := mime.TypeByExtension(filepath.Ext(stat.Name())); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
-	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": stat.Name()})
+	downloadName := resolveDownloadFileName(req.Filename, stat.Name())
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": downloadName})
 	if disposition != "" {
 		w.Header().Set("Content-Disposition", disposition)
 	}

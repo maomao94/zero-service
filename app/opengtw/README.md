@@ -26,7 +26,7 @@ GET  /v1/file/download?path=...&ticket=...
 
 `/v1/file/upload` 使用 Basic 鉴权（即使应用开启了 `signRequired` 也不要求 `X-Sign`，便于 multipart 上传），`multipart/form-data` 中传 `file`，可选 `bizType`（默认 `file`）作为业务类型目录，可选 `ticketTTL`（正整数秒，自定义返回下载地址的票据有效期，不传时使用 `File.TicketTTL`；也可通过查询参数 `ticketTTL` 传入）。文件写入网关映射卷的 `<RootPath>/<appId>/<bizType>/<yyyymmdd>/<uuid><ext>`，返回相对路径 `path` 与带临时票据的下载地址 `url`（以及 `expiresAt`）。`RootPath`、单文件大小上限、票据有效期和下载地址前缀见下方 `File` 配置。
 
-`/v1/file/download` 不校验 Basic，只校验 `ticket` 的签名、有效期及与 `path` 的绑定关系；票据过期或不匹配返回参数错误。下载成功直接返回文件流，失败仍返回统一信封。
+`/v1/file/download` 不校验 Basic，只校验 `ticket` 的签名、有效期及与 `path` 的绑定关系；票据过期或不匹配返回参数错误。下载成功直接返回文件流，失败仍返回统一信封；支持可选查询参数 `filename` 覆盖响应头 `Content-Disposition` 中的下载文件名（会清理路径与控制字符，为空或超过 255 字节时回退存储文件名）。
 
 `/v1/file/download-url` 使用 Basic 鉴权，请求体 `{"path":"<appId>/..."}`；只允许申请当前应用目录内的已存在文件，返回相对路径、带临时票据的下载地址及过期时间。`iecscope` 台账问题明细文件与 `opengtw` 共用 `File.RootPath` 映射卷，前端通过本接口换取临时下载地址。
 

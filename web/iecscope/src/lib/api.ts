@@ -130,10 +130,22 @@ export async function uploadFile(settings: Settings, file: File, bizType = 'ledg
 
 // 通过临时 <a> 触发下载：服务端返回 Content-Disposition: attachment，
 // 不会导航当前页，也避免预先 window.open('about:blank') 在下载完成后残留空白标签页。
-export function triggerFileDownload(url: string) {
+// 传入 fileName 时通过 filename 查询参数覆盖服务端下载文件名，兼容前后端不同源场景。
+export function triggerFileDownload(url: string, fileName?: string) {
+  const name = fileName?.trim()
+  let target = url
+  if (name) {
+    try {
+      const parsed = new URL(url, window.location.origin)
+      parsed.searchParams.set('filename', name)
+      target = parsed.toString()
+    } catch {
+      target = url
+    }
+  }
   const link = document.createElement('a')
-  link.href = url
-  link.download = ''
+  link.href = target
+  if (name) link.download = name
   link.rel = 'noopener'
   link.style.display = 'none'
   document.body.appendChild(link)

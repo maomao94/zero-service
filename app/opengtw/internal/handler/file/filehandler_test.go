@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -443,6 +444,60 @@ func TestFileUploadErrors(t *testing.T) {
 			rec := doUploadRequest(t, svcCtx, "app_abc123", body.String(), contentType)
 			if got := decodeEnvelope[any](t, rec).Code; got != int(extproto.Code__1_00_PARAM_INVALID) {
 				t.Fatalf("code = %d", got)
+			}
+		})
+	}
+}
+
+func TestFileDownloadUsesRequestedFilename(t *testing.T) {
+	svcCtx, root := newFileTestContext(t, 1<<20)
+	target := "app_abc123/file/20261222/stored.csv"
+	fullPath := filepath.Join(root, filepath.FromSlash(target))
+	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fullPath, []byte("a,b\n1,2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	signer, err := svcCtx.FileTicketSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := signer.Issue(target, "app_abc123", time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name     string
+		filename string
+		want     string
+	}{
+		{"original filename", "点表台账-20261222.csv", "点表台账-20261222.csv"},
+		{"sanitize traversal", "../../evil.csv", "evil.csv"},
+		{"empty fallback to stored name", "", "stored.csv"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/v1/file/download", nil)
+			q := req.URL.Query()
+			q.Set("path", target)
+			q.Set("ticket", ticket)
+			if tc.filename != "" {
+				q.Set("filename", tc.filename)
+			}
+			req.URL.RawQuery = q.Encode()
+			rec := httptest.NewRecorder()
+			FileDownloadHandler(svcCtx)(rec, req)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+			}
+			_, params, err := mime.ParseMediaType(rec.Header().Get("Content-Disposition"))
+			if err != nil {
+				t.Fatalf("parse Content-Disposition %q: %v", rec.Header().Get("Content-Disposition"), err)
+			}
+			if params["filename"] != tc.want {
+				t.Fatalf("filename = %q, want %q", params["filename"], tc.want)
 			}
 		})
 	}

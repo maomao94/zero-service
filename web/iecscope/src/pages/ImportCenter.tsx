@@ -59,6 +59,15 @@ function countText(value: number | string | undefined): string {
   return Number.isNaN(numeric) ? String(value) : numeric.toLocaleString()
 }
 
+// 导入问题明细固定为 xlsx，以原台账文件名去掉扩展名后追加 -error.xlsx。
+function importErrorFileName(fileName: string | undefined): string | undefined {
+  const name = (fileName ?? '').trim()
+  if (!name) return undefined
+  const dot = name.lastIndexOf('.')
+  const stem = dot > 0 ? name.slice(0, dot) : name
+  return `${stem}-error.xlsx`
+}
+
 // 下载地址与 API 请求使用同一基地址；网关地址留空时由浏览器按当前访问地址解析。
 function resolveDownloadUrl(settings: Settings, raw: string): string {
   if (/^https?:\/\//i.test(raw)) return raw
@@ -200,11 +209,11 @@ export function ImportCenterPage(props: Props) {
     }
   }
 
-  async function handleDownloadFile(relPath: string, label: string) {
+  async function handleDownloadFile(relPath: string, label: string, fileName?: string) {
     try {
       const result = await requestFileDownloadUrl(props.settings, relPath)
       const url = resolveDownloadUrl(props.settings, result.url)
-      triggerFileDownload(url)
+      triggerFileDownload(url, fileName)
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       props.onError(msg)
@@ -242,13 +251,13 @@ export function ImportCenterPage(props: Props) {
       dataIndex: 'sourceFilePath',
       key: 'sourceFilePath',
       width: 90,
-      render: (value: string) => value
+      render: (value: string, task: ImportTaskItem) => value
         ? (
           <Button
             type="link"
             size="small"
             icon={<DownloadOutlined />}
-            onClick={() => void handleDownloadFile(value, '源文件')}
+            onClick={() => void handleDownloadFile(value, '源文件', task.fileName)}
           >
             下载
           </Button>
@@ -359,13 +368,13 @@ export function ImportCenterPage(props: Props) {
       dataIndex: 'errorFilePath',
       key: 'errorFilePath',
       width: 100,
-      render: (value: string) => value
+      render: (value: string, task: ImportTaskItem) => value
         ? (
           <Button
             type="link"
             size="small"
             icon={<DownloadOutlined />}
-            onClick={() => void handleDownloadFile(value, '问题文件')}
+            onClick={() => void handleDownloadFile(value, '问题文件', importErrorFileName(task.fileName))}
           >
             下载
           </Button>
