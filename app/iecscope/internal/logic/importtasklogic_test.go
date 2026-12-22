@@ -222,6 +222,8 @@ func TestDeriveImportFileNameFromURL(t *testing.T) {
 		{name: "url path", url: "https://oss.example.com/bucket/20261221/设备台账.xlsx?signature=abc", want: "设备台账.xlsx"},
 		{name: "gateway path query", url: "https://gateway.example.com/v1/file/download?path=app_123/ledger/20261221/uuid.csv&ticket=secret", want: "uuid.csv"},
 		{name: "encoded url path", url: "https://oss.example.com/bucket/%E8%AE%BE%E5%A4%87%E5%8F%B0%E8%B4%A6.csv", want: "设备台账.csv"},
+		{name: "literal percent sequence is not decoded twice", url: "https://oss.example.com/bucket/100%2520.csv", want: "100%20.csv"},
+		{name: "literal percent sequence in gateway path", url: "https://gateway.example.com/v1/file/download?path=app_123/ledger/100%2520.csv&ticket=secret", want: "100%20.csv"},
 		{name: "trailing slash", url: "https://oss.example.com/bucket/ledger.csv/", want: "ledger.csv"},
 		{name: "no filename", url: "https://example.com/", want: ""},
 		{name: "empty", url: "  ", want: ""},

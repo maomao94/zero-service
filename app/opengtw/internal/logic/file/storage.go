@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"zero-service/app/opengtw/internal/config"
@@ -31,6 +33,23 @@ func normalizeBizType(raw string) (string, error) {
 		return "", fmt.Errorf("bizType 仅允许字母、数字、下划线和短横线")
 	}
 	return bizType, nil
+}
+
+// resolveUploadTicketTTL 解析上传接口自定义票据有效期（秒）；为空时使用默认值。
+func resolveUploadTicketTTL(raw string, defaultTTL int64) (int64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return defaultTTL, nil
+	}
+	ttl, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || ttl <= 0 {
+		return 0, fmt.Errorf("ticketTTL 必须为正整数秒")
+	}
+	const maxDurationTTLSeconds = int64((1<<63 - 1) / int64(time.Second))
+	if ttl > maxDurationTTLSeconds {
+		return 0, fmt.Errorf("ticketTTL 过大")
+	}
+	return ttl, nil
 }
 
 func validSegment(segment string) bool {

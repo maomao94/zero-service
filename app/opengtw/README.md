@@ -23,7 +23,7 @@ POST /v1/file/download-url
 GET  /v1/file/download?path=...&ticket=...
 ```
 
-`/v1/file/upload` 使用 Basic 鉴权（即使应用开启了 `signRequired` 也不要求 `X-Sign`，便于 multipart 上传），`multipart/form-data` 中传 `file`，可选 `bizType`（默认 `file`）作为业务类型目录。文件写入网关映射卷的 `<RootPath>/<appId>/<bizType>/<yyyymmdd>/<uuid><ext>`，返回相对路径 `path` 与带临时票据的下载地址 `url`（以及 `expiresAt`）。`RootPath`、单文件大小上限、票据有效期和下载地址前缀见下方 `File` 配置。
+`/v1/file/upload` 使用 Basic 鉴权（即使应用开启了 `signRequired` 也不要求 `X-Sign`，便于 multipart 上传），`multipart/form-data` 中传 `file`，可选 `bizType`（默认 `file`）作为业务类型目录，可选 `ticketTTL`（正整数秒，自定义返回下载地址的票据有效期，不传时使用 `File.TicketTTL`；也可通过查询参数 `ticketTTL` 传入）。文件写入网关映射卷的 `<RootPath>/<appId>/<bizType>/<yyyymmdd>/<uuid><ext>`，返回相对路径 `path` 与带临时票据的下载地址 `url`（以及 `expiresAt`）。`RootPath`、单文件大小上限、票据有效期和下载地址前缀见下方 `File` 配置。
 
 `/v1/file/download` 不校验 Basic，只校验 `ticket` 的签名、有效期及与 `path` 的绑定关系；票据过期或不匹配返回参数错误。下载成功直接返回文件流，失败仍返回统一信封。
 
@@ -79,7 +79,7 @@ Authorization: Basic base64(AppKey:AppSecret)
 - `JwtAuth.AccessSecret`：管理面 JWT 密钥。
 - `File.RootPath`：网关映射卷根目录，默认 `/opt/nfs`；文件按 `<appId>/<bizType>/<yyyymmdd>/<uuid><ext>` 分目录存放。
 - `File.MaxSize`：单文件大小上限，默认 50 MiB；文件上传路由在契约中单独配置 `maxBytes: 1073741824`（1 GiB）、`timeout: 300s`，调整上限时需同步修改 `opengtw.api`。
-- `File.TicketTTL`：下载临时票据有效期，单位秒，默认 3600。
+- `File.TicketTTL`：下载临时票据有效期，单位秒，默认 3600；上传接口可通过 `ticketTTL` 参数按需申请更长有效期（为正整数秒）。
 - `File.DownloadUrl`：下载地址前缀，默认 `/v1/file/download`；可配置为完整外网 URL。
 - `File.TicketSecret`：票据加密密钥；留空时从 `JwtAuth.AccessSecret` 按用途派生，生产建议独立配置。
 - `MaxBytes`：其余路由沿用全局 1 MiB 上限。

@@ -134,9 +134,6 @@ func importFileNameFromPath(rawPath string) string {
 	if rawPath == "" {
 		return ""
 	}
-	if decoded, err := url.PathUnescape(rawPath); err == nil {
-		rawPath = decoded
-	}
 	rawPath = strings.TrimRight(rawPath, "/\\")
 	name := normalizeImportFileName(rawPath)
 	if name == "" || name == "." || name == ".." {

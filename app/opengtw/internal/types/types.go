@@ -70,7 +70,8 @@ type FileUploadReply struct {
 }
 
 type FileUploadRequest struct {
-	BizType string `form:"bizType,optional"` // 业务类型目录，默认 file
+	BizType   string `form:"bizType,optional"`   // 业务类型目录，默认 file
+	TicketTTL int64  `form:"ticketTTL,optional"` // 可选自定义票据有效期（秒），默认 File.TicketTTL
 }
 
 type GatewayReply struct {

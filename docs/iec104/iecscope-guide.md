@@ -1078,7 +1078,7 @@ INTERVAL(1n);
 
 用于把设备表台账（`iec_device`）与点表台账（`iec_device_point_mapping`）异步导入关系库：
 
-1. 先通过 `opengtw` 的 `POST /v1/file/upload` 上传台账文件，拿到带临时票据的 `url`；若为相对路径，前端按当前网关访问地址拼成 `http/https` 绝对地址（也支持 OSS 等任意外部绝对地址）。
+1. 先通过 `opengtw` 的 `POST /v1/file/upload` 上传台账文件（前端按临时文件保留期传入 `ticketTTL=604800` 申请 7 天有效期的下载票据），拿到带临时票据的 `url`；若为相对路径，前端按当前网关访问地址拼成 `http/https` 绝对地址（也支持 OSS 等任意外部绝对地址）。
 2. 调用 `CreateImportTask`，传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）。`url` 必须为 `http/https` 绝对下载地址；接口立即返回 `ImportTaskItem`（初始 `PENDING`），任务只在当前 `iecscope` 实例内后台执行，统一流式下载到共享卷后再解析；每个 `iecscope` 进程固定单 worker 串行执行大文件导入，本地队列满时立即返回错误并将任务标记失败，不阻塞创建接口。
 3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `RUNNING` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
 

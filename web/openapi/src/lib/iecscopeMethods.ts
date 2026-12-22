@@ -741,7 +741,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('task.finishTime', 'string', '完成时间'),
     ],
     [
-      '流程：先调用 opengtw /v1/file/upload 上传台账文件，将返回的 url 按当前网关访问地址拼成绝对地址后传入本方法；也支持 OSS 等任意 http/https 绝对地址。',
+      '流程：先调用 opengtw /v1/file/upload 上传台账文件（传入 ticketTTL 申请长有效期票据），将返回的 url 按当前网关访问地址拼成绝对地址后传入本方法；也支持 OSS 等任意 http/https 绝对地址。',
       '所有地址均由后台统一流式下载归档到共享卷 iecscope/tmp/exports/import-sources/<yyyymmdd>/<taskId>.<ext> 后回写 sourceFilePath，再解析归档文件。',
       '任务只在接收请求的实例内执行，不依赖节点标识；服务周期扫描超过 StaleAfter（默认 24 小时）未闭环的待处理/运行中任务并置为失败。',
       '导入成功后保留归档源文件与任务表 fileUrl/sourceFilePath 供审计；前端凭 sourceFilePath 调用 /v1/file/download-url 下载原文件。',

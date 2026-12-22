@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +59,10 @@ func (l *FileUploadLogic) FileUpload(req *types.FileUploadRequest) (resp *types.
 	bizType, err := normalizeBizType(bizTypeRaw)
 	if err != nil {
 		return nil, xerrors.New(int(extproto.Code__1_00_PARAM_INVALID), err.Error())
+	}
+	ticketTTLRaw := l.r.URL.Query().Get("ticketTTL")
+	if req != nil && req.TicketTTL != 0 {
+		ticketTTLRaw = strconv.FormatInt(req.TicketTTL, 10)
 	}
 
 	fileCfg := l.svcCtx.Config.File
@@ -135,6 +140,16 @@ func (l *FileUploadLogic) FileUpload(req *types.FileUploadRequest) (resp *types.
 				return nil, xerrors.New(int(extproto.Code__1_00_PARAM_INVALID), parseErr.Error())
 			}
 			bizType = parsed
+		case "ticketTTL":
+			value, readErr := io.ReadAll(io.LimitReader(part, 32))
+			_ = part.Close()
+			if readErr != nil {
+				if isMaxBytesError(readErr) {
+					return nil, xerrors.New(int(extproto.Code__1_00_FILE_TOO_LARGE), "文件过大")
+				}
+				return nil, xerrors.New(int(extproto.Code__1_00_PARAM_INVALID), "解析上传表单失败")
+			}
+			ticketTTLRaw = strings.TrimSpace(string(value))
 		case "file":
 			if foundFile {
 				_ = part.Close()
@@ -165,6 +180,10 @@ func (l *FileUploadLogic) FileUpload(req *types.FileUploadRequest) (resp *types.
 	}
 	if !foundFile {
 		return nil, xerrors.New(int(extproto.Code__1_00_PARAM_MISSING), "缺少上传文件 file")
+	}
+	ttlSeconds, err := resolveUploadTicketTTL(ticketTTLRaw, fileCfg.EffectiveTicketTTL())
+	if err != nil {
+		return nil, xerrors.New(int(extproto.Code__1_00_PARAM_INVALID), err.Error())
 	}
 
 	if err := tmpFile.Close(); err != nil {
@@ -202,7 +221,7 @@ func (l *FileUploadLogic) FileUpload(req *types.FileUploadRequest) (resp *types.
 		l.Errorf("init file ticket signer failed: %v", err)
 		return nil, xerrors.New(int(extproto.Code__1_00_FILE_UPLOAD_FAILED), "生成下载票据失败")
 	}
-	ttl := time.Duration(fileCfg.EffectiveTicketTTL()) * time.Second
+	ttl := time.Duration(ttlSeconds) * time.Second
 	expiresAt := time.Now().Add(ttl)
 	ticket, err := signer.Issue(relPath, appID, expiresAt)
 	if err != nil {

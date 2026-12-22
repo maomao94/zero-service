@@ -178,10 +178,10 @@ curl -sS -X POST http://127.0.0.1:11005/v1/gateway \
 POST /v1/file/upload
 Authorization: Basic ...
 Content-Type: multipart/form-data
-# form 字段：file（必填）、bizType（可选，默认 file）
+# form/query 字段：file（必填）、bizType（可选，默认 file）、ticketTTL（可选，自定义票据有效期秒数）
 ```
 
-响应 `data` 包含：`name`（原始文件名）、`path`（相对存储路径 `<appId>/<bizType>/<yyyymmdd>/<uuid><ext>`）、`bizType`、`size`、`contentType`、`url`（带临时票据的下载地址）和 `expiresAt`（票据过期时间，`yyyy-MM-dd HH:mm:ss`）。
+响应 `data` 包含：`name`（原始文件名）、`path`（相对存储路径 `<appId>/<bizType>/<yyyymmdd>/<uuid><ext>`）、`bizType`、`size`、`contentType`、`url`（带临时票据的下载地址）和 `expiresAt`（票据过期时间，`yyyy-MM-dd HH:mm:ss`）。未传 `ticketTTL` 时使用 `File.TicketTTL`，传入正整数秒可签发更长有效期的临时下载地址，供异步任务排队后继续下载。
 
 ```http
 GET /v1/file/download?path=<path>&ticket=<ticket>
