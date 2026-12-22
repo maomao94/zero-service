@@ -245,15 +245,20 @@ func (s *IecDeviceStore) CountByStations(ctx context.Context, stationIDs []strin
 }
 
 // GetStationDeviceBindingStat 统计单站点设备总数及至少绑定 1 个点位的设备数。
+// device_id 仅在站点内唯一，外层设备查询与子查询均限定同一 station，不跨站匹配。
+// 使用 IN 子查询判断绑定关系，避免 LEFT JOIN DISTINCT 子查询在关系库上触发表连接放大。
 func (s *IecDeviceStore) GetStationDeviceBindingStat(ctx context.Context, stationID string) (DeviceBindingStat, error) {
 	var stat DeviceBindingStat
-	boundMappings := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
-		Select("DISTINCT station, device_id").
+	boundDeviceIDs := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Select("device_id").
 		Where("station = ? AND device_id <> ?", stationID, util.Unassigned)
 	err := s.db.WithContext(ctx).Model(&IecDevice{}).
-		Select("COUNT(*) AS device_count, COALESCE(SUM(CASE WHEN m.device_id IS NULL THEN 0 ELSE 1 END), 0) AS bound_device_count").
-		Joins("LEFT JOIN (?) AS m ON m.station = iec_device.station AND m.device_id = iec_device.device_id", boundMappings).
-		Where("iec_device.station = ?", stationID).
+		Select(
+			"COUNT(*) AS device_count, "+
+				"COALESCE(SUM(CASE WHEN device_id IN (?) THEN 1 ELSE 0 END), 0) AS bound_device_count",
+			boundDeviceIDs,
+		).
+		Where("station = ?", stationID).
 		Find(&stat).Error
 	return stat, err
 }
