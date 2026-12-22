@@ -53,7 +53,7 @@ Import:
   # 导入源文件与问题明细文件相对目录前缀，与导出临时文件共用同一公共目录前缀。
   # 修改该前缀时需同步确保文件下载服务允许申请该公共目录下载地址。
   PathPrefix: iecscope/tmp/exports
-  MaxFileBytes: 52428800
+  MaxFileBytes: 104857600
   DownloadTimeout: 60s
   MaxRows: 200000
   # 超过该时长未闭环的待处理/运行中任务会被周期扫描置为失败。

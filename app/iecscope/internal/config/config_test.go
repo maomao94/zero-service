@@ -20,7 +20,7 @@ Import: {}
 	}
 	if c.Import.RootPath != "/opt/nfs" || c.Import.PathPrefix != "iecscope/tmp/exports" ||
 		c.Import.FileRetention != 7*24*time.Hour || c.Import.MaxRows != 200000 ||
-		c.Import.MaxFileBytes != 52428800 || c.Import.DownloadTimeout != 60*time.Second {
+		c.Import.MaxFileBytes != 104857600 || c.Import.DownloadTimeout != 60*time.Second {
 		t.Fatalf("import defaults = %+v", c.Import)
 	}
 }

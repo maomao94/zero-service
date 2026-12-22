@@ -41,8 +41,8 @@ type ImportConfig struct {
 	RootPath string `json:",default=/opt/nfs"`
 	// PathPrefix 导入源文件与问题明细文件相对目录前缀，默认 iecscope/tmp/exports。
 	PathPrefix string `json:",default=iecscope/tmp/exports"`
-	// MaxFileBytes 单个台账文件下载大小上限（字节），默认 50 MiB。
-	MaxFileBytes int64 `json:",default=52428800"`
+	// MaxFileBytes 单个台账文件下载大小上限（字节），默认 100 MiB。
+	MaxFileBytes int64 `json:",default=104857600"`
 	// DownloadTimeout 下载台账文件的超时时间。
 	DownloadTimeout time.Duration `json:",default=60s"`
 	// MaxRows 单个台账文件允许的最大数据行数。
@@ -71,10 +71,10 @@ func (c ImportConfig) EffectivePathPrefix() string {
 	return strings.TrimSpace(c.PathPrefix)
 }
 
-// EffectiveMaxFileBytes 返回导入文件大小上限，非法值回落到 50 MiB。
+// EffectiveMaxFileBytes 返回导入文件大小上限，非法值回落到 100 MiB。
 func (c ImportConfig) EffectiveMaxFileBytes() int64 {
 	if c.MaxFileBytes <= 0 {
-		return 50 * 1024 * 1024
+		return 100 * 1024 * 1024
 	}
 	return c.MaxFileBytes
 }
