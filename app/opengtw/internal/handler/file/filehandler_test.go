@@ -131,7 +131,7 @@ func doDownloadUrlRequest(t *testing.T, svcCtx *svc.ServiceContext, appID, path 
 func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 	svcCtx, root := newFileTestContext(t, 1<<20)
 	appID := "app_abc123"
-	relPath := appID + "/iecscope/temp/import-errors/20261221/task-error.xlsx"
+	relPath := appID + "/iecscope/tmp/import-errors/20261221/task-error.xlsx"
 
 	fullPath := filepath.Join(root, filepath.FromSlash(relPath))
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
@@ -167,7 +167,7 @@ func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 		{"empty path", appID, "", extproto.Code__1_00_PARAM_MISSING},
 		{"other app path", appID, "app_other/file/a.txt", extproto.Code__1_00_UNAUTHORIZED},
 		{"traversal", appID, appID + "/../app_other/a.txt", extproto.Code__1_00_UNAUTHORIZED},
-		{"not found", appID, appID + "/iecscope/temp/import-errors/not-found.xlsx", extproto.Code__1_00_FILE_NOT_FOUND},
+		{"not found", appID, appID + "/iecscope/tmp/import-errors/not-found.xlsx", extproto.Code__1_00_FILE_NOT_FOUND},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -181,7 +181,7 @@ func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 
 func TestFileDownloadUrlAllowsConfiguredSharedPrefix(t *testing.T) {
 	svcCtx, root := newFileTestContext(t, 1<<20)
-	sharedPath := "iecscope/temp/exports/20261221/设备表台账.csv"
+	sharedPath := "iecscope/tmp/exports/20261221/设备表台账.csv"
 	fullPath := filepath.Join(root, filepath.FromSlash(sharedPath))
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
 		t.Fatal(err)

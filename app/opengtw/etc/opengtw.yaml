@@ -58,9 +58,9 @@ File:
   TicketTTL: 3600
   # 下载地址前缀：可填相对路径或完整外网地址；默认 /v1/file/download。
   DownloadUrl: /v1/file/download
-  # 允许跨应用申请下载地址的公共目录前缀；不配置时默认 iecscope/temp/exports 与 iecscope/import-sources。
+  # 允许跨应用申请下载地址的公共目录前缀；不配置时默认 iecscope/tmp/exports 与 iecscope/import-sources。
   # SharedDownloadPrefixes:
-  #   - iecscope/temp/exports
+  #   - iecscope/tmp/exports
   #   - iecscope/import-sources
   # 票据加密密钥；不配置时从 JwtAuth.AccessSecret 按用途派生，生产可独立配置。
   # TicketSecret: change-me-file-ticket-secret

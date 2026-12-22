@@ -15,7 +15,7 @@ import (
 	"zero-service/model"
 )
 
-func TestManagerArchivesExternalImportSourceToSharedVolume(t *testing.T) {
+func TestManagerArchivesImportSourceToSharedVolume(t *testing.T) {
 	dsn := "file:" + t.TempDir() + "/sourcefile.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
 	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecImportTask{})
@@ -34,23 +34,15 @@ func TestManagerArchivesExternalImportSourceToSharedVolume(t *testing.T) {
 		_, _ = w.Write(csvContent)
 	}))
 	defer external.Close()
-	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.NotFound(w, r)
-	}))
-	defer gateway.Close()
 
-	sourceRoot := t.TempDir()
-	errorRoot := t.TempDir()
+	root := t.TempDir()
 	store := model.NewIecImportTaskStore(db)
 	manager, err := NewManager(config.ImportConfig{
-		DownloadBaseUrl:      gateway.URL,
-		AllowedDownloadHosts: []string{strings.TrimPrefix(external.URL, "http://")},
-		MaxFileBytes:         1 << 20,
-		DownloadTimeout:      5 * time.Second,
-		MaxRows:              1000,
-		ErrorFileRootPath:    errorRoot,
-		SourceFileRootPath:   sourceRoot,
-		SourceFilePathPrefix: "iecscope/import-sources",
+		RootPath:        root,
+		PathPrefix:      "iecscope/test/import",
+		MaxFileBytes:    1 << 20,
+		DownloadTimeout: 5 * time.Second,
+		MaxRows:         1000,
 	}, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
@@ -60,7 +52,6 @@ func TestManagerArchivesExternalImportSourceToSharedVolume(t *testing.T) {
 	task := &model.IecImportTask{
 		CreateUser: "user-1",
 		UpdateUser: "user-1",
-		AppID:      "app_123",
 		LedgerType: model.ImportLedgerTypeDevice,
 		FileName:   "外部设备台账.csv",
 		FileUrl:    external.URL + "/bucket/ext-device.csv?signature=oss-secret",
@@ -90,13 +81,13 @@ func TestManagerArchivesExternalImportSourceToSharedVolume(t *testing.T) {
 	if finished.Status != model.ImportTaskStatusSucceeded || finished.Created != 1 {
 		t.Fatalf("finished task = %+v", finished)
 	}
-	if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/import-sources/") || !strings.HasSuffix(finished.SourceFilePath.String, ".csv") {
+	if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/import-sources/") || !strings.HasSuffix(finished.SourceFilePath.String, ".csv") {
 		t.Fatalf("sourceFilePath = %q", finished.SourceFilePath.String)
 	}
 	if finished.FileUrl != external.URL+"/bucket/ext-device.csv?signature=oss-secret" {
 		t.Fatalf("source url should be retained for audit: %q", finished.FileUrl)
 	}
-	_, fullPath, resolveErr := filex.ResolveStoredPath(sourceRoot, finished.SourceFilePath.String)
+	_, fullPath, resolveErr := filex.ResolveStoredPath(root, finished.SourceFilePath.String)
 	if resolveErr != nil {
 		t.Fatalf("resolve source path: %v", resolveErr)
 	}

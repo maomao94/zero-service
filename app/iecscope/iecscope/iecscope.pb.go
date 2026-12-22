@@ -7913,9 +7913,9 @@ func (x *ListDevicesRes) GetPageSize() int64 {
 // CreateImportTaskReq 创建台账导入任务请求。
 type CreateImportTaskReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 网关文件上传接口返回的下载地址，支持相对路径与同网关绝对地址。
+	// 台账文件下载地址，需为 http/https 绝对地址；后台统一下载到共享卷归档后再解析。
 	Url string `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
-	// 原始台账文件名，用于展示与识别 .csv/.xlsx 格式。
+	// 原始台账文件名，用于展示与识别 .csv/.xlsx 格式；为空时尝试从 url 解析文件名，仍无法解析则拒绝。
 	FileName string `protobuf:"bytes,2,opt,name=file_name,json=fileName,proto3" json:"file_name,omitempty"`
 	// 台账类型，必填。
 	LedgerType    LedgerType `protobuf:"varint,3,opt,name=ledger_type,json=ledgerType,proto3,enum=iecscope.LedgerType" json:"ledger_type,omitempty"`
@@ -8102,7 +8102,7 @@ type ImportTaskItem struct {
 	CreateTime string `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
 	// 更新时间（微秒精度）。
 	UpdateTime string `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	// 创建人/应用标识。
+	// 创建人/应用标识：优先用户身份（user-id），其次开放平台应用标识（app-id）。
 	CreateUser string `protobuf:"bytes,4,opt,name=create_user,json=createUser,proto3" json:"create_user,omitempty"`
 	// 台账类型。
 	LedgerType LedgerType `protobuf:"varint,5,opt,name=ledger_type,json=ledgerType,proto3,enum=iecscope.LedgerType" json:"ledger_type,omitempty"`
@@ -8126,9 +8126,9 @@ type ImportTaskItem struct {
 	FinishTime string `protobuf:"bytes,14,opt,name=finish_time,json=finishTime,proto3" json:"finish_time,omitempty"`
 	// 校验失败被忽略的行数。
 	Ignored int64 `protobuf:"varint,15,opt,name=ignored,proto3" json:"ignored,omitempty"`
-	// 问题明细文件相对路径；前端凭此向 opengtw 申请临时下载地址，无问题行时为空。
+	// 问题明细文件相对路径；前端凭此向文件下载服务申请临时下载地址，无问题行时为空。
 	ErrorFilePath string `protobuf:"bytes,16,opt,name=error_file_path,json=errorFilePath,proto3" json:"error_file_path,omitempty"`
-	// 上传源文件相对路径（仅网关上传播报路径时填充）；前端凭此向 opengtw 申请临时下载地址，用于审计。
+	// 归档到共享卷的源文件相对路径；前端凭此向文件下载服务申请临时下载地址，用于审计。
 	SourceFilePath string `protobuf:"bytes,17,opt,name=source_file_path,json=sourceFilePath,proto3" json:"source_file_path,omitempty"`
 	// 任务处理耗时（毫秒），按开始处理时间到完成时间计算；未完成时为 0。
 	DurationMs    int64 `protobuf:"varint,18,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
@@ -8697,7 +8697,7 @@ type ExportTaskItem struct {
 	StartTime string `protobuf:"bytes,13,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// 完成时间；未完成时为空。
 	FinishTime string `protobuf:"bytes,14,opt,name=finish_time,json=finishTime,proto3" json:"finish_time,omitempty"`
-	// 导出文件相对路径；前端凭此向 opengtw 申请临时下载地址，未成功或已过期时为空。
+	// 导出文件相对路径；前端凭此向文件下载服务申请临时下载地址，未成功或已过期时为空。
 	FilePath string `protobuf:"bytes,15,opt,name=file_path,json=filePath,proto3" json:"file_path,omitempty"`
 	// 导出文件过期时间；未成功时为空。
 	ExpiresAt string `protobuf:"bytes,16,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`

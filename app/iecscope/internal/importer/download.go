@@ -15,26 +15,17 @@ import (
 	"zero-service/common/netx"
 )
 
-// Downloader 解析并下载台账文件；支持相对网关地址、完整网关地址与 OSS 等外部 http/https 地址。
+// Downloader 将台账文件流式下载归档到共享卷挂载目录。
 type Downloader struct {
-	baseURL      *url.URL
-	allowedHosts []string
-	maxBytes     int64
-	client       *netx.Client
+	maxBytes int64
+	client   *netx.Client
 }
 
 // NewDownloader 按配置构造下载器，底层统一使用 netx.Client。
 func NewDownloader(cfg config.ImportConfig) (*Downloader, error) {
-	baseRaw := strings.TrimSpace(cfg.EffectiveDownloadBaseUrl())
-	base, err := url.Parse(baseRaw)
-	if err != nil || base.Scheme == "" || base.Host == "" {
-		return nil, fmt.Errorf("Import.DownloadBaseUrl 配置不合法: %q", baseRaw)
-	}
-	if base.Scheme != "http" && base.Scheme != "https" {
-		return nil, fmt.Errorf("Import.DownloadBaseUrl 仅支持 http/https: %q", baseRaw)
-	}
+	maxBytes := cfg.EffectiveMaxFileBytes()
 	client := netx.NewClient(
-		netx.WithDownloadBytesLimit(cfg.EffectiveMaxFileBytes()),
+		netx.WithDownloadBytesLimit(maxBytes),
 		netx.WithHTTPClientOption(func(httpClient *http.Client) {
 			httpClient.Timeout = cfg.EffectiveDownloadTimeout()
 			httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
@@ -43,33 +34,23 @@ func NewDownloader(cfg config.ImportConfig) (*Downloader, error) {
 		}),
 	)
 	return &Downloader{
-		baseURL:      base,
-		allowedHosts: cfg.AllowedDownloadHosts,
-		maxBytes:     cfg.EffectiveMaxFileBytes(),
-		client:       client,
+		maxBytes: maxBytes,
+		client:   client,
 	}, nil
 }
 
-// ResolveURL 解析台账下载地址。
-//   - 相对地址（如上传接口返回的 /v1/file/download?...）按 DownloadBaseUrl 拼接；
-//   - 默认仅允许下载 DownloadBaseUrl 主机；访问 OSS 等外部 http/https 地址需配置 AllowedDownloadHosts 白名单。
+// ResolveURL 校验台账文件下载地址，仅支持 http/https 绝对地址且不携带用户信息。
 func (d *Downloader) ResolveURL(raw string) (*url.URL, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil, errors.New("下载地址不能为空")
 	}
-	ref, err := url.Parse(raw)
+	target, err := url.Parse(raw)
 	if err != nil {
 		return nil, errors.New("下载地址格式不合法")
 	}
-	var target *url.URL
-	if ref.Scheme == "" && ref.Host == "" {
-		target = d.baseURL.ResolveReference(ref)
-	} else {
-		target = ref
-	}
 	if target.Scheme != "http" && target.Scheme != "https" {
-		return nil, fmt.Errorf("下载地址仅支持 http/https: %s", redactedURL(target))
+		return nil, fmt.Errorf("下载地址必须为 http/https 绝对地址: %s", redactedURL(target))
 	}
 	if target.Host == "" {
 		return nil, errors.New("下载地址缺少主机名")
@@ -77,43 +58,7 @@ func (d *Downloader) ResolveURL(raw string) (*url.URL, error) {
 	if target.User != nil {
 		return nil, errors.New("下载地址不能包含用户信息")
 	}
-	if !sameHost(target, d.baseURL) && !hostAllowed(target, d.allowedHosts) {
-		if len(d.allowedHosts) == 0 {
-			return nil, fmt.Errorf("下载地址仅允许网关主机或配置 Import.AllowedDownloadHosts: %s", target.Host)
-		}
-		return nil, fmt.Errorf("下载地址主机不在允许范围内: %s", target.Host)
-	}
 	return target, nil
-}
-
-func sameHost(target, base *url.URL) bool {
-	return target != nil && base != nil && strings.EqualFold(target.Host, base.Host)
-}
-
-func hostAllowed(target *url.URL, allowed []string) bool {
-	for _, entry := range allowed {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
-			continue
-		}
-		if strings.EqualFold(entry, target.Host) {
-			return true
-		}
-		// 白名单项不带端口时按主机名匹配，兼容 OSS 默认 80/443 与自定义端口切换。
-		if !strings.Contains(entry, ":") && strings.EqualFold(strings.Trim(entry, "[]"), target.Hostname()) {
-			return true
-		}
-	}
-	return false
-}
-
-// IsGatewayURL 判断台账地址是否指向网关本机；相对地址按 DownloadBaseUrl 解析后归属网关。
-func (d *Downloader) IsGatewayURL(raw string) (bool, error) {
-	target, err := d.ResolveURL(raw)
-	if err != nil {
-		return false, err
-	}
-	return strings.EqualFold(target.Host, d.baseURL.Host), nil
 }
 
 // Open 打开台账文件的流式响应体，底层复用 netx.Client.Download 的单流读取与大小限制能力。
@@ -167,7 +112,12 @@ func (d *Downloader) DownloadToFile(ctx context.Context, rawURL, destPath string
 		return err
 	}
 	defer reader.Close()
+	return d.writeStreamToFile(destPath, reader, func(err error) error {
+		return d.mapBodyError(ctx, err)
+	})
+}
 
+func (d *Downloader) writeStreamToFile(destPath string, reader io.Reader, mapReadError func(error) error) error {
 	dir := filepath.Dir(destPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return &fileWriteError{err: fmt.Errorf("create directory: %w", err)}
@@ -202,7 +152,7 @@ func (d *Downloader) DownloadToFile(ctx context.Context, rawURL, destPath string
 			break
 		}
 		if readErr != nil {
-			return d.mapBodyError(ctx, readErr)
+			return mapReadError(readErr)
 		}
 	}
 	if total == 0 {

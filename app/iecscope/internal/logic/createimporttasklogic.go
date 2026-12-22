@@ -7,7 +7,6 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
-	"zero-service/common/authctx"
 	"zero-service/common/errx"
 	"zero-service/model"
 	"zero-service/third_party/extproto"
@@ -41,6 +40,12 @@ func (l *CreateImportTaskLogic) CreateImportTask(in *iecscope.CreateImportTaskRe
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "ledgerType 必须为 DEVICE 或 POINT")
 	}
 	fileName := normalizeImportFileName(in.GetFileName())
+	if fileName == "" {
+		fileName = deriveImportFileName(rawURL)
+	}
+	if fileName == "" {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "fileName 不能为空且无法从 url 解析文件名")
+	}
 	if utf8.RuneCountInString(fileName) > 255 {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "fileName 长度不能超过 255 个字符")
 	}
@@ -53,16 +58,13 @@ func (l *CreateImportTaskLogic) CreateImportTask(in *iecscope.CreateImportTaskRe
 	}
 
 	operator := currentOperator(l.ctx)
-	appID := strings.TrimSpace(authctx.GetAppID(l.ctx))
 	task := &model.IecImportTask{
-		CreateUser:     operator,
-		UpdateUser:     operator,
-		AppID:          appID,
-		LedgerType:     ledgerType,
-		FileName:       fileName,
-		FileUrl:        resolvedURL,
-		SourceFilePath: model.NullableString(extractImportSourceFilePath(rawURL, resolvedURL, appID)),
-		Status:         model.ImportTaskStatusPending,
+		CreateUser: operator,
+		UpdateUser: operator,
+		LedgerType: ledgerType,
+		FileName:   fileName,
+		FileUrl:    resolvedURL,
+		Status:     model.ImportTaskStatusPending,
 	}
 	if err := l.svcCtx.ImportTaskStore.Create(l.ctx, task); err != nil {
 		l.Errorf("create import task failed type=%s file=%q: %v", ledgerType, fileName, err)

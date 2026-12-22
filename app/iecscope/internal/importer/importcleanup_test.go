@@ -26,13 +26,11 @@ func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
 	root := t.TempDir()
 	store := model.NewIecImportTaskStore(db)
 	manager, err := NewManager(config.ImportConfig{
-		ErrorFileRootPath:    root,
-		ErrorFilePathPrefix:  "iecscope/temp/import-errors",
-		SourceFileRootPath:   root,
-		SourceFilePathPrefix: "iecscope/import-sources",
-		FileRetention:        time.Hour,
-		SweepInterval:        20 * time.Millisecond,
-		StaleAfter:           time.Hour,
+		RootPath:      root,
+		PathPrefix:    "iecscope/tmp/exports",
+		FileRetention: time.Hour,
+		SweepInterval: 20 * time.Millisecond,
+		StaleAfter:    time.Hour,
 	}, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
@@ -54,7 +52,7 @@ func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
 		}
 		return fullPath
 	}
-	expiredError := "app_123/iecscope/temp/import-errors/20261221/old-error.xlsx"
+	expiredError := "app_123/iecscope/tmp/import-errors/20261221/old-error.xlsx"
 	expiredSource := "iecscope/import-sources/20261221/old-source.csv"
 	expiredErrorFull := writeFile(expiredError)
 	expiredSourceFull := writeFile(expiredSource)
@@ -69,7 +67,7 @@ func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
 	if err := store.Create(ctx, expiredTask); err != nil {
 		t.Fatalf("create expired task: %v", err)
 	}
-	freshError := "app_123/iecscope/temp/import-errors/20261221/fresh-error.xlsx"
+	freshError := "app_123/iecscope/tmp/import-errors/20261221/fresh-error.xlsx"
 	freshErrorFull := writeFile(freshError)
 	freshTask := &model.IecImportTask{
 		LedgerType:    model.ImportLedgerTypePoint,
@@ -121,13 +119,11 @@ func TestConcurrentManagersCleanupSharedImportSourceSafely(t *testing.T) {
 	root := t.TempDir()
 	store := model.NewIecImportTaskStore(db)
 	cfg := config.ImportConfig{
-		ErrorFileRootPath:    root,
-		ErrorFilePathPrefix:  "iecscope/temp/import-errors",
-		SourceFileRootPath:   root,
-		SourceFilePathPrefix: "iecscope/import-sources",
-		FileRetention:        time.Hour,
-		SweepInterval:        20 * time.Millisecond,
-		StaleAfter:           time.Hour,
+		RootPath:      root,
+		PathPrefix:    "iecscope/tmp/exports",
+		FileRetention: time.Hour,
+		SweepInterval: 20 * time.Millisecond,
+		StaleAfter:    time.Hour,
 	}
 	for i := 0; i < 2; i++ {
 		manager, err := NewManager(cfg, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)

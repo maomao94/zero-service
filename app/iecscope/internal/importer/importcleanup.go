@@ -43,7 +43,7 @@ func (m *Manager) removeImportTaskFiles(ctx context.Context, task *model.IecImpo
 	}
 	if task.ErrorFilePath.Valid {
 		if path := strings.TrimSpace(task.ErrorFilePath.String); path != "" {
-			if err := removeImportStoredFile(m.cfg.EffectiveErrorFileRootPath(), path); err != nil {
+			if err := removeImportStoredFile(m.cfg.EffectiveRootPath(), path); err != nil {
 				return err
 			}
 		}
@@ -55,7 +55,7 @@ func (m *Manager) removeImportTaskFiles(ctx context.Context, task *model.IecImpo
 				return err
 			}
 			if !referenced {
-				if err := removeImportStoredFile(m.cfg.EffectiveSourceFileRootPath(), path); err != nil {
+				if err := removeImportStoredFile(m.cfg.EffectiveRootPath(), path); err != nil {
 					return err
 				}
 			}

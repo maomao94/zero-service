@@ -37,13 +37,13 @@ type Config struct {
 
 // ImportConfig 台账异步导入中心配置。
 type ImportConfig struct {
-	// DownloadBaseUrl 下载相对地址时使用的网关基础地址（如 http://127.0.0.1:11005）。
-	DownloadBaseUrl string `json:",default=http://127.0.0.1:11005"`
-	// AllowedDownloadHosts 可选的外部下载地址主机白名单；为空时仅允许 DownloadBaseUrl 主机，支持 OSS 等外部存储需配置白名单。
-	AllowedDownloadHosts []string `json:",optional"`
+	// RootPath 导入文件共享卷根目录，需与文件下载服务存储根目录指向同一映射卷，默认 /opt/nfs。
+	RootPath string `json:",default=/opt/nfs"`
+	// PathPrefix 导入源文件与问题明细文件相对目录前缀，默认 iecscope/tmp/exports。
+	PathPrefix string `json:",default=iecscope/tmp/exports"`
 	// MaxFileBytes 单个台账文件下载大小上限（字节），默认 50 MiB。
 	MaxFileBytes int64 `json:",default=52428800"`
-	// DownloadTimeout 下载网关台账文件的超时时间。
+	// DownloadTimeout 下载台账文件的超时时间。
 	DownloadTimeout time.Duration `json:",default=60s"`
 	// MaxRows 单个台账文件允许的最大数据行数。
 	MaxRows int `json:",default=200000"`
@@ -51,24 +51,24 @@ type ImportConfig struct {
 	StaleAfter time.Duration `json:",default=24h"`
 	// SweepInterval 扫描超时导入任务的间隔，默认 10 分钟。
 	SweepInterval time.Duration `json:",default=10m"`
-	// ErrorFileRootPath 问题明细文件根目录，需与 opengtw File.RootPath 指向同一映射卷，默认 /opt/nfs。
-	ErrorFileRootPath string `json:",default=/opt/nfs"`
-	// ErrorFilePathPrefix 问题明细文件相对目录前缀，默认 iecscope/temp/import-errors。
-	ErrorFilePathPrefix string `json:",default=iecscope/temp/import-errors"`
-	// SourceFileRootPath 网关上传源文件与第三方归档源文件共享卷挂载根目录，需与 opengtw File.RootPath 指向同一映射卷，默认 /opt/nfs。
-	SourceFileRootPath string `json:",default=/opt/nfs"`
-	// SourceFilePathPrefix 第三方导入源文件保存相对目录前缀，默认 iecscope/import-sources。
-	SourceFilePathPrefix string `json:",default=iecscope/import-sources"`
 	// FileRetention 导入问题明细文件与源文件保留时长，超过后后台清理并清空任务文件路径，默认 7 天。
 	FileRetention time.Duration `json:",default=168h"`
 }
 
-// EffectiveDownloadBaseUrl 返回下载基础地址，空配置时回落到本地网关。
-func (c ImportConfig) EffectiveDownloadBaseUrl() string {
-	if c.DownloadBaseUrl == "" {
-		return "http://127.0.0.1:11005"
+// EffectiveRootPath 返回导入文件根目录，空配置时回落到 /opt/nfs。
+func (c ImportConfig) EffectiveRootPath() string {
+	if strings.TrimSpace(c.RootPath) == "" {
+		return filex.DefaultRootPath
 	}
-	return c.DownloadBaseUrl
+	return strings.TrimSpace(c.RootPath)
+}
+
+// EffectivePathPrefix 返回导入文件相对目录前缀。
+func (c ImportConfig) EffectivePathPrefix() string {
+	if strings.TrimSpace(c.PathPrefix) == "" {
+		return "iecscope/tmp/exports"
+	}
+	return strings.TrimSpace(c.PathPrefix)
 }
 
 // EffectiveMaxFileBytes 返回导入文件大小上限，非法值回落到 50 MiB。
@@ -111,38 +111,6 @@ func (c ImportConfig) EffectiveSweepInterval() time.Duration {
 	return c.SweepInterval
 }
 
-// EffectiveErrorFileRootPath 返回问题明细文件根目录，空配置时回落到 /opt/nfs。
-func (c ImportConfig) EffectiveErrorFileRootPath() string {
-	if strings.TrimSpace(c.ErrorFileRootPath) == "" {
-		return filex.DefaultRootPath
-	}
-	return strings.TrimSpace(c.ErrorFileRootPath)
-}
-
-// EffectiveErrorFilePathPrefix 返回问题明细文件相对目录前缀。
-func (c ImportConfig) EffectiveErrorFilePathPrefix() string {
-	if strings.TrimSpace(c.ErrorFilePathPrefix) == "" {
-		return "iecscope/temp/import-errors"
-	}
-	return strings.TrimSpace(c.ErrorFilePathPrefix)
-}
-
-// EffectiveSourceFileRootPath 返回导入源文件共享卷根目录，空配置时回落到 /opt/nfs。
-func (c ImportConfig) EffectiveSourceFileRootPath() string {
-	if strings.TrimSpace(c.SourceFileRootPath) == "" {
-		return filex.DefaultRootPath
-	}
-	return strings.TrimSpace(c.SourceFileRootPath)
-}
-
-// EffectiveSourceFilePathPrefix 返回第三方导入源文件保存相对目录前缀。
-func (c ImportConfig) EffectiveSourceFilePathPrefix() string {
-	if strings.TrimSpace(c.SourceFilePathPrefix) == "" {
-		return "iecscope/import-sources"
-	}
-	return strings.TrimSpace(c.SourceFilePathPrefix)
-}
-
 // EffectiveFileRetention 返回导入文件保留时长，非法值回落到 7 天。
 func (c ImportConfig) EffectiveFileRetention() time.Duration {
 	if c.FileRetention <= 0 {
@@ -155,8 +123,8 @@ func (c ImportConfig) EffectiveFileRetention() time.Duration {
 type ExportConfig struct {
 	// RootPath 导出文件根目录，需与文件下载服务的存储根目录指向同一映射卷，默认 /opt/nfs。
 	RootPath string `json:",default=/opt/nfs"`
-	// PathPrefix 导出文件相对目录前缀，默认 iecscope/temp/exports。
-	PathPrefix string `json:",default=iecscope/temp/exports"`
+	// PathPrefix 导出文件相对目录前缀，默认 iecscope/tmp/exports。
+	PathPrefix string `json:",default=iecscope/tmp/exports"`
 	// MaxRows 单个导出任务允许的最大导出行数，默认 1000000。
 	MaxRows int `json:",default=1000000"`
 	// BatchSize 分批查询数据库的单批行数，默认 1000。
@@ -180,7 +148,7 @@ func (c ExportConfig) EffectiveRootPath() string {
 // EffectivePathPrefix 返回导出文件相对目录前缀。
 func (c ExportConfig) EffectivePathPrefix() string {
 	if strings.TrimSpace(c.PathPrefix) == "" {
-		return "iecscope/temp/exports"
+		return "iecscope/tmp/exports"
 	}
 	return strings.TrimSpace(c.PathPrefix)
 }

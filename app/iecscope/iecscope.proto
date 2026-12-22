@@ -1659,9 +1659,9 @@ message ListDevicesRes {
 
 // CreateImportTaskReq 创建台账导入任务请求。
 message CreateImportTaskReq {
-  // 网关文件上传接口返回的下载地址，支持相对路径与同网关绝对地址。
+  // 台账文件下载地址，需为 http/https 绝对地址；后台统一下载到共享卷归档后再解析。
   string url = 1 [json_name = "url"];
-  // 原始台账文件名，用于展示与识别 .csv/.xlsx 格式。
+  // 原始台账文件名，用于展示与识别 .csv/.xlsx 格式；为空时尝试从 url 解析文件名，仍无法解析则拒绝。
   string file_name = 2 [json_name = "fileName"];
   // 台账类型，必填。
   LedgerType ledger_type = 3 [json_name = "ledgerType"];
@@ -1693,7 +1693,7 @@ message ImportTaskItem {
   string create_time = 2 [json_name = "createTime"];
   // 更新时间（微秒精度）。
   string update_time = 3 [json_name = "updateTime"];
-  // 创建人/应用标识。
+  // 创建人/应用标识：优先用户身份（user-id），其次开放平台应用标识（app-id）。
   string create_user = 4 [json_name = "createUser"];
   // 台账类型。
   LedgerType ledger_type = 5 [json_name = "ledgerType"];
@@ -1717,9 +1717,9 @@ message ImportTaskItem {
   string finish_time = 14 [json_name = "finishTime"];
   // 校验失败被忽略的行数。
   int64 ignored = 15 [json_name = "ignored"];
-  // 问题明细文件相对路径；前端凭此向 opengtw 申请临时下载地址，无问题行时为空。
+  // 问题明细文件相对路径；前端凭此向文件下载服务申请临时下载地址，无问题行时为空。
   string error_file_path = 16 [json_name = "errorFilePath"];
-  // 上传源文件相对路径（仅网关上传播报路径时填充）；前端凭此向 opengtw 申请临时下载地址，用于审计。
+  // 归档到共享卷的源文件相对路径；前端凭此向文件下载服务申请临时下载地址，用于审计。
   string source_file_path = 17 [json_name = "sourceFilePath"];
   // 任务处理耗时（毫秒），按开始处理时间到完成时间计算；未完成时为 0。
   int64 duration_ms = 18 [json_name = "durationMs"];
@@ -1817,7 +1817,7 @@ message ExportTaskItem {
   string start_time = 13 [json_name = "startTime"];
   // 完成时间；未完成时为空。
   string finish_time = 14 [json_name = "finishTime"];
-  // 导出文件相对路径；前端凭此向 opengtw 申请临时下载地址，未成功或已过期时为空。
+  // 导出文件相对路径；前端凭此向文件下载服务申请临时下载地址，未成功或已过期时为空。
   string file_path = 15 [json_name = "filePath"];
   // 导出文件过期时间；未成功时为空。
   string expires_at = 16 [json_name = "expiresAt"];

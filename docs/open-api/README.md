@@ -189,22 +189,22 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 
 下载接口不校验 Basic，只校验临时票据的 AES-256-GCM 解密认证、有效期及与 `path` 的绑定关系；成功时直接返回文件流，失败返回统一信封。可通过 `File.DownloadUrl` 配置返回的地址前缀（相对路径或完整外网 URL）。
 
-需要临时下载地址时，调用 `POST /v1/file/download-url`（Basic 鉴权，JSON 传 `path`，不要求 `X-Sign`），网关校验 `path` 位于当前应用目录（`<appId>/`）下或配置的公共共享目录前缀（`File.SharedDownloadPrefixes`，默认 `iecscope/temp/exports`、`iecscope/import-sources`）下且文件存在，返回 `{path, url, expiresAt}`；随后前端直接访问返回的 `url` 下载文件。
+需要临时下载地址时，调用 `POST /v1/file/download-url`（Basic 鉴权，JSON 传 `path`，不要求 `X-Sign`），网关校验 `path` 位于当前应用目录（`<appId>/`）下或配置的公共共享目录前缀（`File.SharedDownloadPrefixes`，默认 `iecscope/tmp/exports`、`iecscope/import-sources`）下且文件存在，返回 `{path, url, expiresAt}`；随后前端直接访问返回的 `url` 下载文件。
 
 ### 台账异步导入（导入中心）
 
 用于把设备表台账、点表台账异步解析并刷新关系库，`iecscope` 提供任务持久化、异步执行与状态查询：
 
-1. 调用 `POST /v1/file/upload` 上传台账文件，取得返回的 `url`（相对路径 `/v1/file/download?...` 或外部地址均可）。
-2. 调用 `POST /v1/gateway`，`method=iecscope.createImportTask`，`data` 传 `url`、`fileName`、`ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）。任务在接收请求的 `iecscope` 实例内直接异步执行，不依赖节点标识；`url` 默认仅允许网关地址（`Import.DownloadBaseUrl` 用于解析相对路径）；如需下载 OSS 等外部 `http/https` 地址，必须将对应主机配置到 `Import.AllowedDownloadHosts` 白名单。
+1. 调用 `POST /v1/file/upload` 上传台账文件，取得返回的 `url`；若 `url` 为相对路径，前端按当前网关访问地址拼成 `http/https` 绝对地址（也支持 OSS 等任意外部绝对地址）。
+2. 调用 `POST /v1/gateway`，`method=iecscope.createImportTask`，`data` 传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）。任务在接收请求的 `iecscope` 实例内直接异步执行，不依赖节点标识；`url` 必须为 `http/https` 绝对下载地址，`iecscope` 不区分地址来源，统一流式下载到共享卷后再解析，无需配置网关下载地址。
 3. 通过 `iecscope.listImportTasks` 分页查询任务状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED`）、`total`（已处理行数）、`created`、`updated`、`skipped`（重复跳过）、`ignored`（校验忽略）、`durationMs`（处理耗时毫秒）、`errorFilePath`、`sourceFilePath` 与 `errorMessage`；导入全程单遍流式处理不预统计总行数，`RUNNING` 任务每完成一批处理即刷新已处理统计。
 
 - 写入按 500 行批量 upsert、单事务提交；单行格式错误或点表设备/业务类型校验失败的记录会被忽略并计入 `ignored`，问题行写入问题明细 `.xlsx`，任务返回相对路径 `errorFilePath`，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请临时下载地址，不影响同文件其他有效行；问题文件写入失败、文件结构错误或数据库错误仍整体失败并回滚。设备按 `(station, device_id)`、点位按 `(link_id, coa, ioa)` 刷新，软删除记录会自动恢复；点表 `COA` 取值 `1~65535`，业务类型编码必须已配置且启用，设备ID 必须存在于同场站设备台账。
 - 每个 `iecscope` 进程固定单 worker 串行执行导入；本地队列满时 `createImportTask` 返回业务错误并将任务标记失败，不阻塞请求。
 - 导入成功后，后台异步按变更设备/点位分批调用 ieccaller `ClearPointMappingCache` 清理内存缓存并广播集群（异步执行、不阻塞任务完成，单分片独立超时，失败仅记录日志）；`iecscope` 需配置 `IecCallerConf`。
 - `iecscope` 周期扫描任务表（默认每 10 分钟），把超过 `Import.StaleAfter`（默认 24 小时）仍未闭环的 `PENDING` / `RUNNING` 任务标记为失败，避免实例异常退出后任务长期悬挂；不依赖实例/节点标识，适合分布式部署。
-- 导入成功后不删除上传源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；网关上传文件直接取相对路径（如 `<appId>/ledger/<yyyymmdd>/<uuid>.csv`），导入时直接按 `Import.SourceFileRootPath`（与 `opengtw File.RootPath` 指向同一映射卷）读取共享卷挂载文件，不再经网关重复下载；OSS 等第三方地址由后台先流式下载归档到共享卷 `iecscope/import-sources/<yyyymmdd>/<taskId>.<ext>` 后回写 `source_file_path` 并解析该归档文件，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 的流式下载接口（`Download` 返回 `io.ReadCloser`），边下载边写目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；保留主机白名单、大小限制、超时与禁止重定向。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由 `Import.SweepInterval` 周期任务清理并清空任务路径。
-- 问题明细 `.xlsx` 放在 `opengtw` 同映射卷内（`<appId>/iecscope/temp/import-errors/<yyyymmdd>/<taskId>-error.xlsx`），`iecscope` 与 `opengtw` 需挂载同一宿主机目录；`iecscope` 只保存并返回相对路径，前端使用 Basic 凭据调用 `POST /v1/file/download-url` 申请带临时票据的下载地址。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除文件并清空任务路径。
+- 导入成功后不删除归档源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；所有台账地址统一由后台流式下载归档到共享卷 `iecscope/tmp/exports/import-sources/<yyyymmdd>/<taskId>.<ext>`（`Import.RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/exports`）后解析该归档文件，前端凭 `source_file_path` 调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 的流式下载接口（`Download` 返回 `io.ReadCloser`），边下载边写目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；仅允许 `http/https` 绝对地址，保留大小限制、超时与禁止重定向。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由 `Import.SweepInterval` 周期任务清理并清空任务路径。
+- 问题明细 `.xlsx` 写入与 `opengtw` 相同的映射卷（`iecscope/tmp/exports/import-errors/<yyyymmdd>/<taskId>-error.xlsx`），`iecscope` 与 `opengtw` 需挂载同一宿主机目录；`iecscope` 只保存并返回相对路径，前端使用 Basic 凭据调用 `POST /v1/file/download-url` 申请带临时票据的下载地址。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除文件并清空任务路径。
 - 模板文件直接放在前端静态目录 `web/iecscope/public/templates/`：`device-ledger-template.xlsx`、`point-ledger-template.xlsx`，页面「导入中心」可直接下载。
 
 ### 台账异步导出（下载中心）
@@ -213,7 +213,7 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 
 1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（`LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，默认 XLSX）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`）。接口立即返回 `PENDING` 任务，后台由当前 `iecscope` 实例单 worker 串行执行。
 2. 通过 `iecscope.listExportTasks` 分页查询任务状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED`）、`total`、`exported`、`fileSize`、`filePath`、`expiresAt`、`durationMs`（处理耗时毫秒）与 `errorMessage`；`RUNNING` 时按批刷新 `exported`，前端轮询获取进度。
-3. 导出完成后，前端使用 Basic 凭据调用 `POST /v1/file/download-url`，传入 `filePath`（相对路径 `iecscope/temp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），再访问返回的临时下载地址；opengtw 通过 `File.SharedDownloadPrefixes`（默认包含 `iecscope/temp/exports`、`iecscope/import-sources`）允许公共目录申请下载。
+3. 导出完成后，前端使用 Basic 凭据调用 `POST /v1/file/download-url`，传入 `filePath`（相对路径 `iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），再访问返回的临时下载地址；opengtw 通过 `File.SharedDownloadPrefixes`（默认包含 `iecscope/tmp/exports`、`iecscope/import-sources`）允许公共目录申请下载。
 
 - 导出列与导入模板完全一致，可直接回填后重新导入；CSV 带 UTF-8 BOM，XLSX 使用流式写入。
 - 后台按主键游标分批查询（默认每批 1000 行）并流式落盘，内存占用与总行数无关；默认上限 100 万行，XLSX 受单表 1048575 数据行限制，超出请使用 CSV。

@@ -35,7 +35,7 @@ func newExportLogicTestContext(t *testing.T) (*svc.ServiceContext, *model.IecExp
 	mappingStore := model.NewDevicePointMappingStore(db)
 	manager, err := exporter.NewManager(config.ExportConfig{
 		RootPath:      root,
-		PathPrefix:    "iecscope/temp/exports",
+		PathPrefix:    "iecscope/tmp/exports",
 		BatchSize:     2,
 		MaxRows:       1000,
 		FileRetention: time.Hour,
@@ -88,7 +88,7 @@ func TestCreateExportTaskRunsAsyncWithoutAppID(t *testing.T) {
 				finished.Total != 1 || finished.Exported != 1 || finished.FileSize <= 0 {
 				t.Fatalf("finished task = %+v", finished)
 			}
-			if !strings.HasPrefix(finished.FilePath.String, "iecscope/temp/exports/") {
+			if !strings.HasPrefix(finished.FilePath.String, "iecscope/tmp/exports/") {
 				t.Fatalf("filePath = %q", finished.FilePath.String)
 			}
 			_, fullPath, resolveErr := filex.ResolveStoredPath(svcCtx.Config.Export.RootPath, finished.FilePath.String)
@@ -197,7 +197,7 @@ func TestListExportTasksFilterAndPagination(t *testing.T) {
 	svcCtx, store := newExportLogicTestContext(t)
 	ctx := context.Background()
 	for _, task := range []*model.IecExportTask{
-		{LedgerType: model.ImportLedgerTypeDevice, Format: model.ExportFormatXLSX, FileName: "d.xlsx", Status: model.ExportTaskStatusSucceeded, Total: 2, Exported: 2, FilePath: model.NullableString("iecscope/temp/exports/20261221/d.xlsx")},
+		{LedgerType: model.ImportLedgerTypeDevice, Format: model.ExportFormatXLSX, FileName: "d.xlsx", Status: model.ExportTaskStatusSucceeded, Total: 2, Exported: 2, FilePath: model.NullableString("iecscope/tmp/exports/20261221/d.xlsx")},
 		{LedgerType: model.ImportLedgerTypePoint, Format: model.ExportFormatCSV, FileName: "p.csv", Status: model.ExportTaskStatusSucceeded, Total: 3, Exported: 3},
 		{LedgerType: model.ImportLedgerTypePoint, Format: model.ExportFormatCSV, FileName: "failed.csv", Status: model.ExportTaskStatusFailed, ErrorMessage: model.NullableString("boom")},
 		{LedgerType: model.ImportLedgerTypeDevice, Format: model.ExportFormatXLSX, FileName: "expired.xlsx", Status: model.ExportTaskStatusExpired, Total: 1, Exported: 1},
@@ -238,7 +238,7 @@ func TestListExportTasksFilterAndPagination(t *testing.T) {
 	foundSucceededPath := false
 	for _, item := range all.GetItems() {
 		if item.GetFileName() == "d.xlsx" {
-			foundSucceededPath = item.GetFilePath() == "iecscope/temp/exports/20261221/d.xlsx"
+			foundSucceededPath = item.GetFilePath() == "iecscope/tmp/exports/20261221/d.xlsx"
 		}
 		if item.GetStatus() == iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_FAILED && item.GetFilePath() != "" {
 			t.Fatalf("failed task returned filePath: %+v", item)

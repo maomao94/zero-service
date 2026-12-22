@@ -176,8 +176,9 @@ export function ImportCenterPage(props: Props) {
     setSubmitting(true)
     try {
       const uploaded = await uploadFile(props.settings, selectedFile, 'ledger')
+      const uploadedUrl = resolveDownloadUrl(props.settings, uploaded.url)
       const created = await invoke<CreateImportTaskRes>(props.settings, 'iecscope.createImportTask', {
-        url: uploaded.url,
+        url: uploadedUrl,
         fileName: uploaded.name || selectedFile.name,
         ledgerType,
       })
@@ -479,7 +480,7 @@ export function ImportCenterPage(props: Props) {
             type="info"
             showIcon
             message="流程说明"
-            description="第一步将文件上传至网关文件服务，第二步由 iecscope 后台异步下载、按批校验并刷新关系库；单行校验失败会跳过并计入校验忽略，可下载问题明细文件。任务创建后可离开本页，列表自动刷新状态与进度。"
+            description="第一步将文件上传至网关文件服务，第二步由 iecscope 后台统一下载归档到共享卷、按批校验并刷新关系库；单行校验失败会跳过并计入校验忽略，可下载问题明细文件。任务创建后可离开本页，列表自动刷新状态与进度。"
           />
         </Space>
       </Card>

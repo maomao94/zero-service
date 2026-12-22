@@ -168,7 +168,7 @@ func TestIecExportTaskStoreLifecycleAndFilters(t *testing.T) {
 		Total:      2,
 		Exported:   2,
 		FileSize:   100,
-		FilePath:   "iecscope/temp/exports/20261221/d.csv",
+		FilePath:   "iecscope/tmp/exports/20261221/d.csv",
 		ExpiresAt:  expiresAt,
 		UpdateUser: "u2",
 	}); err != nil {
@@ -244,7 +244,7 @@ func TestIecExportTaskStoreLifecycleAndFilters(t *testing.T) {
 	if err := store.Finish(ctx, other.Id, ExportTaskResult{
 		Status:       ExportTaskStatusFailed,
 		ErrorMessage: "failed",
-		FilePath:     "iecscope/temp/exports/x.xlsx",
+		FilePath:     "iecscope/tmp/exports/x.xlsx",
 		ExpiresAt:    time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("Finish failed: %v", err)
