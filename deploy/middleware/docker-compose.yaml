@@ -1,0 +1,237 @@
+# ============================================================
+# IEC 生态中间件编排：Kafka + EMQX + Filebeat + Kafdrop
+# ============================================================
+#
+# 与业务应用分离：应用编排见上一级 deploy/docker-compose.yml
+#
+# 启动：
+#   cd deploy/middleware
+#   export KAFKA_ADVERTISE_HOST=<宿主机IP或域名>
+#   docker compose -f docker-compose.yaml config   # 校验配置与环境变量
+#   docker compose -f docker-compose.yaml up -d    # 后台启动全部中间件
+#
+# 说明：
+#   - Kafka 双监听：PLAINTEXT（9094）供宿主机及 host 网络应用通过广播地址访问，
+#     PLAINTEXT_CONTAINER（kafka:9092）供同网络容器（Filebeat / Kafdrop）访问
+#   - KAFKA_ADVERTISE_HOST 必须填客户端可访问的宿主机 IP/域名（不设会直接校验失败）
+#   - EMQX 提供 MQTT TCP 1883 与 Dashboard 18083，应用配置 Broker 指向 tcp://127.0.0.1:1883
+#   - EMQX 数据持久化在 ${EMQX_DATA_DIR}（默认 ./data/emqx）
+#   - Kafka 数据持久化在 ${KAFKA_DATA_DIR}（默认 ./data/kafka/data），删除前请先确认已备份
+#   - Filebeat 配置默认读取 ../filebeat/conf/filebeat.yml，可用 FILEBEAT_CONFIG 覆盖
+#   - Kafdrop 监听宿主机 39000（KAFDROP_HOST_PORT 可覆盖）
+
+# 自定义扩展字段（x- 开头），Compose 本身不解析，仅作为可复用锚点
+# &default-logging 是锚点名称，下文通过 *default-logging 引用
+x-logging: &default-logging
+  # Docker 日志驱动：json-file 把容器 stdout/stderr 写成 JSON 文件
+  driver: json-file
+  # 日志轮转参数
+  options:
+    # 单个日志文件达到 20MB 时切割，避免无限增长
+    max-size: "20m"
+    # 最多保留 5 个历史日志文件（单容器约 100MB 上限）
+    max-file: "5"
+
+# 服务定义开始
+services:
+
+  # ------------------------------------------------------------
+  # Kafka：IEC 104 异步消息队列
+  # ieccaller 往 asdu topic 推送，iecstash 按消费组顺序消费
+  # ------------------------------------------------------------
+  # 消息队列 - Kafka
+  kafka:
+    # 官方 Apache Kafka 镜像（KRaft 模式，无需 ZooKeeper），固定版本避免漂移
+    image: apache/kafka:3.9.0
+    # 固定容器名，作为同 compose 网络内的 DNS 名使用（kafka:9092）
+    container_name: kafka
+    # 容器内存上限：大流量 104 数据场景下 JVM 堆 2G + 堆外/页缓存余量 2G
+    # 可通过 KAFKA_MEM_LIMIT 覆盖，但需同时调整 KAFKA_HEAP_OPTS，避免堆设置大于容器限额
+    mem_limit: ${KAFKA_MEM_LIMIT:-4G}
+    # 端口映射：宿主机端口:容器端口
+    # 注意：9092（PLAINTEXT_CONTAINER）只在 compose 内部网络使用，不映射到宿主机，
+    # 避免和宿主机其他 9092 服务冲突，也减少不必要的端口暴露
+    ports:
+      # 外部/宿主机入口（host 网络应用用 ${KAFKA_ADVERTISE_HOST}:9094 访问）
+      # 左侧可用 KAFKA_EXTERNAL_PORT 覆盖宿主机映射端口，默认 9094
+      - "${KAFKA_EXTERNAL_PORT:-9094}:9094"
+    # 容器异常退出后始终自动重启
+    restart: always
+    # Kafka 进程环境变量（KRaft 单节点配置）
+    environment:
+      # 当前节点的唯一 ID，单节点固定为 1
+      KAFKA_NODE_ID: 1
+      # 同一进程同时承担 broker（收发消息）和 controller（集群元数据管理）角色
+      KAFKA_PROCESS_ROLES: broker,controller
+      # 监听器定义：
+      #   PLAINTEXT 在容器 9094 端口监听（对外访问）
+      #   CONTROLLER 在 localhost:9093 监听（内部控制器通信）
+      #   PLAINTEXT_CONTAINER 绑定容器名 kafka 的 9092 端口（同网络容器访问）
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9094,CONTROLLER://localhost:9093,PLAINTEXT_CONTAINER://kafka:9092
+      # 对外广播监听器地址（客户端实际连接的地址）：
+      # 外部访问走 ${KAFKA_ADVERTISE_HOST}:${KAFKA_EXTERNAL_PORT}，未设置变量时 Compose 直接报错
+      # 容器网络内走 kafka:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://${KAFKA_ADVERTISE_HOST:?set KAFKA_ADVERTISE_HOST to the host IP or domain reachable by clients}:${KAFKA_EXTERNAL_PORT:-9094},PLAINTEXT_CONTAINER://kafka:9092
+      # 控制器监听器名称，对应 KAFKA_LISTENERS 中的 CONTROLLER
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # 各监听器名称对应的安全协议，均为 PLAINTEXT（不加密）
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_CONTAINER:PLAINTEXT
+      # KRaft 控制器仲裁投票者列表，单节点指向自己
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      # broker 之间通信使用的监听器，显式指定为容器网络监听器，
+      # 避免多 listener 时依赖默认推断（后续扩成多节点时也需按节点调整广播地址）
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_CONTAINER
+      # 消费者位点 topic 副本因子，单节点只能为 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      # 事务状态 topic 副本因子，单节点为 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      # 事务状态 topic 最小同步副本数，单节点为 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      # 消费者组首次 rebalance 延迟（毫秒），0 表示不额外等待
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # 自动创建 topic 时的默认分区数：
+      # iecstash 单 reader 实测约 4k 条/秒，12 分区理论消费上限约 48k 条/秒，
+      # 按 2 倍余量可承接约 24k 条/秒峰值；更大流量可调大本变量，
+      # 并同步调整 iecstash.yaml 的 Conns（单实例 Conns=分区数；多副本 ceil(分区数/副本数)）
+      KAFKA_NUM_PARTITIONS: ${KAFKA_NUM_PARTITIONS:-12}
+      # 消息保留时间（小时）：大流量下默认 24 小时，避免默认 168 小时把磁盘写满
+      KAFKA_LOG_RETENTION_HOURS: ${KAFKA_LOG_RETENTION_HOURS:-24}
+      # 消息保留总字节上限：默认 50 GiB，时间和容量任一触发即清理旧 segment，
+      # 防止高吞吐场景下仅靠时间保留仍超出磁盘容量
+      KAFKA_LOG_RETENTION_BYTES: ${KAFKA_LOG_RETENTION_BYTES:-53687091200}
+      # JVM 堆内存：大流量场景固定 2G 初始/最大堆，避免堆动态扩容抖动；
+      # 4G 容器限额下剩余约 2G 留给堆外内存和页缓存
+      KAFKA_HEAP_OPTS: "${KAFKA_HEAP_OPTS:--Xms2g -Xmx2g}"
+      # Kafka 日志/数据在容器内的目录
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    # 数据卷挂载：宿主机目录:容器内目录
+    volumes:
+      # Kafka 数据持久化目录，默认 ./data/kafka/data（相对本 compose 文件所在目录）
+      - ${KAFKA_DATA_DIR:-./data/kafka/data}:/var/lib/kafka/data
+    # 健康检查：能连上内部 listener 并获取 broker API 版本，说明 broker 已就绪
+    healthcheck:
+      # 通过 kafka:9092 检查（容器内 DNS 可解析容器名 kafka）
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092 >/dev/null 2>&1 || exit 1"]
+      # 每 15 秒检查一次
+      interval: 15s
+      # 单次检查超时 10 秒
+      timeout: 10s
+      # 连续失败 5 次判定为不健康
+      retries: 5
+      # 容器启动后前 20 秒内失败不计入重试次数，给 Kafka 启动留时间
+      start_period: 20s
+    # 使用顶部定义的日志轮转配置
+    logging: *default-logging
+
+  # ------------------------------------------------------------
+  # EMQX：MQTT Broker
+  # ieccaller 通过 MQTT 通道发布 ASDU；也可用于集群命令广播
+  # ------------------------------------------------------------
+  # MQTT Broker - EMQX
+  # 应用（ieccaller）通过宿主机 1883 端口连接：tcp://127.0.0.1:1883
+  # Dashboard：http://<宿主机IP>:18083，默认账号 admin / ${EMQX_DASHBOARD_PASSWORD}
+  emqx:
+    # 官方 EMQX 社区版镜像，固定 5.8.6 版本
+    image: emqx/emqx:5.8.6
+    # 固定容器名，同 compose 网络内可用 emqx:1883 访问
+    container_name: emqx
+    # 容器异常退出后始终自动重启
+    restart: always
+    # 端口映射：宿主机端口:容器端口
+    ports:
+      # MQTT TCP 协议端口，ieccaller 默认连接宿主机 1883
+      - "${MQTT_PORT:-1883}:1883"
+      # MQTT over SSL/TLS 端口
+      - "${MQTT_SSL_PORT:-8883}:8883"
+      # MQTT over WebSocket 端口
+      - "${MQTT_WS_PORT:-8083}:8083"
+      # MQTT over WebSocket SSL 端口
+      - "${MQTT_WSS_PORT:-8084}:8084"
+      # EMQX Dashboard Web 管理端口
+      - "${EMQX_DASHBOARD_PORT:-18083}:18083"
+    # EMQX 容器环境变量
+    environment:
+      # 容器系统时区设为上海
+      - TZ=Asia/Shanghai
+      # Dashboard 默认管理员 admin 的密码，生产环境请通过 EMQX_DASHBOARD_PASSWORD 覆盖
+      - EMQX_DASHBOARD__DEFAULT_PASSWORD=${EMQX_DASHBOARD_PASSWORD:-public}
+    # 数据卷挂载
+    volumes:
+      # EMQX 持久化数据（配置、认证数据等），默认 ./data/emqx
+      - ${EMQX_DATA_DIR:-./data/emqx}:/opt/emqx/data
+    # 使用顶部定义的日志轮转配置
+    logging: *default-logging
+
+  # ------------------------------------------------------------
+  # Filebeat：日志采集
+  # 采集 bridgedump 输出目录中的文件并写入 Kafka
+  # ------------------------------------------------------------
+  # 日志采集 - 采集 bridgedump 输出并写入 Kafka
+  filebeat:
+    # 官方 Elastic Filebeat 8.19.2 镜像
+    image: elastic/filebeat:8.19.2
+    # 固定容器名
+    container_name: filebeat
+    # Filebeat 容器环境变量
+    environment:
+      # 容器系统时区设为上海，影响日志时间戳
+      - TZ=Asia/Shanghai
+    # 以 root 用户运行，避免读取宿主机挂载目录时权限不足
+    user: root
+    # 容器异常退出后始终自动重启
+    restart: always
+    # 覆盖镜像默认入口命令
+    entrypoint:
+      # 启动 filebeat 主程序
+      - filebeat
+      # -e 表示日志输出到 stderr（由 Docker 收集）
+      - -e
+      # 忽略配置文件权限检查，避免挂载文件属主/权限不一致导致启动失败
+      - --strict.perms=false
+    # 挂载配置、采集目录和 Docker 容器日志目录
+    volumes:
+      # Filebeat 配置文件，只读挂载；默认 ../filebeat/conf/filebeat.yml，可用 FILEBEAT_CONFIG 覆盖
+      - ${FILEBEAT_CONFIG:-../filebeat/conf/filebeat.yml}:/usr/share/filebeat/filebeat.yml:ro
+      # bridgedump 数据输出目录，只读挂载供 Filebeat 采集
+      # 默认 /home/root/bridgedump，可用 BRIDGEDUMP_DIR 覆盖
+      - ${BRIDGEDUMP_DIR:-/home/root/bridgedump}:/opt/bridgedump/:ro
+      # Docker 容器日志目录，用于 add_docker_metadata 处理器添加容器元数据
+      # 此处需指定 docker 的 containers 目录，取决于你的 docker 配置
+      # 如 snap 安装的 docker，则为 /var/snap/docker/common/var-lib-docker/containers
+      # 默认 /var/lib/docker/containers，可用 DOCKER_CONTAINERS_DIR 覆盖
+      - ${DOCKER_CONTAINERS_DIR:-/var/lib/docker/containers}:/var/lib/docker/containers:ro
+    # 启动顺序依赖：等待 Kafka 健康检查通过后再启动 Filebeat
+    depends_on:
+      kafka:
+        # service_healthy 表示 Kafka healthcheck 变为 healthy 后才启动本服务
+        condition: service_healthy
+    # 使用顶部定义的日志轮转配置
+    logging: *default-logging
+
+  # ------------------------------------------------------------
+  # Kafdrop：Kafka Web 管理界面
+  # 用于查看 topic、消费组与消息
+  # ------------------------------------------------------------
+  # Kafka 管理界面
+  kafdrop:
+    # 社区维护的 Kafka Web 管理界面镜像
+    image: obsidiandynamics/kafdrop
+    # 固定容器名
+    container_name: kafdrop
+    # 非异常退出不自动重启（管理工具按需使用）
+    restart: unless-stopped
+    # 端口映射：宿主机 39000 -> 容器内 9000
+    ports:
+      # 左侧可用 KAFDROP_HOST_PORT 覆盖，默认 39000
+      - "${KAFDROP_HOST_PORT:-39000}:9000"
+    # Kafdrop 连接 Kafka 的环境变量
+    environment:
+      # Kafka broker 连接地址，走 compose 内部 listener（kafka:9092）
+      KAFKA_BROKERCONNECT: "kafka:9092"
+    # 启动顺序依赖：等待 Kafka 健康检查通过后再启动 Kafdrop
+    depends_on:
+      kafka:
+        # service_healthy 表示 Kafka healthcheck 变为 healthy 后才启动本服务
+        condition: service_healthy
+    # 使用顶部定义的日志轮转配置
+    logging: *default-logging
