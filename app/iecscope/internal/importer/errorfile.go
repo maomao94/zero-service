@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"zero-service/app/iecscope/internal/config"
 	"zero-service/common/carbonx"
@@ -29,7 +28,7 @@ type importErrorWriter struct {
 	savedPath string
 }
 
-func newImportErrorWriter(cfg config.ImportConfig, ledgerType, taskID, appID string) (*importErrorWriter, error) {
+func newImportErrorWriter(cfg config.ImportConfig, ledgerType, taskID string) (*importErrorWriter, error) {
 	var specs []ledgerColumnSpec
 	switch ledgerType {
 	case model.ImportLedgerTypeDevice:
@@ -39,22 +38,22 @@ func newImportErrorWriter(cfg config.ImportConfig, ledgerType, taskID, appID str
 	default:
 		return nil, fmt.Errorf("不支持的台账类型: %s", ledgerType)
 	}
-	pathParts := make([]string, 0, 4)
-	if owner := strings.TrimSpace(appID); owner != "" {
-		pathParts = append(pathParts, owner)
-	}
-	pathParts = append(pathParts, cfg.EffectiveErrorFilePathPrefix(), carbonx.NowDateCompact(), taskID+"-error.xlsx")
-	relPath, err := filex.JoinStoredPath(pathParts...)
+	relPath, err := filex.JoinStoredPath(
+		cfg.EffectivePathPrefix(),
+		"import-errors",
+		carbonx.NowDateCompact(),
+		taskID+"-error.xlsx",
+	)
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err := filex.ResolveStoredPath(cfg.EffectiveErrorFileRootPath(), relPath); err != nil {
+	if _, _, err := filex.ResolveStoredPath(cfg.EffectiveRootPath(), relPath); err != nil {
 		return nil, err
 	}
 	headers := append([]string{"行号"}, ledgerColumnDisplays(specs)...)
 	headers = append(headers, "错误原因")
 	return &importErrorWriter{
-		rootPath: cfg.EffectiveErrorFileRootPath(),
+		rootPath: cfg.EffectiveRootPath(),
 		relPath:  relPath,
 		headers:  headers,
 	}, nil

@@ -12,21 +12,15 @@ import (
 	"zero-service/common/netx"
 )
 
-func TestDownloaderUsesNetxClientAndDetectsGatewayURL(t *testing.T) {
-	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("gateway"))
-	}))
-	defer gateway.Close()
+func TestDownloaderUsesNetxClientAndRejectsRelativeURL(t *testing.T) {
 	external := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("external"))
 	}))
 	defer external.Close()
 
 	downloader, err := NewDownloader(config.ImportConfig{
-		DownloadBaseUrl:      gateway.URL,
-		AllowedDownloadHosts: []string{strings.TrimPrefix(gateway.URL, "http://"), strings.TrimPrefix(external.URL, "http://")},
-		MaxFileBytes:         1024,
-		DownloadTimeout:      time.Second,
+		MaxFileBytes:    1024,
+		DownloadTimeout: time.Second,
 	})
 	if err != nil {
 		t.Fatalf("NewDownloader: %v", err)
@@ -34,15 +28,11 @@ func TestDownloaderUsesNetxClientAndDetectsGatewayURL(t *testing.T) {
 	if _, ok := any(downloader.client).(*netx.Client); !ok {
 		t.Fatalf("downloader client = %T, want *netx.Client", downloader.client)
 	}
-	isGateway, err := downloader.IsGatewayURL("/v1/file/download?path=a.csv&ticket=t")
-	if err != nil || !isGateway {
-		t.Fatalf("relative gateway url = (%v,%v)", isGateway, err)
+	if _, err := downloader.Download(context.Background(), external.URL+"/bucket/a.csv?signature=s"); err != nil {
+		t.Fatalf("external download: %v", err)
 	}
-	if isGateway, err = downloader.IsGatewayURL(gateway.URL + "/v1/file/download?ticket=t"); err != nil || !isGateway {
-		t.Fatalf("absolute gateway url = (%v,%v)", isGateway, err)
-	}
-	if isGateway, err = downloader.IsGatewayURL(external.URL + "/bucket/a.csv?signature=s"); err != nil || isGateway {
-		t.Fatalf("external url = (%v,%v)", isGateway, err)
+	if _, err := downloader.Download(context.Background(), "/v1/file/download?path=a.csv&ticket=t"); err == nil {
+		t.Fatal("relative url should be rejected")
 	}
 }
 
@@ -53,14 +43,13 @@ func TestDownloaderNetxTimeoutAndSizeLimit(t *testing.T) {
 	}))
 	defer slow.Close()
 	slowDownloader, err := NewDownloader(config.ImportConfig{
-		DownloadBaseUrl: slow.URL,
 		MaxFileBytes:    1024,
 		DownloadTimeout: 20 * time.Millisecond,
 	})
 	if err != nil {
 		t.Fatalf("NewDownloader slow: %v", err)
 	}
-	if _, err := slowDownloader.Download(context.Background(), "/slow?ticket=secret-timeout"); err == nil {
+	if _, err := slowDownloader.Download(context.Background(), slow.URL+"/slow?ticket=secret-timeout"); err == nil {
 		t.Fatal("timeout download should fail")
 	} else if strings.Contains(err.Error(), "secret-timeout") {
 		t.Fatalf("timeout error leaked ticket: %v", err)
@@ -70,11 +59,11 @@ func TestDownloaderNetxTimeoutAndSizeLimit(t *testing.T) {
 		_, _ = w.Write([]byte("12345"))
 	}))
 	defer big.Close()
-	bigDownloader, err := NewDownloader(config.ImportConfig{DownloadBaseUrl: big.URL, MaxFileBytes: 4})
+	bigDownloader, err := NewDownloader(config.ImportConfig{MaxFileBytes: 4})
 	if err != nil {
 		t.Fatalf("NewDownloader big: %v", err)
 	}
-	if _, err := bigDownloader.Download(context.Background(), "/big"); err == nil {
+	if _, err := bigDownloader.Download(context.Background(), big.URL+"/big"); err == nil {
 		t.Fatal("oversized download should fail")
 	}
 }

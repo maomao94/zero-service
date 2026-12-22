@@ -1078,18 +1078,18 @@ INTERVAL(1n);
 
 用于把设备表台账（`iec_device`）与点表台账（`iec_device_point_mapping`）异步导入关系库：
 
-1. 先通过 `opengtw` 的 `POST /v1/file/upload` 上传台账文件，拿到带临时票据的 `url`；`url` 默认仅允许网关地址，如需使用 OSS 等外部 `http/https` 地址需配置 `Import.AllowedDownloadHosts` 白名单。
-2. 调用 `CreateImportTask`，传 `url`、`fileName`、`ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）。接口立即返回 `ImportTaskItem`（初始 `PENDING`），任务只在当前 `iecscope` 实例内后台执行；每个 `iecscope` 进程固定单 worker 串行执行大文件导入，本地队列满时立即返回错误并将任务标记失败，不阻塞创建接口。
+1. 先通过 `opengtw` 的 `POST /v1/file/upload` 上传台账文件（前端按临时文件保留期传入 `ticketTTL=604800` 申请 7 天有效期的下载票据），拿到带临时票据的 `url`；若为相对路径，前端按当前网关访问地址拼成 `http/https` 绝对地址（也支持 OSS 等任意外部绝对地址）。
+2. 调用 `CreateImportTask`，传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）。`url` 必须为 `http/https` 绝对下载地址；接口立即返回 `ImportTaskItem`（初始 `PENDING`），任务只在当前 `iecscope` 实例内后台执行，统一流式下载到共享卷后再解析；每个 `iecscope` 进程固定单 worker 串行执行大文件导入，本地队列满时立即返回错误并将任务标记失败，不阻塞创建接口。
 3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `RUNNING` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
 
 - 设备台账必填列：`场站`、`设备ID`、`设备名称`；`机构编码` 选填。按 `(station, device_id)` upsert，软删除设备自动恢复。
 - 点表台账必填列：`场站`、`装置业务键`、`从站IP`、`端口`、`COA`、`IOA`；可选列：`设备ID`、`点位名称`、`业务类型编码`、`点位类型`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型`/`允许推送` 留空保留已有值（新增默认 0/1）；`COA` 有效范围为 `1~65535`。
 - 点表台账的业务类型编码（除 `__unassigned__` 外）必须在 `iec_business_type` 中已配置且启用；设备ID 非未分配时必须在同场站设备表中存在。
 - 支持 `.xlsx` 与 `.csv`（UTF-8 / GB18030），XLSX 使用 excelize 流式读取第一个工作表；下载后按行流式解析、每 500 行批量 upsert，不一次性载入整表行数据；同文件内重复业务键按最后一行覆盖并计入 `skipped`。
-- 单行解析失败或点表设备/业务类型校验失败会跳过该行并计入 `ignored`，问题行按模板列 + `行号` + `错误原因` 写入问题明细 `.xlsx`；任务成功后 `error_file_path` 为相对路径（如 `<appId>/iecscope/temp/import-errors/<yyyymmdd>/<taskId>-error.xlsx`，无忽略行时为空），前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址，再访问返回的 `url` 下载。问题文件写入与 `opengtw` 相同的映射卷（`Import.ErrorFileRootPath` 默认 `/opt/nfs`、`Import.ErrorFilePathPrefix` 默认 `iecscope/temp/import-errors`），部署时需给 `iecscope` 容器挂载与 `opengtw` `File.RootPath` 相同的宿主机目录。
+- 单行解析失败或点表设备/业务类型校验失败会跳过该行并计入 `ignored`，问题行按模板列 + `行号` + `错误原因` 写入问题明细 `.xlsx`；任务成功后 `error_file_path` 为相对路径（如 `iecscope/tmp/exports/import-errors/<yyyymmdd>/<taskId>-error.xlsx`，无忽略行时为空），前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址，再访问返回的 `url` 下载。问题文件写入与 `opengtw` 相同的映射卷（`Import.RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/exports`），部署时需给 `iecscope` 容器挂载与 `opengtw` `File.RootPath` 相同的宿主机目录。
 - 有效行写入按 500 行批量 upsert、单事务提交；文件结构错误、问题文件写入失败或数据库错误仍会使任务失败并整体回滚，`error_message` 给出原因。
 - 导入/导出任务列表返回 `duration_ms`（开始处理到完成时间，毫秒；未完成为 0），前端任务列表展示「耗时」列；运行中任务的秒数不计入该字段，待任务完成或失败后固定。
-- 导入成功后不删除上传源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；网关上传文件直接取相对路径（如 `<appId>/ledger/<yyyymmdd>/<uuid>.csv`），导入时直接按 `Import.SourceFileRootPath`（默认 `/opt/nfs`，与 `opengtw File.RootPath` 指向同一映射卷）读取共享卷挂载文件，不再经网关 HTTP 重复下载；OSS 等第三方地址由后台先流式下载归档到共享卷 `iecscope/import-sources/<yyyymmdd>/<taskId>.<ext>`（`Import.SourceFilePathPrefix` 默认 `iecscope/import-sources`）后回写 `source_file_path` 并直接解析该归档文件，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 的流式下载接口（`Download` 返回 `io.ReadCloser`），边下载边写入目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；保留主机白名单、大小限制、超时与禁止重定向。问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除并清空任务路径。
+- 导入成功后不删除归档源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；所有 `http/https` 台账地址均由后台统一流式下载归档到共享卷 `iecscope/tmp/exports/import-sources/<yyyymmdd>/<taskId>.<ext>`（`Import.PathPrefix` 默认 `iecscope/tmp/exports`、`Import.RootPath` 默认 `/opt/nfs`）后回写 `source_file_path` 并解析该归档文件，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 流式下载（`Download` 返回 `io.ReadCloser`），边下载边写入目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；仅允许 `http/https` 绝对地址，保留大小限制、超时与禁止重定向。问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除并清空任务路径。
 - 导入成功后，后台异步按更新设备清理 `ieccaller` 设备关联点位缓存、按更新点位清理点位缓存（单分片独立超时，失败仅记录日志，不阻塞任务完成）；`ieccaller` 在集群模式下会继续广播各实例，清理能力依赖 `IecCallerConf` 配置。
 - `Import.StaleAfter` 默认 24 小时、`Import.SweepInterval` 默认 10 分钟：后台只扫描任务表，把超过阈值仍未闭环的 `PENDING`/`RUNNING` 任务标记失败，不依赖节点标识；`file_url` 与 `source_file_path` 保留用于审计下载。`Import.FileRetention` 默认 7 天，超过保留期的问题明细文件与导入源文件由同一周期扫描任务删除，并清空任务表的 `error_file_path`、`source_file_path`。
 - 关系库表 `iec_import_task` 在开发/测试模式启动时由 GORM 自动建表；生产部署前需先按模型创建该表。
@@ -1139,7 +1139,7 @@ INTERVAL(1n);
 
 1. 调用 `CreateExportTask`，传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（`LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，未指定默认 XLSX）与可选的 `filter`（筛选字段与 `ListPoints` / `ListDevices` 一致，省略时导出全部数据）。接口立即返回 `ExportTaskItem`（初始 `PENDING`），任务在接收请求的 `iecscope` 实例内后台执行；每个进程固定单 worker 串行导出，队列满时立即返回错误并将任务标记失败，不阻塞创建接口。
 2. 调用 `ListExportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED`）、`total`、`exported`、`file_size`、`file_path`、`expires_at`、`duration_ms`（处理耗时毫秒）与 `error_message`。`RUNNING` 时按批刷新 `exported`，轮询即可获取实时进度。
-3. 导出完成后 `file_path` 为相对路径（`iecscope/temp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），前端用 Basic 凭据调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址再下载；opengtw `File.SharedDownloadPrefixes` 默认放行公共前缀 `iecscope/temp/exports`、`iecscope/import-sources`。`File.RootPath` 与 `Export.RootPath` 默认均为 `/opt/nfs`，需挂载同一宿主机卷。
+3. 导出完成后 `file_path` 为相对路径（`iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），前端用 Basic 凭据调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址再下载；opengtw `File.SharedDownloadPrefixes` 默认放行公共前缀 `iecscope/tmp/exports`、`iecscope/import-sources`。`File.RootPath` 与 `Export.RootPath` 默认均为 `/opt/nfs`，需挂载同一宿主机卷。
 
 - 导出列与导入模板完全一致：设备表台账 4 列；点表台账 18 列（点位类型导出为可识别的中文名称，允许推送导出为 `是`/`否`）。设备点位映射只导出未软删除数据；支持按当前页面筛选条件导出，筛选条件持久化到任务表 `filter_json`，由后台分批查询时应用。
 - 导出采用主键游标分批查询（`Export.BatchSize` 默认 1000）并流式写文件，内存占用与总行数无关；CSV 带 UTF-8 BOM，XLSX 使用 excelize StreamWriter。行数上限 `Export.MaxRows` 默认 1000000，XLSX 另受单表 1048575 数据行限制（超出请改用 CSV）。

@@ -64,6 +64,7 @@ function formatFileSize(value: number | string | undefined): string {
   return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`
 }
 
+// 下载地址与 API 请求使用同一基地址；网关地址留空时由浏览器按当前访问地址解析。
 function resolveDownloadUrl(settings: Settings, raw: string): string {
   if (/^https?:\/\//i.test(raw)) return raw
   return `${settings.baseUrl.replace(/\/$/, '')}/${raw.replace(/^\//, '')}`

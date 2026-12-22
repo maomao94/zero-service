@@ -18,6 +18,8 @@ interface Props {
 }
 
 const TEMPLATE_BASE = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}templates/`
+// 上传票据需覆盖异步导入任务排队时长（默认 StaleAfter 24h），按临时文件保留期申请 7 天。
+const IMPORT_UPLOAD_TICKET_TTL_SECONDS = 7 * 24 * 60 * 60
 
 function downloadTemplate(asset: string, fileName: string) {
   const link = document.createElement('a')
@@ -57,6 +59,7 @@ function countText(value: number | string | undefined): string {
   return Number.isNaN(numeric) ? String(value) : numeric.toLocaleString()
 }
 
+// 下载地址与 API 请求使用同一基地址；网关地址留空时由浏览器按当前访问地址解析。
 function resolveDownloadUrl(settings: Settings, raw: string): string {
   if (/^https?:\/\//i.test(raw)) return raw
   return `${settings.baseUrl.replace(/\/$/, '')}/${raw.replace(/^\//, '')}`
@@ -175,9 +178,10 @@ export function ImportCenterPage(props: Props) {
     }
     setSubmitting(true)
     try {
-      const uploaded = await uploadFile(props.settings, selectedFile, 'ledger')
+      const uploaded = await uploadFile(props.settings, selectedFile, 'ledger', IMPORT_UPLOAD_TICKET_TTL_SECONDS)
+      const uploadedUrl = resolveDownloadUrl(props.settings, uploaded.url)
       const created = await invoke<CreateImportTaskRes>(props.settings, 'iecscope.createImportTask', {
-        url: uploaded.url,
+        url: uploadedUrl,
         fileName: uploaded.name || selectedFile.name,
         ledgerType,
       })
@@ -479,7 +483,7 @@ export function ImportCenterPage(props: Props) {
             type="info"
             showIcon
             message="流程说明"
-            description="第一步将文件上传至网关文件服务，第二步由 iecscope 后台异步下载、按批校验并刷新关系库；单行校验失败会跳过并计入校验忽略，可下载问题明细文件。任务创建后可离开本页，列表自动刷新状态与进度。"
+            description="第一步将文件上传至网关文件服务，第二步由 iecscope 后台统一下载归档到共享卷、按批校验并刷新关系库；单行校验失败会跳过并计入校验忽略，可下载问题明细文件。任务创建后可离开本页，列表自动刷新状态与进度。"
           />
         </Space>
       </Card>

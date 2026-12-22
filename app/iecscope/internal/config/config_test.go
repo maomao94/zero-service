@@ -18,9 +18,9 @@ Import: {}
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Import.ErrorFileRootPath != "/opt/nfs" || c.Import.ErrorFilePathPrefix != "iecscope/temp/import-errors" ||
-		c.Import.SourceFileRootPath != "/opt/nfs" || c.Import.SourceFilePathPrefix != "iecscope/import-sources" ||
-		c.Import.FileRetention != 7*24*time.Hour || c.Import.MaxRows != 200000 {
+	if c.Import.RootPath != "/opt/nfs" || c.Import.PathPrefix != "iecscope/tmp/exports" ||
+		c.Import.FileRetention != 7*24*time.Hour || c.Import.MaxRows != 200000 ||
+		c.Import.MaxFileBytes != 52428800 || c.Import.DownloadTimeout != 60*time.Second {
 		t.Fatalf("import defaults = %+v", c.Import)
 	}
 }
@@ -36,7 +36,7 @@ Export: {}
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Export.RootPath != "/opt/nfs" || c.Export.PathPrefix != "iecscope/temp/exports" ||
+	if c.Export.RootPath != "/opt/nfs" || c.Export.PathPrefix != "iecscope/tmp/exports" ||
 		c.Export.MaxRows != 1000000 || c.Export.BatchSize != 1000 ||
 		c.Export.FileRetention != 7*24*time.Hour || c.Export.SweepInterval != 10*time.Minute {
 		t.Fatalf("export defaults = %+v", c.Export)

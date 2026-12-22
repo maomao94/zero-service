@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,12 +16,13 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/authctx"
 	"zero-service/common/errx"
+	"zero-service/common/filex"
 	"zero-service/common/gormx"
 	"zero-service/model"
 	"zero-service/third_party/extproto"
 )
 
-func newImportLogicTestContext(t *testing.T, serverURL string) (*svc.ServiceContext, *model.IecImportTaskStore, string) {
+func newImportLogicTestContext(t *testing.T) (*svc.ServiceContext, *model.IecImportTaskStore, string) {
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/importlogic.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
@@ -35,13 +35,12 @@ func newImportLogicTestContext(t *testing.T, serverURL string) (*svc.ServiceCont
 	store := model.NewIecImportTaskStore(db)
 	deviceStore := model.NewIecDeviceStore(db)
 	mappingStore := model.NewDevicePointMappingStore(db)
-	sourceRoot := t.TempDir()
+	root := t.TempDir()
 	manager, err := importer.NewManager(config.ImportConfig{
-		DownloadBaseUrl:    serverURL,
-		MaxFileBytes:       1 << 20,
-		DownloadTimeout:    5 * time.Second,
-		ErrorFileRootPath:  t.TempDir(),
-		SourceFileRootPath: sourceRoot,
+		RootPath:        root,
+		PathPrefix:      "iecscope/test/import",
+		MaxFileBytes:    1 << 20,
+		DownloadTimeout: 5 * time.Second,
 	}, store, deviceStore, mappingStore, nil)
 	if err != nil {
 		t.Fatalf("importer.NewManager: %v", err)
@@ -52,26 +51,24 @@ func newImportLogicTestContext(t *testing.T, serverURL string) (*svc.ServiceCont
 		ImportManager:           manager,
 		IecDeviceStore:          deviceStore,
 		DevicePointMappingStore: mappingStore,
-	}, store, sourceRoot
+	}, store, root
 }
 
 func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("ticket") != "secret" {
+			http.Error(w, "bad ticket", http.StatusForbidden)
+			return
+		}
 		_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n"))
 	}))
 	defer server.Close()
-	svcCtx, store, sourceRoot := newImportLogicTestContext(t, server.URL)
-	wantSourcePath := "app_123/ledger/20261221/a.csv"
-	sourceFile := filepath.Join(sourceRoot, filepath.FromSlash(wantSourcePath))
-	if err := os.MkdirAll(filepath.Dir(sourceFile), 0o755); err != nil {
-		t.Fatalf("mkdir source: %v", err)
-	}
-	if err := os.WriteFile(sourceFile, []byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n"), 0o644); err != nil {
-		t.Fatalf("write source: %v", err)
-	}
+	svcCtx, store, root := newImportLogicTestContext(t)
+	filePath := "app_123/ledger/20261221/a.csv"
+	fileURL := server.URL + "/v1/file/download?path=" + filePath + "&ticket=secret"
 	ctx := authctx.WithAppID(context.Background(), "app_123")
 	res, err := NewCreateImportTaskLogic(ctx, svcCtx).CreateImportTask(&iecscope.CreateImportTaskReq{
-		Url:        "/v1/file/download?path=app_123/ledger/20261221/a.csv&ticket=secret",
+		Url:        fileURL,
 		FileName:   `..\..\设备台账.csv`,
 		LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE,
 	})
@@ -85,8 +82,8 @@ func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 	if task.GetCreateUser() != "app_123" {
 		t.Fatalf("createUser = %q, want app_123", task.GetCreateUser())
 	}
-	if task.GetSourceFilePath() != wantSourcePath {
-		t.Fatalf("sourceFilePath = %q, want %q", task.GetSourceFilePath(), wantSourcePath)
+	if task.GetSourceFilePath() != "" {
+		t.Fatalf("sourceFilePath before run = %q, want empty", task.GetSourceFilePath())
 	}
 
 	deadline := time.Now().Add(5 * time.Second)
@@ -99,8 +96,59 @@ func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 			if finished.CreateUser != "app_123" || finished.UpdateUser != "app_123" || finished.Created != 1 {
 				t.Fatalf("finished task = %+v", finished)
 			}
-			if finished.FileUrl == "" || !finished.SourceFilePath.Valid || finished.SourceFilePath.String != wantSourcePath {
+			if finished.FileUrl != fileURL || !finished.SourceFilePath.Valid ||
+				!strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/import-sources/") ||
+				!strings.HasSuffix(finished.SourceFilePath.String, ".csv") {
 				t.Fatalf("finished audit file info = %+v", finished)
+			}
+			_, fullPath, resolveErr := filex.ResolveStoredPath(root, finished.SourceFilePath.String)
+			if resolveErr != nil {
+				t.Fatalf("resolve source path: %v", resolveErr)
+			}
+			if _, statErr := os.Stat(fullPath); statErr != nil {
+				t.Fatalf("archived source file missing: %v", statErr)
+			}
+			return
+		}
+		if finished.Status == model.ImportTaskStatusFailed {
+			t.Fatalf("task failed: %+v", finished)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("task not finished before timeout")
+}
+
+func TestCreateImportTaskWithUserOperator(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nU1,D1,用户设备,dept-1\n"))
+	}))
+	defer server.Close()
+	svcCtx, store, _ := newImportLogicTestContext(t)
+	ctx := authctx.WithUserID(authctx.WithAppID(context.Background(), "app_123"), "user_1")
+	res, err := NewCreateImportTaskLogic(ctx, svcCtx).CreateImportTask(&iecscope.CreateImportTaskReq{
+		Url:        server.URL + "/users/ledger.csv?ticket=secret",
+		FileName:   "用户台账.csv",
+		LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE,
+	})
+	if err != nil {
+		t.Fatalf("CreateImportTask: %v", err)
+	}
+	task := res.GetTask()
+	if task.GetCreateUser() != "user_1" {
+		t.Fatalf("createUser = %q, want user_1", task.GetCreateUser())
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		finished, findErr := store.FindOne(context.Background(), task.GetId())
+		if findErr != nil {
+			t.Fatalf("find task: %v", findErr)
+		}
+		if finished.Status == model.ImportTaskStatusSucceeded {
+			if finished.CreateUser != "user_1" || finished.UpdateUser != "user_1" || finished.Created != 1 {
+				t.Fatalf("finished task = %+v", finished)
+			}
+			if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/import-sources/") {
+				t.Fatalf("sourceFilePath = %q", finished.SourceFilePath.String)
 			}
 			return
 		}
@@ -113,10 +161,10 @@ func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 }
 
 func TestListImportTasksReturnsErrorFilePath(t *testing.T) {
-	svcCtx, store, _ := newImportLogicTestContext(t, "http://127.0.0.1:11005")
+	svcCtx, store, _ := newImportLogicTestContext(t)
 	ctx := context.Background()
-	errorPath := "app_123/iecscope/temp/import-errors/20261221/task-error.xlsx"
-	sourcePath := "app_123/ledger/20261221/source.csv"
+	errorPath := "iecscope/test/import/import-errors/20261221/task-error.xlsx"
+	sourcePath := "iecscope/test/import/import-sources/20261221/source.csv"
 	task := &model.IecImportTask{
 		LedgerType:     model.ImportLedgerTypePoint,
 		FileName:       "点表台账.csv",
@@ -165,8 +213,32 @@ func TestTaskDurationMs(t *testing.T) {
 	}
 }
 
+func TestDeriveImportFileNameFromURL(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{name: "url path", url: "https://oss.example.com/bucket/20261221/设备台账.xlsx?signature=abc", want: "设备台账.xlsx"},
+		{name: "gateway path query", url: "https://gateway.example.com/v1/file/download?path=app_123/ledger/20261221/uuid.csv&ticket=secret", want: "uuid.csv"},
+		{name: "encoded url path", url: "https://oss.example.com/bucket/%E8%AE%BE%E5%A4%87%E5%8F%B0%E8%B4%A6.csv", want: "设备台账.csv"},
+		{name: "literal percent sequence is not decoded twice", url: "https://oss.example.com/bucket/100%2520.csv", want: "100%20.csv"},
+		{name: "literal percent sequence in gateway path", url: "https://gateway.example.com/v1/file/download?path=app_123/ledger/100%2520.csv&ticket=secret", want: "100%20.csv"},
+		{name: "trailing slash", url: "https://oss.example.com/bucket/ledger.csv/", want: "ledger.csv"},
+		{name: "no filename", url: "https://example.com/", want: ""},
+		{name: "empty", url: "  ", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := deriveImportFileName(tt.url); got != tt.want {
+				t.Fatalf("deriveImportFileName(%q) = %q, want %q", tt.url, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestCreateImportTaskValidation(t *testing.T) {
-	svcCtx, _, _ := newImportLogicTestContext(t, "http://127.0.0.1:11005")
+	svcCtx, _, _ := newImportLogicTestContext(t)
 	ctx := context.Background()
 	cases := []struct {
 		name string
@@ -184,8 +256,23 @@ func TestCreateImportTaskValidation(t *testing.T) {
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},
 		{
+			name: "missing file name and url has no filename",
+			req:  &iecscope.CreateImportTaskReq{Url: "https://example.com/", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			code: extproto.Code__1_00_PARAM_MISSING,
+		},
+		{
+			name: "blank file name and url has no filename",
+			req:  &iecscope.CreateImportTaskReq{Url: "https://example.com/", FileName: "  ", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			code: extproto.Code__1_00_PARAM_MISSING,
+		},
+		{
 			name: "invalid url scheme",
-			req:  &iecscope.CreateImportTaskReq{Url: "file:///tmp/a.csv", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			req:  &iecscope.CreateImportTaskReq{Url: "file:///tmp/a.csv", FileName: "a.csv", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			code: extproto.Code__1_00_PARAM_INVALID,
+		},
+		{
+			name: "relative url",
+			req:  &iecscope.CreateImportTaskReq{Url: "/v1/file/download?ticket=1", FileName: "a.csv", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},
 	}
@@ -200,7 +287,7 @@ func TestCreateImportTaskValidation(t *testing.T) {
 }
 
 func TestListImportTasksFilterAndPagination(t *testing.T) {
-	svcCtx, store, _ := newImportLogicTestContext(t, "http://127.0.0.1:11005")
+	svcCtx, store, _ := newImportLogicTestContext(t)
 	ctx := authctx.WithUserID(context.Background(), "user_1")
 	for _, task := range []*model.IecImportTask{
 		{LedgerType: model.ImportLedgerTypeDevice, FileName: "a.csv", Status: model.ImportTaskStatusSucceeded, Total: 2},

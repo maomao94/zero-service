@@ -38,7 +38,7 @@ func newTestManager(t *testing.T, db *gormx.DB, cfg config.ExportConfig) (*Manag
 		cfg.RootPath = t.TempDir()
 	}
 	if cfg.PathPrefix == "" {
-		cfg.PathPrefix = "iecscope/temp/exports"
+		cfg.PathPrefix = "iecscope/tmp/exports"
 	}
 	if cfg.BatchSize == 0 {
 		cfg.BatchSize = 2
@@ -135,7 +135,7 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 	if csvTask.Status != model.ExportTaskStatusSucceeded || csvTask.Exported != 3 || csvTask.Total != 3 {
 		t.Fatalf("csv task = %+v", csvTask)
 	}
-	if !strings.HasPrefix(csvTask.FilePath.String, "iecscope/temp/exports/") {
+	if !strings.HasPrefix(csvTask.FilePath.String, "iecscope/tmp/exports/") {
 		t.Fatalf("csv filePath = %q", csvTask.FilePath.String)
 	}
 	_, fullPath, err := filex.ResolveStoredPath(manager.cfg.EffectiveRootPath(), csvTask.FilePath.String)
@@ -388,7 +388,7 @@ func TestManagerSweepExpiresFilesAndFailsStaleTasks(t *testing.T) {
 	ctx := context.Background()
 
 	// 过期成功的导出文件应被删除并标记 expired。
-	relPath := "iecscope/temp/exports/20261221/old.csv"
+	relPath := "iecscope/tmp/exports/20261221/old.csv"
 	_, fullPath, err := filex.ResolveStoredPath(root, relPath)
 	if err != nil {
 		t.Fatalf("resolve path: %v", err)

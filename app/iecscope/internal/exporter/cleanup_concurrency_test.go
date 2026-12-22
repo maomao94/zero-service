@@ -18,7 +18,7 @@ func TestConcurrentManagersExpireExportFileSafely(t *testing.T) {
 	root := t.TempDir()
 	cfg := config.ExportConfig{
 		RootPath:      root,
-		PathPrefix:    "iecscope/temp/exports",
+		PathPrefix:    "iecscope/tmp/exports",
 		SweepInterval: 20 * time.Millisecond,
 		StaleAfter:    time.Hour,
 		FileRetention: time.Hour,
@@ -31,7 +31,7 @@ func TestConcurrentManagersExpireExportFileSafely(t *testing.T) {
 		}
 		t.Cleanup(manager.Stop)
 	}
-	relPath := "iecscope/temp/exports/20261221/old.csv"
+	relPath := "iecscope/tmp/exports/20261221/old.csv"
 	_, fullPath, err := filex.ResolveStoredPath(root, relPath)
 	if err != nil {
 		t.Fatalf("resolve path: %v", err)

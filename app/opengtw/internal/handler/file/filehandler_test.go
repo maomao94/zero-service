@@ -3,9 +3,11 @@ package file
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"zero-service/app/opengtw/internal/middleware"
 	"zero-service/app/opengtw/internal/svc"
 	"zero-service/app/opengtw/internal/types"
+	"zero-service/common/filex"
 	"zero-service/third_party/extproto"
 )
 
@@ -131,7 +134,7 @@ func doDownloadUrlRequest(t *testing.T, svcCtx *svc.ServiceContext, appID, path 
 func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 	svcCtx, root := newFileTestContext(t, 1<<20)
 	appID := "app_abc123"
-	relPath := appID + "/iecscope/temp/import-errors/20261221/task-error.xlsx"
+	relPath := appID + "/iecscope/tmp/import-errors/20261221/task-error.xlsx"
 
 	fullPath := filepath.Join(root, filepath.FromSlash(relPath))
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
@@ -167,7 +170,7 @@ func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 		{"empty path", appID, "", extproto.Code__1_00_PARAM_MISSING},
 		{"other app path", appID, "app_other/file/a.txt", extproto.Code__1_00_UNAUTHORIZED},
 		{"traversal", appID, appID + "/../app_other/a.txt", extproto.Code__1_00_UNAUTHORIZED},
-		{"not found", appID, appID + "/iecscope/temp/import-errors/not-found.xlsx", extproto.Code__1_00_FILE_NOT_FOUND},
+		{"not found", appID, appID + "/iecscope/tmp/import-errors/not-found.xlsx", extproto.Code__1_00_FILE_NOT_FOUND},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -181,7 +184,7 @@ func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 
 func TestFileDownloadUrlAllowsConfiguredSharedPrefix(t *testing.T) {
 	svcCtx, root := newFileTestContext(t, 1<<20)
-	sharedPath := "iecscope/temp/exports/20261221/设备表台账.csv"
+	sharedPath := "iecscope/tmp/exports/20261221/设备表台账.csv"
 	fullPath := filepath.Join(root, filepath.FromSlash(sharedPath))
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
 		t.Fatal(err)
@@ -227,6 +230,51 @@ func TestFileDownloadUrlAllowsConfiguredSharedPrefix(t *testing.T) {
 	rec = doDownloadUrlRequest(t, svcCtx, "app_abc123", importSourcePath)
 	if got := decodeEnvelope[types.FileDownloadUrlReply](t, rec); got.Code != 0 {
 		t.Fatalf("import source shared download url = %+v", got)
+	}
+}
+
+func TestFileUploadSupportsCustomTicketTTL(t *testing.T) {
+	svcCtx, _ := newFileTestContext(t, 1<<20)
+	// 默认 TicketTTL 为 60 秒，上传显式申请 7200 秒长票据。
+	body, contentType := buildMultipartUpload(t, "a.csv", "content", [2]string{"ticketTTL", "7200"})
+	rec := doUploadRequest(t, svcCtx, "app_abc123", body.String(), contentType)
+	envelope := decodeEnvelope[types.FileUploadReply](t, rec)
+	if envelope.Code != 0 {
+		t.Fatalf("upload code = %d, msg = %s", envelope.Code, envelope.Msg)
+	}
+	parsed, err := url.Parse(envelope.Data.Url)
+	if err != nil {
+		t.Fatalf("parse upload url: %v", err)
+	}
+	signer, err := svcCtx.FileTicketSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket := parsed.Query().Get("ticket")
+	if _, err := signer.Verify(ticket, time.Now().Add(time.Hour)); err != nil {
+		t.Fatalf("custom ttl ticket should still be valid after 1h: %v", err)
+	}
+	if _, err := signer.Verify(ticket, time.Now().Add(3*time.Hour)); !errors.Is(err, filex.ErrTicketExpired) {
+		t.Fatalf("ticket verify after custom ttl err = %v, want ErrTicketExpired", err)
+	}
+
+	// 查询参数同样支持自定义有效期。
+	body, contentType = buildMultipartUpload(t, "b.csv", "content")
+	req := httptest.NewRequest(http.MethodPost, "/v1/file/upload?ticketTTL=3600", strings.NewReader(body.String()))
+	req.Header.Set("Content-Type", contentType)
+	req = req.WithContext(middleware.WithAppID(req.Context(), "app_abc123"))
+	rec = httptest.NewRecorder()
+	FileUploadHandler(svcCtx)(rec, req)
+	envelope = decodeEnvelope[types.FileUploadReply](t, rec)
+	if envelope.Code != 0 {
+		t.Fatalf("upload with query ticketTTL code = %d, msg = %s", envelope.Code, envelope.Msg)
+	}
+	parsed, err = url.Parse(envelope.Data.Url)
+	if err != nil {
+		t.Fatalf("parse upload url: %v", err)
+	}
+	if _, err := signer.Verify(parsed.Query().Get("ticket"), time.Now().Add(30*time.Minute)); err != nil {
+		t.Fatalf("query ttl ticket should still be valid after 30m: %v", err)
 	}
 }
 
@@ -289,6 +337,16 @@ func TestFileUploadErrors(t *testing.T) {
 			t.Fatalf("code = %d", got)
 		}
 	})
+	for _, ttl := range []string{"0", "-1", "abc", "9223372036854775807"} {
+		t.Run("invalid ticketTTL "+ttl, func(t *testing.T) {
+			svcCtx, _ := newFileTestContext(t, 1<<20)
+			body, contentType := buildMultipartUpload(t, "a.txt", "hello", [2]string{"ticketTTL", ttl})
+			rec := doUploadRequest(t, svcCtx, "app_abc123", body.String(), contentType)
+			if got := decodeEnvelope[any](t, rec).Code; got != int(extproto.Code__1_00_PARAM_INVALID) {
+				t.Fatalf("code = %d", got)
+			}
+		})
+	}
 }
 
 func TestFileDownloadRejectsInvalidTicketAndPath(t *testing.T) {

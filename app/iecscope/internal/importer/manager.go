@@ -92,7 +92,7 @@ func NewManager(
 	return m, nil
 }
 
-// ResolveDownloadURL 解析并校验台账下载地址，返回可直接下载的绝对地址（仅保存在任务内部字段）。
+// ResolveDownloadURL 校验台账下载地址，仅允许 http/https 绝对地址。
 func (m *Manager) ResolveDownloadURL(raw string) (string, error) {
 	if m == nil || m.downloader == nil {
 		return "", errors.New("导入下载器未初始化")
@@ -222,35 +222,23 @@ func (m *Manager) finishTask(logCtx context.Context, taskID string, result model
 }
 
 func (m *Manager) prepareLedgerSourceFile(ctx context.Context, task *model.IecImportTask) (string, string) {
-	isGateway, resolveErr := m.downloader.IsGatewayURL(task.FileUrl)
-	// 第三方 OSS 等外部地址先流式下载归档到共享卷，任务表改存相对路径，前端可通过网关临时票据下载原文件用于审计。
-	if resolveErr == nil && !isGateway {
-		relPath, fullPath, archiveErr := m.archiveImportSource(ctx, task)
-		if archiveErr != nil {
-			var writeErr *fileWriteError
-			if errors.As(archiveErr, &writeErr) {
-				logx.WithContext(ctx).Errorf("archive external import source failed: %v", archiveErr)
-				return "", "保存导入源文件失败，请稍后重试或联系管理员"
-			}
-			return "", downloadFailureMessage(archiveErr)
+	// 所有台账地址统一流式下载到共享卷归档目录后再解析，不区分网关地址与外部地址。
+	relPath, fullPath, archiveErr := m.archiveImportSource(ctx, task)
+	if archiveErr != nil {
+		var writeErr *fileWriteError
+		if errors.As(archiveErr, &writeErr) {
+			logx.WithContext(ctx).Errorf("save import source file failed: %v", archiveErr)
+			return "", "保存导入源文件失败，请稍后重试或联系管理员"
 		}
-		if updateErr := m.store.UpdateSourceFilePath(ctx, task.Id, relPath); updateErr != nil {
-			logx.WithContext(ctx).Errorf("update import source file path failed: %v", updateErr)
-			return "", "保存导入源文件信息失败，请稍后重试或联系管理员"
-		}
-		task.SourceFilePath = model.NullableString(relPath)
-		return fullPath, ""
+		return "", downloadFailureMessage(archiveErr)
 	}
-
-	// 网关上传文件已落在 opengtw/iecscope 共享映射卷，直接按 source_file_path 解析挂载路径读取，不再重复经网关下载。
-	if filePath, ok, err := m.resolveImportSourceFile(task); err != nil {
-		logx.WithContext(ctx).Errorf("resolve import source file failed: %v", err)
-	} else if ok {
-		return filePath, ""
+	if updateErr := m.store.UpdateSourceFilePath(ctx, task.Id, relPath); updateErr != nil {
+		_ = removeImportStoredFile(m.cfg.EffectiveRootPath(), relPath)
+		logx.WithContext(ctx).Errorf("update import source file path failed: %v", updateErr)
+		return "", "保存导入源文件信息失败，请稍后重试或联系管理员"
 	}
-
-	logx.WithContext(ctx).Errorf("import source file missing from shared volume path=%q", task.SourceFilePath.String)
-	return "", "导入源文件不存在或已被清理，请重新上传台账文件"
+	task.SourceFilePath = model.NullableString(relPath)
+	return fullPath, ""
 }
 
 func downloadFailureMessage(err error) string {
@@ -282,7 +270,7 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 	maxRows := m.cfg.EffectiveMaxRows()
 	progress := newProgressUpdater(m.store, task.Id)
 	defer progress.Close()
-	errorFile, err := newImportErrorWriter(m.cfg, task.LedgerType, task.Id, task.AppID)
+	errorFile, err := newImportErrorWriter(m.cfg, task.LedgerType, task.Id)
 	if err != nil {
 		logx.WithContext(ctx).Errorf("init import error file failed: %v", err)
 		return fail("初始化问题明细文件失败")

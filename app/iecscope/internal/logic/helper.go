@@ -10,7 +10,6 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/authctx"
 	"zero-service/common/carbonx"
-	"zero-service/common/filex"
 	"zero-service/model"
 )
 
@@ -115,27 +114,32 @@ func normalizeImportFileName(value string) string {
 	return strings.TrimSpace(value)
 }
 
-// extractImportSourceFilePath 从网关文件下载地址中提取源文件相对路径，用于任务审计下载。
-// 仅保留当前应用目录下的路径；OSS 等外部地址或缺失 path 参数时返回空串。
-func extractImportSourceFilePath(rawURL, resolvedURL, appID string) string {
-	appID = strings.TrimSpace(appID)
-	if appID == "" {
+// deriveImportFileName 尽力从下载地址中解析文件名：优先取 path 查询参数（网关下载地址常见形态），
+// 其次取 URL 路径最后一段；无法解析时返回空串。
+func deriveImportFileName(rawURL string) string {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
 		return ""
 	}
-	for _, candidate := range []string{rawURL, resolvedURL} {
-		parsed, err := url.Parse(strings.TrimSpace(candidate))
-		if err != nil {
-			continue
-		}
-		pathValue, err := filex.CleanStoredPath(parsed.Query().Get("path"))
-		if err != nil {
-			continue
-		}
-		if strings.HasPrefix(pathValue, appID+"/") {
-			return pathValue
+	if queryPath := strings.TrimSpace(parsed.Query().Get("path")); queryPath != "" {
+		if name := importFileNameFromPath(queryPath); name != "" {
+			return name
 		}
 	}
-	return ""
+	return importFileNameFromPath(parsed.Path)
+}
+
+func importFileNameFromPath(rawPath string) string {
+	rawPath = strings.TrimSpace(rawPath)
+	if rawPath == "" {
+		return ""
+	}
+	rawPath = strings.TrimRight(rawPath, "/\\")
+	name := normalizeImportFileName(rawPath)
+	if name == "" || name == "." || name == ".." {
+		return ""
+	}
+	return name
 }
 
 func exportFilterFromPb(in *iecscope.ExportFilter) (model.ExportFilter, error) {

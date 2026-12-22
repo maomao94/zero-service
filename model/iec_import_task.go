@@ -27,20 +27,19 @@ const (
 
 // IecImportTask 台账异步导入任务。
 //
-// 源文件只在任务执行期间通过网关临时票据下载，任务表保留源文件地址与相对路径用于审计下载。
+// 源文件统一归档到共享卷后解析，任务表保留原始地址与归档相对路径用于审计下载。
+// CreateUser / UpdateUser 记录操作者标识：优先用户身份 user-id，其次开放平台应用标识 app-id。
 type IecImportTask struct {
 	gormx.LegacyStringBaseModel
 
-	CreateUser string `gorm:"column:create_user;size:64;comment:创建人" json:"create_user"`
-	UpdateUser string `gorm:"column:update_user;size:64;comment:更新人" json:"update_user"`
-	// AppID 应用标识，用于将问题明细文件放到该应用可申请下载的相对目录下。
-	AppID string `gorm:"column:app_id;size:64;comment:创建应用ID" json:"-"`
+	CreateUser string `gorm:"column:create_user;size:64;comment:创建人标识（优先user-id，其次app-id）" json:"create_user"`
+	UpdateUser string `gorm:"column:update_user;size:64;comment:更新人标识" json:"update_user"`
 
 	LedgerType string `gorm:"column:ledger_type;size:16;index:idx_iec_import_task_type;comment:台账类型 device/point" json:"ledger_type"`
 	FileName   string `gorm:"column:file_name;size:255;comment:原始文件名" json:"file_name"`
-	FileUrl    string `gorm:"column:file_url;size:2048;comment:内部下载地址，保留用于审计" json:"-"`
-	// SourceFilePath 网关上传源文件相对路径，前端凭此向 opengtw 申请临时下载地址用于审计。
-	SourceFilePath sql.NullString `gorm:"column:source_file_path;size:512;comment:上传源文件相对路径" json:"-"`
+	FileUrl    string `gorm:"column:file_url;size:2048;comment:台账文件下载地址，保留用于审计" json:"-"`
+	// SourceFilePath 归档到共享卷的源文件相对路径，前端凭此申请临时下载地址用于审计。
+	SourceFilePath sql.NullString `gorm:"column:source_file_path;size:512;comment:归档源文件相对路径" json:"-"`
 	Status         string         `gorm:"column:status;size:16;not null;default:'pending';index:idx_iec_import_task_status;comment:任务状态 pending/running/succeeded/failed" json:"status"`
 
 	Total   int64 `gorm:"column:total;not null;default:0;comment:已处理数据总行数" json:"total"`

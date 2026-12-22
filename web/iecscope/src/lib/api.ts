@@ -94,12 +94,16 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
 }
 
 // uploadFile 上传台账文件到开放网关 /v1/file/upload，返回带临时票据的下载地址。
-export async function uploadFile(settings: Settings, file: File, bizType = 'ledger'): Promise<UploadFileResult> {
+// ticketTTL 可选，单位秒；不传时使用网关 File.TicketTTL 默认值。
+export async function uploadFile(settings: Settings, file: File, bizType = 'ledger', ticketTTL?: number): Promise<UploadFileResult> {
   if (!settings.appId.trim() || !settings.secret.trim()) {
     throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
   }
   const form = new FormData()
   form.append('bizType', bizType)
+  if (ticketTTL !== undefined && ticketTTL > 0) {
+    form.append('ticketTTL', String(Math.trunc(ticketTTL)))
+  }
   form.append('file', file, file.name)
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), 300_000)

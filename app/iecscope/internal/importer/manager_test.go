@@ -85,9 +85,9 @@ func TestManagerSweepMarksStaleTasksFailed(t *testing.T) {
 	}
 
 	manager, err := NewManager(config.ImportConfig{
-		StaleAfter:        time.Hour,
-		SweepInterval:     20 * time.Millisecond,
-		ErrorFileRootPath: t.TempDir(),
+		RootPath:      t.TempDir(),
+		StaleAfter:    time.Hour,
+		SweepInterval: 20 * time.Millisecond,
 	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
@@ -134,22 +134,20 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}))
 	defer server.Close()
 
-	errorRoot := t.TempDir()
-	sourceRoot := t.TempDir()
+	root := t.TempDir()
 	putFile := func(httpPath, content string) sql.NullString {
 		mu.Lock()
 		files[httpPath] = content
 		mu.Unlock()
-		return writeImportSourceFile(t, sourceRoot, strings.TrimPrefix(httpPath, "/"), content)
+		return model.NullableString(strings.TrimPrefix(httpPath, "/"))
 	}
 	cfg := config.ImportConfig{
-		DownloadBaseUrl:    server.URL,
-		MaxFileBytes:       1 << 20,
-		DownloadTimeout:    5 * time.Second,
-		MaxRows:            1000,
-		StaleAfter:         time.Hour,
-		ErrorFileRootPath:  errorRoot,
-		SourceFileRootPath: sourceRoot,
+		RootPath:        root,
+		PathPrefix:      "iecscope/test/import",
+		MaxFileBytes:    1 << 20,
+		DownloadTimeout: 5 * time.Second,
+		MaxRows:         1000,
+		StaleAfter:      time.Hour,
 	}
 	manager, err := NewManager(cfg, taskStore, deviceStore, mappingStore, nil)
 	if err != nil {
@@ -250,7 +248,6 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 		"S1,link-2,10.0.0.9,2404,1,202,D1,点位有效,telemetry,,,,,,,,,\n")
 	ignoredDeviceTask := &model.IecImportTask{
 		CreateUser:     "app_import",
-		AppID:          "app_import",
 		LedgerType:     model.ImportLedgerTypePoint,
 		FileName:       "缺失设备点表.csv",
 		FileUrl:        server.URL + "/point-missing-device.csv?ticket=secret-fail",
@@ -264,7 +261,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	if finished.Status != model.ImportTaskStatusSucceeded || finished.Total != 2 || finished.Created != 1 || finished.Ignored != 1 || !finished.ErrorFilePath.Valid {
 		t.Fatalf("missing device task = %+v", finished)
 	}
-	if !strings.HasPrefix(finished.ErrorFilePath.String, "app_import/iecscope/temp/import-errors/") || !strings.HasSuffix(finished.ErrorFilePath.String, "-error.xlsx") {
+	if !strings.HasPrefix(finished.ErrorFilePath.String, "iecscope/test/import/import-errors/") || !strings.HasSuffix(finished.ErrorFilePath.String, "-error.xlsx") {
 		t.Fatalf("error file path = %q", finished.ErrorFilePath.String)
 	}
 	if finished.FileUrl != server.URL+"/point-missing-device.csv?ticket=secret-fail" || strings.Contains(finished.ErrorMessage.String, "secret-fail") {
@@ -278,7 +275,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	if _, err := mappingStore.FindOneByPointID(ctx, validPointID); err != nil {
 		t.Fatalf("valid mapping not inserted: %v", err)
 	}
-	errorRows := readImportErrorFile(t, errorRoot, finished.ErrorFilePath.String)
+	errorRows := readImportErrorFile(t, root, finished.ErrorFilePath.String)
 	if len(errorRows) != 2 || errorRows[1].Cells[0] != "2" || !strings.Contains(strings.Join(errorRows[1].Cells, "|"), "设备 D404") {
 		t.Fatalf("missing device error file rows = %+v", errorRows)
 	}
@@ -304,7 +301,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	if _, err := mappingStore.FindOneByPointID(ctx, invalidTypePointID); err == nil {
 		t.Fatal("mapping for invalid business type was inserted, want ignored")
 	}
-	errorRows = readImportErrorFile(t, errorRoot, finished.ErrorFilePath.String)
+	errorRows = readImportErrorFile(t, root, finished.ErrorFilePath.String)
 	if len(errorRows) != 2 || errorRows[1].Cells[0] != "2" || !strings.Contains(strings.Join(errorRows[1].Cells, "|"), "not-configured") {
 		t.Fatalf("invalid business type error file rows = %+v", errorRows)
 	}
@@ -330,7 +327,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	if err := db.Where("station = ? AND device_id = ?", "S1", "D5").First(&d5).Error; err != nil {
 		t.Fatalf("valid device D5 not inserted: %v", err)
 	}
-	errorRows = readImportErrorFile(t, errorRoot, finished.ErrorFilePath.String)
+	errorRows = readImportErrorFile(t, root, finished.ErrorFilePath.String)
 	if len(errorRows) != 2 || errorRows[1].Cells[0] != "2" || !strings.Contains(strings.Join(errorRows[1].Cells, "|"), "设备ID") {
 		t.Fatalf("mixed device error file rows = %+v", errorRows)
 	}
@@ -371,68 +368,102 @@ func waitForCacheClear(t *testing.T, f *fakeCacheClearer, ready func(keys []stri
 	}
 }
 
-func TestManagerGatewaySourceReadsMountedVolumeWithoutDownload(t *testing.T) {
+func TestManagerArchivesSourceToMountedVolume(t *testing.T) {
 	db := newImporterTestDB(t)
 	ctx := context.Background()
 	taskStore := model.NewIecImportTaskStore(db)
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		http.Error(w, "source should be read from mounted volume", http.StatusInternalServerError)
+		switch r.URL.Path {
+		case "/ledger/device.csv":
+			_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n"))
+		case "/ledger/external.csv":
+			_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nEXT,D1,外部设备,dept-ext\n"))
+		default:
+			http.NotFound(w, r)
+		}
 	}))
 	defer server.Close()
-	sourceRoot := t.TempDir()
-	sourcePath := "app_import/ledger/20261221/device.csv"
-	source := writeImportSourceFile(t, sourceRoot, sourcePath, "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n")
+	root := t.TempDir()
 	manager, err := NewManager(config.ImportConfig{
-		DownloadBaseUrl:    server.URL,
-		MaxFileBytes:       1 << 20,
-		DownloadTimeout:    5 * time.Second,
-		MaxRows:            1000,
-		ErrorFileRootPath:  t.TempDir(),
-		SourceFileRootPath: sourceRoot,
+		RootPath:        root,
+		PathPrefix:      "iecscope/test/import",
+		MaxFileBytes:    1 << 20,
+		DownloadTimeout: 5 * time.Second,
+		MaxRows:         1000,
 	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
 	defer manager.Stop()
 
-	task := &model.IecImportTask{
-		CreateUser:     "app_import",
-		LedgerType:     model.ImportLedgerTypeDevice,
-		FileName:       "device.csv",
-		FileUrl:        server.URL + "/v1/file/download?path=" + sourcePath + "&ticket=secret",
-		SourceFilePath: source,
+	// 任意 http/https 绝对地址统一流式下载到共享卷后再解析。
+	firstTask := &model.IecImportTask{
+		CreateUser: "app_import",
+		LedgerType: model.ImportLedgerTypeDevice,
+		FileName:   "device.csv",
+		FileUrl:    server.URL + "/ledger/device.csv?ticket=secret",
 	}
-	if err := taskStore.Create(ctx, task); err != nil {
-		t.Fatalf("create task: %v", err)
+	if err := taskStore.Create(ctx, firstTask); err != nil {
+		t.Fatalf("create first task: %v", err)
 	}
-	manager.Enqueue(task.Id)
-	finished := waitImportTask(t, taskStore, task.Id)
+	if !manager.Enqueue(firstTask.Id) {
+		t.Fatal("enqueue first task failed")
+	}
+	finished := waitImportTask(t, taskStore, firstTask.Id)
 	if finished.Status != model.ImportTaskStatusSucceeded || finished.Created != 1 {
-		t.Fatalf("mounted source task = %+v", finished)
+		t.Fatalf("first source task = %+v", finished)
 	}
-	if requests.Load() != 0 {
-		t.Fatalf("gateway requests = %d, want 0 (read directly from mounted volume)", requests.Load())
+	if requests.Load() != 1 {
+		t.Fatalf("first download requests = %d, want 1", requests.Load())
+	}
+	if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/import-sources/") || !strings.HasSuffix(finished.SourceFilePath.String, ".csv") {
+		t.Fatalf("sourceFilePath = %q", finished.SourceFilePath.String)
+	}
+	_, archivedFull, err := filex.ResolveStoredPath(root, finished.SourceFilePath.String)
+	if err != nil {
+		t.Fatalf("resolve archived source: %v", err)
+	}
+	archived, err := os.ReadFile(archivedFull)
+	if err != nil || !strings.Contains(string(archived), "S1,D1,设备1,dept-1") {
+		t.Fatalf("archived content = (%q,%v)", string(archived), err)
+	}
+
+	secondTask := &model.IecImportTask{
+		CreateUser: "user_1",
+		LedgerType: model.ImportLedgerTypeDevice,
+		FileName:   "external.csv",
+		FileUrl:    server.URL + "/ledger/external.csv?signature=secret",
+	}
+	if err := taskStore.Create(ctx, secondTask); err != nil {
+		t.Fatalf("create second task: %v", err)
+	}
+	manager.Enqueue(secondTask.Id)
+	finished = waitImportTask(t, taskStore, secondTask.Id)
+	if finished.Status != model.ImportTaskStatusSucceeded || finished.Created != 1 {
+		t.Fatalf("second source task = %+v", finished)
+	}
+	if requests.Load() != 2 {
+		t.Fatalf("total download requests = %d, want 2", requests.Load())
 	}
 
 	missingTask := &model.IecImportTask{
-		CreateUser:     "app_import",
-		LedgerType:     model.ImportLedgerTypeDevice,
-		FileName:       "missing.csv",
-		FileUrl:        server.URL + "/v1/file/download?path=app_import/ledger/missing.csv&ticket=secret",
-		SourceFilePath: model.NullableString("app_import/ledger/missing.csv"),
+		CreateUser: "app_import",
+		LedgerType: model.ImportLedgerTypeDevice,
+		FileName:   "missing.csv",
+		FileUrl:    server.URL + "/ledger/missing.csv",
 	}
 	if err := taskStore.Create(ctx, missingTask); err != nil {
 		t.Fatalf("create missing task: %v", err)
 	}
 	manager.Enqueue(missingTask.Id)
 	finished = waitImportTask(t, taskStore, missingTask.Id)
-	if finished.Status != model.ImportTaskStatusFailed || !strings.Contains(finished.ErrorMessage.String, "导入源文件不存在") {
+	if finished.Status != model.ImportTaskStatusFailed || !strings.Contains(finished.ErrorMessage.String, "下载台账文件失败") {
 		t.Fatalf("missing source task = %+v", finished)
 	}
-	if requests.Load() != 0 {
-		t.Fatalf("missing source gateway requests = %d, want 0", requests.Load())
+	if finished.SourceFilePath.Valid {
+		t.Fatalf("failed download should not keep source path: %+v", finished)
 	}
 }
 
@@ -452,16 +483,15 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	sourceRoot := t.TempDir()
-	deviceSource := writeImportSourceFile(t, sourceRoot, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n")
-	pointSource := writeImportSourceFile(t, sourceRoot, "point.csv", "场站,装置业务键,从站IP,端口,COA,IOA\nS1,link-1,10.0.0.1,2404,1,101\n")
+	root := t.TempDir()
+	deviceSource := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n")
+	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,装置业务键,从站IP,端口,COA,IOA\nS1,link-1,10.0.0.1,2404,1,101\n")
 	manager, err := NewManager(config.ImportConfig{
-		DownloadBaseUrl:    server.URL,
-		MaxFileBytes:       1 << 20,
-		DownloadTimeout:    5 * time.Second,
-		MaxRows:            1000,
-		ErrorFileRootPath:  t.TempDir(),
-		SourceFileRootPath: sourceRoot,
+		RootPath:        root,
+		PathPrefix:      "iecscope/test/import",
+		MaxFileBytes:    1 << 20,
+		DownloadTimeout: 5 * time.Second,
+		MaxRows:         1000,
 	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), clearer)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
@@ -566,15 +596,14 @@ func TestManagerClearsCacheAsyncWithoutBlockingTaskFinish(t *testing.T) {
 		release: make(chan struct{}),
 		done:    make(chan struct{}),
 	}
-	sourceRoot := t.TempDir()
-	sourcePath := writeImportSourceFile(t, sourceRoot, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n")
+	root := t.TempDir()
+	sourcePath := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n")
 	manager, err := NewManager(config.ImportConfig{
-		DownloadBaseUrl:    server.URL,
-		MaxFileBytes:       1 << 20,
-		DownloadTimeout:    5 * time.Second,
-		MaxRows:            1000,
-		ErrorFileRootPath:  t.TempDir(),
-		SourceFileRootPath: sourceRoot,
+		RootPath:        root,
+		PathPrefix:      "iecscope/test/import",
+		MaxFileBytes:    1 << 20,
+		DownloadTimeout: 5 * time.Second,
+		MaxRows:         1000,
 	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), clearer)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
@@ -623,19 +652,20 @@ func TestManagerRollsBackWhenErrorFileSaveFails(t *testing.T) {
 		_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D 2,坏设备,dept-1\n"))
 	}))
 	defer server.Close()
-	rootFile := filepath.Join(t.TempDir(), "not-a-directory")
-	if err := os.WriteFile(rootFile, []byte("x"), 0o644); err != nil {
-		t.Fatalf("write root file: %v", err)
+	root := t.TempDir()
+	blockedDir := filepath.Join(root, "iecscope", "test", "import")
+	if err := os.MkdirAll(blockedDir, 0o755); err != nil {
+		t.Fatalf("mkdir blocked parent: %v", err)
 	}
-	sourceRoot := t.TempDir()
-	sourcePath := writeImportSourceFile(t, sourceRoot, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D 2,坏设备,dept-1\n")
+	if err := os.WriteFile(filepath.Join(blockedDir, "import-errors"), []byte("x"), 0o644); err != nil {
+		t.Fatalf("write blocking error path file: %v", err)
+	}
 	manager, err := NewManager(config.ImportConfig{
-		DownloadBaseUrl:    server.URL,
-		MaxFileBytes:       1 << 20,
-		DownloadTimeout:    5 * time.Second,
-		MaxRows:            1000,
-		ErrorFileRootPath:  rootFile,
-		SourceFileRootPath: sourceRoot,
+		RootPath:        root,
+		PathPrefix:      "iecscope/test/import",
+		MaxFileBytes:    1 << 20,
+		DownloadTimeout: 5 * time.Second,
+		MaxRows:         1000,
 	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
@@ -643,11 +673,10 @@ func TestManagerRollsBackWhenErrorFileSaveFails(t *testing.T) {
 	defer manager.Stop()
 
 	task := &model.IecImportTask{
-		CreateUser:     "app_import",
-		LedgerType:     model.ImportLedgerTypeDevice,
-		FileName:       "device.csv",
-		FileUrl:        server.URL + "/device.csv",
-		SourceFilePath: sourcePath,
+		CreateUser: "app_import",
+		LedgerType: model.ImportLedgerTypeDevice,
+		FileName:   "device.csv",
+		FileUrl:    server.URL + "/device.csv",
 	}
 	if err := taskStore.Create(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
