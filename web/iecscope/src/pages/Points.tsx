@@ -130,10 +130,13 @@ export function PointsPage(props: Props) {
 
   // 按当前筛选条件导出点表台账，创建任务后跳转下载中心查看进度并下载。
   async function handleExport(format: LedgerExportFormat) {
+    if (!props.stationId) {
+      message.warning('导出点表台账前请先选择场站')
+      return
+    }
     setExporting(true)
     try {
-      const filter: Record<string, unknown> = {}
-      if (props.stationId) filter.stationId = props.stationId
+      const filter: Record<string, unknown> = { stationId: props.stationId }
       if (props.linkId) filter.linkIds = [props.linkId]
       if (deviceIds.length > 0) filter.deviceIds = deviceIds
       if (pointIds.length > 0) filter.pointIds = pointIds
@@ -725,7 +728,7 @@ export function PointsPage(props: Props) {
                 onClick: ({ key }) => void handleExport(key === 'csv' ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX),
               }}
             >
-              <Button icon={<DownloadOutlined />} loading={exporting} title="按当前筛选条件导出到下载中心">
+              <Button icon={<DownloadOutlined />} loading={exporting} title="按当前场站及筛选条件导出到下载中心，需先选择场站">
                 导出台账
               </Button>
             </Dropdown>

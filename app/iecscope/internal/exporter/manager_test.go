@@ -19,6 +19,22 @@ import (
 	"zero-service/model"
 )
 
+func TestBuildExportFileNameIncludesStation(t *testing.T) {
+	now := time.Date(2026, 12, 21, 13, 15, 0, 0, time.FixedZone("CST", 8*3600))
+	got := BuildExportFileName(model.ImportLedgerTypePoint, model.ExportFormatXLSX, "S1", "task-abcd1234", now)
+	if !strings.HasPrefix(got, "点表台账-S1-") || !strings.HasSuffix(got, "-abcd1234.xlsx") {
+		t.Fatalf("filename = %q", got)
+	}
+	withoutStation := BuildExportFileName(model.ImportLedgerTypeDevice, model.ExportFormatCSV, "", "task-abcd1234", now)
+	if !strings.HasPrefix(withoutStation, "设备表台账-") || !strings.HasSuffix(withoutStation, "-abcd1234.csv") {
+		t.Fatalf("filename without station = %q", withoutStation)
+	}
+	cleaned := BuildExportFileName(model.ImportLedgerTypePoint, model.ExportFormatCSV, "../S/1", "task-abcd1234", now)
+	if strings.ContainsAny(cleaned, "/\\") {
+		t.Fatalf("cleaned filename = %q", cleaned)
+	}
+}
+
 func newExporterTestDB(t *testing.T) *gormx.DB {
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/exporter.db?_loc=auto&parseTime=true"
@@ -84,7 +100,7 @@ func createAndRunExportTaskWithFilter(t *testing.T, manager *Manager, store *mod
 		UpdateUser: "user_123",
 		LedgerType: ledgerType,
 		Format:     format,
-		FileName:   BuildExportFileName(ledgerType, format, taskID, time.Now()),
+		FileName:   BuildExportFileName(ledgerType, format, filter.Station, taskID, time.Now()),
 		FilterJSON: filterJSON,
 		Status:     model.ExportTaskStatusPending,
 	}
