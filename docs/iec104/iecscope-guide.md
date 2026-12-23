@@ -342,6 +342,8 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 - `GetLinkDetailRes`：`station_id`、`link_key`、`link_id`、`host`、`port`、`point_count`、`bound_point_count`、`unbound_point_count`、`device_count`、`business_type_bound_point_count`、`business_type_unbound_point_count`。
 
 > 点位映射表已增加联合索引 `idx_iec_device_point_mapping_station_binding (station, link_key, link_id, device_id)`，单站/单装置统计走索引范围扫描；已有生产库需执行对应 `CREATE INDEX` 迁移。
+>
+> 点表管理列表与点表台账导出统一按业务顺序排序，并新增排序索引 `idx_iec_device_point_mapping_export_order (station, link_key, coa, ioa, business_type)`（由模型 gorm tag 自动维护），保证台账阅读顺序与分页列表一致。
 
 ### 4.3 ListPoints：点位映射目录
 
@@ -376,6 +378,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 - `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
 - `point_id` 必填非空（NOT NULL），由 `link_id + coa + ioa` 推导，格式 `<linkId>_<coa>_<ioa>`；
+- 列表按 `station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC` 排序，与点表台账导出顺序保持一致；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
 
 **SQL（关系库）**

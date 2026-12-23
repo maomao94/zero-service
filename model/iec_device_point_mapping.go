@@ -39,14 +39,14 @@ type IecDevicePointMapping struct {
 	UpdateUser string `gorm:"column:update_user;size:64;default:'';comment:更新人" json:"update_user"`
 	DeptCode   string `gorm:"column:dept_code;size:64;default:'';comment:机构code" json:"dept_code"`
 
-	Station      string `gorm:"column:station;size:64;not null;index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;comment:业务站点标识，必填，仅用于筛选" json:"station"`
-	LinkKey      string `gorm:"column:link_key;size:64;not null;index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;comment:链路业务键，必填，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
+	Station      string `gorm:"column:station;size:64;not null;index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;index:idx_iec_device_point_mapping_export_order,priority:1;comment:业务站点标识，必填，仅用于筛选" json:"station"`
+	LinkKey      string `gorm:"column:link_key;size:64;not null;index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;index:idx_iec_device_point_mapping_export_order,priority:2;comment:链路业务键，必填，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
 	LinkId       string `gorm:"column:link_id;size:64;not null;uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;index:idx_iec_device_point_mapping_station_binding,priority:3;comment:链路技术标识，必填，由 link_key 派生：h + base36(link_key)" json:"link_id"`
 	PointId      string `gorm:"column:point_id;size:80;not null;uniqueIndex:uk_iec_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
-	Coa          int    `gorm:"column:coa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:2;comment:与 TDengine coa 对应" json:"coa"`
-	Ioa          int    `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
+	Coa          int    `gorm:"column:coa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:2;index:idx_iec_device_point_mapping_export_order,priority:3;comment:与 TDengine coa 对应" json:"coa"`
+	Ioa          int    `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;index:idx_iec_device_point_mapping_export_order,priority:4;comment:与 TDengine ioa 对应" json:"ioa"`
 	DeviceId     string `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;index:idx_iec_device_point_mapping_station_binding,priority:4;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
-	BusinessType string `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
+	BusinessType string `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;index:idx_iec_device_point_mapping_export_order,priority:5;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
 	// PointType 点位类型，与消息体 pointType 同一套编号；首次 ASDU 到达初始化映射时写入。
 	PointType int `gorm:"column:point_type;not null;default:0;index:idx_iec_device_point_mapping_point_type;comment:点位类型（业务汇总分类），与消息体 pointType 同一套编号，0 表示未指定" json:"point_type"`
 	// PointName 点位名称，通过点位维护接口（UpdatePointMapping）维护。
@@ -371,7 +371,10 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	}
 
 	var mappings []IecDevicePointMapping
-	result, err := gormx.QueryPage(db.Preload("Device").Order("id DESC"), page, pageSize, &mappings)
+	result, err := gormx.QueryPage(
+		db.Preload("Device").Order("station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC"),
+		page, pageSize, &mappings,
+	)
 	if err != nil {
 		return nil, 0, err
 	}
