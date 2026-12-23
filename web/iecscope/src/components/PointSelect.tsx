@@ -1,4 +1,4 @@
-import { Select, Segmented, message } from 'antd'
+import { Select, Segmented, Tag, message } from 'antd'
 import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -222,7 +222,14 @@ export function PointSelect(props: PointSelectProps) {
           }
           return (
             <div
-              style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '2px 0', minWidth: 0 }}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
               onMouseEnter={(event) => {
                 detailCard.show({
                   rect: event.currentTarget.getBoundingClientRect(),
@@ -244,64 +251,34 @@ export function PointSelect(props: PointSelectProps) {
               }}
               onMouseLeave={detailCard.scheduleHide}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                <span
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: '50%',
-                    flexShrink: 0,
-                    background: p.pointType ? pointTypeColor(p.pointType) : '#bfbfbf',
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 600,
-                    lineHeight: '18px',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {p.pointId}
-                </span>
-              </div>
-              {p.pointName ? (
-                <div
-                  title={p.pointName}
-                  style={{
-                    fontSize: 12,
-                    lineHeight: '18px',
-                    color: '#595959',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <span style={{ color: '#ad6800', fontWeight: 500 }}>点位名称：</span>
-                  {p.pointName}
-                </div>
-              ) : null}
               <div
                 style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '2px 12px',
-                  fontSize: 11,
-                  lineHeight: '16px',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
                 }}
               >
-                <span style={{ color: '#722ed1' }}>
-                  站点：<span style={{ color: '#595959' }}>{p.stationId}</span>
-                </span>
-                <span style={{ color: '#1677ff' }}>
-                  装置：<span style={{ color: '#595959' }}>{p.linkKey}</span>
-                </span>
+                {p.pointId}
+                {p.pointName ? ` (${p.pointName})` : ''}
+              </div>
+              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                {p.stationId ? (
+                  <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    {p.stationId}
+                  </Tag>
+                ) : null}
+                {p.linkKey ? (
+                  <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    {p.linkKey}
+                  </Tag>
+                ) : null}
                 {p.pointType ? (
-                  <span style={{ color: pointTypeColor(p.pointType) }}>
-                    点位类型：{pointTypeLabel(p.pointType)}
-                  </span>
+                  <Tag
+                    color={pointTypeColor(p.pointType)}
+                    style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}
+                  >
+                    {pointTypeLabel(p.pointType)}
+                  </Tag>
                 ) : null}
               </div>
             </div>
