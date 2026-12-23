@@ -46,16 +46,16 @@ func (l *DeletePointMappingLogic) DeletePointMapping(in *ieccaller.DeletePointMa
 	}
 
 	// 清除该点位的缓存（本地）
-	if mapping.PointId.Valid && mapping.PointId.String != "" {
-		_ = store.RemoveCache(l.ctx, mapping.PointId.String)
+	if mapping.PointId != "" {
+		_ = store.RemoveCache(l.ctx, mapping.PointId)
 	}
 
 	// 广播清除缓存（通知其他实例），确保点位重新上报时按首次上报初始化映射
-	if mapping.PointId.Valid && mapping.PointId.String != "" {
+	if mapping.PointId != "" {
 		if err := l.svcCtx.PushPbBroadcast(l.ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, &ieccaller.ClearPointMappingCacheReq{
-			Keys: []string{mapping.PointId.String},
+			Keys: []string{mapping.PointId},
 		}); err != nil {
-			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", mapping.PointId.String, err)
+			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", mapping.PointId, err)
 		}
 	}
 

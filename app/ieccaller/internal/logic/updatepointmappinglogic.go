@@ -41,24 +41,6 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	// description/ext1~ext5）都整字段覆盖，留空即清空/恢复未分配默认值。
 	updates := make(map[string]any)
 
-	// 从站地址/端口允许编辑；未传（空串/0）保持原值，传入时必须合法。
-	if in.GetHost() != "" {
-		host := strings.TrimSpace(in.GetHost())
-		if host == "" {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "host 不能为空")
-		}
-		if len(host) > util.HostMaxBytes {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "host 长度不能超过 %d 字节", util.HostMaxBytes)
-		}
-		updates["host"] = host
-	}
-	if in.GetPort() != 0 {
-		if in.GetPort() < 1 || in.GetPort() > 65535 {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "port 超出范围 [1, 65535]")
-		}
-		updates["port"] = int(in.GetPort())
-	}
-
 	// 设备留空时恢复 __unassigned__（取消设备绑定），支持未配置点位直接推送。
 	deviceID := strings.TrimSpace(in.GetDeviceId())
 	if deviceID == "" {
@@ -116,16 +98,16 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	}
 
 	// 清除该点位的缓存（本地）
-	if updated.PointId.Valid && updated.PointId.String != "" {
-		store.RemoveCache(l.ctx, updated.PointId.String)
+	if updated.PointId != "" {
+		store.RemoveCache(l.ctx, updated.PointId)
 	}
 
 	// 广播清除缓存（通知其他实例）
-	if updated.PointId.Valid && updated.PointId.String != "" {
+	if updated.PointId != "" {
 		if err := l.svcCtx.PushPbBroadcast(l.ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, &ieccaller.ClearPointMappingCacheReq{
-			Keys: []string{updated.PointId.String},
+			Keys: []string{updated.PointId},
 		}); err != nil {
-			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", updated.PointId.String, err)
+			l.Errorf("broadcast clear point mapping cache failed | 广播清除点位映射缓存失败, pointId: %s, error: %v", updated.PointId, err)
 		}
 	}
 

@@ -1,0 +1,69 @@
+package config
+
+import (
+	"testing"
+	"time"
+
+	"github.com/zeromicro/go-zero/core/conf"
+)
+
+func TestSharedRootPathFromYaml(t *testing.T) {
+	var c Config
+	err := conf.LoadFromYamlBytes([]byte(`
+Name: iecscope.rpc
+ListenOn: 0.0.0.0:21019
+Mode: dev
+Import: {}
+Export: {}
+`), &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.RootPath != "/opt/nfs" || c.EffectiveRootPath() != "/opt/nfs" {
+		t.Fatalf("root path defaults = (%q,%q)", c.RootPath, c.EffectiveRootPath())
+	}
+	c.RootPath = "  "
+	if c.EffectiveRootPath() != "/opt/nfs" {
+		t.Fatalf("effective root path fallback = %q", c.EffectiveRootPath())
+	}
+	c.RootPath = " /data/nfs "
+	if c.EffectiveRootPath() != "/data/nfs" {
+		t.Fatalf("effective root path = %q", c.EffectiveRootPath())
+	}
+}
+
+func TestImportConfigDefaultsFromYaml(t *testing.T) {
+	var c Config
+	err := conf.LoadFromYamlBytes([]byte(`
+Name: iecscope.rpc
+ListenOn: 0.0.0.0:21019
+Mode: dev
+Import: {}
+`), &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Import.PathPrefix != "iecscope/tmp/imports" ||
+		c.Import.FileRetention != 7*24*time.Hour || c.Import.MaxRows != 200000 ||
+		c.Import.MaxFileBytes != 104857600 || c.Import.DownloadTimeout != 5*time.Minute {
+		t.Fatalf("import defaults = %+v", c.Import)
+	}
+}
+
+func TestExportConfigDefaultsFromYaml(t *testing.T) {
+	var c Config
+	err := conf.LoadFromYamlBytes([]byte(`
+Name: iecscope.rpc
+ListenOn: 0.0.0.0:21019
+Mode: dev
+Export: {}
+`), &c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Export.PathPrefix != "iecscope/tmp/exports" ||
+		c.Export.MaxRows != 1000000 || c.Export.BatchSize != 1000 ||
+		c.Export.FileRetention != 7*24*time.Hour || c.Export.SweepInterval != 10*time.Minute {
+		t.Fatalf("export defaults = %+v", c.Export)
+	}
+}

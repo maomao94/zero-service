@@ -15,32 +15,38 @@ docker build -t zero-service/{service}:latest .
 
 ### Docker Compose 部署
 
+应用与中间件分开编排：
+
+- `deploy/docker-compose.yml`：IEC 生态业务应用（`ieccaller`、`iecstash`、`streamevent`、`iecscope`、`openapi`、`opengtw`、`bridgegtw`、`bridgedump`，`--profile simulator` 可启动调试用 `iecagent`）
+- `deploy/middleware/docker-compose.yaml`：Kafka、EMQX、Filebeat、Kafdrop
+
 ```bash
-cd deploy
+# 先按需部署 TDengine / MySQL / Redis 等基础依赖（见 deploy/README.md），再启动中间件
+cd deploy/middleware
+export KAFKA_ADVERTISE_HOST=<宿主机IP或域名>
+docker compose -f docker-compose.yaml up -d
 
-# 按需修改配置
-vim docker-compose.yml
-
-# 设置环境变量
+# 启动业务应用
+cd ..
 export REGISTER=your-registry
 export MAIN_TAG=latest
-
-# 校验并启动（Docker Compose v2）
 docker compose config
 docker compose up -d
 ```
 
-默认包含的服务：
+默认包含的应用服务：
 
-- Kafka（消息队列）
-- Filebeat（日志收集）
 - ieccaller（IEC 104 主站）
+- streamevent（流事件落库）
 - iecstash（数据合并）
+- iecscope（时序查询）
+- openapi（开放平台统一转发）
+- opengtw（开放平台 HTTP 网关）
 - bridgegtw（HTTP 代理）
 - bridgedump（南瑞隔离装置）
-- Kafdrop（Kafka 管理 UI）
+- iecagent（可选，`--profile simulator` 启动，开发调试用）
 
-> `deploy/docker-compose.yml` 使用 `${REGISTER}`、`${MAIN_TAG}`，并挂载 `/home/root/...` 等宿主机路径。请先修改镜像仓库、Kafka 广播地址、日志/Filebeat 路径和 `network_mode: host` 相关设置。
+> `deploy/docker-compose.yml` 使用 `${REGISTER}`、`${MAIN_TAG}`，并挂载 `${APP_ETC_DIR}`、`${APP_LOG_DIR}`、`${NFS_DIR}`（默认 `/home/root/...`）等宿主机路径；`ieccaller`/`iecscope`/`opengtw` 依赖同一份 `${NFS_DIR}` 共享卷。请先修改镜像仓库、Kafka 广播地址、日志/Filebeat 路径和 `network_mode: host` 相关设置。
 
 ### 环境变量
 

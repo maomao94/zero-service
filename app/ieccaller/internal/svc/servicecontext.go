@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sync"
 	"time"
 	"zero-service/app/ieccaller/internal/config"
 	iecmqtt "zero-service/app/ieccaller/mqtt"
@@ -82,6 +83,7 @@ type ServiceContext struct {
 
 	DB                      *gormx.DB
 	DevicePointMappingStore *model.DevicePointMappingStore
+	IecLinkStore            *model.IecLinkStore
 	IecDeviceStore          *model.IecDeviceStore
 	BusinessTypeStore       *model.BusinessTypeStore
 }
@@ -95,12 +97,25 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	svcCtx.compileMqttTopicTemplates()
 	db := gormx.MustOpenWithConf(c.DB)
 	if c.Mode == service.DevMode || c.Mode == service.TestMode {
-		db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
+		db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecLink{})
 	}
 	svcCtx.DB = db
 	svcCtx.DevicePointMappingStore = model.NewDevicePointMappingStore(db)
+	svcCtx.IecLinkStore = model.NewIecLinkStore(db)
 	svcCtx.IecDeviceStore = model.NewIecDeviceStore(db)
 	svcCtx.BusinessTypeStore = model.NewBusinessTypeStore(db)
+	for _, serverCfg := range c.IecServerConfig {
+		linkID := util.LinkIDFromKey(serverCfg.LinkKey)
+		if _, err := svcCtx.IecLinkStore.UpsertFromClient(context.Background(), model.IecLinkSeed{
+			Station: serverCfg.Station,
+			LinkKey: serverCfg.LinkKey,
+			LinkId:  linkID,
+			Host:    serverCfg.Host,
+			Port:    serverCfg.Port,
+		}); err != nil {
+			logx.Must(fmt.Errorf("sync configured iec_link failed, station=%s linkKey=%s: %w", serverCfg.Station, serverCfg.LinkKey, err))
+		}
+	}
 	if svcCtx.IsBroadcast() && len(c.MqttConfig.Broker) == 0 {
 		logx.Must(fmt.Errorf("broadcast is enabled, but mqtt config is empty"))
 	}
@@ -160,6 +175,31 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	return svcCtx
 }
 
+// pointIdentityMismatchLogInterval 同一杆位身份不一致错误日志的最小打印间隔，避免 ASDU 高频刷屏。
+const pointIdentityMismatchLogInterval = 30 * time.Second
+
+var (
+	pointIdentityMismatchLogMu sync.Mutex
+	pointIdentityMismatchLogAt = make(map[string]time.Time)
+)
+
+func shouldLogPointIdentityMismatch(pointID string) bool {
+	if pointID == "" {
+		pointID = "__empty__"
+	}
+	now := time.Now()
+	pointIdentityMismatchLogMu.Lock()
+	defer pointIdentityMismatchLogMu.Unlock()
+	if last, ok := pointIdentityMismatchLogAt[pointID]; ok && now.Sub(last) < pointIdentityMismatchLogInterval {
+		return false
+	}
+	if len(pointIdentityMismatchLogAt) > 10000 {
+		pointIdentityMismatchLogAt = make(map[string]time.Time)
+	}
+	pointIdentityMismatchLogAt[pointID] = now
+	return true
+}
+
 func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa uint) error {
 	// link_id 由 link_key 派生，不再用 host/port 计算，避免采集地址变更导致点位标识漂移。
 	if data.LinkId == "" && data.LinkKey != "" {
@@ -188,8 +228,6 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 			Station:   data.Station,
 			LinkKey:   data.LinkKey,
 			LinkId:    data.LinkId,
-			Host:      data.Host,
-			Port:      data.Port,
 			Coa:       int(data.Coa),
 			Ioa:       int(ioa),
 			PointId:   data.PointId,
@@ -200,36 +238,24 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 		}
 	}
 	if query != nil {
+		// 点位映射的站点/装置身份必须与当前采集链路一致，不一致时跳过推送并限流打印 error。
+		if query.Station != data.Station || query.LinkKey != data.LinkKey || query.LinkId != data.LinkId {
+			if shouldLogPointIdentityMismatch(data.PointId) {
+				logx.WithContext(ctx).Errorf("point mapping identity mismatch, skip push | 点位映射站点/装置与当前链路不一致，跳过推送, pointId: %s, station: %s, storedStation: %s, linkKey: %s, storedLinkKey: %s, linkId: %s, storedLinkId: %s, msgId: %s",
+					data.PointId, data.Station, query.Station, data.LinkKey, query.LinkKey, data.LinkId, query.LinkId, data.MsgId)
+			}
+			return nil
+		}
 		if query.EnablePush != 1 {
 			logx.WithContext(ctx).Debugf("push disabled for point, skip | 点位已关闭推送，跳过, pointId: %s, station: %s, coa: %d, ioa: %d, msgId: %s", data.PointId, data.Station, data.Coa, ioa, data.MsgId)
 			return nil
 		}
-		// 已有点位历史 point_type 可能为 0：幂等回填为当前 ASDU 类型后再做一致性校验。
+		// 推送前校验点位类型，缺失或不一致时跳过推送并打印 error 日志。
 		if query.PointType == 0 {
-			filled, err := svc.DevicePointMappingStore.FillPointTypeIfUnset(ctx, data.PointId, data.PointType)
-			if err != nil {
-				return fmt.Errorf("fill point type failed: %w", err)
-			}
-			if filled {
-				query.PointType = data.PointType
-			} else {
-				// 回填未生效通常是并发实例抢先写入，清缓存后回源读取最新映射再判断。
-				if err := svc.DevicePointMappingStore.RemoveCache(ctx, data.PointId); err != nil {
-					return fmt.Errorf("clear point mapping cache failed: %w", err)
-				}
-				latest, ok, err := svc.DevicePointMappingStore.FindCacheOneByPointID(ctx, data.PointId)
-				if err != nil {
-					return fmt.Errorf("reload point mapping failed: %w", err)
-				}
-				if !ok {
-					logx.WithContext(ctx).Errorf("point mapping missing after fill, skip push | 点位映射回填后不存在，跳过推送, pointId: %s, station: %s, msgId: %s",
-						data.PointId, data.Station, data.MsgId)
-					return nil
-				}
-				query = latest
-			}
+			logx.WithContext(ctx).Errorf("point type missing, skip push | 点位类型未配置，跳过推送, pointId: %s, station: %s, pointType: %d, asduTypeId: %d, msgId: %s",
+				data.PointId, data.Station, data.PointType, data.AsduTypeId, data.MsgId)
+			return nil
 		}
-		// 推送前校验点位类型，不一致时跳过推送并打印 error 日志。
 		if query.PointType != data.PointType {
 			logx.WithContext(ctx).Errorf("point type mismatch, skip push | 点位类型与映射记录不一致，跳过推送, pointId: %s, station: %s, storedPointType: %d, pointType: %d, asduTypeId: %d, msgId: %s",
 				data.PointId, data.Station, query.PointType, data.PointType, data.AsduTypeId, data.MsgId)

@@ -35,7 +35,7 @@ service IecCaller {
 
   // 根据ID查询点位绑定信息
   rpc QueryPointMappingById(QueryPointMappingByIdReq) returns (QueryPointMappingByIdRes);
-  // 根据 pointId 或 host/port/coa/ioa 查询点位绑定信息
+  // 根据 pointId 或 linkId/coa/ioa 查询点位绑定信息
   rpc QueryPointMappingByKey(QueryPointMappingByKeyReq) returns (QueryPointMappingByKeyRes);
   // 分页查询点位绑定列表
   rpc PageListPointMapping(PageListPointMappingReq) returns (PageListPointMappingRes);
@@ -45,7 +45,7 @@ service IecCaller {
   // 推荐：优先使用 ieccaller 自动创建（首次 ASDU 到达时）；手动创建需确保 COA/IOA 准确
   // 前端需做好配置引导：表单验证、默认值设置、重复创建检查
   rpc CreatePointMapping(CreatePointMappingReq) returns (CreatePointMappingRes);
-  // 点位映射维护：更新（可更新 host/port/device_id/business_type/point_name/enable_push/description/ext1~ext5）
+  // 点位映射维护：更新（可更新 device_id/business_type/point_name/enable_push/description/ext1~ext5）
   rpc UpdatePointMapping(UpdatePointMappingReq) returns (UpdatePointMappingRes);
   // 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
   // 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
@@ -244,26 +244,24 @@ message PbDevicePointMapping {
   string dept_code = 6 [json_name = "deptCode"];
   string station = 7 [json_name = "station"];
   string link_id = 8 [json_name = "linkId"];
-  string host = 9 [json_name = "host"];
-  int64 port = 10 [json_name = "port"];
-  string point_id = 11 [json_name = "pointId"];
-  int64 coa = 12 [json_name = "coa"];
-  int64 ioa = 13 [json_name = "ioa"];
-  string device_id = 14 [json_name = "deviceId"];
-  string device_name = 15 [json_name = "deviceName"];
+  string point_id = 9 [json_name = "pointId"];
+  int64 coa = 10 [json_name = "coa"];
+  int64 ioa = 11 [json_name = "ioa"];
+  string device_id = 12 [json_name = "deviceId"];
+  string device_name = 13 [json_name = "deviceName"];
   // 点位名称，来自 iec_device_point_mapping.point_name；未配置为空。
-  string point_name = 16 [json_name = "pointName"];
+  string point_name = 14 [json_name = "pointName"];
   // 业务类型编码，来自 iec_business_type.code。
-  string business_type = 17 [json_name = "businessType"];
+  string business_type = 15 [json_name = "businessType"];
   // 点位类型，与消息体 pointType 同一套编号；0 表示未指定。
-  int32 point_type = 18 [json_name = "pointType"];
-  string ext1 = 19 [json_name = "ext1"];
-  string ext2 = 20 [json_name = "ext2"];
-  string ext3 = 21 [json_name = "ext3"];
-  string ext4 = 22 [json_name = "ext4"];
-  string ext5 = 23 [json_name = "ext5"];
-  int32 enable_push = 24 [json_name = "enablePush"];
-  string description = 25 [json_name = "description"];
+  int32 point_type = 16 [json_name = "pointType"];
+  string ext1 = 17 [json_name = "ext1"];
+  string ext2 = 18 [json_name = "ext2"];
+  string ext3 = 19 [json_name = "ext3"];
+  string ext4 = 20 [json_name = "ext4"];
+  string ext5 = 21 [json_name = "ext5"];
+  int32 enable_push = 22 [json_name = "enablePush"];
+  string description = 23 [json_name = "description"];
 }
 
 message QueryPointMappingByIdReq {
@@ -277,11 +275,9 @@ message QueryPointMappingByIdRes {
 message QueryPointMappingByKeyReq {
   string point_id = 1 [json_name = "pointId"];
   string link_id = 2 [json_name = "linkId"];
-  string host = 3 [json_name = "host"];
-  int64 port = 4 [json_name = "port"];
-  int64 coa = 5 [json_name = "coa"];
-  int64 ioa = 6 [json_name = "ioa"];
-  string station = 7 [json_name = "station"];
+  int64 coa = 3 [json_name = "coa"];
+  int64 ioa = 4 [json_name = "ioa"];
+  string station = 5 [json_name = "station"];
 }
 
 message QueryPointMappingByKeyRes {
@@ -291,24 +287,22 @@ message QueryPointMappingByKeyRes {
 message PageListPointMappingReq {
   string station = 1 [json_name = "station"];
   string link_id = 2 [json_name = "linkId"];
-  string host = 3 [json_name = "host"];
-  int64 port = 4 [json_name = "port"];
-  string point_id = 5 [json_name = "pointId"];
-  int64 coa = 6 [json_name = "coa"];
-  string device_id = 7 [json_name = "deviceId"];
-  string business_type = 8 [json_name = "businessType"];
+  string point_id = 3 [json_name = "pointId"];
+  int64 coa = 4 [json_name = "coa"];
+  string device_id = 5 [json_name = "deviceId"];
+  string business_type = 6 [json_name = "businessType"];
   // 组织编码过滤，可选。
-  string dept_code = 9 [json_name = "deptCode"];
+  string dept_code = 7 [json_name = "deptCode"];
   // 业务设备标识多选，最多 100 个；优先级高于 device_id。
-  repeated string device_ids = 10 [json_name = "deviceIds"];
+  repeated string device_ids = 8 [json_name = "deviceIds"];
   // 点位 ID 多选，最多 200 个；优先级高于 point_id。
-  repeated string point_ids = 11 [json_name = "pointIds"];
+  repeated string point_ids = 9 [json_name = "pointIds"];
   // 点位类型多选，与消息体 pointType 同一套编号，最多 20 个。
-  repeated int32 point_types = 12 [json_name = "pointTypes"];
+  repeated int32 point_types = 10 [json_name = "pointTypes"];
   // 页码，从 1 开始。
-  int64 page_num = 100 [json_name = "pageNum"];
+  int64 page_num = 11 [json_name = "pageNum"];
   // 每页条数。
-  int64 page_size = 101 [json_name = "pageSize"];
+  int64 page_size = 12 [json_name = "pageSize"];
 }
 
 message PageListPointMappingRes {
@@ -521,34 +515,30 @@ message QueryDeviceByIdRes {
 message CreatePointMappingReq {
   // 业务站点标识，必填。
   string station = 1 [json_name = "station"];
-  // 装置业务键（link_key），必填；link_id 由系统自动推导。
+  // 装置业务键（link_key），必填；link_id 由系统自动推导，且装置需已配置。
   string link_key = 2 [json_name = "linkKey"];
-  // 从站地址，必填，非空。
-  string host = 3 [json_name = "host"];
-  // 从站端口，必填，范围 1-65535。
-  int64 port = 4 [json_name = "port"];
   // 104 公共地址（COA），必填。
-  int64 coa = 5 [json_name = "coa"];
+  int64 coa = 3 [json_name = "coa"];
   // 104 信息对象地址（IOA），必填。
-  int64 ioa = 6 [json_name = "ioa"];
+  int64 ioa = 4 [json_name = "ioa"];
   // 业务设备标识，可选（为空时自动设置为 __unassigned__）。
-  string device_id = 7 [json_name = "deviceId"];
+  string device_id = 5 [json_name = "deviceId"];
   // 点位名称，可选，通过点位维护接口维护。
-  string point_name = 8 [json_name = "pointName"];
+  string point_name = 6 [json_name = "pointName"];
   // 业务类型编码，可选（为空时自动设置为 __unassigned__）。
-  string business_type = 9 [json_name = "businessType"];
+  string business_type = 7 [json_name = "businessType"];
   // 是否允许推送：0=不允许，1=允许（前端必传）。
-  int32 enable_push = 10 [json_name = "enablePush"];
+  int32 enable_push = 8 [json_name = "enablePush"];
   // 备注，可选。
-  string description = 11 [json_name = "description"];
+  string description = 9 [json_name = "description"];
   // 机构代码，可选。
-  string dept_code = 12 [json_name = "deptCode"];
+  string dept_code = 10 [json_name = "deptCode"];
   // 扩展字段 1-5，可选。
-  string ext1 = 13 [json_name = "ext1"];
-  string ext2 = 14 [json_name = "ext2"];
-  string ext3 = 15 [json_name = "ext3"];
-  string ext4 = 16 [json_name = "ext4"];
-  string ext5 = 17 [json_name = "ext5"];
+  string ext1 = 11 [json_name = "ext1"];
+  string ext2 = 12 [json_name = "ext2"];
+  string ext3 = 13 [json_name = "ext3"];
+  string ext4 = 14 [json_name = "ext4"];
+  string ext5 = 15 [json_name = "ext5"];
 }
 
 message CreatePointMappingRes {
@@ -558,26 +548,22 @@ message CreatePointMappingRes {
 message UpdatePointMappingReq {
   // 主键 ID，必填。
   string id = 1 [json_name = "id"];
-  // 从站地址；传值时必填非空并覆盖，未传（空串）保持原值。
-  string host = 2 [json_name = "host"];
-  // 从站端口；传值时范围 1-65535 并覆盖，未传（0）保持原值。
-  int64 port = 3 [json_name = "port"];
   // 业务设备标识；整条表单提交，为空或未传时恢复 __unassigned__（清空设备绑定）。
-  string device_id = 4 [json_name = "deviceId"];
+  string device_id = 2 [json_name = "deviceId"];
   // 点位名称；整条表单提交，未传按空串覆盖（传空串即清空）。
-  string point_name = 5 [json_name = "pointName"];
+  string point_name = 3 [json_name = "pointName"];
   // 业务类型编码；整条表单提交，为空或未传时恢复 __unassigned__（清空业务类型）。
-  string business_type = 6 [json_name = "businessType"];
+  string business_type = 4 [json_name = "businessType"];
   // 是否允许推送：0=不允许，1=允许（为空时保持原值）。
-  optional int32 enable_push = 7 [json_name = "enablePush"];
+  optional int32 enable_push = 5 [json_name = "enablePush"];
   // 备注；整条表单提交，为空或未传时清空。
-  string description = 8 [json_name = "description"];
+  string description = 6 [json_name = "description"];
   // 扩展字段 1-5；整条表单提交，为空或未传时清空。
-  string ext1 = 9 [json_name = "ext1"];
-  string ext2 = 10 [json_name = "ext2"];
-  string ext3 = 11 [json_name = "ext3"];
-  string ext4 = 12 [json_name = "ext4"];
-  string ext5 = 13 [json_name = "ext5"];
+  string ext1 = 7 [json_name = "ext1"];
+  string ext2 = 8 [json_name = "ext2"];
+  string ext3 = 9 [json_name = "ext3"];
+  string ext4 = 10 [json_name = "ext4"];
+  string ext5 = 11 [json_name = "ext5"];
 }
 
 message UpdatePointMappingRes {

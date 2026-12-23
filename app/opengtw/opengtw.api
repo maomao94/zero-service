@@ -94,6 +94,45 @@ type (
 		SignRequired bool   `json:"signRequired"`
 		RevealedAt   string `json:"revealedAt"`
 	}
+	FileUploadRequest {
+		BizType   string `form:"bizType,optional"` // 业务类型目录，默认 file
+		TicketTTL int64  `form:"ticketTTL,optional"` // 可选自定义票据有效期（秒），默认 File.TicketTTL
+	}
+	FileUploadReply {
+		Name        string `json:"name"` // 原始文件名
+		Path        string `json:"path"` // 相对存储路径：appId/bizType/yyyymmdd/uuid.ext
+		BizType     string `json:"bizType"` // 业务类型目录
+		Size        int64  `json:"size"` // 文件大小（字节）
+		ContentType string `json:"contentType"` // 文件 Content-Type
+		Url         string `json:"url"` // 含临时票据的下载地址
+		ExpiresAt   string `json:"expiresAt"` // 下载票据过期时间
+	}
+	FileDownloadRequest {
+		Path     string `form:"path,optional"` // 上传返回的相对文件路径
+		Ticket   string `form:"ticket,optional"` // 临时下载票据
+		Filename string `form:"filename,optional"` // 可选下载文件名（仅影响 Content-Disposition），不传使用存储文件名
+	}
+	FileDownloadUrlRequest {
+		Path string `json:"path"` // 需要申请下载地址的相对文件路径
+	}
+	FileDownloadUrlReply {
+		Path      string `json:"path"` // 归一化后的相对文件路径
+		Url       string `json:"url"` // 带临时票据的下载地址
+		ExpiresAt string `json:"expiresAt"` // 下载票据过期时间
+	}
+	FileDownloadUrlBatchRequest {
+		Paths []string `json:"paths"` // 需要批量申请下载地址的相对文件路径，单次最多 100 条
+	}
+	FileDownloadUrlBatchItem {
+		Path      string `json:"path"` // 请求中的原始路径，按入参顺序原样回显
+		Url       string `json:"url,optional"` // 带临时票据的下载地址（成功时返回）
+		ExpiresAt string `json:"expiresAt,optional"` // 下载票据过期时间（成功时返回）
+		Code      int    `json:"code"` // 0 表示成功，非 0 为该项失败错误码
+		Msg       string `json:"msg,optional"` // 失败原因
+	}
+	FileDownloadUrlBatchReply {
+		Items []FileDownloadUrlBatchItem `json:"items"` // 与请求 paths 顺序一一对应
+	}
 )
 
 @server (
@@ -143,4 +182,35 @@ service opengtw {
 	@doc "查看当前签名密钥（审计）"
 	@handler revealSignKey
 	post /app/sign-key/reveal (RevealSignKeyRequest) returns (RevealSignKeyReply)
+}
+
+@server (
+	prefix:     /v1
+	group:      file
+	middleware: OpenFileAuth
+	timeout:    300s
+	maxBytes:   1073741824
+)
+service opengtw {
+	@doc "上传文件（multipart/form-data，字段 file）"
+	@handler fileUpload
+	post /file/upload (FileUploadRequest) returns (FileUploadReply)
+
+	@doc "申请文件临时下载地址（Basic 鉴权，仅允许申请当前应用目录内文件）"
+	@handler fileDownloadUrl
+	post /file/download-url (FileDownloadUrlRequest) returns (FileDownloadUrlReply)
+
+	@doc "批量申请文件临时下载地址（Basic 鉴权，单项失败不影响整批，单次最多 100 条）"
+	@handler fileDownloadUrlBatch
+	post /file/download-url/batch (FileDownloadUrlBatchRequest) returns (FileDownloadUrlBatchReply)
+}
+
+@server (
+	prefix: /v1
+	group:  file
+)
+service opengtw {
+	@doc "下载文件（临时票据访问，不校验 Basic）"
+	@handler fileDownload
+	get /file/download (FileDownloadRequest)
 }

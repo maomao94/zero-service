@@ -45,4 +45,40 @@ DB:
   MaxOpenConns: 20
   SlowThreshold: 200ms
   LogLevel: error
+# 文件共享卷根目录，导入导出共用，需与文件下载服务指向同一映射卷。
+RootPath: /opt/nfs
+# 导入中心配置：异步下载台账文件并刷新关系库。
+# 台账地址需为 http/https 绝对地址，统一流式下载归档到共享卷后再解析，不区分网关地址与外部地址。
+Import:
+  # 导入源文件与问题明细文件相对目录前缀，文件路径规则：
+  # 源文件 <PathPrefix>/<yyyymmdd>/<taskId>-source.<ext>
+  # 问题明细 <PathPrefix>/<yyyymmdd>/<taskId>-error.xlsx
+  # 修改该前缀时需同步确保文件下载服务允许申请该公共目录下载地址。
+  PathPrefix: iecscope/tmp/imports
+  MaxFileBytes: 104857600
+  # 单个台账文件下载总超时，覆盖建连、响应头与响应体读取。
+  DownloadTimeout: 5m
+  MaxRows: 200000
+  # 超过该时长未闭环的待处理/运行中任务会被周期扫描置为失败。
+  StaleAfter: 24h
+  SweepInterval: 10m
+  # 问题明细文件与归档源文件保留时长，超过后后台清理并清空任务路径。
+  FileRetention: 168h
+# 下载中心配置：异步分批查询台账并流式写入共享卷文件，前端通过 opengtw 临时票据下载。
+Export:
+  # 导出文件相对目录前缀，文件路径规则：<PathPrefix>/<yyyymmdd>/<fileName>。
+  PathPrefix: iecscope/tmp/exports
+  MaxRows: 1000000
+  BatchSize: 1000
+  StaleAfter: 24h
+  SweepInterval: 10m
+  # 导出文件保留时长，超过后后台删除并将任务置为 expired。
+  FileRetention: 168h
+# 下游 ieccaller：导入成功刷新设备/点位映射后清理 ieccaller 内存缓存并集群广播。
+IecCallerConf:
+  # Target: nacos://127.0.0.1:8848/iec-caller?namespaceid=public
+  Endpoints:
+    - 127.0.0.1:21004
+  NonBlock: true
+  Timeout: 120000
 GracePeriod: 10s

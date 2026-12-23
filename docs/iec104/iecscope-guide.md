@@ -144,6 +144,7 @@
 | 接口 | 解决的问题 | 典型使用者 |
 | --- | --- | --- |
 | `ListStations` | 有哪些站、每站装置数/点位数/设备数 | 首页、站点选择器 |
+| `GetDashboardOverview` | 大屏概览：场站/装置/点位/设备总数与 Top N 场站排行 | 状态概览首页 |
 | `ListLinks` | 某个站有哪些装置、每台装置点位数 | 装置列表 |
 | `GetStationDetail` | 单站点点位/设备/业务类型绑定计数 | 站点详情 |
 | `GetLinkDetail` | 单装置点位/设备/业务类型绑定计数 | 装置详情 |
@@ -162,6 +163,10 @@
 | `GetDataDictionary` | 点位类型/ASDU/品质/状态/命令等固定枚举 | 前端下拉、指令展示、枚举翻译 |
 | `ListBusinessTypes` | 业务类型字典（来自关系库） | 业务类型下拉 |
 | `ListDevices` | 设备下拉与设备管理分页，按设备表分页并回填关联点位数 | 设备筛选、分项计量 |
+| `CreateImportTask` | 创建设备表/点表台账异步导入任务（下载地址支持网关与 OSS） | 导入中心 |
+| `ListImportTasks` | 分页查询导入任务状态、统计与失败原因 | 导入中心 |
+| `CreateExportTask` | 创建设备表/点表台账异步导出任务（XLSX/CSV，默认 CSV，流式写共享卷文件） | 下载中心 |
+| `ListExportTasks` | 分页查询导出任务状态、进度与导出文件信息 | 下载中心 |
 | `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
 | `DescribeTable` | 单张超表的列/标签、业务注释与 CREATE STABLE | SQL 管理器表详情 |
 | `GetStorageStats` | 数据库配置、磁盘占用、超表/子表总数 | 存储容量与配置概览 |
@@ -188,6 +193,43 @@
 
 > 目录类接口已改为**关系库元数据口径**，只返回站点/装置的点位数与链路数，不再查询 TDengine，也不再返回活跃点位/数据量/首末时间（这些指标依赖时序库全表扫描，在大量子表场景下开销不可控）。
 
+### 4.0 GetDashboardOverview：大屏概览
+
+**能做什么**
+
+- 状态概览首页一次拿到场站/装置/点位/设备总数与 Top N 场站排行（按点位数倒序、同值按 `station_id` 升序）；
+- 前端按 Top N 场站点位数与总点位数差值计算「其他」并绘制分布图。
+
+**请求参数**
+
+| 参数 | 说明 |
+| --- | --- |
+| `top_n` | 返回的场站排行数量，默认 10，最大 20 |
+
+**返回**
+
+`GetDashboardOverviewRes`：`station_count`（装置表去重场站数）、`link_count`（装置表装置总数）、`point_count`（点位映射总点数）、`device_count`（设备表设备总数）、`top_stations`（`StationItem` 排行列表）。
+
+**SQL（关系库）**
+
+```sql
+SELECT COUNT(DISTINCT station) AS station_count, COUNT(*) AS link_count FROM iec_link;
+SELECT COUNT(*) AS point_count FROM iec_device_point_mapping WHERE is_deleted = 0;
+SELECT COUNT(*) AS device_count FROM iec_device WHERE is_deleted = 0;
+
+SELECT m.station AS station_id,
+       COALESCE(l.link_count, 0) AS link_count,
+       COUNT(*) AS point_count,
+       COALESCE(d.device_count, 0) AS device_count
+FROM iec_device_point_mapping m
+LEFT JOIN (SELECT station, COUNT(*) AS link_count FROM iec_link WHERE is_deleted = 0 GROUP BY station) l ON l.station = m.station
+LEFT JOIN (SELECT station, COUNT(*) AS device_count FROM iec_device WHERE is_deleted = 0 GROUP BY station) d ON d.station = m.station
+WHERE m.is_deleted = 0
+GROUP BY m.station, l.link_count, d.device_count
+ORDER BY point_count DESC, station_id ASC
+LIMIT <top_n>;
+```
+
 ### 4.1 ListStations：站点目录
 
 **能做什么**
@@ -201,22 +243,29 @@
 | 参数 | 说明 |
 | --- | --- |
 | `station_id` | 可选，精确过滤某个站 |
+| `page_num` | 页码，从 1 开始，默认 1 |
+| `page_size` | 每页条数，默认 50，最大 200 |
 
 **返回**
 
-`StationItem`：`station_id`、`link_count`、`point_count`、`device_count`。
-
-> 站点目录是整体聚合结果，一次性返回全部站点，不分页。
+`ListStationsRes`：`items`（`StationItem`：`station_id`、`link_count`、`point_count`、`device_count`）与 `total`。
 
 **SQL（关系库）**
 
 ```sql
-SELECT station AS station_id,
-       COUNT(DISTINCT link_key) AS link_count,
-       COUNT(*)                 AS point_count
-FROM iec_device_point_mapping
+-- 站点清单与装置数来自装置表 iec_link
+SELECT station AS station_id, COUNT(*) AS link_count
+FROM iec_link
+WHERE is_deleted = 0 AND station = '<station_id>' -- 可选
 GROUP BY station
-ORDER BY station;
+ORDER BY station
+LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
+
+-- 点位数实时聚合点位映射表
+SELECT station, COUNT(*) AS point_count
+FROM iec_device_point_mapping
+WHERE is_deleted = 0 AND station IN (...)
+GROUP BY station;
 
 -- 设备数按站点从设备表汇总后合并
 SELECT station, COUNT(*) AS cnt
@@ -238,29 +287,32 @@ GROUP BY station;
 | --- | --- |
 | `station_id` | 可选，精确过滤某个站 |
 | `link_key` | 可选，精确过滤某条链路业务键 |
+| `page_num` | 页码，从 1 开始，默认 1 |
+| `page_size` | 每页条数，默认 50，最大 200 |
 
 **关键字段**
 
-`link_key`、`link_id`、`station_id`、`host`、`port`、`point_count`。`host` / `port` 取该链路最近一次更新的映射记录，仅用于展示，链路身份仍以 `link_key` / `link_id` 为准。
+`link_key`、`link_id`、`station_id`、`host`、`port`、`point_count`。装置清单与 `host` / `port` 来自装置表 `iec_link`（由 `ieccaller` 启动时按 `IecServerConfig` 自动同步），点位数实时聚合点位映射表；链路身份以 `link_key` / `link_id` 为准。
 
 **SQL（关系库）**
 
 ```sql
--- 第一步：链路清单 + 点位数
-SELECT station  AS station_id,
-       link_key,
-       link_id,
-       COUNT(*) AS point_count
-FROM iec_device_point_mapping
-GROUP BY station, link_key, link_id
-ORDER BY station, link_key;
-
--- 第二步：逐条链路取最近一次更新的 host / port（行数 = 链路数）
-SELECT station AS station_id, link_key, host, port
-FROM iec_device_point_mapping
-WHERE station = '<station>' AND link_key = '<link_key>'
-ORDER BY update_time DESC, id DESC
-LIMIT 1;
+-- 装置清单来自装置表 iec_link，点位数实时聚合点位映射表
+SELECT l.station AS station_id,
+       l.link_key,
+       l.link_id,
+       l.host,
+       l.port,
+       COUNT(m.id) AS point_count
+FROM iec_link l
+LEFT JOIN iec_device_point_mapping m
+       ON m.link_id = l.link_id AND m.is_deleted = 0
+WHERE l.is_deleted = 0
+  AND l.station = '<station_id>'  -- 可选
+  AND l.link_key = '<link_key>'   -- 可选
+GROUP BY l.station, l.link_key, l.link_id, l.host, l.port
+ORDER BY l.station, l.link_key
+LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 ```
 
 
@@ -318,12 +370,12 @@ LIMIT 1;
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`host`、`port`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段；从站 `host` / `port` 属于装置表 `iec_link`，不在点位映射响应中返回。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
 - `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
-- `point_id` 允许为空（等待首个 ASDU 回填），正常情况下映射创建后即由 `link_id + coa + ioa` 推导；
+- `point_id` 必填非空（NOT NULL），由 `link_id + coa + ioa` 推导，格式 `<linkId>_<coa>_<ioa>`；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
 
 **SQL（关系库）**
@@ -331,7 +383,7 @@ LIMIT 1;
 ```sql
 SELECT m.id, m.create_time, m.update_time,
        m.station AS station_id, m.link_key, m.link_id,
-       m.host, m.port, m.point_id, m.coa, m.ioa,
+       m.point_id, m.coa, m.ioa,
        m.device_id, d.device_name, m.point_name,
        m.business_type, m.point_type, m.enable_push, m.description,
        m.ext_1, m.ext_2, m.ext_3, m.ext_4, m.ext_5
@@ -1067,3 +1119,75 @@ INTERVAL(1n);
 - 品质描述、状态值、地址规则：见 [附录与数据消费](./iec104-reference.md)；
 - 能效字段与边界：见 [能效统计详解](./iecscope-queryenergy.md)；
 - 服务部署与端口：见 [数采平台](./iec104.md)。
+
+## 导入中心接口
+
+### CreateImportTask / ListImportTasks
+
+用于把设备表台账（`iec_device`）与点表台账（`iec_device_point_mapping`）异步导入关系库：
+
+1. 先通过 `opengtw` 的 `POST /v1/file/upload` 上传台账文件（前端按临时文件保留期传入 `ticketTTL=604800` 申请 7 天有效期的下载票据），拿到带临时票据的 `url`；若为相对路径，前端按当前网关访问地址拼成 `http/https` 绝对地址（也支持 OSS 等任意外部绝对地址）。
+2. 调用 `CreateImportTask`，传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）。`url` 必须为 `http/https` 绝对下载地址；接口立即返回 `ImportTaskItem`（初始 `PENDING`），任务只在当前 `iecscope` 实例内后台执行，统一流式下载到共享卷后再解析；每个 `iecscope` 进程固定单 worker 串行执行大文件导入，本地队列满时立即返回错误并将任务标记失败，不阻塞创建接口。
+3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `RUNNING` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
+
+- 设备台账必填列：`场站`、`设备ID`、`设备名称`；`机构编码` 选填。按 `(station, device_id)` upsert，软删除设备自动恢复。
+- 点表台账必填列：`场站`、`装置业务键`、`COA`、`IOA`；可选列：`设备ID`、`点位名称`、`业务类型编码`、`点位类型`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`装置业务键` 对应的装置必须已在装置表 `iec_link` 中存在且归属同一场站（从站 IP/端口由装置表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型`/`允许推送` 留空保留已有值（新增默认 0/1）；`COA` 有效范围为 `1~65535`。
+- 点表台账的业务类型编码（除 `__unassigned__` 外）必须在 `iec_business_type` 中已配置且启用；设备ID 非未分配时必须在同场站设备表中存在。
+- 支持 `.xlsx` 与 `.csv`（UTF-8 / GB18030），XLSX 使用 excelize 流式读取第一个工作表；下载后按行流式解析、每 500 行批量 upsert，不一次性载入整表行数据；同文件内重复业务键按最后一行覆盖并计入 `skipped`。
+- 单行解析失败或点表设备/业务类型校验失败会跳过该行并计入 `ignored`，问题行按模板列 + `行号` + `错误原因` 写入问题明细 `.xlsx`；任务成功后 `error_file_path` 为相对路径（如 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-error.xlsx`，无忽略行时为空），前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址，再访问返回的 `url` 下载。问题文件写入与 `opengtw` 相同的映射卷（顶层 `RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/imports`），部署时需给 `iecscope` 容器挂载与 `opengtw` `File.RootPath` 相同的宿主机目录。
+- 有效行写入按 500 行批量 upsert、每批独立事务提交；数据库错误或文件结构/解析错误只回滚当前失败批次，此前已提交批次的数据与统计保留，任务标记失败并在 `error_message` 给出原因；问题文件写入失败同样不会回滚已提交批次。
+- 导入/导出任务列表返回 `duration_ms`（开始处理到完成时间，毫秒；未完成为 0），前端任务列表展示「耗时」列；运行中任务的秒数不计入该字段，待任务完成或失败后固定。
+- 导入成功后不删除归档源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；所有 `http/https` 台账地址均由后台统一流式下载归档到共享卷 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-source.<ext>`（`Import.PathPrefix` 默认 `iecscope/tmp/imports`、顶层 `RootPath` 默认 `/opt/nfs`）后回写 `source_file_path` 并解析该归档文件，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 流式下载（`Download` 返回 `io.ReadCloser`），边下载边写入目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；仅允许 `http/https` 绝对地址，保留大小限制、超时与禁止重定向。问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除并清空任务路径。
+- 导入成功后，后台异步按更新设备清理 `ieccaller` 设备关联点位缓存、按更新点位清理点位缓存（单分片独立超时，失败仅记录日志，不阻塞任务完成）；`ieccaller` 在集群模式下会继续广播各实例，清理能力依赖 `IecCallerConf` 配置。
+- `Import.StaleAfter` 默认 24 小时、`Import.SweepInterval` 默认 10 分钟：后台只扫描任务表，把超过阈值仍未闭环的 `PENDING`/`RUNNING` 任务标记失败，不依赖节点标识；`file_url` 与 `source_file_path` 保留用于审计下载。`Import.FileRetention` 默认 7 天，超过保留期的问题明细文件与导入源文件由同一周期扫描任务删除，并清空任务表的 `error_file_path`、`source_file_path`。
+- 关系库表 `iec_import_task` 在开发/测试模式启动时由 GORM 自动建表；生产部署前需先按模型创建该表。
+
+### 问题明细文件生成条件
+
+`error_file_path` 对应的 `.xlsx`（工作表名「错误数据」，列顺序为 `行号` + 当前台账模板列 + `错误原因`）仅在任务存在校验忽略行（`ignored > 0`）时生成；无忽略行时不生成文件，`error_file_path` 为空。以下单行校验失败场景只跳过当前行并继续处理其他有效行，同时写入问题明细：
+
+**设备表台账（`LEDGER_TYPE_DEVICE`）**
+
+| 字段 | 进入问题明细的条件 |
+| --- | --- |
+| 场站 | 为空；超过 64 字节；非合法 UTF-8；包含空白、控制字符或 `/` `+` `#` `{` `}`（MQTT topic 非法字符） |
+| 设备ID | 为空；等于保留值 `__unassigned__`；超过 64 字节或包含上述非法字符 |
+| 设备名称 | 为空；超过 128 字符；非合法 UTF-8 |
+| 机构编码 | 超过 64 字符；非合法 UTF-8 |
+
+**点表台账（`LEDGER_TYPE_POINT`）**
+
+| 字段 | 进入问题明细的条件 |
+| --- | --- |
+| 场站 | 同设备表 |
+| 装置业务键 | 为空；不满足 `[A-Za-z0-9_-]{1,30}`；或无法生成合法 `link_id` / `point_id`；或装置在 `iec_link` 中不存在、归属场站与导入行不一致 |
+| COA | 为空；非整数；超出 `[1, 65535]`（0 无效） |
+| IOA | 为空；非整数；超出 `[0, 16777215]` |
+| 设备ID | 非空且非 `__unassigned__` 时不合法（超过 64 字节或含非法字符）；或填写的设备在 `iec_device` 同场站下不存在 |
+| 业务类型编码 | 非空且非 `__unassigned__` 时超过 64 字符或非合法 UTF-8；或编码在 `iec_business_type` 中未配置、未启用 |
+| 点位名称 | 超过 128 字符；非合法 UTF-8 |
+| 备注 | 超过 256 字符；非合法 UTF-8 |
+| 机构编码 / 扩展1~5 | 超过 64 字符；非合法 UTF-8 |
+| 点位类型 | 非 `1~12` 的整数且无法识别别名（留空保留已有值/默认 0） |
+| 允许推送 | 非 `1/0`、`true/false`、`是/否`、`允许/不允许`、`开启/关闭` 等受支持取值（留空保留已有值/默认 1） |
+
+说明：
+
+- 全空行直接跳过，不计入 `ignored` 也不写入问题明细；全部数据行都校验失败时任务仍可标记成功，仅 `ignored` 计数并输出问题明细文件。
+- 同文件内重复业务键（设备表 `场站 + 设备ID`、点表 `link_id + COA + IOA`）保留最后一行，其余行计入 `skipped`，不写入问题明细。
+- 文件结构错误（非 `.xlsx`/`.csv`、XLSX 损坏、前 10 个非空行内找不到有效表头或缺少必填列、没有有效数据行、超过 `Import.MaxRows`、CSV 格式或编码无法识别）、问题明细文件写入/保存失败或数据库写入失败会使任务失败，不生成问题明细文件；无论数据库错误还是文件结构/解析错误，都只回滚当前失败批次，此前已提交批次的数据与统计保留，可通过重新导入同一文件幂等补齐。
+
+## 下载中心接口
+
+### CreateExportTask / ListExportTasks
+
+用于把关系库中的设备表台账（`iec_device`）与点表台账（`iec_device_point_mapping`）异步导出为可直接回填的台账文件：
+
+1. 调用 `CreateExportTask`，传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（支持 `LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，未指定默认 CSV）与可选的 `filter`（筛选字段与 `ListPoints` / `ListDevices` 一致，省略时导出全部数据）。接口立即返回 `ExportTaskItem`（初始 `PENDING`），任务在接收请求的 `iecscope` 实例内后台执行；每个进程固定单 worker 串行导出，队列满时立即返回错误并将任务标记失败，不阻塞创建接口。
+2. 调用 `ListExportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED`）、`total`、`exported`、`file_size`、`file_path`、`expires_at`、`duration_ms`（处理耗时毫秒）与 `error_message`。`RUNNING` 时按批刷新 `exported`，轮询即可获取实时进度。
+3. 导出完成后 `file_path` 为相对路径（`iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），前端用 Basic 凭据调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址再下载；opengtw `File.SharedDownloadPrefixes` 默认放行公共前缀 `iecscope/tmp/exports`、`iecscope/tmp/imports`。顶层 `RootPath` 与 `File.RootPath` 默认均为 `/opt/nfs`，需挂载同一宿主机卷。
+
+- 导出列与导入模板完全一致：设备表台账 4 列；点表台账 16 列（点位类型导出为可识别的中文名称，允许推送导出为 `是`/`否`）。设备点位映射只导出未软删除数据；支持按当前页面筛选条件导出，筛选条件持久化到任务表 `filter_json`，由后台分批查询时应用。
+- 导出采用主键游标分批查询（`Export.BatchSize` 默认 1000）并流式写文件，内存占用与总行数无关；CSV 带 UTF-8 BOM，XLSX 使用 excelize StreamWriter。行数上限 `Export.MaxRows` 默认 1000000，XLSX 另受单表 1048575 数据行限制（超出请改用 CSV）。
+- `Export.StaleAfter` 默认 24 小时、`Export.SweepInterval` 默认 10 分钟：周期扫描把超时未闭环任务置为失败，并清理超过 `Export.FileRetention`（默认 7 天）的导出文件，将任务置为 `EXPIRED`。
+- 关系库表 `iec_export_task` 在开发/测试模式启动时由 GORM 自动建表；生产部署前需先按模型创建该表。

@@ -743,6 +743,8 @@ export const METHOD_GROUPS: Record<MethodDefinition['category'], { service: stri
   'iecscope-data': { service: 'IECScope', label: '数据查询' },
   'iecscope-stats': { service: 'IECScope', label: '统计聚合' },
   'iecscope-meta': { service: 'IECScope', label: '字典与下拉' },
+  'iecscope-import': { service: 'IECScope', label: '导入中心' },
+  'iecscope-export': { service: 'IECScope', label: '下载中心' },
   'iecscope-ops': { service: 'IECScope', label: '存储运维（内部）' },
   'ieccaller-control': { service: 'IECCaller', label: '104 控制指令' },
   'ieccaller-mapping': { service: 'IECCaller', label: '点位映射' },

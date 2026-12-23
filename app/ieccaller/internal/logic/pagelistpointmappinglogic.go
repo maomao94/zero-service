@@ -47,8 +47,6 @@ func (l *PageListPointMappingLogic) PageListPointMapping(in *ieccaller.PageListP
 	mappings, total, err := l.svcCtx.DevicePointMappingStore.FindPage(l.ctx, model.DevicePointMappingFilter{
 		Station:      in.Station,
 		LinkId:       in.LinkId,
-		Host:         in.Host,
-		Port:         in.Port,
 		PointId:      in.PointId,
 		Coa:          in.Coa,
 		DeviceId:     in.DeviceId,

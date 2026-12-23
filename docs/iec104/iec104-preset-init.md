@@ -31,7 +31,7 @@ cp scripts/iec_preset_config.example.json scripts/iec_preset.local.json
 | `station` | 业务站点标识，如 `330KV` / `220KV` |
 | `dept_code` | 机构编码 |
 | `link_key` | 从站链路稳定业务键，`link_id = "h" + base36(link_key)` |
-| `link_host` / `link_port` | 从站地址，后续写入点位映射 |
+| `link_host` / `link_port` | 从站地址，写入装置表 `iec_link`（点位映射表不再保存 host/port） |
 | `coa` | 公共地址，范围 1~65535 |
 | `voltages` | 电压等级数组，从高到低，如 `[330, 110, 35, 10]` |
 | `line_counts` | 各电压等级出线数量，与 `voltages` 一一对应 |
@@ -56,11 +56,12 @@ cp scripts/iec_preset_config.example.json scripts/iec_preset.local.json
   - `normal` 普通
 - **主键**：`iec_device.id`、`iec_device_point_mapping.id`、`iec_business_type.id` 全部为无连字符 32 位小写 UUID v7，格式与 `common/tool.SimpleUUID()` 一致；生成结果确定，重复生成保持稳定。
 - **设备业务键**：`device_id` 保持可读格式 `<station>_<间隔编码>_<设备编码>`（如 `330KV_T1_YSP`），TDengine `tag_device_id` 引用该值而非行主键。
-- **链路**：`link_id = "h" + base36(link_key)`，`link_key` 长度 1~30，仅允许 ASCII 字母、数字、下划线和连字符；`point_id = <link_id>_<coa>_<ioa>`。
+- **装置与链路**：`iec_link` 按 `link_id` 唯一维护装置（`link_key`、`station`、`host`、`port`），生成 SQL 会先幂等 upsert 装置记录再导入点位映射；`link_id = "h" + base36(link_key)`，`link_key` 长度 1~30，仅允许 ASCII 字母、数字、下划线和连字符；`point_id = <link_id>_<coa>_<ioa>`。
 - **点位命名**：正式变电站风格，不带站前缀；主变使用 `#1主变`、出线使用 `#10出线`，不使用“第几回”。10kV/35kV 使用过流/零序保护，不使用距离保护。
 - **点位覆盖**：主设备、部件、保护/测控/计量/合并单元/智能终端等层级；包含温湿度、氧气、SF6、油色谱、风机、火警等动环点位。
+- **点位类型**：按 TDengine IOA 区间分布写入 `point_type`，编号与 `iecscope.PointType` 枚举一致（单点/双点/步位置/位串/归一化/标度化/浮点/累计量/保护事件/成组事件等），刷新时同步更新已有映射。
 - **默认规模**（330KV 画像）：4678 个设备，14804 个点位映射（`telemetry=12300`、`telesignal=1948`、`alarm=556`），TDengine 活跃链路重建后约 13000 张子表。
-- **生成的 SQL 幂等**：基础业务类型 `ON DUPLICATE KEY UPDATE`；设备按业务唯一键 upsert；点位映射按 `(link_id, coa, ioa)` 缺失补齐并更新已有 `station + link_key + coa` 记录。不包含清理语句；需要彻底重建某站点时使用刷新脚本的 `--cleanup-station`。
+- **生成的 SQL 幂等**：基础业务类型 `ON DUPLICATE KEY UPDATE`；装置按 `link_key` / `link_id` upsert `iec_link`；设备按业务唯一键 upsert；点位映射按 `(link_id, coa, ioa)` 缺失补齐并更新已有 `station + link_key + coa` 记录（含 `point_name`、`device_id`、`business_type`、`point_type`、`dept_code`），不再写入 `host`/`port` 列。不包含清理语句；需要彻底重建某站点时使用刷新脚本的 `--cleanup-station`。
 
 ## 4. 为其他场站生成设备点位 SQL
 
@@ -187,13 +188,16 @@ python3 scripts/iec_preset_refresh.py \
 关系库（数据库名由本地配置提供）：
 
 ```sql
-SELECT station, link_key, link_id, host, port, COUNT(*) AS points,
-       COUNT(DISTINCT point_name) AS names,
-       SUM(CASE WHEN device_id = '__unassigned__' THEN 1 ELSE 0 END) AS unassigned_device,
-       SUM(CASE WHEN business_type = '__unassigned__' THEN 1 ELSE 0 END) AS unassigned_business
-  FROM iec_device_point_mapping
- WHERE is_deleted = 0
- GROUP BY station, link_key, link_id, host, port;
+SELECT l.station, l.link_key, l.link_id, l.host, l.port, COUNT(m.id) AS points,
+       COUNT(DISTINCT m.point_name) AS names,
+       SUM(CASE WHEN m.device_id = '__unassigned__' THEN 1 ELSE 0 END) AS unassigned_device,
+       SUM(CASE WHEN m.business_type = '__unassigned__' THEN 1 ELSE 0 END) AS unassigned_business,
+       SUM(CASE WHEN m.point_type = 0 THEN 1 ELSE 0 END) AS unset_point_type
+  FROM iec_link l
+  LEFT JOIN iec_device_point_mapping m
+         ON m.link_id = l.link_id AND m.is_deleted = 0
+ WHERE l.is_deleted = 0
+ GROUP BY l.station, l.link_key, l.link_id, l.host, l.port;
 
 SELECT COUNT(*) AS devices
   FROM iec_device

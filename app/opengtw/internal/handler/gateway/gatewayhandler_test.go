@@ -74,11 +74,12 @@ func TestGatewaySuccessEnvelope(t *testing.T) {
 		Code int             `json:"code"`
 		Msg  string          `json:"msg"`
 		Data json.RawMessage `json:"data"`
+		Tid  string          `json:"tid"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
-	if body.Code != 0 || body.Msg != "ok" {
+	if body.Code != 0 || body.Msg != "ok" || body.Tid != "req-1" {
 		t.Fatalf("unexpected envelope: %+v", body)
 	}
 	if string(body.Data) != `{"items":[],"total":0}` {
@@ -94,6 +95,15 @@ func TestGatewayTidDoesNotOverrideRequestID(t *testing.T) {
 	}
 	if client.req.Tid != "biz-1" {
 		t.Fatalf("forwarded tid = %q", client.req.Tid)
+	}
+	var body struct {
+		Tid string `json:"tid"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	if body.Tid != "biz-1" {
+		t.Fatalf("response tid = %q, want biz-1", body.Tid)
 	}
 }
 
@@ -125,16 +135,23 @@ func TestGatewayKeepsRawData(t *testing.T) {
 
 func TestGatewayUnknownMethod(t *testing.T) {
 	client := &fakeOpenApiClient{err: xerrors.New(int(extproto.Code__1_30_METHOD_NOT_OPEN), "method 未开放")}
-	rec := doGatewayRequest(t, client, `{"method":"pod.unknown","data":{}}`)
+	rec := doGatewayRequest(t, client, `{"method":"pod.unknown","data":{},"tid":"web-1"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	var body xhttp.BaseResponse[any]
+	var body struct {
+		Code int    `json:"code"`
+		Msg  string `json:"msg"`
+		Tid  string `json:"tid"`
+	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode body: %v", err)
 	}
 	if body.Code != int(extproto.Code__1_30_METHOD_NOT_OPEN) {
 		t.Fatalf("business code = %d", body.Code)
+	}
+	if body.Tid != "web-1" {
+		t.Fatalf("response tid = %q, want web-1", body.Tid)
 	}
 }
 

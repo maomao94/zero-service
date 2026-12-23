@@ -2,7 +2,6 @@ package model
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"testing"
 
@@ -14,7 +13,7 @@ func newIecDeviceTestDB(t *testing.T) *gormx.DB {
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/device.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&IecDevice{}, &IecDevicePointMapping{})
+	db.MustAutoMigrate(&IecDevice{}, &IecDevicePointMapping{}, &IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -40,11 +39,9 @@ func TestIecDeviceAssociation(t *testing.T) {
 	if err := db.WithContext(ctx).Create(&IecDevicePointMapping{
 		Station:  "S1",
 		LinkKey:  "link-1",
-		Host:     "10.0.0.1",
-		Port:     2404,
 		Coa:      1,
 		Ioa:      1,
-		PointId:  sql.NullString{String: pointID, Valid: true},
+		PointId:  pointID,
 		DeviceId: "D1",
 	}).Error; err != nil {
 		t.Fatalf("create mapping: %v", err)
@@ -94,9 +91,9 @@ func TestIecDeviceListDevices(t *testing.T) {
 	linkID2 := util.LinkIDFromKey("link-2")
 	pointID1 := util.PointID(linkID1, 1, 1)
 	mappings := []IecDevicePointMapping{
-		{Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceId: "D1"},
-		{Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 2, DeviceId: "D1"},
-		{Station: "S1", LinkKey: "link-2", Host: "10.0.0.2", Port: 2404, Coa: 1, Ioa: 3, DeviceId: "D2"},
+		{Station: "S1", LinkKey: "link-1", Coa: 1, Ioa: 1, DeviceId: "D1"},
+		{Station: "S1", LinkKey: "link-1", Coa: 1, Ioa: 2, DeviceId: "D1"},
+		{Station: "S1", LinkKey: "link-2", Coa: 1, Ioa: 3, DeviceId: "D2"},
 	}
 	if err := db.WithContext(ctx).Create(&mappings).Error; err != nil {
 		t.Fatalf("create mappings: %v", err)
@@ -173,7 +170,7 @@ func TestIecDeviceMaintenance(t *testing.T) {
 	}
 
 	if err := db.WithContext(ctx).Create(&IecDevicePointMapping{
-		Station: "S1", LinkKey: "link-1", Host: "10.0.0.1", Port: 2404, Coa: 1, Ioa: 1, DeviceId: "D1",
+		Station: "S1", LinkKey: "link-1", Coa: 1, Ioa: 1, DeviceId: "D1",
 	}).Error; err != nil {
 		t.Fatalf("create mapping: %v", err)
 	}

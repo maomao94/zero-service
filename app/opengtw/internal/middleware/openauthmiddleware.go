@@ -47,6 +47,10 @@ func NewOpenAuthMiddleware(cache *CredentialCache, encryptionKey string, nonceRe
 }
 
 func (m *OpenAuthMiddleware) Handle(next http.HandlerFunc) http.HandlerFunc {
+	return m.handle(next, true)
+}
+
+func (m *OpenAuthMiddleware) handle(next http.HandlerFunc, requireSignature bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		appID, secret, ok := r.BasicAuth()
 		if !ok || appID == "" || secret == "" {
@@ -67,7 +71,7 @@ func (m *OpenAuthMiddleware) Handle(next http.HandlerFunc) http.HandlerFunc {
 			gtwx.WriteError(r.Context(), w, xerrors.New(code, errorMessage(code)))
 			return
 		}
-		if cred.SignRequired {
+		if requireSignature && cred.SignRequired {
 			if err := m.verifySignature(r, cred, appID); err != nil {
 				// 对外统一 130006，真实原因只写服务端日志，避免泄露时间窗/nonce/key 细节。
 				logx.WithContext(r.Context()).Errorf("openapi signature verify failed app_id=%s: %v", appID, err)

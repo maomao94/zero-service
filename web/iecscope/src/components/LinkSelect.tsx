@@ -1,6 +1,6 @@
 import { Select, Tag, message } from 'antd'
 import type { DefaultOptionType } from 'antd/es/select'
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
@@ -39,49 +39,80 @@ function filterLink(input: string, option?: LinkOption) {
   const link = option?.link
   if (!link) return true
   return [link.linkKey, link.linkId, link.stationId, link.host, String(link.port ?? '')]
-    .some((field) => field.toLowerCase().includes(keyword))
+    .some((field) => String(field ?? '').toLowerCase().includes(keyword))
 }
+
+const LINK_PAGE_SIZE = 20
 
 export function LinkSelect(props: LinkSelectProps) {
   const detailCard = useDetailCard()
   const [links, setLinks] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)
+  const loadingRef = useRef(false)
+  const pageRef = useRef(1)
+  const totalRef = useRef(0)
+  const requestSeq = useRef(0)
 
-  async function loadLinks(station: string) {
-    if (!station) {
-      setLinks([])
-      return
-    }
-    setLoading(true)
-    try {
-      const res = await invoke<{ items: LinkItem[] }>(
-        props.settings,
-        'iecscope.listLinks',
-        {
-          stationId: station,
+  const loadPage = useCallback(
+    async (station: string, page: number, reset: boolean) => {
+      if (!station) {
+        requestSeq.current++
+        pageRef.current = 1
+        totalRef.current = 0
+        loadingRef.current = false
+        setLinks([])
+        setLoading(false)
+        return
+      }
+      if (loadingRef.current && !reset) return
+      const seq = reset ? ++requestSeq.current : requestSeq.current
+      loadingRef.current = true
+      setLoading(true)
+      try {
+        const res = await invoke<{ items: LinkItem[]; total?: number }>(
+          props.settings,
+          'iecscope.listLinks',
+          {
+            stationId: station,
+            pageNum: page,
+            pageSize: LINK_PAGE_SIZE,
+          }
+        )
+        if (seq !== requestSeq.current) return
+        const loaded = res.items ?? []
+        totalRef.current = res.total ?? loaded.length
+        pageRef.current = page
+        setLinks((prev) => (reset ? loaded : [...prev, ...loaded]))
+      } catch {
+        if (seq === requestSeq.current) message.error('加载装置失败')
+      } finally {
+        if (seq === requestSeq.current) {
+          loadingRef.current = false
+          setLoading(false)
         }
-      )
-      setLinks(res.items ?? [])
-    } catch (error) {
-      message.error('加载装置失败')
-    } finally {
-      setLoading(false)
-    }
-  }
+      }
+    },
+    [props.settings]
+  )
 
   useEffect(() => {
-    if (props.stationId) {
-      void loadLinks(props.stationId)
-    } else {
-      setLinks([])
+    void loadPage(props.stationId || '', 1, true)
+  }, [props.stationId, loadPage])
+
+  const handlePopupScroll = (event: React.UIEvent<HTMLDivElement>) => {
+    const target = event.currentTarget
+    if (!props.stationId || loadingRef.current || links.length >= totalRef.current) return
+    if (target.scrollHeight - target.scrollTop - target.clientHeight <= 32) {
+      void loadPage(props.stationId, pageRef.current + 1, false)
     }
-  }, [props.stationId])
+  }
 
   const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
   const handleChange = (value: string | string[]) => {
     props.onChange?.(value)
     if (props.onChangeLink) {
-      const selected = links.find((link) => link.linkId === value)
+      const selectedId = Array.isArray(value) ? value[0] : value
+      const selected = links.find((link) => link.linkId === selectedId)
       props.onChangeLink(selected)
     }
   }
@@ -101,6 +132,7 @@ export function LinkSelect(props: LinkSelectProps) {
         allowClear={props.allowClear !== false}
         showSearch={{ filterOption: filterLink }}
         loading={loading}
+        onPopupScroll={handlePopupScroll}
         disabled={props.disabled || !props.stationId}
         maxTagCount="responsive"
         maxTagPlaceholder={(omittedValues) => (
@@ -130,29 +162,30 @@ export function LinkSelect(props: LinkSelectProps) {
                   copyLabel: '装置业务键',
                   content: (
                     <div>
-                      <div><strong>装置业务键：</strong>{linkLabel(link)}</div>
-                      <div><strong>技术标识：</strong>{link.linkId}</div>
-                      <div><strong>所属站点：</strong>{link.stationId}</div>
-                      <div><strong>从站地址：</strong>{endpoint || '暂无从站地址'}</div>
-                      <div><strong>关联点位：</strong>{link.pointCount}个</div>
+                      <div><strong>装置业务键：</strong>{link.linkKey}</div>
+                      <div><strong>装置技术标识：</strong>{link.linkId}</div>
+                      <div><strong>所属场站：</strong>{link.stationId}</div>
+                      <div><strong>从站地址：</strong>{endpoint || '暂无'}</div>
+                      <div><strong>点位数：</strong>{link.pointCount}</div>
                     </div>
                   ),
                 })
               }}
               onMouseLeave={detailCard.scheduleHide}
             >
-              {/* link_key 最长 30 字节且无空格，强制换行避免长业务键在选项里被截断。 */}
-              <div style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{linkLabel(link)}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
-                <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  站点：{link.stationId}
-                </Tag>
+              <div>{linkLabel(link)}</div>
+              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                 <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  {link.pointCount}个点位
+                  {link.stationId}
                 </Tag>
                 {endpoint && (
-                  <span style={{ fontSize: '11px', color: '#8c8c8c' }}>{endpoint}</span>
+                  <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    {endpoint}
+                  </Tag>
                 )}
+                <Tag color="orange" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                  {link.pointCount} 点位
+                </Tag>
               </div>
             </div>
           )

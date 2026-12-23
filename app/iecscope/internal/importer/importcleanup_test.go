@@ -1,0 +1,166 @@
+package importer
+
+import (
+	"context"
+	"database/sql"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"zero-service/app/iecscope/internal/config"
+	"zero-service/common/filex"
+	"zero-service/common/gormx"
+	"zero-service/model"
+)
+
+func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
+	dsn := "file:" + t.TempDir() + "/cleanup.db?_loc=auto&parseTime=true"
+	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecImportTask{}, &model.IecLink{})
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	root := t.TempDir()
+	store := model.NewIecImportTaskStore(db)
+	manager, err := NewManager(config.ImportConfig{
+		PathPrefix:    "iecscope/tmp/imports",
+		FileRetention: time.Hour,
+		SweepInterval: 20 * time.Millisecond,
+		StaleAfter:    time.Hour,
+	}, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	defer manager.Stop()
+	ctx := context.Background()
+
+	writeFile := func(relPath string) string {
+		t.Helper()
+		_, fullPath, resolveErr := filex.ResolveStoredPath(root, relPath)
+		if resolveErr != nil {
+			t.Fatalf("resolve path: %v", resolveErr)
+		}
+		if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		if err := os.WriteFile(fullPath, []byte("content"), 0o644); err != nil {
+			t.Fatalf("write file: %v", err)
+		}
+		return fullPath
+	}
+	expiredError := "iecscope/tmp/imports/20261221/old-task-error.xlsx"
+	expiredSource := "iecscope/tmp/imports/20261221/old-task-source.csv"
+	expiredErrorFull := writeFile(expiredError)
+	expiredSourceFull := writeFile(expiredSource)
+	expiredTask := &model.IecImportTask{
+		LedgerType:     model.ImportLedgerTypePoint,
+		FileName:       "old.csv",
+		Status:         model.ImportTaskStatusSucceeded,
+		ErrorFilePath:  model.NullableString(expiredError),
+		SourceFilePath: model.NullableString(expiredSource),
+		FinishedAt:     sql.NullTime{Time: time.Now().Add(-2 * time.Hour), Valid: true},
+	}
+	if err := store.Create(ctx, expiredTask); err != nil {
+		t.Fatalf("create expired task: %v", err)
+	}
+	freshError := "iecscope/tmp/imports/20261221/fresh-task-error.xlsx"
+	freshErrorFull := writeFile(freshError)
+	freshTask := &model.IecImportTask{
+		LedgerType:    model.ImportLedgerTypePoint,
+		FileName:      "fresh.csv",
+		Status:        model.ImportTaskStatusSucceeded,
+		ErrorFilePath: model.NullableString(freshError),
+		FinishedAt:    sql.NullTime{Time: time.Now(), Valid: true},
+	}
+	if err := store.Create(ctx, freshTask); err != nil {
+		t.Fatalf("create fresh task: %v", err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		cleaned, findErr := store.FindOne(ctx, expiredTask.Id)
+		if findErr != nil {
+			t.Fatalf("find expired task: %v", findErr)
+		}
+		if !cleaned.ErrorFilePath.Valid && !cleaned.SourceFilePath.Valid {
+			if _, statErr := os.Stat(expiredErrorFull); !os.IsNotExist(statErr) {
+				t.Fatalf("expired error file still exists or stat err: %v", statErr)
+			}
+			if _, statErr := os.Stat(expiredSourceFull); !os.IsNotExist(statErr) {
+				t.Fatalf("expired source file still exists or stat err: %v", statErr)
+			}
+			fresh, freshErr := store.FindOne(ctx, freshTask.Id)
+			if freshErr != nil || !fresh.ErrorFilePath.Valid || fresh.ErrorFilePath.String != freshError {
+				t.Fatalf("fresh task = %+v err=%v", fresh, freshErr)
+			}
+			if _, statErr := os.Stat(freshErrorFull); statErr != nil {
+				t.Fatalf("fresh error file missing: %v", statErr)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("expired import files not cleaned in time")
+}
+
+func TestConcurrentManagersCleanupExpiredImportSourceSafely(t *testing.T) {
+	dsn := "file:" + t.TempDir() + "/cleanup-concurrent.db?_loc=auto&parseTime=true"
+	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecImportTask{}, &model.IecLink{})
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	root := t.TempDir()
+	store := model.NewIecImportTaskStore(db)
+	cfg := config.ImportConfig{
+		PathPrefix:    "iecscope/tmp/imports",
+		FileRetention: time.Hour,
+		SweepInterval: 20 * time.Millisecond,
+		StaleAfter:    time.Hour,
+	}
+	for i := 0; i < 2; i++ {
+		manager, err := NewManager(cfg, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+		if err != nil {
+			t.Fatalf("NewManager %d: %v", i, err)
+		}
+		t.Cleanup(manager.Stop)
+	}
+	ctx := context.Background()
+	sourcePath := "iecscope/tmp/imports/20261221/expired-task-source.csv"
+	_, sourceFull, err := filex.ResolveStoredPath(root, sourcePath)
+	if err != nil {
+		t.Fatalf("resolve source: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(sourceFull), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(sourceFull, []byte("source"), 0o644); err != nil {
+		t.Fatalf("write source: %v", err)
+	}
+	expiredTask := &model.IecImportTask{
+		LedgerType:     model.ImportLedgerTypePoint,
+		FileName:       "expired.csv",
+		Status:         model.ImportTaskStatusSucceeded,
+		SourceFilePath: model.NullableString(sourcePath),
+		FinishedAt:     sql.NullTime{Time: time.Now().Add(-2 * time.Hour), Valid: true},
+	}
+	if err := store.Create(ctx, expiredTask); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		cleaned, findErr := store.FindOne(ctx, expiredTask.Id)
+		if findErr == nil && !cleaned.SourceFilePath.Valid {
+			if _, statErr := os.Stat(sourceFull); os.IsNotExist(statErr) {
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("expired import source not cleaned by concurrent managers")
+}

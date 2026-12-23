@@ -172,7 +172,7 @@ func TestClientCallPushASDUKeepsNonBlockingSemantics(t *testing.T) {
 	linkID := util.LinkIDFromKey("link-a")
 	dsn := "file:" + t.TempDir() + "/clienthandler.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()

@@ -1,13 +1,30 @@
 package svc
 
 import (
+	"context"
+
+	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/iecscope/internal/config"
+	"zero-service/app/iecscope/internal/exporter"
+	"zero-service/app/iecscope/internal/importer"
 	"zero-service/common/gormx"
+	"zero-service/common/grpcx"
 	"zero-service/common/tsdbx"
 	"zero-service/model"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/service"
+	"github.com/zeromicro/go-zero/zrpc"
 )
+
+type iecCallerCacheClearer struct {
+	client ieccaller.IecCallerClient
+}
+
+func (c *iecCallerCacheClearer) ClearPointMappingCache(ctx context.Context, req *ieccaller.ClearPointMappingCacheReq) error {
+	_, err := c.client.ClearPointMappingCache(ctx, req)
+	return err
+}
 
 // ServiceContext 持有查询服务运行期依赖。
 //
@@ -20,28 +37,69 @@ type ServiceContext struct {
 	RelationDB              *gormx.DB
 	BusinessTypeStore       *model.BusinessTypeStore
 	DevicePointMappingStore *model.DevicePointMappingStore
+	IecLinkStore            *model.IecLinkStore
 	IecDeviceStore          *model.IecDeviceStore
+	ImportTaskStore         *model.IecImportTaskStore
+	ImportManager           *importer.Manager
+	ExportTaskStore         *model.IecExportTaskStore
+	ExportManager           *exporter.Manager
 }
 
 // NewServiceContext 创建服务上下文。
 func NewServiceContext(c config.Config) *ServiceContext {
+	logx.Must(logx.SetUp(c.Log))
 	db, err := tsdbx.NewDB(c.Tsdb)
 	logx.Must(err)
 	relationDB := gormx.MustOpenWithConf(c.DB)
+	if c.Mode == service.DevMode || c.Mode == service.TestMode {
+		relationDB.MustAutoMigrate(&model.IecImportTask{}, &model.IecExportTask{}, &model.IecLink{})
+	}
+	businessTypeStore := model.NewBusinessTypeStore(relationDB)
+	devicePointMappingStore := model.NewDevicePointMappingStore(relationDB)
+	iecLinkStore := model.NewIecLinkStore(relationDB)
+	iecDeviceStore := model.NewIecDeviceStore(relationDB)
+	importTaskStore := model.NewIecImportTaskStore(relationDB)
+	exportTaskStore := model.NewIecExportTaskStore(relationDB)
+	var cacheClearer importer.PointMappingCacheClearer
+	if c.IecCallerConf != nil {
+		cacheClearer = &iecCallerCacheClearer{
+			client: ieccaller.NewIecCallerClient(zrpc.MustNewClient(*c.IecCallerConf,
+				zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn()),
+		}
+	}
+	importManager, err := importer.NewManager(c.Import, c.EffectiveRootPath(), importTaskStore, iecDeviceStore, devicePointMappingStore, cacheClearer)
+	logx.Must(err)
+	exportManager, err := exporter.NewManager(c.Export, c.EffectiveRootPath(), exportTaskStore, iecDeviceStore, devicePointMappingStore)
+	logx.Must(err)
 	return &ServiceContext{
 		Config:                  c,
 		DB:                      db,
 		RelationDB:              relationDB,
-		BusinessTypeStore:       model.NewBusinessTypeStore(relationDB),
-		DevicePointMappingStore: model.NewDevicePointMappingStore(relationDB),
-		IecDeviceStore:          model.NewIecDeviceStore(relationDB),
+		BusinessTypeStore:       businessTypeStore,
+		DevicePointMappingStore: devicePointMappingStore,
+		IecLinkStore:            iecLinkStore,
+		IecDeviceStore:          iecDeviceStore,
+		ImportTaskStore:         importTaskStore,
+		ImportManager:           importManager,
+		ExportTaskStore:         exportTaskStore,
+		ExportManager:           exportManager,
 	}
 }
 
 // Close 释放查询连接，供进程退出时统一回收。
 func (s *ServiceContext) Close() {
-	_ = s.DB.Close()
-	if sqlDB, err := s.RelationDB.DB.DB(); err == nil {
-		_ = sqlDB.Close()
+	if s.ImportManager != nil {
+		s.ImportManager.Stop()
+	}
+	if s.ExportManager != nil {
+		s.ExportManager.Stop()
+	}
+	if s.DB != nil {
+		_ = s.DB.Close()
+	}
+	if s.RelationDB != nil && s.RelationDB.DB != nil {
+		if sqlDB, err := s.RelationDB.DB.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
 	}
 }

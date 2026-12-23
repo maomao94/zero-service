@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/doug-martin/goqu/v9"
 )
 
 func TestWithoutSQLTrace(t *testing.T) {
@@ -70,5 +72,39 @@ func TestFormatSQL(t *testing.T) {
 				t.Fatalf("formatSQL() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestGoquDialectForGorm(t *testing.T) {
+	if got := GoquDialectForGorm(nil); got != "default" {
+		t.Fatalf("GoquDialectForGorm(nil) = %q, want default", got)
+	}
+	cases := map[string]string{
+		"mysql":    string(DatabaseTypeMySQL),
+		"sqlite":   string(DatabaseTypeSQLite),
+		"postgres": "default",
+		"dm":       "default",
+		"kingbase": "default",
+		"unknown":  "default",
+	}
+	for dialectorName, want := range cases {
+		if got := goquDialectForGormDialectorName(dialectorName); got != want {
+			t.Fatalf("dialect %q = %q, want %q", dialectorName, got, want)
+		}
+	}
+}
+
+func TestGoquExpressionSQLUsesQuestionPlaceholders(t *testing.T) {
+	expr := goqu.Case().Value(goqu.C("id")).When("id1", "v1").Else(goqu.C("name"))
+	sql, args, err := GoquExpressionSQL(nil, expr)
+	if err != nil {
+		t.Fatalf("GoquExpressionSQL error: %v", err)
+	}
+	wantSQL := `CASE "id" WHEN ? THEN ? ELSE "name" END`
+	if sql != wantSQL {
+		t.Fatalf("sql = %q, want %q", sql, wantSQL)
+	}
+	if len(args) != 2 || args[0] != "id1" || args[1] != "v1" {
+		t.Fatalf("args = %#v", args)
 	}
 }

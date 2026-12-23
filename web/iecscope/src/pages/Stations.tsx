@@ -31,18 +31,26 @@ export function StationsPage(props: Props) {
   const [stationId, setStationId] = useState('')
   const [items, setItems] = useState<StationItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [total, setTotal] = useState(0)
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
 
   // 场站只是命令入口，弹窗内必须先选择该场站下的装置
   const [pending, setPending] = useState<PendingCommand | null>(null)
   const [detailStationId, setDetailStationId] = useState('')
 
-  async function query() {
+  async function query(page = pageNum, size = pageSize) {
     setLoading(true)
     try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {
+      const res = await invoke<{ items: StationItem[]; total?: number }>(props.settings, 'iecscope.listStations', {
         stationId: stationId || undefined,
+        pageNum: page,
+        pageSize: size,
       })
       setItems(res.items ?? [])
+      setTotal(res.total ?? res.items?.length ?? 0)
+      setPageNum(page)
+      setPageSize(size)
       message.success(`加载了 ${res.items?.length ?? 0} 个场站`)
       props.onError('')
     } catch (error) {
@@ -158,9 +166,9 @@ export function StationsPage(props: Props) {
             onChange={(e) => setStationId(e.target.value)}
             style={{ width: 300 }}
             allowClear
-            onPressEnter={() => void query()}
+            onPressEnter={() => void query(1)}
           />
-          <Button type="primary" icon={<SearchOutlined />} onClick={() => void query()} loading={loading}>
+          <Button type="primary" icon={<SearchOutlined />} onClick={() => void query(1)} loading={loading}>
             查询场站
           </Button>
         </Space>
@@ -191,18 +199,23 @@ export function StationsPage(props: Props) {
         </Row>
       )}
 
-      <Card title={`场站目录（${items.length}）`}>
+      <Card title={`场站目录（${total}）`}>
         <ResizableTable
           columns={columns}
           dataSource={items}
           rowKey="stationId"
           loading={loading}
           pagination={{
+            current: pageNum,
+            pageSize,
+            total,
             showSizeChanger: true,
             showQuickJumper: true,
-            showTotal: (total) => `共 ${total} 条`,
-            defaultPageSize: 20,
-            pageSizeOptions: ['20', '50', '100', '200', '500', '1000'],
+            showTotal: (t) => `共 ${t} 条`,
+            pageSizeOptions: ['20', '50', '100', '200'],
+            onChange: (page, size) => {
+              void query(page, size || pageSize)
+            },
           }}
           locale={{ emptyText: '点击「查询场站」加载目录' }}
           scroll={{ x: 800 }}

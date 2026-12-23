@@ -51,8 +51,6 @@ export function PointMappingDetailModal(props: Props) {
             },
             { key: 'coa', label: 'COA', children: record.coa ?? '-' },
             { key: 'ioa', label: 'IOA', children: record.ioa ?? '-' },
-            { key: 'host', label: '从站地址', children: record.host || '-' },
-            { key: 'port', label: '端口', children: record.port ?? '-' },
             { key: 'deptCode', label: '机构编码', children: record.deptCode || '-' },
             { key: 'description', label: '备注', children: record.description || '-', span: 2 },
             { key: 'ext1', label: '扩展字段1', children: record.ext1 || '-' },

@@ -166,6 +166,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
 
         <footer className="connect-info">
           <small>IEC 60870-5-104 · 电力自动化数据采集</small>
+          <span className="connect-slogan">AI 面前人人平等</span>
         </footer>
       </div>
     </div>

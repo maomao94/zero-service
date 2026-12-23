@@ -91,11 +91,12 @@ JWT 通过后，业务中间件负责把 claims 桥接到 `authctx` 并校验身
 
 ### 2.4 公开路由
 
-必须显式声明并说明原因，当前只有四类：
+必须显式声明并说明原因，当前只有五类：
 
 | 路由 | 原因 | 保护手段 |
 | --- | --- | --- |
 | `GET /v1/health` | 存活探针 | 无 |
+| `GET /v1/file/download` | 文件临时下载 | 临时票据 AES-256-GCM 加密认证、有效期与路径绑定校验 |
 | `GET /live/v1/joinMeetingByTicket` | 访客票据入会 | 票据本身校验 |
 | `POST /live/v1/generateToken` | 内部签发 token | `TokenSign.SignKey` 校验 |
 | `POST /webhook/livekit` | LiveKit 回调 | webhook 签名验签 |
@@ -107,12 +108,13 @@ JWT 通过后，业务中间件负责把 claims 桥接到 `authctx` 并校验身
 ### 3.1 契约
 
 ```json
-{"code": 0, "msg": "ok", "data": {}, "timestamp": 1761120000000}
+{"code": 0, "msg": "ok", "data": {}, "tid": "req-1", "timestamp": 1761120000000}
 ```
 
 - 业务响应统一 **HTTP 200**，客户端以 `code == 0` 判断成功。
 - `code` 为六位业务码，`0` 是唯一成功码（`errx.SuccessCode`，见 `common/errx/normalize.go`）。
 - 失败时省略 `data`，`msg` 可展示；基础设施错误默认透传，配置 `Error.Fold` 命中后折叠为 `系统繁忙`。
+- 请求上下文通过 `gtwx.WithTid(ctx, tid)` 携带业务请求号时，成功与失败响应均会回显 `tid`；未携带或为空时省略该字段。开放平台 `/v1/gateway` 在解析请求体后写入 `tid`，因此鉴权失败或 JSON 解析失败等未解析出 `tid` 的响应不返回该字段。
 - `timestamp` 为网关生成响应时的 Unix 毫秒时间戳，成功和失败响应均返回，不代表客户端请求时间。
 - 已接入网关的业务响应带 `X-Request-Id`；框架级 `413/503`、panic 与 nginx 错误不保证带该头（见 §5）。
 
@@ -157,7 +159,7 @@ server.Use(gtwx.RequestIDMiddleware)
 
 - 优先复用请求头 `X-Request-Id`；为空、超过 128 字符或含控制字符时重新生成。
 - 写入响应头和 context，handler 用 `gtwx.RequestIDFromContext(ctx)` 读取。
-- `app/opengtw` 复用该中间件。`X-Request-Id` 与业务 `tid` 已解耦：中间件生成或复用的请求 ID 单独写入响应头与日志；body 中的 `tid` 仅原样转发给下游 `InvokeReq` 并单独记录日志，不会覆盖 `X-Request-Id`。
+- `app/opengtw` 复用该中间件。`X-Request-Id` 与业务 `tid` 已解耦：中间件生成或复用的请求 ID 单独写入响应头与日志；body 中的 `tid` 仅原样转发给下游 `InvokeReq`、在响应体信封中回显并单独记录日志，不会覆盖 `X-Request-Id`。
 - 鉴权/404/405 等绕过业务中间件的兜底出口由 `ensureRequestID` 补 ID（`common/gtwx/response.go`）。
 
 ## 4. 错误码使用

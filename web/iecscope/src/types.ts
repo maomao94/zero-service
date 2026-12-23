@@ -85,6 +85,102 @@ export enum RawColumnType {
   DECIMAL = 19,
 }
 
+// 导入中心台账类型，与 proto LedgerType 同一套编号。
+export enum LedgerType {
+  UNSPECIFIED = 0,
+  DEVICE = 1,
+  POINT = 2,
+}
+
+// 导入中心任务状态，与 proto ImportTaskStatus 同一套编号。
+export enum ImportTaskStatus {
+  UNSPECIFIED = 0,
+  PENDING = 1,
+  RUNNING = 2,
+  SUCCEEDED = 3,
+  FAILED = 4,
+}
+
+// 下载中心导出格式，与 proto LedgerExportFormat 同一套编号。
+export enum LedgerExportFormat {
+  UNSPECIFIED = 0,
+  XLSX = 1,
+  CSV = 2,
+}
+
+// 下载中心任务状态，与 proto ExportTaskStatus 同一套编号。
+export enum ExportTaskStatus {
+  UNSPECIFIED = 0,
+  PENDING = 1,
+  RUNNING = 2,
+  SUCCEEDED = 3,
+  FAILED = 4,
+  EXPIRED = 5,
+}
+
+export interface ImportTaskItem {
+  id: string
+  createTime: string
+  updateTime: string
+  createUser: string
+  ledgerType: LedgerType | string
+  fileName: string
+  status: ImportTaskStatus | string
+  total: number | string
+  created: number | string
+  updated: number | string
+  skipped: number | string
+  ignored: number | string
+  errorMessage: string
+  errorFilePath: string
+  sourceFilePath: string
+  durationMs: number | string
+  startTime: string
+  finishTime: string
+}
+
+export interface CreateImportTaskRes {
+  task: ImportTaskItem
+}
+
+export interface ListImportTasksRes {
+  items: ImportTaskItem[]
+  total: number | string
+  pageNum: number | string
+  pageSize: number | string
+}
+
+export interface ExportTaskItem {
+  id: string
+  createTime: string
+  updateTime: string
+  createUser: string
+  ledgerType: LedgerType | string
+  format: LedgerExportFormat | string
+  fileName: string
+  status: ExportTaskStatus | string
+  total: number | string
+  exported: number | string
+  fileSize: number | string
+  errorMessage: string
+  filePath: string
+  durationMs: number | string
+  startTime: string
+  finishTime: string
+  expiresAt: string
+}
+
+export interface CreateExportTaskRes {
+  task: ExportTaskItem
+}
+
+export interface ListExportTasksRes {
+  items: ExportTaskItem[]
+  total: number | string
+  pageNum: number | string
+  pageSize: number | string
+}
+
 // ========================================
 // 通用过滤与参数
 // ========================================
@@ -190,8 +286,6 @@ export interface PointMappingItem {
   stationId: string
   linkKey: string
   linkId: string
-  host: string
-  port: number
   pointId: string
   coa: number
   ioa: number
@@ -635,11 +729,15 @@ export interface TableDetail {
 
 export interface ListStationsReq {
   stationId?: string
+  pageNum?: number
+  pageSize?: number
 }
 
 export interface ListLinksReq {
   stationId?: string
   linkKey?: string
+  pageNum?: number
+  pageSize?: number
 }
 
 export interface GetStationDetailReq {
@@ -851,10 +949,12 @@ export interface ClearStableDataReq {
 
 export interface ListStationsRes {
   items: StationItem[]
+  total: number
 }
 
 export interface ListLinksRes {
   items: LinkItem[]
+  total: number
 }
 
 export type GetStationDetailRes = StationDetail
@@ -1031,6 +1131,53 @@ const POINT_TYPE_FROM_STRING: Record<string, PointType> = {
   POINT_TYPE_PACKED_OUTPUT_CIRCUIT: PointType.PACKED_OUTPUT_CIRCUIT,
   POINT_TYPE_PACKED_SINGLE_POINT: PointType.PACKED_SINGLE_POINT,
   POINT_TYPE_UNKNOWN: PointType.UNKNOWN,
+}
+
+export function resolveLedgerType(value: LedgerType | string | number | undefined): LedgerType | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value === 'number') return value === 0 ? undefined : (value as LedgerType)
+  if (value === 'LEDGER_TYPE_DEVICE') return LedgerType.DEVICE
+  if (value === 'LEDGER_TYPE_POINT') return LedgerType.POINT
+  const numeric = Number(value)
+  return Number.isNaN(numeric) || numeric === 0 ? undefined : (numeric as LedgerType)
+}
+
+export function resolveImportTaskStatus(value: ImportTaskStatus | string | number | undefined): ImportTaskStatus | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value === 'number') return value === 0 ? undefined : (value as ImportTaskStatus)
+  const mapped: Record<string, ImportTaskStatus> = {
+    IMPORT_TASK_STATUS_PENDING: ImportTaskStatus.PENDING,
+    IMPORT_TASK_STATUS_RUNNING: ImportTaskStatus.RUNNING,
+    IMPORT_TASK_STATUS_SUCCEEDED: ImportTaskStatus.SUCCEEDED,
+    IMPORT_TASK_STATUS_FAILED: ImportTaskStatus.FAILED,
+  }
+  if (mapped[value] !== undefined) return mapped[value]
+  const numeric = Number(value)
+  return Number.isNaN(numeric) || numeric === 0 ? undefined : (numeric as ImportTaskStatus)
+}
+
+export function resolveExportTaskStatus(value: ExportTaskStatus | string | number | undefined): ExportTaskStatus | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value === 'number') return value === 0 ? undefined : (value as ExportTaskStatus)
+  const mapped: Record<string, ExportTaskStatus> = {
+    EXPORT_TASK_STATUS_PENDING: ExportTaskStatus.PENDING,
+    EXPORT_TASK_STATUS_RUNNING: ExportTaskStatus.RUNNING,
+    EXPORT_TASK_STATUS_SUCCEEDED: ExportTaskStatus.SUCCEEDED,
+    EXPORT_TASK_STATUS_FAILED: ExportTaskStatus.FAILED,
+    EXPORT_TASK_STATUS_EXPIRED: ExportTaskStatus.EXPIRED,
+  }
+  if (mapped[value] !== undefined) return mapped[value]
+  const numeric = Number(value)
+  return Number.isNaN(numeric) || numeric === 0 ? undefined : (numeric as ExportTaskStatus)
+}
+
+export function resolveExportFormat(value: LedgerExportFormat | string | number | undefined): LedgerExportFormat {
+  if (value === undefined || value === null) return LedgerExportFormat.CSV
+  if (typeof value === 'number') return value === LedgerExportFormat.CSV ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX
+  if (value === 'LEDGER_EXPORT_FORMAT_CSV' || value === 'LEDGER_EXPORT_FORMAT_UNSPECIFIED') return LedgerExportFormat.CSV
+  if (value === 'LEDGER_EXPORT_FORMAT_XLSX') return LedgerExportFormat.XLSX
+  const numeric = Number(value)
+  return numeric === LedgerExportFormat.CSV ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX
 }
 
 export function resolvePointType(value: PointType | string | number | undefined): PointType | undefined {

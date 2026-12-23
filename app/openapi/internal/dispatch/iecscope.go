@@ -5,6 +5,7 @@ import "zero-service/app/iecscope/iecscope"
 // IECScope 网关方法。
 const (
 	MethodIecScopeListStations          = "iecscope.listStations"
+	MethodIecScopeGetDashboardOverview  = "iecscope.getDashboardOverview"
 	MethodIecScopeListLinks             = "iecscope.listLinks"
 	MethodIecScopeGetStationDetail      = "iecscope.getStationDetail"
 	MethodIecScopeGetLinkDetail         = "iecscope.getLinkDetail"
@@ -23,6 +24,10 @@ const (
 	MethodIecScopeGetDataDictionary     = "iecscope.getDataDictionary"
 	MethodIecScopeListBusinessTypes     = "iecscope.listBusinessTypes"
 	MethodIecScopeListDevices           = "iecscope.listDevices"
+	MethodIecScopeCreateImportTask      = "iecscope.createImportTask"
+	MethodIecScopeListImportTasks       = "iecscope.listImportTasks"
+	MethodIecScopeCreateExportTask      = "iecscope.createExportTask"
+	MethodIecScopeListExportTasks       = "iecscope.listExportTasks"
 	MethodIecScopeListTables            = "iecscope.listTables"
 	MethodIecScopeDescribeTable         = "iecscope.describeTable"
 	MethodIecScopeGetStorageStats       = "iecscope.getStorageStats"
@@ -41,6 +46,7 @@ const (
 func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 	return map[string]Handler{
 		MethodIecScopeListStations:          relay(client.ListStations),
+		MethodIecScopeGetDashboardOverview:  relay(client.GetDashboardOverview),
 		MethodIecScopeListLinks:             relay(client.ListLinks),
 		MethodIecScopeGetStationDetail:      relay(client.GetStationDetail),
 		MethodIecScopeGetLinkDetail:         relay(client.GetLinkDetail),
@@ -59,6 +65,10 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeGetDataDictionary:     relay(client.GetDataDictionary),
 		MethodIecScopeListBusinessTypes:     relay(client.ListBusinessTypes),
 		MethodIecScopeListDevices:           relay(client.ListDevices),
+		MethodIecScopeCreateImportTask:      relay(client.CreateImportTask),
+		MethodIecScopeListImportTasks:       relay(client.ListImportTasks),
+		MethodIecScopeCreateExportTask:      relay(client.CreateExportTask),
+		MethodIecScopeListExportTasks:       relay(client.ListExportTasks),
 		MethodIecScopeListTables:            relay(client.ListTables),
 		MethodIecScopeDescribeTable:         relay(client.DescribeTable),
 		MethodIecScopeGetStorageStats:       relay(client.GetStorageStats),

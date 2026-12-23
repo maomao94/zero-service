@@ -1,12 +1,12 @@
 import React, { useState } from 'react'
 import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
-import type { PointMappingItem, StationItem, LinkItem } from '../types'
-import { PointType, pointTypeLabel, pointTypeStable } from '../types'
+import type { CreateExportTaskRes, PointMappingItem } from '../types'
+import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
 
 interface Props {
@@ -16,6 +16,9 @@ interface Props {
   onStationChange: (value: string) => void
   onLinkChange: (value: string) => void
   onError: (message: string) => void
+  onOpenImport?: (ledgerType: LedgerType) => void
+  onOpenDownloads?: () => void
+  onOpenLinks?: (stationId: string) => void
 }
 
 export function PointsPage(props: Props) {
@@ -29,8 +32,7 @@ export function PointsPage(props: Props) {
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [loading, setLoading] = useState(false)
-  const [stations, setStations] = useState<StationItem[]>([])
-  const [links, setLinks] = useState<LinkItem[]>([])
+  const [exporting, setExporting] = useState(false)
   const [bizTypes, setBizTypes] = useState<{ code: string; name: string; enabled: boolean }[]>([])
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [modalVisible, setModalVisible] = useState(false)
@@ -55,30 +57,6 @@ export function PointsPage(props: Props) {
   const [mappingDeleteRecord, setMappingDeleteRecord] = useState<PointMappingItem | null>(null)
   const [mappingDeleteSubmitting, setMappingDeleteSubmitting] = useState(false)
 
-  async function loadStations() {
-    try {
-      const res = await invoke<{ items: StationItem[] }>(props.settings, 'iecscope.listStations', {})
-      setStations(res.items ?? [])
-    } catch (error) {
-      message.error('加载场站失败')
-    }
-  }
-
-  async function loadLinks(stationId: string) {
-    if (!stationId) {
-      setLinks([])
-      return
-    }
-    try {
-      const res = await invoke<{ items: LinkItem[] }>(props.settings, 'iecscope.listLinks', {
-        stationId,
-      })
-      setLinks(res.items ?? [])
-    } catch (error) {
-      message.error('加载装置失败')
-    }
-  }
-
   async function loadBusinessTypes() {
     try {
       const res = await invoke<{ items: { code: string; name: string; enabled: boolean }[] }>(
@@ -93,14 +71,8 @@ export function PointsPage(props: Props) {
   }
 
   React.useEffect(() => {
-    if (stations.length === 0) void loadStations()
     if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
-
-  // 加载links（依赖stationId）
-  React.useEffect(() => {
-    void loadLinks(props.stationId)
-  }, [props.stationId])
 
   // 场站/装置筛选变化时只重置子筛选和页码，必须由用户点击「查询点位」再请求数据。
   React.useEffect(() => {
@@ -123,6 +95,36 @@ export function PointsPage(props: Props) {
     setPageNum(1)
     setItems([])
     setTotal(0)
+  }
+
+  // 按当前筛选条件导出点表台账（CSV），创建任务后跳转下载中心查看进度并下载。
+  async function handleExport() {
+    if (!props.stationId) {
+      message.warning('导出点表台账前请先选择场站')
+      return
+    }
+    setExporting(true)
+    try {
+      const filter: Record<string, unknown> = { stationId: props.stationId }
+      if (props.linkId) filter.linkIds = [props.linkId]
+      if (deviceIds.length > 0) filter.deviceIds = deviceIds
+      if (pointIds.length > 0) filter.pointIds = pointIds
+      if (businessType) filter.businessType = businessType
+      if (pointTypes.length > 0) filter.pointTypes = pointTypes
+      if (keyword.trim()) filter.keyword = keyword.trim()
+      await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
+        ledgerType: LedgerType.POINT,
+        filter,
+      })
+      message.success('导出任务已创建，请在下载中心查看')
+      props.onOpenDownloads?.()
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(`发起导出失败：${msg}`)
+    } finally {
+      setExporting(false)
+    }
   }
 
   async function query(page: number, size?: number) {
@@ -164,12 +166,9 @@ export function PointsPage(props: Props) {
   // 新增点位
   async function createPointMapping(values: any) {
     try {
-      const targetLink = links.find(l => l.linkId === values.linkId)
       await invoke(props.settings, 'ieccaller.createPointMapping', {
         station: values.station,
-        linkKey: targetLink?.linkKey || values.linkId,
-        host: String(values.host ?? '').trim(),
-        port: values.port,
+        linkKey: values.linkKey,
         coa: values.coa,
         ioa: values.ioa,
         pointName: values.pointName?.trim() || undefined,
@@ -201,8 +200,6 @@ export function PointsPage(props: Props) {
       await invoke(props.settings, 'ieccaller.updatePointMapping', {
         id: String(currentRecord.id),
         // 整条表单提交：编辑区字段全部显式传值，留空传空串清空/恢复未分配。
-        host: String(values.host ?? '').trim(),
-        port: values.port,
         pointName: values.pointName || '',
         deviceId: values.deviceId || '',
         businessType: values.businessType || '',
@@ -371,8 +368,6 @@ export function PointsPage(props: Props) {
     setEditMode(true)
     setCurrentRecord(record)
     form.setFieldsValue({
-      host: record.host || '',
-      port: record.port,
       pointName: record.pointName || '',
       deviceId: record.deviceId === UNASSIGNED_CODE ? '' : record.deviceId,
       businessType: record.businessType === UNASSIGNED_CODE ? '' : record.businessType,
@@ -429,20 +424,14 @@ export function PointsPage(props: Props) {
       dataIndex: 'linkKey',
       key: 'linkKey',
       width: 200,
-      render: (text) => <code style={{ fontSize: '12px' }}>{text}</code>,
-    },
-    {
-      title: '从站地址',
-      dataIndex: 'host',
-      key: 'host',
-      width: 150,
-    },
-    {
-      title: '端口',
-      dataIndex: 'port',
-      key: 'port',
-      width: 80,
-      align: 'right',
+      render: (text: string, record) =>
+        props.onOpenLinks ? (
+          <Button type="link" size="small" style={{ padding: 0 }} onClick={() => props.onOpenLinks?.(record.stationId)}>
+            <code style={{ fontSize: '12px' }}>{text}</code>
+          </Button>
+        ) : (
+          <code style={{ fontSize: '12px' }}>{text}</code>
+        ),
     },
     {
       title: 'COA',
@@ -678,6 +667,20 @@ export function PointsPage(props: Props) {
             >
               批量清空缓存 ({selectedRowKeys.length})
             </Button>
+            <Button
+              icon={<UploadOutlined />}
+              onClick={() => props.onOpenImport?.(LedgerType.POINT)}
+            >
+              导入台账
+            </Button>
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exporting}
+              title="按当前场站及筛选条件导出 CSV 台账到下载中心，需先选择场站"
+              onClick={() => void handleExport()}
+            >
+              导出台账
+            </Button>
           </Space>
         </Space>
       </Card>
@@ -749,6 +752,9 @@ export function PointsPage(props: Props) {
                   allowClear
                 />
               </Form.Item>
+              <Form.Item name="linkKey" hidden>
+                <Input />
+              </Form.Item>
               <Form.Item
                 label="选择装置"
                 name="linkId"
@@ -759,6 +765,7 @@ export function PointsPage(props: Props) {
                   stationId={watchedStation}
                   placeholder="选择装置"
                   allowClear
+                  onChangeLink={(link) => form.setFieldValue('linkKey', link?.linkKey || '')}
                 />
               </Form.Item>
               <Space style={{ width: '100%' }} size="large">
@@ -789,27 +796,6 @@ export function PointsPage(props: Props) {
               <div><strong>COA:</strong> {currentRecord?.coa} / <strong>IOA:</strong> {currentRecord?.ioa}</div>
             </div>
           )}
-          <Space style={{ width: '100%' }} size="large">
-            <Form.Item
-              label="从站地址"
-              name="host"
-              rules={[
-                { required: true, whitespace: true, message: '请输入从站地址' },
-                { max: 64, message: '从站地址长度不能超过64个字符' },
-              ]}
-              style={{ marginBottom: 0 }}
-            >
-              <Input placeholder="例如: 192.168.1.100" style={{ width: 200 }} />
-            </Form.Item>
-            <Form.Item
-              label="端口"
-              name="port"
-              rules={[{ required: true, message: '请输入端口' }]}
-              style={{ marginBottom: 0 }}
-            >
-              <InputNumber placeholder="2404" min={1} max={65535} style={{ width: 120 }} />
-            </Form.Item>
-          </Space>
           <Form.Item
             label="点位名称（可选）"
             name="pointName"

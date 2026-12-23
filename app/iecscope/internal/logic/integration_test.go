@@ -40,7 +40,7 @@ func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 	t.Cleanup(func() { _ = db.Close() })
 
 	relationDB := gormx.MustOpenWithConf(gormx.Config{DataSource: relationDSN})
-	relationDB.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{})
+	relationDB.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecLink{})
 	t.Cleanup(func() {
 		if sqlDB, err := relationDB.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -52,6 +52,7 @@ func newIntegrationContext(t *testing.T) *svc.ServiceContext {
 		RelationDB:              relationDB,
 		BusinessTypeStore:       model.NewBusinessTypeStore(relationDB),
 		DevicePointMappingStore: model.NewDevicePointMappingStore(relationDB),
+		IecLinkStore:            model.NewIecLinkStore(relationDB),
 		IecDeviceStore:          model.NewIecDeviceStore(relationDB),
 	}
 }

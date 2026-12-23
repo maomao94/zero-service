@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/doug-martin/goqu/v9/exp"
 	"github.com/zeromicro/go-zero/core/logx"
+	"gorm.io/gorm"
 )
 
 // defaultSlowThreshold 慢 SQL 阈值，与 go-zero sqlx 默认值保持一致。
@@ -33,6 +35,48 @@ func WithGoquTraceSQL(enabled bool) GoquOption {
 		}
 		database.Db = &traceSQLDatabase{db: raw}
 	}
+}
+
+// GoquDialectForGorm 根据 GORM 方言推断 goqu 使用的方言名称。
+// MySQL 使用反引号 + ? 占位符，SQLite 使用 dbx 注册的 sqlite 别名；
+// PostgreSQL、openGauss、金仓等 PG 兼容库使用 goqu 默认方言（双引号 + ? 占位符），
+// 这样表达式交给 gorm.Expr 时仍由 GORM 负责最终的占位符转换。
+func GoquDialectForGorm(db *gorm.DB) string {
+	if db == nil || db.Dialector == nil {
+		return "default"
+	}
+	return goquDialectForGormDialectorName(db.Dialector.Name())
+}
+
+func goquDialectForGormDialectorName(name string) string {
+	switch name {
+	case "mysql":
+		return string(DatabaseTypeMySQL)
+	case "sqlite":
+		return string(DatabaseTypeSQLite)
+	case "postgres", "dm", "kingbase":
+		// PG、openGauss、达梦、金仓统一使用双引号标识符 + ? 占位符。
+		return "default"
+	default:
+		return "default"
+	}
+}
+
+// GoquExpressionSQL 把 goqu 表达式渲染为 GORM gorm.Expr 可用的 SQL 与参数。
+// 占位符统一为 ?，由 GORM 根据目标数据库方言转换为 $n 或保持 ?。
+func GoquExpressionSQL(db *gorm.DB, expression exp.Expression) (string, []any, error) {
+	query := goqu.Dialect(GoquDialectForGorm(db)).Select(expression).Prepared(true)
+	sqlText, args, err := query.ToSQL()
+	if err != nil {
+		return "", nil, err
+	}
+	const selectPrefix = "SELECT "
+	if !strings.HasPrefix(sqlText, selectPrefix) {
+		return "", nil, fmt.Errorf("goqu expression sql unexpected: %s", sqlText)
+	}
+	outArgs := make([]any, len(args))
+	copy(outArgs, args)
+	return strings.TrimPrefix(sqlText, selectPrefix), outArgs, nil
 }
 
 // NewGoqu 创建 goqu.Database 并应用可选配置。

@@ -33,6 +33,38 @@ function requestId(): string {
   return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+export interface UploadFileResult {
+  name: string
+  path: string
+  bizType: string
+  size: number | string
+  contentType: string
+  url: string
+  expiresAt: string
+}
+
+export interface FileDownloadUrlResult {
+  path: string
+  url: string
+  expiresAt: string
+}
+
+function parseEnvelope<T>(response: Response, text: string): T {
+  let envelope: Envelope<T>
+  try {
+    envelope = JSON.parse(text) as Envelope<T>
+  } catch {
+    throw new ApiError(-1, `网关返回非 JSON 响应（HTTP ${response.status}）`)
+  }
+  if (typeof envelope.code !== 'number') {
+    throw new ApiError(-1, `网关返回非信封响应（HTTP ${response.status}）`)
+  }
+  if (envelope.code !== 0) {
+    throw new ApiError(envelope.code, envelope.msg || `请求失败（${envelope.code}）`)
+  }
+  return (envelope.data ?? {}) as T
+}
+
 export async function invoke<T>(settings: Settings, method: string, data: unknown): Promise<T> {
   if (!settings.appId.trim() || !settings.secret.trim()) {
     throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
@@ -50,19 +82,7 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
       signal: controller.signal,
     })
     const text = await response.text()
-    let envelope: Envelope<T>
-    try {
-      envelope = JSON.parse(text) as Envelope<T>
-    } catch {
-      throw new ApiError(-1, `网关返回非 JSON 响应（HTTP ${response.status}）`)
-    }
-    if (typeof envelope.code !== 'number') {
-      throw new ApiError(-1, `网关返回非信封响应（HTTP ${response.status}）`)
-    }
-    if (envelope.code !== 0) {
-      throw new ApiError(envelope.code, envelope.msg || `请求失败（${envelope.code}）`)
-    }
-    return (envelope.data ?? {}) as T
+    return parseEnvelope<T>(response, text)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw new ApiError(-1, '请求超时（120s）')
@@ -73,6 +93,66 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
   }
 }
 
+// uploadFile 上传台账文件到开放网关 /v1/file/upload，返回带临时票据的下载地址。
+// ticketTTL 可选，单位秒；不传时使用网关 File.TicketTTL 默认值。
+export async function uploadFile(settings: Settings, file: File, bizType = 'ledger', ticketTTL?: number): Promise<UploadFileResult> {
+  if (!settings.appId.trim() || !settings.secret.trim()) {
+    throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
+  }
+  const form = new FormData()
+  form.append('bizType', bizType)
+  if (ticketTTL !== undefined && ticketTTL > 0) {
+    form.append('ticketTTL', String(Math.trunc(ticketTTL)))
+  }
+  form.append('file', file, file.name)
+  const controller = new AbortController()
+  const timeout = window.setTimeout(() => controller.abort(), 300_000)
+  try {
+    const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}/v1/file/upload`, {
+      method: 'POST',
+      headers: {
+        Authorization: basicAuth(settings.appId.trim(), settings.secret.trim()),
+      },
+      body: form,
+      signal: controller.signal,
+    })
+    const text = await response.text()
+    return parseEnvelope<UploadFileResult>(response, text)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new ApiError(-1, '文件上传超时（300s）')
+    }
+    throw error
+  } finally {
+    window.clearTimeout(timeout)
+  }
+}
+
+// 通过临时 <a> 触发下载：服务端返回 Content-Disposition: attachment，
+// 不会导航当前页，也避免预先 window.open('about:blank') 在下载完成后残留空白标签页。
+// 传入 fileName 时通过 filename 查询参数覆盖服务端下载文件名，兼容前后端不同源场景。
+export function triggerFileDownload(url: string, fileName?: string) {
+  const name = fileName?.trim()
+  let target = url
+  if (name) {
+    try {
+      const parsed = new URL(url, window.location.origin)
+      parsed.searchParams.set('filename', name)
+      target = parsed.toString()
+    } catch {
+      target = url
+    }
+  }
+  const link = document.createElement('a')
+  link.href = target
+  if (name) link.download = name
+  link.rel = 'noopener'
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+
 export function describeError(error: unknown): string {
   if (error instanceof ApiError) {
     return `[${error.code}] ${error.message}`
@@ -81,4 +161,21 @@ export function describeError(error: unknown): string {
     return error.message
   }
   return String(error)
+}
+
+// 向 opengtw 申请文件临时下载地址：只允许当前应用目录内的文件，返回带票据的下载链接。
+export async function requestFileDownloadUrl(settings: Settings, path: string): Promise<FileDownloadUrlResult> {
+  if (!settings.appId.trim() || !settings.secret.trim()) {
+    throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
+  }
+  const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}/v1/file/download-url`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: basicAuth(settings.appId.trim(), settings.secret.trim()),
+    },
+    body: JSON.stringify({ path }),
+  })
+  const text = await response.text()
+  return parseEnvelope<FileDownloadUrlResult>(response, text)
 }

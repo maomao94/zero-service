@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { DeviceItem, PointMappingItem } from '../types'
-import { pointTypeLabel } from '../types'
+import type { CreateExportTaskRes, DeviceItem, PointMappingItem } from '../types'
+import { LedgerType, pointTypeLabel } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
@@ -15,6 +15,8 @@ interface Props {
   linkId: string
   onStationChange: (value: string) => void
   onError: (message: string) => void
+  onOpenImport?: (ledgerType: LedgerType) => void
+  onOpenDownloads?: () => void
 }
 
 interface DeviceQueryOverrides {
@@ -40,6 +42,7 @@ export function DevicesPage(props: Props) {
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [loading, setLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   // 多选
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
@@ -91,6 +94,31 @@ export function DevicesPage(props: Props) {
       message.error(msg)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // 按当前筛选条件导出设备台账（CSV），创建任务后跳转下载中心查看进度并下载。
+  async function handleExport() {
+    setExporting(true)
+    try {
+      const filter: Record<string, unknown> = {}
+      if (stationId) filter.stationId = stationId
+      if (linkIds.length > 0) filter.linkIds = linkIds
+      if (deviceIds.length > 0) filter.deviceIds = deviceIds
+      if (pointIds.length > 0) filter.pointIds = pointIds
+      if (keyword.trim()) filter.keyword = keyword.trim()
+      await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
+        ledgerType: LedgerType.DEVICE,
+        filter,
+      })
+      message.success('导出任务已创建，请在下载中心查看')
+      props.onOpenDownloads?.()
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      props.onError(msg)
+      message.error(`发起导出失败：${msg}`)
+    } finally {
+      setExporting(false)
     }
   }
 
@@ -476,6 +504,20 @@ export function DevicesPage(props: Props) {
               disabled={selectedRowKeys.length === 0}
             >
               批量清空缓存 ({selectedRowKeys.length})
+            </Button>
+            <Button
+              icon={<UploadOutlined />}
+              onClick={() => props.onOpenImport?.(LedgerType.DEVICE)}
+            >
+              导入台账
+            </Button>
+            <Button
+              icon={<DownloadOutlined />}
+              loading={exporting}
+              title="按当前筛选条件导出 CSV 台账到下载中心"
+              onClick={() => void handleExport()}
+            >
+              导出台账
             </Button>
           </Space>
         </Space>

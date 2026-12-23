@@ -21,7 +21,7 @@ Layout parameters:
 
 Optional TSV catalog outputs in --out-dir:
   devices.tsv: device_id, device_name, dept_code
-  points.tsv:  ioa, point_name, device_id, business_type
+  points.tsv:  ioa, point_name, device_id, business_type, point_type
 
 Point types are resolved from the test TDengine IOA allocation and the naming
 templates cover production-style hierarchy: primary equipment (main transformer,
@@ -485,6 +485,23 @@ STEP = [
 ]
 STEP_TYPES = {"transformer", "capacitor", "reactor", "station_transformer"} | LINE_TYPES
 
+# 点位类型编号与 iecscope.PointType 枚举保持一致。
+PTYPE_TO_POINT_TYPE = {
+    "single": 1,
+    "double": 2,
+    "scaled": 3,
+    "normal": 4,
+    "step": 5,
+    "bit": 6,
+    "float": 7,
+    "integrated": 8,
+    "protection": 9,
+    "start": 10,
+    "output": 11,
+    "packed": 12,
+    "unknown": 21,
+}
+
 # ---------------------------------------------------------------------------
 # Production image presets (oil chromatograph / fan / SF6 / fire / TH / O2)
 # ---------------------------------------------------------------------------
@@ -606,7 +623,11 @@ def emit(point_type, ioa, bay_code, bay_name, dev_name, sig, business_type):
     else:
         device_id = bay_device(bay_code, bay_name, dev_name)
         point_name = f"{bay_name} {dev_name} {sig}"
-    points.append((ioa, point_name, device_id, effective_business_type(point_type, point_name, business_type)))
+    points.append((
+        ioa, point_name, device_id,
+        effective_business_type(point_type, point_name, business_type),
+        PTYPE_TO_POINT_TYPE[point_type],
+    ))
 
 
 # ---------------------------------------------------------------------------
@@ -703,7 +724,7 @@ def emit_image_single(ioas):
             point_name = f"{location}事件内容"
         else:
             point_name = signal
-        points.append((ioa, point_name, device_id, effective_business_type("single", point_name, "alarm")))
+        points.append((ioa, point_name, device_id, effective_business_type("single", point_name, "alarm"), 1))
     # per main transformer oil chromatograph
     for n in range(1, TRANSFORMER_COUNT + 1):
         bay_code = f"T{n}"
@@ -712,7 +733,7 @@ def emit_image_single(ioas):
         for signal in OIL_CHROMA_ALARMS:
             ioa = ioas[idx]
             idx += 1
-            points.append((ioa, f"{bay_name}{signal}", device_id, effective_business_type("single", f"{bay_name}{signal}", "alarm")))
+            points.append((ioa, f"{bay_name}{signal}", device_id, effective_business_type("single", f"{bay_name}{signal}", "alarm"), 1))
     return ioas[idx:]
 
 
@@ -722,14 +743,14 @@ def emit_image_float(ioas):
         ioa = ioas[idx]
         idx += 1
         device_id = add_device(f"{STATION}_{device_code}", device_name)
-        points.append((ioa, signal, device_id, "telemetry"))
+        points.append((ioa, signal, device_id, "telemetry", 7))
     for n in range(1, TRANSFORMER_COUNT + 1):
         bay_code = f"T{n}"
         bay_name = f"#{n}主变"
         device_id = add_device(f"{STATION}_{bay_code}_YSP", f"{bay_name} 华电云通61850油色谱")
         ioa = ioas[idx]
         idx += 1
-        points.append((ioa, f"{bay_name}油温", device_id, "telemetry"))
+        points.append((ioa, f"{bay_name}油温", device_id, "telemetry", 7))
     return ioas[idx:]
 
 
@@ -766,9 +787,9 @@ def generate():
     first_bay = BAYS[0]
     bay_code, bay_name, _ = first_bay
     prot_dev = add_device(f"{STATION}_{bay_code}_PROT", f"{bay_name} 保护装置")
-    for ioa, sig in ((0, "保护成组启动输出信号"), (2900, "保护成组启动事件"),
-                     (3000, "保护装置动作信号"), (3100, "保护输出电路信号")):
-        points.append((ioa, f"{bay_name} 保护装置 {sig}", prot_dev, "alarm"))
+    for ioa, sig, point_type in ((0, "保护成组启动输出信号", 10), (2900, "保护成组启动事件", 10),
+                                 (3000, "保护装置动作信号", 21), (3100, "保护输出电路信号", 11)):
+        points.append((ioa, f"{bay_name} 保护装置 {sig}", prot_dev, "alarm", point_type))
 
     points.sort()
     if LAYOUT_IS_DEFAULT and len(points) != DEFAULT_POINT_COUNT:
@@ -855,7 +876,46 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         )
     lines += [
         "",
-        "-- 1. 设备实体：覆盖主设备、部件、测控/保护/计量等不同层级。",
+        "-- 1. 装置（链路）元数据：host/port 统一维护在 iec_link。",
+        "INSERT INTO iec_link",
+        "  (id, create_time, update_time, is_deleted, create_user, update_user, station, link_key, link_id, host, port)",
+        "VALUES",
+        f"  ({sql_quote(uuidv7(0x20000, 'link:' + link_key))}, NOW(), NOW(), 0, 'init104', 'init104', "
+        f"{sql_quote(station)}, {sql_quote(link_key)}, {sql_quote(link_id)}, {sql_quote(host)}, {port})",
+    ]
+    if is_opengauss:
+        lines += [
+            "ON DUPLICATE KEY UPDATE",
+            "  station = EXCLUDED.station,",
+            "  link_key = EXCLUDED.link_key,",
+            "  link_id = EXCLUDED.link_id,",
+            "  host = EXCLUDED.host,",
+            "  port = EXCLUDED.port,",
+        ]
+    elif is_pg:
+        lines += [
+            "ON CONFLICT (link_key) DO UPDATE SET",
+            "  station = EXCLUDED.station,",
+            "  link_id = EXCLUDED.link_id,",
+            "  host = EXCLUDED.host,",
+            "  port = EXCLUDED.port,",
+        ]
+    else:
+        lines += [
+            "ON DUPLICATE KEY UPDATE",
+            "  station = VALUES(station),",
+            "  link_key = VALUES(link_key),",
+            "  link_id = VALUES(link_id),",
+            "  host = VALUES(host),",
+            "  port = VALUES(port),",
+        ]
+    lines += [
+        "  is_deleted = 0,",
+        "  delete_time = NULL,",
+        "  update_time = NOW(),",
+        "  update_user = 'init104';",
+        "",
+        "-- 2. 设备实体：覆盖主设备、部件、测控/保护/计量等不同层级。",
         "INSERT INTO iec_device",
         "  (id, create_time, update_time, is_deleted, create_user, update_user, dept_code, station, device_id, device_name)",
         "VALUES",
@@ -902,7 +962,7 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         drop_temp_sql = ["DROP TEMPORARY TABLE IF EXISTS tmp_104_point_init;"]
         temp_suffix = ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
     lines += [
-        "-- 2. 临时表承载点位预设数据，避免逐条 UPDATE。",
+        "-- 3. 临时表承载点位预设数据，避免逐条 UPDATE。",
         *drop_temp_sql,
         "CREATE TEMPORARY TABLE tmp_104_point_init (",
         "  id VARCHAR(64) NOT NULL PRIMARY KEY,",
@@ -910,16 +970,17 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         "  point_name VARCHAR(128) NOT NULL,",
         "  device_id VARCHAR(64) NOT NULL,",
         "  business_type VARCHAR(64) NOT NULL,",
+        "  point_type INT NOT NULL DEFAULT 0,",
         "  UNIQUE (ioa)",
         temp_suffix,
         "",
-        "INSERT INTO tmp_104_point_init (id, ioa, point_name, device_id, business_type) VALUES",
+        "INSERT INTO tmp_104_point_init (id, ioa, point_name, device_id, business_type, point_type) VALUES",
     ]
     point_batch = []
-    for point_seq, (ioa, name, device_id, bt) in enumerate(points):
+    for point_seq, (ioa, name, device_id, bt, point_type) in enumerate(points):
         point_id = uuidv7(POINT_UUID_SEQ_BASE + point_seq, f"point:{ioa}")
         point_batch.append(
-            f"  ({sql_quote(point_id)}, {ioa}, {sql_quote(name)}, {sql_quote(device_id)}, {sql_quote(bt)})"
+            f"  ({sql_quote(point_id)}, {ioa}, {sql_quote(name)}, {sql_quote(device_id)}, {sql_quote(bt)}, {point_type})"
         )
         if len(point_batch) >= 400:
             lines.append(",\n".join(point_batch) + ",")
@@ -932,19 +993,19 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
     lines.append("")
 
     lines += [
-        "-- 3. 补齐缺失点位映射（已存在的点位不重复插入）。",
+        "-- 4. 补齐缺失点位映射（已存在的点位不重复插入）。",
         "INSERT INTO iec_device_point_mapping",
         "  (id, create_time, update_time, is_deleted, create_user, update_user, dept_code,",
-        "   station, link_key, link_id, host, port, point_id, coa, ioa, device_id, business_type, point_name, enable_push)",
+        "   station, link_key, link_id, point_id, coa, ioa, device_id, business_type, point_type, point_name, enable_push)",
         "SELECT t.id, NOW(), NOW(), 0, 'init104', 'init104', " + sql_quote(dept_code) + ",",
-        f"       {sql_quote(station)}, {sql_quote(link_key)}, {sql_quote(link_id)}, {sql_quote(host)}, {port},",
-        f"       CONCAT({sql_quote(point_prefix)}, t.ioa), {coa}, t.ioa, t.device_id, t.business_type, t.point_name, 1",
+        f"       {sql_quote(station)}, {sql_quote(link_key)}, {sql_quote(link_id)},",
+        f"       CONCAT({sql_quote(point_prefix)}, t.ioa), {coa}, t.ioa, t.device_id, t.business_type, t.point_type, t.point_name, 1",
         "FROM tmp_104_point_init t",
         "LEFT JOIN iec_device_point_mapping m",
         f"  ON m.is_deleted = 0 AND m.link_id = {sql_quote(link_id)} AND m.coa = {coa} AND m.ioa = t.ioa",
         "WHERE m.id IS NULL;",
         "",
-        "-- 4. 更新当前测试环境已有点位的点位名称、设备绑定和业务类型。",
+        "-- 5. 更新当前测试环境已有点位的点位名称、设备绑定和业务类型。",
     ]
     if is_pg:
         lines += [
@@ -953,6 +1014,7 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
             "SET point_name = t.point_name,",
             "    device_id = t.device_id,",
             "    business_type = t.business_type,",
+            "    point_type = t.point_type,",
             "    dept_code = " + sql_quote(dept_code) + ",",
             "    update_time = NOW(),",
             "    update_user = 'init104'",
@@ -972,6 +1034,7 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
             "SET m.point_name = t.point_name,",
             "    m.device_id = t.device_id,",
             "    m.business_type = t.business_type,",
+            "    m.point_type = t.point_type,",
             "    m.dept_code = " + sql_quote(dept_code) + ",",
             "    m.update_time = NOW(),",
             "    m.update_user = 'init104'",
@@ -983,14 +1046,17 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         ]
     lines += [
         "",
-        "-- 5. 清理临时表。",
+        "-- 6. 清理临时表。",
         *drop_temp_sql,
         "",
         "-- 核对参考：",
-        "-- SELECT COUNT(*) AS points, COUNT(DISTINCT point_name) AS names,",
-        "--        SUM(CASE WHEN device_id = '__unassigned__' THEN 1 ELSE 0 END) AS unassigned",
-        "--   FROM iec_device_point_mapping",
-        f"--  WHERE is_deleted = 0 AND station = {sql_quote(station)} AND link_key = {sql_quote(link_key)};",
+        "-- SELECT l.station, l.link_key, l.link_id, l.host, l.port, COUNT(m.id) AS points,",
+        "--        COUNT(DISTINCT m.point_name) AS names",
+        "--   FROM iec_link l",
+        "--   LEFT JOIN iec_device_point_mapping m",
+        "--     ON m.link_id = l.link_id AND m.is_deleted = 0",
+        f"--  WHERE l.is_deleted = 0 AND l.station = {sql_quote(station)} AND l.link_key = {sql_quote(link_key)}",
+        "--  GROUP BY l.station, l.link_key, l.link_id, l.host, l.port;",
         f"-- SELECT COUNT(*) AS devices FROM iec_device WHERE is_deleted = 0 AND station = {sql_quote(station)};",
     ]
     with open(path, "w") as f:
@@ -1074,9 +1140,9 @@ def main():
             for device_id, name in sorted(devices.items()):
                 f.write(f"{device_id}\t{name}\t{DEPT_CODE}\n")
         with open(os.path.join(args.out_dir, "points.tsv"), "w") as f:
-            f.write("ioa\tpoint_name\tdevice_id\tbusiness_type\n")
-            for ioa, name, device_id, bt in points:
-                f.write(f"{ioa}\t{name}\t{device_id}\t{bt}\n")
+            f.write("ioa\tpoint_name\tdevice_id\tbusiness_type\tpoint_type\n")
+            for ioa, name, device_id, bt, point_type in points:
+                f.write(f"{ioa}\t{name}\t{device_id}\t{bt}\t{point_type}\n")
     if args.sql_out:
         write_sql(args.sql_out, points, devices, station=args.station, dept_code=args.dept_code,
                   link_key=args.link_key, link_id=args.link_id, host=args.link_host,

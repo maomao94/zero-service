@@ -28,6 +28,7 @@ func GatewayHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 			gtwx.WriteParseError(r.Context(), w, err)
 			return
 		}
+		r = r.WithContext(gtwx.WithTid(r.Context(), req.Tid))
 
 		l := gateway.NewGatewayLogic(r.Context(), svcCtx)
 		data, err := l.Gateway(&req)

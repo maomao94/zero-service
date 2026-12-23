@@ -57,7 +57,7 @@ func (s *ServerHandler) DelayAcquisitionHandler(conn asdu.Connect, pack *asdu.AS
 	return s.handler.OnDelayAcquisition(conn, pack, msec)
 }
 
-func (s *ServerHandler) OnTestCommand(conn asdu.Connect, pack *asdu.ASDU) error {
+func (s *ServerHandler) TestCommandHandler(conn asdu.Connect, pack *asdu.ASDU) error {
 	return s.handler.OnTestCommand(conn, pack)
 }
 

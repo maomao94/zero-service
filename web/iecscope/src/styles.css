@@ -44,6 +44,21 @@
   --chart-bg: var(--bg-surface);
   --sidebar-from: #f7fafb;
   --sidebar-to: #f1f6f7;
+
+  /* 品牌区与登录页背景层次（柔和青色渐变 + 光晕 + 细网格） */
+  --sidebar-header-bg:
+    radial-gradient(150px 96px at 100% 0%, rgba(11, 124, 123, 0.18), transparent 72%),
+    linear-gradient(140deg, #d8ecea 0%, #e7f3f2 48%, #f2f8f8 100%);
+  --connect-bg:
+    radial-gradient(circle at 15% 20%, rgba(11, 124, 123, 0.16), transparent 42%),
+    radial-gradient(circle at 85% 10%, rgba(47, 179, 173, 0.13), transparent 38%),
+    radial-gradient(circle at 50% 100%, rgba(8, 100, 99, 0.10), transparent 48%),
+    linear-gradient(155deg, #e0edee 0%, #eaf2f3 42%, #e1efee 100%);
+  --connect-grid: rgba(11, 124, 123, 0.055);
+  --connect-info-bg: linear-gradient(180deg, rgba(11, 124, 123, 0), rgba(11, 124, 123, 0.07));
+  --slogan-color: var(--accent-strong);
+  --slogan-bg: rgba(11, 124, 123, 0.10);
+  --slogan-line: rgba(11, 124, 123, 0.28);
 }
 
 [data-theme="dark"] {
@@ -83,6 +98,20 @@
   --chart-bg: transparent;
   --sidebar-from: #070f13;
   --sidebar-to: #0a161b;
+
+  --sidebar-header-bg:
+    radial-gradient(150px 96px at 100% 0%, rgba(47, 179, 173, 0.24), transparent 72%),
+    linear-gradient(140deg, #0d252c 0%, #0a1b21 52%, #081216 100%);
+  --connect-bg:
+    radial-gradient(circle at 15% 20%, rgba(47, 179, 173, 0.17), transparent 42%),
+    radial-gradient(circle at 85% 10%, rgba(70, 198, 192, 0.11), transparent 38%),
+    radial-gradient(circle at 50% 100%, rgba(47, 179, 173, 0.10), transparent 48%),
+    linear-gradient(155deg, #071115 0%, #0a181e 45%, #08161a 100%);
+  --connect-grid: rgba(70, 198, 192, 0.06);
+  --connect-info-bg: linear-gradient(180deg, rgba(47, 179, 173, 0), rgba(47, 179, 173, 0.07));
+  --slogan-color: var(--accent-strong);
+  --slogan-bg: rgba(47, 179, 173, 0.13);
+  --slogan-line: rgba(47, 179, 173, 0.32);
 }
 
 [data-theme="dim"] {
@@ -122,6 +151,20 @@
   --chart-bg: transparent;
   --sidebar-from: #0c1419;
   --sidebar-to: #0f1c23;
+
+  --sidebar-header-bg:
+    radial-gradient(150px 96px at 100% 0%, rgba(56, 191, 198, 0.24), transparent 72%),
+    linear-gradient(140deg, #14343c 0%, #112830 52%, #0f1c23 100%);
+  --connect-bg:
+    radial-gradient(circle at 15% 20%, rgba(56, 191, 198, 0.18), transparent 42%),
+    radial-gradient(circle at 85% 10%, rgba(79, 213, 219, 0.12), transparent 38%),
+    radial-gradient(circle at 50% 100%, rgba(56, 191, 198, 0.11), transparent 48%),
+    linear-gradient(155deg, #0d1920 0%, #12252d 45%, #0f1f27 100%);
+  --connect-grid: rgba(79, 213, 219, 0.06);
+  --connect-info-bg: linear-gradient(180deg, rgba(56, 191, 198, 0), rgba(56, 191, 198, 0.07));
+  --slogan-color: var(--accent-strong);
+  --slogan-bg: rgba(56, 191, 198, 0.13);
+  --slogan-line: rgba(56, 191, 198, 0.32);
 }
 
 * {
@@ -937,8 +980,9 @@ code, .mono {
 }
 
 .sidebar-header {
-  padding: 24px 20px;
-  border-bottom: 1px solid var(--border);
+  padding: 22px 20px 20px;
+  border-bottom: 1px solid var(--accent-line);
+  background: var(--sidebar-header-bg);
 }
 
 .sidebar-header h2 {
@@ -952,6 +996,37 @@ code, .mono {
   font-size: 12px;
   color: var(--text-2);
   margin: 0;
+}
+
+.sidebar-header .sidebar-subtitle {
+  line-height: 1.45;
+}
+
+.connect-slogan {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--slogan-line);
+  border-radius: 999px;
+  background: var(--slogan-bg);
+  color: var(--slogan-color);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.connect-slogan::before {
+  content: "";
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px var(--slogan-bg);
+  opacity: 0.85;
 }
 
 .sidebar-nav {
@@ -1123,15 +1198,34 @@ code, .mono {
 
 /* ============ 登录页（统一工作台风格）============ */
 .connect-screen {
+  position: relative;
+  isolation: isolate;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-main);
-  padding: 20px;
+  background: var(--connect-bg);
+  padding: 28px 20px;
+}
+
+/* 低对比度细网格，叠加径向遮罩避免干扰表单阅读 */
+.connect-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--connect-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--connect-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: radial-gradient(circle at 50% 42%, rgba(0, 0, 0, 0.9), transparent 78%);
+  mask-image: radial-gradient(circle at 50% 42%, rgba(0, 0, 0, 0.9), transparent 78%);
 }
 
 .connect-container {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: 480px;
 }
@@ -1182,12 +1276,22 @@ code, .mono {
 }
 
 .connect-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   text-align: center;
   margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
+  padding: 16px 16px 14px;
+  border-top: 1px solid var(--accent-line);
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: var(--connect-info-bg);
   color: var(--text-3);
   font-size: 12px;
+}
+
+.connect-info small {
+  line-height: 1.5;
 }
 
 /* ============ Dashboard ============ */
@@ -1948,4 +2052,301 @@ body.column-resizing {
 .log-view-wrap {
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+/* 导入/导出任务进度与状态：细长进度条 + 顶部状态/百分比，导入中动态圆环 */
+.task-spinner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  min-height: 27px;
+}
+
+.task-spinner-ring {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.task-spinner-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.task-spinner-svg {
+  display: block;
+  transform-origin: 50% 50%;
+  animation: task-spinner-rotate 0.9s linear infinite;
+  will-change: transform;
+}
+
+.task-spinner-track {
+  stroke: var(--accent-line, #b6dad8);
+}
+
+.task-spinner-arc {
+  stroke: var(--accent, #0b7c7b);
+}
+
+.task-spinner-pending .task-spinner-svg {
+  animation-duration: 2.6s;
+  opacity: 0.6;
+}
+
+.task-spinner-meta {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-spinner-pending .task-spinner-meta {
+  color: var(--text-3, #637880);
+}
+
+.task-spinner-running .task-spinner-meta {
+  color: var(--accent-strong, #086463);
+}
+
+.task-spinner-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-spinner-progress-bar {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent, #0b7c7b);
+  animation: task-spinner-indeterminate 1.2s ease-in-out infinite;
+}
+
+.task-spinner-elapsed {
+  flex: 0 0 auto;
+  color: var(--accent-strong, #086463);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  white-space: nowrap;
+}
+
+.task-spinner-pending .task-spinner-elapsed {
+  color: var(--text-3, #637880);
+  font-weight: 500;
+}
+
+.task-spinner-progress {
+  position: relative;
+  flex: 1 1 auto;
+  height: 4px;
+  min-width: 24px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--accent-soft, #e3f2f1);
+}
+
+@keyframes task-spinner-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes task-spinner-indeterminate {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.task-progress {
+  --task-progress-color: var(--text-3, #637880);
+  --task-progress-fill: var(--text-3, #637880);
+  --task-progress-track: var(--border, #dae4e7);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+.task-progress-active {
+  --task-progress-color: var(--accent-strong, #086463);
+  --task-progress-fill: var(--accent, #0b7c7b);
+  --task-progress-track: var(--accent-soft, #e3f2f1);
+}
+
+.task-progress-success {
+  --task-progress-color: var(--ok, #12795a);
+  --task-progress-fill: var(--ok, #12795a);
+  --task-progress-track: var(--ok-soft, #e3f3ec);
+}
+
+.task-progress-exception {
+  --task-progress-color: var(--danger, #ab4038);
+  --task-progress-fill: var(--danger, #ab4038);
+  --task-progress-track: var(--danger-soft, #fbeceb);
+}
+
+.task-progress-warning {
+  --task-progress-color: var(--warn, #96621a);
+  --task-progress-fill: var(--warn, #96621a);
+  --task-progress-track: var(--warn-soft, #faf0dc);
+}
+
+.task-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-progress-meta {
+  flex: 1 1 auto;
+  overflow: hidden;
+  min-width: 0;
+  color: var(--task-progress-color);
+  font-size: 12px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-progress-percent {
+  flex: 0 0 auto;
+  color: var(--task-progress-color);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  white-space: nowrap;
+}
+
+.task-progress-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.task-progress-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--task-progress-track);
+}
+
+.task-progress-elapsed {
+  flex: 0 0 auto;
+  color: var(--task-progress-color);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  white-space: nowrap;
+}
+
+.task-progress-normal .task-progress-elapsed {
+  font-weight: 500;
+}
+
+.task-progress-fill {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--task-progress-fill);
+  transition: width 0.35s ease;
+}
+
+.task-progress-active .task-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.38) 50%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  animation: task-progress-shimmer 1.5s ease-in-out infinite;
+}
+
+.task-progress-indeterminate .task-progress-fill {
+  width: 35% !important;
+  transition: none;
+  animation: task-progress-indeterminate 1.2s ease-in-out infinite;
+}
+
+.task-progress-indeterminate .task-progress-fill::after {
+  animation: none;
+}
+
+@keyframes task-progress-shimmer {
+  from {
+    background-position: 180% 0;
+  }
+  to {
+    background-position: -80% 0;
+  }
+}
+
+@keyframes task-progress-indeterminate {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-spinner-svg,
+  .task-spinner-progress-bar,
+  .task-progress-active .task-progress-fill::after,
+  .task-progress-indeterminate .task-progress-fill {
+    animation: none;
+  }
+
+  .task-spinner-progress-bar {
+    width: 100%;
+    opacity: 0.45;
+  }
+
+  .task-progress-indeterminate .task-progress-fill {
+    width: 100% !important;
+    opacity: 0.45;
+  }
+
+  .task-progress-fill {
+    transition: none;
+  }
 }

@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	IecScope_ListStations_FullMethodName          = "/iecscope.IecScope/ListStations"
+	IecScope_GetDashboardOverview_FullMethodName  = "/iecscope.IecScope/GetDashboardOverview"
 	IecScope_ListLinks_FullMethodName             = "/iecscope.IecScope/ListLinks"
 	IecScope_GetStationDetail_FullMethodName      = "/iecscope.IecScope/GetStationDetail"
 	IecScope_GetLinkDetail_FullMethodName         = "/iecscope.IecScope/GetLinkDetail"
@@ -38,6 +39,10 @@ const (
 	IecScope_GetDataDictionary_FullMethodName     = "/iecscope.IecScope/GetDataDictionary"
 	IecScope_ListBusinessTypes_FullMethodName     = "/iecscope.IecScope/ListBusinessTypes"
 	IecScope_ListDevices_FullMethodName           = "/iecscope.IecScope/ListDevices"
+	IecScope_CreateImportTask_FullMethodName      = "/iecscope.IecScope/CreateImportTask"
+	IecScope_ListImportTasks_FullMethodName       = "/iecscope.IecScope/ListImportTasks"
+	IecScope_CreateExportTask_FullMethodName      = "/iecscope.IecScope/CreateExportTask"
+	IecScope_ListExportTasks_FullMethodName       = "/iecscope.IecScope/ListExportTasks"
 	IecScope_ListTables_FullMethodName            = "/iecscope.IecScope/ListTables"
 	IecScope_DescribeTable_FullMethodName         = "/iecscope.IecScope/DescribeTable"
 	IecScope_GetStorageStats_FullMethodName       = "/iecscope.IecScope/GetStorageStats"
@@ -74,6 +79,8 @@ const (
 type IecScopeClient interface {
 	// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
 	ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error)
+	// 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+	GetDashboardOverview(ctx context.Context, in *GetDashboardOverviewReq, opts ...grpc.CallOption) (*GetDashboardOverviewRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error)
 	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
@@ -117,6 +124,14 @@ type IecScopeClient interface {
 	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
 	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
+	// 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
+	CreateImportTask(ctx context.Context, in *CreateImportTaskReq, opts ...grpc.CallOption) (*CreateImportTaskRes, error)
+	// 导入中心：分页查询台账导入任务状态与导入结果。
+	ListImportTasks(ctx context.Context, in *ListImportTasksReq, opts ...grpc.CallOption) (*ListImportTasksRes, error)
+	// 下载中心：创建台账异步导出任务（分批查询关系库并流式写入共享卷文件），支持设备表台账与点表台账。
+	CreateExportTask(ctx context.Context, in *CreateExportTaskReq, opts ...grpc.CallOption) (*CreateExportTaskRes, error)
+	// 下载中心：分页查询台账导出任务状态、进度与导出文件信息。
+	ListExportTasks(ctx context.Context, in *ListExportTasksReq, opts ...grpc.CallOption) (*ListExportTasksRes, error)
 	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 	// 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
 	ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error)
@@ -171,6 +186,16 @@ func (c *iecScopeClient) ListStations(ctx context.Context, in *ListStationsReq, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListStationsRes)
 	err := c.cc.Invoke(ctx, IecScope_ListStations_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) GetDashboardOverview(ctx context.Context, in *GetDashboardOverviewReq, opts ...grpc.CallOption) (*GetDashboardOverviewRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetDashboardOverviewRes)
+	err := c.cc.Invoke(ctx, IecScope_GetDashboardOverview_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -357,6 +382,46 @@ func (c *iecScopeClient) ListDevices(ctx context.Context, in *ListDevicesReq, op
 	return out, nil
 }
 
+func (c *iecScopeClient) CreateImportTask(ctx context.Context, in *CreateImportTaskReq, opts ...grpc.CallOption) (*CreateImportTaskRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateImportTaskRes)
+	err := c.cc.Invoke(ctx, IecScope_CreateImportTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListImportTasks(ctx context.Context, in *ListImportTasksReq, opts ...grpc.CallOption) (*ListImportTasksRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListImportTasksRes)
+	err := c.cc.Invoke(ctx, IecScope_ListImportTasks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) CreateExportTask(ctx context.Context, in *CreateExportTaskReq, opts ...grpc.CallOption) (*CreateExportTaskRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateExportTaskRes)
+	err := c.cc.Invoke(ctx, IecScope_CreateExportTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListExportTasks(ctx context.Context, in *ListExportTasksReq, opts ...grpc.CallOption) (*ListExportTasksRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListExportTasksRes)
+	err := c.cc.Invoke(ctx, IecScope_ListExportTasks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecScopeClient) ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListTablesRes)
@@ -508,6 +573,8 @@ func (c *iecScopeClient) ClearStableData(ctx context.Context, in *ClearStableDat
 type IecScopeServer interface {
 	// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
 	ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error)
+	// 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+	GetDashboardOverview(context.Context, *GetDashboardOverviewReq) (*GetDashboardOverviewRes, error)
 	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
 	ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error)
 	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
@@ -551,6 +618,14 @@ type IecScopeServer interface {
 	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
 	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
+	// 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
+	CreateImportTask(context.Context, *CreateImportTaskReq) (*CreateImportTaskRes, error)
+	// 导入中心：分页查询台账导入任务状态与导入结果。
+	ListImportTasks(context.Context, *ListImportTasksReq) (*ListImportTasksRes, error)
+	// 下载中心：创建台账异步导出任务（分批查询关系库并流式写入共享卷文件），支持设备表台账与点表台账。
+	CreateExportTask(context.Context, *CreateExportTaskReq) (*CreateExportTaskRes, error)
+	// 下载中心：分页查询台账导出任务状态、进度与导出文件信息。
+	ListExportTasks(context.Context, *ListExportTasksReq) (*ListExportTasksRes, error)
 	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 	// 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
 	ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error)
@@ -603,6 +678,9 @@ type UnimplementedIecScopeServer struct{}
 
 func (UnimplementedIecScopeServer) ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListStations not implemented")
+}
+func (UnimplementedIecScopeServer) GetDashboardOverview(context.Context, *GetDashboardOverviewReq) (*GetDashboardOverviewRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetDashboardOverview not implemented")
 }
 func (UnimplementedIecScopeServer) ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListLinks not implemented")
@@ -657,6 +735,18 @@ func (UnimplementedIecScopeServer) ListBusinessTypes(context.Context, *ListBusin
 }
 func (UnimplementedIecScopeServer) ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDevices not implemented")
+}
+func (UnimplementedIecScopeServer) CreateImportTask(context.Context, *CreateImportTaskReq) (*CreateImportTaskRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateImportTask not implemented")
+}
+func (UnimplementedIecScopeServer) ListImportTasks(context.Context, *ListImportTasksReq) (*ListImportTasksRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListImportTasks not implemented")
+}
+func (UnimplementedIecScopeServer) CreateExportTask(context.Context, *CreateExportTaskReq) (*CreateExportTaskRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateExportTask not implemented")
+}
+func (UnimplementedIecScopeServer) ListExportTasks(context.Context, *ListExportTasksReq) (*ListExportTasksRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListExportTasks not implemented")
 }
 func (UnimplementedIecScopeServer) ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTables not implemented")
@@ -732,6 +822,24 @@ func _IecScope_ListStations_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).ListStations(ctx, req.(*ListStationsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_GetDashboardOverview_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetDashboardOverviewReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).GetDashboardOverview(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_GetDashboardOverview_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).GetDashboardOverview(ctx, req.(*GetDashboardOverviewReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1060,6 +1168,78 @@ func _IecScope_ListDevices_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_CreateImportTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateImportTaskReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).CreateImportTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_CreateImportTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).CreateImportTask(ctx, req.(*CreateImportTaskReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListImportTasks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListImportTasksReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListImportTasks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListImportTasks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListImportTasks(ctx, req.(*ListImportTasksReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_CreateExportTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateExportTaskReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).CreateExportTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_CreateExportTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).CreateExportTask(ctx, req.(*CreateExportTaskReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListExportTasks_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListExportTasksReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListExportTasks(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListExportTasks_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListExportTasks(ctx, req.(*ListExportTasksReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecScope_ListTables_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListTablesReq)
 	if err := dec(in); err != nil {
@@ -1306,6 +1486,10 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IecScope_ListStations_Handler,
 		},
 		{
+			MethodName: "GetDashboardOverview",
+			Handler:    _IecScope_GetDashboardOverview_Handler,
+		},
+		{
 			MethodName: "ListLinks",
 			Handler:    _IecScope_ListLinks_Handler,
 		},
@@ -1376,6 +1560,22 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListDevices",
 			Handler:    _IecScope_ListDevices_Handler,
+		},
+		{
+			MethodName: "CreateImportTask",
+			Handler:    _IecScope_CreateImportTask_Handler,
+		},
+		{
+			MethodName: "ListImportTasks",
+			Handler:    _IecScope_ListImportTasks_Handler,
+		},
+		{
+			MethodName: "CreateExportTask",
+			Handler:    _IecScope_CreateExportTask_Handler,
+		},
+		{
+			MethodName: "ListExportTasks",
+			Handler:    _IecScope_ListExportTasks_Handler,
 		},
 		{
 			MethodName: "ListTables",
