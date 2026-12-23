@@ -262,6 +262,11 @@ export function PointSelect(props: PointSelectProps) {
                     点位名称：{p.pointName}
                   </Tag>
                 ) : null}
+                {p.pointType ? (
+                  <Tag color="cyan" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    点位类型：{pointTypeLabel(p.pointType)}
+                  </Tag>
+                ) : null}
                 <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
                   站点：{p.stationId}
                 </Tag>
