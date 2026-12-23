@@ -2,6 +2,8 @@ package model
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,20 +24,19 @@ func newExportModelTestDB(t *testing.T) *gormx.DB {
 	return db
 }
 
-// StreamExport 应基于主键 id 游标分批读取并按 batchSize 回调。
-func TestStreamExportUsesIDCursorBatches(t *testing.T) {
+// StreamExport 应按业务排序规则分批读取：设备按场站、设备编号；点表按场站、链路、COA、IOA、业务类型。
+func TestStreamExportUsesBusinessOrderCursorBatches(t *testing.T) {
 	db := newImportTestDB(t)
 	ctx := context.Background()
 	deviceStore := NewIecDeviceStore(db)
 
-	devices := []DeviceImportRow{
-		{Station: "S1", DeviceID: "D1", DeviceName: "设备1", DeptCode: "dept-1"},
+	if _, _, err := deviceStore.ImportDevices(ctx, []DeviceImportRow{
+		{Station: "S2", DeviceID: "D1", DeviceName: "设备1", DeptCode: "dept-1"},
+		{Station: "S1", DeviceID: "D9", DeviceName: "设备9", DeptCode: "dept-1"},
 		{Station: "S1", DeviceID: "D2", DeviceName: "设备2", DeptCode: "dept-1"},
-		{Station: "S1", DeviceID: "D3", DeviceName: "设备3", DeptCode: "dept-1"},
-		{Station: "S1", DeviceID: "D4", DeviceName: "设备4", DeptCode: "dept-1"},
-		{Station: "S1", DeviceID: "D5", DeviceName: "设备5", DeptCode: "dept-1"},
-	}
-	if _, _, err := deviceStore.ImportDevices(ctx, devices, "seed", nil); err != nil {
+		{Station: "S2", DeviceID: "D0", DeviceName: "设备0", DeptCode: "dept-1"},
+		{Station: "S1", DeviceID: "D5", DeviceName: "已删除设备", DeptCode: "dept-1"},
+	}, "seed", nil); err != nil {
 		t.Fatalf("seed devices: %v", err)
 	}
 	var deleted IecDevice
@@ -46,40 +47,68 @@ func TestStreamExportUsesIDCursorBatches(t *testing.T) {
 		t.Fatalf("soft delete device: %v", err)
 	}
 
-	var deviceRows int
+	var deviceKeys []string
 	var deviceBatches []int
 	if err := deviceStore.StreamExport(ctx, ExportFilter{}, 2, func(rows []IecDevice) error {
-		deviceRows += len(rows)
 		deviceBatches = append(deviceBatches, len(rows))
+		for _, row := range rows {
+			deviceKeys = append(deviceKeys, row.Station+"/"+row.DeviceId)
+		}
 		return nil
 	}); err != nil {
 		t.Fatalf("StreamExport devices: %v", err)
 	}
-	if deviceRows != 4 || len(deviceBatches) != 2 || deviceBatches[0] != 2 || deviceBatches[1] != 2 {
-		t.Fatalf("device rows=%d batches=%v, want 4 rows in 2+2 batches", deviceRows, deviceBatches)
+	wantDeviceKeys := []string{"S1/D2", "S1/D9", "S2/D0", "S2/D1"}
+	if got, want := strings.Join(deviceKeys, ","), strings.Join(wantDeviceKeys, ","); got != want {
+		t.Fatalf("device export order = %s, want %s", got, want)
 	}
-	seedImportLinks(t, db, IecLink{Station: "S1", LinkKey: "link-1", LinkId: "h1", Host: "10.0.0.1", Port: 2404})
+	if len(deviceBatches) != 2 || deviceBatches[0] != 2 || deviceBatches[1] != 2 {
+		t.Fatalf("device batches = %v, want [2 2]", deviceBatches)
+	}
+
+	linkA := "link-a"
+	linkB := "link-b"
+	linkC := "link-c"
+	seedImportLinks(t, db,
+		IecLink{Station: "S1", LinkKey: linkA, LinkId: util.LinkIDFromKey(linkA), Host: "10.0.0.1", Port: 2404},
+		IecLink{Station: "S1", LinkKey: linkB, LinkId: util.LinkIDFromKey(linkB), Host: "10.0.0.2", Port: 2404},
+		IecLink{Station: "S2", LinkKey: linkC, LinkId: util.LinkIDFromKey(linkC), Host: "10.0.0.3", Port: 2404},
+	)
 	pointStore := NewDevicePointMappingStore(db)
-	seedPoints := make([]PointImportRow, 0, 3)
-	for i := 1; i <= 3; i++ {
-		seedPoints = append(seedPoints, PointImportRow{
-			Station: "S1", LinkKey: "link-1", LinkID: "h1", Coa: 1, Ioa: i, DeviceID: "__unassigned__", BusinessType: "__unassigned__",
-		})
+	seedPoints := []PointImportRow{
+		{Station: "S2", LinkKey: linkC, LinkID: util.LinkIDFromKey(linkC), Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
+		{Station: "S1", LinkKey: linkB, LinkID: util.LinkIDFromKey(linkB), Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
+		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 2, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
+		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 10, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
+		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 2, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
 	}
 	if _, _, err := pointStore.ImportPointMappings(ctx, seedPoints, "seed", nil); err != nil {
 		t.Fatalf("seed points: %v", err)
 	}
-	var pointRows int
+
+	var pointKeys []string
 	var pointBatches []int
 	if err := pointStore.StreamExport(ctx, ExportFilter{}, 2, func(rows []IecDevicePointMapping) error {
-		pointRows += len(rows)
 		pointBatches = append(pointBatches, len(rows))
+		for _, row := range rows {
+			pointKeys = append(pointKeys, fmt.Sprintf("%s/%s/%d/%d/%s", row.Station, row.LinkKey, row.Coa, row.Ioa, row.BusinessType))
+		}
 		return nil
 	}); err != nil {
 		t.Fatalf("StreamExport points: %v", err)
 	}
-	if pointRows != 3 || len(pointBatches) != 2 || pointBatches[0] != 2 || pointBatches[1] != 1 {
-		t.Fatalf("point rows=%d batches=%v, want 3 rows in 2+1 batches", pointRows, pointBatches)
+	wantPointKeys := []string{
+		"S1/link-a/1/2/__unassigned__",
+		"S1/link-a/1/10/__unassigned__",
+		"S1/link-a/2/1/__unassigned__",
+		"S1/link-b/1/1/__unassigned__",
+		"S2/link-c/1/1/__unassigned__",
+	}
+	if got, want := strings.Join(pointKeys, ","), strings.Join(wantPointKeys, ","); got != want {
+		t.Fatalf("point export order = %s, want %s", got, want)
+	}
+	if len(pointBatches) != 3 || pointBatches[0] != 2 || pointBatches[1] != 2 || pointBatches[2] != 1 {
+		t.Fatalf("point batches = %v, want [2 2 1]", pointBatches)
 	}
 }
 

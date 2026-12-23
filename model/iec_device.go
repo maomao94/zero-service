@@ -675,20 +675,20 @@ func (s *IecDeviceStore) CountExport(ctx context.Context, filter ExportFilter) (
 	return count, err
 }
 
-// StreamExport 基于主键 id 游标分批读取设备台账，筛选与软删除条件均由 GORM 模型生成。
-// 后续如需在超大数据量下进一步降低单批耗时可补充 (is_deleted, id) 联合索引以稳定走索引范围扫描。
+// StreamExport 按场站、设备编号升序分批读取设备台账，筛选与软删除条件均由 GORM 模型生成。
+// 使用 (station, device_id) 复合游标翻页，避免 OFFSET 深分页，同时保证导出顺序为业务可读顺序。
 func (s *IecDeviceStore) StreamExport(ctx context.Context, filter ExportFilter, batchSize int, fn func([]IecDevice) error) error {
 	if batchSize <= 0 {
 		batchSize = 1000
 	}
-	lastID := ""
+	var last *IecDevice
 	for {
 		var rows []IecDevice
 		query := s.deviceExportQuery(ctx, filter).
-			Order("id ASC").
+			Order("station ASC, device_id ASC").
 			Limit(batchSize)
-		if lastID != "" {
-			query = query.Where("id > ?", lastID)
+		if last != nil {
+			query = query.Where("(station, device_id) > (?, ?)", last.Station, last.DeviceId)
 		}
 		if err := query.Find(&rows).Error; err != nil {
 			return err
@@ -702,6 +702,6 @@ func (s *IecDeviceStore) StreamExport(ctx context.Context, filter ExportFilter, 
 		if len(rows) < batchSize {
 			return nil
 		}
-		lastID = rows[len(rows)-1].Id
+		last = &rows[len(rows)-1]
 	}
 }
