@@ -175,9 +175,6 @@ export function LinkSelect(props: LinkSelectProps) {
             >
               <div>{linkLabel(link)}</div>
               <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  {link.stationId}
-                </Tag>
                 {endpoint && (
                   <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
                     {endpoint}

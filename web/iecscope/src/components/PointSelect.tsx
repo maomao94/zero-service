@@ -259,14 +259,23 @@ export function PointSelect(props: PointSelectProps) {
                 }}
               >
                 {p.pointId}
-                {p.pointName ? ` (${p.pointName})` : ''}
               </div>
+              {p.pointName ? (
+                <div
+                  title={p.pointName}
+                  style={{
+                    fontSize: 12,
+                    lineHeight: '18px',
+                    color: '#595959',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {p.pointName}
+                </div>
+              ) : null}
               <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                {p.stationId ? (
-                  <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                    {p.stationId}
-                  </Tag>
-                ) : null}
                 {p.linkKey ? (
                   <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
                     {p.linkKey}
