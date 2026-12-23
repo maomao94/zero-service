@@ -68,15 +68,6 @@ export function PointBindingDrawer(props: Props) {
 
   useEffect(() => {
     if (!open || !target) return
-    // 业务类型场景必须先选定场站，只允许查看/绑定该场站内的点位，禁止跨场站。
-    if (target.type === 'businessType' && !stationFilter) {
-      requestSeq.current++
-      setItems([])
-      setTotal(0)
-      setLoading(false)
-      setSelectedRowKeys([])
-      return
-    }
     const seq = ++requestSeq.current
     setLoading(true)
     void (async () => {
@@ -114,15 +105,19 @@ export function PointBindingDrawer(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, targetKey, settings, stationFilter, linkIdsKey, keyword, pageNum, pageSize, refreshTick])
 
-  async function doUnbind(pointIds: string[]) {
+  async function doUnbind(pointIds: string[], stationId?: string) {
     if (!target || pointIds.length === 0) return
     if (pointIds.length > POINT_BIND_BATCH_LIMIT) {
       message.warning(`单次最多解绑 ${POINT_BIND_BATCH_LIMIT} 个点位，请分批操作`)
       return
     }
+    const station = target.type === 'device' ? target.stationId : stationId || stationFilter
+    if (target.type === 'businessType' && !station) {
+      message.warning('请先选择场站后再解绑点位')
+      return
+    }
     setUnbinding(true)
     try {
-      const station = target.type === 'device' ? target.stationId : stationFilter
       await unbindPointsFromTarget(settings, target, pointIds, station)
       message.success(`已解绑 ${pointIds.length} 个点位`)
       setSelectedRowKeys([])
@@ -143,13 +138,29 @@ export function PointBindingDrawer(props: Props) {
       return
     }
     const count = selectedRowKeys.length
+    let stationId: string | undefined
+    if (target.type === 'businessType') {
+      const stations = Array.from(
+        new Set(
+          items
+            .filter((item) => selectedRowKeys.includes(item.pointId))
+            .map((item) => item.stationId)
+            .filter(Boolean)
+        )
+      )
+      if (stations.length > 1) {
+        message.warning('所选点位属于多个场站，请先筛选场站后再分批解绑')
+        return
+      }
+      stationId = stations[0]
+    }
     Modal.confirm({
       title: '确认批量解绑',
       content: `确定要解绑选中的 ${count} 个点位吗？解绑后这些点位将变为「未分配」。`,
       okText: '解绑',
       okType: 'danger',
       cancelText: '取消',
-      onOk: () => doUnbind(selectedRowKeys.map(String)),
+      onOk: () => doUnbind(selectedRowKeys.map(String), stationId),
     })
   }
 
@@ -182,7 +193,7 @@ export function PointBindingDrawer(props: Props) {
       render: (text?: string) =>
         text ? (
           <EllipsisText text={text} label="点位ID">
-            <code style={{ color: '#1677ff' }}>{text}</code>
+            <code style={{ color: 'var(--accent)' }}>{text}</code>
           </EllipsisText>
         ) : (
           '-'
@@ -266,7 +277,7 @@ export function PointBindingDrawer(props: Props) {
             okText="解绑"
             okButtonProps={{ danger: true }}
             cancelText="取消"
-            onConfirm={() => doUnbind([record.pointId])}
+            onConfirm={() => doUnbind([record.pointId], record.stationId)}
           >
             <Button type="link" size="small" danger loading={unbinding}>
               解绑
@@ -299,8 +310,8 @@ export function PointBindingDrawer(props: Props) {
               <div
                 style={{
                   padding: '12px 14px',
-                  background: '#fafafa',
-                  border: '1px solid #f0f0f0',
+                  background: 'var(--panel-2)',
+                  border: '1px solid var(--border)',
                   borderRadius: 8,
                 }}
               >
@@ -312,16 +323,16 @@ export function PointBindingDrawer(props: Props) {
                   <Tag style={{ marginInlineEnd: 0 }}>场站：{target.stationId}</Tag>
                   {target.deptCode && <Tag style={{ marginInlineEnd: 0 }}>机构：{target.deptCode}</Tag>}
                 </Space>
-                <div style={{ marginTop: 6, color: '#666', fontSize: 13 }}>
-                  当前关联 <strong style={{ color: '#1677ff' }}>{total}</strong> 个点位
+                <div style={{ marginTop: 6, color: 'var(--text-2)', fontSize: 13 }}>
+                  当前关联 <strong style={{ color: 'var(--accent)' }}>{total}</strong> 个点位
                 </div>
               </div>
             ) : (
               <div
                 style={{
                   padding: '12px 14px',
-                  background: '#fafafa',
-                  border: '1px solid #f0f0f0',
+                  background: 'var(--panel-2)',
+                  border: '1px solid var(--border)',
                   borderRadius: 8,
                 }}
               >
@@ -331,8 +342,8 @@ export function PointBindingDrawer(props: Props) {
                     业务类型编码：{target.code}
                   </Tag>
                 </Space>
-                <div style={{ marginTop: 6, color: '#666', fontSize: 13 }}>
-                  当前关联 <strong style={{ color: '#1677ff' }}>{total}</strong> 个点位
+                <div style={{ marginTop: 6, color: 'var(--text-2)', fontSize: 13 }}>
+                  当前关联 <strong style={{ color: 'var(--accent)' }}>{total}</strong> 个点位
                 </div>
               </div>
             )}
@@ -412,7 +423,7 @@ export function PointBindingDrawer(props: Props) {
               </Space>
             </div>
             {atLimit && (
-              <div style={{ color: '#fa8c16', fontSize: 12 }}>
+              <div style={{ color: 'var(--warn)', fontSize: 12 }}>
                 已选点位达到单次上限 {POINT_BIND_BATCH_LIMIT} 个，如需继续请先完成本次解绑。
               </div>
             )}
@@ -445,11 +456,11 @@ export function PointBindingDrawer(props: Props) {
               }}
               locale={{
                 emptyText:
-                  isBusinessType && !stationFilter
-                    ? '请先选择场站后查看关联点位'
-                    : target.type === 'device'
-                      ? '该设备暂未关联点位，点击「绑定点位」添加'
-                      : '该业务类型在当前场站暂未关联点位，点击「绑定点位」添加',
+                  target.type === 'device'
+                    ? '该设备暂未关联点位，点击「绑定点位」添加'
+                    : stationFilter
+                      ? '该业务类型在当前场站暂未关联点位，点击「绑定点位」添加'
+                      : '该业务类型暂未关联点位，选择场站后可点击「绑定点位」添加',
               }}
               scroll={{ x: 980 }}
             />

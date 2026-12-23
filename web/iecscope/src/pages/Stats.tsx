@@ -20,6 +20,8 @@ import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import type { Dayjs } from 'dayjs'
 import { invoke, describeError } from '../lib/api'
+import { useChartTheme } from '../hooks/useTheme'
+import type { ChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel, resolvePointValueType } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
@@ -109,7 +111,6 @@ const ENERGY_PAGE_SIZE = 2000
 const ENERGY_MAX_ROWS = STATS_MAX_SAMPLES
 // 单个图表最多展示的分组数。
 const MAX_CHART_GROUPS = 12
-const CHART_COLORS = ['#1677ff', '#52c41a', '#faad14', '#eb2f96', '#722ed1', '#13c2c2', '#fa541c', '#2f54eb', '#a0d911', '#fadb14', '#d4380d', '#08979c']
 
 interface SampleRowBase {
   ts: string
@@ -175,39 +176,95 @@ function groupKeyOf(row: SampleRowBase, group: number): string {
   }
 }
 
-function chartBase(series: any[], legend: string[], xAxis: EChartsOption['xAxis']): EChartsOption {
+function chartTooltip(theme: ChartTheme, pointer: 'line' | 'shadow' | 'cross' = 'line') {
   return {
-    color: CHART_COLORS,
+    backgroundColor: theme.tooltipBg,
+    borderColor: theme.tooltipBorder,
+    textStyle: { color: theme.tooltipText },
+    axisPointer: {
+      type: pointer,
+      lineStyle: { color: theme.axisPointer },
+      crossStyle: { color: theme.axisPointer },
+      shadowStyle: { color: 'rgba(127, 127, 127, 0.08)' },
+    },
+  }
+}
+
+function chartAxis(axis: any, theme: ChartTheme) {
+  if (!axis || Array.isArray(axis)) return axis
+  return {
+    ...axis,
+    axisLine: { lineStyle: { color: theme.axisLine } },
+    axisTick: { lineStyle: { color: theme.axisLine } },
+    axisLabel: { ...(axis.axisLabel ?? {}), color: theme.text3 },
+    splitLine: { lineStyle: { color: theme.splitLine } },
+  }
+}
+
+function chartValueAxis(axis: any, theme: ChartTheme) {
+  return {
+    ...axis,
+    nameTextStyle: { ...(axis.nameTextStyle ?? {}), color: theme.text3 },
+    axisLabel: { ...(axis.axisLabel ?? {}), color: theme.text3 },
+    splitLine: { lineStyle: { color: theme.splitLine } },
+  }
+}
+
+function chartBase(series: any[], legend: string[], xAxis: EChartsOption['xAxis'], theme: ChartTheme): EChartsOption {
+  return {
+    color: theme.palette,
+    textStyle: { color: theme.text2 },
     tooltip: {
       trigger: 'axis',
       valueFormatter: (value) => Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 }),
+      ...chartTooltip(theme),
     },
-    legend: { type: 'scroll', top: 0, data: legend },
+    legend: { type: 'scroll', top: 0, data: legend, textStyle: { color: theme.legend } },
     grid: { left: 72, right: 48, top: 48, bottom: 64 },
-    xAxis,
-    yAxis: { type: 'value', scale: true },
+    xAxis: chartAxis(xAxis, theme),
+    yAxis: chartValueAxis({ type: 'value', scale: true }, theme),
     dataZoom: [
       { type: 'inside', start: 0, end: 100 },
-      { type: 'slider', start: 0, end: 100, height: 18, bottom: 12 },
+      {
+        type: 'slider',
+        start: 0,
+        end: 100,
+        height: 18,
+        bottom: 12,
+        borderColor: theme.axisLine,
+        backgroundColor: 'rgba(127, 127, 127, 0.08)',
+        textStyle: { color: theme.text3 },
+        fillerColor: 'rgba(127, 127, 127, 0.12)',
+        dataBackground: {
+          lineStyle: { color: theme.axisLine },
+          areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
+        },
+        handleStyle: { color: theme.accent, borderColor: theme.accent },
+        moveHandleStyle: { color: theme.axisLine },
+      },
     ],
     series,
   }
 }
 
-function buildTypeChart(rows: TypeStat[]): EChartsOption {
+function buildTypeChart(rows: TypeStat[], theme: ChartTheme): EChartsOption {
   return {
-    color: CHART_COLORS,
-    tooltip: { trigger: 'axis' },
-    legend: { top: 0 },
+    color: theme.palette,
+    textStyle: { color: theme.text2 },
+    tooltip: { trigger: 'axis', ...chartTooltip(theme) },
+    legend: { top: 0, textStyle: { color: theme.legend } },
     grid: { left: 64, right: 64, top: 48, bottom: 72 },
-    xAxis: {
-      type: 'category',
-      data: rows.map((row) => pointTypeLabel(row.pointType)),
-      axisLabel: { rotate: 25, fontSize: 10 },
-    },
+    xAxis: chartAxis(
+      {
+        type: 'category',
+        data: rows.map((row) => pointTypeLabel(row.pointType)),
+        axisLabel: { rotate: 25, fontSize: 10 },
+      },
+      theme,
+    ),
     yAxis: [
-      { type: 'value', name: '点位数' },
-      { type: 'value', name: '数据量' },
+      chartValueAxis({ type: 'value', name: '点位数' }, theme),
+      chartValueAxis({ type: 'value', name: '数据量', splitLine: { show: false } }, theme),
     ],
     series: [
       { name: '点位总数', type: 'bar', data: rows.map((row) => num(row.pointCount)) },
@@ -219,21 +276,25 @@ function buildTypeChart(rows: TypeStat[]): EChartsOption {
 
 // buildPointBarChart 点位统计 Top 20 横向柱状图。
 // 按当前已加载行计算，默认排序为数据量倒序时即为全局 Top 20。
-function buildPointBarChart(rows: PointStat[], metric: 'dataCount' | 'invalidCount'): EChartsOption {
+function buildPointBarChart(rows: PointStat[], metric: 'dataCount' | 'invalidCount', theme: ChartTheme): EChartsOption {
   const top = [...rows]
     .sort((a, b) => num(b[metric]) - num(a[metric]))
     .slice(0, 20)
     .reverse()
   return {
-    color: ['#1677ff'],
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value) => Number(value).toLocaleString() },
+    color: [theme.blue],
+    textStyle: { color: theme.text2 },
+    tooltip: { trigger: 'axis', valueFormatter: (value) => Number(value).toLocaleString(), ...chartTooltip(theme, 'shadow') },
     grid: { left: 280, right: 56, top: 24, bottom: 32 },
-    xAxis: { type: 'value', name: metric === 'dataCount' ? '数据量' : '无效记录' },
-    yAxis: {
-      type: 'category',
-      data: top.map((row) => row.pointId),
-      axisLabel: { fontSize: 10, width: 260, overflow: 'truncate' },
-    },
+    xAxis: chartValueAxis({ type: 'value', name: metric === 'dataCount' ? '数据量' : '无效记录', splitLine: { lineStyle: { color: theme.splitLine } } }, theme),
+    yAxis: chartAxis(
+      {
+        type: 'category',
+        data: top.map((row) => row.pointId),
+        axisLabel: { fontSize: 10, width: 260, overflow: 'truncate' },
+      },
+      theme,
+    ),
     series: [
       {
         name: metric === 'dataCount' ? '数据量' : '无效记录',
@@ -251,6 +312,7 @@ function buildGroupedChart<T extends SampleRowBase>(
   group: number,
   valueOf: (row: T) => number,
   valueName: string,
+  theme: ChartTheme,
 ): EChartsOption {
   const grouped = new Map<string, Array<[number, number]>>()
   for (const row of rows) {
@@ -275,16 +337,17 @@ function buildGroupedChart<T extends SampleRowBase>(
     sampling: 'lttb',
     data: entry.data,
   }))
-  const option = chartBase(series, entries.map((entry) => entry.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } })
-  return { ...option, yAxis: { type: 'value', name: valueName, scale: true } }
+  const option = chartBase(series, entries.map((entry) => entry.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
+  return { ...option, yAxis: chartValueAxis({ type: 'value', name: valueName, scale: true }, theme) }
 }
 
 function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; min: number }>(
   rows: T[],
   group: number,
+  theme: ChartTheme,
 ): EChartsOption {
   if (group !== 1) {
-    return buildGroupedChart(rows, group, (row) => row.avg, '均值')
+    return buildGroupedChart(rows, group, (row) => row.avg, '均值', theme)
   }
   const make = (name: string, pick: (row: T) => number) => ({
     name,
@@ -297,12 +360,12 @@ function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; 
       .sort((a, b) => a[0] - b[0]),
   })
   const series = [make('窗口均值', (row) => row.avg), make('窗口最大值', (row) => row.max), make('窗口最小值', (row) => row.min)]
-  const option = chartBase(series, series.map((item) => item.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } })
-  return { ...option, yAxis: { type: 'value', name: '值', scale: true } }
+  const option = chartBase(series, series.map((item) => item.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
+  return { ...option, yAxis: chartValueAxis({ type: 'value', name: '值', scale: true }, theme) }
 }
 
 // buildCountChart 计数统计按时间轴绘制，避免 2000+ 类目轴造成图例与刻度拥挤。
-function buildCountChart<T extends SampleRowBase & { count: number }>(rows: T[], group: number): EChartsOption {
+function buildCountChart<T extends SampleRowBase & { count: number }>(rows: T[], group: number, theme: ChartTheme): EChartsOption {
   const grouped = new Map<string, Array<[number, number]>>()
   for (const row of rows) {
     const ts = parseTsMs(row.ts)
@@ -326,7 +389,7 @@ function buildCountChart<T extends SampleRowBase & { count: number }>(rows: T[],
     sampling: 'lttb',
     data: entry.data,
   }))
-  return chartBase(series, entries.map((entry) => entry.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } })
+  return chartBase(series, entries.map((entry) => entry.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
 }
 
 function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
@@ -341,6 +404,7 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
 }
 
 export function StatsPage(props: Props) {
+  const chartTheme = useChartTheme()
   const [tab, setTab] = useState<TabKey>('type')
   // 默认查询当天全天，与 Records / Series 页面保持一致。
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
@@ -811,25 +875,25 @@ export function StatsPage(props: Props) {
   const chartOption = useMemo<EChartsOption | null>(() => {
     switch (tab) {
       case 'type':
-        return typeStats.length > 0 ? buildTypeChart(typeStats) : null
+        return typeStats.length > 0 ? buildTypeChart(typeStats, chartTheme) : null
       case 'point':
-        return pointStats.length > 0 ? buildPointBarChart(pointStats, pointChartMetric) : null
+        return pointStats.length > 0 ? buildPointBarChart(pointStats, pointChartMetric, chartTheme) : null
       case 'consumption':
-        return consumption.length > 0 ? buildGroupedChart(consumption, groupConsumption, (row) => row.consumption, '累计量差值') : null
+        return consumption.length > 0 ? buildGroupedChart(consumption, groupConsumption, (row) => row.consumption, '累计量差值', chartTheme) : null
       case 'pointConsumption':
         return consumptionPoint.length > 0
-          ? buildGroupedChart(consumptionPoint, 4, (row) => row.consumption, '累计量差值')
+          ? buildGroupedChart(consumptionPoint, 4, (row) => row.consumption, '累计量差值', chartTheme)
           : null
       case 'analog':
-        return analog.length > 0 ? buildAnalogChart(analog, groupAnalog) : null
+        return analog.length > 0 ? buildAnalogChart(analog, groupAnalog, chartTheme) : null
       case 'pointAnalog':
-        return analogPoint.length > 0 ? buildAnalogChart(analogPoint, 4) : null
+        return analogPoint.length > 0 ? buildAnalogChart(analogPoint, 4, chartTheme) : null
       case 'count':
-        return countStats.length > 0 ? buildCountChart(countStats, groupCount) : null
+        return countStats.length > 0 ? buildCountChart(countStats, groupCount, chartTheme) : null
       default:
         return null
     }
-  }, [tab, typeStats, consumption, consumptionPoint, analog, analogPoint, countStats, groupConsumption, groupAnalog, groupCount, pointChartMetric, pointStats])
+  }, [tab, typeStats, consumption, consumptionPoint, analog, analogPoint, countStats, groupConsumption, groupAnalog, groupCount, pointChartMetric, pointStats, chartTheme])
 
   // 图表分组数（超过 12 时按累计值只展示前 12 个）。
   const chartGroupCount = useMemo(() => {
@@ -1019,10 +1083,10 @@ export function StatsPage(props: Props) {
     )
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>统计分析</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           按类型、点位、累计量、模拟量与记录数多维统计；窗口自动适配后端上限，图表拉取完整分页后一次渲染，表格按页查看。
         </p>
       </div>
@@ -1046,7 +1110,7 @@ export function StatsPage(props: Props) {
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Row gutter={[16, 16]}>
             <Col xs={24} sm={12} md={8} lg={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>场站</div>
+              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>场站</div>
               <StationSelect
                 settings={props.settings}
                 value={props.stationId}
@@ -1058,7 +1122,7 @@ export function StatsPage(props: Props) {
               />
             </Col>
             <Col xs={24} sm={12} md={8} lg={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>装置</div>
+              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>装置</div>
               <LinkSelect
                 settings={props.settings}
                 stationId={props.stationId}
@@ -1085,19 +1149,19 @@ export function StatsPage(props: Props) {
             <Row gutter={[16, 16]}>
               {tab === 'point' && (
                 <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位类型</div>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>点位类型</div>
                   <PointTypeSelect value={pointTypeStats} onChange={setPointTypeStats} style={{ width: '100%' }} />
                 </Col>
               )}
               {tab === 'point' && (
                 <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>排序方式</div>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>排序方式</div>
                   <Select value={pointOrder} onChange={setPointOrder} options={POINT_ORDERS} style={{ width: '100%' }} />
                 </Col>
               )}
               {tab === 'point' && (
                 <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>断流过滤（最近上报早于）</div>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>断流过滤（最近上报早于）</div>
                   <DatePicker
                     showTime
                     value={staleBefore}
@@ -1111,12 +1175,12 @@ export function StatsPage(props: Props) {
               )}
               {tab === 'type' && (
                 <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>活跃判定窗口（相对当前时间）</div>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>活跃判定窗口（相对当前时间）</div>
                   <Select value={activeWindow} onChange={setActiveWindow} options={ACTIVITY_WINDOWS} style={{ width: '100%' }} />
                 </Col>
               )}
               <Col xs={24} md={16} lg={12}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>
                   点位范围（可选，最多 200 个；留空按场站/装置统计）
                 </div>
                 <PointSelect
@@ -1139,7 +1203,7 @@ export function StatsPage(props: Props) {
             <Row gutter={[16, 16]}>
               {tab === 'analog' && (
                 <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>模拟量类型</div>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>模拟量类型</div>
                   <PointTypeSelect
                     value={pointTypeAnalog}
                     onChange={setPointTypeAnalog}
@@ -1149,7 +1213,7 @@ export function StatsPage(props: Props) {
                 </Col>
               )}
               <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>聚合维度</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>聚合维度</div>
                 <Select
                   value={tab === 'consumption' ? groupConsumption : groupAnalog}
                   onChange={tab === 'consumption' ? setGroupConsumption : setGroupAnalog}
@@ -1158,7 +1222,7 @@ export function StatsPage(props: Props) {
                 />
               </Col>
               <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计窗口</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>统计窗口</div>
                 <Space.Compact style={{ width: '100%' }}>
                   <Select
                     value={intervalMode}
@@ -1184,7 +1248,7 @@ export function StatsPage(props: Props) {
           {(tab === 'pointConsumption' || tab === 'pointAnalog') && (
             <Row gutter={[16, 16]}>
               <Col xs={24} md={16} lg={12}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>
                   点位 ID（必填，最多 200 个{tab === 'pointConsumption' ? '，仅累计量类型' : '，仅当前模拟量类型'}）
                 </div>
                 <PointSelect
@@ -1202,7 +1266,7 @@ export function StatsPage(props: Props) {
               </Col>
               {tab === 'pointAnalog' && (
                 <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>模拟量类型</div>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>模拟量类型</div>
                   <PointTypeSelect
                     value={pointTypeAnalog}
                     onChange={setPointTypeAnalog}
@@ -1212,7 +1276,7 @@ export function StatsPage(props: Props) {
                 </Col>
               )}
               <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>统计窗口</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>统计窗口</div>
                 <Space.Compact style={{ width: '100%' }}>
                   <Select
                     value={intervalMode}
@@ -1238,15 +1302,15 @@ export function StatsPage(props: Props) {
           {tab === 'count' && (
             <Row gutter={[16, 16]}>
               <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位类型</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>点位类型</div>
                 <PointTypeSelect value={pointTypeCount} onChange={setPointTypeCount} style={{ width: '100%' }} />
               </Col>
               <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>分组维度</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>分组维度</div>
                 <Select value={groupCount} onChange={setGroupCount} options={GROUP_COUNT} style={{ width: '100%' }} />
               </Col>
               <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>时间粒度</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>时间粒度</div>
                 <Space.Compact style={{ width: '100%' }}>
                   <Select
                     value={granularityMode}
@@ -1268,7 +1332,7 @@ export function StatsPage(props: Props) {
               </Col>
               {groupCount === 4 && (
                 <Col xs={24} md={16} lg={12}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID（按点位分组时必填，最多 200 个）</div>
+                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>点位 ID（按点位分组时必填，最多 200 个）</div>
                   <PointSelect
                     settings={props.settings}
                     stationId={props.stationId}
@@ -1357,7 +1421,7 @@ export function StatsPage(props: Props) {
                     <Statistic title="点位总数" value={typeSummary.points} />
                   </Col>
                   <Col xs={12} md={8}>
-                    <Statistic title="活跃点位" value={typeSummary.active} valueStyle={{ color: '#52c41a' }} />
+                    <Statistic title="活跃点位" value={typeSummary.active} valueStyle={{ color: 'var(--ok)' }} />
                   </Col>
                   <Col xs={12} md={8}>
                     <Statistic title="窗口内数据量" value={typeSummary.data} />
@@ -1373,7 +1437,7 @@ export function StatsPage(props: Props) {
                     <Statistic title="本页数据量合计" value={pointSummary.data} />
                   </Col>
                   <Col xs={12} md={8}>
-                    <Statistic title="本页无效记录合计" value={pointSummary.invalid} valueStyle={{ color: '#fa541c' }} />
+                    <Statistic title="本页无效记录合计" value={pointSummary.invalid} valueStyle={{ color: 'var(--chart-7)' }} />
                   </Col>
                 </>
               )}
@@ -1386,7 +1450,7 @@ export function StatsPage(props: Props) {
                     <Statistic title="已加载行数" value={tab === 'consumption' ? consumption.length : consumptionPoint.length} />
                   </Col>
                   <Col xs={12} md={8}>
-                    <Statistic title="复位/调整窗口" value={tab === 'consumption' ? consumptionSummaryAll.reset : consumptionPoint.filter((row) => row.counterReset).length} valueStyle={{ color: '#fa541c' }} />
+                    <Statistic title="复位/调整窗口" value={tab === 'consumption' ? consumptionSummaryAll.reset : consumptionPoint.filter((row) => row.counterReset).length} valueStyle={{ color: 'var(--chart-7)' }} />
                   </Col>
                 </>
               )}
@@ -1425,7 +1489,7 @@ export function StatsPage(props: Props) {
               <>
                 {tab === 'point' && (
                   <Space style={{ marginBottom: 8 }}>
-                    <span style={{ color: '#666', fontSize: 13 }}>图表指标</span>
+                    <span style={{ color: 'var(--text-2)', fontSize: 13 }}>图表指标</span>
                     <Segmented
                       size="small"
                       options={[
@@ -1435,12 +1499,12 @@ export function StatsPage(props: Props) {
                       value={pointChartMetric}
                       onChange={(value) => setPointChartMetric(value as 'dataCount' | 'invalidCount')}
                     />
-                    <span style={{ color: '#888', fontSize: 12 }}>按已加载点位取 Top 20（默认排序下即全局 Top 20）</span>
+                    <span style={{ color: 'var(--text-3)', fontSize: 12 }}>按已加载点位取 Top 20（默认排序下即全局 Top 20）</span>
                   </Space>
                 )}
                 <ReactECharts option={chartOption} style={{ height: tab === 'point' ? 460 : 360, marginBottom: 8 }} notMerge />
                 {tab !== 'type' && tab !== 'point' && chartGroupCount > MAX_CHART_GROUPS && (
-                  <div style={{ marginBottom: 12, color: '#888', fontSize: 12 }}>
+                  <div style={{ marginBottom: 12, color: 'var(--text-3)', fontSize: 12 }}>
                     当前共 {chartGroupCount.toLocaleString()} 个分组，图表按累计值仅展示前 {MAX_CHART_GROUPS} 个，完整数据请查看下方表格。
                   </div>
                 )}
@@ -1470,7 +1534,7 @@ export function StatsPage(props: Props) {
                   { label: '200条/页', value: 200 },
                 ]}
               />
-              <span style={{ color: '#666' }}>
+              <span style={{ color: 'var(--text-2)' }}>
                 第 {activeEnergyPage} / {activeEnergyPageCount} 页 · 本页 {activeEnergyPageRowsCount.toLocaleString()} 条 · 共 {currentRowsCount.toLocaleString()} 条（完整数据用于图表）
               </span>
             </Space>
@@ -1505,7 +1569,7 @@ export function StatsPage(props: Props) {
                   { label: '200条/页', value: 200 },
                 ]}
               />
-              <span style={{ color: '#666' }}>
+              <span style={{ color: 'var(--text-2)' }}>
                 第 {(pointPaging?.page ?? 0) + 1} 页 · 本页 {pointStats.length} 条
               </span>
             </Space>

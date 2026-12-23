@@ -5,6 +5,7 @@ import ReactECharts from 'echarts-for-react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { StationItem } from '../types'
+import { useChartTheme } from '../hooks/useTheme'
 
 interface Props {
   settings: Settings
@@ -21,6 +22,7 @@ interface DashboardOverview {
 }
 
 export function Dashboard({ settings, onNavigate, onError }: Props) {
+  const chartTheme = useChartTheme()
   const [loading, setLoading] = useState(true)
   const [overview, setOverview] = useState<DashboardOverview>({})
   const [loadedAt, setLoadedAt] = useState('')
@@ -68,45 +70,54 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
 
   // 点位规模分布：Top N 场站 + 其他（后端按点位数倒序返回）。
   const stationChartOption = {
+    color: chartTheme.palette,
+    textStyle: { color: chartTheme.text2 },
     title: {
       text: otherPointCount > 0 ? `场站规模分布（点位数 Top ${topStations.length} + 其他）` : `场站规模分布（点位数 Top ${topStations.length}）`,
       left: 'center',
       top: 10,
-      textStyle: { fontSize: 14 },
+      textStyle: { fontSize: 14, color: chartTheme.text },
     },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'shadow' },
+      axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(127, 127, 127, 0.08)' } },
       formatter: '{b}<br/>点位数: {c}',
+      backgroundColor: chartTheme.tooltipBg,
+      borderColor: chartTheme.tooltipBorder,
+      textStyle: { color: chartTheme.tooltipText },
     },
     grid: { left: 70, right: 20, bottom: 60, top: 50 },
     xAxis: {
       type: 'category',
       data: chartLabels,
-      axisLabel: { rotate: 30, fontSize: 11 },
+      axisLine: { lineStyle: { color: chartTheme.axisLine } },
+      axisTick: { lineStyle: { color: chartTheme.axisLine } },
+      axisLabel: { rotate: 30, fontSize: 11, color: chartTheme.text3 },
     },
     yAxis: {
       type: 'value',
       name: '点位数',
-      nameTextStyle: { fontSize: 11 },
+      nameTextStyle: { fontSize: 11, color: chartTheme.text3 },
+      axisLabel: { color: chartTheme.text3 },
+      splitLine: { lineStyle: { color: chartTheme.splitLine } },
     },
     series: [
       {
         type: 'bar',
         data: chartValues,
-        itemStyle: { color: '#1890ff', borderRadius: [4, 4, 0, 0] },
+        itemStyle: { color: chartTheme.accent, borderRadius: [4, 4, 0, 0] },
         barMaxWidth: 80,
       },
     ],
   }
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       {/* 页面标题 */}
       <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>动环状态概览</h1>
-          <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
             IEC 104 场站装置实时监控{loadedAt ? ` · 更新于 ${loadedAt}` : ''}
           </p>
         </div>
@@ -119,22 +130,22 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
       <Row gutter={16} style={{ marginBottom: 24 }}>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="场站" value={totalStations} suffix="个" valueStyle={{ color: '#1890ff' }} />
+            <Statistic title="场站" value={totalStations} suffix="个" valueStyle={{ color: 'var(--chart-1)' }} />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="装置" value={totalLinks} suffix="个" valueStyle={{ color: '#52c41a' }} />
+            <Statistic title="装置" value={totalLinks} suffix="个" valueStyle={{ color: 'var(--ok)' }} />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="点位" value={totalPoints} valueStyle={{ color: '#faad14' }} />
+            <Statistic title="点位" value={totalPoints} valueStyle={{ color: 'var(--warn)' }} />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="设备" value={totalDevices} suffix="个" valueStyle={{ color: '#722ed1' }} />
+            <Statistic title="设备" value={totalDevices} suffix="个" valueStyle={{ color: 'var(--chart-4)' }} />
           </Card>
         </Col>
       </Row>

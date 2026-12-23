@@ -8,6 +8,7 @@
   --bg-surface: #ffffff;
   --bg-hover: #f5f8f9;
   --border: #dae4e7;
+  --line-soft: #e8eef0;
   --text: #0f2029;
   --text-2: #3c5663;
   --text-3: #637880;
@@ -17,6 +18,16 @@
   --accent-strong: #086463;
   --accent-soft: #e3f2f1;
   --accent-line: #b6dad8;
+
+  /* 图表 / 分类色（与 ECharts 主题保持一致） */
+  --chart-1: #1677ff;
+  --chart-2: #52c41a;
+  --chart-3: #faad14;
+  --chart-4: #722ed1;
+  --chart-5: #eb2f96;
+  --chart-6: #13c2c2;
+  --chart-7: #fa8c16;
+  --chart-8: #2f54eb;
 
   /* 状态色 */
   --ok: #12795a;
@@ -68,6 +79,7 @@
   --bg-surface: #0e1c23;
   --bg-hover: #12232b;
   --border: #1d323c;
+  --line-soft: #162a33;
   --text: #e6eff2;
   --text-2: #b1c5cc;
   --text-3: #8aa0a9;
@@ -76,6 +88,15 @@
   --accent-strong: #46c6c0;
   --accent-soft: #10302f;
   --accent-line: #1f4a48;
+
+  --chart-1: #4f9cff;
+  --chart-2: #5fd08b;
+  --chart-3: #f2ba55;
+  --chart-4: #a47bff;
+  --chart-5: #f06bb0;
+  --chart-6: #3fd6d6;
+  --chart-7: #ff9c45;
+  --chart-8: #6b8cff;
 
   --ok: #3fbb8b;
   --ok-soft: #0f2a22;
@@ -121,6 +142,7 @@
   --bg-surface: #162b34;
   --bg-hover: #1d3a44;
   --border: #2a4350;
+  --line-soft: #1b343f;
   --text: #f1f5f9;
   --text-2: #cbd5e1;
   --text-3: #94a3b8;
@@ -129,6 +151,15 @@
   --accent-strong: #4fd5db;
   --accent-soft: #153a3c;
   --accent-line: #2a5a5d;
+
+  --chart-1: #55a6ff;
+  --chart-2: #63d694;
+  --chart-3: #f4c266;
+  --chart-4: #b08cff;
+  --chart-5: #f478b8;
+  --chart-6: #4de0e0;
+  --chart-7: #ffa25a;
+  --chart-8: #7896ff;
 
   --ok: #4ec98f;
   --ok-soft: #142d25;
@@ -795,7 +826,7 @@ code, .mono {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 12px 32px rgba(15, 32, 41, 0.18);
+  box-shadow: var(--shadow);
   padding: 8px;
 }
 
@@ -1482,38 +1513,55 @@ code, .mono {
 
 /* ============ 主题切换器 ============ */
 
-.theme-toggle {
-  display: flex;
-  gap: 4px;
-  padding: 8px;
-  background: var(--bg-hover);
-  border-radius: 6px;
+.theme-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 10px;
+  padding: 3px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 32, 41, 0.04);
 }
 
-.theme-btn {
-  flex: 1;
-  padding: 8px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-  display: flex;
+.theme-switch-btn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-2);
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
-.theme-btn:hover {
-  background: var(--bg-surface);
-  border-color: var(--border);
+.theme-switch-btn svg {
+  flex: none;
+}
+
+.theme-switch-btn:hover {
+  background: var(--bg-hover);
   color: var(--text);
 }
 
-.theme-btn.active {
+.theme-switch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.theme-switch-btn.active {
   background: var(--accent-soft);
   border-color: var(--accent-line);
   color: var(--accent);
+  font-weight: 600;
 }
 
 /* ============ SQL 管理器 ============ */

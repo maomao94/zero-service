@@ -478,7 +478,7 @@ export function PointsPage(props: Props) {
       key: 'enablePush',
       width: 100,
       render: (val) => (
-        <span style={{ color: Number(val) === 1 ? '#52c41a' : '#d9d9d9' }}>
+        <span style={{ color: Number(val) === 1 ? 'var(--ok)' : 'var(--border)' }}>
           {Number(val) === 1 ? '是' : '否'}
         </span>
       ),
@@ -572,10 +572,10 @@ export function PointsPage(props: Props) {
   }
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>点位管理</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           查询关系库点位配置信息（点位归属、业务类型），支持新增、编辑、删除点位、批量清空缓存与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
         </p>
       </div>
@@ -790,7 +790,7 @@ export function PointsPage(props: Props) {
             </>
           )}
           {editMode && (
-            <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px', marginBottom: 16 }}>
+            <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px', marginBottom: 16 }}>
               <div><strong>点位ID:</strong> {currentRecord?.pointId}</div>
               <div><strong>场站:</strong> {currentRecord?.stationId}</div>
               <div><strong>装置业务键:</strong> {currentRecord?.linkKey}</div>
@@ -916,7 +916,7 @@ export function PointsPage(props: Props) {
       >
         {deleteRecord && (
           <>
-            <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px' }}>
+            <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
               <div><strong>点位ID:</strong> {deleteRecord.pointId}</div>
               <div><strong>点位类型:</strong> {pointTypeLabel(deleteRecord.pointType)}</div>
               <div><strong>所属超表:</strong> {deleteStable ? <code>{deleteStable}</code> : '无法确定（点位类型未指定）'}</div>
@@ -924,7 +924,7 @@ export function PointsPage(props: Props) {
               <div><strong>装置业务键:</strong> {deleteRecord.linkKey}</div>
               <div><strong>COA:</strong> {deleteRecord.coa} / <strong>IOA:</strong> {deleteRecord.ioa}</div>
             </div>
-            <div style={{ color: '#999', fontSize: 12, marginTop: 12 }}>
+            <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
               系统已根据点位类型自动匹配所属超表，子表名由超表前缀 + 点位 ID 生成。
             </div>
             {!deleteStable && (
@@ -959,7 +959,7 @@ export function PointsPage(props: Props) {
       >
         {clearRecord && (
           <>
-            <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px' }}>
+            <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
               <div><strong>点位ID:</strong> {clearRecord.pointId}</div>
               <div><strong>点位类型:</strong> {pointTypeLabel(clearRecord.pointType)}</div>
               <div><strong>所属超表:</strong> {clearStable ? <code>{clearStable}</code> : '无法确定（点位类型未指定）'}</div>
@@ -967,7 +967,7 @@ export function PointsPage(props: Props) {
               <div><strong>装置业务键:</strong> {clearRecord.linkKey}</div>
               <div><strong>COA:</strong> {clearRecord.coa} / <strong>IOA:</strong> {clearRecord.ioa}</div>
             </div>
-            <div style={{ color: '#999', fontSize: 12, marginTop: 12 }}>
+            <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
               系统已根据点位类型自动匹配所属超表，仅清空该点位子表内的数据，不删除子表结构与标签。
             </div>
             {!clearStable && (
@@ -1001,7 +1001,7 @@ export function PointsPage(props: Props) {
       >
         {mappingDeleteRecord && (
           <>
-            <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px' }}>
+            <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
               <div><strong>点位ID:</strong> {mappingDeleteRecord.pointId || '-'}</div>
               <div><strong>点位名称:</strong> {mappingDeleteRecord.pointName || '-'}</div>
               <div><strong>场站:</strong> {mappingDeleteRecord.stationId}</div>

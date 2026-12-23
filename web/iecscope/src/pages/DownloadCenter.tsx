@@ -404,7 +404,7 @@ export function DownloadCenterPage(props: Props) {
       key: 'errorMessage',
       width: 180,
       render: (value: string) => value
-        ? <span style={{ color: '#cf1322' }}><EllipsisText text={value} label="错误信息" /></span>
+        ? <span style={{ color: 'var(--danger)' }}><EllipsisText text={value} label="错误信息" /></span>
         : '-',
     },
     {
@@ -448,10 +448,10 @@ export function DownloadCenterPage(props: Props) {
   ]
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>下载中心</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           异步导出台账文件，支持设备表台账与点表台账，导出完成后可下载并直接回填后重新导入
         </p>
       </div>
@@ -459,7 +459,7 @@ export function DownloadCenterPage(props: Props) {
       <Card title="发起导出" style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap align="center">
-            <span style={{ color: '#555' }}>台账类型：</span>
+            <span style={{ color: 'var(--text-2)' }}>台账类型：</span>
             <Select
               value={ledgerType}
               onChange={(value) => setLedgerType(value)}
@@ -491,7 +491,7 @@ export function DownloadCenterPage(props: Props) {
         title={`导出任务（共 ${total} 条）`}
         extra={(
           <Space size="small" wrap>
-            <span style={{ color: '#555' }}>台账类型：</span>
+            <span style={{ color: 'var(--text-2)' }}>台账类型：</span>
             <Select
               value={taskLedgerTypeFilter}
               onChange={(value) => handleTaskLedgerTypeFilterChange(value)}
@@ -503,7 +503,7 @@ export function DownloadCenterPage(props: Props) {
                 { label: '点表台账', value: LedgerType.POINT },
               ]}
             />
-            <span style={{ color: '#555' }}>状态：</span>
+            <span style={{ color: 'var(--text-2)' }}>状态：</span>
             <Select
               value={taskStatusFilter}
               onChange={(value) => handleTaskStatusFilterChange(value)}

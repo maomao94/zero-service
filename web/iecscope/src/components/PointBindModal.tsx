@@ -274,7 +274,7 @@ export function PointBindModal(props: Props) {
       render: (text?: string) =>
         text ? (
           <EllipsisText text={text} label="点位ID">
-            <code style={{ color: '#1677ff' }}>{text}</code>
+            <code style={{ color: 'var(--accent)' }}>{text}</code>
           </EllipsisText>
         ) : (
           '-'
@@ -321,7 +321,7 @@ export function PointBindModal(props: Props) {
           <Space size={4} wrap>
             <span>
               已选{' '}
-              <strong style={{ color: selected.size > 0 ? '#1677ff' : undefined }}>{selected.size}</strong> /{' '}
+              <strong style={{ color: selected.size > 0 ? 'var(--accent)' : undefined }}>{selected.size}</strong> /{' '}
               {POINT_BIND_BATCH_LIMIT} 个点位
             </span>
             <Popover

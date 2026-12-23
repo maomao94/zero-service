@@ -192,10 +192,10 @@ export function PointSelect(props: PointSelectProps) {
                 gap: 12,
                 padding: '4px 8px 8px',
                 marginBottom: 4,
-                borderBottom: '1px solid rgba(5, 5, 5, 0.06)',
+                borderBottom: '1px solid var(--border)',
               }}
             >
-              <span style={{ fontSize: 12, color: '#999' }}>点位匹配</span>
+              <span style={{ fontSize: 12, color: 'var(--text-3)' }}>点位匹配</span>
               <Segmented
                 size="small"
                 value={matchMode}
@@ -266,7 +266,7 @@ export function PointSelect(props: PointSelectProps) {
                   style={{
                     fontSize: 12,
                     lineHeight: '18px',
-                    color: '#595959',
+                    color: 'var(--text-2)',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',

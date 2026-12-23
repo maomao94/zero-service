@@ -328,7 +328,7 @@ export function ServiceManagementPage(props: Props) {
       render: (value: string, record) =>
         value ? (
           <EllipsisText text={value} label="容器名称">
-            <code style={{ color: '#1677ff', cursor: 'pointer' }} onClick={() => setDetailPod(record)}>
+            <code style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={() => setDetailPod(record)}>
               {value}
             </code>
           </EllipsisText>
@@ -598,7 +598,7 @@ export function ServiceManagementPage(props: Props) {
 
       <Card style={{ marginBottom: 16 }}>
         <Space wrap size={12}>
-          <span style={{ color: '#595959' }}>运行节点</span>
+          <span style={{ color: 'var(--text-2)' }}>运行节点</span>
           <Select
             style={{ minWidth: 320 }}
             value={node || undefined}
@@ -630,7 +630,7 @@ export function ServiceManagementPage(props: Props) {
             </Tooltip>
           )}
         </Space>
-        <div style={{ marginTop: 8, color: '#8c8c8c', fontSize: 12 }}>
+        <div style={{ marginTop: 8, color: 'var(--text-3)', fontSize: 12 }}>
           {selectedNode ? `Docker 地址：${selectedNode.host}` : '节点信息来自 podengine 的 DockerConfig 配置'}
         </div>
       </Card>

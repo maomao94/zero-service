@@ -20,6 +20,7 @@ import { DownloadOutlined, LineChartOutlined, TableOutlined } from '@ant-design/
 import type { TableProps } from 'antd'
 import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
+import { useChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { AggregateFunc, PointType, PointValueType, resolvePointValueType } from '../types'
 import type { SeriesPoint } from '../types'
@@ -86,8 +87,6 @@ const AGG_FUNCS = [
   { label: '记录数', value: 7 },
 ]
 
-const CHART_COLORS = ['#1677ff', '#52c41a', '#faad14', '#eb2f96', '#722ed1']
-
 function valueTypeLabel(type: number): string {
   switch (type) {
     case 1:
@@ -145,6 +144,7 @@ function downloadCsv(filename: string, headers: string[], rows: Array<Array<stri
 }
 
 export function SeriesPage(props: Props) {
+  const chartTheme = useChartTheme()
   const [stationId, setStationId] = useState('')
   const [linkIds, setLinkIds] = useState<string[]>([])
   // 点位类型必选：后端按类型直接定位超表与主值列，不再反查点位所属超表。
@@ -458,10 +458,14 @@ export function SeriesPage(props: Props) {
         }
       })
     return {
-      color: CHART_COLORS,
+      color: chartTheme.palette,
+      textStyle: { color: chartTheme.text2 },
       tooltip: {
         trigger: 'axis',
-        axisPointer: { type: 'cross' },
+        axisPointer: { type: 'cross', lineStyle: { color: chartTheme.axisPointer }, crossStyle: { color: chartTheme.axisPointer } },
+        backgroundColor: chartTheme.tooltipBg,
+        borderColor: chartTheme.tooltipBorder,
+        textStyle: { color: chartTheme.tooltipText },
         formatter: (params: unknown) => {
           const items = Array.isArray(params) ? params : [params]
           const first = items[0] as { axisValueLabel?: string; axisValue?: string | number } | undefined
@@ -476,19 +480,56 @@ export function SeriesPage(props: Props) {
           return [header, ...lines].join('<br/>')
         },
       },
-      legend: { type: 'scroll', top: 0, data: results.map((result) => result.pointId) },
+      legend: { type: 'scroll', top: 0, data: results.map((result) => result.pointId), textStyle: { color: chartTheme.legend } },
       grid: { left: 64, right: 32, top: 48, bottom: 76 },
-      xAxis: { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } },
+      xAxis: {
+        type: 'time',
+        axisLine: { lineStyle: { color: chartTheme.axisLine } },
+        axisLabel: { rotate: 30, fontSize: 11, color: chartTheme.text3 },
+        splitLine: { lineStyle: { color: chartTheme.splitLine } },
+      },
       yAxis: allBool
-        ? { type: 'value', name: '状态', min: 0, max: 1, interval: 1, axisLabel: { formatter: (value: number) => (value ? '是' : '否') } }
-        : { type: 'value', name: '值', scale: true },
+        ? {
+            type: 'value',
+            name: '状态',
+            min: 0,
+            max: 1,
+            interval: 1,
+            nameTextStyle: { color: chartTheme.text3 },
+            axisLabel: { formatter: (value: number) => (value ? '是' : '否'), color: chartTheme.text3 },
+            splitLine: { lineStyle: { color: chartTheme.splitLine } },
+          }
+        : {
+            type: 'value',
+            name: '值',
+            scale: true,
+            nameTextStyle: { color: chartTheme.text3 },
+            axisLabel: { color: chartTheme.text3 },
+            splitLine: { lineStyle: { color: chartTheme.splitLine } },
+          },
       dataZoom: [
         { type: 'inside', start: 0, end: 100 },
-        { type: 'slider', start: 0, end: 100, height: 20, bottom: 16 },
+        {
+          type: 'slider',
+          start: 0,
+          end: 100,
+          height: 20,
+          bottom: 16,
+          borderColor: chartTheme.axisLine,
+          backgroundColor: 'rgba(127, 127, 127, 0.08)',
+          textStyle: { color: chartTheme.text3 },
+          fillerColor: 'rgba(127, 127, 127, 0.12)',
+          dataBackground: {
+            lineStyle: { color: chartTheme.axisLine },
+            areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
+          },
+          handleStyle: { color: chartTheme.accent, borderColor: chartTheme.accent },
+          moveHandleStyle: { color: chartTheme.axisLine },
+        },
       ],
       series,
     }
-  }, [results])
+  }, [results, chartTheme])
 
   const tableColumns: TableProps<SeriesTableRow>['columns'] = [
     { title: '点位 ID', dataIndex: 'pointId', width: 250, render: (value: string) => <code style={{ fontSize: 12 }}>{value}</code> },
@@ -516,10 +557,10 @@ export function SeriesPage(props: Props) {
   const modeLabel = snapshot ? (snapshot.mode === 'raw' ? '原始数据' : `${snapshot.mode === 'auto' ? '自动' : '手动'}降采样 · ${snapshot.intervalLabel}`) : '-'
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>曲线分析</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           先选择场站、装置和数据类型，再勾选该类型下的点位；多点位曲线对比，长区间默认降采样一次取完整曲线，原始数据按页查看明细。
         </p>
       </div>
@@ -528,7 +569,7 @@ export function SeriesPage(props: Props) {
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Row gutter={[16, 16]}>
             <Col xs={24} sm={12} md={8}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>场站</div>
+              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>场站</div>
               <StationSelect
                 settings={props.settings}
                 value={stationId}
@@ -542,7 +583,7 @@ export function SeriesPage(props: Props) {
               />
             </Col>
             <Col xs={24} sm={12} md={8}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>装置</div>
+              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>装置</div>
               <LinkSelect
                 settings={props.settings}
                 stationId={stationId}
@@ -558,8 +599,8 @@ export function SeriesPage(props: Props) {
               />
             </Col>
             <Col xs={24} sm={12} md={8}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
-                数据类型 <span style={{ color: '#ff4d4f' }}>*</span>
+              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>
+                数据类型 <span style={{ color: 'var(--danger)' }}>*</span>
               </div>
               <PointTypeSelect
                 value={pointType}
@@ -577,7 +618,7 @@ export function SeriesPage(props: Props) {
 
           <Row gutter={[16, 16]}>
             <Col xs={24} md={8}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
+              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>
                 点位（最多 {MAX_COMPARE_POINTS} 个，用于同图对比）
               </div>
               <PointSelect
@@ -612,7 +653,7 @@ export function SeriesPage(props: Props) {
 
           <Row gutter={[16, 16]}>
             <Col xs={24} sm={12} md={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>数据模式</div>
+              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>数据模式</div>
               <Select
                 value={mode}
                 onChange={(value: DownsampleMode) => {
@@ -629,7 +670,7 @@ export function SeriesPage(props: Props) {
             </Col>
             {mode === 'manual' && (
               <Col xs={24} sm={12} md={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>降采样窗口</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>降采样窗口</div>
                 <Select
                   value={intervalGo}
                   onChange={(value) => {
@@ -643,7 +684,7 @@ export function SeriesPage(props: Props) {
             )}
             {mode !== 'raw' && (
               <Col xs={24} sm={12} md={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>聚合方式</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>聚合方式</div>
                 <Select
                   value={aggFunc}
                   onChange={(value) => {
@@ -656,7 +697,7 @@ export function SeriesPage(props: Props) {
               </Col>
             )}
             <Col xs={24} sm={12} md={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>&nbsp;</div>
+              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>&nbsp;</div>
               <Button
                 type="primary"
                 size="large"
@@ -727,7 +768,7 @@ export function SeriesPage(props: Props) {
                 <Button onClick={() => void loadRawPage(rawPage + 1)} loading={loading} disabled={!hasRawNext || loading}>
                   下一页
                 </Button>
-                <span style={{ color: '#666' }}>
+                <span style={{ color: 'var(--text-2)' }}>
                   第 {rawPage + 1} 页 · 本页 {totalPoints.toLocaleString()} 点{hasRawNext ? ' · 还有更多' : ''}
                 </span>
                 {hasRawNext && (
@@ -737,7 +778,7 @@ export function SeriesPage(props: Props) {
                 )}
               </Space>
               {hasRawNext && (
-                <div style={{ marginTop: 8, color: '#d48806', fontSize: 13 }}>
+                <div style={{ marginTop: 8, color: 'var(--warn)', fontSize: 13 }}>
                   当前仅展示原始数据当前页，图表不代表完整时间区间；查看完整趋势请改用降采样。
                 </div>
               )}
@@ -787,7 +828,7 @@ export function SeriesPage(props: Props) {
                         children: (
                           <>
                             <ReactECharts option={chartOption} style={{ height: 520 }} notMerge />
-                            <div style={{ marginTop: 8, color: '#888', fontSize: 12 }}>
+                            <div style={{ marginTop: 8, color: 'var(--text-3)', fontSize: 12 }}>
                               {snapshot?.planText}
                             </div>
                           </>
@@ -813,7 +854,7 @@ export function SeriesPage(props: Props) {
                             { label: '时间正序', value: 'asc' },
                           ]}
                         />
-                        <span style={{ color: '#888', fontSize: 12 }}>表格仅包含当前页数据</span>
+                        <span style={{ color: 'var(--text-3)', fontSize: 12 }}>表格仅包含当前页数据</span>
                       </Space>
                       <ResizableTable
                         columns={tableColumns}

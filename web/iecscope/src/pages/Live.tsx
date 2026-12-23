@@ -401,7 +401,7 @@ export function LivePage(props: Props) {
         return (
           <span>
             <code style={{ fontSize: 12 }}>{code || item.record.asduTypeId}</code>
-            {label && label !== code ? <span style={{ marginLeft: 6, color: '#666' }}>{label}</span> : null}
+            {label && label !== code ? <span style={{ marginLeft: 6, color: 'var(--text-2)' }}>{label}</span> : null}
           </span>
         )
       },
@@ -600,7 +600,7 @@ export function LivePage(props: Props) {
                 { label: '200条/页', value: 200 },
               ]}
             />
-            <span style={{ color: '#666' }}>
+            <span style={{ color: 'var(--text-2)' }}>
               第 {data.page + 1} 页 · 本页 {data.items.length} 条
             </span>
           </Space>
@@ -626,10 +626,10 @@ export function LivePage(props: Props) {
   }
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>实时快照</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           按数据类型查询最新记录，支持多 Tab 对比查看
         </p>
       </div>
@@ -668,7 +668,7 @@ export function LivePage(props: Props) {
       {/* 多 Tab 展示 */}
       {activeTabs.length === 0 ? (
         <Card>
-          <div style={{ textAlign: 'center', padding: '60px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-3)' }}>
             <p style={{ fontSize: 16, marginBottom: 8 }}>选择站点和数据类型开始查询</p>
             <p style={{ fontSize: 14 }}>支持同时打开多个数据类型进行对比</p>
           </div>
@@ -701,7 +701,7 @@ export function LivePage(props: Props) {
                     </Tag>
                   )}
                   <CloseOutlined
-                    style={{ marginLeft: 8, fontSize: 12, color: '#999' }}
+                    style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-3)' }}
                     onClick={(e) => {
                       e.stopPropagation()
                       removeTab(tabInfo.id)
@@ -731,7 +731,7 @@ export function LivePage(props: Props) {
                 复制 JSON
               </Button>
             </div>
-            <pre style={{ background: '#f5f5f5', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '200px', marginTop: 8 }}>
+            <pre style={{ background: 'var(--bg-hover)', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '200px', marginTop: 8 }}>
               {JSON.stringify(formatDetailForDisplay(selected.point), null, 2)}
             </pre>
 
@@ -756,7 +756,7 @@ export function LivePage(props: Props) {
                 </Button>
               </Space>
             </div>
-            <pre style={{ background: '#f5f5f5', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '400px', marginTop: 8 }}>
+            <pre style={{ background: 'var(--bg-hover)', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '400px', marginTop: 8 }}>
               {JSON.stringify(formatDetailForDisplay(selected.record), null, 2)}
             </pre>
           </div>

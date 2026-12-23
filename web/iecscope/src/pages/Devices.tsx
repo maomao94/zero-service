@@ -350,7 +350,7 @@ export function DevicesPage(props: Props) {
       dataIndex: 'deviceId',
       key: 'deviceId',
       width: 200,
-      render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+      render: (text) => <code style={{ color: 'var(--accent)' }}>{text}</code>,
     },
     {
       title: '设备名称',
@@ -443,10 +443,10 @@ export function DevicesPage(props: Props) {
   ]
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>设备管理</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           设备信息维护，支持新增、编辑、删除、分页查询和批量清空设备缓存
         </p>
       </div>
@@ -678,7 +678,7 @@ export function DevicesPage(props: Props) {
               dataIndex: 'pointId',
               key: 'pointId',
               width: 200,
-              render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+              render: (text) => <code style={{ color: 'var(--accent)' }}>{text}</code>,
             },
             {
               title: '点位名称',

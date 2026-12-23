@@ -468,7 +468,7 @@ export function RecordsPage(props: Props) {
           <span>
             <code style={{ fontSize: 12 }}>{code || record.asduTypeId}</code>
             {label && label !== code ? (
-              <span style={{ marginLeft: 6, color: '#666' }}>{label}</span>
+              <span style={{ marginLeft: 6, color: 'var(--text-2)' }}>{label}</span>
             ) : null}
           </span>
         )
@@ -601,7 +601,7 @@ export function RecordsPage(props: Props) {
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <Space wrap>
               <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: '#666' }}>场站</span>
+                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>场站</span>
                 <StationSelect
                   settings={props.settings}
                   value={data.stationId}
@@ -617,7 +617,7 @@ export function RecordsPage(props: Props) {
                 />
               </Space>
               <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: '#666' }}>装置</span>
+                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>装置</span>
                 <LinkSelect
                   settings={props.settings}
                   stationId={data.stationId}
@@ -635,7 +635,7 @@ export function RecordsPage(props: Props) {
                 />
               </Space>
               <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: '#666' }}>业务类型</span>
+                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>业务类型</span>
                 <BusinessTypeSelect
                   settings={props.settings}
                   value={data.businessType}
@@ -653,8 +653,8 @@ export function RecordsPage(props: Props) {
             </Space>
             <Space wrap>
               <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: '#666' }}>
-                  数据类型 <span style={{ color: '#ff4d4f' }}>*</span>
+                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>
+                  数据类型 <span style={{ color: 'var(--danger)' }}>*</span>
                 </span>
                 <PointTypeSelect
                   value={data.pointType}
@@ -664,7 +664,7 @@ export function RecordsPage(props: Props) {
                 />
               </Space>
               <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: '#666' }}>点位（可多选，不选则查该类型全部）</span>
+                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>点位（可多选，不选则查该类型全部）</span>
                 <PointSelect
                   settings={props.settings}
                   stationId={data.stationId}
@@ -691,7 +691,7 @@ export function RecordsPage(props: Props) {
                 onChange={(start, end) => updateTimeRange(tabId, start, end)}
               />
               <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: '#666' }}>传送原因（可多选）</span>
+                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>传送原因（可多选）</span>
                 <Select
                   mode="multiple"
                   allowClear
@@ -709,7 +709,7 @@ export function RecordsPage(props: Props) {
               </Space>
               {isSinglePoint && (
                 <Space direction="vertical" size={2}>
-                  <span style={{ fontSize: 13, color: '#666' }}>主值</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-2)' }}>主值</span>
                   <Select
                     value={data.boolMatch}
                     onChange={(value) => patchFilter(tabId, { boolMatch: value as BoolMatch })}
@@ -724,7 +724,7 @@ export function RecordsPage(props: Props) {
               )}
               {supportsRange && (
                 <Space direction="vertical" size={2}>
-                  <span style={{ fontSize: 13, color: '#666' }}>主值条件（按落库原始值，空值不限）</span>
+                  <span style={{ fontSize: 13, color: 'var(--text-2)' }}>主值条件（按落库原始值，空值不限）</span>
                   <Space wrap size={8}>
                     <Space.Compact>
                       <Select
@@ -763,12 +763,12 @@ export function RecordsPage(props: Props) {
                       />
                     </Space.Compact>
                   </Space>
-                  {rangeError && <span style={{ color: '#ff4d4f', fontSize: 12 }}>{rangeError}</span>}
+                  {rangeError && <span style={{ color: 'var(--danger)', fontSize: 12 }}>{rangeError}</span>}
                 </Space>
               )}
             </Space>
             {data.pointType !== undefined && data.pointIds.length === 0 && (
-              <span style={{ color: '#d48806', fontSize: 13 }}>
+              <span style={{ color: 'var(--warn)', fontSize: 13 }}>
                 未选择点位：将按当前场站/装置/业务类型过滤后查询该类型的全部点位，建议缩小时间范围。
               </span>
             )}
@@ -821,7 +821,7 @@ export function RecordsPage(props: Props) {
                 { label: '200条/页', value: 200 },
               ]}
             />
-            <span style={{ color: '#666' }}>
+            <span style={{ color: 'var(--text-2)' }}>
               第 {data.page + 1} 页 · 本页 {data.records.length} 条
             </span>
           </Space>
@@ -847,11 +847,11 @@ export function RecordsPage(props: Props) {
   }
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
-          <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
             每个 Tab 是一组独立查询条件：先选场站/装置/业务类型和数据类型，可指定多个点位或查询该类型下全部点位；支持主值三态/开闭区间筛选与时间游标分页。
           </p>
         </div>
@@ -863,7 +863,7 @@ export function RecordsPage(props: Props) {
       {/* 多 Tab 展示 */}
       {activeTabs.length === 0 ? (
         <Card>
-          <div style={{ textAlign: 'center', padding: '60px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-3)' }}>
             <p style={{ fontSize: 16, marginBottom: 8 }}>新增 Tab 开始查询</p>
             <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件：场站 + 装置 + 业务类型 + 数据类型 + 点位集合 + 时间范围 + 主值过滤</p>
           </div>
@@ -879,7 +879,7 @@ export function RecordsPage(props: Props) {
             const pointType = data?.pointType
             const known = pointType !== undefined
             const baseLabel = known ? pointTypeLabel(pointType) : '待选类型'
-            const color = known ? pointTypeColor(pointType) : '#bfbfbf'
+            const color = known ? pointTypeColor(pointType) : 'var(--text-3)'
 
             // 计算同类型 Tab 序号
             const sameTypeTabs = activeTabs.filter(t => tabData.get(t.id)?.pointType === pointType)
@@ -898,7 +898,7 @@ export function RecordsPage(props: Props) {
                     </Tag>
                   )}
                   <CloseOutlined
-                    style={{ marginLeft: 8, fontSize: 12, color: '#999' }}
+                    style={{ marginLeft: 8, fontSize: 12, color: 'var(--text-3)' }}
                     onClick={(e: React.MouseEvent) => {
                       e.stopPropagation()
                       removeTab(tabInfo.id)
@@ -935,7 +935,7 @@ export function RecordsPage(props: Props) {
                 复制 JSON
               </Button>
             </div>
-            <pre style={{ background: '#f5f5f5', padding: '16px', borderRadius: '4px', overflow: 'auto', maxHeight: '600px' }}>
+            <pre style={{ background: 'var(--bg-hover)', padding: '16px', borderRadius: '4px', overflow: 'auto', maxHeight: '600px' }}>
               {JSON.stringify(formatDetailForDisplay(selected), null, 2)}
             </pre>
           </div>

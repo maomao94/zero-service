@@ -79,8 +79,8 @@ export function TimeSeriesChart({ points, height = 300 }: Props) {
       <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" role="img" aria-label="时间序列曲线">
         <defs>
           <linearGradient id="ts-area" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0e7490" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#0e7490" stopOpacity="0.02" />
+            <stop offset="0%" style={{ stopColor: 'var(--accent)' }} stopOpacity="0.28" />
+            <stop offset="100%" style={{ stopColor: 'var(--accent)' }} stopOpacity="0.02" />
           </linearGradient>
         </defs>
         {geometry.ticks.map((tick) => (
