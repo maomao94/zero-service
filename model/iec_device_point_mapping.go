@@ -375,6 +375,57 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	return mappings, result.Total, nil
 }
 
+// FindByPointIDs 按点位 ID 批量查询映射；单次上限由调用方控制（<=200）。
+func (s *DevicePointMappingStore) FindByPointIDs(ctx context.Context, pointIDs []string) ([]IecDevicePointMapping, error) {
+	if len(pointIDs) == 0 {
+		return []IecDevicePointMapping{}, nil
+	}
+	var mappings []IecDevicePointMapping
+	if err := s.db.WithContext(ctx).Where("point_id IN ?", pointIDs).Find(&mappings).Error; err != nil {
+		return nil, err
+	}
+	return mappings, nil
+}
+
+// HasPointsByBusinessType 判断业务类型下是否仍存在关联点位。
+// 使用 LIMIT 1 走 idx_iec_device_point_mapping_business_type 索引，只判断存在性，不做全量 COUNT。
+func (s *DevicePointMappingStore) HasPointsByBusinessType(ctx context.Context, businessType string) (bool, error) {
+	if businessType == "" {
+		return false, nil
+	}
+	var pointIDs []string
+	if err := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Select("point_id").
+		Where("business_type = ?", businessType).
+		Limit(1).
+		Find(&pointIDs).Error; err != nil {
+		return false, err
+	}
+	return len(pointIDs) > 0, nil
+}
+
+// BatchUpdateByPointIDs 按场站 + 点位 ID 批量更新映射字段（基础数据库维护）。
+// 仅允许更新绑定相关字段：device_id / business_type / update_user。
+func (s *DevicePointMappingStore) BatchUpdateByPointIDs(ctx context.Context, station string, pointIDs []string, updates map[string]any) (int64, error) {
+	if station == "" || len(pointIDs) == 0 || len(updates) == 0 {
+		return 0, nil
+	}
+	allowed := map[string]bool{"device_id": true, "business_type": true, "update_user": true}
+	filtered := make(map[string]any, len(updates))
+	for k, v := range updates {
+		if allowed[k] {
+			filtered[k] = v
+		}
+	}
+	if len(filtered) == 0 {
+		return 0, nil
+	}
+	res := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Where("station = ? AND point_id IN ?", station, pointIDs).
+		Updates(filtered)
+	return res.RowsAffected, res.Error
+}
+
 // StationStat 站点目录聚合：装置数与点位数（关系库口径）。
 type StationStat struct {
 	StationId  string `gorm:"column:station_id" json:"station_id"`

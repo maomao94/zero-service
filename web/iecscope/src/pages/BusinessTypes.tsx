@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import { Card, Button, Input, Space, Modal, Form, Tag, message, Radio, Tooltip } from 'antd'
-import { PlusOutlined, ReloadOutlined, ExclamationCircleOutlined } from '@ant-design/icons'
+import { PlusOutlined, ReloadOutlined, ExclamationCircleOutlined, LinkOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import { UNASSIGNED_CODE } from '../lib/format'
 import type { Settings } from '../lib/api'
-import { ResizableTable } from '../components'
+import type { PointBindTarget } from '../lib/pointBinding'
+import { PointBindingDrawer, ResizableTable } from '../components'
 
 interface BusinessTypeItem {
   code: string
@@ -25,6 +26,8 @@ export function BusinessTypesPage(props: Props) {
   const [filterStatus, setFilterStatus] = useState<'all' | 'enabled' | 'disabled'>('enabled')
   const [modalVisible, setModalVisible] = useState(false)
   const [form] = Form.useForm()
+  // 关联点位抽屉：按业务类型绑定/解绑点位
+  const [bindTarget, setBindTarget] = useState<PointBindTarget | null>(null)
 
   // 加载业务类型列表
   async function loadList() {
@@ -75,7 +78,7 @@ export function BusinessTypesPage(props: Props) {
         <div>
           <p>即将停用业务类型：<code style={{ color: '#1890ff' }}>{record.code}</code> ({record.name})</p>
           <p style={{ color: '#ff4d4f', marginTop: 8 }}>
-            停用后，该业务类型将在新增点位时不可选。已有点位不受影响。
+            停用前请先解绑该业务类型下的全部关联点位，否则无法停用；停用后新增点位时不可选择该业务类型。
           </p>
         </div>
       ),
@@ -187,7 +190,7 @@ export function BusinessTypesPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 120,
+      width: 220,
       render: (_, record) => {
         const isReserved = record.code === UNASSIGNED_CODE
         const button = (
@@ -202,12 +205,22 @@ export function BusinessTypesPage(props: Props) {
           </Button>
         )
 
-        return isReserved ? (
-          <Tooltip title="保留业务类型，不可修改状态">
+        if (isReserved) {
+          return <Tooltip title="保留业务类型，不可修改状态">{button}</Tooltip>
+        }
+        return (
+          <Space size={4}>
             {button}
-          </Tooltip>
-        ) : (
-          button
+            <Button
+              size="small"
+              type="link"
+              icon={<LinkOutlined />}
+              style={{ paddingInline: 4 }}
+              onClick={() => setBindTarget({ type: 'businessType', code: record.code, name: record.name })}
+            >
+              关联点位
+            </Button>
+          </Space>
         )
       },
     },
@@ -334,6 +347,15 @@ export function BusinessTypesPage(props: Props) {
           </Form.Item>
         </Form>
       </Modal>
+
+      {/* 关联点位抽屉：按业务类型绑定/解绑点位 */}
+      <PointBindingDrawer
+        settings={props.settings}
+        target={bindTarget}
+        open={!!bindTarget}
+        onClose={() => setBindTarget(null)}
+        onChanged={() => void loadList()}
+      />
 
       {/* 样式支持 */}
       <style>{`

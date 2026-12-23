@@ -6,7 +6,8 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { CreateExportTaskRes, DeviceItem, PointMappingItem } from '../types'
 import { LedgerType, pointTypeLabel } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, PointBindingDrawer, ResizableTable } from '../components'
+import type { PointBindTarget } from '../lib/pointBinding'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -61,6 +62,9 @@ export function DevicesPage(props: Props) {
   const [devicePointsPageNum, setDevicePointsPageNum] = useState(1)
   const [devicePointsPageSize, setDevicePointsPageSize] = useState(20)
   const [pointDetailRecord, setPointDetailRecord] = useState<PointMappingItem | null>(null)
+
+  // 关联点位抽屉（绑定/解绑点位）
+  const [bindTarget, setBindTarget] = useState<PointBindTarget | null>(null)
 
   // 查询设备列表（常规分页）
   async function queryDevices(page: number, size: number, overrides: DeviceQueryOverrides = {}) {
@@ -170,6 +174,17 @@ export function DevicesPage(props: Props) {
     }
   }
 
+  // 打开关联点位抽屉，从设备侧管理绑定/解绑点位
+  function openPointBindingDrawer(device: DeviceItem) {
+    setBindTarget({
+      type: 'device',
+      stationId: device.stationId,
+      deviceId: device.deviceId,
+      deviceName: device.deviceName,
+      deptCode: device.deptCode,
+    })
+  }
+
   // 打开设备详情弹窗
   function showDeviceDetails(device: DeviceItem) {
     setCurrentDevice(device)
@@ -222,7 +237,7 @@ export function DevicesPage(props: Props) {
     if (record.pointCount > 0) {
       Modal.warning({
         title: '无法删除',
-        content: `设备 ${record.deviceId} 下还有 ${record.pointCount} 个关联点位，请先在「点位管理」中解绑后再删除。`,
+        content: `设备 ${record.deviceId} 下还有 ${record.pointCount} 个关联点位，请先点击「关联点位数」进入「关联点位」解绑后再删除。`,
         okText: '知道了',
       })
       return
@@ -357,7 +372,21 @@ export function DevicesPage(props: Props) {
       key: 'pointCount',
       width: 120,
       align: 'right',
-      render: (val) => (val != null ? Number(val).toLocaleString() : '-'),
+      render: (val, record) =>
+        val != null ? (
+          <Tooltip title="点击管理关联点位">
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto' }}
+              onClick={() => openPointBindingDrawer(record)}
+            >
+              {Number(val).toLocaleString()}
+            </Button>
+          </Tooltip>
+        ) : (
+          '-'
+        ),
     },
     {
       title: '创建时间',
@@ -721,6 +750,15 @@ export function DevicesPage(props: Props) {
         record={pointDetailRecord}
         onClose={() => setPointDetailRecord(null)}
         businessTypeLabel={businessTypeLabel}
+      />
+
+      {/* 关联点位抽屉：查看/绑定/解绑设备下点位 */}
+      <PointBindingDrawer
+        settings={props.settings}
+        target={bindTarget}
+        open={!!bindTarget}
+        onClose={() => setBindTarget(null)}
+        onChanged={() => void queryDevices(pageNum, pageSize)}
       />
     </div>
   )

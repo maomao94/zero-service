@@ -142,6 +142,30 @@ func (s *IecCallerServer) DeletePointMapping(ctx context.Context, in *ieccaller.
 	return l.DeletePointMapping(in)
 }
 
+// 点位映射维护：批量绑定点位到设备（同场站、单次最多 200 个，仅未绑定设备的点位可绑定）
+func (s *IecCallerServer) BindDevicePoints(ctx context.Context, in *ieccaller.BindDevicePointsReq) (*ieccaller.BindDevicePointsRes, error) {
+	l := logic.NewBindDevicePointsLogic(ctx, s.svcCtx)
+	return l.BindDevicePoints(in)
+}
+
+// 点位映射维护：批量解绑设备下的点位（同场站、单次最多 200 个）
+func (s *IecCallerServer) UnbindDevicePoints(ctx context.Context, in *ieccaller.UnbindDevicePointsReq) (*ieccaller.UnbindDevicePointsRes, error) {
+	l := logic.NewUnbindDevicePointsLogic(ctx, s.svcCtx)
+	return l.UnbindDevicePoints(in)
+}
+
+// 点位映射维护：批量绑定点位到业务类型（同场站、单次最多 200 个，仅未绑定业务类型的点位可绑定）
+func (s *IecCallerServer) BindBusinessTypePoints(ctx context.Context, in *ieccaller.BindBusinessTypePointsReq) (*ieccaller.BindBusinessTypePointsRes, error) {
+	l := logic.NewBindBusinessTypePointsLogic(ctx, s.svcCtx)
+	return l.BindBusinessTypePoints(in)
+}
+
+// 点位映射维护：批量解绑业务类型下的点位（同场站、单次最多 200 个）
+func (s *IecCallerServer) UnbindBusinessTypePoints(ctx context.Context, in *ieccaller.UnbindBusinessTypePointsReq) (*ieccaller.UnbindBusinessTypePointsRes, error) {
+	l := logic.NewUnbindBusinessTypePointsLogic(ctx, s.svcCtx)
+	return l.UnbindBusinessTypePoints(in)
+}
+
 // 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 func (s *IecCallerServer) ListTypeCh(ctx context.Context, in *ieccaller.ListTypeChReq) (*ieccaller.ListTypeChRes, error) {
 	l := logic.NewListTypeChLogic(ctx, s.svcCtx)

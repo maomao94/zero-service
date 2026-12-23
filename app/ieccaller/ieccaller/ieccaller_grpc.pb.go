@@ -39,6 +39,10 @@ const (
 	IecCaller_CreatePointMapping_FullMethodName          = "/ieccaller.IecCaller/CreatePointMapping"
 	IecCaller_UpdatePointMapping_FullMethodName          = "/ieccaller.IecCaller/UpdatePointMapping"
 	IecCaller_DeletePointMapping_FullMethodName          = "/ieccaller.IecCaller/DeletePointMapping"
+	IecCaller_BindDevicePoints_FullMethodName            = "/ieccaller.IecCaller/BindDevicePoints"
+	IecCaller_UnbindDevicePoints_FullMethodName          = "/ieccaller.IecCaller/UnbindDevicePoints"
+	IecCaller_BindBusinessTypePoints_FullMethodName      = "/ieccaller.IecCaller/BindBusinessTypePoints"
+	IecCaller_UnbindBusinessTypePoints_FullMethodName    = "/ieccaller.IecCaller/UnbindBusinessTypePoints"
 	IecCaller_ListTypeCh_FullMethodName                  = "/ieccaller.IecCaller/ListTypeCh"
 	IecCaller_ListPointTypeCh_FullMethodName             = "/ieccaller.IecCaller/ListPointTypeCh"
 	IecCaller_ListCotCh_FullMethodName                   = "/ieccaller.IecCaller/ListCotCh"
@@ -98,6 +102,14 @@ type IecCallerClient interface {
 	// 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
 	// 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
 	DeletePointMapping(ctx context.Context, in *DeletePointMappingReq, opts ...grpc.CallOption) (*DeletePointMappingRes, error)
+	// 点位映射维护：批量绑定点位到设备（同场站、单次最多 200 个，仅未绑定设备的点位可绑定）
+	BindDevicePoints(ctx context.Context, in *BindDevicePointsReq, opts ...grpc.CallOption) (*BindDevicePointsRes, error)
+	// 点位映射维护：批量解绑设备下的点位（同场站、单次最多 200 个）
+	UnbindDevicePoints(ctx context.Context, in *UnbindDevicePointsReq, opts ...grpc.CallOption) (*UnbindDevicePointsRes, error)
+	// 点位映射维护：批量绑定点位到业务类型（同场站、单次最多 200 个，仅未绑定业务类型的点位可绑定）
+	BindBusinessTypePoints(ctx context.Context, in *BindBusinessTypePointsReq, opts ...grpc.CallOption) (*BindBusinessTypePointsRes, error)
+	// 点位映射维护：批量解绑业务类型下的点位（同场站、单次最多 200 个）
+	UnbindBusinessTypePoints(ctx context.Context, in *UnbindBusinessTypePointsReq, opts ...grpc.CallOption) (*UnbindBusinessTypePointsRes, error)
 	// 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 	ListTypeCh(ctx context.Context, in *ListTypeChReq, opts ...grpc.CallOption) (*ListTypeChRes, error)
 	// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -330,6 +342,46 @@ func (c *iecCallerClient) DeletePointMapping(ctx context.Context, in *DeletePoin
 	return out, nil
 }
 
+func (c *iecCallerClient) BindDevicePoints(ctx context.Context, in *BindDevicePointsReq, opts ...grpc.CallOption) (*BindDevicePointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BindDevicePointsRes)
+	err := c.cc.Invoke(ctx, IecCaller_BindDevicePoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) UnbindDevicePoints(ctx context.Context, in *UnbindDevicePointsReq, opts ...grpc.CallOption) (*UnbindDevicePointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnbindDevicePointsRes)
+	err := c.cc.Invoke(ctx, IecCaller_UnbindDevicePoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) BindBusinessTypePoints(ctx context.Context, in *BindBusinessTypePointsReq, opts ...grpc.CallOption) (*BindBusinessTypePointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BindBusinessTypePointsRes)
+	err := c.cc.Invoke(ctx, IecCaller_BindBusinessTypePoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecCallerClient) UnbindBusinessTypePoints(ctx context.Context, in *UnbindBusinessTypePointsReq, opts ...grpc.CallOption) (*UnbindBusinessTypePointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnbindBusinessTypePointsRes)
+	err := c.cc.Invoke(ctx, IecCaller_UnbindBusinessTypePoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecCallerClient) ListTypeCh(ctx context.Context, in *ListTypeChReq, opts ...grpc.CallOption) (*ListTypeChRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListTypeChRes)
@@ -486,6 +538,14 @@ type IecCallerServer interface {
 	// 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
 	// 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
 	DeletePointMapping(context.Context, *DeletePointMappingReq) (*DeletePointMappingRes, error)
+	// 点位映射维护：批量绑定点位到设备（同场站、单次最多 200 个，仅未绑定设备的点位可绑定）
+	BindDevicePoints(context.Context, *BindDevicePointsReq) (*BindDevicePointsRes, error)
+	// 点位映射维护：批量解绑设备下的点位（同场站、单次最多 200 个）
+	UnbindDevicePoints(context.Context, *UnbindDevicePointsReq) (*UnbindDevicePointsRes, error)
+	// 点位映射维护：批量绑定点位到业务类型（同场站、单次最多 200 个，仅未绑定业务类型的点位可绑定）
+	BindBusinessTypePoints(context.Context, *BindBusinessTypePointsReq) (*BindBusinessTypePointsRes, error)
+	// 点位映射维护：批量解绑业务类型下的点位（同场站、单次最多 200 个）
+	UnbindBusinessTypePoints(context.Context, *UnbindBusinessTypePointsReq) (*UnbindBusinessTypePointsRes, error)
 	// 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
 	ListTypeCh(context.Context, *ListTypeChReq) (*ListTypeChRes, error)
 	// 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -577,6 +637,18 @@ func (UnimplementedIecCallerServer) UpdatePointMapping(context.Context, *UpdateP
 }
 func (UnimplementedIecCallerServer) DeletePointMapping(context.Context, *DeletePointMappingReq) (*DeletePointMappingRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeletePointMapping not implemented")
+}
+func (UnimplementedIecCallerServer) BindDevicePoints(context.Context, *BindDevicePointsReq) (*BindDevicePointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method BindDevicePoints not implemented")
+}
+func (UnimplementedIecCallerServer) UnbindDevicePoints(context.Context, *UnbindDevicePointsReq) (*UnbindDevicePointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnbindDevicePoints not implemented")
+}
+func (UnimplementedIecCallerServer) BindBusinessTypePoints(context.Context, *BindBusinessTypePointsReq) (*BindBusinessTypePointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method BindBusinessTypePoints not implemented")
+}
+func (UnimplementedIecCallerServer) UnbindBusinessTypePoints(context.Context, *UnbindBusinessTypePointsReq) (*UnbindBusinessTypePointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnbindBusinessTypePoints not implemented")
 }
 func (UnimplementedIecCallerServer) ListTypeCh(context.Context, *ListTypeChReq) (*ListTypeChRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTypeCh not implemented")
@@ -992,6 +1064,78 @@ func _IecCaller_DeletePointMapping_Handler(srv interface{}, ctx context.Context,
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecCaller_BindDevicePoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BindDevicePointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).BindDevicePoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_BindDevicePoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).BindDevicePoints(ctx, req.(*BindDevicePointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_UnbindDevicePoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnbindDevicePointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).UnbindDevicePoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_UnbindDevicePoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).UnbindDevicePoints(ctx, req.(*UnbindDevicePointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_BindBusinessTypePoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BindBusinessTypePointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).BindBusinessTypePoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_BindBusinessTypePoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).BindBusinessTypePoints(ctx, req.(*BindBusinessTypePointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecCaller_UnbindBusinessTypePoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnbindBusinessTypePointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecCallerServer).UnbindBusinessTypePoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecCaller_UnbindBusinessTypePoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecCallerServer).UnbindBusinessTypePoints(ctx, req.(*UnbindBusinessTypePointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecCaller_ListTypeCh_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListTypeChReq)
 	if err := dec(in); err != nil {
@@ -1276,6 +1420,22 @@ var IecCaller_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeletePointMapping",
 			Handler:    _IecCaller_DeletePointMapping_Handler,
+		},
+		{
+			MethodName: "BindDevicePoints",
+			Handler:    _IecCaller_BindDevicePoints_Handler,
+		},
+		{
+			MethodName: "UnbindDevicePoints",
+			Handler:    _IecCaller_UnbindDevicePoints_Handler,
+		},
+		{
+			MethodName: "BindBusinessTypePoints",
+			Handler:    _IecCaller_BindBusinessTypePoints_Handler,
+		},
+		{
+			MethodName: "UnbindBusinessTypePoints",
+			Handler:    _IecCaller_UnbindBusinessTypePoints_Handler,
 		},
 		{
 			MethodName: "ListTypeCh",

@@ -29,6 +29,12 @@ const (
 	MethodIecCallerPageListPointMapping   = "ieccaller.pageListPointMapping"
 	MethodIecCallerClearPointMappingCache = "ieccaller.clearPointMappingCache"
 
+	// 设备通道维护
+	MethodIecCallerBindDevicePoints         = "ieccaller.bindDevicePoints"
+	MethodIecCallerUnbindDevicePoints       = "ieccaller.unbindDevicePoints"
+	MethodIecCallerBindBusinessTypePoints   = "ieccaller.bindBusinessTypePoints"
+	MethodIecCallerUnbindBusinessTypePoints = "ieccaller.unbindBusinessTypePoints"
+
 	// 设备维护
 	MethodIecCallerCreateDevice    = "ieccaller.createDevice"
 	MethodIecCallerUpdateDevice    = "ieccaller.updateDevice"
@@ -71,6 +77,12 @@ func ieccallerRoutes(client ieccaller.IecCallerClient) map[string]Handler {
 		MethodIecCallerQueryPointMappingByKey: relay(client.QueryPointMappingByKey),
 		MethodIecCallerPageListPointMapping:   relay(client.PageListPointMapping),
 		MethodIecCallerClearPointMappingCache: relay(client.ClearPointMappingCache),
+
+		// 点位批量绑定/解绑
+		MethodIecCallerBindDevicePoints:         relay(client.BindDevicePoints),
+		MethodIecCallerUnbindDevicePoints:       relay(client.UnbindDevicePoints),
+		MethodIecCallerBindBusinessTypePoints:   relay(client.BindBusinessTypePoints),
+		MethodIecCallerUnbindBusinessTypePoints: relay(client.UnbindBusinessTypePoints),
 
 		// 设备维护
 		MethodIecCallerCreateDevice:    relay(client.CreateDevice),
