@@ -669,6 +669,7 @@ export function RecordsPage(props: Props) {
                   settings={props.settings}
                   stationId={data.stationId}
                   linkIds={data.linkIds}
+                  pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
                   businessType={data.businessType || undefined}
                   mode="multiple"
                   maxCount={MAX_POINT_IDS}

@@ -50,6 +50,16 @@ interface Props {
 }
 
 type TabKey = 'type' | 'point' | 'consumption' | 'pointConsumption' | 'analog' | 'pointAnalog' | 'count'
+type EnergyTabKey = 'consumption' | 'pointConsumption' | 'analog' | 'pointAnalog'
+
+interface TablePagingState {
+  page: number
+  pageSize: number
+}
+
+function isEnergyTabKey(tab: TabKey): tab is EnergyTabKey {
+  return tab === 'consumption' || tab === 'pointConsumption' || tab === 'analog' || tab === 'pointAnalog'
+}
 
 const TABS: Array<{ label: string; value: TabKey }> = [
   { label: '类型统计', value: 'type' },
@@ -365,6 +375,13 @@ export function StatsPage(props: Props) {
   const [loadingKey, setLoadingKey] = useState('')
   const [loadedInfo, setLoadedInfo] = useState<Partial<Record<TabKey, LoadedInfo>>>({})
   const [pointPageSize, setPointPageSize] = useState(DEFAULT_POINT_PAGE_SIZE)
+  // 累计量/模拟量表格仅渲染当前页切片，避免完整分页数据直接进入 AntD Table。
+  const [energyTablePaging, setEnergyTablePaging] = useState<Record<EnergyTabKey, TablePagingState>>({
+    consumption: { page: 1, pageSize: 50 },
+    pointConsumption: { page: 1, pageSize: 50 },
+    analog: { page: 1, pageSize: 50 },
+    pointAnalog: { page: 1, pageSize: 50 },
+  })
 
   const pagingRef = useRef<Record<string, PagingEntry>>({})
   const requestSeq = useRef(0)
@@ -538,15 +555,16 @@ export function StatsPage(props: Props) {
     }
   }
 
-  // ---------- 累计量/模拟量统计（offset 游标，自动翻完所有分页） ----------
+  // ---------- 累计量/模拟量统计（offset 游标，为完整图表拉全部分页，完成后再一次性渲染） ----------
   async function runEnergyQuery<T>(
-    key: TabKey,
+    key: EnergyTabKey,
     method: string,
     baseParams: Record<string, unknown>,
     setter: (rows: T[]) => void,
   ) {
     const runId = ++requestSeq.current
     setLoadingKey(key)
+    setEnergyTablePaging((prev) => ({ ...prev, [key]: { ...prev[key], page: 1 } }))
     const rows: T[] = []
     let token = ''
     let pages = 0
@@ -560,20 +578,25 @@ export function StatsPage(props: Props) {
         rows.push(...(res.samples ?? []))
         pages += 1
         token = res.nextPageToken ?? ''
-        // 渐进渲染：每翻一页就更新图表，避免长时间白屏。
-        setter([...rows])
-        markLoaded(key, !token, pages, rows.length)
         if (!token) break
       }
       if (runId !== requestSeq.current) return
+      // 完整数据只更新一次，避免每翻一页触发图表与表格整体重算。
+      setter(rows)
+      markLoaded(key, !token, pages, rows.length)
       if (token) {
         message.warning(`已加载 ${rows.length.toLocaleString()} 行，达到后端 ${ENERGY_MAX_ROWS.toLocaleString()} 行上限，图表仅展示已加载部分`)
       } else {
-        message.success(`已加载 ${rows.length.toLocaleString()} 行（${pages} 页）`)
+        message.success(`已加载 ${rows.length.toLocaleString()} 行（${pages} 页），表格按页查看`)
       }
       props.onError('')
     } catch (error) {
-      if (runId === requestSeq.current) showError(error)
+      if (runId !== requestSeq.current) return
+      if (rows.length > 0) {
+        setter(rows)
+        markLoaded(key, false, pages, rows.length)
+      }
+      showError(error)
     } finally {
       if (runId === requestSeq.current) setLoadingKey('')
     }
@@ -951,19 +974,45 @@ export function StatsPage(props: Props) {
       <Tag color="green">完整</Tag>
     )
 
+  const activeEnergyTab = isEnergyTabKey(tab) ? tab : null
+  const activeEnergyPaging = activeEnergyTab ? energyTablePaging[activeEnergyTab] : null
+  const activeEnergyPageCount = activeEnergyPaging ? Math.max(1, Math.ceil(currentRowsCount / activeEnergyPaging.pageSize)) : 0
+  const activeEnergyPage = activeEnergyPaging ? Math.min(activeEnergyPaging.page, activeEnergyPageCount || 1) : 1
+  const activeEnergyPageRowsCount = activeEnergyPaging
+    ? Math.max(0, Math.min(activeEnergyPaging.pageSize, currentRowsCount - (activeEnergyPage - 1) * activeEnergyPaging.pageSize))
+    : 0
+
+  function sliceEnergyRows<T>(key: EnergyTabKey, rows: T[]): T[] {
+    const state = energyTablePaging[key]
+    const pageCount = Math.max(1, Math.ceil(rows.length / state.pageSize))
+    const page = Math.min(state.page, pageCount)
+    return rows.slice((page - 1) * state.pageSize, page * state.pageSize)
+  }
+
+  function setEnergyPage(page: number) {
+    if (!activeEnergyTab || !activeEnergyPaging) return
+    const nextPage = Math.max(1, Math.min(page, activeEnergyPageCount || 1))
+    setEnergyTablePaging((prev) => ({ ...prev, [activeEnergyTab]: { ...prev[activeEnergyTab], page: nextPage } }))
+  }
+
+  function setEnergyPageSize(pageSize: number) {
+    if (!activeEnergyTab) return
+    setEnergyTablePaging((prev) => ({ ...prev, [activeEnergyTab]: { page: 1, pageSize } }))
+  }
+
   const activeTable =
     tab === 'type' ? (
       <ResizableTable columns={typeColumns} dataSource={typeStats} rowKey={(row) => row.pointType} loading={loadingKey === 'type'} pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '点击「开始统计」后展示类型统计' }} scroll={{ x: 900 }} />
     ) : tab === 'point' ? (
       <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={loadingKey === 'point'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
     ) : tab === 'consumption' ? (
-      <ResizableTable columns={consumptionColumns} dataSource={consumption} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('consumption', consumption)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointConsumption' ? (
-      <ResizableTable columns={consumptionColumns} dataSource={consumptionPoint} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointConsumption'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('pointConsumption', consumptionPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointConsumption'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'analog' ? (
-      <ResizableTable columns={analogColumns} dataSource={analog} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('analog', analog)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointAnalog' ? (
-      <ResizableTable columns={analogColumns} dataSource={analogPoint} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `已加载 ${total} 行` }} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('pointAnalog', analogPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : (
       <ResizableTable columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1400 }} />
     )
@@ -973,7 +1022,7 @@ export function StatsPage(props: Props) {
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>统计分析</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          按类型、点位、累计量、模拟量与记录数多维统计；窗口自动适配后端上限，分页统计会自动翻页后再绘图
+          按类型、点位、累计量、模拟量与记录数多维统计；窗口自动适配后端上限，图表拉取完整分页后一次渲染，表格按页查看。
         </p>
       </div>
 
@@ -982,7 +1031,7 @@ export function StatsPage(props: Props) {
         type="info"
         showIcon
         message="统计口径"
-        description="所有统计均限定在所选时间区间内。点位统计的「窗口最新值」与「窗口最近上报」取同一时间窗口内的最后一条记录，不等同于实时快照的全局最新值；累计量/模拟量按「窗口 + 分组」分页，页面会自动加载全部分页，避免图表只画到第一页。"
+        description="所有统计均限定在所选时间区间内。点位统计的「窗口最新值」与「窗口最近上报」取同一时间窗口内的最后一条记录，不等同于实时快照的全局最新值；累计量/模拟量按「窗口 + 分组」分页拉取完整数据用于图表，完成后一次渲染，表格仅展示当前页，避免全量数据直接进入表格。"
       />
 
       <Segmented
@@ -1073,11 +1122,12 @@ export function StatsPage(props: Props) {
                   settings={props.settings}
                   stationId={props.stationId}
                   linkIds={props.linkId ? [props.linkId] : undefined}
+                  pointTypes={tab === 'point' ? [pointTypeStats as PointType] : undefined}
                   value={pointIds}
                   onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                   mode="tags"
                   maxCount={200}
-                  placeholder="选择或输入点位 ID"
+                  placeholder={tab === 'point' ? '选择或输入该类型点位 ID' : '选择或输入点位 ID'}
                   style={{ width: '100%' }}
                 />
               </Col>
@@ -1133,16 +1183,19 @@ export function StatsPage(props: Props) {
           {(tab === 'pointConsumption' || tab === 'pointAnalog') && (
             <Row gutter={[16, 16]}>
               <Col xs={24} md={16} lg={12}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>点位 ID（必填，最多 200 个）</div>
+                <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
+                  点位 ID（必填，最多 200 个{tab === 'pointConsumption' ? '，仅累计量类型' : '，仅当前模拟量类型'}）
+                </div>
                 <PointSelect
                   settings={props.settings}
                   stationId={props.stationId}
                   linkIds={props.linkId ? [props.linkId] : undefined}
+                  pointTypes={tab === 'pointConsumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
                   value={pointIds}
                   onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                   mode="tags"
                   maxCount={200}
-                  placeholder="选择或输入点位 ID"
+                  placeholder={tab === 'pointConsumption' ? '选择或输入累计量点位 ID' : '选择或输入当前类型点位 ID'}
                   style={{ width: '100%' }}
                 />
               </Col>
@@ -1219,11 +1272,12 @@ export function StatsPage(props: Props) {
                     settings={props.settings}
                     stationId={props.stationId}
                     linkIds={props.linkId ? [props.linkId] : undefined}
+                    pointTypes={[pointTypeCount as PointType]}
                     value={pointIds}
                     onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                     mode="tags"
                     maxCount={200}
-                    placeholder="选择或输入点位 ID"
+                    placeholder="选择或输入该类型点位 ID"
                     style={{ width: '100%' }}
                   />
                 </Col>
@@ -1289,7 +1343,7 @@ export function StatsPage(props: Props) {
             type="warning"
             showIcon
             message="统计分页尚未加载完整"
-            description={`当前已加载 ${activeInfo?.rows.toLocaleString()} 行，图表与合计仅覆盖已加载数据。`}
+            description={`当前已加载 ${activeInfo?.rows.toLocaleString()} 行，图表与合计仅覆盖已加载数据；可重新查询或缩小时间范围。`}
           />
         )}
 
@@ -1394,6 +1448,33 @@ export function StatsPage(props: Props) {
           </>
         )}
         {activeTable}
+
+        {activeEnergyTab && activeEnergyPaging && currentRowsCount > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <Space wrap>
+              <Button onClick={() => setEnergyPage(activeEnergyPage - 1)} disabled={activeEnergyPage <= 1 || !!loadingKey}>
+                上一页
+              </Button>
+              <Button onClick={() => setEnergyPage(activeEnergyPage + 1)} disabled={activeEnergyPage >= activeEnergyPageCount || !!loadingKey}>
+                下一页
+              </Button>
+              <Select
+                value={activeEnergyPaging.pageSize}
+                onChange={(size) => setEnergyPageSize(size)}
+                style={{ width: 120 }}
+                options={[
+                  { label: '20条/页', value: 20 },
+                  { label: '50条/页', value: 50 },
+                  { label: '100条/页', value: 100 },
+                  { label: '200条/页', value: 200 },
+                ]}
+              />
+              <span style={{ color: '#666' }}>
+                第 {activeEnergyPage} / {activeEnergyPageCount} 页 · 本页 {activeEnergyPageRowsCount.toLocaleString()} 条 · 共 {currentRowsCount.toLocaleString()} 条（完整数据用于图表）
+              </span>
+            </Space>
+          </div>
+        )}
 
         {tab === 'point' && (
           <div style={{ marginTop: 12 }}>

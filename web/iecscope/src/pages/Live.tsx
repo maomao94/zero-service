@@ -537,10 +537,11 @@ export function LivePage(props: Props) {
               settings={props.settings}
               stationId={props.stationId}
               linkIds={linkIds}
+              pointTypes={[pointType]}
               value={data.pointIds}
               onChange={(val) => patchFilter(tabId, { pointIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
-              placeholder="选择点位（可多选）"
+              placeholder={`选择${pointTypeLabel(pointType)}点位（可多选）`}
               style={{ width: 300 }}
             />
             <DeviceSelect

@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { displayUnassigned } from '../lib/format'
-import type { PointMappingItem } from '../types'
+import type { PointMappingItem, PointType } from '../types'
 import { pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { DetailCard, useDetailCard } from './DetailCard'
@@ -25,6 +25,8 @@ interface PointSelectProps {
   linkIds?: string[]
   deviceIds?: string[]
   businessType?: string
+  /** 点位类型多选过滤；为空表示全部类型。 */
+  pointTypes?: PointType[]
   value?: string | string[]
   onChange?: (value: string | string[]) => void
   mode?: 'multiple' | 'tags'
@@ -70,6 +72,7 @@ export function PointSelect(props: PointSelectProps) {
           linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           deviceIds: props.deviceIds && props.deviceIds.length > 0 ? props.deviceIds : undefined,
           businessType: props.businessType || undefined,
+          pointTypes: props.pointTypes && props.pointTypes.length > 0 ? props.pointTypes : undefined,
           keyword: !exact && trimmed ? trimmed : undefined,
           pointIds: exact && trimmed ? [trimmed] : undefined,
           pageSize: 50,
@@ -114,8 +117,9 @@ export function PointSelect(props: PointSelectProps) {
     }
   }
 
-  // linkIds 是数组，直接放进依赖会因每次渲染的新数组引用导致重复请求，这里用拼接后的字符串做稳定依赖。
+  // 数组 props 放进依赖会因每次渲染的新引用导致重复请求，这里用拼接后的字符串做稳定依赖。
   const linkIdsKey = (props.linkIds ?? []).join(',')
+  const pointTypesKey = (props.pointTypes ?? []).join(',')
   useEffect(() => {
     if (props.stationId) {
       void loadPoints(props.stationId, '', 1, false)
@@ -126,7 +130,7 @@ export function PointSelect(props: PointSelectProps) {
       setPageNum(1)
       setHasMore(false)
     }
-  }, [props.stationId, linkIdsKey, props.deviceIds, props.businessType])
+  }, [props.stationId, linkIdsKey, props.deviceIds, props.businessType, pointTypesKey])
 
   // tags 模式允许手动输入完整点位 ID；搜索关键字不能作为点位值写入，
   // 否则筛选条件里会出现 "2001" 这类非法标签。

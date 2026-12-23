@@ -21,6 +21,7 @@ import type { TableProps } from 'antd'
 import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { PointType } from '../types'
 import type { SeriesPoint } from '../types'
 import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable } from '../components'
 import {
@@ -43,13 +44,13 @@ interface SeriesResult {
   pointId: string
   points: SeriesPoint[]
   nextToken: string
-  capped: boolean
   error: string
 }
 
 interface QuerySnapshot {
   pointType: number
   mode: DownsampleMode
+  pointIds: string[]
   startTime: string
   endTime: string
   downsample?: { interval: string; func: number }
@@ -67,7 +68,6 @@ interface SeriesSummary {
   max: number
   min: number
   valueType: number
-  capped: boolean
   error: string
 }
 
@@ -79,10 +79,10 @@ interface SeriesTableRow {
   valueType: number
 }
 
-// 后端 querySeries 单页上限 10000，这里取 5000 控制单次响应体大小。
-const SERIES_PAGE_SIZE = 5000
-// 前端单点位累计加载上限，避免浏览器内存与图表渲染被超大时间范围拖垮。
-const SERIES_MAX_POINTS = 20000
+// 降采样一次取完整区间：后端 maxSeriesPageSize 与 maxDownsampleWindows 均为 10000。
+const SERIES_DOWNSAMPLE_PAGE_SIZE = 10000
+// 原始数据模式按页查看明细，单页控制在 2000 点，避免多点位时表格与图表过重。
+const SERIES_RAW_PAGE_SIZE = 2000
 // 后端降采样窗口上限。
 const SERIES_MAX_WINDOWS = 10000
 // 自动降采样的目标渲染点数。
@@ -125,13 +125,24 @@ function formatChartValue(value: number, boolSeries: boolean): string {
   return Number(value).toFixed(3)
 }
 
-// mergeSeriesPoints 合并分页数据并按时间升序去重。
-// 游标按微秒推进，正常不会重叠；这里仍以 ts 去重，防止窗口边界抖动造成重复点。
-function mergeSeriesPoints(base: SeriesPoint[], extra: SeriesPoint[]): SeriesPoint[] {
-  const byTs = new Map<string, SeriesPoint>()
-  for (const point of base) byTs.set(point.ts, point)
-  for (const point of extra) byTs.set(point.ts, point)
-  return [...byTs.values()].sort((a, b) => parseTsMs(a.ts) - parseTsMs(b.ts))
+function flattenSeriesRows(results: SeriesResult[], order: 'asc' | 'desc'): SeriesTableRow[] {
+  const rows: SeriesTableRow[] = []
+  for (const result of results) {
+    result.points.forEach((point, index) => {
+      rows.push({
+        key: `${result.pointId}-${point.ts}-${index}`,
+        pointId: result.pointId,
+        ts: point.ts,
+        value: Number(point.value),
+        valueType: point.valueType,
+      })
+    })
+  }
+  rows.sort((a, b) => {
+    const diff = parseTsMs(a.ts) - parseTsMs(b.ts)
+    return order === 'asc' ? diff : -diff
+  })
+  return rows
 }
 
 function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
@@ -162,14 +173,18 @@ export function SeriesPage(props: Props) {
   const [loading, setLoading] = useState(false)
   const [activeTab, setActiveTab] = useState('chart')
   const [tableOrder, setTableOrder] = useState<'asc' | 'desc'>('desc')
+  const [rawPage, setRawPage] = useState(0)
 
   const resultsRef = useRef<SeriesResult[]>([])
+  const rawTokensRef = useRef<Map<string, string[]>>(new Map())
   const requestSeq = useRef(0)
 
   // 条件变更：清空游标与已加载结果，下一次查询从第一页重新开始。
   function resetResults() {
     requestSeq.current += 1
     resultsRef.current = []
+    rawTokensRef.current.clear()
+    setRawPage(0)
     setResults([])
     setSnapshot(null)
     setLoading(false)
@@ -186,7 +201,7 @@ export function SeriesPage(props: Props) {
   const planText = useMemo(() => {
     if (spanMs <= 0) return '开始时间必须早于结束时间'
     if (mode === 'raw') {
-      return `原始数据：按时间正序分页加载，每页 ${SERIES_PAGE_SIZE.toLocaleString()} 点，单点位最多 ${SERIES_MAX_POINTS.toLocaleString()} 点；超出后请改用降采样`
+      return `原始数据：按时间正序分页查看，每页 ${SERIES_RAW_PAGE_SIZE.toLocaleString()} 点，仅展示当前页；长区间趋势请使用降采样`
     }
     if (mode === 'auto') {
       if (!autoPlan) return '无法计算自动降采样窗口，请缩小时间范围'
@@ -208,7 +223,7 @@ export function SeriesPage(props: Props) {
       pointId,
       startTime: snap.startTime,
       endTime: snap.endTime,
-      pageSize: SERIES_PAGE_SIZE,
+      pageSize: snap.mode === 'raw' ? SERIES_RAW_PAGE_SIZE : SERIES_DOWNSAMPLE_PAGE_SIZE,
       pageToken: pageToken || undefined,
       desc: false,
       downsample: snap.downsample,
@@ -244,6 +259,7 @@ export function SeriesPage(props: Props) {
     return {
       pointType,
       mode: runMode,
+      pointIds: [...pointIds],
       startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
       endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
       downsample,
@@ -254,7 +270,7 @@ export function SeriesPage(props: Props) {
 
   function buildPlanText(runMode: DownsampleMode): string {
     if (runMode === 'raw') {
-      return `原始数据：按时间正序分页加载，每页 ${SERIES_PAGE_SIZE.toLocaleString()} 点，单点位最多 ${SERIES_MAX_POINTS.toLocaleString()} 点`
+      return `原始数据：按时间正序分页查看，每页 ${SERIES_RAW_PAGE_SIZE.toLocaleString()} 点，仅展示当前页；长区间趋势请使用降采样`
     }
     if (runMode === 'auto' && autoPlan) {
       return `自动降采样：跨度 ${formatSpan(spanMs)}，窗口 ${autoPlan.interval.label}，每点位约 ${autoPlan.windows.toLocaleString()} 点`
@@ -275,69 +291,38 @@ export function SeriesPage(props: Props) {
 
     const runId = ++requestSeq.current
     setMode(runMode)
+    setActiveTab(runMode === 'raw' ? 'table' : 'chart')
     setLoading(true)
     setSnapshot(snap)
     setTableOrder('desc')
+    setRawPage(0)
     resultsRef.current = []
     setResults([])
+    rawTokensRef.current = new Map(snap.pointIds.map((pointId) => [pointId, ['']]))
 
     try {
       const settled = await Promise.allSettled(
-        pointIds.map(async (pointId) => {
+        snap.pointIds.map(async (pointId) => {
           const res = await fetchSeriesPage(snap, pointId, '')
           return { pointId, points: res.points ?? [], nextPageToken: res.nextPageToken ?? '' }
         }),
       )
       if (runId !== requestSeq.current) return
 
-      let loaded: SeriesResult[] = settled.map((item, index) => {
-        const pointId = pointIds[index]
+      const loaded: SeriesResult[] = settled.map((item, index) => {
+        const pointId = snap.pointIds[index]
         if (item.status === 'rejected') {
-          return { pointId, points: [], nextToken: '', capped: false, error: describeError(item.reason) }
+          return { pointId, points: [], nextToken: '', error: describeError(item.reason) }
         }
         return {
           pointId,
           points: item.value.points,
           nextToken: item.value.nextPageToken,
-          capped: false,
           error: '',
         }
       })
       resultsRef.current = loaded
       setResults(loaded)
-
-      // 原始数据模式按游标自动翻页，直到加载完整或触达单点位上限；每次合并后渐进刷新图表。
-      const maxRounds = Math.ceil(SERIES_MAX_POINTS / SERIES_PAGE_SIZE) + 1
-      for (let round = 0; round < maxRounds; round += 1) {
-        const pending = loaded.filter((item) => item.nextToken && !item.error && !item.capped)
-        if (pending.length === 0) break
-        const more = await Promise.allSettled(
-          pending.map(async (item) => {
-            const res = await fetchSeriesPage(snap, item.pointId, item.nextToken)
-            const merged = mergeSeriesPoints(item.points, res.points ?? [])
-            const capped = merged.length >= SERIES_MAX_POINTS
-            return {
-              ...item,
-              points: capped ? merged.slice(0, SERIES_MAX_POINTS) : merged,
-              nextToken: capped ? '' : (res.nextPageToken ?? ''),
-              capped: item.capped || capped,
-            }
-          }),
-        )
-        if (runId !== requestSeq.current) return
-        const updatedById = new Map<string, SeriesResult>()
-        more.forEach((item, index) => {
-          const pointId = pending[index].pointId
-          if (item.status === 'fulfilled') {
-            updatedById.set(pointId, item.value)
-          } else {
-            updatedById.set(pointId, { ...pending[index], nextToken: '', error: describeError(item.reason) })
-          }
-        })
-        loaded = loaded.map((item) => updatedById.get(item.pointId) ?? item)
-        resultsRef.current = loaded
-        setResults(loaded)
-      }
 
       const failed = loaded.filter((item) => item.error)
       const total = loaded.reduce((sum, item) => sum + item.points.length, 0)
@@ -347,10 +332,83 @@ export function SeriesPage(props: Props) {
         message.error(`查询失败：${errorText}`)
       } else {
         props.onError('')
-        message.success(`已加载 ${loaded.length} 个点位，共 ${total.toLocaleString()} 个数据点`)
+        message.success(
+          runMode === 'raw'
+            ? `已加载 ${loaded.length} 个点位，当前页共 ${total.toLocaleString()} 个数据点`
+            : `已加载 ${loaded.length} 个点位，共 ${total.toLocaleString()} 个数据点`,
+        )
         if (failed.length > 0) {
           message.warning(`${failed.length} 个点位查询失败：${failed[0]?.error}`)
         }
+      }
+    } catch (error) {
+      if (runId !== requestSeq.current) return
+      const errorText = describeError(error)
+      props.onError(errorText)
+      message.error(errorText)
+    } finally {
+      if (runId === requestSeq.current) setLoading(false)
+    }
+  }
+
+  // 原始数据明细翻页：每个点位维护各自的游标栈，翻页只替换当前页数据。
+  async function loadRawPage(targetPage: number) {
+    if (!snapshot || snapshot.mode !== 'raw' || targetPage < 0 || loading) return
+    if (targetPage !== rawPage + 1 && targetPage !== rawPage - 1) return
+
+    const tokens = new Map<string, string>()
+    if (targetPage === rawPage + 1) {
+      for (const result of results) {
+        if (!result.nextToken) continue
+        const stack = rawTokensRef.current.get(result.pointId) ?? ['']
+        stack[targetPage] = result.nextToken
+        rawTokensRef.current.set(result.pointId, stack)
+        tokens.set(result.pointId, result.nextToken)
+      }
+    } else {
+      for (const pointId of snapshot.pointIds) {
+        const stack = rawTokensRef.current.get(pointId) ?? ['']
+        if (stack[targetPage] !== undefined) {
+          tokens.set(pointId, stack[targetPage])
+        }
+      }
+    }
+    if (tokens.size === 0) return
+
+    const runId = ++requestSeq.current
+    setLoading(true)
+    try {
+      const settled = await Promise.allSettled(
+        snapshot.pointIds.map(async (pointId) => {
+          if (!tokens.has(pointId)) {
+            return { pointId, points: [], nextPageToken: '' }
+          }
+          const res = await fetchSeriesPage(snapshot, pointId, tokens.get(pointId) ?? '')
+          return { pointId, points: res.points ?? [], nextPageToken: res.nextPageToken ?? '' }
+        }),
+      )
+      if (runId !== requestSeq.current) return
+
+      const loaded: SeriesResult[] = settled.map((item, index) => {
+        const pointId = snapshot.pointIds[index]
+        if (item.status === 'rejected') {
+          return { pointId, points: [], nextToken: '', error: describeError(item.reason) }
+        }
+        return {
+          pointId,
+          points: item.value.points,
+          nextToken: item.value.nextPageToken,
+          error: '',
+        }
+      })
+      resultsRef.current = loaded
+      setResults(loaded)
+      setRawPage(targetPage)
+      const failed = loaded.filter((item) => item.error)
+      if (failed.length > 0) {
+        message.warning(`${failed.length} 个点位翻页失败：${failed[0]?.error}`)
+      } else {
+        props.onError('')
       }
     } catch (error) {
       if (runId !== requestSeq.current) return
@@ -377,31 +435,16 @@ export function SeriesPage(props: Props) {
         max: values.length > 0 ? Math.max(...values) : 0,
         min: values.length > 0 ? Math.min(...values) : 0,
         valueType: lastPoint?.valueType ?? firstPoint?.valueType ?? 0,
-        capped: result.capped,
         error: result.error,
       }
     })
   }, [results])
 
+  // 数据表格仅在表格 Tab 激活时拍平排序，避免图表视图承担全量表格开销。
   const tableRows = useMemo<SeriesTableRow[]>(() => {
-    const rows: SeriesTableRow[] = []
-    for (const result of results) {
-      result.points.forEach((point, index) => {
-        rows.push({
-          key: `${result.pointId}-${point.ts}-${index}`,
-          pointId: result.pointId,
-          ts: point.ts,
-          value: Number(point.value),
-          valueType: point.valueType,
-        })
-      })
-    }
-    rows.sort((a, b) => {
-      const diff = parseTsMs(a.ts) - parseTsMs(b.ts)
-      return tableOrder === 'asc' ? diff : -diff
-    })
-    return rows
-  }, [results, tableOrder])
+    if (activeTab !== 'table') return []
+    return flattenSeriesRows(results, tableOrder)
+  }, [results, tableOrder, activeTab])
 
   const chartOption = useMemo<EChartsOption>(() => {
     const allBool =
@@ -495,20 +538,14 @@ export function SeriesPage(props: Props) {
       title: '状态',
       key: 'status',
       width: 110,
-      render: (_, row) =>
-        row.error ? (
-          <Tag color="red">失败</Tag>
-        ) : row.capped ? (
-          <Tag color="orange">已截断</Tag>
-        ) : (
-          <Tag color="green">完整</Tag>
-        ),
+      render: (_, row) => (row.error ? <Tag color="red">失败</Tag> : <Tag color="green">当前页</Tag>),
     },
   ]
 
   const totalPoints = summaries.reduce((sum, item) => sum + item.count, 0)
-  const cappedPoints = results.filter((item) => item.capped)
   const failedPoints = results.filter((item) => item.error)
+  const isRawMode = snapshot?.mode === 'raw'
+  const hasRawNext = isRawMode && results.some((item) => item.nextToken)
   const resultSpanMs = snapshot ? Math.max(0, dayjs(snapshot.endTime).diff(dayjs(snapshot.startTime))) : 0
   const modeLabel = snapshot ? (snapshot.mode === 'raw' ? '原始数据' : `${snapshot.mode === 'auto' ? '自动' : '手动'}降采样 · ${snapshot.intervalLabel}`) : '-'
 
@@ -517,15 +554,14 @@ export function SeriesPage(props: Props) {
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>曲线分析</h1>
         <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
-          先选择数据类型，再勾选该类型下的点位；多点位曲线对比，长区间自动降采样，原始数据按游标分页加载。
-          类型不匹配的点位会返回空曲线。
+          先选择场站、装置和数据类型，再勾选该类型下的点位；多点位曲线对比，长区间默认降采样一次取完整曲线，原始数据按页查看明细。
         </p>
       </div>
 
       <Card title="查询条件" style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={6}>
+            <Col xs={24} sm={12} md={8}>
               <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>场站</div>
               <StationSelect
                 settings={props.settings}
@@ -539,7 +575,7 @@ export function SeriesPage(props: Props) {
                 style={{ width: '100%' }}
               />
             </Col>
-            <Col xs={24} sm={12} md={6}>
+            <Col xs={24} sm={12} md={8}>
               <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>装置</div>
               <LinkSelect
                 settings={props.settings}
@@ -555,29 +591,7 @@ export function SeriesPage(props: Props) {
                 style={{ width: '100%' }}
               />
             </Col>
-            <Col xs={24} md={12}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
-                点位（最多 {MAX_COMPARE_POINTS} 个，用于同图对比）
-              </div>
-              <PointSelect
-                settings={props.settings}
-                stationId={stationId}
-                linkIds={linkIds}
-                value={pointIds}
-                onChange={(value) => {
-                  resetResults()
-                  setPointIds(Array.isArray(value) ? value : value ? [value] : [])
-                }}
-                mode="multiple"
-                maxCount={MAX_COMPARE_POINTS}
-                placeholder={`选择点位（最多 ${MAX_COMPARE_POINTS} 个）`}
-                style={{ width: '100%' }}
-              />
-            </Col>
-          </Row>
-
-          <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={6}>
+            <Col xs={24} sm={12} md={8}>
               <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
                 数据类型 <span style={{ color: '#ff4d4f' }}>*</span>
               </div>
@@ -589,11 +603,35 @@ export function SeriesPage(props: Props) {
                   // 点位查询按类型定位超表，切换类型后已选点位不再有效。
                   setPointIds([])
                 }}
-                placeholder="先选择数据类型"
+                placeholder="选择数据类型"
                 style={{ width: '100%' }}
               />
             </Col>
-            <Col xs={24} sm={12} md={18}>
+          </Row>
+
+          <Row gutter={[16, 16]}>
+            <Col xs={24} md={8}>
+              <div style={{ marginBottom: 4, fontSize: 13, color: '#666' }}>
+                点位（最多 {MAX_COMPARE_POINTS} 个，用于同图对比）
+              </div>
+              <PointSelect
+                settings={props.settings}
+                stationId={stationId}
+                linkIds={linkIds}
+                pointTypes={pointType === undefined ? undefined : [pointType as PointType]}
+                value={pointIds}
+                onChange={(value) => {
+                  resetResults()
+                  setPointIds(Array.isArray(value) ? value : value ? [value] : [])
+                }}
+                mode="multiple"
+                maxCount={MAX_COMPARE_POINTS}
+                disabled={!stationId || pointType === undefined}
+                placeholder={pointType === undefined ? '先选择数据类型' : !stationId ? '先选择场站' : `选择点位（最多 ${MAX_COMPARE_POINTS} 个）`}
+                style={{ width: '100%' }}
+              />
+            </Col>
+            <Col xs={24} md={16}>
               <TimeRangePicker
                 start={startTime}
                 end={endTime}
@@ -673,7 +711,7 @@ export function SeriesPage(props: Props) {
             <Alert
               type="warning"
               showIcon
-              message="原始数据超过单页上限时按游标自动分页；单点位累计达到上限后会停止，并在结果区提供「改用自动降采样」入口。"
+              message={`原始数据仅展示单页（每页 ${SERIES_RAW_PAGE_SIZE.toLocaleString()} 点），仅提供数据表格与点位汇总，可通过结果区上一页/下一页查看明细；长区间趋势请使用降采样。`}
             />
           )}
         </Space>
@@ -699,7 +737,7 @@ export function SeriesPage(props: Props) {
             </Col>
             <Col xs={12} md={6}>
               <Card>
-                <Statistic title="已加载数据点" value={totalPoints} />
+                <Statistic title={isRawMode ? '本页数据点' : '数据点'} value={totalPoints} />
               </Card>
             </Col>
             <Col xs={12} md={6}>
@@ -714,19 +752,30 @@ export function SeriesPage(props: Props) {
             </Col>
           </Row>
 
-          {cappedPoints.length > 0 && (
-            <Alert
-              style={{ marginBottom: 16 }}
-              type="warning"
-              showIcon
-              message={`${cappedPoints.map((item) => item.pointId).join('、')} 已达到单点位 ${SERIES_MAX_POINTS.toLocaleString()} 点上限`}
-              description="继续分页会截断后续时间的数据。长区间建议改用自动降采样，用聚合窗口覆盖完整跨度。"
-              action={
-                <Button size="small" type="primary" onClick={() => void runQuery('auto')}>
-                  改用自动降采样
+          {isRawMode && (
+            <Card size="small" style={{ marginBottom: 16 }}>
+              <Space wrap>
+                <Button onClick={() => void loadRawPage(rawPage - 1)} loading={loading} disabled={rawPage === 0 || loading}>
+                  上一页
                 </Button>
-              }
-            />
+                <Button onClick={() => void loadRawPage(rawPage + 1)} loading={loading} disabled={!hasRawNext || loading}>
+                  下一页
+                </Button>
+                <span style={{ color: '#666' }}>
+                  第 {rawPage + 1} 页 · 本页 {totalPoints.toLocaleString()} 点{hasRawNext ? ' · 还有更多' : ''}
+                </span>
+                {hasRawNext && (
+                  <Button size="small" type="primary" onClick={() => void runQuery('auto')}>
+                    改用自动降采样
+                  </Button>
+                )}
+              </Space>
+              {hasRawNext && (
+                <div style={{ marginTop: 8, color: '#d48806', fontSize: 13 }}>
+                  当前仅展示原始数据当前页，图表不代表完整时间区间；查看完整趋势请改用降采样。
+                </div>
+              )}
+            </Card>
           )}
 
           {failedPoints.length > 0 && (
@@ -751,7 +800,7 @@ export function SeriesPage(props: Props) {
                     downloadCsv(
                       `series-${dayjs().format('YYYYMMDD-HHmmss')}.csv`,
                       ['点位ID', '时间', '值', '类型'],
-                      tableRows.map((row) => [row.pointId, row.ts, formatValue(row.value, row.valueType), valueTypeLabel(row.valueType)]),
+                      flattenSeriesRows(results, tableOrder).map((row) => [row.pointId, row.ts, formatValue(row.value, row.valueType), valueTypeLabel(row.valueType)]),
                     )
                   }
                 >
@@ -759,27 +808,31 @@ export function SeriesPage(props: Props) {
                 </Button>
               }
               items={[
-                {
-                  key: 'chart',
-                  label: (
-                    <span>
-                      <LineChartOutlined /> 曲线视图
-                    </span>
-                  ),
-                  children: (
-                    <>
-                      <ReactECharts option={chartOption} style={{ height: 520 }} notMerge />
-                      <div style={{ marginTop: 8, color: '#888', fontSize: 12 }}>
-                        {snapshot?.planText}
-                      </div>
-                    </>
-                  ),
-                },
+                ...(snapshot?.mode === 'raw'
+                  ? []
+                  : [
+                      {
+                        key: 'chart',
+                        label: (
+                          <span>
+                            <LineChartOutlined /> 曲线视图
+                          </span>
+                        ),
+                        children: (
+                          <>
+                            <ReactECharts option={chartOption} style={{ height: 520 }} notMerge />
+                            <div style={{ marginTop: 8, color: '#888', fontSize: 12 }}>
+                              {snapshot?.planText}
+                            </div>
+                          </>
+                        ),
+                      },
+                    ]),
                 {
                   key: 'table',
                   label: (
                     <span>
-                      <TableOutlined /> 数据表格（{tableRows.length.toLocaleString()}）
+                      <TableOutlined /> 数据表格（{totalPoints.toLocaleString()}）
                     </span>
                   ),
                   children: (
@@ -794,7 +847,7 @@ export function SeriesPage(props: Props) {
                             { label: '时间正序', value: 'asc' },
                           ]}
                         />
-                        <span style={{ color: '#888', fontSize: 12 }}>表格仅包含已加载数据</span>
+                        <span style={{ color: '#888', fontSize: 12 }}>表格仅包含当前页数据</span>
                       </Space>
                       <ResizableTable
                         columns={tableColumns}
@@ -817,7 +870,7 @@ export function SeriesPage(props: Props) {
                   children: (
                     <>
                       <div style={{ marginBottom: 8, color: '#888', fontSize: 12 }}>
-                        汇总基于已加载数据计算；降采样模式下为聚合点统计，不代表原始采样级极值。
+                        汇总基于当前页数据计算；原始数据多页查看时请逐页查看或改用降采样。
                       </div>
                       <ResizableTable
                         columns={summaryColumns}

@@ -633,6 +633,7 @@ export function PointsPage(props: Props) {
               linkIds={props.linkId ? [props.linkId] : undefined}
               deviceIds={deviceIds}
               businessType={businessType || undefined}
+              pointTypes={pointTypes.length > 0 ? pointTypes : undefined}
               value={pointIds}
               onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
               mode="tags"
