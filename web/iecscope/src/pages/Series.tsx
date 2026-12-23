@@ -21,7 +21,7 @@ import type { TableProps } from 'antd'
 import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { PointType } from '../types'
+import { AggregateFunc, PointType, PointValueType } from '../types'
 import type { SeriesPoint } from '../types'
 import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable } from '../components'
 import {
@@ -107,8 +107,9 @@ function formatValue(value: number, type: number): string {
   return Number(value).toFixed(4)
 }
 
-function formatChartValue(value: number, boolSeries: boolean): string {
+function formatChartValue(value: number, boolSeries: boolean, intSeries = false): string {
   if (boolSeries) return value ? '是' : '否'
+  if (intSeries) return Math.round(value).toLocaleString()
   return Number(value).toFixed(3)
 }
 
@@ -205,7 +206,7 @@ export function SeriesPage(props: Props) {
     pointId: string,
     pageToken: string,
   ): Promise<{ points: SeriesPoint[]; nextPageToken: string }> {
-    return invoke<{ points: SeriesPoint[]; nextPageToken: string }>(props.settings, 'iecscope.querySeries', {
+    const res = await invoke<{ points: SeriesPoint[]; nextPageToken: string }>(props.settings, 'iecscope.querySeries', {
       pointType: snap.pointType,
       pointId,
       startTime: snap.startTime,
@@ -215,6 +216,15 @@ export function SeriesPage(props: Props) {
       desc: false,
       downsample: snap.downsample,
     })
+    const points = res.points ?? []
+    return {
+      // 计数聚合固定为整型；兼容旧版后端未回填 valueType 的情况，避免前端按浮点显示 2.0000。
+      points:
+        snap.downsample?.func === AggregateFunc.COUNT
+          ? points.map((point) => ({ ...point, valueType: PointValueType.INT }))
+          : points,
+      nextPageToken: res.nextPageToken ?? '',
+    }
   }
 
   function buildSnapshot(runMode: DownsampleMode): QuerySnapshot | null {
@@ -420,6 +430,9 @@ export function SeriesPage(props: Props) {
     const boolByName = new Map(
       results.map((result) => [result.pointId, result.points.length > 0 && result.points.every((point) => point.valueType === 1)]),
     )
+    const intByName = new Map(
+      results.map((result) => [result.pointId, result.points.length > 0 && result.points.every((point) => point.valueType === PointValueType.INT)]),
+    )
     const series: any[] = results
       .filter((result) => result.points.length > 0)
       .map((result) => {
@@ -454,7 +467,8 @@ export function SeriesPage(props: Props) {
             const item = raw as { marker?: string; seriesName?: string; value?: [number, number] | number }
             const rawValue = Array.isArray(item.value) ? item.value[1] : item.value
             const isBool = boolByName.get(item.seriesName ?? '') ?? false
-            return `${item.marker ?? ''}${item.seriesName ?? ''}：${formatChartValue(Number(rawValue), isBool)}`
+            const isInt = intByName.get(item.seriesName ?? '') ?? false
+            return `${item.marker ?? ''}${item.seriesName ?? ''}：${formatChartValue(Number(rawValue), isBool, isInt)}`
           })
           return [header, ...lines].join('<br/>')
         },
