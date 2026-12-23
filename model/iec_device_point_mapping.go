@@ -1199,19 +1199,23 @@ func (s *DevicePointMappingStore) CountExport(ctx context.Context, filter Export
 	return count, err
 }
 
-// StreamExport 基于主键 id 游标分批读取点位映射台账，筛选与软删除条件均由 GORM 模型生成。
+// StreamExport 按场站、链路、COA、IOA、业务类型升序分批读取点位映射台账，筛选与软删除条件均由 GORM 模型生成。
+// 使用复合游标翻页，避免 OFFSET 深分页，同时保证导出顺序与现场台账习惯一致。
 func (s *DevicePointMappingStore) StreamExport(ctx context.Context, filter ExportFilter, batchSize int, fn func([]IecDevicePointMapping) error) error {
 	if batchSize <= 0 {
 		batchSize = 1000
 	}
-	lastID := ""
+	var cursor *IecDevicePointMapping
 	for {
 		var rows []IecDevicePointMapping
 		query := s.pointMappingExportQuery(ctx, filter).
-			Order("id ASC").
+			Order("station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC").
 			Limit(batchSize)
-		if lastID != "" {
-			query = query.Where("id > ?", lastID)
+		if cursor != nil {
+			query = query.Where(
+				"(station, link_key, coa, ioa, business_type, id) > (?, ?, ?, ?, ?, ?)",
+				cursor.Station, cursor.LinkKey, cursor.Coa, cursor.Ioa, cursor.BusinessType, cursor.Id,
+			)
 		}
 		if err := query.Find(&rows).Error; err != nil {
 			return err
@@ -1225,6 +1229,6 @@ func (s *DevicePointMappingStore) StreamExport(ctx context.Context, filter Expor
 		if len(rows) < batchSize {
 			return nil
 		}
-		lastID = rows[len(rows)-1].Id
+		cursor = &rows[len(rows)-1]
 	}
 }
