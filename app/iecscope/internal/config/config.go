@@ -21,6 +21,8 @@ type Config struct {
 	Tsdb tsdbx.Config `json:",optional"`
 	// DB 关系库连接配置，必填；设备、点位映射、目录和业务类型字典都依赖关系库。
 	DB gormx.Config
+	// RootPath 文件共享卷根目录，导入导出共用，需与文件下载服务存储根目录指向同一映射卷，默认 /opt/nfs。
+	RootPath string `json:",default=/opt/nfs"`
 	// RawQueryEnabled 是否允许自定义只读 SQL 查询。
 	// 默认关闭；开启后也仅限内部使用，禁止通过开放网关暴露。
 	RawQueryEnabled bool `json:",default=false"`
@@ -35,16 +37,22 @@ type Config struct {
 	GracePeriod time.Duration `json:",default=10s"`
 }
 
+// EffectiveRootPath 返回文件共享卷根目录，空配置时回落到 /opt/nfs。
+func (c Config) EffectiveRootPath() string {
+	if strings.TrimSpace(c.RootPath) == "" {
+		return filex.DefaultRootPath
+	}
+	return strings.TrimSpace(c.RootPath)
+}
+
 // ImportConfig 台账异步导入中心配置。
 type ImportConfig struct {
-	// RootPath 导入文件共享卷根目录，需与文件下载服务存储根目录指向同一映射卷，默认 /opt/nfs。
-	RootPath string `json:",default=/opt/nfs"`
-	// PathPrefix 导入源文件与问题明细文件相对目录前缀，默认 iecscope/tmp/exports。
-	PathPrefix string `json:",default=iecscope/tmp/exports"`
+	// PathPrefix 导入源文件与问题明细文件相对目录前缀，默认 iecscope/tmp/imports。
+	PathPrefix string `json:",default=iecscope/tmp/imports"`
 	// MaxFileBytes 单个台账文件下载大小上限（字节），默认 100 MiB。
 	MaxFileBytes int64 `json:",default=104857600"`
-	// DownloadTimeout 下载台账文件的超时时间。
-	DownloadTimeout time.Duration `json:",default=60s"`
+	// DownloadTimeout 下载台账文件的超时时间，覆盖建连到响应体读取完成，默认 5 分钟。
+	DownloadTimeout time.Duration `json:",default=5m"`
 	// MaxRows 单个台账文件允许的最大数据行数。
 	MaxRows int `json:",default=200000"`
 	// StaleAfter 任务超过该时长未更新（pending/running）则扫描置为失败，默认 24 小时。
@@ -55,18 +63,10 @@ type ImportConfig struct {
 	FileRetention time.Duration `json:",default=168h"`
 }
 
-// EffectiveRootPath 返回导入文件根目录，空配置时回落到 /opt/nfs。
-func (c ImportConfig) EffectiveRootPath() string {
-	if strings.TrimSpace(c.RootPath) == "" {
-		return filex.DefaultRootPath
-	}
-	return strings.TrimSpace(c.RootPath)
-}
-
 // EffectivePathPrefix 返回导入文件相对目录前缀。
 func (c ImportConfig) EffectivePathPrefix() string {
 	if strings.TrimSpace(c.PathPrefix) == "" {
-		return "iecscope/tmp/exports"
+		return "iecscope/tmp/imports"
 	}
 	return strings.TrimSpace(c.PathPrefix)
 }
@@ -79,10 +79,10 @@ func (c ImportConfig) EffectiveMaxFileBytes() int64 {
 	return c.MaxFileBytes
 }
 
-// EffectiveDownloadTimeout 返回下载超时，非法值回落到 60s。
+// EffectiveDownloadTimeout 返回下载超时，非法值回落到 5 分钟。
 func (c ImportConfig) EffectiveDownloadTimeout() time.Duration {
 	if c.DownloadTimeout <= 0 {
-		return 60 * time.Second
+		return 5 * time.Minute
 	}
 	return c.DownloadTimeout
 }
@@ -121,8 +121,6 @@ func (c ImportConfig) EffectiveFileRetention() time.Duration {
 
 // ExportConfig 台账异步导出（下载中心）配置。
 type ExportConfig struct {
-	// RootPath 导出文件根目录，需与文件下载服务的存储根目录指向同一映射卷，默认 /opt/nfs。
-	RootPath string `json:",default=/opt/nfs"`
 	// PathPrefix 导出文件相对目录前缀，默认 iecscope/tmp/exports。
 	PathPrefix string `json:",default=iecscope/tmp/exports"`
 	// MaxRows 单个导出任务允许的最大导出行数，默认 1000000。
@@ -135,14 +133,6 @@ type ExportConfig struct {
 	SweepInterval time.Duration `json:",default=10m"`
 	// FileRetention 导出文件保留时长，超过后后台删除文件并将任务置为 expired，默认 7 天。
 	FileRetention time.Duration `json:",default=168h"`
-}
-
-// EffectiveRootPath 返回导出文件根目录，空配置时回落到 /opt/nfs。
-func (c ExportConfig) EffectiveRootPath() string {
-	if strings.TrimSpace(c.RootPath) == "" {
-		return filex.DefaultRootPath
-	}
-	return strings.TrimSpace(c.RootPath)
 }
 
 // EffectivePathPrefix 返回导出文件相对目录前缀。

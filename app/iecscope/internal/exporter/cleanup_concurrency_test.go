@@ -17,7 +17,6 @@ func TestConcurrentManagersExpireExportFileSafely(t *testing.T) {
 	db := newExporterTestDB(t)
 	root := t.TempDir()
 	cfg := config.ExportConfig{
-		RootPath:      root,
 		PathPrefix:    "iecscope/tmp/exports",
 		SweepInterval: 20 * time.Millisecond,
 		StaleAfter:    time.Hour,
@@ -25,7 +24,7 @@ func TestConcurrentManagersExpireExportFileSafely(t *testing.T) {
 	}
 	store := model.NewIecExportTaskStore(db)
 	for i := 0; i < 2; i++ {
-		manager, err := NewManager(cfg, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db))
+		manager, err := NewManager(cfg, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db))
 		if err != nil {
 			t.Fatalf("NewManager %d: %v", i, err)
 		}

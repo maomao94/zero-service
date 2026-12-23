@@ -34,6 +34,7 @@ var (
 // 每个进程固定单 worker 串行执行导出，避免并发大台账导出同时占用大量内存与关系库连接。
 type Manager struct {
 	cfg          config.ExportConfig
+	rootPath     string
 	store        *model.IecExportTaskStore
 	deviceStore  *model.IecDeviceStore
 	mappingStore *model.DevicePointMappingStore
@@ -47,6 +48,7 @@ type Manager struct {
 // NewManager 创建并启动导出任务 worker。
 func NewManager(
 	cfg config.ExportConfig,
+	rootPath string,
 	store *model.IecExportTaskStore,
 	deviceStore *model.IecDeviceStore,
 	mappingStore *model.DevicePointMappingStore,
@@ -57,6 +59,7 @@ func NewManager(
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
 		cfg:          cfg,
+		rootPath:     rootPath,
 		store:        store,
 		deviceStore:  deviceStore,
 		mappingStore: mappingStore,
@@ -190,7 +193,7 @@ func (m *Manager) expireFiles(ctx context.Context) {
 		taskCtx := logx.ContextWithFields(ctx, logx.Field("task_id", task.Id))
 		if task.FilePath.Valid {
 			if relPath := strings.TrimSpace(task.FilePath.String); relPath != "" {
-				_, fullPath, resolveErr := filex.ResolveStoredPath(m.cfg.EffectiveRootPath(), relPath)
+				_, fullPath, resolveErr := filex.ResolveStoredPath(m.rootPath, relPath)
 				if resolveErr != nil {
 					logx.WithContext(taskCtx).Errorf("resolve expired export file failed: %v", resolveErr)
 					continue
@@ -266,7 +269,7 @@ func (m *Manager) finishTask(logCtx context.Context, taskID string, result model
 	if err := m.store.Finish(finishCtx, taskID, result); err != nil {
 		logx.WithContext(logCtx).Errorf("finish export task failed: %v", err)
 		if result.Status == model.ExportTaskStatusSucceeded && result.FilePath != "" {
-			if _, fullPath, resolveErr := filex.ResolveStoredPath(m.cfg.EffectiveRootPath(), result.FilePath); resolveErr == nil {
+			if _, fullPath, resolveErr := filex.ResolveStoredPath(m.rootPath, result.FilePath); resolveErr == nil {
 				_ = os.Remove(fullPath)
 			}
 		}
@@ -330,7 +333,7 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecExportTask) model.
 		logx.WithContext(ctx).Errorf("build export file path failed: %v", err)
 		return fail("生成导出文件路径失败")
 	}
-	_, fullPath, err := filex.ResolveStoredPath(m.cfg.EffectiveRootPath(), relPath)
+	_, fullPath, err := filex.ResolveStoredPath(m.rootPath, relPath)
 	if err != nil {
 		logx.WithContext(ctx).Errorf("resolve export file path failed: %v", err)
 		return fail("生成导出文件路径失败")

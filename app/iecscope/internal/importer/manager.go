@@ -35,6 +35,7 @@ type PointMappingCacheClearer interface {
 // 每个进程固定单 worker 串行执行大文件台账导入，避免并发导入同时占用大量内存与关系库连接。
 type Manager struct {
 	cfg          config.ImportConfig
+	rootPath     string
 	store        *model.IecImportTaskStore
 	deviceStore  *model.IecDeviceStore
 	mappingStore *model.DevicePointMappingStore
@@ -58,6 +59,7 @@ type cacheClearJob struct {
 // NewManager 创建并启动导入任务 worker。
 func NewManager(
 	cfg config.ImportConfig,
+	rootPath string,
 	store *model.IecImportTaskStore,
 	deviceStore *model.IecDeviceStore,
 	mappingStore *model.DevicePointMappingStore,
@@ -73,6 +75,7 @@ func NewManager(
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{
 		cfg:          cfg,
+		rootPath:     rootPath,
 		store:        store,
 		deviceStore:  deviceStore,
 		mappingStore: mappingStore,
@@ -233,7 +236,7 @@ func (m *Manager) prepareLedgerSourceFile(ctx context.Context, task *model.IecIm
 		return "", downloadFailureMessage(archiveErr)
 	}
 	if updateErr := m.store.UpdateSourceFilePath(ctx, task.Id, relPath); updateErr != nil {
-		_ = removeImportStoredFile(m.cfg.EffectiveRootPath(), relPath)
+		_ = removeImportStoredFile(m.rootPath, relPath)
 		logx.WithContext(ctx).Errorf("update import source file path failed: %v", updateErr)
 		return "", "保存导入源文件信息失败，请稍后重试或联系管理员"
 	}
@@ -270,7 +273,7 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 	maxRows := m.cfg.EffectiveMaxRows()
 	progress := newProgressUpdater(m.store, task.Id)
 	defer progress.Close()
-	errorFile, err := newImportErrorWriter(m.cfg, task.LedgerType, task.Id)
+	errorFile, err := newImportErrorWriter(m.rootPath, m.cfg, task.LedgerType, task.Id)
 	if err != nil {
 		logx.WithContext(ctx).Errorf("init import error file failed: %v", err)
 		return fail("初始化问题明细文件失败")

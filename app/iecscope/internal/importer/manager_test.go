@@ -15,6 +15,7 @@ import (
 
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/iecscope/internal/config"
+	"zero-service/common/carbonx"
 	"zero-service/common/filex"
 	"zero-service/common/gormx"
 	"zero-service/common/iec104/util"
@@ -85,10 +86,9 @@ func TestManagerSweepMarksStaleTasksFailed(t *testing.T) {
 	}
 
 	manager, err := NewManager(config.ImportConfig{
-		RootPath:      t.TempDir(),
 		StaleAfter:    time.Hour,
 		SweepInterval: 20 * time.Millisecond,
-	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, t.TempDir(), taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -150,14 +150,13 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 		return model.NullableString(strings.TrimPrefix(httpPath, "/"))
 	}
 	cfg := config.ImportConfig{
-		RootPath:        root,
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
 		StaleAfter:      time.Hour,
 	}
-	manager, err := NewManager(cfg, taskStore, deviceStore, mappingStore, nil)
+	manager, err := NewManager(cfg, root, taskStore, deviceStore, mappingStore, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -269,7 +268,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	if finished.Status != model.ImportTaskStatusSucceeded || finished.Total != 2 || finished.Created != 1 || finished.Ignored != 1 || !finished.ErrorFilePath.Valid {
 		t.Fatalf("missing device task = %+v", finished)
 	}
-	if !strings.HasPrefix(finished.ErrorFilePath.String, "iecscope/test/import/import-errors/") || !strings.HasSuffix(finished.ErrorFilePath.String, "-error.xlsx") {
+	if !strings.HasPrefix(finished.ErrorFilePath.String, "iecscope/test/import/") || !strings.HasSuffix(finished.ErrorFilePath.String, "-error.xlsx") {
 		t.Fatalf("error file path = %q", finished.ErrorFilePath.String)
 	}
 	if finished.FileUrl != server.URL+"/point-missing-device.csv?ticket=secret-fail" || strings.Contains(finished.ErrorMessage.String, "secret-fail") {
@@ -395,12 +394,11 @@ func TestManagerArchivesSourceToMountedVolume(t *testing.T) {
 	defer server.Close()
 	root := t.TempDir()
 	manager, err := NewManager(config.ImportConfig{
-		RootPath:        root,
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -426,7 +424,7 @@ func TestManagerArchivesSourceToMountedVolume(t *testing.T) {
 	if requests.Load() != 1 {
 		t.Fatalf("first download requests = %d, want 1", requests.Load())
 	}
-	if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/import-sources/") || !strings.HasSuffix(finished.SourceFilePath.String, ".csv") {
+	if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/") || !strings.HasSuffix(finished.SourceFilePath.String, "-source.csv") {
 		t.Fatalf("sourceFilePath = %q", finished.SourceFilePath.String)
 	}
 	_, archivedFull, err := filex.ResolveStoredPath(root, finished.SourceFilePath.String)
@@ -500,12 +498,11 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 	deviceSource := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n")
 	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,装置业务键,COA,IOA\nS1,link-1,1,101\n")
 	manager, err := NewManager(config.ImportConfig{
-		RootPath:        root,
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), clearer)
+	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), clearer)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -612,12 +609,11 @@ func TestManagerClearsCacheAsyncWithoutBlockingTaskFinish(t *testing.T) {
 	root := t.TempDir()
 	sourcePath := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n")
 	manager, err := NewManager(config.ImportConfig{
-		RootPath:        root,
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), clearer)
+	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), clearer)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -666,20 +662,12 @@ func TestManagerKeepsCommittedRowsWhenErrorFileSaveFails(t *testing.T) {
 	}))
 	defer server.Close()
 	root := t.TempDir()
-	blockedDir := filepath.Join(root, "iecscope", "test", "import")
-	if err := os.MkdirAll(blockedDir, 0o755); err != nil {
-		t.Fatalf("mkdir blocked parent: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(blockedDir, "import-errors"), []byte("x"), 0o644); err != nil {
-		t.Fatalf("write blocking error path file: %v", err)
-	}
 	manager, err := NewManager(config.ImportConfig{
-		RootPath:        root,
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -693,6 +681,10 @@ func TestManagerKeepsCommittedRowsWhenErrorFileSaveFails(t *testing.T) {
 	}
 	if err := taskStore.Create(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
+	}
+	blockedErrorPath := filepath.Join(root, filepath.FromSlash("iecscope/test/import"), carbonx.NowDateCompact(), task.Id+"-error.xlsx")
+	if err := os.MkdirAll(blockedErrorPath, 0o755); err != nil {
+		t.Fatalf("mkdir blocking error path: %v", err)
 	}
 	manager.Enqueue(task.Id)
 	finished := waitImportTask(t, taskStore, task.Id)

@@ -665,7 +665,7 @@ func TestIecImportTaskStoreLifecycle(t *testing.T) {
 		Created:       2,
 		Updated:       1,
 		Ignored:       1,
-		ErrorFilePath: "iecscope/tmp/import-errors/20261221/task-error.xlsx",
+		ErrorFilePath: "iecscope/tmp/imports/20261221/task-error.xlsx",
 	}); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
@@ -679,7 +679,7 @@ func TestIecImportTaskStoreLifecycle(t *testing.T) {
 	}
 	if finished.Status != ImportTaskStatusSucceeded || finished.FileUrl != "http://example.com/ledger.csv" ||
 		finished.SourceFilePath.String != "app_1/ledger/20261221/ledger.csv" || !finished.SourceFilePath.Valid || finished.Total != 3 || finished.Ignored != 1 ||
-		finished.ErrorFilePath.String != "iecscope/tmp/import-errors/20261221/task-error.xlsx" || !finished.ErrorFilePath.Valid || !finished.FinishedAt.Valid {
+		finished.ErrorFilePath.String != "iecscope/tmp/imports/20261221/task-error.xlsx" || !finished.ErrorFilePath.Valid || !finished.FinishedAt.Valid {
 		t.Fatalf("finished task = %+v", finished)
 	}
 	tasks, total, err := store.List(ctx, ImportTaskFilter{LedgerType: ImportLedgerTypePoint}, 1, 10)

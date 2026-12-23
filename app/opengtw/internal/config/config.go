@@ -37,7 +37,7 @@ type FileConfig struct {
 	// DownloadUrl 是下载地址前缀，可配置为相对路径或完整外网 URL。
 	DownloadUrl string `json:",default=/v1/file/download"`
 	// SharedDownloadPrefixes 允许跨应用申请下载地址的公共目录前缀；
-	// 为空时默认允许 iecscope/tmp/exports（台账导出临时目录）与 iecscope/import-sources（外部导入源文件归档目录）。
+	// 为空时默认允许 iecscope/tmp/exports（台账导出临时目录）与 iecscope/tmp/imports（台账导入临时目录）。
 	SharedDownloadPrefixes []string `json:",optional"`
 }
 
@@ -80,7 +80,7 @@ func (c FileConfig) EffectiveDownloadUrl() string {
 }
 
 // DefaultSharedDownloadPrefixes 是默认允许跨应用申请下载的公共目录前缀。
-var defaultSharedDownloadPrefixes = []string{"iecscope/tmp/exports", "iecscope/import-sources"}
+var defaultSharedDownloadPrefixes = []string{"iecscope/tmp/exports", "iecscope/tmp/imports"}
 
 // EffectiveSharedDownloadPrefixes 返回允许跨应用申请下载的公共目录前缀。
 func (c FileConfig) EffectiveSharedDownloadPrefixes() []string {

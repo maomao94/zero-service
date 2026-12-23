@@ -34,18 +34,17 @@ func newExportLogicTestContext(t *testing.T) (*svc.ServiceContext, *model.IecExp
 	deviceStore := model.NewIecDeviceStore(db)
 	mappingStore := model.NewDevicePointMappingStore(db)
 	manager, err := exporter.NewManager(config.ExportConfig{
-		RootPath:      root,
 		PathPrefix:    "iecscope/tmp/exports",
 		BatchSize:     2,
 		MaxRows:       1000,
 		FileRetention: time.Hour,
-	}, store, deviceStore, mappingStore)
+	}, root, store, deviceStore, mappingStore)
 	if err != nil {
 		t.Fatalf("exporter.NewManager: %v", err)
 	}
 	t.Cleanup(manager.Stop)
 	return &svc.ServiceContext{
-		Config:                  config.Config{Export: config.ExportConfig{RootPath: root}},
+		Config:                  config.Config{RootPath: root, Export: config.ExportConfig{PathPrefix: "iecscope/tmp/exports"}},
 		ExportTaskStore:         store,
 		ExportManager:           manager,
 		IecDeviceStore:          deviceStore,
@@ -91,7 +90,7 @@ func TestCreateExportTaskRunsAsyncWithoutAppID(t *testing.T) {
 			if !strings.HasPrefix(finished.FilePath.String, "iecscope/tmp/exports/") {
 				t.Fatalf("filePath = %q", finished.FilePath.String)
 			}
-			_, fullPath, resolveErr := filex.ResolveStoredPath(svcCtx.Config.Export.RootPath, finished.FilePath.String)
+			_, fullPath, resolveErr := filex.ResolveStoredPath(svcCtx.Config.RootPath, finished.FilePath.String)
 			if resolveErr != nil {
 				t.Fatalf("resolve export path: %v", resolveErr)
 			}

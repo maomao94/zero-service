@@ -26,12 +26,11 @@ func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
 	root := t.TempDir()
 	store := model.NewIecImportTaskStore(db)
 	manager, err := NewManager(config.ImportConfig{
-		RootPath:      root,
-		PathPrefix:    "iecscope/tmp/exports",
+		PathPrefix:    "iecscope/tmp/imports",
 		FileRetention: time.Hour,
 		SweepInterval: 20 * time.Millisecond,
 		StaleAfter:    time.Hour,
-	}, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -52,8 +51,8 @@ func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
 		}
 		return fullPath
 	}
-	expiredError := "app_123/iecscope/tmp/import-errors/20261221/old-error.xlsx"
-	expiredSource := "iecscope/import-sources/20261221/old-source.csv"
+	expiredError := "iecscope/tmp/imports/20261221/old-task-error.xlsx"
+	expiredSource := "iecscope/tmp/imports/20261221/old-task-source.csv"
 	expiredErrorFull := writeFile(expiredError)
 	expiredSourceFull := writeFile(expiredSource)
 	expiredTask := &model.IecImportTask{
@@ -67,7 +66,7 @@ func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
 	if err := store.Create(ctx, expiredTask); err != nil {
 		t.Fatalf("create expired task: %v", err)
 	}
-	freshError := "app_123/iecscope/tmp/import-errors/20261221/fresh-error.xlsx"
+	freshError := "iecscope/tmp/imports/20261221/fresh-task-error.xlsx"
 	freshErrorFull := writeFile(freshError)
 	freshTask := &model.IecImportTask{
 		LedgerType:    model.ImportLedgerTypePoint,
@@ -119,21 +118,20 @@ func TestConcurrentManagersCleanupExpiredImportSourceSafely(t *testing.T) {
 	root := t.TempDir()
 	store := model.NewIecImportTaskStore(db)
 	cfg := config.ImportConfig{
-		RootPath:      root,
-		PathPrefix:    "iecscope/tmp/exports",
+		PathPrefix:    "iecscope/tmp/imports",
 		FileRetention: time.Hour,
 		SweepInterval: 20 * time.Millisecond,
 		StaleAfter:    time.Hour,
 	}
 	for i := 0; i < 2; i++ {
-		manager, err := NewManager(cfg, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+		manager, err := NewManager(cfg, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 		if err != nil {
 			t.Fatalf("NewManager %d: %v", i, err)
 		}
 		t.Cleanup(manager.Stop)
 	}
 	ctx := context.Background()
-	sourcePath := "iecscope/tmp/exports/import-sources/20261221/expired-task.csv"
+	sourcePath := "iecscope/tmp/imports/20261221/expired-task-source.csv"
 	_, sourceFull, err := filex.ResolveStoredPath(root, sourcePath)
 	if err != nil {
 		t.Fatalf("resolve source: %v", err)

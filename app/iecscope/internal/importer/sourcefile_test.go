@@ -38,12 +38,11 @@ func TestManagerArchivesImportSourceToSharedVolume(t *testing.T) {
 	root := t.TempDir()
 	store := model.NewIecImportTaskStore(db)
 	manager, err := NewManager(config.ImportConfig{
-		RootPath:        root,
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -81,7 +80,7 @@ func TestManagerArchivesImportSourceToSharedVolume(t *testing.T) {
 	if finished.Status != model.ImportTaskStatusSucceeded || finished.Created != 1 {
 		t.Fatalf("finished task = %+v", finished)
 	}
-	if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/import-sources/") || !strings.HasSuffix(finished.SourceFilePath.String, ".csv") {
+	if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/") || !strings.HasSuffix(finished.SourceFilePath.String, "-source.csv") {
 		t.Fatalf("sourceFilePath = %q", finished.SourceFilePath.String)
 	}
 	if finished.FileUrl != external.URL+"/bucket/ext-device.csv?signature=oss-secret" {
