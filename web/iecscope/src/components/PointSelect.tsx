@@ -4,7 +4,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { displayUnassigned } from '../lib/format'
 import type { PointMappingItem, PointType } from '../types'
-import { pointTypeLabel } from '../types'
+import { pointTypeColor, pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { DetailCard, useDetailCard } from './DetailCard'
 import { TagOverflowPopover } from './TagOverflowPopover'
@@ -244,17 +244,28 @@ export function PointSelect(props: PointSelectProps) {
               }}
               onMouseLeave={detailCard.scheduleHide}
             >
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 600,
-                  lineHeight: '18px',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {p.pointId}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    flexShrink: 0,
+                    background: p.pointType ? pointTypeColor(p.pointType) : '#bfbfbf',
+                  }}
+                />
+                <span
+                  style={{
+                    fontSize: 13,
+                    fontWeight: 600,
+                    lineHeight: '18px',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {p.pointId}
+                </span>
               </div>
               {p.pointName ? (
                 <div
@@ -268,7 +279,8 @@ export function PointSelect(props: PointSelectProps) {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  点位名称：{p.pointName}
+                  <span style={{ color: '#ad6800', fontWeight: 500 }}>点位名称：</span>
+                  {p.pointName}
                 </div>
               ) : null}
               <div
@@ -278,11 +290,14 @@ export function PointSelect(props: PointSelectProps) {
                   gap: '2px 12px',
                   fontSize: 11,
                   lineHeight: '16px',
-                  color: '#8c8c8c',
                 }}
               >
-                <span>站点：{p.stationId}</span>
-                <span>装置：{p.linkKey}</span>
+                <span style={{ color: '#722ed1' }}>
+                  站点：<span style={{ color: '#595959' }}>{p.stationId}</span>
+                </span>
+                <span style={{ color: '#1677ff' }}>
+                  装置：<span style={{ color: '#595959' }}>{p.linkKey}</span>
+                </span>
               </div>
             </div>
           )
