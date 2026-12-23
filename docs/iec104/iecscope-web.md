@@ -22,6 +22,8 @@
 - 本地开发：`cd web/iecscope && npm run dev`，默认 `http://127.0.0.1:5183`，`/v1` 代理到测试网关；
 - 生产/测试访问地址由部署环境的 nginx 决定，例如 `http://<nginx-host>:<port>/`。
 
+界面基于 Ant Design 6 与 `@tanstack/react-query` 重构：基础控件统一使用开源组件，左侧为固定导航栏，顶部保留已打开页面的横向标签，左下角提供「深色 / 暗淡 / 浅色」三套主题切换（保存在当前浏览器 `localStorage`）。技术约定与组件分层见 [`web/iecscope/README.md`](../../web/iecscope/README.md)，控件规范见 [`FRONTEND_CONTROLS_SPEC.md`](../../web/iecscope/FRONTEND_CONTROLS_SPEC.md)。
+
 ## 2. 首次连接
 
 首次打开或凭据失效时显示连接页，需要填写：
@@ -36,7 +38,7 @@
 点击「连接数据平台」后，页面会先调用 `iecscope.getDataDictionary` 验证凭据、签名和网络，成功后才进入监控界面。构建时也可以通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET`、`VITE_APP_SIGN_KEY` 预置，避免每台机器手工填写。
 
 <div align="center">
-  <img src="../images/iecscope/connect-screen.png" alt="IEC 104 监控平台连接页：网关地址、应用标识与应用密钥" style="max-width: 72%; height: auto;" />
+  <img src="../images/iecscope/connect-screen.png" alt="IEC 104 监控平台连接页：网关地址、应用标识、应用密钥与签名密钥" style="max-width: 72%; height: auto;" />
 </div>
 
 > 截图中的网关地址、App ID 与 Secret 均为占位示例，不要提交真实凭据。
@@ -65,7 +67,7 @@
 | SQL 管理器 | 只读 SQL、对象树、表结构、执行历史 | `queryRaw`、`listTables`、`describeTable` |
 | 数据字典 | 点位类型、ASDU、品质、状态、命令枚举 | `getDataDictionary` |
 
-打开过的页面会在顶部保留为横向标签，关闭前切换回来不会丢失查询条件和结果；中键或标签上的 × 可关闭单个标签。
+打开过的页面会在顶部保留为横向标签，关闭前切换回来不会丢失查询条件和结果；中键或标签上的 × 可关闭单个标签。侧栏底部的主题切换支持「深色 / 暗淡 / 浅色」三套主题，切换后立即生效并持久化到当前浏览器。
 
 ## 4. 状态概览与目录
 
