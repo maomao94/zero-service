@@ -16,7 +16,7 @@ import (
 	xerrors "github.com/zeromicro/x/errors"
 )
 
-// 批量申请文件临时下载地址（Basic 鉴权，单项失败不影响整批，单次最多 100 条）
+// 批量申请文件临时下载地址（Basic + 可选签名，单项失败不影响整批，单次最多 100 条）
 func FileDownloadUrlBatchHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req types.FileDownloadUrlBatchRequest

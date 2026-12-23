@@ -121,7 +121,7 @@ func TestFileUploadAndDownloadWithTicket(t *testing.T) {
 
 func doDownloadUrlRequest(t *testing.T, svcCtx *svc.ServiceContext, appID, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	body, _ := json.Marshal(types.FileDownloadUrlRequest{Path: path})
+	body, _ := json.Marshal(types.FileDownloadUrlRequest{Path: path, Timestamp: time.Now().UnixMilli(), Nonce: "test-nonce"})
 	req := httptest.NewRequest(http.MethodPost, "/v1/file/download-url", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if appID != "" {
@@ -134,7 +134,7 @@ func doDownloadUrlRequest(t *testing.T, svcCtx *svc.ServiceContext, appID, path 
 
 func doBatchDownloadUrlRequest(t *testing.T, svcCtx *svc.ServiceContext, appID string, paths []string) *httptest.ResponseRecorder {
 	t.Helper()
-	body, _ := json.Marshal(types.FileDownloadUrlBatchRequest{Paths: paths})
+	body, _ := json.Marshal(types.FileDownloadUrlBatchRequest{Paths: paths, Timestamp: time.Now().UnixMilli(), Nonce: "test-nonce"})
 	req := httptest.NewRequest(http.MethodPost, "/v1/file/download-url/batch", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if appID != "" {
