@@ -94,9 +94,8 @@ func TestBuildBatchUpdateByIDSQLForDialects(t *testing.T) {
 		{
 			name:    "mysql",
 			dialect: batchUpdateDialectMySQL,
-			wantSQL: "UPDATE `demo` AS `t` JOIN (SELECT ? AS `id`, ? AS `name`, ? AS `count` " +
-				"UNION ALL SELECT ?, ?, ?) AS `v` ON `t`.`id` = `v`.`id` " +
-				"SET `t`.`name` = `v`.`name`, `t`.`count` = `v`.`count`, `t`.`update_time` = ?",
+			wantSQL: "UPDATE `demo` AS `t` JOIN (VALUES ROW(?, ?, ?), ROW(?, ?, ?)) AS `v` (`id`, `name`, `count`) " +
+				"ON `t`.`id` = `v`.`id` SET `t`.`name` = `v`.`name`, `t`.`count` = `v`.`count`, `t`.`update_time` = ?",
 			wantArg: []any{"id1", "n1", 1, "id2", "n2", 2, "now"},
 		},
 		{

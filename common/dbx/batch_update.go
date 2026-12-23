@@ -52,7 +52,7 @@ func batchUpdateDialectFromName(name string) (batchUpdateDialect, error) {
 // 根据 GORM 方言分发到各数据库支持的批量更新模板：
 //   - PostgreSQL / openGauss / 金仓：UPDATE ... FROM (VALUES ...)
 //   - SQLite：UPDATE ... FROM (SELECT ... UNION ALL ...)
-//   - MySQL：UPDATE ... JOIN (SELECT ... UNION ALL ...)
+//   - MySQL 8.0.19+：UPDATE ... JOIN (VALUES ROW(...), ...) AS v (...)
 //   - 达梦：MERGE INTO ... USING (SELECT ... FROM DUAL UNION ALL ...)
 //
 // SQL 通过 tx.Exec 执行，保留 GORM 的日志、慢 SQL、链路追踪和参数脱敏配置。
@@ -197,11 +197,7 @@ func buildPostgresBatchUpdateSQL[T any](
 ) string {
 	dialect := batchUpdateDialectPostgres
 	q := dialect.quoteIdent
-	columnNames := make([]string, 0, len(columns)+1)
-	columnNames = append(columnNames, batchUpdateIDColumn)
-	for _, column := range columns {
-		columnNames = append(columnNames, column.Name)
-	}
+	columnNames := batchUpdateColumnNames(columns)
 
 	var sb strings.Builder
 	sb.WriteString("UPDATE ")
@@ -291,16 +287,36 @@ func buildMySQLBatchUpdateSQL[T any](
 ) string {
 	dialect := batchUpdateDialectMySQL
 	q := dialect.quoteIdent
+	columnNames := batchUpdateColumnNames(columns)
 	var sb strings.Builder
 	sb.WriteString("UPDATE ")
 	sb.WriteString(dialect.quoteTable(table))
 	sb.WriteString(" AS ")
 	sb.WriteString(q("t"))
-	sb.WriteString(" JOIN (")
-	writeUnionSelectRows(&sb, dialect, rows, columns, false)
+	sb.WriteString(" JOIN (VALUES ")
+	for i, row := range rows {
+		if i > 0 {
+			sb.WriteString(", ")
+		}
+		sb.WriteString("ROW(")
+		for j := range row {
+			if j > 0 {
+				sb.WriteString(", ")
+			}
+			sb.WriteByte('?')
+		}
+		sb.WriteByte(')')
+	}
 	sb.WriteString(") AS ")
 	sb.WriteString(q("v"))
-	sb.WriteString(" ON ")
+	sb.WriteString(" (")
+	for i, name := range columnNames {
+		if i > 0 {
+			sb.WriteString(", ")
+		}
+		sb.WriteString(q(name))
+	}
+	sb.WriteString(") ON ")
 	sb.WriteString(q("t"))
 	sb.WriteByte('.')
 	sb.WriteString(q(batchUpdateIDColumn))
@@ -343,6 +359,16 @@ func buildDMBatchUpdateSQL[T any](
 	return sb.String()
 }
 
+// batchUpdateColumnNames 返回批量更新派生表的列名，首列为匹配主键 id。
+func batchUpdateColumnNames[T any](columns []BatchUpdateColumn[T]) []string {
+	columnNames := make([]string, 0, len(columns)+1)
+	columnNames = append(columnNames, batchUpdateIDColumn)
+	for _, column := range columns {
+		columnNames = append(columnNames, column.Name)
+	}
+	return columnNames
+}
+
 // writeUnionSelectRows 生成由多行常量组成的派生表查询。
 // 达梦要求每个 SELECT 都带 FROM DUAL；MySQL、SQLite 不需要 FROM。
 func writeUnionSelectRows[T any](
@@ -353,11 +379,7 @@ func writeUnionSelectRows[T any](
 	withFromDual bool,
 ) {
 	q := dialect.quoteIdent
-	columnNames := make([]string, 0, len(columns)+1)
-	columnNames = append(columnNames, batchUpdateIDColumn)
-	for _, column := range columns {
-		columnNames = append(columnNames, column.Name)
-	}
+	columnNames := batchUpdateColumnNames(columns)
 	for i, row := range rows {
 		if i > 0 {
 			sb.WriteString(" UNION ALL ")
