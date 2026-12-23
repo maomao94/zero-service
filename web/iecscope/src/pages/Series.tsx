@@ -21,7 +21,7 @@ import type { TableProps } from 'antd'
 import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { AggregateFunc, PointType, PointValueType } from '../types'
+import { AggregateFunc, PointType, PointValueType, resolvePointValueType } from '../types'
 import type { SeriesPoint } from '../types'
 import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable } from '../components'
 import {
@@ -217,12 +217,15 @@ export function SeriesPage(props: Props) {
       downsample: snap.downsample,
     })
     const points = res.points ?? []
+    const isCount = snap.downsample?.func === AggregateFunc.COUNT
     return {
-      // 计数聚合固定为整型；兼容旧版后端未回填 valueType 的情况，避免前端按浮点显示 2.0000。
-      points:
-        snap.downsample?.func === AggregateFunc.COUNT
-          ? points.map((point) => ({ ...point, valueType: PointValueType.INT }))
-          : points,
+      // 兼容 protojson 枚举名（POINT_VALUE_TYPE_*）、数值枚举及旧版后端未回填 valueType 的情况。
+      points: points.map((point) => ({
+        ...point,
+        valueType: isCount
+          ? PointValueType.INT
+          : (resolvePointValueType(point.valueType) ?? PointValueType.UNSPECIFIED),
+      })),
       nextPageToken: res.nextPageToken ?? '',
     }
   }

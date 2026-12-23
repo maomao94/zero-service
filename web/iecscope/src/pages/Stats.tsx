@@ -21,7 +21,7 @@ import dayjs from 'dayjs'
 import type { Dayjs } from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { PointType, pointTypeLabel } from '../types'
+import { PointType, pointTypeLabel, resolvePointValueType } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
 import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, EllipsisText, ResizableTable } from '../components'
 import { UNASSIGNED_CODE } from '../lib/format'
@@ -146,9 +146,10 @@ function fmtFixed(value: unknown, digits = 2): string {
   return num(value).toFixed(digits)
 }
 
-function formatPointValue(value: number, type: number): string {
-  if (type === 1) return value ? '是' : '否'
-  if (type === 2) return Math.round(value).toLocaleString()
+function formatPointValue(value: number, type: number | string): string {
+  const resolved = resolvePointValueType(type)
+  if (resolved === 1) return value ? '是' : '否'
+  if (resolved === 2) return Math.round(value).toLocaleString()
   return Number(value).toFixed(3)
 }
 
