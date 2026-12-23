@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
-import { DetailCard, useDetailCard } from './DetailCard'
+import { DetailPopover } from './DetailPopover'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface LinkSelectProps {
@@ -45,7 +45,6 @@ function filterLink(input: string, option?: LinkOption) {
 const LINK_PAGE_SIZE = 20
 
 export function LinkSelect(props: LinkSelectProps) {
-  const detailCard = useDetailCard()
   const [links, setLinks] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)
   const loadingRef = useRef(false)
@@ -153,45 +152,36 @@ export function LinkSelect(props: LinkSelectProps) {
           const link = option.data.link
           const endpoint = linkEndpoint(link)
           return (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
-              onMouseEnter={(event) => {
-                detailCard.show({
-                  rect: event.currentTarget.getBoundingClientRect(),
-                  copyText: linkLabel(link),
-                  copyLabel: '装置业务键',
-                  content: (
-                    <div>
-                      <div><strong>装置业务键：</strong>{link.linkKey}</div>
-                      <div><strong>装置技术标识：</strong>{link.linkId}</div>
-                      <div><strong>所属场站：</strong>{link.stationId}</div>
-                      <div><strong>从站地址：</strong>{endpoint || '暂无'}</div>
-                      <div><strong>点位数：</strong>{link.pointCount}</div>
-                    </div>
-                  ),
-                })
-              }}
-              onMouseLeave={detailCard.scheduleHide}
+            <DetailPopover
+              copyText={linkLabel(link)}
+              copyLabel="装置业务键"
+              content={
+                <div>
+                  <div><strong>装置业务键：</strong>{link.linkKey}</div>
+                  <div><strong>装置技术标识：</strong>{link.linkId}</div>
+                  <div><strong>所属场站：</strong>{link.stationId}</div>
+                  <div><strong>从站地址：</strong>{endpoint || '暂无'}</div>
+                  <div><strong>点位数：</strong>{link.pointCount}</div>
+                </div>
+              }
             >
-              <div>{linkLabel(link)}</div>
-              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  {link.stationId}
-                </Tag>
-                {endpoint && (
-                  <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                    {endpoint}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                <div>{linkLabel(link)}</div>
+                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {endpoint && (
+                    <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                      {endpoint}
+                    </Tag>
+                  )}
+                  <Tag color="orange" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    {link.pointCount} 点位
                   </Tag>
-                )}
-                <Tag color="orange" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  {link.pointCount} 点位
-                </Tag>
+                </div>
               </div>
-            </div>
+            </DetailPopover>
           )
         }}
       />
-      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
     </>
   )
 }

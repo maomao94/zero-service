@@ -36,6 +36,18 @@ func (l *UpdateBusinessTypeStatusLogic) UpdateBusinessTypeStatus(in *ieccaller.U
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "code 不能为空")
 	}
 
+	// 停用前校验：必须保证该业务类型下已无关联点位，需先解绑全部点位。
+	if !in.GetEnabled() {
+		hasPoints, err := l.svcCtx.DevicePointMappingStore.HasPointsByBusinessType(l.ctx, code)
+		if err != nil {
+			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "校验业务类型关联点位失败")
+		}
+		if hasPoints {
+			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ,
+				"业务类型 %s 下仍有关联点位，请先解绑后再停用", code)
+		}
+	}
+
 	// 调用 model 层更新
 	updated, err := store.UpdateEnabled(l.ctx, code, in.GetEnabled())
 	if err != nil {

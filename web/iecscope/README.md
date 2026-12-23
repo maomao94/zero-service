@@ -2,6 +2,15 @@
 
 IEC 104 动环数据的查询、监控与运维前端，对接 `app/iecscope` 与 `app/ieccaller`，经 `app/opengtw` + `app/openapi` 开放网关访问。
 
+## 前端技术底座
+
+- **UI 组件库**：Ant Design 6（`antd`）。表格、选择器、分页、Modal/Drawer、Tag、Badge、Progress、Spin、Skeleton、Alert、Segmented、Typography 等基础控件全部使用开源标准实现，三套主题通过 `ConfigProvider` 主题算法 + `styles.css` 主题变量统一适配。
+- **数据请求库**：`@tanstack/react-query`。全局 `QueryClient` 统一管理请求缓存、去重、竞态、取消与加载/错误状态；接口方法封装仍在 `src/lib/api.ts`。
+- **游标分页**：统一使用 `src/hooks/useCursorQueries.ts` + `src/components/CursorPagination.tsx`。多个 Tab 各自独立游标实例，仅向表格暴露当前页数据；禁止页面重复实现 `requestSeqRef`/游标栈/上一页下一页按钮与每页条数下拉。
+- **图表与图标**：`echarts` / `echarts-for-react`；图标使用 `lucide-react` 与 `@ant-design/icons`。
+- **时间展示口径**：关系库/管理类元数据时间在前端渲染阶段通过 `src/lib/format.ts` 的 `formatDisplayTime` 裁剪到秒级 `yyyy-MM-dd HH:mm:ss`（不改后端返回值）；时序库 `ts` 保持后端原始精度，原样用于展示/排序/图表。
+- **目录约定**：`src/components/` 只保留对 Ant Design 的业务行为薄封装（联动选择、必填时间范围、二次确认弹窗等）；筛选区统一使用 `FilterField` + Ant Design `Row/Col` 栅格布局；`src/hooks/` 放通用状态/分页 hook；`src/lib/` 放请求、主题、格式化工具；`src/pages/` 放页面。基础能力能由开源库直接提供时不再自研。
+
 ## 功能
 
 - 状态概览：站点规模、点位规模、场站点位分布与快捷入口
@@ -29,8 +38,9 @@ IEC 104 动环数据的查询、监控与运维前端，对接 `app/iecscope` �
 
 - 网关地址：留空表示同源，由 nginx 反代 `/v1/` 到 opengtw
 - App ID / App Secret：动环只读应用凭据，仅保存在当前浏览器 localStorage
+- 签名密钥（Sign Key）：网关应用启用 `signRequired` 时必填，用于对 `/v1/gateway` 及文件 JSON 接口（`/v1/file/download-url`、`/v1/file/download-url/batch`）请求做 HMAC-SHA256 签名；`timestamp`、`nonce` 随请求体一同签名并发送；文件上传接口仍仅走 Basic 鉴权
 
-也可在构建时通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET` 预置。
+也可在构建时通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET`、`VITE_APP_SIGN_KEY` 预置。
 
 ## 本地开发
 

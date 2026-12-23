@@ -24,13 +24,13 @@ POST /v1/file/download-url/batch
 GET  /v1/file/download?path=...&ticket=...
 ```
 
-`/v1/file/upload` 使用 Basic 鉴权（即使应用开启了 `signRequired` 也不要求 `X-Sign`，便于 multipart 上传），`multipart/form-data` 中传 `file`，可选 `bizType`（默认 `file`）作为业务类型目录，可选 `ticketTTL`（正整数秒，自定义返回下载地址的票据有效期，不传时使用 `File.TicketTTL`；也可通过查询参数 `ticketTTL` 传入）。文件写入网关映射卷的 `<RootPath>/<appId>/<bizType>/<yyyymmdd>/<uuid><ext>`，返回相对路径 `path` 与带临时票据的下载地址 `url`（以及 `expiresAt`）。`RootPath`、单文件大小上限、票据有效期和下载地址前缀见下方 `File` 配置。
+`/v1/file/upload` 使用仅 Basic 鉴权（即使应用开启了 `signRequired` 也不要求 `X-Sign`，因为 multipart/form-data 无法按 v1 JSON 整包签名协议构造 bodyHash），`multipart/form-data` 中传 `file`，可选 `bizType`（默认 `file`）作为业务类型目录，可选 `ticketTTL`（正整数秒，自定义返回下载地址的票据有效期，不传时使用 `File.TicketTTL`；也可通过查询参数 `ticketTTL` 传入）。文件写入网关映射卷的 `<RootPath>/<appId>/<bizType>/<yyyymmdd>/<uuid><ext>`，返回相对路径 `path` 与带临时票据的下载地址 `url`（以及 `expiresAt`）。`RootPath`、单文件大小上限、票据有效期和下载地址前缀见下方 `File` 配置。
 
 `/v1/file/download` 不校验 Basic，只校验 `ticket` 的签名、有效期及与 `path` 的绑定关系；票据过期或不匹配返回参数错误。下载成功直接返回文件流，失败仍返回统一信封；支持可选查询参数 `filename` 覆盖响应头 `Content-Disposition` 中的下载文件名（会清理路径与控制字符，为空或超过 255 字节时回退存储文件名）。
 
-`/v1/file/download-url` 使用 Basic 鉴权，请求体 `{"path":"<appId>/..."}`；只允许申请当前应用目录内的已存在文件，返回相对路径、带临时票据的下载地址及过期时间。`iecscope` 台账问题明细文件与 `opengtw` 共用 `File.RootPath` 映射卷，前端通过本接口换取临时下载地址。
+`/v1/file/download-url` 使用 Basic 鉴权；应用开启 `signRequired=true` 时复用与 gateway 相同的签名校验，请求体为 `{"path":"<appId>/...","timestamp":...,"nonce":"..."}`，`X-Sign` 的 canonical path 为 `/v1/file/download-url`。只允许申请当前应用目录内的已存在文件，返回相对路径、带临时票据的下载地址及过期时间。`iecscope` 台账问题明细文件与 `opengtw` 共用 `File.RootPath` 映射卷，前端通过本接口换取临时下载地址。
 
-`/v1/file/download-url/batch` 使用同样的 Basic 鉴权，请求体 `{"paths":["<appId>/...", ...]}`，单次最多 100 条。成功时外层 `code=0`，`items` 与入参顺序一一对应，每项包含原样回显的 `path`、成功时的 `url`/`expiresAt`，失败时的非 0 `code`/`msg`；单项失败不影响其它项，同一批次的 `expiresAt` 相同。
+`/v1/file/download-url/batch` 使用同样的 Basic + 可选签名鉴权，请求体 `{"paths":["<appId>/...", ...],"timestamp":...,"nonce":"..."}`，`X-Sign` 的 canonical path 为 `/v1/file/download-url/batch`，单次最多 100 条。成功时外层 `code=0`，`items` 与入参顺序一一对应，每项包含原样回显的 `path`、成功时的 `url`/`expiresAt`，失败时的非 0 `code`/`msg`；单项失败不影响其它项，同一批次的 `expiresAt` 相同。
 
 ```json
 {
@@ -48,7 +48,7 @@ GET  /v1/file/download?path=...&ticket=...
 
 业务错误统一 HTTP 200，结果看 `code`；所有响应带 `X-Request-Id`。响应体的 `tid` 回显请求体中的业务请求号，请求未传时省略；它不写入响应头。`X-Request-Id` 只描述单次 HTTP 请求，由中间件生成或复用请求头，与 body 中的业务请求号 `tid` 无关；`tid` 原样转发给下游，并在响应体中回显。
 
-应用签名为按应用配置的可选能力。`signRequired=false` 时沿用 Basic 鉴权；启用后请求需要携带 `X-Sign: v1:<hex>` 头，`timestamp`/`nonce` 放在 body 中，签名覆盖原始 body 字节，`data` 保持 JSON 对象。规则与示例见 [`docs/open-api/signature.md`](../../docs/open-api/signature.md)。
+应用签名为按应用配置的可选能力。`signRequired=false` 时沿用 Basic 鉴权；启用后 `/v1/gateway`、`/v1/file/download-url`、`/v1/file/download-url/batch` 等 JSON 接口需要携带 `X-Sign: v1:<hex>` 头，`timestamp`/`nonce` 放在 body 中，签名覆盖原始 body 字节；multipart 上传 `/v1/file/upload` 仍仅校验 Basic。规则与示例见 [`docs/open-api/signature.md`](../../docs/open-api/signature.md)。
 
 ### 管理面
 

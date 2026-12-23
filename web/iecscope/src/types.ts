@@ -1192,6 +1192,22 @@ export function resolvePointType(value: PointType | string | number | undefined)
   return value === 0 ? undefined : (value as PointType)
 }
 
+export function resolvePointValueType(
+  value: PointValueType | string | number | undefined,
+): PointValueType | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value === 'number') return Number.isNaN(value) ? undefined : (value as PointValueType)
+  const normalized = value.trim().toUpperCase()
+  if (normalized === '' || normalized === 'POINT_VALUE_TYPE_UNSPECIFIED' || normalized === 'UNSPECIFIED') {
+    return PointValueType.UNSPECIFIED
+  }
+  if (normalized === 'POINT_VALUE_TYPE_BOOL' || normalized === 'BOOL') return PointValueType.BOOL
+  if (normalized === 'POINT_VALUE_TYPE_INT' || normalized === 'INT' || normalized === 'INTEGER') return PointValueType.INT
+  if (normalized === 'POINT_VALUE_TYPE_FLOAT' || normalized === 'FLOAT' || normalized === 'DOUBLE') return PointValueType.FLOAT
+  const n = Number(value)
+  return Number.isNaN(n) ? undefined : (n as PointValueType)
+}
+
 export function pointTypeLabel(value?: PointType | string | number): string {
   if (value === 0 || value === '0' || value === 'POINT_TYPE_UNSPECIFIED') return '未指定'
   const resolved = resolvePointType(value)

@@ -20,7 +20,10 @@ import (
 )
 
 const (
-	devicePointMappingCacheExpiration = 24 * time.Hour
+	// devicePointMappingCacheExpiration 点位映射缓存有效期。
+	// 使用较短 TTL 作为最终一致性兜底：即使某次本地清理或集群广播丢失，
+	// 陈旧映射最多保留一个 TTL，过期后下次访问自动回源关系库刷新。
+	devicePointMappingCacheExpiration = 5 * time.Minute
 	pointMappingCacheKeyPrefix        = "pm:"
 )
 
@@ -36,14 +39,14 @@ type IecDevicePointMapping struct {
 	UpdateUser string `gorm:"column:update_user;size:64;default:'';comment:更新人" json:"update_user"`
 	DeptCode   string `gorm:"column:dept_code;size:64;default:'';comment:机构code" json:"dept_code"`
 
-	Station      string `gorm:"column:station;size:64;not null;index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;comment:业务站点标识，必填，仅用于筛选" json:"station"`
-	LinkKey      string `gorm:"column:link_key;size:64;not null;index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;comment:链路业务键，必填，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
+	Station      string `gorm:"column:station;size:64;not null;index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;index:idx_iec_device_point_mapping_export_order,priority:1;comment:业务站点标识，必填，仅用于筛选" json:"station"`
+	LinkKey      string `gorm:"column:link_key;size:64;not null;index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;index:idx_iec_device_point_mapping_export_order,priority:2;comment:链路业务键，必填，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
 	LinkId       string `gorm:"column:link_id;size:64;not null;uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;index:idx_iec_device_point_mapping_station_binding,priority:3;comment:链路技术标识，必填，由 link_key 派生：h + base36(link_key)" json:"link_id"`
 	PointId      string `gorm:"column:point_id;size:80;not null;uniqueIndex:uk_iec_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
-	Coa          int    `gorm:"column:coa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:2;comment:与 TDengine coa 对应" json:"coa"`
-	Ioa          int    `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;comment:与 TDengine ioa 对应" json:"ioa"`
+	Coa          int    `gorm:"column:coa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:2;index:idx_iec_device_point_mapping_export_order,priority:3;comment:与 TDengine coa 对应" json:"coa"`
+	Ioa          int    `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;index:idx_iec_device_point_mapping_export_order,priority:4;comment:与 TDengine ioa 对应" json:"ioa"`
 	DeviceId     string `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;index:idx_iec_device_point_mapping_station_binding,priority:4;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
-	BusinessType string `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
+	BusinessType string `gorm:"column:business_type;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_business_type;index:idx_iec_device_point_mapping_export_order,priority:5;comment:业务类型编码，关联 iec_business_type.code，未配置时落 __unassigned__" json:"business_type"`
 	// PointType 点位类型，与消息体 pointType 同一套编号；首次 ASDU 到达初始化映射时写入。
 	PointType int `gorm:"column:point_type;not null;default:0;index:idx_iec_device_point_mapping_point_type;comment:点位类型（业务汇总分类），与消息体 pointType 同一套编号，0 表示未指定" json:"point_type"`
 	// PointName 点位名称，通过点位维护接口（UpdatePointMapping）维护。
@@ -368,11 +371,65 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	}
 
 	var mappings []IecDevicePointMapping
-	result, err := gormx.QueryPage(db.Preload("Device").Order("id DESC"), page, pageSize, &mappings)
+	result, err := gormx.QueryPage(
+		db.Preload("Device").Order("station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC"),
+		page, pageSize, &mappings,
+	)
 	if err != nil {
 		return nil, 0, err
 	}
 	return mappings, result.Total, nil
+}
+
+// FindByPointIDs 按点位 ID 批量查询映射；单次上限由调用方控制（<=200）。
+func (s *DevicePointMappingStore) FindByPointIDs(ctx context.Context, pointIDs []string) ([]IecDevicePointMapping, error) {
+	if len(pointIDs) == 0 {
+		return []IecDevicePointMapping{}, nil
+	}
+	var mappings []IecDevicePointMapping
+	if err := s.db.WithContext(ctx).Where("point_id IN ?", pointIDs).Find(&mappings).Error; err != nil {
+		return nil, err
+	}
+	return mappings, nil
+}
+
+// HasPointsByBusinessType 判断业务类型下是否仍存在关联点位。
+// 使用 LIMIT 1 走 idx_iec_device_point_mapping_business_type 索引，只判断存在性，不做全量 COUNT。
+func (s *DevicePointMappingStore) HasPointsByBusinessType(ctx context.Context, businessType string) (bool, error) {
+	if businessType == "" {
+		return false, nil
+	}
+	var pointIDs []string
+	if err := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Select("point_id").
+		Where("business_type = ?", businessType).
+		Limit(1).
+		Find(&pointIDs).Error; err != nil {
+		return false, err
+	}
+	return len(pointIDs) > 0, nil
+}
+
+// BatchUpdateByPointIDs 按场站 + 点位 ID 批量更新映射字段（基础数据库维护）。
+// 仅允许更新绑定相关字段：device_id / business_type / update_user。
+func (s *DevicePointMappingStore) BatchUpdateByPointIDs(ctx context.Context, station string, pointIDs []string, updates map[string]any) (int64, error) {
+	if station == "" || len(pointIDs) == 0 || len(updates) == 0 {
+		return 0, nil
+	}
+	allowed := map[string]bool{"device_id": true, "business_type": true, "update_user": true}
+	filtered := make(map[string]any, len(updates))
+	for k, v := range updates {
+		if allowed[k] {
+			filtered[k] = v
+		}
+	}
+	if len(filtered) == 0 {
+		return 0, nil
+	}
+	res := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+		Where("station = ? AND point_id IN ?", station, pointIDs).
+		Updates(filtered)
+	return res.RowsAffected, res.Error
 }
 
 // StationStat 站点目录聚合：装置数与点位数（关系库口径）。

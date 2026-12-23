@@ -50,6 +50,14 @@ service IecCaller {
   // 点位映射维护：删除（关系库真删除，不删除时序库子表结构与历史数据）
   // 删除后释放业务唯一键，点位后续重新上报时会按首次上报自动重新初始化映射
   rpc DeletePointMapping(DeletePointMappingReq) returns (DeletePointMappingRes);
+  // 点位映射维护：批量绑定点位到设备（同场站、单次最多 200 个，仅未绑定设备的点位可绑定）
+  rpc BindDevicePoints(BindDevicePointsReq) returns (BindDevicePointsRes);
+  // 点位映射维护：批量解绑设备下的点位（同场站、单次最多 200 个）
+  rpc UnbindDevicePoints(UnbindDevicePointsReq) returns (UnbindDevicePointsRes);
+  // 点位映射维护：批量绑定点位到业务类型（同场站、单次最多 200 个，仅未绑定业务类型的点位可绑定）
+  rpc BindBusinessTypePoints(BindBusinessTypePointsReq) returns (BindBusinessTypePointsRes);
+  // 点位映射维护：批量解绑业务类型下的点位（同场站、单次最多 200 个）
+  rpc UnbindBusinessTypePoints(UnbindBusinessTypePointsReq) returns (UnbindBusinessTypePointsRes);
   // 获取全部 ASDU 类型中文映射，业务系统启动时拉取一次并缓存即可
   rpc ListTypeCh(ListTypeChReq) returns (ListTypeChRes);
   // 获取全部业务汇总分类（pointType 维度）中文映射，前端类型下拉/多选用，启动时拉取一次并缓存即可
@@ -577,4 +585,64 @@ message DeletePointMappingReq {
 
 // 点位映射删除响应（空消息，失败直接返回错误）。
 message DeletePointMappingRes {
+}
+
+// ========================================
+// 点位批量绑定/解绑
+// ========================================
+
+// BindDevicePointsReq 批量绑定点位到设备请求。
+message BindDevicePointsReq {
+  // 业务站点标识，必填；设备与点位必须都属于该场站，禁止跨场站绑定。
+  string station = 1 [json_name = "station"];
+  // 业务设备标识，必填；需在该场站存在。
+  string device_id = 2 [json_name = "deviceId"];
+  // 点位 ID 列表，必填，最多 200 个；仅未绑定设备的点位可绑定。
+  repeated string point_ids = 3 [json_name = "pointIds"];
+}
+
+// BindDevicePointsRes 批量绑定点位到设备响应（空消息，失败直接返回错误）。
+message BindDevicePointsRes {
+}
+
+// UnbindDevicePointsReq 批量解绑设备下点位请求。
+message UnbindDevicePointsReq {
+  // 业务站点标识，必填。
+  string station = 1 [json_name = "station"];
+  // 业务设备标识，必填；需在该场站存在。
+  string device_id = 2 [json_name = "deviceId"];
+  // 点位 ID 列表，必填，最多 200 个；需全部当前绑定到该设备。
+  repeated string point_ids = 3 [json_name = "pointIds"];
+}
+
+// UnbindDevicePointsRes 批量解绑设备下点位响应（空消息，失败直接返回错误）。
+message UnbindDevicePointsRes {
+}
+
+// BindBusinessTypePointsReq 批量绑定点位到业务类型请求。
+message BindBusinessTypePointsReq {
+  // 业务站点标识，必填；点位必须属于该场站，禁止跨场站绑定。
+  string station = 1 [json_name = "station"];
+  // 业务类型编码，必填；需已配置且处于启用状态。
+  string business_type = 2 [json_name = "businessType"];
+  // 点位 ID 列表，必填，最多 200 个；仅未绑定业务类型的点位可绑定。
+  repeated string point_ids = 3 [json_name = "pointIds"];
+}
+
+// BindBusinessTypePointsRes 批量绑定点位到业务类型响应（空消息，失败直接返回错误）。
+message BindBusinessTypePointsRes {
+}
+
+// UnbindBusinessTypePointsReq 批量解绑业务类型下点位请求。
+message UnbindBusinessTypePointsReq {
+  // 业务站点标识，必填。
+  string station = 1 [json_name = "station"];
+  // 业务类型编码，必填；需已配置。
+  string business_type = 2 [json_name = "businessType"];
+  // 点位 ID 列表，必填，最多 200 个；需全部当前绑定到该业务类型。
+  repeated string point_ids = 3 [json_name = "pointIds"];
+}
+
+// UnbindBusinessTypePointsRes 批量解绑业务类型下点位响应（空消息，失败直接返回错误）。
+message UnbindBusinessTypePointsRes {
 }

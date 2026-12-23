@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Database, AlertCircle, Eye, EyeOff } from 'lucide-react'
+import { Alert, Button, Card, Input } from 'antd'
+import { Database, Eye, EyeOff } from 'lucide-react'
 import type { Settings } from '../lib/api'
 import { invoke, ApiError, describeError } from '../lib/api'
-import { Card, Field } from '../components/ui'
+import { Field } from '../components/Field'
 
 interface Props {
   settings: Settings
@@ -23,7 +24,9 @@ export function ConnectScreen({ settings, onSave }: Props) {
   const [baseUrl, setBaseUrl] = useState(settings.baseUrl || defaultGateway())
   const [appId, setAppId] = useState(settings.appId)
   const [secret, setSecret] = useState(settings.secret)
+  const [signKey, setSignKey] = useState(settings.signKey)
   const [showSecret, setShowSecret] = useState(false)
+  const [showSignKey, setShowSignKey] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
 
@@ -37,6 +40,10 @@ export function ConnectScreen({ settings, onSave }: Props) {
       setError('请输入应用凭据')
       return
     }
+    if (!signKey.trim()) {
+      setError('请输入签名密钥')
+      return
+    }
 
     // 验证连接
     setConnecting(true)
@@ -46,6 +53,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
       baseUrl: baseUrl.trim(),
       appId: appId.trim(),
       secret: secret.trim(),
+      signKey: signKey.trim(),
     }
 
     try {
@@ -58,6 +66,8 @@ export function ConnectScreen({ settings, onSave }: Props) {
       if (err instanceof ApiError) {
         if (err.code === 100401 || err.code === 130101) {
           setError('应用凭据验证失败，请检查 App ID 和 Secret 是否正确')
+        } else if (err.code === 130006) {
+          setError('签名校验失败，请检查签名密钥是否与当前应用一致')
         } else if (err.code === -1 && err.message.includes('fetch')) {
           setError(`无法连接到网关：${baseUrl}\n请检查网关地址是否正确，以及网络是否可达`)
         } else {
@@ -82,27 +92,21 @@ export function ConnectScreen({ settings, onSave }: Props) {
           <p className="brand-subtitle">站点、装置、点位查询与实时监控</p>
         </div>
 
-        <Card title="">
+        <Card styles={{ body: { padding: 24 } }}>
           <div className="connect-form">
             {error && (
-              <div className="error-box" style={{ marginBottom: '16px' }}>
-                <AlertCircle size={16} />
-                <span style={{ flex: 1, whiteSpace: 'pre-wrap' }}>{error}</span>
-                <button
-                  type="button"
-                  className="button ghost small"
-                  onClick={() => setError('')}
-                  style={{ marginLeft: '8px' }}
-                >
-                  关闭
-                </button>
-              </div>
+              <Alert
+                type="error"
+                showIcon
+                closable
+                message={<span style={{ whiteSpace: 'pre-wrap' }}>{error}</span>}
+                onClose={() => setError('')}
+                style={{ marginBottom: 16 }}
+              />
             )}
 
             <Field label="网关地址" hint="OpenGTW API 网关地址">
-              <input
-                className="text-input"
-                type="text"
+              <Input
                 placeholder="http://hostname:11005"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
@@ -113,9 +117,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
               />
             </Field>
             <Field label="应用标识" hint="Application ID">
-              <input
-                className="text-input"
-                type="text"
+              <Input
                 placeholder="app_xxx"
                 value={appId}
                 onChange={(e) => setAppId(e.target.value)}
@@ -126,40 +128,63 @@ export function ConnectScreen({ settings, onSave }: Props) {
               />
             </Field>
             <Field label="应用密钥" hint="Application Secret">
-              <div className="input-with-toggle">
-                <input
-                  className="text-input"
-                  type={showSecret ? 'text' : 'password'}
-                  placeholder="sec_xxx"
-                  value={secret}
-                  onChange={(e) => setSecret(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSave()
-                  }}
-                  disabled={connecting}
-                />
-                <button
-                  type="button"
-                  className="input-toggle"
-                  aria-label={showSecret ? '隐藏密钥' : '显示密钥'}
-                  title={showSecret ? '隐藏密钥' : '显示密钥'}
-                  onClick={() => setShowSecret((v) => !v)}
-                  disabled={connecting}
-                  tabIndex={-1}
-                >
-                  {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
+              <Input
+                type={showSecret ? 'text' : 'password'}
+                placeholder="sec_xxx"
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleSave()
+                }}
+                disabled={connecting}
+                suffix={
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={showSecret ? '隐藏密钥' : '显示密钥'}
+                    title={showSecret ? '隐藏密钥' : '显示密钥'}
+                    icon={showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                    onClick={() => setShowSecret((v) => !v)}
+                    disabled={connecting}
+                    style={{ marginInlineEnd: -7 }}
+                  />
+                }
+              />
+            </Field>
+            <Field label="签名密钥" hint="网关开启签名校验时使用，用于生成请求签名">
+              <Input
+                type={showSignKey ? 'text' : 'password'}
+                placeholder="sk_xxx"
+                value={signKey}
+                onChange={(e) => setSignKey(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleSave()
+                }}
+                disabled={connecting}
+                suffix={
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={showSignKey ? '隐藏签名密钥' : '显示签名密钥'}
+                    title={showSignKey ? '隐藏签名密钥' : '显示签名密钥'}
+                    icon={showSignKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                    onClick={() => setShowSignKey((v) => !v)}
+                    disabled={connecting}
+                    style={{ marginInlineEnd: -7 }}
+                  />
+                }
+              />
             </Field>
             <div className="connect-action">
-              <button
-                type="button"
-                className="button primary large"
+              <Button
+                type="primary"
+                size="large"
+                block
                 onClick={() => void handleSave()}
-                disabled={connecting}
+                loading={connecting}
               >
-                {connecting ? '正在验证连接…' : '连接数据平台'}
-              </button>
+                连接数据平台
+              </Button>
             </div>
           </div>
         </Card>

@@ -115,14 +115,16 @@ IEC 104 数采平台的 Web 监控与运维界面，经 opengtw + openapi 访问
 
 **功能特性：**
 - 状态概览、场站概览、装置目录（支持下发测试命令与总召唤）
-- 点位映射、设备管理、业务类型维护、清空点位数据、删除点表、清缓存
+- 点位映射、设备管理、业务类型维护、导入中心/下载中心（设备表与点表台账）、清空点位数据、删除点表、清缓存
 - 实时快照、曲线分析、原始记录（多 Tab、多点位、传送原因与主值过滤）
 - 统计分析、存储运维、服务管理（Docker 容器/镜像）、控制指令、SQL 管理器与数据字典
+- 页面标签栏、深色/暗淡/浅色三套主题、连接页支持网关签名密钥（Sign Key）
 
 **技术栈：**
 - React 18 + TypeScript
-- Ant Design
-- ECharts
+- Ant Design 6（统一开源控件底座，`ConfigProvider` 三套主题）
+- `@tanstack/react-query`（请求缓存、竞态与加载状态）
+- ECharts + lucide-react
 - Vite
 
 **端口：** 5183
@@ -233,6 +235,11 @@ npm run dev
 
 **OpenAPI 测试控制台：**
 - `VITE_OPENAPI_BASE_URL`：默认 Base URL，留空表示同源；页面内仍可覆盖
+
+**IEC 104 动环数据台：**
+- `VITE_GATEWAY_URL`：默认网关地址；留空表示同源
+- `VITE_APP_ID` / `VITE_APP_SECRET`：默认应用凭据（仅开发测试预置）
+- `VITE_APP_SIGN_KEY`：默认网关签名密钥（应用开启 `signRequired` 时必填）
 
 ---
 

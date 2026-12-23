@@ -18,7 +18,7 @@
 | 新增一个网关接口 | [网关标准开发流程](./gateway-standard.md) | 操作指南 |
 | 生成代码或加新模块 | [开发指南](./development.md) | 操作指南 |
 | 对接 IEC 104 数据 | [数采平台](./iec104/README.md) | 操作指南 |
-| 查看 IEC 104 监控平台界面 | [监控平台使用指南](./iec104/iecscope-web.md) | 操作指南 |
+| 查看 IEC 104 监控平台界面与主题 | [监控平台使用指南](./iec104/iecscope-web.md) | 操作指南 |
 | 对接开放平台或签名 | [开放 API 网关](./open-api/README.md) · [签名协议](./open-api/signature.md) | 操作指南 |
 | 查端口、错误码、字段 | [端口清单](./service-ports.md) · [错误码规范](./error-codes.md) | 参考 |
 | 理解系统为什么这样分层 | [架构概览](./architecture.md) | 解释 |
@@ -94,7 +94,7 @@
 | Live 会议 | [Live 前端](../web/live/README.md) | 会议大厅、会议室、录制、邀请与本地 Token |
 | SocketIO 测试 | [SocketIO 前端](../web/socketio/README.md) | 连接、消息、房间、事件与底部控制台 |
 | 开放平台控制台 | [OpenAPI 前端](../web/openapi/README.md) | 开放 API 调试、应用管理与错误码速查 |
-| 动环数据台 | [IECScope 前端](../web/iecscope/README.md) | IEC 104 目录、实时快照、曲线、原始记录、统计、点位运维与服务管理，操作说明见[监控平台使用指南](./iec104/iecscope-web.md) |
+| 动环数据台 | [IECScope 前端](../web/iecscope/README.md) | Ant Design 6 + React Query 重构的 IEC 104 控制台：目录、实时快照、曲线、原始记录、统计、点位运维、导入导出中心与服务管理，支持签名网关与深浅主题，操作说明见[监控平台使用指南](./iec104/iecscope-web.md) |
 
 五个项目的组成、构建与验证状态见 [`web/COMPLETION.md`](../web/COMPLETION.md)；各子项目 README 说明本地开发和部署入口。
 LiveKit 界面截图资产位于 [`docs/images/live/`](./images/live/)；截图只用于解释界面，不替代 API 契约。

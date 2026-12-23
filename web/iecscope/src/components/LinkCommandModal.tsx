@@ -231,17 +231,17 @@ export function LinkCommandModal(props: Props) {
       {step === 'confirm' ? (
         <div>
           <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
-            <ExclamationCircleFilled style={{ color: '#faad14', fontSize: 20, marginTop: 2 }} />
+            <ExclamationCircleFilled style={{ color: 'var(--warn)', fontSize: 20, marginTop: 2 }} />
             <div>
               <div style={{ fontSize: 15, fontWeight: 600 }}>确认向该装置下发总召唤？</div>
-              <div style={{ marginTop: 2, color: '#8c8c8c', fontSize: 13 }}>{props.def.detail}</div>
+              <div style={{ marginTop: 2, color: 'var(--text-3)', fontSize: 13 }}>{props.def.detail}</div>
             </div>
           </div>
           <div
             style={{
               padding: '0 16px',
-              background: '#fafafa',
-              border: '1px solid #f0f0f0',
+              background: 'var(--panel-2)',
+              border: '1px solid var(--border)',
               borderRadius: 8,
             }}
           >
@@ -252,10 +252,10 @@ export function LinkCommandModal(props: Props) {
                   display: 'flex',
                   gap: 16,
                   padding: `${index === 0 ? 14 : 11}px 0`,
-                  borderBottom: index < confirmRows.length - 1 ? '1px solid #f0f0f0' : 'none',
+                  borderBottom: index < confirmRows.length - 1 ? '1px solid var(--border)' : 'none',
                 }}
               >
-                <span style={{ width: 64, flexShrink: 0, color: '#8c8c8c', fontSize: 13 }}>{row.label}</span>
+                <span style={{ width: 64, flexShrink: 0, color: 'var(--text-3)', fontSize: 13 }}>{row.label}</span>
                 <span style={{ flex: 1, wordBreak: 'break-all' }}>{row.value}</span>
               </div>
             ))}
@@ -266,7 +266,7 @@ export function LinkCommandModal(props: Props) {
           <Descriptions
             column={1}
             colon={false}
-            labelStyle={{ width: 92, color: '#8c8c8c' }}
+            labelStyle={{ width: 92, color: 'var(--text-3)' }}
             contentStyle={{ fontWeight: 500 }}
             items={[
               { key: 'station', label: '场站', children: selectedLink?.stationId ?? props.stationId ?? '-' },

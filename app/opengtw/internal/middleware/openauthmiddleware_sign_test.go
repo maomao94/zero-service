@@ -163,7 +163,37 @@ func TestOpenAuthMiddlewareSignature(t *testing.T) {
 		t.Fatalf("missing timestamp/nonce should be rejected, called=%v code=%d", called, code)
 	}
 
-	// 文件上传/下载地址申请等文件接口使用 Basic-only 中间件，签名应用无需构造 X-Sign。
+	// JSON 文件下载地址接口复用 OpenAuth：签名 path 必须是实际请求路径。
+	buildFile := func(requestPath, signPath, nonce, key string, timestamp int64) (*http.Request, []byte) {
+		requestBody := []byte(fmt.Sprintf(
+			`{"path":"app_sign/file/20261223/a.csv","timestamp":%d,"nonce":%q}`,
+			timestamp, nonce,
+		))
+		input := &security.SignatureInput{
+			AppID:     "app_sign",
+			Timestamp: timestamp,
+			Nonce:     nonce,
+			Path:      signPath,
+			BodyHash:  security.HashBody(requestBody),
+		}
+		req := httptest.NewRequest(http.MethodPost, requestPath, bytes.NewReader(requestBody))
+		req.SetBasicAuth("app_sign", "sec_sign")
+		req.Header.Set(HeaderSign, security.SignatureVersion+":"+input.ComputeSign(key))
+		return req, requestBody
+	}
+	fileRequestPaths := []string{"/v1/file/download-url", "/v1/file/download-url/batch"}
+	for i, requestPath := range fileRequestPaths {
+		req, body := buildFile(requestPath, requestPath, fmt.Sprintf("file-nonce-%d", i), signKey, now)
+		if called, code := send(req, body); !called || code != 0 {
+			t.Fatalf("signed %s should pass, called=%v code=%d", requestPath, called, code)
+		}
+	}
+	req, body = buildFile("/v1/file/download-url", security.SignatureGatewayPath, "file-nonce-wrong-path", signKey, now)
+	if called, code := send(req, body); called || code != int(extproto.Code__1_30_SIGNATURE_INVALID) {
+		t.Fatalf("file endpoint signed with gateway path should be rejected, called=%v code=%d", called, code)
+	}
+
+	// multipart 文件上传继续使用 Basic-only 中间件，签名应用无需构造 X-Sign。
 	basicOnlyCalled := false
 	basicOnly := NewOpenFileAuthMiddleware(mw).Handle(func(w http.ResponseWriter, r *http.Request) {
 		if got := AppIDFromContext(r.Context()); got != "app_sign" {

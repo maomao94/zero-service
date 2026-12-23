@@ -3,10 +3,12 @@ import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
+import { formatDisplayTime } from '../lib/format'
 import type { Settings } from '../lib/api'
 import type { CreateExportTaskRes, DeviceItem, PointMappingItem } from '../types'
 import { LedgerType, pointTypeLabel } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, PointBindingDrawer, ResizableTable } from '../components'
+import type { PointBindTarget } from '../lib/pointBinding'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -61,6 +63,9 @@ export function DevicesPage(props: Props) {
   const [devicePointsPageNum, setDevicePointsPageNum] = useState(1)
   const [devicePointsPageSize, setDevicePointsPageSize] = useState(20)
   const [pointDetailRecord, setPointDetailRecord] = useState<PointMappingItem | null>(null)
+
+  // 关联点位抽屉（绑定/解绑点位）
+  const [bindTarget, setBindTarget] = useState<PointBindTarget | null>(null)
 
   // 查询设备列表（常规分页）
   async function queryDevices(page: number, size: number, overrides: DeviceQueryOverrides = {}) {
@@ -170,6 +175,17 @@ export function DevicesPage(props: Props) {
     }
   }
 
+  // 打开关联点位抽屉，从设备侧管理绑定/解绑点位
+  function openPointBindingDrawer(device: DeviceItem) {
+    setBindTarget({
+      type: 'device',
+      stationId: device.stationId,
+      deviceId: device.deviceId,
+      deviceName: device.deviceName,
+      deptCode: device.deptCode,
+    })
+  }
+
   // 打开设备详情弹窗
   function showDeviceDetails(device: DeviceItem) {
     setCurrentDevice(device)
@@ -222,7 +238,7 @@ export function DevicesPage(props: Props) {
     if (record.pointCount > 0) {
       Modal.warning({
         title: '无法删除',
-        content: `设备 ${record.deviceId} 下还有 ${record.pointCount} 个关联点位，请先在「点位管理」中解绑后再删除。`,
+        content: `设备 ${record.deviceId} 下还有 ${record.pointCount} 个关联点位，请先点击「关联点位数」进入「关联点位」解绑后再删除。`,
         okText: '知道了',
       })
       return
@@ -335,7 +351,7 @@ export function DevicesPage(props: Props) {
       dataIndex: 'deviceId',
       key: 'deviceId',
       width: 200,
-      render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+      render: (text) => <code style={{ color: 'var(--accent)' }}>{text}</code>,
     },
     {
       title: '设备名称',
@@ -357,21 +373,35 @@ export function DevicesPage(props: Props) {
       key: 'pointCount',
       width: 120,
       align: 'right',
-      render: (val) => (val != null ? Number(val).toLocaleString() : '-'),
+      render: (val, record) =>
+        val != null ? (
+          <Tooltip title="点击管理关联点位">
+            <Button
+              type="link"
+              size="small"
+              style={{ padding: 0, height: 'auto' }}
+              onClick={() => openPointBindingDrawer(record)}
+            >
+              {Number(val).toLocaleString()}
+            </Button>
+          </Tooltip>
+        ) : (
+          '-'
+        ),
     },
     {
       title: '创建时间',
       dataIndex: 'createTime',
       key: 'createTime',
       width: 180,
-      render: (text) => text || '-',
+      render: (text) => formatDisplayTime(text),
     },
     {
       title: '更新时间',
       dataIndex: 'updateTime',
       key: 'updateTime',
       width: 180,
-      render: (text) => text || '-',
+      render: (text) => formatDisplayTime(text),
     },
     {
       title: '操作',
@@ -414,10 +444,10 @@ export function DevicesPage(props: Props) {
   ]
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>设备管理</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           设备信息维护，支持新增、编辑、删除、分页查询和批量清空设备缓存
         </p>
       </div>
@@ -649,7 +679,7 @@ export function DevicesPage(props: Props) {
               dataIndex: 'pointId',
               key: 'pointId',
               width: 200,
-              render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+              render: (text) => <code style={{ color: 'var(--accent)' }}>{text}</code>,
             },
             {
               title: '点位名称',
@@ -677,6 +707,7 @@ export function DevicesPage(props: Props) {
               dataIndex: 'updateTime',
               key: 'updateTime',
               width: 180,
+              render: (text) => formatDisplayTime(text),
             },
             {
               title: '操作',
@@ -721,6 +752,15 @@ export function DevicesPage(props: Props) {
         record={pointDetailRecord}
         onClose={() => setPointDetailRecord(null)}
         businessTypeLabel={businessTypeLabel}
+      />
+
+      {/* 关联点位抽屉：查看/绑定/解绑设备下点位 */}
+      <PointBindingDrawer
+        settings={props.settings}
+        target={bindTarget}
+        open={!!bindTarget}
+        onClose={() => setBindTarget(null)}
+        onChanged={() => void queryDevices(pageNum, pageSize)}
       />
     </div>
   )

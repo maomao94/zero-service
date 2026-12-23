@@ -63,7 +63,9 @@ type FileDownloadUrlBatchReply struct {
 }
 
 type FileDownloadUrlBatchRequest struct {
-	Paths []string `json:"paths"` // 需要批量申请下载地址的相对文件路径，单次最多 100 条
+	Paths     []string `json:"paths"`              // 需要批量申请下载地址的相对文件路径，单次最多 100 条
+	Timestamp int64    `json:"timestamp,optional"` // 签名应用必填：Unix 毫秒时间戳
+	Nonce     string   `json:"nonce,optional"`     // 签名应用必填：防重放随机串
 }
 
 type FileDownloadUrlReply struct {
@@ -73,7 +75,9 @@ type FileDownloadUrlReply struct {
 }
 
 type FileDownloadUrlRequest struct {
-	Path string `json:"path"` // 需要申请下载地址的相对文件路径
+	Path      string `json:"path"`               // 需要申请下载地址的相对文件路径
+	Timestamp int64  `json:"timestamp,optional"` // 签名应用必填：Unix 毫秒时间戳
+	Nonce     string `json:"nonce,optional"`     // 签名应用必填：防重放随机串
 }
 
 type FileUploadReply struct {

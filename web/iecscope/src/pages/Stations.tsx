@@ -73,7 +73,7 @@ export function StationsPage(props: Props) {
       key: 'stationId',
       width: 180,
       fixed: 'left',
-      render: (text) => <strong style={{ color: '#1890ff' }}>{text}</strong>,
+      render: (text) => <strong style={{ color: 'var(--accent)' }}>{text}</strong>,
     },
     {
       title: '装置数',
@@ -150,10 +150,10 @@ export function StationsPage(props: Props) {
   ]
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>场站概览</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           查询已配置的场站及其装置、点位统计；下发链路命令前先选择装置
         </p>
       </div>
@@ -183,17 +183,17 @@ export function StationsPage(props: Props) {
           </Col>
           <Col xs={12} md={6}>
             <Card>
-              <Statistic title="装置总数" value={totalLinks} valueStyle={{ color: '#52c41a' }} />
+              <Statistic title="装置总数" value={totalLinks} valueStyle={{ color: 'var(--ok)' }} />
             </Card>
           </Col>
           <Col xs={12} md={6}>
             <Card>
-              <Statistic title="点位总数" value={totalPoints} valueStyle={{ color: '#faad14' }} />
+              <Statistic title="点位总数" value={totalPoints} valueStyle={{ color: 'var(--warn)' }} />
             </Card>
           </Col>
           <Col xs={12} md={6}>
             <Card>
-              <Statistic title="设备总数" value={totalDevices} valueStyle={{ color: '#722ed1' }} />
+              <Statistic title="设备总数" value={totalDevices} valueStyle={{ color: 'var(--chart-4)' }} />
             </Card>
           </Col>
         </Row>

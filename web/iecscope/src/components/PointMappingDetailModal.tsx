@@ -1,5 +1,5 @@
 import { Descriptions, Modal } from 'antd'
-import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
+import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import { pointTypeLabel } from '../types'
 import type { PointMappingItem } from '../types'
 
@@ -44,7 +44,7 @@ export function PointMappingDetailModal(props: Props) {
               key: 'enablePush',
               label: '允许推送',
               children: (
-                <span style={{ color: Number(record.enablePush) === 1 ? '#52c41a' : '#999' }}>
+                <span style={{ color: Number(record.enablePush) === 1 ? 'var(--ok)' : 'var(--text-3)' }}>
                   {Number(record.enablePush) === 1 ? '是' : '否'}
                 </span>
               ),
@@ -58,8 +58,8 @@ export function PointMappingDetailModal(props: Props) {
             { key: 'ext3', label: '扩展字段3', children: record.ext3 || '-' },
             { key: 'ext4', label: '扩展字段4', children: record.ext4 || '-' },
             { key: 'ext5', label: '扩展字段5', children: record.ext5 || '-' },
-            { key: 'createTime', label: '创建时间', children: record.createTime || '-' },
-            { key: 'updateTime', label: '更新时间', children: record.updateTime || '-' },
+            { key: 'createTime', label: '创建时间', children: formatDisplayTime(record.createTime) },
+            { key: 'updateTime', label: '更新时间', children: formatDisplayTime(record.updateTime) },
           ]}
         />
       )}

@@ -16,7 +16,7 @@ import (
 	xerrors "github.com/zeromicro/x/errors"
 )
 
-// 申请文件临时下载地址（Basic 鉴权，仅允许申请当前应用目录内文件）
+// 申请文件临时下载地址（Basic + 可选签名，仅允许申请当前应用目录内文件）
 func FileDownloadUrlHandler(svcCtx *svc.ServiceContext) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req types.FileDownloadUrlRequest

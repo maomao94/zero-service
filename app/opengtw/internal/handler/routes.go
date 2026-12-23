@@ -61,19 +61,7 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 			[]rest.Middleware{serverCtx.OpenFileAuth},
 			[]rest.Route{
 				{
-					// 申请文件临时下载地址（Basic 鉴权，仅允许申请当前应用目录内文件）
-					Method:  http.MethodPost,
-					Path:    "/file/download-url",
-					Handler: file.FileDownloadUrlHandler(serverCtx),
-				},
-				{
-					// 批量申请文件临时下载地址（Basic 鉴权，单项失败不影响整批，单次最多 100 条）
-					Method:  http.MethodPost,
-					Path:    "/file/download-url/batch",
-					Handler: file.FileDownloadUrlBatchHandler(serverCtx),
-				},
-				{
-					// 上传文件（multipart/form-data，字段 file）
+					// 上传文件（multipart/form-data，字段 file；仅 Basic 鉴权）
 					Method:  http.MethodPost,
 					Path:    "/file/upload",
 					Handler: file.FileUploadHandler(serverCtx),
@@ -83,6 +71,27 @@ func RegisterHandlers(server *rest.Server, serverCtx *svc.ServiceContext) {
 		rest.WithPrefix("/v1"),
 		rest.WithTimeout(300000*time.Millisecond),
 		rest.WithMaxBytes(1073741824),
+	)
+
+	server.AddRoutes(
+		rest.WithMiddlewares(
+			[]rest.Middleware{serverCtx.OpenAuth},
+			[]rest.Route{
+				{
+					// 申请文件临时下载地址（Basic + 可选签名，仅允许申请当前应用目录内文件）
+					Method:  http.MethodPost,
+					Path:    "/file/download-url",
+					Handler: file.FileDownloadUrlHandler(serverCtx),
+				},
+				{
+					// 批量申请文件临时下载地址（Basic + 可选签名，单项失败不影响整批，单次最多 100 条）
+					Method:  http.MethodPost,
+					Path:    "/file/download-url/batch",
+					Handler: file.FileDownloadUrlBatchHandler(serverCtx),
+				},
+			}...,
+		),
+		rest.WithPrefix("/v1"),
 	)
 
 	server.AddRoutes(

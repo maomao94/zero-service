@@ -1,7 +1,7 @@
 # iecscope 前端控件统一规范
 
-> 版本：v2.0
-> 更新时间：2026-12-08
+> 版本：v2.1
+> 更新时间：2026-12-23
 > 适用范围：iecscope 所有页面
 
 ---
@@ -474,4 +474,52 @@ async function loadDevices(stationId: string) {
 ---
 
 **更新记录：**
-- 2026-12-08：创建v2.0规范，统一全站控件标准
+- 2026-12-08：创建 v2.0 规范，统一全站控件标准
+- 2026-12-23：v2.1 升级开源底座与统一分页/时间规范（见第八节）
+
+---
+
+## 八、开源底座与统一实现规范（v2.1）
+
+### 8.1 组件选型原则
+
+- 基础控件优先使用 Ant Design 6 现成实现，禁止重复自研已有能力：
+  - 状态呼吸效果：`Tag` + `Badge status="processing"` 内置脉冲动画，不手写 `@keyframes`；
+  - 进度/等待/未知总量：`Progress`、`Spin`、`Skeleton.Input active`；
+  - 空状态/错误提示：`Empty`、`Alert`（可关闭）；
+  - 主题切换：`Segmented`；
+  - 长文本省略/悬浮详情/复制：`Typography.Text ellipsis/copyable` + `Popover`；
+  - 表格/分页：`Table`、`Pagination`、`Select`。
+- 只允许保留业务薄封装：如站点→装置→设备→点位联动选择、必填时间范围、二次确认弹窗、动态列宽表格等。
+- 新增基础能力前先确认 Ant Design / TanStack Query / ECharts 是否已有成熟实现。
+
+### 8.2 游标分页统一规范
+
+- 通用实现：`src/hooks/useCursorQueries.ts`（基于 `@tanstack/react-query` 的 `useQueries`）+ `src/components/CursorPagination.tsx`（基于 Ant Design `Pagination simple` + `Select` + `Typography.Text`）。
+- 页面禁止自行维护请求序号、游标栈、loading 状态或拼接「上一页/下一页」按钮和每页条数下拉。
+- 每个 Tab 的游标实例使用独立 id；筛选条件变更时调用 `reset(id)` 清空结果与游标；首屏查询调用 `run(id, snapshot)`；翻页统一调用 `goTo/next/prev`。
+- 后端接口只返回 `nextPageToken` 时由 hook 内部维护页游标栈，表格只渲染当前页数据；需要多字段联合游标时仅在 `queryFn` 内做适配，不扩散到页面状态。
+- 已知总数的本地切片分页直接使用 Ant Design `Pagination`（如统计结果表格），不用游标分页 hook。
+
+### 8.3 时间字段展示规范
+
+- 关系库/管理类接口时间（创建时间、更新时间、完成时间、过期时间、容器元数据时间等）通过 `formatDisplayTime(value)` 在前端渲染层裁剪到秒级 `yyyy-MM-dd HH:mm:ss`，不修改后端返回值。
+- 时序库 `ts`、样本时间等需要高精度的时间字段保持后端原始字符串，原样用于展示、排序、图表与游标计算；业务确实不需要小数秒时仅由展示层按需裁剪，禁止改动接口原始精度。
+- 网关请求/查询参数时间仍使用 `YYYY-MM-DD HH:mm:ss`，与后端 `parseTimeParam` 一致。
+
+### 8.4 筛选表单与布局规范
+
+- 筛选区统一使用 `components/FilterField.tsx`（标签行 + 提示 + 控件）和 Ant Design `Row/Col` 栅格：
+  - `FILTER_COL`：标准字段列（`xs=24 sm=12 lg=8 xl=6`，桌面四列、平板三列、窄屏逐级折叠）；
+  - `FILTER_COL_WIDE`：宽字段列（点位选择、长条件组合等，桌面占两列）；
+  - `FILTER_COL_FULL`：整行字段（`TimeRangePicker`、告警、说明）；
+  - 所有控件统一 `width: 100%`，标签与提示同一行展示，避免固定像素宽度造成错位。
+- 多个筛选项放在同一个 `Row gutter={[16, 16]} align="bottom"` 中按字段语义顺序排列，禁止使用多段孤立 `Space` 拼出参差布局。
+- 筛选卡片底部操作按钮统一右对齐放在 `.filter-actions` 中；警告/说明文案使用 `Alert` 或独立提示行展示。
+- `TimeRangePicker` 统一由 `FilterField` 承载标签，区间选择器、跨度 Tag、快捷档位在同一行自动换行，实际请求预览在下方独立展示。
+
+### 8.5 主题兼容
+
+- 新增/改造组件必须验证浅色、深色、暗淡三套主题。
+- 颜色优先使用 Ant Design Token 或 `styles.css` 主题变量，不在组件里写死浅色背景/边框/文字色。
+- 第三方开源组件通过 `ConfigProvider` 主题算法和语义变量适配，不重复造主题切换逻辑。

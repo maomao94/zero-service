@@ -10,7 +10,6 @@ import {
   Descriptions,
   Row,
   Segmented,
-  Select,
   Space,
   Statistic,
   Switch,
@@ -34,8 +33,12 @@ import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatCount } from '../types'
-import { DangerConfirmModal, ResizableTable } from '../components'
+import { formatDisplayTime } from '../lib/format'
+import { DangerConfirmModal, ResizableTable, CursorPagination } from '../components'
+import { useCursorQueries } from '../hooks/useCursorQueries'
 import { parseTsMs } from '../lib/timeWindow'
+import { useChartTheme } from '../hooks/useTheme'
+import type { ChartTheme } from '../hooks/useTheme'
 
 // DataMetricsStatus 与 proto 枚举对应。
 // openapi 的 protojson 默认把枚举序列化为名称字符串，直接 gRPC 调试时可能是数字，
@@ -283,6 +286,7 @@ interface RateMetricOption {
   // 写入与查询指标用不同色系区分来源。
   category: 'write' | 'query'
   color: string
+  chartColor: 'blue' | 'cyan' | 'purple' | 'orange' | 'red' | 'green'
   icon: ReactNode
   // 吞吐量/耗时类指标使用面积曲线强调趋势，请求速率使用折线避免视觉过重。
   area: boolean
@@ -315,7 +319,8 @@ const RATE_METRICS: RateMetricOption[] = [
     label: '写入行',
     unit: '行/s',
     category: 'write',
-    color: '#1677ff',
+    color: 'var(--chart-1)',
+    chartColor: 'blue',
     icon: <BarChartOutlined />,
     area: true,
     smooth: 0.3,
@@ -326,7 +331,8 @@ const RATE_METRICS: RateMetricOption[] = [
     unit: 'B/s',
     bytes: true,
     category: 'write',
-    color: '#13c2c2',
+    color: 'var(--chart-6)',
+    chartColor: 'cyan',
     icon: <CloudUploadOutlined />,
     area: true,
     smooth: 0.3,
@@ -336,7 +342,8 @@ const RATE_METRICS: RateMetricOption[] = [
     label: '写入 TPS',
     unit: '次/s',
     category: 'write',
-    color: '#2f54eb',
+    color: 'var(--chart-8)',
+    chartColor: 'blue',
     icon: <ThunderboltOutlined />,
     area: false,
     smooth: 0.2,
@@ -346,7 +353,8 @@ const RATE_METRICS: RateMetricOption[] = [
     label: '查询 QPS',
     unit: '次/s',
     category: 'query',
-    color: '#722ed1',
+    color: 'var(--chart-4)',
+    chartColor: 'purple',
     icon: <SearchOutlined />,
     area: false,
     smooth: 0.2,
@@ -357,7 +365,8 @@ const RATE_METRICS: RateMetricOption[] = [
     unit: 'B/s',
     bytes: true,
     category: 'query',
-    color: '#eb2f96',
+    color: 'var(--chart-5)',
+    chartColor: 'purple',
     icon: <CloudDownloadOutlined />,
     area: true,
     smooth: 0.3,
@@ -367,7 +376,8 @@ const RATE_METRICS: RateMetricOption[] = [
     label: '查询耗时',
     unit: 'ms/s',
     category: 'query',
-    color: '#fa8c16',
+    color: 'var(--chart-7)',
+    chartColor: 'orange',
     icon: <ClockCircleOutlined />,
     area: true,
     smooth: 0.25,
@@ -514,10 +524,16 @@ function computeWindowRate(snapshots: RuntimeSnapshot[], current: RuntimeSnapsho
 }
 
 // buildRateOption 生成最近 30 分钟所选速率指标的折线图，支持滚轮/拖拽缩放与时间轴滑块。
-function buildRateOption(points: RatePoint[], metric: RateMetricOption, zoom: RateZoom): EChartsOption {
+function buildRateOption(points: RatePoint[], metric: RateMetricOption, zoom: RateZoom, theme: ChartTheme): EChartsOption {
+  const color = theme[metric.chartColor] as string
   return {
+    textStyle: { color: theme.text2 },
     tooltip: {
       trigger: 'axis',
+      backgroundColor: theme.tooltipBg,
+      borderColor: theme.tooltipBorder,
+      textStyle: { color: theme.tooltipText },
+      axisPointer: { lineStyle: { color: theme.axisPointer }, crossStyle: { color: theme.axisPointer } },
       formatter: (params: any) => {
         const list = Array.isArray(params) ? params : [params]
         const point = points[list[0]?.dataIndex ?? 0]
@@ -525,7 +541,7 @@ function buildRateOption(points: RatePoint[], metric: RateMetricOption, zoom: Ra
         const time = point.sampledAt || new Date(point.atMs).toLocaleTimeString('zh-CN', { hour12: false })
         return [
           `<b>${time}</b>`,
-          `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${metric.color};margin-right:6px"></span>` +
+          `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-right:6px"></span>` +
             `${metric.label}：${formatRateMetric(point[metric.key], metric)}`,
           `采样窗口：${point.windowSeconds.toFixed(1)} 秒`,
         ].join('<br/>')
@@ -537,9 +553,12 @@ function buildRateOption(points: RatePoint[], metric: RateMetricOption, zoom: Ra
     grid: { left: 76, right: 24, top: 32, bottom: 64 },
     xAxis: {
       type: 'time',
+      axisLine: { lineStyle: { color: theme.axisLine } },
       axisLabel: {
+        color: theme.text3,
         formatter: (value: number) => new Date(value).toLocaleTimeString('zh-CN', { hour12: false }),
       },
+      splitLine: { lineStyle: { color: theme.splitLine } },
     },
     dataZoom: [
       {
@@ -562,6 +581,16 @@ function buildRateOption(points: RatePoint[], metric: RateMetricOption, zoom: Ra
         bottom: 10,
         brushSelect: false,
         showDetail: true,
+        borderColor: theme.axisLine,
+        backgroundColor: 'rgba(127, 127, 127, 0.08)',
+        textStyle: { color: theme.text3 },
+        fillerColor: 'rgba(127, 127, 127, 0.12)',
+        dataBackground: {
+          lineStyle: { color: theme.axisLine },
+          areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
+        },
+        handleStyle: { color: theme.accent, borderColor: theme.accent },
+        moveHandleStyle: { color: theme.axisLine },
         labelFormatter: (value: number) => new Date(value).toLocaleTimeString('zh-CN', { hour12: false }),
       },
     ],
@@ -569,9 +598,9 @@ function buildRateOption(points: RatePoint[], metric: RateMetricOption, zoom: Ra
       type: 'value',
       min: 0,
       name: metric.unit,
-      nameTextStyle: { color: '#999', fontSize: 11 },
-      splitLine: { lineStyle: { color: '#f0f0f0' } },
-      axisLabel: { formatter: (value: number) => (metric.bytes ? formatBytes(value) : formatCount(value)) },
+      nameTextStyle: { color: theme.text3, fontSize: 11 },
+      splitLine: { lineStyle: { color: theme.splitLine } },
+      axisLabel: { color: theme.text3, formatter: (value: number) => (metric.bytes ? formatBytes(value) : formatCount(value)) },
     },
     series: [
       {
@@ -582,9 +611,9 @@ function buildRateOption(points: RatePoint[], metric: RateMetricOption, zoom: Ra
         showSymbol: false,
         sampling: 'lttb',
         data: points.map((point) => [point.atMs, point[metric.key]]),
-        lineStyle: { width: 2, color: metric.color },
-        itemStyle: { color: metric.color },
-        areaStyle: metric.area ? { opacity: 0.16 } : undefined,
+        lineStyle: { width: 2, color },
+        itemStyle: { color },
+        areaStyle: metric.area ? { color, opacity: 0.16 } : undefined,
       },
     ],
   }
@@ -608,9 +637,9 @@ function metricCell(metrics: StableDataMetrics | undefined, field: 'rowCount' | 
     )
   }
   if (state === 'skipped') {
-    return <span style={{ color: '#999' }}>未统计</span>
+    return <span style={{ color: 'var(--text-3)' }}>未统计</span>
   }
-  return <span style={{ color: '#999' }}>未统计</span>
+  return <span style={{ color: 'var(--text-3)' }}>未统计</span>
 }
 
 interface VolumeRow {
@@ -641,13 +670,17 @@ function volumeRows(stables: StableStats[], metricsMap: Record<string, StableDat
 }
 
 // buildVolumeOption 超表数据量对比：横向柱状图，最大的一张单独高亮并标注数值。
-function buildVolumeOption(rows: VolumeRow[]): EChartsOption {
+function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption {
   // 横向柱状图自下而上绘制，反转后行数最多的超表落在顶部。
   const ordered = [...rows].reverse()
   return {
+    textStyle: { color: theme.text2 },
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
+      backgroundColor: theme.tooltipBg,
+      borderColor: theme.tooltipBorder,
+      textStyle: { color: theme.tooltipText },
       formatter: (params: any) => {
         const index = Array.isArray(params) ? params[0]?.dataIndex ?? 0 : 0
         const item = ordered[index]
@@ -664,12 +697,15 @@ function buildVolumeOption(rows: VolumeRow[]): EChartsOption {
     grid: { left: 180, right: 96, top: 16, bottom: 28 },
     xAxis: {
       type: 'value',
-      axisLabel: { formatter: (value: number) => formatCount(value) },
+      axisLine: { lineStyle: { color: theme.axisLine } },
+      axisLabel: { color: theme.text3, formatter: (value: number) => formatCount(value) },
+      splitLine: { lineStyle: { color: theme.splitLine } },
     },
     yAxis: {
       type: 'category',
       data: ordered.map((item) => item.stable),
-      axisLabel: { fontSize: 11 },
+      axisLine: { lineStyle: { color: theme.axisLine } },
+      axisLabel: { fontSize: 11, color: theme.text3 },
     },
     series: [
       {
@@ -679,7 +715,7 @@ function buildVolumeOption(rows: VolumeRow[]): EChartsOption {
           value: Number(item.rowCount) || 0,
           // 最后一条即行数最多的超表，红色高亮；其余统一蓝色。
           itemStyle: {
-            color: index === ordered.length - 1 ? '#ff4d4f' : '#1677ff',
+            color: index === ordered.length - 1 ? theme.red : theme.blue,
             borderRadius: [0, 3, 3, 0],
           },
         })),
@@ -687,6 +723,7 @@ function buildVolumeOption(rows: VolumeRow[]): EChartsOption {
           show: true,
           position: 'right',
           fontSize: 11,
+          color: theme.text2,
           formatter: (params: any) => formatCount(params.value),
         },
       },
@@ -695,6 +732,7 @@ function buildVolumeOption(rows: VolumeRow[]): EChartsOption {
 }
 
 export function StoragePage(props: Props) {
+  const chartTheme = useChartTheme()
   const [loading, setLoading] = useState(false)
   const [withMetrics, setWithMetrics] = useState(false)
   const [data, setData] = useState<StorageStatsRes>({})
@@ -722,20 +760,46 @@ export function StoragePage(props: Props) {
   const storageSeqRef = useRef(0)
   const clusterSeqRef = useRef(0)
   const runtimeSeqRef = useRef(0)
-  const runningSeqRef = useRef(0)
   const appsSeqRef = useRef(0)
   const runtimeInFlightRef = useRef(false)
   const rateZoomRef = useRef<RateZoom>({ ...DEFAULT_RATE_ZOOM })
   const [rateZoomTick, setRateZoomTick] = useState(0)
 
-  const [runningData, setRunningData] = useState<ListRunningQueriesRes>({})
-  const [runningItems, setRunningItems] = useState<StorageRunningQuery[]>([])
-  const [runningPage, setRunningPage] = useState(0)
-  const [runningPageTokens, setRunningPageTokens] = useState<string[]>([''])
   const [runningPageSize, setRunningPageSize] = useState(DEFAULT_RUNNING_PAGE_SIZE)
-  const [runningLoading, setRunningLoading] = useState(false)
-  const [runningError, setRunningError] = useState('')
-  const [runningLoaded, setRunningLoaded] = useState(false)
+
+  // 正在执行的 SQL：游标分页由 TanStack Query 统一管理缓存、加载态与错误。
+  const runningPagers = useCursorQueries<StorageRunningQuery, { pageSize: number }, { total: number; sampledAt: string }>({
+    queryKey: (params, pageToken, requestId) => [
+      'iecscope',
+      'listRunningQueries',
+      props.settings.baseUrl,
+      props.settings.appId,
+      params,
+      pageToken,
+      requestId,
+    ],
+    queryFn: async (params, pageToken, signal) => {
+      const res = await invoke<ListRunningQueriesRes>(
+        props.settings,
+        'iecscope.listRunningQueries',
+        { pageSize: params.pageSize, pageToken: pageToken || '' },
+        { signal },
+      )
+      return {
+        items: res.items ?? [],
+        nextPageToken: res.nextPageToken ?? '',
+        meta: { total: Number(res.total) || 0, sampledAt: res.sampledAt ?? '' },
+      }
+    },
+  })
+  const runningPager = runningPagers.getPager('running')
+  const runningItems = runningPager.items
+  const runningPage = runningPager.page
+  const runningLoading = runningPager.loading
+  const runningLoaded = runningPager.loaded
+  const runningError = runningPager.error ? describeError(runningPager.error) : ''
+  const runningTotal = runningPager.meta?.total ?? 0
+  const runningSampledAt = runningPager.meta?.sampledAt ?? ''
 
   const [appsData, setAppsData] = useState<ListStorageAppsRes>({})
   const [appsItems, setAppsItems] = useState<StorageApp[]>([])
@@ -863,43 +927,10 @@ export function StoragePage(props: Props) {
   }
 
   // 场景三：当前正在执行的 SQL/操作（perf_queries，含写入/查询/删除等），进入页面时初始化加载，也可手动刷新排查慢 SQL。
-  // 游标分页：首页生成新列表，翻页按上一页游标栈请求并只保留当前页数据。
-  async function loadRunningQueries(targetPage = 0, size = runningPageSize) {
-    let pageToken = ''
-    let pageTokens: string[] = ['']
-    if (targetPage === runningPage + 1) {
-      const nextToken = runningData.nextPageToken ?? ''
-      if (!nextToken) return
-      pageTokens = [...runningPageTokens]
-      pageTokens[targetPage] = nextToken
-      pageToken = nextToken
-    } else if (targetPage === runningPage - 1 && targetPage >= 0) {
-      pageTokens = runningPageTokens
-      pageToken = runningPageTokens[targetPage] ?? ''
-    } else if (targetPage !== 0) {
-      return
-    }
-    const seq = ++runningSeqRef.current
-    setRunningLoading(true)
-    try {
-      const res = await invoke<ListRunningQueriesRes>(props.settings, 'iecscope.listRunningQueries', {
-        pageSize: size,
-        pageToken,
-      })
-      if (seq !== runningSeqRef.current) return
-      setRunningData(res)
-      setRunningItems(res.items ?? [])
-      setRunningPage(targetPage)
-      setRunningPageSize(size)
-      setRunningPageTokens(pageTokens)
-      setRunningLoaded(true)
-      setRunningError('')
-    } catch (error) {
-      if (seq !== runningSeqRef.current) return
-      setRunningError(describeError(error))
-    } finally {
-      if (seq === runningSeqRef.current) setRunningLoading(false)
-    }
+  // 游标分页：run 生成新列表并回到第 0 页；翻页使用统一游标分页 hook，只保留当前页数据。
+  function loadRunningQueries(size = runningPageSize) {
+    setRunningPageSize(size)
+    runningPagers.run('running', { pageSize: size })
   }
 
   // 场景四：接入应用明细，进入页面时初始化加载，也可手动刷新查看各客户端进程的累计写入/查询统计。
@@ -991,13 +1022,8 @@ export function StoragePage(props: Props) {
     setWriteData({})
     setQueryData({})
     setRuntimeError('')
-    setRunningData({})
-    setRunningItems([])
-    setRunningPage(0)
-    setRunningPageTokens([''])
+    runningPagers.reset('running')
     setRunningPageSize(DEFAULT_RUNNING_PAGE_SIZE)
-    setRunningError('')
-    setRunningLoaded(false)
     setAppsData({})
     setAppsItems([])
     setAppsTotal(0)
@@ -1010,7 +1036,7 @@ export function StoragePage(props: Props) {
     void load(false)
     void loadCluster()
     void loadRuntime()
-    void loadRunningQueries(0, DEFAULT_RUNNING_PAGE_SIZE)
+    loadRunningQueries(DEFAULT_RUNNING_PAGE_SIZE)
     void loadApps(1, DEFAULT_APPS_PAGE_SIZE)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.settings])
@@ -1122,7 +1148,7 @@ export function StoragePage(props: Props) {
       dataIndex: 'lastUpdate',
       key: 'lastUpdate',
       width: 180,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '操作',
@@ -1173,8 +1199,8 @@ export function StoragePage(props: Props) {
       width: 120,
       render: (_, item) => `${formatInt(item.vnodes)} / ${formatInt(item.supportVnodes)}`,
     },
-    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170 },
-    { title: '重启时间', dataIndex: 'rebootTime', key: 'rebootTime', width: 170 },
+    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170, render: (value: string) => formatDisplayTime(value) },
+    { title: '重启时间', dataIndex: 'rebootTime', key: 'rebootTime', width: 170, render: (value: string) => formatDisplayTime(value) },
   ]
 
   const mnodeColumns: ColumnsType<StorageMnode> = [
@@ -1190,8 +1216,8 @@ export function StoragePage(props: Props) {
         <Tag color={String(value).toLowerCase() === 'ready' ? 'green' : 'red'}>{value || '-'}</Tag>
       ),
     },
-    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170 },
-    { title: '角色时间', dataIndex: 'roleTime', key: 'roleTime', width: 170 },
+    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170, render: (value: string) => formatDisplayTime(value) },
+    { title: '角色时间', dataIndex: 'roleTime', key: 'roleTime', width: 170, render: (value: string) => formatDisplayTime(value) },
   ]
 
   const vgroupColumns: ColumnsType<StorageVGroup> = [
@@ -1221,7 +1247,7 @@ export function StoragePage(props: Props) {
     { title: '应用', dataIndex: 'app', key: 'app', width: 120 },
     { title: '用户', dataIndex: 'user', key: 'user', width: 90 },
     { title: '发起端', dataIndex: 'endPoint', key: 'endPoint', width: 160 },
-    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170 },
+    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170, render: (value: string) => formatDisplayTime(value) },
     { title: '阶段', dataIndex: 'phaseState', key: 'phaseState', width: 180 },
     {
       title: 'SQL',
@@ -1244,13 +1270,13 @@ export function StoragePage(props: Props) {
       render: (_, item) => (
         <Space direction="vertical" size={0}>
           <span>{item.name || '-'}</span>
-          <span style={{ color: '#999', fontSize: 12 }}>
+          <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
             {item.ip || '-'}:{item.pid} · {item.appId}
           </span>
         </Space>
       ),
     },
-    { title: '启动时间', dataIndex: 'startTime', key: 'startTime', width: 170 },
+    { title: '启动时间', dataIndex: 'startTime', key: 'startTime', width: 170, render: (value: string) => formatDisplayTime(value) },
     {
       title: '累计写入行数',
       dataIndex: 'insertRowCount',
@@ -1310,11 +1336,11 @@ export function StoragePage(props: Props) {
   ]
 
   return (
-    <div style={{ padding: 24, backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: 24, backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>时序库存储运维</h1>
-          <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+          <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
             TDengine 存储容量、运行态吞吐、节点状态与当前查询
             {loadedAt ? ` · 存储更新于 ${loadedAt}` : ''}
           </p>
@@ -1322,7 +1348,7 @@ export function StoragePage(props: Props) {
         <Space>
           <Tooltip title="数据量统计需要遍历全部子表，子表多时单表可达数秒">
             <Space size={8}>
-              <span style={{ color: '#666' }}>统计数据量</span>
+              <span style={{ color: 'var(--text-2)' }}>统计数据量</span>
               <Switch checked={withMetrics} onChange={toggleMetrics} loading={loading} />
             </Space>
           </Tooltip>
@@ -1350,18 +1376,18 @@ export function StoragePage(props: Props) {
               value={Number(database?.stableCount) || 0}
               suffix="张"
               prefix={<DatabaseOutlined />}
-              valueStyle={{ color: '#1890ff' }}
+              valueStyle={{ color: 'var(--chart-1)' }}
             />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="子表总数" value={Number(database?.tableCount) || 0} suffix="张" valueStyle={{ color: '#52c41a' }} />
+            <Statistic title="子表总数" value={Number(database?.tableCount) || 0} suffix="张" valueStyle={{ color: 'var(--ok)' }} />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="磁盘占用" value={formatBytes(database?.totalBytes)} valueStyle={{ color: '#faad14' }} />
+            <Statistic title="磁盘占用" value={formatBytes(database?.totalBytes)} valueStyle={{ color: 'var(--warn)' }} />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={6}>
@@ -1370,7 +1396,7 @@ export function StoragePage(props: Props) {
               title="数据节点"
               value={dnodeTotal > 0 ? `${dnodeReady}/${dnodeTotal}` : '-'}
               suffix={dnodeTotal > 0 ? '就绪' : ''}
-              valueStyle={{ color: dnodeTotal === 0 ? '#999' : dnodeReady === dnodeTotal ? '#52c41a' : '#ff4d4f' }}
+              valueStyle={{ color: dnodeTotal === 0 ? 'var(--text-3)' : dnodeReady === dnodeTotal ? 'var(--ok)' : 'var(--danger)' }}
             />
           </Card>
         </Col>
@@ -1385,9 +1411,9 @@ export function StoragePage(props: Props) {
               precision={windowRate ? 2 : undefined}
               suffix={windowRate ? '行/s' : undefined}
               prefix={<ThunderboltOutlined />}
-              valueStyle={{ color: '#13c2c2' }}
+              valueStyle={{ color: 'var(--chart-6)' }}
             />
-            <div style={{ marginTop: 6, color: '#999', fontSize: 12 }}>
+            <div style={{ marginTop: 6, color: 'var(--text-3)', fontSize: 12 }}>
               {windowRate
                 ? `采样窗口 ${windowRate.windowSeconds.toFixed(1)} 秒 · 写入 TPS ${formatRate(windowRate.insertRequestsPerSecond, '次/s')}`
                 : '采样窗口累计满 5 秒后按最近 1 分钟滑动窗口计算'}
@@ -1396,16 +1422,16 @@ export function StoragePage(props: Props) {
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="累计写入行数" value={Number(ingest?.insertRowCount) || 0} valueStyle={{ color: '#1677ff' }} />
-            <div style={{ marginTop: 6, color: '#999', fontSize: 12 }}>
+            <Statistic title="累计写入行数" value={Number(ingest?.insertRowCount) || 0} valueStyle={{ color: 'var(--chart-1)' }} />
+            <div style={{ marginTop: 6, color: 'var(--text-3)', fontSize: 12 }}>
               累计 INSERT 请求 {formatInt(ingest?.insertRequestCount)}
             </div>
           </Card>
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="当前连接数" value={Number(query?.connectionCount) || 0} suffix="个" valueStyle={{ color: '#722ed1' }} />
-            <div style={{ marginTop: 6, color: '#999', fontSize: 12 }}>
+            <Statistic title="当前连接数" value={Number(query?.connectionCount) || 0} suffix="个" valueStyle={{ color: 'var(--chart-4)' }} />
+            <div style={{ marginTop: 6, color: 'var(--text-3)', fontSize: 12 }}>
               当前处理中请求 {formatInt(query?.currentRequestCount)}
             </div>
           </Card>
@@ -1416,9 +1442,9 @@ export function StoragePage(props: Props) {
               title="正在执行的 SQL"
               value={Number(query?.runningQueryCount) || 0}
               suffix="条"
-              valueStyle={{ color: Number(query?.runningQueryCount) > 0 ? '#fa8c16' : '#52c41a' }}
+              valueStyle={{ color: Number(query?.runningQueryCount) > 0 ? 'var(--warn)' : 'var(--ok)' }}
             />
-            <div style={{ marginTop: 6, color: '#999', fontSize: 12 }}>
+            <div style={{ marginTop: 6, color: 'var(--text-3)', fontSize: 12 }}>
               最长已执行 {(Number(query?.maxRunningQueryMs) || 0).toFixed(1)} ms
             </div>
           </Card>
@@ -1430,12 +1456,12 @@ export function StoragePage(props: Props) {
         style={{ marginBottom: 16 }}
         extra={
           <Space size={12}>
-            <span style={{ color: '#999', fontSize: 12 }}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
               {writeData.sampledAt ? `采样于 ${writeData.sampledAt}` : '尚未采样'}
             </span>
             <Tooltip title="每秒持续采样一次，速率按最近 1 分钟滑动窗口计算；速率曲线仅保留最近 30 分钟，超过 30 分钟的过期采样自动丢弃">
               <Space size={6}>
-                <span style={{ color: '#666', fontSize: 12 }}>自动刷新 1s</span>
+                <span style={{ color: 'var(--text-2)', fontSize: 12 }}>自动刷新 1s</span>
                 <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
               </Space>
             </Tooltip>
@@ -1521,7 +1547,7 @@ export function StoragePage(props: Props) {
             />
           </Col>
         </Row>
-        <div style={{ marginTop: 12, color: '#999', fontSize: 12 }}>
+        <div style={{ marginTop: 12, color: 'var(--text-3)', fontSize: 12 }}>
           写入 / 查询累计值来自 performance_schema.perf_apps 原始计数（随客户端应用重启清零）；接口不返回累计平均速率，服务端无状态，最近速率由前端按 1 分钟滑动窗口对累计值做差计算（每秒采样，对应 go-zero stat.Metrics 的 1 分钟 QPS 统计周期），避免 perf_apps 批量刷新导致按秒差分出现 0 与尖峰；写入 TPS 为 Δinsert_req/Δt，查询 QPS 为 Δ(total_req - insert_req)/Δt（带符号累计值差分后固定基数差抵消），当前连接与执行中查询来自 performance_schema.perf_connections / perf_queries。
         </div>
       </Card>
@@ -1531,7 +1557,7 @@ export function StoragePage(props: Props) {
         style={{ marginBottom: 16 }}
         extra={
           <Space size={12}>
-            <span style={{ color: '#999', fontSize: 12 }}>滚轮/拖拽可缩放时间轴，双击重置</span>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>滚轮/拖拽可缩放时间轴，双击重置</span>
             <Button
               size="small"
               type="link"
@@ -1561,13 +1587,13 @@ export function StoragePage(props: Props) {
         }
       >
         {rateHistory.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '32px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '32px 0', color: 'var(--text-3)' }}>
             开启「自动刷新 1s」并累计至少 5 秒采样后生成速率曲线（按最近 1 分钟滑动窗口计算，仅保留当前页面最近 30 分钟采样）
           </div>
         ) : (
           <ReactECharts
             key={`rate-${rateZoomTick}`}
-            option={buildRateOption(rateHistory, rateMetricOption, rateZoomRef.current)}
+            option={buildRateOption(rateHistory, rateMetricOption, rateZoomRef.current, chartTheme)}
             style={{ height: 280 }}
             notMerge={false}
             onEvents={{
@@ -1591,7 +1617,7 @@ export function StoragePage(props: Props) {
         style={{ marginBottom: 16 }}
         extra={
           <Space size={12}>
-            <span style={{ color: '#999', fontSize: 12 }}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
               {clusterData.sampledAt ? `采样于 ${clusterData.sampledAt}` : ''}
             </span>
             <Button size="small" icon={<ReloadOutlined />} loading={clusterLoading} onClick={() => void loadCluster()}>
@@ -1609,10 +1635,10 @@ export function StoragePage(props: Props) {
             { key: 'clusterId', label: '集群 ID', children: cluster?.clusterId || '-' },
             { key: 'edition', label: '版本类型', children: cluster?.clusterVersion || '-' },
             { key: 'uptime', label: '集群运行时长', children: formatDuration(cluster?.uptimeSeconds) },
-            { key: 'createTime', label: '创建时间', children: cluster?.createTime || '-' },
-            { key: 'expireTime', label: '授权到期', children: cluster?.expireTime || '-' },
+            { key: 'createTime', label: '创建时间', children: formatDisplayTime(cluster?.createTime) },
+            { key: 'expireTime', label: '授权到期', children: formatDisplayTime(cluster?.expireTime) },
             { key: 'master', label: 'Master MNode', children: cluster?.masterMnodeEndpoint || '-' },
-            { key: 'masterRoleTime', label: 'Master 就任时间', children: cluster?.masterRoleTime || '-' },
+            { key: 'masterRoleTime', label: 'Master 就任时间', children: formatDisplayTime(cluster?.masterRoleTime) },
             {
               key: 'dnodes',
               label: 'DNode 就绪',
@@ -1665,15 +1691,15 @@ export function StoragePage(props: Props) {
       </Card>
 
       <Card
-        title={`正在执行的 SQL（${formatInt(runningData.total)}）`}
+        title={`正在执行的 SQL（${formatInt(runningTotal)}）`}
         style={{ marginBottom: 16 }}
         extra={
           <Space size={12}>
-            <span style={{ color: '#999', fontSize: 12 }}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
               {runningError && !runningLoaded
                 ? '加载失败'
-                : runningLoaded && runningData.sampledAt
-                  ? `采样于 ${runningData.sampledAt}`
+                : runningLoaded && runningSampledAt
+                  ? `采样于 ${runningSampledAt}`
                   : runningLoading
                     ? '加载中'
                     : '尚未加载'}
@@ -1682,7 +1708,7 @@ export function StoragePage(props: Props) {
               size="small"
               icon={<ApartmentOutlined />}
               loading={runningLoading}
-              onClick={() => void loadRunningQueries(0, runningPageSize)}
+              onClick={() => loadRunningQueries()}
             >
               刷新 SQL
             </Button>
@@ -1691,15 +1717,15 @@ export function StoragePage(props: Props) {
       >
         {runningError && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={`SQL 加载失败：${runningError}`} />}
         {runningLoading && !runningLoaded ? (
-          <div style={{ textAlign: 'center', padding: '24px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-3)' }}>
             正在加载正在执行的 SQL…
           </div>
         ) : !runningLoaded ? (
-          <div style={{ textAlign: 'center', padding: '24px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-3)' }}>
             {runningError ? '加载失败，请点击右上角「刷新 SQL」重试' : '点击右上角「刷新 SQL」查看正在执行的 SQL（含写入、查询、删除等操作）'}
           </div>
         ) : runningItems.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '24px 0', color: '#52c41a' }}>当前没有正在执行的 SQL</div>
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--ok)' }}>当前没有正在执行的 SQL</div>
         ) : (
           <>
             <ResizableTable<StorageRunningQuery>
@@ -1711,40 +1737,21 @@ export function StoragePage(props: Props) {
               pagination={false}
               scroll={{ x: 1300 }}
             />
-            <div style={{ textAlign: 'center', marginTop: 12 }}>
-              <Space wrap>
-                <Button
-                  loading={runningLoading}
-                  disabled={runningPage === 0}
-                  onClick={() => void loadRunningQueries(runningPage - 1)}
-                >
-                  上一页
-                </Button>
-                <Button
-                  loading={runningLoading}
-                  disabled={!runningData.nextPageToken}
-                  onClick={() => void loadRunningQueries(runningPage + 1)}
-                >
-                  下一页
-                </Button>
-                <Select
-                  size="small"
-                  value={runningPageSize}
-                  style={{ width: 110 }}
-                  onChange={(size) => {
-                    setRunningPageSize(size)
-                    void loadRunningQueries(0, size)
-                  }}
-                  options={STORAGE_PAGE_SIZE_OPTIONS.map((size) => ({
-                    label: `${size} 条/页`,
-                    value: size,
-                  }))}
-                />
-                <span style={{ color: '#999', fontSize: 12 }}>
-                  第 {runningPage + 1} 页 · 本页 {formatInt(runningItems.length)} 条 · 共{' '}
-                  {formatInt(runningData.total)} 条
-                </span>
-              </Space>
+            <div style={{ marginTop: 12 }}>
+              <CursorPagination
+                page={runningPage}
+                pageSize={runningPageSize}
+                hasNext={runningPager.hasNext}
+                currentCount={runningItems.length}
+                total={runningTotal}
+                loading={runningLoading}
+                pageSizeOptions={STORAGE_PAGE_SIZE_OPTIONS}
+                onChangePage={(targetPage) => runningPagers.goTo('running', targetPage)}
+                onPageSizeChange={(size) => {
+                  setRunningPageSize(size)
+                  loadRunningQueries(size)
+                }}
+              />
             </div>
           </>
         )}
@@ -1755,7 +1762,7 @@ export function StoragePage(props: Props) {
         style={{ marginBottom: 16 }}
         extra={
           <Space size={12}>
-            <span style={{ color: '#999', fontSize: 12 }}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
               {appsError && !appsLoaded
                 ? '加载失败'
                 : appsLoaded && appsData.sampledAt
@@ -1777,11 +1784,11 @@ export function StoragePage(props: Props) {
       >
         {appsError && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={`应用明细加载失败：${appsError}`} />}
         {appsLoading && !appsLoaded ? (
-          <div style={{ textAlign: 'center', padding: '24px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-3)' }}>
             正在加载接入应用明细…
           </div>
         ) : !appsLoaded ? (
-          <div style={{ textAlign: 'center', padding: '24px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-3)' }}>
             {appsError ? '加载失败，请点击右上角「刷新应用」重试' : '点击右上角「刷新应用」查看各客户端进程的累计写入 / 查询统计'}
           </div>
         ) : (
@@ -1821,7 +1828,7 @@ export function StoragePage(props: Props) {
             { key: 'name', label: '数据库', children: database?.name || '-' },
             { key: 'version', label: 'TDengine 版本', children: database?.version || '-' },
             { key: 'status', label: '状态', children: database?.status || '-' },
-            { key: 'createTime', label: '创建时间', children: database?.createTime || '-' },
+            { key: 'createTime', label: '创建时间', children: formatDisplayTime(database?.createTime) },
             { key: 'vgroups', label: 'VGroups', children: formatInt(database?.vgroupCount) },
             { key: 'replica', label: '副本数', children: formatInt(database?.replica) },
             { key: 'precision', label: '时间精度', children: database?.precision || '-' },
@@ -1855,21 +1862,21 @@ export function StoragePage(props: Props) {
         style={{ marginBottom: 16 }}
         extra={
           volumeMax ? (
-            <span style={{ color: '#999', fontSize: 12 }}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
               按数据行数倒序 · 最大为 <code>{volumeMax.stable}</code>（{formatInt(volumeMax.rowCount)} 行）
             </span>
           ) : (
-            <span style={{ color: '#999', fontSize: 12 }}>按数据行数倒序</span>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>按数据行数倒序</span>
           )
         }
       >
         {volume.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '40px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-3)' }}>
             尚未统计数据量，开启右上角「统计数据量」或逐行点击「统计」后生成对比图
           </div>
         ) : (
           <ReactECharts
-            option={buildVolumeOption(volume)}
+            option={buildVolumeOption(volume, chartTheme)}
             style={{ height: Math.max(220, volume.length * 30 + 48) }}
             notMerge
           />
@@ -1879,7 +1886,7 @@ export function StoragePage(props: Props) {
       <Card
         title={`超表统计（${formatInt(stableCount || stables.length)}）`}
         extra={
-          <span style={{ color: '#999', fontSize: 12 }}>
+          <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
             数据量按需统计，开启「统计数据量」或点击行内「统计」触发
           </span>
         }
@@ -1919,7 +1926,7 @@ export function StoragePage(props: Props) {
         onCancel={() => setClearTarget(null)}
       >
         {clearTarget && (
-          <div style={{ padding: '12px', background: '#f5f5f5', borderRadius: '4px' }}>
+          <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
             <div><strong>超表:</strong> {clearTarget.stable}</div>
             <div><strong>说明:</strong> {clearTarget.comment || '-'}</div>
             <div><strong>子表数:</strong> {formatInt(clearTarget.tableCount)}</div>

@@ -667,7 +667,7 @@ export function CommandsPage(props: Props) {
               { key: 'qualifier', label: '限定词', children: def.qualifier },
             ]}
           />
-          <div style={{ marginBottom: 8, color: '#666' }}>实际发送的 protojson 请求报文：</div>
+          <div style={{ marginBottom: 8, color: 'var(--text-2)' }}>实际发送的 protojson 请求报文：</div>
           <pre
             style={{
               margin: 0,

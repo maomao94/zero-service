@@ -7,6 +7,7 @@ export const defaultSettings: Settings = {
   baseUrl: (import.meta.env.VITE_GATEWAY_URL ?? '').trim(),
   appId: (import.meta.env.VITE_APP_ID ?? '').trim(),
   secret: (import.meta.env.VITE_APP_SECRET ?? '').trim(),
+  signKey: (import.meta.env.VITE_APP_SIGN_KEY ?? '').trim(),
 }
 
 export function loadSettings(): Settings {
@@ -18,6 +19,7 @@ export function loadSettings(): Settings {
       baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : defaultSettings.baseUrl,
       appId: typeof parsed.appId === 'string' ? parsed.appId : defaultSettings.appId,
       secret: typeof parsed.secret === 'string' ? parsed.secret : defaultSettings.secret,
+      signKey: typeof parsed.signKey === 'string' ? parsed.signKey : defaultSettings.signKey,
     }
   } catch {
     return { ...defaultSettings }

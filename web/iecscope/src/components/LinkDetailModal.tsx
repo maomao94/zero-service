@@ -85,26 +85,26 @@ export function LinkDetailModal(props: Props) {
           <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
             <Col xs={12} md={8}>
               <Card size="small">
-                <Statistic title="点位总数" value={detail.pointCount} valueStyle={{ color: '#faad14' }} />
+                <Statistic title="点位总数" value={detail.pointCount} valueStyle={{ color: 'var(--warn)' }} />
               </Card>
             </Col>
             <Col xs={12} md={8}>
               <Card size="small">
-                <Statistic title="已绑定点位" value={detail.boundPointCount} valueStyle={{ color: '#52c41a' }} />
+                <Statistic title="已绑定点位" value={detail.boundPointCount} valueStyle={{ color: 'var(--ok)' }} />
               </Card>
             </Col>
             <Col xs={12} md={8}>
               <Card size="small">
                 <Statistic
-                  title={<span style={{ color: '#ff4d4f' }}>未绑定点位</span>}
+                  title={<span style={{ color: 'var(--danger)' }}>未绑定点位</span>}
                   value={detail.unboundPointCount}
-                  valueStyle={{ color: '#ff4d4f' }}
+                  valueStyle={{ color: 'var(--danger)' }}
                 />
               </Card>
             </Col>
             <Col xs={12} md={8}>
               <Card size="small">
-                <Statistic title="已绑定设备" value={detail.deviceCount} valueStyle={{ color: '#722ed1' }} />
+                <Statistic title="已绑定设备" value={detail.deviceCount} valueStyle={{ color: 'var(--chart-4)' }} />
               </Card>
             </Col>
             <Col xs={12} md={8}>
@@ -112,16 +112,16 @@ export function LinkDetailModal(props: Props) {
                 <Statistic
                   title="已绑定业务类型点位"
                   value={detail.businessTypeBoundPointCount}
-                  valueStyle={{ color: '#1890ff' }}
+                  valueStyle={{ color: 'var(--accent)' }}
                 />
               </Card>
             </Col>
             <Col xs={12} md={8}>
               <Card size="small">
                 <Statistic
-                  title={<span style={{ color: '#ff4d4f' }}>未绑定业务类型点位</span>}
+                  title={<span style={{ color: 'var(--danger)' }}>未绑定业务类型点位</span>}
                   value={detail.businessTypeUnboundPointCount}
-                  valueStyle={{ color: '#ff4d4f' }}
+                  valueStyle={{ color: 'var(--danger)' }}
                 />
               </Card>
             </Col>

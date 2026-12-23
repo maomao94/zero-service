@@ -30,6 +30,7 @@ import {
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
+import { formatDisplayTime } from '../lib/format'
 import type { Settings } from '../lib/api'
 import { DangerConfirmModal, EllipsisText, ResizableTable } from '../components'
 import { ContainerLogsModal } from '../components/ContainerLogsModal'
@@ -328,7 +329,7 @@ export function ServiceManagementPage(props: Props) {
       render: (value: string, record) =>
         value ? (
           <EllipsisText text={value} label="容器名称">
-            <code style={{ color: '#1677ff', cursor: 'pointer' }} onClick={() => setDetailPod(record)}>
+            <code style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={() => setDetailPod(record)}>
               {value}
             </code>
           </EllipsisText>
@@ -402,7 +403,7 @@ export function ServiceManagementPage(props: Props) {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 170,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '操作',
@@ -507,7 +508,7 @@ export function ServiceManagementPage(props: Props) {
       dataIndex: 'createdAt',
       key: 'createdAt',
       width: 180,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '摘要',
@@ -598,7 +599,7 @@ export function ServiceManagementPage(props: Props) {
 
       <Card style={{ marginBottom: 16 }}>
         <Space wrap size={12}>
-          <span style={{ color: '#595959' }}>运行节点</span>
+          <span style={{ color: 'var(--text-2)' }}>运行节点</span>
           <Select
             style={{ minWidth: 320 }}
             value={node || undefined}
@@ -630,7 +631,7 @@ export function ServiceManagementPage(props: Props) {
             </Tooltip>
           )}
         </Space>
-        <div style={{ marginTop: 8, color: '#8c8c8c', fontSize: 12 }}>
+        <div style={{ marginTop: 8, color: 'var(--text-3)', fontSize: 12 }}>
           {selectedNode ? `Docker 地址：${selectedNode.host}` : '节点信息来自 podengine 的 DockerConfig 配置'}
         </div>
       </Card>
@@ -916,7 +917,7 @@ export function ServiceManagementPage(props: Props) {
               { key: 'size', label: '大小', children: formatIOBytes(imageDetail.size) },
               { key: 'containers', label: '使用容器数', children: Number(imageDetail.containers) < 0 ? '未统计' : String(imageDetail.containers ?? '-') },
               { key: 'dangling', label: '悬空镜像', children: imageDetail.dangling ? '是' : '否' },
-              { key: 'created', label: '创建时间', children: imageDetail.createdAt || '-' },
+              { key: 'created', label: '创建时间', children: formatDisplayTime(imageDetail.createdAt) },
               { key: 'labels', label: '镜像标签', children: <PodKeyValues values={imageDetail.labels} /> },
             ]}
           />

@@ -265,11 +265,24 @@ v1
 说明：
 
 - `appId` 使用 **Basic 鉴权用户名**（服务端可信值）；
-- `path` 使用网关收到的路径 `/v1/gateway`，不含查询参数；
+- `path` 使用网关收到的实际请求路径，不含查询参数；当前签名接口包括 `/v1/gateway`、`/v1/file/download-url`、`/v1/file/download-url/batch`；
 - `bodyHash = SHA256(原始 body 字节)` 的小写十六进制；
 - `sign = HMAC-SHA256(canonical, signKey)`，小写十六进制。
 
-body 里的 `method`、`data`、`tid`、`timestamp`、`nonce` 都由 `bodyHash` 覆盖，不再单独进入 canonical；以后 body 新增字段也会自动被签名。
+body 里的 `method`、`data`、`tid`、`timestamp`、`nonce` 等字段都由 `bodyHash` 覆盖，不再单独进入 canonical；以后 body 新增字段也会自动被签名。
+
+文件下载地址申请的 JSON 接口复用同一套 `OpenAuth` 校验，但 canonical 中的 `path` 必须填写实际路径，不能复用 `/v1/gateway`：
+
+```http
+POST /v1/file/download-url
+Authorization: Basic ...
+X-Sign: v1:<hex>
+Content-Type: application/json
+
+{"path":"app_xxx/file/20261223/a.csv","timestamp":1761120000000,"nonce":"nonce-file-001"}
+```
+
+`POST /v1/file/download-url/batch` 同理，`path` 为实际路径 `/v1/file/download-url/batch`。`POST /v1/file/upload` 是 multipart/form-data，当前按约定仅校验 Basic、不要求 `X-Sign`。
 
 ### 4.3 为什么签整个 body
 

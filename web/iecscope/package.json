@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.9",
     "antd": "^6.7.2",
     "echarts": "^5.5.1",
     "echarts-for-react": "^3.0.2",

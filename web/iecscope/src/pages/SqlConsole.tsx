@@ -199,7 +199,7 @@ export function SqlConsolePage(props: Props) {
         <Tooltip title={column.comment || undefined}>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <span style={{ fontWeight: column.isValue ? 600 : undefined }}>{column.name}</span>
-            <span style={{ color: '#999', fontSize: 11 }}>{kindText}</span>
+            <span style={{ color: 'var(--text-3)', fontSize: 11 }}>{kindText}</span>
             {column.isValue && <Tag color="blue" style={{ marginInlineEnd: 0, lineHeight: '16px', fontSize: 10 }}>值</Tag>}
           </span>
         </Tooltip>
@@ -228,14 +228,14 @@ export function SqlConsolePage(props: Props) {
               </span>
             </Tooltip>
             <PlayCircleOutlined
-              style={{ fontSize: 12, color: '#1677ff' }}
+              style={{ fontSize: 12, color: 'var(--accent)' }}
               onClick={(event) => {
                 event.stopPropagation()
                 setSql(buildQuerySql(table.stable))
               }}
             />
             <InfoCircleOutlined
-              style={{ fontSize: 12, color: '#8c8c8c' }}
+              style={{ fontSize: 12, color: 'var(--text-3)' }}
               onClick={(event) => {
                 event.stopPropagation()
                 setDetailStable(table.stable)
@@ -247,7 +247,7 @@ export function SqlConsolePage(props: Props) {
           ? [
               {
                 key: `group:${table.stable}:columns`,
-                title: <span style={{ color: '#666' }}>字段（{detail.columns.length}）</span>,
+                title: <span style={{ color: 'var(--text-2)' }}>字段（{detail.columns.length}）</span>,
                 selectable: false,
                 children: detail.columns.map((column) =>
                   columnNode(table.stable, 'column', column, column.typeName || column.kind),
@@ -255,7 +255,7 @@ export function SqlConsolePage(props: Props) {
               },
               {
                 key: `group:${table.stable}:tags`,
-                title: <span style={{ color: '#666' }}>标签（{detail.tags.length}）</span>,
+                title: <span style={{ color: 'var(--text-2)' }}>标签（{detail.tags.length}）</span>,
                 selectable: false,
                 children: detail.tags.map((column) =>
                   columnNode(table.stable, 'tag', column, column.typeName || column.kind),
@@ -351,7 +351,7 @@ export function SqlConsolePage(props: Props) {
       width: 160,
       align: numeric ? 'right' : 'left',
       render: (cell: RawCell | undefined) => {
-        if (!cell || cell.isNull) return <span style={{ color: '#999' }}>NULL</span>
+        if (!cell || cell.isNull) return <span style={{ color: 'var(--text-3)' }}>NULL</span>
         if (cell.truncated) {
           return (
             <Tooltip title="内容超过单元格裁剪上限，已截断">
@@ -390,10 +390,10 @@ export function SqlConsolePage(props: Props) {
   ]
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>SQL 管理器</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>TDengine 时序库查询控制台</p>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>TDengine 时序库查询控制台</p>
       </div>
 
       <Card style={{ marginBottom: 16 }} title="SQL 查询">
@@ -421,14 +421,14 @@ export function SqlConsolePage(props: Props) {
                 <Button icon={<DeleteOutlined />} onClick={() => { setHistory([]); localStorage.removeItem(HISTORY_KEY); message.success('历史记录已清空') }}>
                   清空历史
                 </Button>
-                <span style={{ color: '#999', fontSize: '13px' }}>
+                <span style={{ color: 'var(--text-3)', fontSize: '13px' }}>
                   最多返回 1000 行，超时 30 秒，单元格超过 {CELL_MAX_CHARS} 字符自动裁剪
                 </span>
               </Space>
             </Space>
           </div>
 
-          <div style={{ flex: '0 0 320px', minWidth: 260, borderLeft: '1px solid #f0f0f0', paddingLeft: 16 }}>
+          <div style={{ flex: '0 0 320px', minWidth: 260, borderLeft: '1px solid var(--border)', paddingLeft: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
                 <DatabaseOutlined />
@@ -445,7 +445,7 @@ export function SqlConsolePage(props: Props) {
             <Input
               allowClear
               size="small"
-              prefix={<SearchOutlined style={{ color: '#bbb' }} />}
+              prefix={<SearchOutlined style={{ color: 'var(--text-3)' }} />}
               placeholder="搜索超表 / 字段 / 说明"
               value={tableFilter}
               onChange={(e) => setTableFilter(e.target.value)}
@@ -469,7 +469,7 @@ export function SqlConsolePage(props: Props) {
                 description={tables.length === 0 ? '暂无可查询超表' : '无匹配结果'}
               />
             )}
-            <div style={{ marginTop: 8, color: '#999', fontSize: 12 }}>
+            <div style={{ marginTop: 8, color: 'var(--text-3)', fontSize: 12 }}>
               点击字段名插入光标处；▶ 生成查询；ⓘ 查看表详情
             </div>
           </div>
@@ -497,7 +497,7 @@ export function SqlConsolePage(props: Props) {
           style={{ marginBottom: 16 }}
           title={`查询结果（${result.rowCount} 行${result.truncated ? '，已截断' : ''}，耗时 ${result.elapsedMs}ms）`}
           extra={
-            <span style={{ color: '#999', fontSize: 12 }}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
               {result.database} · {result.executedAt} · {result.queryId}
             </span>
           }
@@ -520,7 +520,7 @@ export function SqlConsolePage(props: Props) {
             dataSource={history}
             renderItem={(item) => (
               <List.Item
-                style={{ cursor: 'pointer', background: item.code !== 0 ? '#fff1f0' : undefined }}
+                style={{ cursor: 'pointer', background: item.code !== 0 ? 'var(--danger-soft)' : undefined }}
                 onClick={() => setSql(item.sql)}
               >
                 <div style={{ flex: 1, overflow: 'hidden' }}>
@@ -534,7 +534,7 @@ export function SqlConsolePage(props: Props) {
                   ) : (
                     <Tag color="error">失败</Tag>
                   )}
-                  <span style={{ fontSize: '12px', color: '#999' }}>
+                  <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>
                     {new Date(item.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </Space>
@@ -554,7 +554,7 @@ export function SqlConsolePage(props: Props) {
           <Space direction="vertical" size="large" style={{ width: '100%' }}>
             <div>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{detail.summary.comment || '无业务说明'}</div>
-              <Space size="middle" wrap style={{ color: '#888', fontSize: 12 }}>
+              <Space size="middle" wrap style={{ color: 'var(--text-3)', fontSize: 12 }}>
                 <span>库：{detail.database}</span>
                 <span>主值列：{detail.summary.valueColumn || '无'}</span>
                 <span>字段 {detail.summary.columnCount} 个 / 标签 {detail.summary.tagCount} 个</span>
@@ -589,8 +589,8 @@ export function SqlConsolePage(props: Props) {
                   style={{
                     margin: 0,
                     padding: 12,
-                    background: '#fafafa',
-                    border: '1px solid #f0f0f0',
+                    background: 'var(--panel-2)',
+                    border: '1px solid var(--border)',
                     borderRadius: 4,
                     fontSize: 12,
                     maxHeight: 320,
@@ -600,7 +600,7 @@ export function SqlConsolePage(props: Props) {
                   {detail.ddl}
                 </pre>
               ) : (
-                <span style={{ color: '#999' }}>TDengine 元数据不可用，暂无 DDL</span>
+                <span style={{ color: 'var(--text-3)' }}>TDengine 元数据不可用，暂无 DDL</span>
               )}
             </div>
           </Space>

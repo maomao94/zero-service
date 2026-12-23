@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 import { Alert, Button, Card, Select, Space, Tag, Upload, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DownloadOutlined, FileExcelOutlined, ReloadOutlined, SyncOutlined, UploadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, FileExcelOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { invoke, requestFileDownloadUrl, triggerFileDownload, uploadFile } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatDurationMs } from '../lib/format'
+import { formatDisplayTime, formatDurationMs } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
-import { CopyableText, EllipsisText, ResizableTable, TaskProgress, TaskSpinner } from '../components'
+import { CopyableText, EllipsisText, ResizableTable, StatusTag, TaskProgress, TaskSpinner } from '../components'
+import type { StatusTone } from '../components'
 import { ImportTaskStatus, LedgerType, resolveImportTaskStatus, resolveLedgerType } from '../types'
 import type { CreateImportTaskRes, ImportTaskItem, ListImportTasksRes } from '../types'
 
@@ -37,19 +37,19 @@ function ledgerTypeLabel(value: LedgerType | string): string {
   return '未知类型'
 }
 
-function taskStatusMeta(value: ImportTaskStatus | string): { label: string; color: string; icon: ReactNode } {
+function taskStatusMeta(value: ImportTaskStatus | string): { label: string; tone: StatusTone; running?: boolean } {
   const resolved = resolveImportTaskStatus(value)
   switch (resolved) {
     case ImportTaskStatus.PENDING:
-      return { label: '待处理', color: 'default', icon: <ClockCircleOutlined /> }
+      return { label: '待处理', tone: 'neutral' }
     case ImportTaskStatus.RUNNING:
-      return { label: '导入中', color: 'processing', icon: <SyncOutlined spin /> }
+      return { label: '导入中', tone: 'info', running: true }
     case ImportTaskStatus.SUCCEEDED:
-      return { label: '成功', color: 'success', icon: <CheckCircleOutlined /> }
+      return { label: '成功', tone: 'success' }
     case ImportTaskStatus.FAILED:
-      return { label: '失败', color: 'error', icon: <CloseCircleOutlined /> }
+      return { label: '失败', tone: 'danger' }
     default:
-      return { label: '未知', color: 'default', icon: <ClockCircleOutlined /> }
+      return { label: '未知', tone: 'neutral' }
   }
 }
 
@@ -271,7 +271,7 @@ export function ImportCenterPage(props: Props) {
       width: 110,
       render: (value: ImportTaskStatus | string) => {
         const meta = taskStatusMeta(value)
-        return <Tag color={meta.color} icon={meta.icon}>{meta.label}</Tag>
+        return <StatusTag tone={meta.tone} running={meta.running}>{meta.label}</StatusTag>
       },
     },
     {
@@ -389,7 +389,7 @@ export function ImportCenterPage(props: Props) {
       key: 'errorMessage',
       width: 260,
       render: (value: string) => value
-        ? <span style={{ color: '#cf1322' }}><EllipsisText text={value} label="错误信息" /></span>
+        ? <span style={{ color: 'var(--danger)' }}><EllipsisText text={value} label="错误信息" /></span>
         : '-',
     },
     {
@@ -397,14 +397,14 @@ export function ImportCenterPage(props: Props) {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 200,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '完成时间',
       dataIndex: 'finishTime',
       key: 'finishTime',
       width: 200,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '耗时',
@@ -420,10 +420,10 @@ export function ImportCenterPage(props: Props) {
   ]
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>导入中心</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           上传设备表台账或点表台账文件，后台异步解析并刷新关系库；支持查看导入结果与失败原因
         </p>
       </div>
@@ -436,7 +436,7 @@ export function ImportCenterPage(props: Props) {
           <Button icon={<DownloadOutlined />} onClick={() => downloadTemplate('point-ledger-template.xlsx', '点表台账模板.xlsx')}>
             点表台账模板
           </Button>
-          <span style={{ color: '#888', fontSize: 13 }}>
+          <span style={{ color: 'var(--text-3)', fontSize: 13 }}>
             模板列说明见文件内「填写说明」工作表；设备表台账的场站、设备ID、设备名称必填，机构编码选填；点表台账业务类型编码必须是业务类型中已配置且启用的编码。
           </span>
         </Space>
@@ -445,7 +445,7 @@ export function ImportCenterPage(props: Props) {
       <Card title="发起导入" style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space wrap align="center">
-            <span style={{ color: '#555' }}>台账类型：</span>
+            <span style={{ color: 'var(--text-2)' }}>台账类型：</span>
             <Select
               value={ledgerType}
               onChange={(value) => setLedgerType(value)}
@@ -467,9 +467,9 @@ export function ImportCenterPage(props: Props) {
             </Upload>
             {selectedFile && (
               <Space size={8}>
-                <FileExcelOutlined style={{ color: '#52c41a' }} />
+                <FileExcelOutlined style={{ color: 'var(--ok)' }} />
                 <span>{selectedFile.name}</span>
-                <span style={{ color: '#999' }}>({(selectedFile.size / 1024).toFixed(1)} KB)</span>
+                <span style={{ color: 'var(--text-3)' }}>({(selectedFile.size / 1024).toFixed(1)} KB)</span>
                 <Button type="link" size="small" onClick={() => setSelectedFile(null)}>移除</Button>
               </Space>
             )}
@@ -496,7 +496,7 @@ export function ImportCenterPage(props: Props) {
         title={`导入任务（共 ${total} 条）`}
         extra={(
           <Space size="small" wrap>
-            <span style={{ color: '#555' }}>台账类型：</span>
+            <span style={{ color: 'var(--text-2)' }}>台账类型：</span>
             <Select
               value={taskLedgerTypeFilter}
               onChange={(value) => handleTaskLedgerTypeFilterChange(value)}

@@ -17,7 +17,7 @@ export function PodKeyValues({ values }: { values?: Record<string, string> }) {
     <div style={{ ...blockStyle, maxHeight: 160, overflow: 'auto' }}>
       {entries.map(([key, value]) => (
         <div key={key}>
-          <span style={{ color: '#8c8c8c' }}>{key}=</span>
+          <span style={{ color: 'var(--text-3)' }}>{key}=</span>
           <span>{value}</span>
         </div>
       ))}
@@ -68,7 +68,7 @@ export function PodResources({ values }: { values?: Record<string, string> }) {
     <div style={blockStyle}>
       {entries.map(([key, value]) => (
         <div key={key}>
-          <span style={{ color: '#8c8c8c' }}>{RESOURCE_LABELS[key] ?? key}：</span>
+          <span style={{ color: 'var(--text-3)' }}>{RESOURCE_LABELS[key] ?? key}：</span>
           <span>{formatResourceValue(key, value)}</span>
         </div>
       ))}
