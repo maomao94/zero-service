@@ -115,6 +115,52 @@ func TestFillPointTypeIfUnset(t *testing.T) {
 	}
 }
 
+func TestFindPageOrdersByExportOrder(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	inputs := []IecDevicePointMapping{
+		{Station: "S2", LinkKey: "link-1", Coa: 1, Ioa: 1},
+		{Station: "S1", LinkKey: "link-b", Coa: 2, Ioa: 1},
+		{Station: "S1", LinkKey: "link-a", Coa: 10, Ioa: 1},
+		{Station: "S1", LinkKey: "link-a", Coa: 2, Ioa: 10},
+		{Station: "S1", LinkKey: "link-a", Coa: 2, Ioa: 2},
+	}
+	for i := range inputs {
+		if _, err := store.Create(ctx, &inputs[i]); err != nil {
+			t.Fatalf("create mapping %d error = %v", i, err)
+		}
+	}
+
+	rows, total, err := store.FindPage(ctx, DevicePointMappingFilter{}, 1, 20)
+	if err != nil {
+		t.Fatalf("FindPage error = %v", err)
+	}
+	if total != int64(len(inputs)) || len(rows) != len(inputs) {
+		t.Fatalf("FindPage total=%d len=%d, want %d/%d", total, len(rows), len(inputs), len(inputs))
+	}
+	want := []struct {
+		station string
+		linkKey string
+		coa     int
+		ioa     int
+	}{
+		{station: "S1", linkKey: "link-a", coa: 2, ioa: 2},
+		{station: "S1", linkKey: "link-a", coa: 2, ioa: 10},
+		{station: "S1", linkKey: "link-a", coa: 10, ioa: 1},
+		{station: "S1", linkKey: "link-b", coa: 2, ioa: 1},
+		{station: "S2", linkKey: "link-1", coa: 1, ioa: 1},
+	}
+	for i, row := range rows {
+		if row.Station != want[i].station || row.LinkKey != want[i].linkKey ||
+			row.Coa != want[i].coa || row.Ioa != want[i].ioa {
+			t.Fatalf("row[%d] = (%s,%s,%d,%d), want (%s,%s,%d,%d)", i,
+				row.Station, row.LinkKey, row.Coa, row.Ioa,
+				want[i].station, want[i].linkKey, want[i].coa, want[i].ioa)
+		}
+	}
+}
+
 func TestFindPageFiltersPointTypes(t *testing.T) {
 	store := newPointMappingTestStore(t)
 	ctx := context.Background()
@@ -273,6 +319,46 @@ func TestPointMappingBindingIndexCreated(t *testing.T) {
 	for i, name := range want {
 		if columns[i].Name != name {
 			t.Fatalf("binding index column[%d] = %q, want %q (all=%+v)", i, columns[i].Name, name, columns)
+		}
+	}
+}
+
+func TestPointMappingExportOrderIndexCreated(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	var indexes []struct {
+		Name string `gorm:"column:name"`
+	}
+	if err := db.WithContext(context.Background()).
+		Raw("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'iec_device_point_mapping'").
+		Find(&indexes).Error; err != nil {
+		t.Fatalf("query indexes: %v", err)
+	}
+	found := false
+	for _, idx := range indexes {
+		if idx.Name == "idx_iec_device_point_mapping_export_order" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("export order index not created: %+v", indexes)
+	}
+
+	var columns []struct {
+		Name string `gorm:"column:name"`
+	}
+	if err := db.WithContext(context.Background()).
+		Raw("SELECT name FROM pragma_index_info('idx_iec_device_point_mapping_export_order') ORDER BY seqno").
+		Find(&columns).Error; err != nil {
+		t.Fatalf("query index columns: %v", err)
+	}
+	want := []string{"station", "link_key", "coa", "ioa", "business_type"}
+	if len(columns) != len(want) {
+		t.Fatalf("export order index columns = %+v, want %v", columns, want)
+	}
+	for i, name := range want {
+		if columns[i].Name != name {
+			t.Fatalf("export order index column[%d] = %q, want %q (all=%+v)", i, columns[i].Name, name, columns)
 		}
 	}
 }
