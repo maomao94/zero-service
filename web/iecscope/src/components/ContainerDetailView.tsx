@@ -18,6 +18,8 @@ import { ArrowLeftOutlined, DownloadOutlined, FileTextOutlined, ReloadOutlined }
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import { describeError, invoke } from '../lib/api'
+import { useChartTheme } from '../hooks/useTheme'
+import type { ChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import {
   formatBytes,
@@ -37,7 +39,6 @@ const STATS_INTERVAL_MS = 5_000
 const MAX_HISTORY_POINTS = 720
 // 图表高度固定，避免随容器数量或窗口尺寸变化无限拉伸。
 const CHART_HEIGHT = 220
-const CHART_COLORS = { cpu: '#1677ff', memory: '#52c41a' }
 
 interface Props {
   settings: Settings
@@ -153,29 +154,63 @@ function downloadCsv(filename: string, content: string) {
 
 // buildLiveOption 生成单指标实时曲线配置。
 // 关闭动画并限制数据点数量，避免长时间轮询时 ECharts 每帧重绘导致页面卡顿。
-function buildLiveOption(points: HistoryPoint[], field: 'cpu' | 'memory', name: string, color: string): EChartsOption {
+function buildLiveOption(
+  points: HistoryPoint[],
+  field: 'cpu' | 'memory',
+  name: string,
+  color: string,
+  theme: ChartTheme,
+): EChartsOption {
   const data = points.map((point) => [point.time, field === 'cpu' ? point.cpu : point.memory] as [number, number])
   const peak = data.reduce((max, item) => Math.max(max, item[1]), 0)
   // 内存以 100% 为上限；CPU 在多核场景下可超过 100%，按峰值向上取整到 50% 的倍数。
   const max = field === 'memory' ? 100 : Math.max(100, Math.ceil(peak / 50) * 50)
   return {
     animation: false,
+    textStyle: { color: theme.text2 },
     grid: { left: 52, right: 40, top: 28, bottom: 60 },
     // 支持滚轮缩放与拖动回看历史采样；纵向滚动页面时请把指针移出图表区域。
     dataZoom: [
       { type: 'inside', xAxisIndex: 0, filterMode: 'none', zoomOnMouseWheel: true, moveOnMouseMove: true },
-      { type: 'slider', xAxisIndex: 0, height: 16, bottom: 8, filterMode: 'none', brushSelect: false },
+      {
+        type: 'slider',
+        xAxisIndex: 0,
+        height: 16,
+        bottom: 8,
+        filterMode: 'none',
+        brushSelect: false,
+        borderColor: theme.axisLine,
+        backgroundColor: 'rgba(127, 127, 127, 0.08)',
+        textStyle: { color: theme.text3 },
+        fillerColor: 'rgba(127, 127, 127, 0.12)',
+        dataBackground: {
+          lineStyle: { color: theme.axisLine },
+          areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
+        },
+        handleStyle: { color: theme.accent, borderColor: theme.accent },
+        moveHandleStyle: { color: theme.axisLine },
+      },
     ],
     tooltip: {
       trigger: 'axis',
+      backgroundColor: theme.tooltipBg,
+      borderColor: theme.tooltipBorder,
+      textStyle: { color: theme.tooltipText },
+      axisPointer: { lineStyle: { color: theme.axisPointer }, crossStyle: { color: theme.axisPointer } },
       valueFormatter: (value) => `${Number(value ?? 0).toFixed(2)}%`,
     },
-    xAxis: { type: 'time', axisLabel: { fontSize: 11, hideOverlap: true } },
+    xAxis: {
+      type: 'time',
+      axisLine: { lineStyle: { color: theme.axisLine } },
+      axisLabel: { fontSize: 11, hideOverlap: true, color: theme.text3 },
+      splitLine: { lineStyle: { color: theme.splitLine } },
+    },
     yAxis: {
       type: 'value',
       min: 0,
       max,
-      axisLabel: { fontSize: 11, formatter: (value: number) => `${value}%` },
+      axisLabel: { fontSize: 11, color: theme.text3, formatter: (value: number) => `${value}%` },
+      splitLine: { lineStyle: { color: theme.splitLine } },
     },
     series: [
       {
@@ -208,6 +243,7 @@ interface LiveStatsProps {
  * 5 秒轮询只更新本组件，避免详情页基础信息每次都跟着重渲染。
  */
 function PodLiveStats({ settings, node, podId, podName, running, autoRefresh }: LiveStatsProps) {
+  const chartTheme = useChartTheme()
   const [stats, setStats] = useState<ContainerStats | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -255,8 +291,8 @@ function PodLiveStats({ settings, node, podId, podName, running, autoRefresh }: 
     return () => window.clearInterval(timer)
   }, [running, autoRefresh, loadStats])
 
-  const cpuOption = useMemo(() => buildLiveOption(history, 'cpu', 'CPU 使用率', CHART_COLORS.cpu), [history])
-  const memoryOption = useMemo(() => buildLiveOption(history, 'memory', '内存使用率', CHART_COLORS.memory), [history])
+  const cpuOption = useMemo(() => buildLiveOption(history, 'cpu', 'CPU 使用率', chartTheme.blue, chartTheme), [history, chartTheme])
+  const memoryOption = useMemo(() => buildLiveOption(history, 'memory', '内存使用率', chartTheme.green, chartTheme), [history, chartTheme])
 
   const cpuPercent = Number(stats?.cpuUsagePercent) || 0
   const memoryPercent = Number(stats?.memoryUsagePercent) || 0
@@ -308,7 +344,7 @@ function PodLiveStats({ settings, node, podId, podName, running, autoRefresh }: 
           <Col xs={24} md={12}>
             <div style={{ marginBottom: 4 }}>
               内存使用率 <strong>{stats ? formatPercent(memoryPercent) : '-'}</strong>
-              <span style={{ color: '#8c8c8c', marginLeft: 8 }}>
+              <span style={{ color: 'var(--text-3)', marginLeft: 8 }}>
                 {stats ? `${formatBytes(stats.memoryUsage)} / ${formatBytes(stats.memoryLimit)}` : ''}
               </span>
             </div>
@@ -544,7 +580,7 @@ export function ContainerDetailView(props: Props) {
         </Space>
       ) : (
         <Card>
-          <div style={{ color: '#8c8c8c' }}>暂无详情</div>
+          <div style={{ color: 'var(--text-3)' }}>暂无详情</div>
         </Card>
       )}
     </div>

@@ -8,6 +8,7 @@
   --bg-surface: #ffffff;
   --bg-hover: #f5f8f9;
   --border: #dae4e7;
+  --line-soft: #e8eef0;
   --text: #0f2029;
   --text-2: #3c5663;
   --text-3: #637880;
@@ -18,6 +19,16 @@
   --accent-soft: #e3f2f1;
   --accent-line: #b6dad8;
 
+  /* 图表 / 分类色（与 ECharts 主题保持一致） */
+  --chart-1: #1677ff;
+  --chart-2: #52c41a;
+  --chart-3: #faad14;
+  --chart-4: #722ed1;
+  --chart-5: #eb2f96;
+  --chart-6: #13c2c2;
+  --chart-7: #fa8c16;
+  --chart-8: #2f54eb;
+
   /* 状态色 */
   --ok: #12795a;
   --ok-soft: #e3f3ec;
@@ -25,6 +36,10 @@
   --warn-soft: #faf0dc;
   --danger: #ab4038;
   --danger-soft: #fbeceb;
+  --info: #2869a6;
+  --info-soft: #e8f1fa;
+  --purple: #6d4bb5;
+  --purple-soft: #f1ecfb;
 
   /* 通用 */
   --radius: 10px;
@@ -68,6 +83,7 @@
   --bg-surface: #0e1c23;
   --bg-hover: #12232b;
   --border: #1d323c;
+  --line-soft: #162a33;
   --text: #e6eff2;
   --text-2: #b1c5cc;
   --text-3: #8aa0a9;
@@ -77,12 +93,25 @@
   --accent-soft: #10302f;
   --accent-line: #1f4a48;
 
+  --chart-1: #4f9cff;
+  --chart-2: #5fd08b;
+  --chart-3: #f2ba55;
+  --chart-4: #a47bff;
+  --chart-5: #f06bb0;
+  --chart-6: #3fd6d6;
+  --chart-7: #ff9c45;
+  --chart-8: #6b8cff;
+
   --ok: #3fbb8b;
   --ok-soft: #0f2a22;
   --warn: #d9a34a;
   --warn-soft: #2b2216;
   --danger: #e0796f;
   --danger-soft: #2e1b1a;
+  --info: #6aa7e0;
+  --info-soft: #10243a;
+  --purple: #b79bf0;
+  --purple-soft: #221b33;
 
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -20px rgba(0, 0, 0, 0.8);
 
@@ -121,6 +150,7 @@
   --bg-surface: #162b34;
   --bg-hover: #1d3a44;
   --border: #2a4350;
+  --line-soft: #1b343f;
   --text: #f1f5f9;
   --text-2: #cbd5e1;
   --text-3: #94a3b8;
@@ -130,12 +160,25 @@
   --accent-soft: #153a3c;
   --accent-line: #2a5a5d;
 
+  --chart-1: #55a6ff;
+  --chart-2: #63d694;
+  --chart-3: #f4c266;
+  --chart-4: #b08cff;
+  --chart-5: #f478b8;
+  --chart-6: #4de0e0;
+  --chart-7: #ffa25a;
+  --chart-8: #7896ff;
+
   --ok: #4ec98f;
   --ok-soft: #142d25;
   --warn: #e5b75f;
   --warn-soft: #2f2719;
   --danger: #eb8d84;
   --danger-soft: #332220;
+  --info: #72b3ec;
+  --info-soft: #162c3d;
+  --purple: #c0a6f5;
+  --purple-soft: #262038;
 
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 20px rgba(0, 0, 0, 0.5);
 
@@ -795,7 +838,7 @@ code, .mono {
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 12px 32px rgba(15, 32, 41, 0.18);
+  box-shadow: var(--shadow);
   padding: 8px;
 }
 
@@ -1482,38 +1525,55 @@ code, .mono {
 
 /* ============ 主题切换器 ============ */
 
-.theme-toggle {
-  display: flex;
-  gap: 4px;
-  padding: 8px;
-  background: var(--bg-hover);
-  border-radius: 6px;
+.theme-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-bottom: 10px;
+  padding: 3px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 32, 41, 0.04);
 }
 
-.theme-btn {
-  flex: 1;
-  padding: 8px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.2s;
-  display: flex;
+.theme-switch-btn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-2);
+  gap: 4px;
+  min-width: 0;
+  padding: 6px 2px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }
 
-.theme-btn:hover {
-  background: var(--bg-surface);
-  border-color: var(--border);
+.theme-switch-btn svg {
+  flex: none;
+}
+
+.theme-switch-btn:hover {
+  background: var(--bg-hover);
   color: var(--text);
 }
 
-.theme-btn.active {
+.theme-switch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.theme-switch-btn.active {
   background: var(--accent-soft);
   border-color: var(--accent-line);
   color: var(--accent);
+  font-weight: 600;
 }
 
 /* ============ SQL 管理器 ============ */
@@ -2353,5 +2413,269 @@ body.column-resizing {
 
   .task-progress-fill {
     transition: none;
+  }
+}
+
+/* ============ 统一组件：状态胶囊 ============ */
+
+.status-tag {
+  --status-dot: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.status-tag::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-dot);
+}
+
+.status-tag-neutral {
+  --status-dot: var(--text-3);
+  background: var(--bg-hover);
+  color: var(--text-2);
+}
+
+.status-tag-info {
+  --status-dot: var(--info);
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.status-tag-success {
+  --status-dot: var(--ok);
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.status-tag-warning {
+  --status-dot: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.status-tag-danger {
+  --status-dot: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.status-tag-accent {
+  --status-dot: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.status-tag-running::before {
+  animation: status-tag-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes status-tag-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ============ Ant Design 组件统一风格（浅色 / 深色 / 暗淡） ============ */
+
+/* Tag：统一为低饱和实底小圆角标签，替换 antd 默认鲜亮彩底与粗描边 */
+html body .ant-tag.ant-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-inline-end: 6px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+
+html body .ant-tag.ant-tag > .anticon {
+  font-size: 12px;
+}
+
+html body .ant-tag.ant-tag > .anticon + span,
+html body .ant-tag.ant-tag > span + .anticon {
+  margin-inline-start: 0;
+}
+
+html body .ant-tag.ant-tag.ant-tag-success,
+html body .ant-tag.ant-tag.ant-tag-green,
+html body .ant-tag.ant-tag.ant-tag-processing,
+html body .ant-tag.ant-tag.ant-tag-blue,
+html body .ant-tag.ant-tag.ant-tag-geekblue,
+html body .ant-tag.ant-tag.ant-tag-error,
+html body .ant-tag.ant-tag.ant-tag-red,
+html body .ant-tag.ant-tag.ant-tag-warning,
+html body .ant-tag.ant-tag.ant-tag-orange,
+html body .ant-tag.ant-tag.ant-tag-gold,
+html body .ant-tag.ant-tag.ant-tag-purple,
+html body .ant-tag.ant-tag.ant-tag-magenta,
+html body .ant-tag.ant-tag.ant-tag-cyan,
+html body .ant-tag.ant-tag.ant-tag-default {
+  border-color: transparent !important;
+}
+
+html body .ant-tag.ant-tag.ant-tag-success,
+html body .ant-tag.ant-tag.ant-tag-green {
+  background: var(--ok-soft) !important;
+  color: var(--ok) !important;
+}
+
+html body .ant-tag.ant-tag.ant-tag-processing,
+html body .ant-tag.ant-tag.ant-tag-blue,
+html body .ant-tag.ant-tag.ant-tag-geekblue {
+  background: var(--info-soft) !important;
+  color: var(--info) !important;
+}
+
+html body .ant-tag.ant-tag.ant-tag-error,
+html body .ant-tag.ant-tag.ant-tag-red {
+  background: var(--danger-soft) !important;
+  color: var(--danger) !important;
+}
+
+html body .ant-tag.ant-tag.ant-tag-warning,
+html body .ant-tag.ant-tag.ant-tag-orange,
+html body .ant-tag.ant-tag.ant-tag-gold {
+  background: var(--warn-soft) !important;
+  color: var(--warn) !important;
+}
+
+html body .ant-tag.ant-tag.ant-tag-purple,
+html body .ant-tag.ant-tag.ant-tag-magenta {
+  background: var(--purple-soft) !important;
+  color: var(--purple) !important;
+}
+
+html body .ant-tag.ant-tag.ant-tag-cyan {
+  background: var(--accent-soft) !important;
+  color: var(--accent-strong) !important;
+}
+
+html body .ant-tag.ant-tag.ant-tag-default {
+  background: var(--bg-hover) !important;
+  color: var(--text-2) !important;
+}
+
+/* 完成态进度条弱化为细线，避免与状态标签重复强调 */
+.task-progress-track {
+  height: 4px;
+}
+
+.task-progress-success .task-progress-fill {
+  opacity: 0.6;
+}
+
+/* 表格：去掉表头列间竖线，行高与对齐更利落 */
+html body .ant-table-wrapper .ant-table-thead > tr > th::before {
+  display: none;
+}
+
+html body .ant-table-wrapper .ant-table-cell {
+  vertical-align: middle;
+}
+
+/* ============ 业务类型管理 ============ */
+
+.bt-toolbar-card .ant-card-body {
+  padding: 12px 16px;
+}
+
+.bt-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bt-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bt-filter-label {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.bt-filter-summary {
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bt-list-card .ant-card-head {
+  min-height: 52px;
+  padding: 0 16px;
+  border-bottom-color: var(--line-soft);
+}
+
+.bt-list-card .ant-card-head-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bt-list-card .ant-card-body {
+  padding: 12px 16px 16px;
+}
+
+.bt-list-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bt-list-count {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.bt-action-link {
+  padding-inline: 4px;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.row-disabled > td {
+  background: var(--panel-2);
+  color: var(--text-3);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.row-disabled:hover > td {
+  background: var(--panel-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-tag-running::before {
+    animation: none;
   }
 }

@@ -7,6 +7,17 @@
     <meta name="description" content="IEC 104 监控平台：站点、装置、点位查询与实时监控。" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e7490'/%3E%3Cpath d='M6 21l5-10 4 7 4-11 7 14' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
     <title>IEC 104 监控平台</title>
+    <script>
+      // 首屏渲染前先应用已保存主题，避免深色主题下出现白底闪烁
+      (function () {
+        try {
+          var theme = localStorage.getItem('zero.iecscope.theme')
+          if (theme === 'dark' || theme === 'dim') {
+            document.documentElement.setAttribute('data-theme', theme)
+          }
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

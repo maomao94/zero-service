@@ -3,8 +3,8 @@ import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { displayUnassigned } from '../lib/format'
-import type { PointMappingItem } from '../types'
-import { pointTypeLabel } from '../types'
+import type { PointMappingItem, PointType } from '../types'
+import { pointTypeColor, pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { DetailCard, useDetailCard } from './DetailCard'
 import { TagOverflowPopover } from './TagOverflowPopover'
@@ -25,6 +25,8 @@ interface PointSelectProps {
   linkIds?: string[]
   deviceIds?: string[]
   businessType?: string
+  /** 点位类型多选过滤；为空表示全部类型。 */
+  pointTypes?: PointType[]
   value?: string | string[]
   onChange?: (value: string | string[]) => void
   mode?: 'multiple' | 'tags'
@@ -70,6 +72,7 @@ export function PointSelect(props: PointSelectProps) {
           linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           deviceIds: props.deviceIds && props.deviceIds.length > 0 ? props.deviceIds : undefined,
           businessType: props.businessType || undefined,
+          pointTypes: props.pointTypes && props.pointTypes.length > 0 ? props.pointTypes : undefined,
           keyword: !exact && trimmed ? trimmed : undefined,
           pointIds: exact && trimmed ? [trimmed] : undefined,
           pageSize: 50,
@@ -114,8 +117,9 @@ export function PointSelect(props: PointSelectProps) {
     }
   }
 
-  // linkIds 是数组，直接放进依赖会因每次渲染的新数组引用导致重复请求，这里用拼接后的字符串做稳定依赖。
+  // 数组 props 放进依赖会因每次渲染的新引用导致重复请求，这里用拼接后的字符串做稳定依赖。
   const linkIdsKey = (props.linkIds ?? []).join(',')
+  const pointTypesKey = (props.pointTypes ?? []).join(',')
   useEffect(() => {
     if (props.stationId) {
       void loadPoints(props.stationId, '', 1, false)
@@ -126,7 +130,7 @@ export function PointSelect(props: PointSelectProps) {
       setPageNum(1)
       setHasMore(false)
     }
-  }, [props.stationId, linkIdsKey, props.deviceIds, props.businessType])
+  }, [props.stationId, linkIdsKey, props.deviceIds, props.businessType, pointTypesKey])
 
   // tags 模式允许手动输入完整点位 ID；搜索关键字不能作为点位值写入，
   // 否则筛选条件里会出现 "2001" 这类非法标签。
@@ -188,10 +192,10 @@ export function PointSelect(props: PointSelectProps) {
                 gap: 12,
                 padding: '4px 8px 8px',
                 marginBottom: 4,
-                borderBottom: '1px solid rgba(5, 5, 5, 0.06)',
+                borderBottom: '1px solid var(--border)',
               }}
             >
-              <span style={{ fontSize: 12, color: '#999' }}>点位匹配</span>
+              <span style={{ fontSize: 12, color: 'var(--text-3)' }}>点位匹配</span>
               <Segmented
                 size="small"
                 value={matchMode}
@@ -218,7 +222,14 @@ export function PointSelect(props: PointSelectProps) {
           }
           return (
             <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
               onMouseEnter={(event) => {
                 detailCard.show({
                   rect: event.currentTarget.getBoundingClientRect(),
@@ -240,30 +251,44 @@ export function PointSelect(props: PointSelectProps) {
               }}
               onMouseLeave={detailCard.scheduleHide}
             >
-              <div>{p.pointId}</div>
+              <div
+                style={{
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {p.pointId}
+              </div>
+              {p.pointName ? (
+                <div
+                  title={p.pointName}
+                  style={{
+                    fontSize: 12,
+                    lineHeight: '18px',
+                    color: 'var(--text-2)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {p.pointName}
+                </div>
+              ) : null}
               <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                {p.pointName ? (
-                  <Tag
-                    color="gold"
-                    style={{
-                      margin: 0,
-                      fontSize: '11px',
-                      lineHeight: '18px',
-                      maxWidth: 280,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    点位名称：{p.pointName}
+                {p.linkKey ? (
+                  <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    {p.linkKey}
                   </Tag>
                 ) : null}
-                <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  站点：{p.stationId}
-                </Tag>
-                <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  装置：{p.linkKey}
-                </Tag>
+                {p.pointType ? (
+                  <Tag
+                    color={pointTypeColor(p.pointType)}
+                    style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}
+                  >
+                    {pointTypeLabel(p.pointType)}
+                  </Tag>
+                ) : null}
               </div>
             </div>
           )

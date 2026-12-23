@@ -44,7 +44,7 @@ export function PointMappingDetailModal(props: Props) {
               key: 'enablePush',
               label: '允许推送',
               children: (
-                <span style={{ color: Number(record.enablePush) === 1 ? '#52c41a' : '#999' }}>
+                <span style={{ color: Number(record.enablePush) === 1 ? 'var(--ok)' : 'var(--text-3)' }}>
                   {Number(record.enablePush) === 1 ? '是' : '否'}
                 </span>
               ),

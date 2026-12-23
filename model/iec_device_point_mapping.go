@@ -20,7 +20,10 @@ import (
 )
 
 const (
-	devicePointMappingCacheExpiration = 24 * time.Hour
+	// devicePointMappingCacheExpiration 点位映射缓存有效期。
+	// 使用较短 TTL 作为最终一致性兜底：即使某次本地清理或集群广播丢失，
+	// 陈旧映射最多保留一个 TTL，过期后下次访问自动回源关系库刷新。
+	devicePointMappingCacheExpiration = 5 * time.Minute
 	pointMappingCacheKeyPrefix        = "pm:"
 )
 

@@ -43,6 +43,19 @@ func (l *DeleteDeviceLogic) DeleteDevice(in *ieccaller.DeleteDeviceReq) (*ieccal
 		}
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_BIZ, err, "删除设备失败，请先解绑设备下的点位")
 	}
+	// 清除本地缓存
 	clearDeviceMappingCache(l.ctx, l.svcCtx, device)
+
+	// 广播清除缓存（通知其他实例）
+	if err := l.svcCtx.PushPbBroadcast(l.ctx, ieccaller.IecCaller_ClearPointMappingCache_FullMethodName, &ieccaller.ClearPointMappingCacheReq{
+		DeviceInfos: []*ieccaller.DeviceInfo{
+			{
+				Station:  device.Station,
+				DeviceId: device.DeviceId,
+			},
+		},
+	}); err != nil {
+		l.Errorf("broadcast clear device mapping cache failed | 广播清除设备点位缓存失败, station: %s, deviceId: %s, error: %v", device.Station, device.DeviceId, err)
+	}
 	return &ieccaller.DeleteDeviceRes{Deleted: true}, nil
 }

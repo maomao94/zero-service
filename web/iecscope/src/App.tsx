@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, Upload as UploadIcon, Download as DownloadIcon, X } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
-import { useTheme } from './hooks/useTheme'
 import { ThemeToggle } from './components/ThemeToggle'
 import { ConnectScreen } from './pages/ConnectScreen'
 import { Dashboard } from './pages/Dashboard'
@@ -60,9 +59,6 @@ export function App() {
   const [errorMessage, setErrorMessage] = useState('')
   const [showSettings, setShowSettings] = useState(false)
   const [importPreset, setImportPreset] = useState<{ ledgerType: LedgerType; nonce: number } | undefined>()
-
-  // 初始化主题系统
-  useTheme()
 
   const configured = settings.baseUrl.trim() && settings.appId.trim() && settings.secret.trim()
 

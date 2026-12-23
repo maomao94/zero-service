@@ -140,9 +140,6 @@ export function DeviceSelect(props: DeviceSelectProps) {
             >
               <div>{d.deviceId} {d.deviceName && `(${d.deviceName})`}</div>
               <div style={{ display: 'flex', gap: '4px' }}>
-                <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  站点：{d.stationId}
-                </Tag>
                 <Tag color="green" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
                   {d.pointCount}个点位
                 </Tag>

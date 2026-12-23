@@ -60,7 +60,7 @@ export function LinksPage(props: Props) {
       key: 'linkKey',
       width: 200,
       fixed: 'left',
-      render: (text) => <code style={{ color: '#1890ff' }}>{text}</code>,
+      render: (text) => <code style={{ color: 'var(--accent)' }}>{text}</code>,
     },
     {
       title: '技术标识',
@@ -140,10 +140,10 @@ export function LinksPage(props: Props) {
   ]
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>装置目录</h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           按场站查询装置（采集链路）及其点位统计
         </p>
       </div>
@@ -171,7 +171,7 @@ export function LinksPage(props: Props) {
           </Col>
           <Col xs={24} sm={12}>
             <Card>
-              <Statistic title="点位总数" value={totalPoints} valueStyle={{ color: '#faad14' }} />
+              <Statistic title="点位总数" value={totalPoints} valueStyle={{ color: 'var(--warn)' }} />
             </Card>
           </Col>
         </Row>

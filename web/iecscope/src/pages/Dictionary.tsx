@@ -40,7 +40,7 @@ export function DictionaryPage(props: Props) {
       dataIndex: 'code',
       key: 'code',
       width: 150,
-      render: (text) => <code style={{ fontSize: '12px', color: '#1890ff' }}>{text}</code>,
+      render: (text) => <code style={{ fontSize: '12px', color: 'var(--accent)' }}>{text}</code>,
     },
     {
       title: '英文名',
@@ -71,7 +71,7 @@ export function DictionaryPage(props: Props) {
 
   if (loading) {
     return (
-      <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+      <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
         <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '400px' }}>
           <Spin size="large" tip="加载数据字典..." />
         </div>
@@ -80,20 +80,20 @@ export function DictionaryPage(props: Props) {
   }
 
   return (
-    <div style={{ padding: '24px', backgroundColor: '#f0f2f5', minHeight: '100vh' }}>
+    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>
           <BookOutlined style={{ marginRight: 8 }} />
           数据字典
         </h1>
-        <p style={{ margin: '4px 0 0 0', color: '#666', fontSize: 14 }}>
+        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
           系统枚举值与编码规范
         </p>
       </div>
 
       <Card>
         {categories.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '60px 0', color: '#999' }}>
+          <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-3)' }}>
             暂无字典数据
           </div>
         ) : (
@@ -105,7 +105,7 @@ export function DictionaryPage(props: Props) {
               children: (
                 <div>
                   <h3 style={{ marginTop: 0, marginBottom: 16, fontSize: 16 }}>
-                    {cat.name} <code style={{ fontSize: '13px', color: '#666', marginLeft: 8 }}>{cat.code}</code>
+                    {cat.name} <code style={{ fontSize: '13px', color: 'var(--text-2)', marginLeft: 8 }}>{cat.code}</code>
                   </h3>
                   <ResizableTable
                     columns={columns}
