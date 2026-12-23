@@ -31,8 +31,9 @@
 | 网关地址 | OpenGTW API 网关地址，例如 `http://<gateway-host>:11005`；留空表示同源 |
 | 应用标识 | 开放平台应用的 App ID |
 | 应用密钥 | 开放平台应用的 App Secret，仅保存在当前浏览器 `localStorage` |
+| 签名密钥 | 开放平台应用的 Sign Key；应用启用 `signRequired` 时必填，用于对 `/v1/gateway` 请求做 HMAC-SHA256 签名 |
 
-点击「连接数据平台」后，页面会先调用 `iecscope.getDataDictionary` 验证凭据和网络，成功后才进入监控界面。构建时也可以通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET` 预置，避免每台机器手工填写。
+点击「连接数据平台」后，页面会先调用 `iecscope.getDataDictionary` 验证凭据、签名和网络，成功后才进入监控界面。构建时也可以通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET`、`VITE_APP_SIGN_KEY` 预置，避免每台机器手工填写。
 
 <div align="center">
   <img src="../images/iecscope/connect-screen.png" alt="IEC 104 监控平台连接页：网关地址、应用标识与应用密钥" style="max-width: 72%; height: auto;" />
@@ -40,7 +41,7 @@
 
 > 截图中的网关地址、App ID 与 Secret 均为占位示例，不要提交真实凭据。
 
-左下角「连接设置」可以重新打开该页面；认证返回 `100401` / `130101` 时页面会清空本地凭据并回到连接页。
+左下角「连接设置」可以重新打开该页面；认证返回 `100401` / `130101` 时页面会清空本地凭据并回到连接页；签名校验失败返回 `130006` 时连接页提示检查签名密钥。
 
 ## 3. 页面地图
 

@@ -60,7 +60,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [importPreset, setImportPreset] = useState<{ ledgerType: LedgerType; nonce: number } | undefined>()
 
-  const configured = settings.baseUrl.trim() && settings.appId.trim() && settings.secret.trim()
+  const configured = settings.baseUrl.trim() && settings.appId.trim() && settings.secret.trim() && settings.signKey.trim()
 
   // 打开页面：已打开则仅切换，未打开则追加标签
   function openPage(target: Page) {
@@ -95,7 +95,7 @@ export function App() {
 
     if (hasAuthError) {
       // 认证失败，清除设置并返回登录页
-      const emptySettings: Settings = { baseUrl: '', appId: '', secret: '' }
+      const emptySettings: Settings = { baseUrl: '', appId: '', secret: '', signKey: '' }
       saveSettings(emptySettings)
       setSettings(emptySettings)
       setErrorMessage('认证失败或凭据已失效，请重新登录')

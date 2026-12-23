@@ -1,7 +1,10 @@
+import { buildGatewaySignHeader, createNonce } from './signature'
+
 export interface Settings {
   baseUrl: string
   appId: string
   secret: string
+  signKey: string
 }
 
 export class ApiError extends Error {
@@ -66,8 +69,11 @@ function parseEnvelope<T>(response: Response, text: string): T {
 }
 
 export async function invoke<T>(settings: Settings, method: string, data: unknown, options?: { signal?: AbortSignal }): Promise<T> {
-  if (!settings.appId.trim() || !settings.secret.trim()) {
-    throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
+  const appId = settings.appId.trim()
+  const secret = settings.secret.trim()
+  const signKey = settings.signKey?.trim() ?? ''
+  if (!appId || !secret || !signKey) {
+    throw new ApiError(100110, '请先在「连接设置」中填写 App ID、Secret 与签名密钥')
   }
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), 120_000)
@@ -78,13 +84,22 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
     else externalSignal.addEventListener('abort', abortFromExternal, { once: true })
   }
   try {
+    // body 只序列化一次：签名对这段字节算 bodyHash，发送时也必须是同一段字节。
+    const bodyText = JSON.stringify({
+      method,
+      data,
+      tid: requestId(),
+      timestamp: Date.now(),
+      nonce: createNonce(),
+    })
     const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}/v1/gateway`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: basicAuth(settings.appId.trim(), settings.secret.trim()),
+        Authorization: basicAuth(appId, secret),
+        'X-Sign': buildGatewaySignHeader(appId, signKey, bodyText),
       },
-      body: JSON.stringify({ method, data, tid: requestId() }),
+      body: bodyText,
       signal: controller.signal,
     })
     const text = await response.text()
