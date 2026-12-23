@@ -1,4 +1,4 @@
-import { buildGatewaySignHeader, createNonce } from './signature'
+import { buildSignHeader, createNonce } from './signature'
 
 export interface Settings {
   baseUrl: string
@@ -97,7 +97,7 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
       headers: {
         'Content-Type': 'application/json',
         Authorization: basicAuth(appId, secret),
-        'X-Sign': buildGatewaySignHeader(appId, signKey, bodyText),
+        'X-Sign': buildSignHeader(appId, signKey, '/v1/gateway', bodyText),
       },
       body: bodyText,
       signal: controller.signal,
@@ -115,7 +115,34 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
   }
 }
 
+// JSON 文件接口统一走签名请求：body 只序列化一次，路径参与 canonical string。
+async function postSignedJson<T>(settings: Settings, path: string, payload: Record<string, unknown>): Promise<T> {
+  const appId = settings.appId.trim()
+  const secret = settings.secret.trim()
+  const signKey = settings.signKey?.trim() ?? ''
+  if (!appId || !secret || !signKey) {
+    throw new ApiError(100110, '请先在「连接设置」中填写 App ID、Secret 与签名密钥')
+  }
+  const bodyText = JSON.stringify({
+    ...payload,
+    timestamp: Date.now(),
+    nonce: createNonce(),
+  })
+  const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: basicAuth(appId, secret),
+      'X-Sign': buildSignHeader(appId, signKey, path, bodyText),
+    },
+    body: bodyText,
+  })
+  const text = await response.text()
+  return parseEnvelope<T>(response, text)
+}
+
 // uploadFile 上传台账文件到开放网关 /v1/file/upload，返回带临时票据的下载地址。
+// multipart/form-data 无法按 v1 整包签名协议构造 bodyHash，按网关约定仅走 Basic 鉴权。
 // ticketTTL 可选，单位秒；不传时使用网关 File.TicketTTL 默认值。
 export async function uploadFile(settings: Settings, file: File, bizType = 'ledger', ticketTTL?: number): Promise<UploadFileResult> {
   if (!settings.appId.trim() || !settings.secret.trim()) {
@@ -185,19 +212,23 @@ export function describeError(error: unknown): string {
   return String(error)
 }
 
-// 向 opengtw 申请文件临时下载地址：只允许当前应用目录内的文件，返回带票据的下载链接。
+export interface FileDownloadUrlBatchItem {
+  path: string
+  url?: string
+  expiresAt?: string
+  code: number
+  msg?: string
+}
+
+export interface FileDownloadUrlBatchResult {
+  items: FileDownloadUrlBatchItem[]
+}
+
+// 向 opengtw 申请文件临时下载地址：JSON 接口复用 gateway 的签名协议，按实际请求路径生成 X-Sign。
 export async function requestFileDownloadUrl(settings: Settings, path: string): Promise<FileDownloadUrlResult> {
-  if (!settings.appId.trim() || !settings.secret.trim()) {
-    throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
-  }
-  const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}/v1/file/download-url`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: basicAuth(settings.appId.trim(), settings.secret.trim()),
-    },
-    body: JSON.stringify({ path }),
-  })
-  const text = await response.text()
-  return parseEnvelope<FileDownloadUrlResult>(response, text)
+  return postSignedJson<FileDownloadUrlResult>(settings, '/v1/file/download-url', { path })
+}
+
+export async function requestFileDownloadUrlBatch(settings: Settings, paths: string[]): Promise<FileDownloadUrlBatchResult> {
+  return postSignedJson<FileDownloadUrlBatchResult>(settings, '/v1/file/download-url/batch', { paths })
 }

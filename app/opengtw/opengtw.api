@@ -113,7 +113,9 @@ type (
 		Filename string `form:"filename,optional"` // 可选下载文件名（仅影响 Content-Disposition），不传使用存储文件名
 	}
 	FileDownloadUrlRequest {
-		Path string `json:"path"` // 需要申请下载地址的相对文件路径
+		Path      string `json:"path"` // 需要申请下载地址的相对文件路径
+		Timestamp int64  `json:"timestamp,optional"` // 签名应用必填：Unix 毫秒时间戳
+		Nonce     string `json:"nonce,optional"` // 签名应用必填：防重放随机串
 	}
 	FileDownloadUrlReply {
 		Path      string `json:"path"` // 归一化后的相对文件路径
@@ -121,7 +123,9 @@ type (
 		ExpiresAt string `json:"expiresAt"` // 下载票据过期时间
 	}
 	FileDownloadUrlBatchRequest {
-		Paths []string `json:"paths"` // 需要批量申请下载地址的相对文件路径，单次最多 100 条
+		Paths     []string `json:"paths"` // 需要批量申请下载地址的相对文件路径，单次最多 100 条
+		Timestamp int64    `json:"timestamp,optional"` // 签名应用必填：Unix 毫秒时间戳
+		Nonce     string   `json:"nonce,optional"` // 签名应用必填：防重放随机串
 	}
 	FileDownloadUrlBatchItem {
 		Path      string `json:"path"` // 请求中的原始路径，按入参顺序原样回显
@@ -192,15 +196,22 @@ service opengtw {
 	maxBytes:   1073741824
 )
 service opengtw {
-	@doc "上传文件（multipart/form-data，字段 file）"
+	@doc "上传文件（multipart/form-data，字段 file；仅 Basic 鉴权）"
 	@handler fileUpload
 	post /file/upload (FileUploadRequest) returns (FileUploadReply)
+}
 
-	@doc "申请文件临时下载地址（Basic 鉴权，仅允许申请当前应用目录内文件）"
+@server (
+	prefix:     /v1
+	group:      file
+	middleware: OpenAuth
+)
+service opengtw {
+	@doc "申请文件临时下载地址（Basic + 可选签名，仅允许申请当前应用目录内文件）"
 	@handler fileDownloadUrl
 	post /file/download-url (FileDownloadUrlRequest) returns (FileDownloadUrlReply)
 
-	@doc "批量申请文件临时下载地址（Basic 鉴权，单项失败不影响整批，单次最多 100 条）"
+	@doc "批量申请文件临时下载地址（Basic + 可选签名，单项失败不影响整批，单次最多 100 条）"
 	@handler fileDownloadUrlBatch
 	post /file/download-url/batch (FileDownloadUrlBatchRequest) returns (FileDownloadUrlBatchReply)
 }

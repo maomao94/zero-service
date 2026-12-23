@@ -157,8 +157,8 @@ export function createNonce(): string {
   return toHex(bytes)
 }
 
-export function buildGatewaySignHeader(appId: string, signKey: string, bodyText: string): string {
+export function buildSignHeader(appId: string, signKey: string, path: string, bodyText: string): string {
   const bodyHash = sha256Hex(bodyText)
-  const canonical = ['v1', appId, '/v1/gateway', bodyHash].join('\n')
+  const canonical = ['v1', appId, path, bodyHash].join('\n')
   return `v1:${hmacSha256Hex(canonical, signKey)}`
 }
