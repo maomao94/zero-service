@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Card, Button, Input, Space, Modal, Form, Tag, message, Radio, Tooltip } from 'antd'
+import { Card, Button, Input, Space, Modal, Form, message, Radio, Tooltip } from 'antd'
 import { PlusOutlined, ReloadOutlined, ExclamationCircleOutlined, LinkOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import { UNASSIGNED_CODE } from '../lib/format'
 import type { Settings } from '../lib/api'
 import type { PointBindTarget } from '../lib/pointBinding'
-import { PointBindingDrawer, ResizableTable } from '../components'
+import { PointBindingDrawer, ResizableTable, StatusTag } from '../components'
 
 interface BusinessTypeItem {
   code: string
@@ -148,13 +148,8 @@ export function BusinessTypesPage(props: Props) {
       dataIndex: 'code',
       key: 'code',
       width: 200,
-      render: (text, record) => (
-        <span>
-          <code style={{ color: record.enabled ? 'var(--accent)' : 'var(--text-3)' }}>{text}</code>
-          {!record.enabled && (
-            <Tag color="default" style={{ marginLeft: 8 }}>已停用</Tag>
-          )}
-        </span>
+      render: (text) => (
+        <code style={{ color: 'var(--accent)' }}>{text}</code>
       ),
     },
     {
@@ -182,9 +177,9 @@ export function BusinessTypesPage(props: Props) {
       key: 'enabled',
       width: 120,
       render: (enabled: boolean) => (
-        <Tag color={enabled ? 'success' : 'default'} style={{ minWidth: 48, textAlign: 'center' }}>
+        <StatusTag tone={enabled ? 'success' : 'neutral'}>
           {enabled ? '启用中' : '已停用'}
-        </Tag>
+        </StatusTag>
       ),
     },
     {
@@ -196,8 +191,9 @@ export function BusinessTypesPage(props: Props) {
         const button = (
           <Button
             size="small"
-            type={record.enabled ? 'default' : 'primary'}
+            type="link"
             danger={record.enabled}
+            className="bt-action-link"
             onClick={() => confirmToggleEnabled(record)}
             disabled={isReserved}
           >
@@ -209,13 +205,13 @@ export function BusinessTypesPage(props: Props) {
           return <Tooltip title="保留业务类型，不可修改状态">{button}</Tooltip>
         }
         return (
-          <Space size={4}>
+          <Space size={0}>
             {button}
             <Button
               size="small"
               type="link"
               icon={<LinkOutlined />}
-              style={{ paddingInline: 4 }}
+              className="bt-action-link"
               onClick={() => setBindTarget({ type: 'businessType', code: record.code, name: record.name })}
             >
               关联点位
@@ -232,18 +228,35 @@ export function BusinessTypesPage(props: Props) {
   const totalCount = items.length
 
   return (
-    <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>业务类型管理</h1>
-        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          业务类型字典维护，支持新增，一旦创建不允许修改或删除
-        </p>
+    <div className="page" style={{ padding: 24 }}>
+      <div className="page-head">
+        <div>
+          <div className="eyebrow">Business Dictionary</div>
+          <h1>业务类型管理</h1>
+          <p>业务类型字典维护，支持新增，一旦创建不允许修改或删除</p>
+        </div>
+        <Space size={8} wrap>
+          <Button
+            icon={<ReloadOutlined />}
+            onClick={() => void loadList()}
+            loading={loading}
+          >
+            刷新
+          </Button>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => { form.resetFields(); setModalVisible(true); }}
+          >
+            新增业务类型
+          </Button>
+        </Space>
       </div>
 
-      <Card style={{ marginBottom: 16 }}>
-        <Space size="large">
-          <div>
-            <span style={{ marginRight: 8, color: 'var(--text-2)' }}>显示：</span>
+      <Card className="bt-toolbar-card">
+        <div className="bt-toolbar-row">
+          <div className="bt-filter">
+            <span className="bt-filter-label">显示</span>
             <Radio.Group
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
@@ -261,31 +274,18 @@ export function BusinessTypesPage(props: Props) {
               </Radio.Button>
             </Radio.Group>
           </div>
-
-          <Button
-            icon={<ReloadOutlined />}
-            onClick={() => void loadList()}
-            loading={loading}
-          >
-            刷新
-          </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={() => { form.resetFields(); setModalVisible(true); }}
-          >
-            新增业务类型
-          </Button>
-        </Space>
+          <span className="bt-filter-summary">
+            共 {totalCount} 个 · 启用 {enabledCount} · 停用 {disabledCount}
+          </span>
+        </div>
       </Card>
 
       <Card
+        className="bt-list-card"
         title={
-          <span>
+          <span className="bt-list-title">
             业务类型列表
-            <span style={{ marginLeft: 8, fontWeight: 400, color: 'var(--text-3)' }}>
-              （共 {totalCount} 个，启用 {enabledCount} 个，停用 {disabledCount} 个）
-            </span>
+            <span className="bt-list-count">共 {totalCount} 条</span>
           </span>
         }
       >
@@ -356,16 +356,6 @@ export function BusinessTypesPage(props: Props) {
         onClose={() => setBindTarget(null)}
         onChanged={() => void loadList()}
       />
-
-      {/* 样式支持 */}
-      <style>{`
-        .row-disabled {
-          background-color: var(--panel-2) !important;
-        }
-        .row-disabled:hover {
-          background-color: var(--bg-hover) !important;
-        }
-      `}</style>
     </div>
   )
 }

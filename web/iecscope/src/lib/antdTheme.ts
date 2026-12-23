@@ -148,12 +148,14 @@ export function buildAntdTheme(theme: Theme): ThemeConfig {
       Table: {
         headerBg: t.fillAlter,
         headerColor: t.textSecondary,
-        headerSplitColor: t.border,
+        headerSplitColor: 'transparent',
         borderColor: t.borderSecondary,
         rowHoverBg: t.bgHover,
         rowSelectedBg: t.accentSoft,
         rowSelectedHoverBg: t.accentSoft,
         fixedHeaderSortActiveBg: t.fillSecondary,
+        cellPaddingBlock: 11,
+        cellPaddingInline: 12,
       },
       Card: {
         headerBg: 'transparent',

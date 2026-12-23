@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 import { Alert, Button, Card, Select, Space, Tag, Upload, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DownloadOutlined, FileExcelOutlined, ReloadOutlined, SyncOutlined, UploadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, FileExcelOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { invoke, requestFileDownloadUrl, triggerFileDownload, uploadFile } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatDurationMs } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
-import { CopyableText, EllipsisText, ResizableTable, TaskProgress, TaskSpinner } from '../components'
+import { CopyableText, EllipsisText, ResizableTable, StatusTag, TaskProgress, TaskSpinner } from '../components'
+import type { StatusTone } from '../components'
 import { ImportTaskStatus, LedgerType, resolveImportTaskStatus, resolveLedgerType } from '../types'
 import type { CreateImportTaskRes, ImportTaskItem, ListImportTasksRes } from '../types'
 
@@ -37,19 +37,19 @@ function ledgerTypeLabel(value: LedgerType | string): string {
   return '未知类型'
 }
 
-function taskStatusMeta(value: ImportTaskStatus | string): { label: string; color: string; icon: ReactNode } {
+function taskStatusMeta(value: ImportTaskStatus | string): { label: string; tone: StatusTone; running?: boolean } {
   const resolved = resolveImportTaskStatus(value)
   switch (resolved) {
     case ImportTaskStatus.PENDING:
-      return { label: '待处理', color: 'default', icon: <ClockCircleOutlined /> }
+      return { label: '待处理', tone: 'neutral' }
     case ImportTaskStatus.RUNNING:
-      return { label: '导入中', color: 'processing', icon: <SyncOutlined spin /> }
+      return { label: '导入中', tone: 'info', running: true }
     case ImportTaskStatus.SUCCEEDED:
-      return { label: '成功', color: 'success', icon: <CheckCircleOutlined /> }
+      return { label: '成功', tone: 'success' }
     case ImportTaskStatus.FAILED:
-      return { label: '失败', color: 'error', icon: <CloseCircleOutlined /> }
+      return { label: '失败', tone: 'danger' }
     default:
-      return { label: '未知', color: 'default', icon: <ClockCircleOutlined /> }
+      return { label: '未知', tone: 'neutral' }
   }
 }
 
@@ -271,7 +271,7 @@ export function ImportCenterPage(props: Props) {
       width: 110,
       render: (value: ImportTaskStatus | string) => {
         const meta = taskStatusMeta(value)
-        return <Tag color={meta.color} icon={meta.icon}>{meta.label}</Tag>
+        return <StatusTag tone={meta.tone} running={meta.running}>{meta.label}</StatusTag>
       },
     },
     {

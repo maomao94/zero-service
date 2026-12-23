@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 import { Alert, Button, Card, Form, Input, Modal, Select, Space, Tag, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { CheckCircleOutlined, ClockCircleOutlined, CloseCircleOutlined, DownloadOutlined, FileExcelOutlined, FileTextOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons'
+import { DownloadOutlined, FileExcelOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons'
 import { invoke, requestFileDownloadUrl, triggerFileDownload } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { computeProgressPercent, formatDurationMs, formatProgressPercent } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
-import { BusinessTypeSelect, CopyableText, DeviceSelect, EllipsisText, LinkSelect, PointTypeMultiSelect, ResizableTable, StationSelect, TaskProgress } from '../components'
+import { BusinessTypeSelect, CopyableText, DeviceSelect, EllipsisText, LinkSelect, PointTypeMultiSelect, ResizableTable, StationSelect, StatusTag, TaskProgress } from '../components'
+import type { StatusTone } from '../components'
 import {
   ExportTaskStatus,
   LedgerExportFormat,
@@ -31,21 +31,21 @@ function ledgerTypeLabel(value: LedgerType | string): string {
   return '未知类型'
 }
 
-function exportStatusMeta(value: ExportTaskStatus | string): { label: string; color: string; icon: ReactNode } {
+function exportStatusMeta(value: ExportTaskStatus | string): { label: string; tone: StatusTone; running?: boolean } {
   const resolved = resolveExportTaskStatus(value)
   switch (resolved) {
     case ExportTaskStatus.PENDING:
-      return { label: '待处理', color: 'default', icon: <ClockCircleOutlined /> }
+      return { label: '待处理', tone: 'neutral' }
     case ExportTaskStatus.RUNNING:
-      return { label: '导出中', color: 'processing', icon: <SyncOutlined spin /> }
+      return { label: '导出中', tone: 'info', running: true }
     case ExportTaskStatus.SUCCEEDED:
-      return { label: '成功', color: 'success', icon: <CheckCircleOutlined /> }
+      return { label: '成功', tone: 'success' }
     case ExportTaskStatus.FAILED:
-      return { label: '失败', color: 'error', icon: <CloseCircleOutlined /> }
+      return { label: '失败', tone: 'danger' }
     case ExportTaskStatus.EXPIRED:
-      return { label: '已过期', color: 'warning', icon: <ClockCircleOutlined /> }
+      return { label: '已过期', tone: 'warning' }
     default:
-      return { label: '未知', color: 'default', icon: <ClockCircleOutlined /> }
+      return { label: '未知', tone: 'neutral' }
   }
 }
 
@@ -299,7 +299,7 @@ export function DownloadCenterPage(props: Props) {
       width: 96,
       render: (value: ExportTaskStatus | string) => {
         const meta = exportStatusMeta(value)
-        return <Tag color={meta.color} icon={meta.icon}>{meta.label}</Tag>
+        return <StatusTag tone={meta.tone} running={meta.running}>{meta.label}</StatusTag>
       },
     },
     {
