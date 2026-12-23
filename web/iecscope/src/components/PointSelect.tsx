@@ -1,4 +1,4 @@
-import { Select, Segmented, Tag, message } from 'antd'
+import { Select, Segmented, message } from 'antd'
 import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -222,7 +222,7 @@ export function PointSelect(props: PointSelectProps) {
           }
           return (
             <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '2px 0', minWidth: 0 }}
               onMouseEnter={(event) => {
                 detailCard.show({
                   rect: event.currentTarget.getBoundingClientRect(),
@@ -244,35 +244,45 @@ export function PointSelect(props: PointSelectProps) {
               }}
               onMouseLeave={detailCard.scheduleHide}
             >
-              <div>{p.pointId}</div>
-              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                {p.pointName ? (
-                  <Tag
-                    color="gold"
-                    style={{
-                      margin: 0,
-                      fontSize: '11px',
-                      lineHeight: '18px',
-                      maxWidth: 280,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    点位名称：{p.pointName}
-                  </Tag>
-                ) : null}
-                {p.pointType ? (
-                  <Tag color="cyan" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                    点位类型：{pointTypeLabel(p.pointType)}
-                  </Tag>
-                ) : null}
-                <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  站点：{p.stationId}
-                </Tag>
-                <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                  装置：{p.linkKey}
-                </Tag>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 600,
+                  lineHeight: '18px',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {p.pointId}
+              </div>
+              {p.pointName ? (
+                <div
+                  title={p.pointName}
+                  style={{
+                    fontSize: 12,
+                    lineHeight: '18px',
+                    color: '#595959',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  点位名称：{p.pointName}
+                </div>
+              ) : null}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '2px 12px',
+                  fontSize: 11,
+                  lineHeight: '16px',
+                  color: '#8c8c8c',
+                }}
+              >
+                <span>站点：{p.stationId}</span>
+                <span>装置：{p.linkKey}</span>
               </div>
             </div>
           )
