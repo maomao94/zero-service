@@ -65,12 +65,18 @@ function parseEnvelope<T>(response: Response, text: string): T {
   return (envelope.data ?? {}) as T
 }
 
-export async function invoke<T>(settings: Settings, method: string, data: unknown): Promise<T> {
+export async function invoke<T>(settings: Settings, method: string, data: unknown, options?: { signal?: AbortSignal }): Promise<T> {
   if (!settings.appId.trim() || !settings.secret.trim()) {
     throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
   }
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), 120_000)
+  const externalSignal = options?.signal
+  const abortFromExternal = () => controller.abort()
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort()
+    else externalSignal.addEventListener('abort', abortFromExternal, { once: true })
+  }
   try {
     const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}/v1/gateway`, {
       method: 'POST',
@@ -85,11 +91,12 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
     return parseEnvelope<T>(response, text)
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new ApiError(-1, '请求超时（120s）')
+      throw new ApiError(-1, externalSignal?.aborted ? '请求已取消' : '请求超时（120s）')
     }
     throw error
   } finally {
     window.clearTimeout(timeout)
+    externalSignal?.removeEventListener('abort', abortFromExternal)
   }
 }
 

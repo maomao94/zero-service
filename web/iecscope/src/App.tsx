@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Alert } from 'antd'
 import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, Upload as UploadIcon, Download as DownloadIcon, X } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
@@ -21,7 +22,6 @@ import { StoragePage } from './pages/Storage'
 import { ServiceManagementPage } from './pages/ServiceManagement'
 import { ImportCenterPage } from './pages/ImportCenter'
 import { DownloadCenterPage } from './pages/DownloadCenter'
-import { ErrorAlert } from './components/ErrorAlert'
 import { LedgerType } from './types'
 
 type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports' | 'downloads' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'services' | 'sql' | 'dict' | 'commands' | 'businesstypes'
@@ -334,7 +334,13 @@ export function App() {
 
         {errorMessage && (
           <div className="app-error-bar">
-            <ErrorAlert message={errorMessage} onDismiss={() => setErrorMessage('')} />
+            <Alert
+              type="error"
+              showIcon
+              closable
+              message={errorMessage}
+              onClose={() => setErrorMessage('')}
+            />
           </div>
         )}
 

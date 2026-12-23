@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Database, AlertCircle, Eye, EyeOff } from 'lucide-react'
+import { Alert, Button, Card, Input } from 'antd'
+import { Database, Eye, EyeOff } from 'lucide-react'
 import type { Settings } from '../lib/api'
 import { invoke, ApiError, describeError } from '../lib/api'
-import { Card, Field } from '../components/ui'
+import { Field } from '../components/Field'
 
 interface Props {
   settings: Settings
@@ -82,27 +83,21 @@ export function ConnectScreen({ settings, onSave }: Props) {
           <p className="brand-subtitle">站点、装置、点位查询与实时监控</p>
         </div>
 
-        <Card title="">
+        <Card styles={{ body: { padding: 24 } }}>
           <div className="connect-form">
             {error && (
-              <div className="error-box" style={{ marginBottom: '16px' }}>
-                <AlertCircle size={16} />
-                <span style={{ flex: 1, whiteSpace: 'pre-wrap' }}>{error}</span>
-                <button
-                  type="button"
-                  className="button ghost small"
-                  onClick={() => setError('')}
-                  style={{ marginLeft: '8px' }}
-                >
-                  关闭
-                </button>
-              </div>
+              <Alert
+                type="error"
+                showIcon
+                closable
+                message={<span style={{ whiteSpace: 'pre-wrap' }}>{error}</span>}
+                onClose={() => setError('')}
+                style={{ marginBottom: 16 }}
+              />
             )}
 
             <Field label="网关地址" hint="OpenGTW API 网关地址">
-              <input
-                className="text-input"
-                type="text"
+              <Input
                 placeholder="http://hostname:11005"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
@@ -113,9 +108,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
               />
             </Field>
             <Field label="应用标识" hint="Application ID">
-              <input
-                className="text-input"
-                type="text"
+              <Input
                 placeholder="app_xxx"
                 value={appId}
                 onChange={(e) => setAppId(e.target.value)}
@@ -126,40 +119,39 @@ export function ConnectScreen({ settings, onSave }: Props) {
               />
             </Field>
             <Field label="应用密钥" hint="Application Secret">
-              <div className="input-with-toggle">
-                <input
-                  className="text-input"
-                  type={showSecret ? 'text' : 'password'}
-                  placeholder="sec_xxx"
-                  value={secret}
-                  onChange={(e) => setSecret(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSave()
-                  }}
-                  disabled={connecting}
-                />
-                <button
-                  type="button"
-                  className="input-toggle"
-                  aria-label={showSecret ? '隐藏密钥' : '显示密钥'}
-                  title={showSecret ? '隐藏密钥' : '显示密钥'}
-                  onClick={() => setShowSecret((v) => !v)}
-                  disabled={connecting}
-                  tabIndex={-1}
-                >
-                  {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
+              <Input
+                type={showSecret ? 'text' : 'password'}
+                placeholder="sec_xxx"
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleSave()
+                }}
+                disabled={connecting}
+                suffix={
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={showSecret ? '隐藏密钥' : '显示密钥'}
+                    title={showSecret ? '隐藏密钥' : '显示密钥'}
+                    icon={showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                    onClick={() => setShowSecret((v) => !v)}
+                    disabled={connecting}
+                    style={{ marginInlineEnd: -7 }}
+                  />
+                }
+              />
             </Field>
             <div className="connect-action">
-              <button
-                type="button"
-                className="button primary large"
+              <Button
+                type="primary"
+                size="large"
+                block
                 onClick={() => void handleSave()}
-                disabled={connecting}
+                loading={connecting}
               >
-                {connecting ? '正在验证连接…' : '连接数据平台'}
-              </button>
+                连接数据平台
+              </Button>
             </div>
           </div>
         </Card>

@@ -28,6 +28,7 @@ import {
   phaseMeta,
 } from '../lib/pod'
 import type { ContainerStats, PodDetail } from '../lib/pod'
+import { formatDisplayTime } from '../lib/format'
 import { PodKeyValues, PodMountList, PodPortList, PodResources, PodStringList } from './PodInfoBlocks'
 
 // 详情页整体刷新间隔：容器元信息变化不频繁，避免频繁 inspect。
@@ -527,9 +528,9 @@ export function ContainerDetailView(props: Props) {
                 { key: 'state', label: 'Docker 状态', children: detail.state || '-' },
                 { key: 'network', label: '网络模式', children: detail.networkName || detail.networkMode || '-' },
                 { key: 'restart', label: '重启策略', children: detail.restartPolicy || '-' },
-                { key: 'created', label: '创建时间', children: detail.creationTime || '-' },
-                { key: 'started', label: '启动时间', children: detail.startTime || '-' },
-                { key: 'finished', label: '结束时间', children: detail.finishedTime || '-' },
+                { key: 'created', label: '创建时间', children: formatDisplayTime(detail.creationTime) },
+                { key: 'started', label: '启动时间', children: formatDisplayTime(detail.startTime) },
+                { key: 'finished', label: '结束时间', children: formatDisplayTime(detail.finishedTime) },
                 { key: 'labels', label: '标签', children: <PodKeyValues values={detail.labels} />, span: 2 },
               ]}
             />
@@ -550,8 +551,8 @@ export function ContainerDetailView(props: Props) {
                       ? `${container.state.reason || '-'}${container.state.terminated ? `（退出码 ${container.state.exitCode}）` : ''}${container.state.oomKilled ? '（内存不足）' : ''}`
                       : '-',
                   },
-                  { key: 'started', label: '启动时间', children: container.state?.startedTime || '-' },
-                  { key: 'finished', label: '结束时间', children: container.state?.finishedTime || '-' },
+                  { key: 'started', label: '启动时间', children: formatDisplayTime(container.state?.startedTime) },
+                  { key: 'finished', label: '结束时间', children: formatDisplayTime(container.state?.finishedTime) },
                   { key: 'message', label: '状态信息', children: container.state?.message || '-' },
                   { key: 'ip', label: '容器 IP', children: container.ipAddress || '-' },
                   { key: 'gateway', label: '网关', children: container.gateway || '-' },

@@ -1,5 +1,7 @@
 # iecscope 统一下拉组件
 
+> 说明：所有业务选择器均基于 Ant Design `Select` 做业务薄封装；跨页面交互（长文本提示、游标分页等）使用 `DetailPopover`、`CursorPagination` 等统一开源组件封装。改造时优先复用现有组件，不重复自研基础能力。
+
 ## 组件列表
 
 ### 1. StationSelect - 场站选择器

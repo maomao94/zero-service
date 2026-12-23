@@ -1523,57 +1523,17 @@ code, .mono {
   color: var(--text-3);
 }
 
-/* ============ 主题切换器 ============ */
+/* ============ 主题切换器（Ant Design Segmented） ============ */
 
 .theme-switch {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 3px;
   margin-bottom: 10px;
-  padding: 3px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 1px 2px rgba(15, 32, 41, 0.04);
 }
 
-.theme-switch-btn {
+.theme-switch-label {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 6px 2px;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--text-3);
+  gap: 3px;
   font-size: 11.5px;
-  line-height: 1.2;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.theme-switch-btn svg {
-  flex: none;
-}
-
-.theme-switch-btn:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
-.theme-switch-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.theme-switch-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-  color: var(--accent);
-  font-weight: 600;
 }
 
 /* ============ SQL 管理器 ============ */
@@ -2119,7 +2079,8 @@ body.column-resizing {
   word-break: break-all;
 }
 
-/* 导入/导出任务进度与状态：细长进度条 + 顶部状态/百分比，导入中动态圆环 */
+/* ============ 任务进度与状态（Ant Design Spin / Progress / Skeleton / Tag / Badge） ============ */
+
 .task-spinner {
   display: flex;
   align-items: flex-start;
@@ -2129,14 +2090,9 @@ body.column-resizing {
   min-height: 27px;
 }
 
-.task-spinner-ring {
-  display: inline-flex;
+.task-spinner-indicator {
   flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .task-spinner-body {
@@ -2147,42 +2103,19 @@ body.column-resizing {
   min-width: 0;
 }
 
-.task-spinner-svg {
-  display: block;
-  transform-origin: 50% 50%;
-  animation: task-spinner-rotate 0.9s linear infinite;
-  will-change: transform;
-}
-
-.task-spinner-track {
-  stroke: var(--accent-line, #b6dad8);
-}
-
-.task-spinner-arc {
-  stroke: var(--accent, #0b7c7b);
-}
-
-.task-spinner-pending .task-spinner-svg {
-  animation-duration: 2.6s;
-  opacity: 0.6;
-}
-
 .task-spinner-meta {
   display: block;
   overflow: hidden;
   min-width: 0;
+  color: var(--text-3);
   font-size: 12px;
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.task-spinner-pending .task-spinner-meta {
-  color: var(--text-3, #637880);
-}
-
 .task-spinner-running .task-spinner-meta {
-  color: var(--accent-strong, #086463);
+  color: var(--accent-strong);
 }
 
 .task-spinner-sub {
@@ -2192,18 +2125,16 @@ body.column-resizing {
   min-width: 0;
 }
 
-.task-spinner-progress-bar {
-  display: block;
-  width: 38%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--accent, #0b7c7b);
-  animation: task-spinner-indeterminate 1.2s ease-in-out infinite;
+.task-spinner-progress {
+  flex: 1 1 auto;
+  min-width: 24px;
+  margin: 0 !important;
+  line-height: 1;
 }
 
 .task-spinner-elapsed {
   flex: 0 0 auto;
-  color: var(--accent-strong, #086463);
+  color: var(--accent-strong);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.45;
@@ -2213,42 +2144,12 @@ body.column-resizing {
 }
 
 .task-spinner-pending .task-spinner-elapsed {
-  color: var(--text-3, #637880);
+  color: var(--text-3);
   font-weight: 500;
 }
 
-.task-spinner-progress {
-  position: relative;
-  flex: 1 1 auto;
-  height: 4px;
-  min-width: 24px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--accent-soft, #e3f2f1);
-}
-
-@keyframes task-spinner-rotate {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes task-spinner-indeterminate {
-  from {
-    transform: translateX(-110%);
-  }
-  to {
-    transform: translateX(300%);
-  }
-}
-
 .task-progress {
-  --task-progress-color: var(--text-3, #637880);
-  --task-progress-fill: var(--text-3, #637880);
-  --task-progress-track: var(--border, #dae4e7);
+  --task-progress-color: var(--text-3);
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -2257,27 +2158,19 @@ body.column-resizing {
 }
 
 .task-progress-active {
-  --task-progress-color: var(--accent-strong, #086463);
-  --task-progress-fill: var(--accent, #0b7c7b);
-  --task-progress-track: var(--accent-soft, #e3f2f1);
+  --task-progress-color: var(--accent-strong);
 }
 
 .task-progress-success {
-  --task-progress-color: var(--ok, #12795a);
-  --task-progress-fill: var(--ok, #12795a);
-  --task-progress-track: var(--ok-soft, #e3f3ec);
+  --task-progress-color: var(--ok);
 }
 
 .task-progress-exception {
-  --task-progress-color: var(--danger, #ab4038);
-  --task-progress-fill: var(--danger, #ab4038);
-  --task-progress-track: var(--danger-soft, #fbeceb);
+  --task-progress-color: var(--danger);
 }
 
 .task-progress-warning {
-  --task-progress-color: var(--warn, #96621a);
-  --task-progress-fill: var(--warn, #96621a);
-  --task-progress-track: var(--warn-soft, #faf0dc);
+  --task-progress-color: var(--warn);
 }
 
 .task-progress-head {
@@ -2317,14 +2210,25 @@ body.column-resizing {
   min-width: 0;
 }
 
-.task-progress-track {
-  position: relative;
+.task-progress-bar {
   flex: 1 1 auto;
   min-width: 0;
-  height: 6px;
-  overflow: hidden;
+  margin: 0 !important;
+  line-height: 1;
+}
+
+.task-progress-skeleton {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 6px !important;
+  min-height: 6px !important;
+}
+
+.task-progress-skeleton .ant-skeleton-input {
+  height: 6px !important;
+  min-height: 6px !important;
+  line-height: 6px !important;
   border-radius: 999px;
-  background: var(--task-progress-track);
 }
 
 .task-progress-elapsed {
@@ -2340,160 +2244,6 @@ body.column-resizing {
 
 .task-progress-normal .task-progress-elapsed {
   font-weight: 500;
-}
-
-.task-progress-fill {
-  position: relative;
-  height: 100%;
-  overflow: hidden;
-  border-radius: inherit;
-  background: var(--task-progress-fill);
-  transition: width 0.35s ease;
-}
-
-.task-progress-active .task-progress-fill::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    100deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.38) 50%,
-    transparent 80%
-  );
-  background-size: 200% 100%;
-  animation: task-progress-shimmer 1.5s ease-in-out infinite;
-}
-
-.task-progress-indeterminate .task-progress-fill {
-  width: 35% !important;
-  transition: none;
-  animation: task-progress-indeterminate 1.2s ease-in-out infinite;
-}
-
-.task-progress-indeterminate .task-progress-fill::after {
-  animation: none;
-}
-
-@keyframes task-progress-shimmer {
-  from {
-    background-position: 180% 0;
-  }
-  to {
-    background-position: -80% 0;
-  }
-}
-
-@keyframes task-progress-indeterminate {
-  from {
-    transform: translateX(-110%);
-  }
-  to {
-    transform: translateX(320%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .task-spinner-svg,
-  .task-spinner-progress-bar,
-  .task-progress-active .task-progress-fill::after,
-  .task-progress-indeterminate .task-progress-fill {
-    animation: none;
-  }
-
-  .task-spinner-progress-bar {
-    width: 100%;
-    opacity: 0.45;
-  }
-
-  .task-progress-indeterminate .task-progress-fill {
-    width: 100% !important;
-    opacity: 0.45;
-  }
-
-  .task-progress-fill {
-    transition: none;
-  }
-}
-
-/* ============ 统一组件：状态胶囊 ============ */
-
-.status-tag {
-  --status-dot: var(--text-3);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--bg-hover);
-  color: var(--text-2);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  vertical-align: middle;
-}
-
-.status-tag::before {
-  content: "";
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--status-dot);
-}
-
-.status-tag-neutral {
-  --status-dot: var(--text-3);
-  background: var(--bg-hover);
-  color: var(--text-2);
-}
-
-.status-tag-info {
-  --status-dot: var(--info);
-  background: var(--info-soft);
-  color: var(--info);
-}
-
-.status-tag-success {
-  --status-dot: var(--ok);
-  background: var(--ok-soft);
-  color: var(--ok);
-}
-
-.status-tag-warning {
-  --status-dot: var(--warn);
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-
-.status-tag-danger {
-  --status-dot: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.status-tag-accent {
-  --status-dot: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
-
-.status-tag-running::before {
-  animation: status-tag-pulse 1.4s ease-in-out infinite;
-}
-
-@keyframes status-tag-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
 }
 
 /* ============ Ant Design 组件统一风格（浅色 / 深色 / 暗淡） ============ */
@@ -2585,14 +2335,6 @@ html body .ant-tag.ant-tag.ant-tag-default {
   color: var(--text-2) !important;
 }
 
-/* 完成态进度条弱化为细线，避免与状态标签重复强调 */
-.task-progress-track {
-  height: 4px;
-}
-
-.task-progress-success .task-progress-fill {
-  opacity: 0.6;
-}
 
 /* 表格：去掉表头列间竖线，行高与对齐更利落 */
 html body .ant-table-wrapper .ant-table-thead > tr > th::before {
@@ -2674,8 +2416,137 @@ html body .ant-table-wrapper .ant-table-cell {
   background: var(--panel-2);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .status-tag-running::before {
-    animation: none;
-  }
+
+/* ============ 游标分页条（Ant Design Pagination + Select） ============ */
+
+.cursor-pagination {
+  max-width: 100%;
+}
+
+.cursor-pagination-summary {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ 统一筛选表单布局 ============ */
+
+.filter-field {
+  min-width: 0;
+}
+
+.filter-field-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+  margin-bottom: 6px;
+}
+
+.filter-field-name {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.filter-field-required {
+  margin-left: 2px;
+  color: var(--danger);
+}
+
+.filter-field-hint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-field-control {
+  min-width: 0;
+}
+
+.filter-field-control > .ant-select,
+.filter-field-control > .ant-picker {
+  width: 100%;
+}
+
+.filter-field-action {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  min-height: 32px;
+}
+
+.filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.filter-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.time-range-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.time-range-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-range-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-hover);
+}
+
+.time-range-preview-invalid {
+  border-color: var(--danger);
+}
+
+.time-range-preview-label {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.time-range-preview-code {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.time-range-preview-sep {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.time-range-preview-invalid .time-range-preview-code {
+  color: var(--danger);
+}
+
+.time-range-error {
+  display: block;
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: 12px;
 }

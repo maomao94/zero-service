@@ -4,7 +4,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { DownloadOutlined, FileExcelOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons'
 import { invoke, requestFileDownloadUrl, triggerFileDownload } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { computeProgressPercent, formatDurationMs, formatProgressPercent } from '../lib/format'
+import { computeProgressPercent, formatDisplayTime, formatDurationMs, formatProgressPercent } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
 import { BusinessTypeSelect, CopyableText, DeviceSelect, EllipsisText, LinkSelect, PointTypeMultiSelect, ResizableTable, StationSelect, StatusTag, TaskProgress } from '../components'
 import type { StatusTone } from '../components'
@@ -396,7 +396,7 @@ export function DownloadCenterPage(props: Props) {
       dataIndex: 'expiresAt',
       key: 'expiresAt',
       width: 200,
-      render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{value}</span> : '-',
+      render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{formatDisplayTime(value)}</span> : '-',
     },
     {
       title: '错误信息',
@@ -412,7 +412,7 @@ export function DownloadCenterPage(props: Props) {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 200,
-      render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{value}</span> : '-',
+      render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{formatDisplayTime(value)}</span> : '-',
     },
     {
       title: '耗时',

@@ -10,7 +10,6 @@ import {
   Descriptions,
   Row,
   Segmented,
-  Select,
   Space,
   Statistic,
   Switch,
@@ -34,7 +33,9 @@ import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatCount } from '../types'
-import { DangerConfirmModal, ResizableTable } from '../components'
+import { formatDisplayTime } from '../lib/format'
+import { DangerConfirmModal, ResizableTable, CursorPagination } from '../components'
+import { useCursorQueries } from '../hooks/useCursorQueries'
 import { parseTsMs } from '../lib/timeWindow'
 import { useChartTheme } from '../hooks/useTheme'
 import type { ChartTheme } from '../hooks/useTheme'
@@ -759,20 +760,46 @@ export function StoragePage(props: Props) {
   const storageSeqRef = useRef(0)
   const clusterSeqRef = useRef(0)
   const runtimeSeqRef = useRef(0)
-  const runningSeqRef = useRef(0)
   const appsSeqRef = useRef(0)
   const runtimeInFlightRef = useRef(false)
   const rateZoomRef = useRef<RateZoom>({ ...DEFAULT_RATE_ZOOM })
   const [rateZoomTick, setRateZoomTick] = useState(0)
 
-  const [runningData, setRunningData] = useState<ListRunningQueriesRes>({})
-  const [runningItems, setRunningItems] = useState<StorageRunningQuery[]>([])
-  const [runningPage, setRunningPage] = useState(0)
-  const [runningPageTokens, setRunningPageTokens] = useState<string[]>([''])
   const [runningPageSize, setRunningPageSize] = useState(DEFAULT_RUNNING_PAGE_SIZE)
-  const [runningLoading, setRunningLoading] = useState(false)
-  const [runningError, setRunningError] = useState('')
-  const [runningLoaded, setRunningLoaded] = useState(false)
+
+  // 正在执行的 SQL：游标分页由 TanStack Query 统一管理缓存、加载态与错误。
+  const runningPagers = useCursorQueries<StorageRunningQuery, { pageSize: number }, { total: number; sampledAt: string }>({
+    queryKey: (params, pageToken, requestId) => [
+      'iecscope',
+      'listRunningQueries',
+      props.settings.baseUrl,
+      props.settings.appId,
+      params,
+      pageToken,
+      requestId,
+    ],
+    queryFn: async (params, pageToken, signal) => {
+      const res = await invoke<ListRunningQueriesRes>(
+        props.settings,
+        'iecscope.listRunningQueries',
+        { pageSize: params.pageSize, pageToken: pageToken || '' },
+        { signal },
+      )
+      return {
+        items: res.items ?? [],
+        nextPageToken: res.nextPageToken ?? '',
+        meta: { total: Number(res.total) || 0, sampledAt: res.sampledAt ?? '' },
+      }
+    },
+  })
+  const runningPager = runningPagers.getPager('running')
+  const runningItems = runningPager.items
+  const runningPage = runningPager.page
+  const runningLoading = runningPager.loading
+  const runningLoaded = runningPager.loaded
+  const runningError = runningPager.error ? describeError(runningPager.error) : ''
+  const runningTotal = runningPager.meta?.total ?? 0
+  const runningSampledAt = runningPager.meta?.sampledAt ?? ''
 
   const [appsData, setAppsData] = useState<ListStorageAppsRes>({})
   const [appsItems, setAppsItems] = useState<StorageApp[]>([])
@@ -900,43 +927,10 @@ export function StoragePage(props: Props) {
   }
 
   // 场景三：当前正在执行的 SQL/操作（perf_queries，含写入/查询/删除等），进入页面时初始化加载，也可手动刷新排查慢 SQL。
-  // 游标分页：首页生成新列表，翻页按上一页游标栈请求并只保留当前页数据。
-  async function loadRunningQueries(targetPage = 0, size = runningPageSize) {
-    let pageToken = ''
-    let pageTokens: string[] = ['']
-    if (targetPage === runningPage + 1) {
-      const nextToken = runningData.nextPageToken ?? ''
-      if (!nextToken) return
-      pageTokens = [...runningPageTokens]
-      pageTokens[targetPage] = nextToken
-      pageToken = nextToken
-    } else if (targetPage === runningPage - 1 && targetPage >= 0) {
-      pageTokens = runningPageTokens
-      pageToken = runningPageTokens[targetPage] ?? ''
-    } else if (targetPage !== 0) {
-      return
-    }
-    const seq = ++runningSeqRef.current
-    setRunningLoading(true)
-    try {
-      const res = await invoke<ListRunningQueriesRes>(props.settings, 'iecscope.listRunningQueries', {
-        pageSize: size,
-        pageToken,
-      })
-      if (seq !== runningSeqRef.current) return
-      setRunningData(res)
-      setRunningItems(res.items ?? [])
-      setRunningPage(targetPage)
-      setRunningPageSize(size)
-      setRunningPageTokens(pageTokens)
-      setRunningLoaded(true)
-      setRunningError('')
-    } catch (error) {
-      if (seq !== runningSeqRef.current) return
-      setRunningError(describeError(error))
-    } finally {
-      if (seq === runningSeqRef.current) setRunningLoading(false)
-    }
+  // 游标分页：run 生成新列表并回到第 0 页；翻页使用统一游标分页 hook，只保留当前页数据。
+  function loadRunningQueries(size = runningPageSize) {
+    setRunningPageSize(size)
+    runningPagers.run('running', { pageSize: size })
   }
 
   // 场景四：接入应用明细，进入页面时初始化加载，也可手动刷新查看各客户端进程的累计写入/查询统计。
@@ -1028,13 +1022,8 @@ export function StoragePage(props: Props) {
     setWriteData({})
     setQueryData({})
     setRuntimeError('')
-    setRunningData({})
-    setRunningItems([])
-    setRunningPage(0)
-    setRunningPageTokens([''])
+    runningPagers.reset('running')
     setRunningPageSize(DEFAULT_RUNNING_PAGE_SIZE)
-    setRunningError('')
-    setRunningLoaded(false)
     setAppsData({})
     setAppsItems([])
     setAppsTotal(0)
@@ -1047,7 +1036,7 @@ export function StoragePage(props: Props) {
     void load(false)
     void loadCluster()
     void loadRuntime()
-    void loadRunningQueries(0, DEFAULT_RUNNING_PAGE_SIZE)
+    loadRunningQueries(DEFAULT_RUNNING_PAGE_SIZE)
     void loadApps(1, DEFAULT_APPS_PAGE_SIZE)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.settings])
@@ -1159,7 +1148,7 @@ export function StoragePage(props: Props) {
       dataIndex: 'lastUpdate',
       key: 'lastUpdate',
       width: 180,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '操作',
@@ -1210,8 +1199,8 @@ export function StoragePage(props: Props) {
       width: 120,
       render: (_, item) => `${formatInt(item.vnodes)} / ${formatInt(item.supportVnodes)}`,
     },
-    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170 },
-    { title: '重启时间', dataIndex: 'rebootTime', key: 'rebootTime', width: 170 },
+    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170, render: (value: string) => formatDisplayTime(value) },
+    { title: '重启时间', dataIndex: 'rebootTime', key: 'rebootTime', width: 170, render: (value: string) => formatDisplayTime(value) },
   ]
 
   const mnodeColumns: ColumnsType<StorageMnode> = [
@@ -1227,8 +1216,8 @@ export function StoragePage(props: Props) {
         <Tag color={String(value).toLowerCase() === 'ready' ? 'green' : 'red'}>{value || '-'}</Tag>
       ),
     },
-    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170 },
-    { title: '角色时间', dataIndex: 'roleTime', key: 'roleTime', width: 170 },
+    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170, render: (value: string) => formatDisplayTime(value) },
+    { title: '角色时间', dataIndex: 'roleTime', key: 'roleTime', width: 170, render: (value: string) => formatDisplayTime(value) },
   ]
 
   const vgroupColumns: ColumnsType<StorageVGroup> = [
@@ -1258,7 +1247,7 @@ export function StoragePage(props: Props) {
     { title: '应用', dataIndex: 'app', key: 'app', width: 120 },
     { title: '用户', dataIndex: 'user', key: 'user', width: 90 },
     { title: '发起端', dataIndex: 'endPoint', key: 'endPoint', width: 160 },
-    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170 },
+    { title: '创建时间', dataIndex: 'createTime', key: 'createTime', width: 170, render: (value: string) => formatDisplayTime(value) },
     { title: '阶段', dataIndex: 'phaseState', key: 'phaseState', width: 180 },
     {
       title: 'SQL',
@@ -1287,7 +1276,7 @@ export function StoragePage(props: Props) {
         </Space>
       ),
     },
-    { title: '启动时间', dataIndex: 'startTime', key: 'startTime', width: 170 },
+    { title: '启动时间', dataIndex: 'startTime', key: 'startTime', width: 170, render: (value: string) => formatDisplayTime(value) },
     {
       title: '累计写入行数',
       dataIndex: 'insertRowCount',
@@ -1646,10 +1635,10 @@ export function StoragePage(props: Props) {
             { key: 'clusterId', label: '集群 ID', children: cluster?.clusterId || '-' },
             { key: 'edition', label: '版本类型', children: cluster?.clusterVersion || '-' },
             { key: 'uptime', label: '集群运行时长', children: formatDuration(cluster?.uptimeSeconds) },
-            { key: 'createTime', label: '创建时间', children: cluster?.createTime || '-' },
-            { key: 'expireTime', label: '授权到期', children: cluster?.expireTime || '-' },
+            { key: 'createTime', label: '创建时间', children: formatDisplayTime(cluster?.createTime) },
+            { key: 'expireTime', label: '授权到期', children: formatDisplayTime(cluster?.expireTime) },
             { key: 'master', label: 'Master MNode', children: cluster?.masterMnodeEndpoint || '-' },
-            { key: 'masterRoleTime', label: 'Master 就任时间', children: cluster?.masterRoleTime || '-' },
+            { key: 'masterRoleTime', label: 'Master 就任时间', children: formatDisplayTime(cluster?.masterRoleTime) },
             {
               key: 'dnodes',
               label: 'DNode 就绪',
@@ -1702,15 +1691,15 @@ export function StoragePage(props: Props) {
       </Card>
 
       <Card
-        title={`正在执行的 SQL（${formatInt(runningData.total)}）`}
+        title={`正在执行的 SQL（${formatInt(runningTotal)}）`}
         style={{ marginBottom: 16 }}
         extra={
           <Space size={12}>
             <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
               {runningError && !runningLoaded
                 ? '加载失败'
-                : runningLoaded && runningData.sampledAt
-                  ? `采样于 ${runningData.sampledAt}`
+                : runningLoaded && runningSampledAt
+                  ? `采样于 ${runningSampledAt}`
                   : runningLoading
                     ? '加载中'
                     : '尚未加载'}
@@ -1719,7 +1708,7 @@ export function StoragePage(props: Props) {
               size="small"
               icon={<ApartmentOutlined />}
               loading={runningLoading}
-              onClick={() => void loadRunningQueries(0, runningPageSize)}
+              onClick={() => loadRunningQueries()}
             >
               刷新 SQL
             </Button>
@@ -1748,40 +1737,21 @@ export function StoragePage(props: Props) {
               pagination={false}
               scroll={{ x: 1300 }}
             />
-            <div style={{ textAlign: 'center', marginTop: 12 }}>
-              <Space wrap>
-                <Button
-                  loading={runningLoading}
-                  disabled={runningPage === 0}
-                  onClick={() => void loadRunningQueries(runningPage - 1)}
-                >
-                  上一页
-                </Button>
-                <Button
-                  loading={runningLoading}
-                  disabled={!runningData.nextPageToken}
-                  onClick={() => void loadRunningQueries(runningPage + 1)}
-                >
-                  下一页
-                </Button>
-                <Select
-                  size="small"
-                  value={runningPageSize}
-                  style={{ width: 110 }}
-                  onChange={(size) => {
-                    setRunningPageSize(size)
-                    void loadRunningQueries(0, size)
-                  }}
-                  options={STORAGE_PAGE_SIZE_OPTIONS.map((size) => ({
-                    label: `${size} 条/页`,
-                    value: size,
-                  }))}
-                />
-                <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
-                  第 {runningPage + 1} 页 · 本页 {formatInt(runningItems.length)} 条 · 共{' '}
-                  {formatInt(runningData.total)} 条
-                </span>
-              </Space>
+            <div style={{ marginTop: 12 }}>
+              <CursorPagination
+                page={runningPage}
+                pageSize={runningPageSize}
+                hasNext={runningPager.hasNext}
+                currentCount={runningItems.length}
+                total={runningTotal}
+                loading={runningLoading}
+                pageSizeOptions={STORAGE_PAGE_SIZE_OPTIONS}
+                onChangePage={(targetPage) => runningPagers.goTo('running', targetPage)}
+                onPageSizeChange={(size) => {
+                  setRunningPageSize(size)
+                  loadRunningQueries(size)
+                }}
+              />
             </div>
           </>
         )}
@@ -1858,7 +1828,7 @@ export function StoragePage(props: Props) {
             { key: 'name', label: '数据库', children: database?.name || '-' },
             { key: 'version', label: 'TDengine 版本', children: database?.version || '-' },
             { key: 'status', label: '状态', children: database?.status || '-' },
-            { key: 'createTime', label: '创建时间', children: database?.createTime || '-' },
+            { key: 'createTime', label: '创建时间', children: formatDisplayTime(database?.createTime) },
             { key: 'vgroups', label: 'VGroups', children: formatInt(database?.vgroupCount) },
             { key: 'replica', label: '副本数', children: formatInt(database?.replica) },
             { key: 'precision', label: '时间精度', children: database?.precision || '-' },

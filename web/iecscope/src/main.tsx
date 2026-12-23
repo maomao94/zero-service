@@ -1,5 +1,6 @@
 import { StrictMode, useLayoutEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import dayjs from 'dayjs'
@@ -7,6 +8,7 @@ import 'dayjs/locale/zh-cn'
 import App from './App'
 import { ThemeProvider, useTheme } from './hooks/useTheme'
 import { buildAntdTheme } from './lib/antdTheme'
+import { queryClient } from './lib/queryClient'
 import './styles.css'
 
 // 统一中文语言环境：日期面板、分页、空状态等内置文案不再混用英文。
@@ -28,9 +30,11 @@ function ThemedRoot() {
   }, [antdTheme])
 
   return (
-    <ConfigProvider locale={zhCN} theme={antdTheme}>
-      <App />
-    </ConfigProvider>
+    <QueryClientProvider client={queryClient}>
+      <ConfigProvider locale={zhCN} theme={antdTheme}>
+        <App />
+      </ConfigProvider>
+    </QueryClientProvider>
   )
 }
 

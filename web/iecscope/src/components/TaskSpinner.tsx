@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
+import { Progress, Spin } from 'antd'
 import { useElapsedClock } from '../lib/useElapsedClock'
 
 interface TaskSpinnerProps {
-  /** 进度状态：pending 缓慢旋转，running 正常旋转。 */
+  /** 进度状态：pending 等待处理，running 正在执行。 */
   state?: 'pending' | 'running'
   /** 圆环右侧展示的状态说明，例如「导入中 · 已处理 X 行」。 */
   meta: ReactNode
@@ -12,6 +13,7 @@ interface TaskSpinnerProps {
   elapsedLabel?: string
 }
 
+/** 等待/运行中任务指示器：Ant Design Spin + Progress，不再手写 SVG 圆环。 */
 export function TaskSpinner(props: TaskSpinnerProps) {
   const { state = 'running', meta, since, elapsedLabel } = props
   const elapsedText = useElapsedClock(since)
@@ -19,21 +21,7 @@ export function TaskSpinner(props: TaskSpinnerProps) {
 
   return (
     <div className={`task-spinner task-spinner-${state}`} role="status" aria-live="polite">
-      <span className="task-spinner-ring" aria-hidden="true">
-        <svg className="task-spinner-svg" viewBox="0 0 24 24" width="18" height="18">
-          <circle className="task-spinner-track" cx="12" cy="12" r="9" fill="none" strokeWidth="2.4" />
-          <circle
-            className="task-spinner-arc"
-            cx="12"
-            cy="12"
-            r="9"
-            fill="none"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeDasharray={state === 'pending' ? '14 42.5' : '42.5 14'}
-          />
-        </svg>
-      </span>
+      <Spin size="small" className="task-spinner-indicator" />
       <span className="task-spinner-body">
         <span className="task-spinner-meta" title={typeof meta === 'string' ? meta : undefined}>
           {meta}
@@ -41,9 +29,13 @@ export function TaskSpinner(props: TaskSpinnerProps) {
         {(state === 'running' || elapsedText) && (
           <span className="task-spinner-sub" aria-hidden="true">
             {state === 'running' && (
-              <span className="task-spinner-progress">
-                <span className="task-spinner-progress-bar" />
-              </span>
+              <Progress
+                percent={100}
+                status="active"
+                showInfo={false}
+                size="small"
+                className="task-spinner-progress"
+              />
             )}
             {elapsedText && (
               <span className="task-spinner-elapsed" title={`开始于 ${since}`}>

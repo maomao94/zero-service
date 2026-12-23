@@ -4,7 +4,7 @@ import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOut
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
+import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
@@ -495,14 +495,14 @@ export function PointsPage(props: Props) {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 160,
-      render: (text) => text || '-',
+      render: (text) => formatDisplayTime(text),
     },
     {
       title: '更新时间',
       dataIndex: 'updateTime',
       key: 'updateTime',
       width: 160,
-      render: (text) => text || '-',
+      render: (text) => formatDisplayTime(text),
     },
     {
       title: '操作',
