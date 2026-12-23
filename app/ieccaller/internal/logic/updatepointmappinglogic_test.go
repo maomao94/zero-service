@@ -17,7 +17,7 @@ func newPointMappingLogicSvcCtx(t *testing.T) (svc.ServiceContext, *model.Device
 	t.Helper()
 	dsn := "file:" + t.TempDir() + "/pointmapping.db?_loc=auto&parseTime=true"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
-	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecLink{})
+	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecLink{}, &model.IecBusinessType{})
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB.DB(); err == nil {
 			_ = sqlDB.Close()
@@ -30,6 +30,7 @@ func newPointMappingLogicSvcCtx(t *testing.T) (svc.ServiceContext, *model.Device
 		DevicePointMappingStore: store,
 		IecLinkStore:            model.NewIecLinkStore(db),
 		IecDeviceStore:          model.NewIecDeviceStore(db),
+		BusinessTypeStore:       model.NewBusinessTypeStore(db),
 	}, store
 }
 

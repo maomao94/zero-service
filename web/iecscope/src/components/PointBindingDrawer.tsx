@@ -1,0 +1,479 @@
+import { useEffect, useRef, useState } from 'react'
+import { Button, Drawer, Input, Modal, Popconfirm, Space, Tag, Tooltip, message } from 'antd'
+import { DeleteOutlined, EyeOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import type { ColumnsType } from 'antd/es/table'
+import { invoke } from '../lib/api'
+import type { Settings } from '../lib/api'
+import {
+  POINT_BIND_BATCH_LIMIT,
+  bindTargetKey,
+  unbindPointsFromTarget,
+} from '../lib/pointBinding'
+import type { PointBindTarget } from '../lib/pointBinding'
+import type { PointMappingItem } from '../types'
+import { pointTypeLabel } from '../types'
+import { useBusinessTypes } from '../hooks/useBusinessTypes'
+import { EllipsisText } from './EllipsisText'
+import { ResizableTable } from './ResizableTable'
+import { StationSelect } from './StationSelect'
+import { LinkSelect } from './LinkSelect'
+import { PointBindModal } from './PointBindModal'
+import { PointMappingDetailModal } from './PointMappingDetailModal'
+
+interface Props {
+  settings: Settings
+  target: PointBindTarget | null
+  open: boolean
+  onClose: () => void
+  /** 绑定/解绑成功后通知宿主页面刷新列表（如设备关联点位数）。 */
+  onChanged?: () => void
+}
+
+// 关联点位抽屉：查看目标下已绑定点位，支持单条/批量解绑以及打开「绑定点位」弹窗。
+export function PointBindingDrawer(props: Props) {
+  const { settings, target, open } = props
+  const { businessTypeLabel } = useBusinessTypes(settings)
+  const targetKey = bindTargetKey(target)
+
+  const [stationFilter, setStationFilter] = useState('')
+  const [linkIds, setLinkIds] = useState<string[]>([])
+  const [searchInput, setSearchInput] = useState('')
+  const [keyword, setKeyword] = useState('')
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+  const [items, setItems] = useState<PointMappingItem[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
+  const [unbinding, setUnbinding] = useState(false)
+  const [bindModalOpen, setBindModalOpen] = useState(false)
+  const [refreshTick, setRefreshTick] = useState(0)
+  const [pointDetailRecord, setPointDetailRecord] = useState<PointMappingItem | null>(null)
+  const requestSeq = useRef(0)
+
+  const linkIdsKey = linkIds.join(',')
+
+  // 打开/切换目标时重置筛选、分页与勾选。
+  useEffect(() => {
+    if (!open) return
+    setStationFilter('')
+    setLinkIds([])
+    setSearchInput('')
+    setKeyword('')
+    setPageNum(1)
+    setPageSize(20)
+    setSelectedRowKeys([])
+    setPointDetailRecord(null)
+  }, [open, targetKey])
+
+  useEffect(() => {
+    if (!open || !target) return
+    // 业务类型场景必须先选定场站，只允许查看/绑定该场站内的点位，禁止跨场站。
+    if (target.type === 'businessType' && !stationFilter) {
+      requestSeq.current++
+      setItems([])
+      setTotal(0)
+      setLoading(false)
+      setSelectedRowKeys([])
+      return
+    }
+    const seq = ++requestSeq.current
+    setLoading(true)
+    void (async () => {
+      try {
+        const query: Record<string, unknown> = {
+          pageSize,
+          pageNum,
+          keyword: keyword || undefined,
+          linkIds: linkIds.length > 0 ? linkIds : undefined,
+        }
+        if (target.type === 'device') {
+          query.stationId = target.stationId
+          query.deviceIds = [target.deviceId]
+        } else {
+          if (stationFilter) query.stationId = stationFilter
+          query.businessType = target.code
+        }
+        const res = await invoke<{ items: PointMappingItem[]; total: number }>(
+          settings,
+          'iecscope.listPoints',
+          query
+        )
+        if (seq !== requestSeq.current) return
+        setItems(res.items ?? [])
+        setTotal(res.total ?? 0)
+        setSelectedRowKeys([])
+      } catch (error) {
+        if (seq !== requestSeq.current) return
+        const msg = error instanceof Error ? error.message : String(error)
+        message.error(`加载关联点位失败: ${msg}`)
+      } finally {
+        if (seq === requestSeq.current) setLoading(false)
+      }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, targetKey, settings, stationFilter, linkIdsKey, keyword, pageNum, pageSize, refreshTick])
+
+  async function doUnbind(pointIds: string[]) {
+    if (!target || pointIds.length === 0) return
+    if (pointIds.length > POINT_BIND_BATCH_LIMIT) {
+      message.warning(`单次最多解绑 ${POINT_BIND_BATCH_LIMIT} 个点位，请分批操作`)
+      return
+    }
+    setUnbinding(true)
+    try {
+      const station = target.type === 'device' ? target.stationId : stationFilter
+      await unbindPointsFromTarget(settings, target, pointIds, station)
+      message.success(`已解绑 ${pointIds.length} 个点位`)
+      setSelectedRowKeys([])
+      setRefreshTick((tick) => tick + 1)
+      props.onChanged?.()
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      message.error(`解绑失败: ${msg}`)
+    } finally {
+      setUnbinding(false)
+    }
+  }
+
+  function handleBatchUnbind() {
+    if (!target || selectedRowKeys.length === 0) return
+    if (selectedRowKeys.length > POINT_BIND_BATCH_LIMIT) {
+      message.warning(`单次最多解绑 ${POINT_BIND_BATCH_LIMIT} 个点位，请分批操作`)
+      return
+    }
+    const count = selectedRowKeys.length
+    Modal.confirm({
+      title: '确认批量解绑',
+      content: `确定要解绑选中的 ${count} 个点位吗？解绑后这些点位将变为「未分配」。`,
+      okText: '解绑',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: () => doUnbind(selectedRowKeys.map(String)),
+    })
+  }
+
+  function handleSearch(value: string) {
+    setSearchInput(value)
+    setKeyword(value.trim())
+    setPageNum(1)
+  }
+
+  const isBusinessType = target?.type === 'businessType'
+  const resolvedStationId = target?.type === 'device' ? target.stationId : stationFilter || undefined
+  const stationScope = resolvedStationId || ''
+  const atLimit = selectedRowKeys.length >= POINT_BIND_BATCH_LIMIT
+  // 二次兜底：仅展示当前场站内的点位，杜绝跨场站展示/解绑/绑定。
+  const visibleItems = items.filter((item) => !stationScope || item.stationId === stationScope)
+
+  const columns: ColumnsType<PointMappingItem> = [
+    {
+      title: '点位名称',
+      dataIndex: 'pointName',
+      key: 'pointName',
+      width: 180,
+      render: (text?: string) => (text ? <EllipsisText text={text} label="点位名称" /> : '-'),
+    },
+    {
+      title: '点位ID',
+      dataIndex: 'pointId',
+      key: 'pointId',
+      width: 220,
+      render: (text?: string) =>
+        text ? (
+          <EllipsisText text={text} label="点位ID">
+            <code style={{ color: '#1677ff' }}>{text}</code>
+          </EllipsisText>
+        ) : (
+          '-'
+        ),
+    },
+    ...(isBusinessType
+      ? [
+          {
+            title: '场站',
+            dataIndex: 'stationId',
+            key: 'stationId',
+            width: 100,
+          } as ColumnsType<PointMappingItem>[number],
+        ]
+      : []),
+    {
+      title: '装置业务键',
+      dataIndex: 'linkKey',
+      key: 'linkKey',
+      width: 140,
+      render: (text?: string) => (text ? <EllipsisText text={text} label="装置业务键" /> : '-'),
+    },
+    {
+      title: 'COA',
+      dataIndex: 'coa',
+      key: 'coa',
+      width: 64,
+      align: 'right',
+    },
+    {
+      title: 'IOA',
+      dataIndex: 'ioa',
+      key: 'ioa',
+      width: 64,
+      align: 'right',
+    },
+    {
+      title: '点位类型',
+      dataIndex: 'pointType',
+      key: 'pointType',
+      width: 140,
+      render: (value?: PointMappingItem['pointType']) => (value ? pointTypeLabel(value) : '-'),
+    },
+    ...(!isBusinessType
+      ? [
+          {
+            title: '业务类型',
+            dataIndex: 'businessType',
+            key: 'businessType',
+            width: 120,
+            render: (text?: string) => businessTypeLabel(text),
+          } as ColumnsType<PointMappingItem>[number],
+        ]
+      : []),
+    {
+      title: '更新时间',
+      dataIndex: 'updateTime',
+      key: 'updateTime',
+      width: 170,
+      render: (text?: string) => text || '-',
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 110,
+      fixed: 'right',
+      render: (_, record) => (
+        <Space size={2}>
+          <Tooltip title="点位详情">
+            <Button
+              type="text"
+              size="small"
+              aria-label="点位详情"
+              icon={<EyeOutlined />}
+              onClick={() => setPointDetailRecord(record)}
+            />
+          </Tooltip>
+          <Popconfirm
+            title="确认解绑"
+            description="解绑后该点位将变为「未分配」"
+            okText="解绑"
+            okButtonProps={{ danger: true }}
+            cancelText="取消"
+            onConfirm={() => doUnbind([record.pointId])}
+          >
+            <Button type="link" size="small" danger loading={unbinding}>
+              解绑
+            </Button>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ]
+
+  const title =
+    target?.type === 'device'
+      ? `关联点位 - ${target.deviceName || target.deviceId}`
+      : target
+        ? `关联点位 - ${target.name || target.code}`
+        : '关联点位'
+
+  return (
+    <>
+      <Drawer
+        title={title}
+        width={1060}
+        open={open}
+        onClose={props.onClose}
+        styles={{ body: { paddingTop: 16 } }}
+      >
+        {target && (
+          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            {target.type === 'device' ? (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  background: '#fafafa',
+                  border: '1px solid #f0f0f0',
+                  borderRadius: 8,
+                }}
+              >
+                <Space size={8} wrap>
+                  <strong>{target.deviceName || target.deviceId}</strong>
+                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                    设备ID：{target.deviceId}
+                  </Tag>
+                  <Tag style={{ marginInlineEnd: 0 }}>场站：{target.stationId}</Tag>
+                  {target.deptCode && <Tag style={{ marginInlineEnd: 0 }}>机构：{target.deptCode}</Tag>}
+                </Space>
+                <div style={{ marginTop: 6, color: '#666', fontSize: 13 }}>
+                  当前关联 <strong style={{ color: '#1677ff' }}>{total}</strong> 个点位
+                </div>
+              </div>
+            ) : (
+              <div
+                style={{
+                  padding: '12px 14px',
+                  background: '#fafafa',
+                  border: '1px solid #f0f0f0',
+                  borderRadius: 8,
+                }}
+              >
+                <Space size={8} wrap>
+                  <strong>{target.name || target.code}</strong>
+                  <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                    业务类型编码：{target.code}
+                  </Tag>
+                </Space>
+                <div style={{ marginTop: 6, color: '#666', fontSize: 13 }}>
+                  当前关联 <strong style={{ color: '#1677ff' }}>{total}</strong> 个点位
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <Space wrap>
+                {isBusinessType && (
+                  <StationSelect
+                    settings={settings}
+                    value={stationFilter}
+                    onChange={(value) => {
+                      setStationFilter(value || '')
+                      setLinkIds([])
+                      setPageNum(1)
+                    }}
+                    placeholder="选择场站"
+                    style={{ width: 180 }}
+                    allowClear
+                  />
+                )}
+                <LinkSelect
+                  settings={settings}
+                  stationId={resolvedStationId}
+                  value={linkIds}
+                  onChange={(value) => {
+                    setLinkIds(Array.isArray(value) ? value.map(String) : value ? [String(value)] : [])
+                    setPageNum(1)
+                  }}
+                  mode="multiple"
+                  placeholder={resolvedStationId ? '装置（可多选）' : '装置（先选场站）'}
+                  style={{ width: 230 }}
+                  allowClear
+                />
+                <Input.Search
+                  placeholder="点位ID / 点位名称关键词"
+                  allowClear
+                  value={searchInput}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setSearchInput(value)
+                    if (!value) {
+                      setKeyword('')
+                      setPageNum(1)
+                    }
+                  }}
+                  onSearch={handleSearch}
+                  style={{ width: 230 }}
+                />
+                <Button
+                  icon={<ReloadOutlined />}
+                  loading={loading}
+                  onClick={() => setRefreshTick((tick) => tick + 1)}
+                >
+                  刷新
+                </Button>
+              </Space>
+              <Space wrap>
+                <Button
+                  danger
+                  icon={<DeleteOutlined />}
+                  disabled={selectedRowKeys.length === 0}
+                  loading={unbinding}
+                  onClick={handleBatchUnbind}
+                >
+                  批量解绑 ({selectedRowKeys.length})
+                </Button>
+                <Tooltip title={isBusinessType && !stationFilter ? '请先选择场站，只支持在当前场站内绑定点位' : undefined}>
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    disabled={isBusinessType && !stationFilter}
+                    onClick={() => setBindModalOpen(true)}
+                  >
+                    绑定点位
+                  </Button>
+                </Tooltip>
+              </Space>
+            </div>
+            {atLimit && (
+              <div style={{ color: '#fa8c16', fontSize: 12 }}>
+                已选点位达到单次上限 {POINT_BIND_BATCH_LIMIT} 个，如需继续请先完成本次解绑。
+              </div>
+            )}
+
+            <ResizableTable
+              columns={columns}
+              dataSource={visibleItems}
+              rowKey={(row) => row.pointId}
+              loading={loading}
+              size="small"
+              rowSelection={{
+                selectedRowKeys,
+                onChange: (keys) => setSelectedRowKeys(keys),
+                getCheckboxProps: (record) => ({
+                  disabled: !selectedRowKeys.includes(record.pointId) && atLimit,
+                }),
+              }}
+              pagination={{
+                current: pageNum,
+                pageSize,
+                total,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                pageSizeOptions: ['20', '50', '100', '200'],
+                showTotal: (count) => `共 ${count} 条`,
+                onChange: (page, size) => {
+                  setPageNum(page)
+                  setPageSize(size || pageSize)
+                },
+              }}
+              locale={{
+                emptyText:
+                  isBusinessType && !stationFilter
+                    ? '请先选择场站后查看关联点位'
+                    : target.type === 'device'
+                      ? '该设备暂未关联点位，点击「绑定点位」添加'
+                      : '该业务类型在当前场站暂未关联点位，点击「绑定点位」添加',
+              }}
+              scroll={{ x: 980 }}
+            />
+          </Space>
+        )}
+      </Drawer>
+
+      <PointBindModal
+        settings={settings}
+        target={target}
+        open={open && bindModalOpen}
+        initialStationId={stationFilter}
+        onClose={() => setBindModalOpen(false)}
+        onSuccess={() => {
+          setRefreshTick((tick) => tick + 1)
+          props.onChanged?.()
+        }}
+      />
+
+      <PointMappingDetailModal
+        record={pointDetailRecord}
+        onClose={() => setPointDetailRecord(null)}
+        businessTypeLabel={businessTypeLabel}
+      />
+    </>
+  )
+}

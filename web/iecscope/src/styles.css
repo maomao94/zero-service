@@ -1847,6 +1847,11 @@ code, .mono {
   z-index: 2;
 }
 
+/* 末列拖拽热区收在单元格内，避免超出表格 4px 导致无意义的横向滚动条 */
+.column-resize-cell:last-child .column-resize-handle {
+  right: 0;
+}
+
 .column-resize-handle::after {
   content: '';
   position: absolute;
