@@ -1,13 +1,14 @@
-import { useRef, useState } from 'react'
-import { Card, Tabs, Table, Button, Space, Select, Modal, message, Tag, Badge, Tooltip } from 'antd'
+import { useState } from 'react'
+import { Card, Tabs, Table, Button, Space, Modal, message, Tag, Badge, Tooltip } from 'antd'
 import { ThunderboltOutlined, CloseOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
-import { invoke } from '../lib/api'
+import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LatestItem, PointType } from '../types'
 import type { BodyFieldDef } from '../types'
 import { BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, EllipsisText, ColumnTitle, ResizableTitle } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, EllipsisText, ColumnTitle, ResizableTitle, CursorPagination } from '../components'
+import { useCursorQueries } from '../hooks/useCursorQueries'
 import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { displayUnassigned, formatDetailForDisplay } from '../lib/format'
@@ -25,19 +26,11 @@ interface Props {
 }
 
 interface TabData {
-  items: LatestItem[]
-  // pageTokens[i] 为获取第 i 页（0 基）所用的游标，第 0 页为空。
-  pageTokens: string[]
-  page: number
-  nextToken: string
-  loading: boolean
   pageSize: number
-  // 过滤条件
+  // 过滤条件草稿
   pointIds: string[]
   deviceIds: string[]
   businessTypes: string[]
-  // 当前页对应的查询快照：翻页沿用该快照与游标栈。
-  lastQuery?: LatestQuerySnapshot
 }
 
 interface LatestQuerySnapshot {
@@ -68,21 +61,45 @@ export function LivePage(props: Props) {
   const [selected, setSelected] = useState<LatestItem | null>(null)
   // 装置支持多选：一个场站通常对接多个从站，联动筛选点位与时序查询范围。
   const [linkIds, setLinkIds] = useState<string[]>(() => (props.linkId ? [props.linkId] : []))
-  // 每个 Tab 独立请求序号，丢弃旧条件/旧游标的迟到响应，避免结果串页。
-  const requestSeqRef = useRef<Map<string, number>>(new Map())
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
   const { withResizableColumns } = useResizableColumns()
 
+  // 每个 Tab 独立游标分页：缓存、加载态、错误与竞态由 TanStack Query 统一管理。
+  const pagers = useCursorQueries<LatestItem, LatestQuerySnapshot>({
+    queryKey: (params, pageToken, requestId) => [
+      'iecscope',
+      'queryLatest',
+      props.settings.baseUrl,
+      props.settings.appId,
+      params,
+      pageToken,
+      requestId,
+    ],
+    queryFn: async (params, pageToken, signal) => {
+      const res = await invoke<{ items?: LatestItem[]; nextPageToken?: string }>(
+        props.settings,
+        'iecscope.queryLatest',
+        { ...params, pageToken: pageToken || undefined },
+        { signal },
+      )
+      return { items: res.items ?? [], nextPageToken: res.nextPageToken ?? '' }
+    },
+    onFirstPageSuccess: (_id, page) => {
+      message.success(`加载了 ${page.items.length} 条记录`)
+      props.onError('')
+    },
+    onError: (_id, error) => {
+      const msg = describeError(error)
+      props.onError(msg)
+      message.error(msg)
+    },
+  })
+
   // 初始化 tab 数据
   const initTabData = (_pointType: PointType): TabData => {
     return {
-      items: [],
-      pageTokens: [''],
-      page: 0,
-      nextToken: '',
-      loading: false,
       pageSize: DEFAULT_PAGE_SIZE,
       pointIds: [],
       deviceIds: [],
@@ -121,6 +138,7 @@ export function LivePage(props: Props) {
     const newData = new Map(tabData)
     newData.delete(tabId)
     setTabData(newData)
+    pagers.reset(tabId)
 
     // 如果关闭的是当前 Tab，切换到前一个
     if (activeKey === tabId && newTabs.length > 0) {
@@ -129,132 +147,40 @@ export function LivePage(props: Props) {
     }
   }
 
-  // 游标分页：第 0 页按当前条件生成新快照；翻页沿用上次查询快照与游标栈，
-  // 表格只保留当前页数据，避免累积行数拖垮渲染。
-  const queryData = async (
-    tabId: string,
-    targetPage: number,
-    overrideData?: TabData,
-    scopeOverride?: { stationId?: string; linkIds?: string[] },
-  ) => {
+  // 游标分页：第 0 页按当前条件生成新查询快照；翻页沿用上次快照与游标栈，
+  // 表格只保留当前页数据，请求状态由 TanStack Query 管理。
+  function runLatestQuery(tabId: string) {
     const tabInfo = activeTabs.find(t => t.id === tabId)
-    if (!tabInfo) return
-
-    const data = overrideData ?? tabData.get(tabId)
-    if (!data) return
-
-    let snapshot: LatestQuerySnapshot
-    let pageToken = ''
-    let pageTokens: string[] = ['']
-    if (targetPage === 0) {
-      const stationId = scopeOverride?.stationId ?? props.stationId
-      if (!stationId) {
-        message.warning('请先选择站点')
-        return
-      }
-      const scopeLinkIds = scopeOverride?.linkIds ?? linkIds
-      snapshot = {
-        scope: {
-          stationId: stationId || undefined,
-          linkIds: scopeLinkIds.length > 0 ? scopeLinkIds : undefined,
-          pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
-          deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
-          businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
-        },
-        pointType: tabInfo.pointType,
-        pageSize: data.pageSize,
-      }
-    } else {
-      if (!data.lastQuery) return
-      snapshot = data.lastQuery
-      if (targetPage === data.page + 1) {
-        if (!data.nextToken) return
-        pageTokens = [...data.pageTokens]
-        pageTokens[targetPage] = data.nextToken
-        pageToken = data.nextToken
-      } else if (targetPage === data.page - 1 && targetPage >= 0) {
-        pageTokens = data.pageTokens
-        pageToken = data.pageTokens[targetPage] ?? ''
-      } else {
-        return
-      }
+    const data = tabData.get(tabId)
+    if (!tabInfo || !data) return
+    if (!props.stationId) {
+      message.warning('请先选择站点')
+      return
     }
-
-    const runId = (requestSeqRef.current.get(tabId) ?? 0) + 1
-    requestSeqRef.current.set(tabId, runId)
-    setTabData((prev) => {
-      const next = new Map(prev)
-      const cur = next.get(tabId)
-      if (!cur) return prev
-      next.set(tabId, { ...cur, loading: true })
-      return next
-    })
-
-    try {
-      const res = await invoke<{ items: LatestItem[]; nextPageToken: string }>(
-        props.settings,
-        'iecscope.queryLatest',
-        {
-          ...snapshot,
-          pageToken: targetPage > 0 ? pageToken || undefined : undefined,
-        }
-      )
-      if (requestSeqRef.current.get(tabId) !== runId) return
-
-      setTabData((prev) => {
-        const next = new Map(prev)
-        const cur = next.get(tabId)
-        if (!cur) return prev
-        next.set(tabId, {
-          ...cur,
-          items: res.items ?? [],
-          pageTokens,
-          page: targetPage,
-          nextToken: res.nextPageToken ?? '',
-          loading: false,
-          lastQuery: targetPage === 0 ? snapshot : cur.lastQuery,
-        })
-        return next
-      })
-
-      if (targetPage === 0) {
-        message.success(`加载了 ${res.items?.length ?? 0} 条记录`)
-      }
-      props.onError('')
-    } catch (error) {
-      if (requestSeqRef.current.get(tabId) !== runId) return
-      const msg = error instanceof Error ? error.message : String(error)
-      props.onError(msg)
-      message.error(msg)
-
-      setTabData((prev) => {
-        const next = new Map(prev)
-        const cur = next.get(tabId)
-        if (!cur) return prev
-        next.set(tabId, { ...cur, loading: false })
-        return next
-      })
+    const snapshot: LatestQuerySnapshot = {
+      scope: {
+        stationId: props.stationId || undefined,
+        linkIds: linkIds.length > 0 ? linkIds : undefined,
+        pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
+        deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
+        businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
+      },
+      pointType: tabInfo.pointType,
+      pageSize: data.pageSize,
     }
+    pagers.run(tabId, snapshot)
   }
 
   // 条件变更：只更新草稿筛选并清空当前游标/结果，必须由用户点击「刷新快照」查询。
   const patchFilter = (tabId: string, patch: Partial<TabData>) => {
     const cur = tabData.get(tabId)
     if (!cur) return
-    const nextData: TabData = {
-      ...cur,
-      ...patch,
-      loading: false,
-      items: [],
-      pageTokens: [''],
-      page: 0,
-      nextToken: '',
-      lastQuery: undefined,
-    }
+    pagers.reset(tabId)
     setTabData((prev) => {
       const next = new Map(prev)
-      if (!next.get(tabId)) return prev
-      next.set(tabId, nextData)
+      const current = next.get(tabId)
+      if (!current) return prev
+      next.set(tabId, { ...current, ...patch })
       return next
     })
   }
@@ -268,20 +194,10 @@ export function LivePage(props: Props) {
   const changeStation = (value: string) => {
     props.onStationChange(value)
     setLinkIds([])
-    const entries = [...tabData.entries()]
+    activeTabs.forEach((tab) => pagers.reset(tab.id))
     const nextMap = new Map(tabData)
-    for (const [id, tab] of entries) {
-      nextMap.set(id, {
-        ...tab,
-        loading: false,
-        pointIds: [],
-        deviceIds: [],
-        items: [],
-        pageTokens: [''],
-        page: 0,
-        nextToken: '',
-        lastQuery: undefined,
-      })
+    for (const [id, tab] of tabData) {
+      nextMap.set(id, { ...tab, pointIds: [], deviceIds: [] })
     }
     setTabData(nextMap)
   }
@@ -289,19 +205,10 @@ export function LivePage(props: Props) {
   // 装置变化后点位失效：只清空各 Tab 点位与游标，不自动查询。
   const changeLinks = (value: string[]) => {
     setLinkIds(value)
-    const entries = [...tabData.entries()]
+    activeTabs.forEach((tab) => pagers.reset(tab.id))
     const nextMap = new Map(tabData)
-    for (const [id, tab] of entries) {
-      nextMap.set(id, {
-        ...tab,
-        loading: false,
-        pointIds: [],
-        items: [],
-        pageTokens: [''],
-        page: 0,
-        nextToken: '',
-        lastQuery: undefined,
-      })
+    for (const [id, tab] of tabData) {
+      nextMap.set(id, { ...tab, pointIds: [] })
     }
     setTabData(nextMap)
   }
@@ -524,6 +431,7 @@ export function LivePage(props: Props) {
 
     const data = tabData.get(tabId)
     if (!data) return null
+    const pager = pagers.getPager(tabId)
 
     const pointType = tabInfo.pointType
     const { columns, totalWidth } = withResizableColumns(generateColumns(pointType))
@@ -569,40 +477,21 @@ export function LivePage(props: Props) {
             <Button
               type="primary"
               icon={<ThunderboltOutlined />}
-              onClick={() => queryData(tabId, 0)}
-              loading={data.loading}
+              onClick={() => runLatestQuery(tabId)}
+              loading={pager.loading}
               disabled={!props.stationId}
             >
               刷新快照
             </Button>
-            <Button
-              onClick={() => queryData(tabId, data.page - 1)}
-              loading={data.loading}
-              disabled={data.page === 0}
-            >
-              上一页
-            </Button>
-            <Button
-              onClick={() => queryData(tabId, data.page + 1)}
-              loading={data.loading}
-              disabled={!data.nextToken}
-            >
-              下一页
-            </Button>
-            <Select
-              value={data.pageSize}
-              onChange={(size) => changePageSize(tabId, size)}
-              style={{ width: 120 }}
-              options={[
-                { label: '20条/页', value: 20 },
-                { label: '50条/页', value: 50 },
-                { label: '100条/页', value: 100 },
-                { label: '200条/页', value: 200 },
-              ]}
+            <CursorPagination
+              page={pager.page}
+              pageSize={data.pageSize}
+              hasNext={pager.hasNext}
+              currentCount={pager.items.length}
+              loading={pager.loading}
+              onChangePage={(targetPage) => pagers.goTo(tabId, targetPage)}
+              onPageSizeChange={(size) => changePageSize(tabId, size)}
             />
-            <span style={{ color: 'var(--text-2)' }}>
-              第 {data.page + 1} 页 · 本页 {data.items.length} 条
-            </span>
           </Space>
         </Card>
 
@@ -612,9 +501,9 @@ export function LivePage(props: Props) {
             className="fixed-left-table"
             components={TABLE_COMPONENTS}
             columns={columns}
-            dataSource={data.items}
+            dataSource={pager.items}
             rowKey={(item, index) => `${item.point.pointId}-${index}`}
-            loading={data.loading}
+            loading={pager.loading}
             pagination={false}
             locale={{ emptyText: '选择站点后点击刷新快照' }}
             scroll={{ x: totalWidth }}
@@ -681,6 +570,7 @@ export function LivePage(props: Props) {
           destroyOnHidden
           items={activeTabs.map(tabInfo => {
             const data = tabData.get(tabInfo.id)
+            const pager = pagers.getPager(tabInfo.id)
             const baseLabel = pointTypeLabel(tabInfo.pointType)
             const color = pointTypeColor(tabInfo.pointType)
 
@@ -695,9 +585,9 @@ export function LivePage(props: Props) {
                 <span>
                   <Badge color={color} />
                   {label}
-                  {data && data.items.length > 0 && (
+                  {data && pager.items.length > 0 && (
                     <Tag color={color} style={{ marginLeft: 8 }}>
-                      {data.items.length}
+                      {pager.items.length}
                     </Tag>
                   )}
                   <CloseOutlined

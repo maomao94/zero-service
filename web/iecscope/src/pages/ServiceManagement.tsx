@@ -30,6 +30,7 @@ import {
 } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
+import { formatDisplayTime } from '../lib/format'
 import type { Settings } from '../lib/api'
 import { DangerConfirmModal, EllipsisText, ResizableTable } from '../components'
 import { ContainerLogsModal } from '../components/ContainerLogsModal'
@@ -402,7 +403,7 @@ export function ServiceManagementPage(props: Props) {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 170,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '操作',
@@ -507,7 +508,7 @@ export function ServiceManagementPage(props: Props) {
       dataIndex: 'createdAt',
       key: 'createdAt',
       width: 180,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '摘要',
@@ -916,7 +917,7 @@ export function ServiceManagementPage(props: Props) {
               { key: 'size', label: '大小', children: formatIOBytes(imageDetail.size) },
               { key: 'containers', label: '使用容器数', children: Number(imageDetail.containers) < 0 ? '未统计' : String(imageDetail.containers ?? '-') },
               { key: 'dangling', label: '悬空镜像', children: imageDetail.dangling ? '是' : '否' },
-              { key: 'created', label: '创建时间', children: imageDetail.createdAt || '-' },
+              { key: 'created', label: '创建时间', children: formatDisplayTime(imageDetail.createdAt) },
               { key: 'labels', label: '镜像标签', children: <PodKeyValues values={imageDetail.labels} /> },
             ]}
           />

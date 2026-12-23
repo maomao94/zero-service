@@ -7,6 +7,7 @@ import {
   Card,
   Col,
   DatePicker,
+  Pagination,
   Row,
   Segmented,
   Select,
@@ -25,7 +26,8 @@ import type { ChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel, resolvePointValueType } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, EllipsisText, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, EllipsisText, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
+import { useCursorQueries } from '../hooks/useCursorQueries'
 import { UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import {
@@ -119,14 +121,6 @@ interface SampleRowBase {
   deviceId: string
   deviceName: string
   pointId: string
-}
-
-interface PagingEntry {
-  params: Record<string, unknown>
-  // pageTokens[i] 为获取第 i 页（0 基）所用的游标，第 0 页为空。
-  pageTokens: string[]
-  page: number
-  nextToken: string
 }
 
 interface LoadedInfo {
@@ -430,7 +424,6 @@ export function StatsPage(props: Props) {
   const [pointChartMetric, setPointChartMetric] = useState<'dataCount' | 'invalidCount'>('dataCount')
 
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
-  const [pointStats, setPointStats] = useState<PointStat[]>([])
   const [consumption, setConsumption] = useState<ConsumptionSample[]>([])
   const [consumptionPoint, setConsumptionPoint] = useState<ConsumptionSample[]>([])
   const [analog, setAnalog] = useState<AnalogSample[]>([])
@@ -448,15 +441,49 @@ export function StatsPage(props: Props) {
     pointAnalog: { page: 1, pageSize: 50 },
   })
 
-  const pagingRef = useRef<Record<string, PagingEntry>>({})
   const requestSeq = useRef(0)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
+
+  // 点位统计使用 TanStack Query 管理游标分页缓存、加载态与竞态，只保留当前页表格数据。
+  const pagers = useCursorQueries<PointStat, Record<string, unknown>>({
+    queryKey: (params, pageToken, requestId) => [
+      'iecscope',
+      'queryPointStats',
+      props.settings.baseUrl,
+      props.settings.appId,
+      params,
+      pageToken,
+      requestId,
+    ],
+    queryFn: async (params, pageToken, signal) => {
+      const res = await invoke<{ items?: PointStat[]; nextPageToken?: string }>(
+        props.settings,
+        'iecscope.queryPointStats',
+        { ...params, pageToken: pageToken || undefined },
+        { signal },
+      )
+      return { items: res.items ?? [], nextPageToken: res.nextPageToken ?? '' }
+    },
+    onPageSuccess: (_id, page, pageIndex) => {
+      markLoaded('point', true, pageIndex + 1, page.items.length)
+      setLoadingKey((prev) => (prev === 'point' ? '' : prev))
+      if (pageIndex === 0) {
+        message.success(`加载了 ${page.items.length} 个点位${page.nextPageToken ? '（可翻下一页）' : ''}`)
+        props.onError('')
+      }
+    },
+    onError: (_id, error) => {
+      setLoadingKey((prev) => (prev === 'point' ? '' : prev))
+      showError(error)
+    },
+  })
+  const pointPager = pagers.getPager('point')
+  const pointStats = pointPager.items
 
   // 点位统计条件变更：清空游标与当前页结果，下次查询从第一页开始。
   useEffect(() => {
     requestSeq.current += 1
-    delete pagingRef.current.point
-    setPointStats([])
+    pagers.reset('point')
     setLoadingKey((prev) => (prev === 'point' ? '' : prev))
     setLoadedInfo((prev) => {
       if (!('point' in prev)) return prev
@@ -565,59 +592,17 @@ export function StatsPage(props: Props) {
   }
 
   // ---------- 点位统计（keyset 游标：上一页/下一页，仅保留当前页） ----------
-  async function queryPointStats(targetPage: number) {
-    const key = 'point'
-    const stored = pagingRef.current[key]
-    let params: Record<string, unknown>
-    let pageToken = ''
-    let pageTokens: string[] = ['']
-    if (targetPage === 0) {
-      if (!checkRange()) return
-      params = {
-        scope: scopeWithPoints(),
-        pointType: pointTypeStats,
-        ...timeParams(),
-        order: pointOrder,
-        pageSize: pointPageSize,
-        lastTsBefore: staleBefore ? staleBefore.format('YYYY-MM-DD HH:mm:ss') : undefined,
-      }
-    } else {
-      if (!stored) return
-      params = stored.params
-      if (targetPage === stored.page + 1) {
-        if (!stored.nextToken) return
-        pageTokens = [...stored.pageTokens]
-        pageTokens[targetPage] = stored.nextToken
-        pageToken = stored.nextToken
-      } else if (targetPage === stored.page - 1 && targetPage >= 0) {
-        pageTokens = stored.pageTokens
-        pageToken = stored.pageTokens[targetPage] ?? ''
-      } else {
-        return
-      }
-    }
-    const runId = ++requestSeq.current
-    setLoadingKey(key)
-    try {
-      const res = await invoke<{ items: PointStat[]; nextPageToken: string }>(props.settings, 'iecscope.queryPointStats', {
-        ...params,
-        pageToken: targetPage > 0 ? pageToken || undefined : undefined,
-      })
-      if (runId !== requestSeq.current) return
-      const items = res.items ?? []
-      const nextToken = res.nextPageToken ?? ''
-      pagingRef.current[key] = { params, pageTokens, page: targetPage, nextToken }
-      setPointStats(items)
-      markLoaded(key, true, targetPage + 1, items.length)
-      if (targetPage === 0) {
-        message.success(`加载了 ${items.length} 个点位${nextToken ? '（可翻下一页）' : ''}`)
-        props.onError('')
-      }
-    } catch (error) {
-      if (runId === requestSeq.current) showError(error)
-    } finally {
-      if (runId === requestSeq.current) setLoadingKey('')
-    }
+  function runPointStats() {
+    if (!checkRange()) return
+    setLoadingKey('point')
+    pagers.run('point', {
+      scope: scopeWithPoints(),
+      pointType: pointTypeStats,
+      ...timeParams(),
+      order: pointOrder,
+      pageSize: pointPageSize,
+      lastTsBefore: staleBefore ? staleBefore.format('YYYY-MM-DD HH:mm:ss') : undefined,
+    })
   }
 
   // ---------- 累计量/模拟量统计（offset 游标，为完整图表拉全部分页，完成后再一次性渲染） ----------
@@ -788,7 +773,7 @@ export function StatsPage(props: Props) {
         void queryTypeStats()
         break
       case 'point':
-        void queryPointStats(0)
+        runPointStats()
         break
       case 'consumption':
         void queryConsumption()
@@ -1030,7 +1015,6 @@ export function StatsPage(props: Props) {
 
   const activeInfo = loadedInfo[tab]
   const activeIncomplete = !!activeInfo && !activeInfo.complete
-  const pointPaging = pagingRef.current.point
 
   const completenessTag =
     currentRowsCount === 0 ? null : activeIncomplete ? (
@@ -1069,7 +1053,7 @@ export function StatsPage(props: Props) {
     tab === 'type' ? (
       <ResizableTable columns={typeColumns} dataSource={typeStats} rowKey={(row) => row.pointType} loading={loadingKey === 'type'} pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '点击「开始统计」后展示类型统计' }} scroll={{ x: 900 }} />
     ) : tab === 'point' ? (
-      <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={loadingKey === 'point'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
+      <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={pointPager.loading} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
     ) : tab === 'consumption' ? (
       <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('consumption', consumption)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointConsumption' ? (
@@ -1107,248 +1091,263 @@ export function StatsPage(props: Props) {
       />
 
       <Card title="筛选条件" style={{ marginBottom: 16 }}>
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={8} lg={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>场站</div>
-              <StationSelect
-                settings={props.settings}
-                value={props.stationId}
-                onChange={(value) => {
-                  props.onStationChange(value || '')
-                  setPointIds([])
-                }}
-                style={{ width: '100%' }}
-              />
+        <div className="filter-stack">
+          <Row gutter={[16, 16]} align="bottom">
+            <Col {...FILTER_COL}>
+              <FilterField label="场站">
+                <StationSelect
+                  settings={props.settings}
+                  value={props.stationId}
+                  onChange={(value) => {
+                    props.onStationChange(value || '')
+                    setPointIds([])
+                  }}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
             </Col>
-            <Col xs={24} sm={12} md={8} lg={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>装置</div>
-              <LinkSelect
-                settings={props.settings}
-                stationId={props.stationId}
-                value={props.linkId}
-                onChange={(value) => {
-                  props.onLinkChange(Array.isArray(value) ? value[0] || '' : value || '')
-                  setPointIds([])
+            <Col {...FILTER_COL}>
+              <FilterField label="装置">
+                <LinkSelect
+                  settings={props.settings}
+                  stationId={props.stationId}
+                  value={props.linkId}
+                  onChange={(value) => {
+                    props.onLinkChange(Array.isArray(value) ? value[0] || '' : value || '')
+                    setPointIds([])
+                  }}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
+
+            {(tab === 'type' || tab === 'point') && (
+              <>
+                {tab === 'point' && (
+                  <Col {...FILTER_COL}>
+                    <FilterField label="点位类型">
+                      <PointTypeSelect value={pointTypeStats} onChange={setPointTypeStats} style={{ width: '100%' }} />
+                    </FilterField>
+                  </Col>
+                )}
+                {tab === 'point' && (
+                  <Col {...FILTER_COL}>
+                    <FilterField label="排序方式">
+                      <Select value={pointOrder} onChange={setPointOrder} options={POINT_ORDERS} style={{ width: '100%' }} />
+                    </FilterField>
+                  </Col>
+                )}
+                {tab === 'point' && (
+                  <Col {...FILTER_COL}>
+                    <FilterField label="断流过滤" hint="最近上报早于该时间">
+                      <DatePicker
+                        showTime
+                        value={staleBefore}
+                        onChange={setStaleBefore}
+                        format="YYYY-MM-DD HH:mm:ss"
+                        placeholder="不限"
+                        allowClear
+                        style={{ width: '100%' }}
+                      />
+                    </FilterField>
+                  </Col>
+                )}
+                {tab === 'type' && (
+                  <Col {...FILTER_COL}>
+                    <FilterField label="活跃判定窗口" hint="相对当前时间">
+                      <Select value={activeWindow} onChange={setActiveWindow} options={ACTIVITY_WINDOWS} style={{ width: '100%' }} />
+                    </FilterField>
+                  </Col>
+                )}
+                <Col {...FILTER_COL_WIDE}>
+                  <FilterField label="点位范围" hint="可选，最多 200 个；留空按场站/装置统计">
+                    <PointSelect
+                      settings={props.settings}
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : undefined}
+                      pointTypes={tab === 'point' ? [pointTypeStats as PointType] : undefined}
+                      value={pointIds}
+                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                      mode="tags"
+                      maxCount={200}
+                      placeholder={tab === 'point' ? '选择或输入该类型点位 ID' : '选择或输入点位 ID'}
+                      style={{ width: '100%' }}
+                    />
+                  </FilterField>
+                </Col>
+              </>
+            )}
+
+            {(tab === 'consumption' || tab === 'analog') && (
+              <>
+                {tab === 'analog' && (
+                  <Col {...FILTER_COL}>
+                    <FilterField label="模拟量类型">
+                      <PointTypeSelect
+                        value={pointTypeAnalog}
+                        onChange={setPointTypeAnalog}
+                        types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
+                        style={{ width: '100%' }}
+                      />
+                    </FilterField>
+                  </Col>
+                )}
+                <Col {...FILTER_COL}>
+                  <FilterField label="聚合维度">
+                    <Select
+                      value={tab === 'consumption' ? groupConsumption : groupAnalog}
+                      onChange={tab === 'consumption' ? setGroupConsumption : setGroupAnalog}
+                      options={GROUP_AGG}
+                      style={{ width: '100%' }}
+                    />
+                  </FilterField>
+                </Col>
+                <Col {...FILTER_COL}>
+                  <FilterField label="统计窗口">
+                    <Space.Compact style={{ width: '100%' }}>
+                      <Select
+                        value={intervalMode}
+                        onChange={setIntervalMode}
+                        style={{ width: 100 }}
+                        options={[
+                          { label: '自动', value: 'auto' },
+                          { label: '手动', value: 'manual' },
+                        ]}
+                      />
+                      <Select
+                        value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
+                        onChange={setIntervalGo}
+                        disabled={intervalMode === 'auto'}
+                        style={{ flex: 1 }}
+                        options={STATS_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
+                      />
+                    </Space.Compact>
+                  </FilterField>
+                </Col>
+              </>
+            )}
+
+            {(tab === 'pointConsumption' || tab === 'pointAnalog') && (
+              <>
+                {tab === 'pointAnalog' && (
+                  <Col {...FILTER_COL}>
+                    <FilterField label="模拟量类型">
+                      <PointTypeSelect
+                        value={pointTypeAnalog}
+                        onChange={setPointTypeAnalog}
+                        types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
+                        style={{ width: '100%' }}
+                      />
+                    </FilterField>
+                  </Col>
+                )}
+                <Col {...FILTER_COL}>
+                  <FilterField label="统计窗口">
+                    <Space.Compact style={{ width: '100%' }}>
+                      <Select
+                        value={intervalMode}
+                        onChange={setIntervalMode}
+                        style={{ width: 100 }}
+                        options={[
+                          { label: '自动', value: 'auto' },
+                          { label: '手动', value: 'manual' },
+                        ]}
+                      />
+                      <Select
+                        value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
+                        onChange={setIntervalGo}
+                        disabled={intervalMode === 'auto'}
+                        style={{ flex: 1 }}
+                        options={STATS_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
+                      />
+                    </Space.Compact>
+                  </FilterField>
+                </Col>
+                <Col {...FILTER_COL_WIDE}>
+                  <FilterField label="点位 ID" required hint={tab === 'pointConsumption' ? '最多 200 个，仅累计量类型' : '最多 200 个，仅当前模拟量类型'}>
+                    <PointSelect
+                      settings={props.settings}
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : undefined}
+                      pointTypes={tab === 'pointConsumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
+                      value={pointIds}
+                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                      mode="tags"
+                      maxCount={200}
+                      placeholder={tab === 'pointConsumption' ? '选择或输入累计量点位 ID' : '选择或输入当前类型点位 ID'}
+                      style={{ width: '100%' }}
+                    />
+                  </FilterField>
+                </Col>
+              </>
+            )}
+
+            {tab === 'count' && (
+              <>
+                <Col {...FILTER_COL}>
+                  <FilterField label="点位类型">
+                    <PointTypeSelect value={pointTypeCount} onChange={setPointTypeCount} style={{ width: '100%' }} />
+                  </FilterField>
+                </Col>
+                <Col {...FILTER_COL}>
+                  <FilterField label="分组维度">
+                    <Select value={groupCount} onChange={setGroupCount} options={GROUP_COUNT} style={{ width: '100%' }} />
+                  </FilterField>
+                </Col>
+                <Col {...FILTER_COL}>
+                  <FilterField label="时间粒度">
+                    <Space.Compact style={{ width: '100%' }}>
+                      <Select
+                        value={granularityMode}
+                        onChange={setGranularityMode}
+                        style={{ width: 100 }}
+                        options={[
+                          { label: '自动', value: 'auto' },
+                          { label: '手动', value: 'manual' },
+                        ]}
+                      />
+                      <Select
+                        value={granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity}
+                        onChange={setGranularity}
+                        disabled={granularityMode === 'auto'}
+                        style={{ flex: 1 }}
+                        options={GRANULARITIES.map((item) => ({ label: item.label, value: item.value }))}
+                      />
+                    </Space.Compact>
+                  </FilterField>
+                </Col>
+                {groupCount === 4 && (
+                  <Col {...FILTER_COL_WIDE}>
+                    <FilterField label="点位 ID" required hint="按点位分组时必填，最多 200 个">
+                      <PointSelect
+                        settings={props.settings}
+                        stationId={props.stationId}
+                        linkIds={props.linkId ? [props.linkId] : undefined}
+                        pointTypes={[pointTypeCount as PointType]}
+                        value={pointIds}
+                        onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                        mode="tags"
+                        maxCount={200}
+                        placeholder="选择或输入该类型点位 ID"
+                        style={{ width: '100%' }}
+                      />
+                    </FilterField>
+                  </Col>
+                )}
+              </>
+            )}
+
+            <Col {...FILTER_COL_FULL}>
+              <TimeRangePicker
+                start={startTime}
+                end={endTime}
+                onChange={(start, end) => {
+                  setStartTime(start)
+                  setEndTime(end)
                 }}
-                style={{ width: '100%' }}
               />
             </Col>
           </Row>
-
-          <TimeRangePicker
-            start={startTime}
-            end={endTime}
-            onChange={(start, end) => {
-              setStartTime(start)
-              setEndTime(end)
-            }}
-          />
-
-          {(tab === 'type' || tab === 'point') && (
-            <Row gutter={[16, 16]}>
-              {tab === 'point' && (
-                <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>点位类型</div>
-                  <PointTypeSelect value={pointTypeStats} onChange={setPointTypeStats} style={{ width: '100%' }} />
-                </Col>
-              )}
-              {tab === 'point' && (
-                <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>排序方式</div>
-                  <Select value={pointOrder} onChange={setPointOrder} options={POINT_ORDERS} style={{ width: '100%' }} />
-                </Col>
-              )}
-              {tab === 'point' && (
-                <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>断流过滤（最近上报早于）</div>
-                  <DatePicker
-                    showTime
-                    value={staleBefore}
-                    onChange={setStaleBefore}
-                    format="YYYY-MM-DD HH:mm:ss"
-                    placeholder="不限"
-                    allowClear
-                    style={{ width: '100%' }}
-                  />
-                </Col>
-              )}
-              {tab === 'type' && (
-                <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>活跃判定窗口（相对当前时间）</div>
-                  <Select value={activeWindow} onChange={setActiveWindow} options={ACTIVITY_WINDOWS} style={{ width: '100%' }} />
-                </Col>
-              )}
-              <Col xs={24} md={16} lg={12}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>
-                  点位范围（可选，最多 200 个；留空按场站/装置统计）
-                </div>
-                <PointSelect
-                  settings={props.settings}
-                  stationId={props.stationId}
-                  linkIds={props.linkId ? [props.linkId] : undefined}
-                  pointTypes={tab === 'point' ? [pointTypeStats as PointType] : undefined}
-                  value={pointIds}
-                  onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                  mode="tags"
-                  maxCount={200}
-                  placeholder={tab === 'point' ? '选择或输入该类型点位 ID' : '选择或输入点位 ID'}
-                  style={{ width: '100%' }}
-                />
-              </Col>
-            </Row>
-          )}
-
-          {(tab === 'consumption' || tab === 'analog') && (
-            <Row gutter={[16, 16]}>
-              {tab === 'analog' && (
-                <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>模拟量类型</div>
-                  <PointTypeSelect
-                    value={pointTypeAnalog}
-                    onChange={setPointTypeAnalog}
-                    types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
-                    style={{ width: '100%' }}
-                  />
-                </Col>
-              )}
-              <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>聚合维度</div>
-                <Select
-                  value={tab === 'consumption' ? groupConsumption : groupAnalog}
-                  onChange={tab === 'consumption' ? setGroupConsumption : setGroupAnalog}
-                  options={GROUP_AGG}
-                  style={{ width: '100%' }}
-                />
-              </Col>
-              <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>统计窗口</div>
-                <Space.Compact style={{ width: '100%' }}>
-                  <Select
-                    value={intervalMode}
-                    onChange={setIntervalMode}
-                    style={{ width: 110 }}
-                    options={[
-                      { label: '自动', value: 'auto' },
-                      { label: '手动', value: 'manual' },
-                    ]}
-                  />
-                  <Select
-                    value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
-                    onChange={setIntervalGo}
-                    disabled={intervalMode === 'auto'}
-                    style={{ flex: 1 }}
-                    options={STATS_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
-                  />
-                </Space.Compact>
-              </Col>
-            </Row>
-          )}
-
-          {(tab === 'pointConsumption' || tab === 'pointAnalog') && (
-            <Row gutter={[16, 16]}>
-              <Col xs={24} md={16} lg={12}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>
-                  点位 ID（必填，最多 200 个{tab === 'pointConsumption' ? '，仅累计量类型' : '，仅当前模拟量类型'}）
-                </div>
-                <PointSelect
-                  settings={props.settings}
-                  stationId={props.stationId}
-                  linkIds={props.linkId ? [props.linkId] : undefined}
-                  pointTypes={tab === 'pointConsumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
-                  value={pointIds}
-                  onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                  mode="tags"
-                  maxCount={200}
-                  placeholder={tab === 'pointConsumption' ? '选择或输入累计量点位 ID' : '选择或输入当前类型点位 ID'}
-                  style={{ width: '100%' }}
-                />
-              </Col>
-              {tab === 'pointAnalog' && (
-                <Col xs={24} sm={12} md={8} lg={6}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>模拟量类型</div>
-                  <PointTypeSelect
-                    value={pointTypeAnalog}
-                    onChange={setPointTypeAnalog}
-                    types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
-                    style={{ width: '100%' }}
-                  />
-                </Col>
-              )}
-              <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>统计窗口</div>
-                <Space.Compact style={{ width: '100%' }}>
-                  <Select
-                    value={intervalMode}
-                    onChange={setIntervalMode}
-                    style={{ width: 110 }}
-                    options={[
-                      { label: '自动', value: 'auto' },
-                      { label: '手动', value: 'manual' },
-                    ]}
-                  />
-                  <Select
-                    value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
-                    onChange={setIntervalGo}
-                    disabled={intervalMode === 'auto'}
-                    style={{ flex: 1 }}
-                    options={STATS_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
-                  />
-                </Space.Compact>
-              </Col>
-            </Row>
-          )}
-
-          {tab === 'count' && (
-            <Row gutter={[16, 16]}>
-              <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>点位类型</div>
-                <PointTypeSelect value={pointTypeCount} onChange={setPointTypeCount} style={{ width: '100%' }} />
-              </Col>
-              <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>分组维度</div>
-                <Select value={groupCount} onChange={setGroupCount} options={GROUP_COUNT} style={{ width: '100%' }} />
-              </Col>
-              <Col xs={24} sm={12} md={8} lg={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>时间粒度</div>
-                <Space.Compact style={{ width: '100%' }}>
-                  <Select
-                    value={granularityMode}
-                    onChange={setGranularityMode}
-                    style={{ width: 110 }}
-                    options={[
-                      { label: '自动', value: 'auto' },
-                      { label: '手动', value: 'manual' },
-                    ]}
-                  />
-                  <Select
-                    value={granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity}
-                    onChange={setGranularity}
-                    disabled={granularityMode === 'auto'}
-                    style={{ flex: 1 }}
-                    options={GRANULARITIES.map((item) => ({ label: item.label, value: item.value }))}
-                  />
-                </Space.Compact>
-              </Col>
-              {groupCount === 4 && (
-                <Col xs={24} md={16} lg={12}>
-                  <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>点位 ID（按点位分组时必填，最多 200 个）</div>
-                  <PointSelect
-                    settings={props.settings}
-                    stationId={props.stationId}
-                    linkIds={props.linkId ? [props.linkId] : undefined}
-                    pointTypes={[pointTypeCount as PointType]}
-                    value={pointIds}
-                    onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                    mode="tags"
-                    maxCount={200}
-                    placeholder="选择或输入该类型点位 ID"
-                    style={{ width: '100%' }}
-                  />
-                </Col>
-              )}
-            </Row>
-          )}
 
           {(requiresInterval || requiresGranularity) && (
             <Alert
@@ -1379,26 +1378,23 @@ export function StatsPage(props: Props) {
             />
           )}
 
-          <div>
-            <Space>
-              <Button
-                type="primary"
-                size="large"
-                icon={<BarChartOutlined />}
-                onClick={runActive}
-                loading={!!loadingKey}
-                disabled={planInvalid}
-              >
-                开始统计
+          <div className="filter-actions">
+            <Button
+              type="primary"
+              icon={<BarChartOutlined />}
+              onClick={runActive}
+              loading={!!loadingKey}
+              disabled={planInvalid}
+            >
+              开始统计
+            </Button>
+            {currentRowsCount > 0 && (
+              <Button icon={<DownloadOutlined />} onClick={exportCurrent}>
+                导出 CSV
               </Button>
-              {currentRowsCount > 0 && (
-                <Button icon={<DownloadOutlined />} onClick={exportCurrent}>
-                  导出 CSV
-                </Button>
-              )}
-            </Space>
+            )}
           </div>
-        </Space>
+        </div>
       </Card>
 
       <Card title={<Space>统计结果 {completenessTag}</Space>}>
@@ -1516,63 +1512,35 @@ export function StatsPage(props: Props) {
 
         {activeEnergyTab && activeEnergyPaging && currentRowsCount > 0 && (
           <div style={{ marginTop: 12 }}>
-            <Space wrap>
-              <Button onClick={() => setEnergyPage(activeEnergyPage - 1)} disabled={activeEnergyPage <= 1 || !!loadingKey}>
-                上一页
-              </Button>
-              <Button onClick={() => setEnergyPage(activeEnergyPage + 1)} disabled={activeEnergyPage >= activeEnergyPageCount || !!loadingKey}>
-                下一页
-              </Button>
-              <Select
-                value={activeEnergyPaging.pageSize}
-                onChange={(size) => setEnergyPageSize(size)}
-                style={{ width: 120 }}
-                options={[
-                  { label: '20条/页', value: 20 },
-                  { label: '50条/页', value: 50 },
-                  { label: '100条/页', value: 100 },
-                  { label: '200条/页', value: 200 },
-                ]}
-              />
-              <span style={{ color: 'var(--text-2)' }}>
-                第 {activeEnergyPage} / {activeEnergyPageCount} 页 · 本页 {activeEnergyPageRowsCount.toLocaleString()} 条 · 共 {currentRowsCount.toLocaleString()} 条（完整数据用于图表）
-              </span>
-            </Space>
+            <Pagination
+              current={activeEnergyPage}
+              pageSize={activeEnergyPaging.pageSize}
+              total={currentRowsCount}
+              showSizeChanger
+              pageSizeOptions={[20, 50, 100, 200]}
+              disabled={!!loadingKey}
+              showTotal={(total) =>
+                `第 ${activeEnergyPage} 页 · 本页 ${activeEnergyPageRowsCount.toLocaleString()} 条 · 共 ${total.toLocaleString()} 条（完整数据用于图表）`
+              }
+              onChange={(page, pageSize) => {
+                if (pageSize !== activeEnergyPaging.pageSize) setEnergyPageSize(pageSize)
+                else setEnergyPage(page)
+              }}
+            />
           </div>
         )}
 
         {tab === 'point' && (
           <div style={{ marginTop: 12 }}>
-            <Space wrap>
-              <Button
-                onClick={() => void queryPointStats((pointPaging?.page ?? 0) - 1)}
-                loading={loadingKey === 'point'}
-                disabled={!pointPaging || pointPaging.page === 0}
-              >
-                上一页
-              </Button>
-              <Button
-                onClick={() => void queryPointStats((pointPaging?.page ?? 0) + 1)}
-                loading={loadingKey === 'point'}
-                disabled={!pointPaging?.nextToken}
-              >
-                下一页
-              </Button>
-              <Select
-                value={pointPageSize}
-                onChange={(size) => setPointPageSize(size)}
-                style={{ width: 120 }}
-                options={[
-                  { label: '20条/页', value: 20 },
-                  { label: '50条/页', value: 50 },
-                  { label: '100条/页', value: 100 },
-                  { label: '200条/页', value: 200 },
-                ]}
-              />
-              <span style={{ color: 'var(--text-2)' }}>
-                第 {(pointPaging?.page ?? 0) + 1} 页 · 本页 {pointStats.length} 条
-              </span>
-            </Space>
+            <CursorPagination
+              page={pointPager.page}
+              pageSize={pointPageSize}
+              hasNext={pointPager.hasNext}
+              currentCount={pointStats.length}
+              loading={pointPager.loading}
+              onChangePage={(targetPage) => pagers.goTo('point', targetPage)}
+              onPageSizeChange={(size) => setPointPageSize(size)}
+            />
           </div>
         )}
       </Card>

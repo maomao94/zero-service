@@ -1,9 +1,9 @@
-import { useRef, useState } from 'react'
-import { Card, Tabs, Table, Button, Space, Select, InputNumber, Modal, message, Tag, Badge, Tooltip } from 'antd'
+import { useState } from 'react'
+import { Card, Col, Row, Tabs, Table, Button, Space, Select, InputNumber, Modal, message, Tag, Badge, Tooltip } from 'antd'
 import { CloseOutlined, CopyOutlined, FileTextOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
-import { invoke } from '../lib/api'
+import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { PointRecord, ValueFilter } from '../types'
 import { PointType, BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor, resolvePointType } from '../types'
@@ -19,7 +19,13 @@ import {
   ColumnTitle,
   TimeRangePicker,
   ResizableTitle,
+  CursorPagination,
+  FilterField,
+  FILTER_COL,
+  FILTER_COL_WIDE,
+  FILTER_COL_FULL,
 } from '../components'
+import { useCursorQueries } from '../hooks/useCursorQueries'
 import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { useAsduDict } from '../hooks/useAsduDict'
@@ -36,12 +42,6 @@ interface Props {
 type BoolMatch = 'all' | 'yes' | 'no'
 
 interface TabData {
-  records: PointRecord[]
-  // pageTokens[i] 为获取第 i 页（0 基）所用的游标，第 0 页为空。
-  pageTokens: string[]
-  page: number
-  nextToken: string
-  loading: boolean
   pageSize: number
   // 查询条件（每个 Tab 独立）
   // 站点/装置/业务类型只影响该 Tab 的点位下拉与整类查询范围。
@@ -64,8 +64,6 @@ interface TabData {
   rangeMaxExclusive: boolean
   // 传送原因多选过滤，空表示全部。
   cots: number[]
-  // 当前页对应的查询快照：翻页沿用该快照与游标栈。
-  lastQuery?: QuerySnapshot
 }
 
 // QuerySnapshot 一次查询的完整请求参数快照。
@@ -153,31 +151,52 @@ export function RecordsPage(props: Props) {
   const [activeKey, setActiveKey] = useState<string>('')
   const [tabData, setTabData] = useState<Map<string, TabData>>(new Map())
   const [selected, setSelected] = useState<PointRecord | null>(null)
-  // 每个 Tab 独立请求序号，丢弃旧条件/旧游标的迟到响应，避免结果串页。
-  const requestSeqRef = useRef<Map<string, number>>(new Map())
   const { cotLabel, items: cotItems } = useCotDict(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
   const { withResizableColumns } = useResizableColumns()
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
+  // 每个 Tab 独立游标分页：缓存、加载态、错误与竞态由 TanStack Query 统一管理。
+  const pagers = useCursorQueries<PointRecord, QuerySnapshot>({
+    queryKey: (params, pageToken, requestId) => [
+      'iecscope',
+      'queryRecords',
+      props.settings.baseUrl,
+      props.settings.appId,
+      params,
+      pageToken,
+      requestId,
+    ],
+    queryFn: async (params, pageToken, signal) => {
+      const res = await invoke<{ records?: PointRecord[]; nextPageToken?: string }>(
+        props.settings,
+        'iecscope.queryRecords',
+        { ...params, pageToken: pageToken || undefined },
+        { signal },
+      )
+      return { items: res.records ?? [], nextPageToken: res.nextPageToken ?? '' }
+    },
+    onFirstPageSuccess: (_id, page) => {
+      message.success(`加载了 ${page.items.length} 条记录`)
+      props.onError('')
+    },
+    onError: (_id, error) => {
+      const msg = describeError(error)
+      props.onError(msg)
+      message.error(msg)
+    },
+  })
+
   // 条件变更：只清空当前游标与结果，必须由用户点击「查询记录」再查询。
   const patchFilter = (tabId: string, patch: Partial<TabData>) => {
     const cur = tabData.get(tabId)
     if (!cur) return
-    const nextData: TabData = {
-      ...cur,
-      ...patch,
-      loading: false,
-      records: [],
-      pageTokens: [''],
-      page: 0,
-      nextToken: '',
-      lastQuery: undefined,
-    }
+    pagers.reset(tabId)
     setTabData((prev) => {
       const next = new Map(prev)
-      if (!next.get(tabId)) return prev
-      next.set(tabId, nextData)
+      const current = next.get(tabId)
+      if (!current) return prev
+      next.set(tabId, { ...current, ...patch })
       return next
     })
   }
@@ -185,11 +204,6 @@ export function RecordsPage(props: Props) {
   // 初始化 tab 数据
   const initTabData = (): TabData => {
     return {
-      records: [],
-      pageTokens: [''],
-      page: 0,
-      nextToken: '',
-      loading: false,
       pageSize: DEFAULT_PAGE_SIZE,
       stationId: '',
       linkIds: [],
@@ -238,6 +252,7 @@ export function RecordsPage(props: Props) {
     const newData = new Map(tabData)
     newData.delete(tabId)
     setTabData(newData)
+    pagers.reset(tabId)
 
     // 如果关闭的是当前 Tab，切换到前一个
     if (activeKey === tabId && newTabs.length > 0) {
@@ -247,104 +262,27 @@ export function RecordsPage(props: Props) {
   }
 
   // 游标分页：第 0 页按当前条件生成新快照；翻页沿用上次查询快照与游标栈，
-  // 表格只保留当前页数据。
-  const queryRecords = async (tabId: string, targetPage: number, overrideData?: TabData) => {
-    const data = overrideData ?? tabData.get(tabId)
+  // 表格只保留当前页数据，请求状态由 TanStack Query 管理。
+  const queryRecords = (tabId: string) => {
+    const data = tabData.get(tabId)
     if (!data) return
-
-    let snapshot: QuerySnapshot
-    let pageToken = ''
-    let pageTokens: string[] = ['']
-    if (targetPage === 0) {
-      if (data.pointType === undefined) {
-        message.error('请先选择数据类型')
-        return
-      }
-      // 时间范围必填且必须递增，否则后端只会返回空结果。
-      if (!data.startTime.isBefore(data.endTime)) {
-        message.error('开始时间必须早于结束时间')
-        return
-      }
-      if (RANGE_POINT_TYPES.has(data.pointType)) {
-        const rangeErr = rangeFilterError(data)
-        if (rangeErr) {
-          message.error(rangeErr)
-          return
-        }
-      }
-      snapshot = buildQuerySnapshot(data)
-    } else {
-      if (!data.lastQuery) return
-      snapshot = data.lastQuery
-      if (targetPage === data.page + 1) {
-        if (!data.nextToken) return
-        pageTokens = [...data.pageTokens]
-        pageTokens[targetPage] = data.nextToken
-        pageToken = data.nextToken
-      } else if (targetPage === data.page - 1 && targetPage >= 0) {
-        pageTokens = data.pageTokens
-        pageToken = data.pageTokens[targetPage] ?? ''
-      } else {
+    if (data.pointType === undefined) {
+      message.error('请先选择数据类型')
+      return
+    }
+    // 时间范围必填且必须递增，否则后端只会返回空结果。
+    if (!data.startTime.isBefore(data.endTime)) {
+      message.error('开始时间必须早于结束时间')
+      return
+    }
+    if (RANGE_POINT_TYPES.has(data.pointType)) {
+      const rangeErr = rangeFilterError(data)
+      if (rangeErr) {
+        message.error(rangeErr)
         return
       }
     }
-
-    const runId = (requestSeqRef.current.get(tabId) ?? 0) + 1
-    requestSeqRef.current.set(tabId, runId)
-    setTabData((prev) => {
-      const next = new Map(prev)
-      const cur = next.get(tabId)
-      if (!cur) return prev
-      next.set(tabId, { ...cur, loading: true })
-      return next
-    })
-
-    try {
-      const res = await invoke<{ records: PointRecord[]; nextPageToken: string }>(
-        props.settings,
-        'iecscope.queryRecords',
-        {
-          ...snapshot,
-          pageToken: targetPage > 0 ? pageToken || undefined : undefined,
-        }
-      )
-
-      const batch = res.records ?? []
-      if (requestSeqRef.current.get(tabId) !== runId) return
-      setTabData((prev) => {
-        const next = new Map(prev)
-        const cur = next.get(tabId)
-        if (!cur) return prev
-        next.set(tabId, {
-          ...cur,
-          records: batch,
-          pageTokens,
-          page: targetPage,
-          nextToken: res.nextPageToken ?? '',
-          loading: false,
-          lastQuery: targetPage === 0 ? snapshot : cur.lastQuery,
-        })
-        return next
-      })
-
-      if (targetPage === 0) {
-        message.success(`加载了 ${res.records?.length ?? 0} 条记录`)
-      }
-      props.onError('')
-    } catch (error) {
-      if (requestSeqRef.current.get(tabId) !== runId) return
-      const msg = error instanceof Error ? error.message : String(error)
-      props.onError(msg)
-      message.error(msg)
-
-      setTabData((prev) => {
-        const next = new Map(prev)
-        const cur = next.get(tabId)
-        if (!cur) return prev
-        next.set(tabId, { ...cur, loading: false })
-        return next
-      })
-    }
+    pagers.run(tabId, buildQuerySnapshot(data))
   }
 
   // 同时更新时间范围：起止时间一次性写入，避免两次 setState 基于同一份旧状态互相覆盖。
@@ -586,6 +524,7 @@ export function RecordsPage(props: Props) {
   const renderTabContent = (tabId: string) => {
     const data = tabData.get(tabId)
     if (!data) return null
+    const pager = pagers.getPager(tabId)
 
     // 类型由用户选择，列集合按所选类型生成，不再依赖返回记录自动判定。
     const columnType = data.pointType ?? PointType.UNKNOWN
@@ -598,181 +537,185 @@ export function RecordsPage(props: Props) {
       <div>
         {/* 查询条件 */}
         <Card size="small" style={{ marginBottom: 16 }}>
-          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-            <Space wrap>
-              <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>场站</span>
-                <StationSelect
-                  settings={props.settings}
-                  value={data.stationId}
-                  onChange={(val) => {
-                    // 场站变化后原装置不再有效，清空装置与点位。
-                    patchFilter(tabId, {
-                      stationId: Array.isArray(val) ? val[0] || '' : val || '',
-                      linkIds: [],
-                      pointIds: [],
-                    })
-                  }}
-                  style={{ width: 200 }}
-                />
-              </Space>
-              <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>装置</span>
-                <LinkSelect
-                  settings={props.settings}
-                  stationId={data.stationId}
-                  value={data.linkIds}
-                  mode="multiple"
-                  placeholder="选择装置（可多选）"
-                  onChange={(val) => {
-                    // 装置变化后已选点位可能不属于这些装置，清空点位。
-                    patchFilter(tabId, {
-                      linkIds: Array.isArray(val) ? val : val ? [val] : [],
-                      pointIds: [],
-                    })
-                  }}
-                  style={{ width: 360 }}
-                />
-              </Space>
-              <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>业务类型</span>
-                <BusinessTypeSelect
-                  settings={props.settings}
-                  value={data.businessType}
-                  onChange={(val) => {
-                    // 业务类型变化后已选点位可能不在新范围内，清空点位。
-                    patchFilter(tabId, {
-                      businessType: typeof val === 'string' ? val : '',
-                      pointIds: [],
-                    })
-                  }}
-                  placeholder="按业务类型筛选点位"
-                  style={{ width: 200 }}
-                />
-              </Space>
-            </Space>
-            <Space wrap>
-              <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>
-                  数据类型 <span style={{ color: 'var(--danger)' }}>*</span>
-                </span>
-                <PointTypeSelect
-                  value={data.pointType}
-                  onChange={(value) => changePointType(tabId, value)}
-                  placeholder="先选择数据类型"
-                  style={{ width: 220 }}
-                />
-              </Space>
-              <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>点位（可多选，不选则查该类型全部）</span>
-                <PointSelect
-                  settings={props.settings}
-                  stationId={data.stationId}
-                  linkIds={data.linkIds}
-                  pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
-                  businessType={data.businessType || undefined}
-                  mode="multiple"
-                  maxCount={MAX_POINT_IDS}
-                  value={data.pointIds}
-                  onChange={(val) => {
-                    const list = Array.isArray(val) ? val : val ? [val] : []
-                    patchFilter(tabId, { pointIds: list.slice(0, MAX_POINT_IDS) })
-                  }}
-                  placeholder={data.pointType === undefined ? '先选择数据类型' : '不选则查询该类型全部点位'}
-                  style={{ width: 420 }}
-                  disabled={!data.stationId || data.pointType === undefined}
-                />
-              </Space>
-            </Space>
-            <Space wrap size={16} align="start">
-              <TimeRangePicker
-                start={data.startTime}
-                end={data.endTime}
-                onChange={(start, end) => updateTimeRange(tabId, start, end)}
-              />
-              <Space direction="vertical" size={2}>
-                <span style={{ fontSize: 13, color: 'var(--text-2)' }}>传送原因（可多选）</span>
-                <Select
-                  mode="multiple"
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  value={data.cots}
-                  onChange={(vals) => patchFilter(tabId, { cots: vals as number[] })}
-                  style={{ width: 360 }}
-                  placeholder="全部传送原因"
-                  options={cotItems.map((item) => ({
-                    value: item.value,
-                    label: `${item.value} - ${item.nameZh || item.name}`,
-                  }))}
-                />
-              </Space>
-              {isSinglePoint && (
-                <Space direction="vertical" size={2}>
-                  <span style={{ fontSize: 13, color: 'var(--text-2)' }}>主值</span>
-                  <Select
-                    value={data.boolMatch}
-                    onChange={(value) => patchFilter(tabId, { boolMatch: value as BoolMatch })}
-                    style={{ width: 180 }}
-                    options={[
-                      { label: '全部', value: 'all' },
-                      { label: '是（合/动作）', value: 'yes' },
-                      { label: '否（分/未动作）', value: 'no' },
-                    ]}
+          <div className="filter-stack">
+            <Row gutter={[16, 16]} align="bottom">
+              <Col {...FILTER_COL}>
+                <FilterField label="场站">
+                  <StationSelect
+                    settings={props.settings}
+                    value={data.stationId}
+                    onChange={(val) => {
+                      // 场站变化后原装置不再有效，清空装置与点位。
+                      patchFilter(tabId, {
+                        stationId: Array.isArray(val) ? val[0] || '' : val || '',
+                        linkIds: [],
+                        pointIds: [],
+                      })
+                    }}
+                    style={{ width: '100%' }}
                   />
-                </Space>
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL}>
+                <FilterField label="装置">
+                  <LinkSelect
+                    settings={props.settings}
+                    stationId={data.stationId}
+                    value={data.linkIds}
+                    mode="multiple"
+                    placeholder="选择装置（可多选）"
+                    onChange={(val) => {
+                      // 装置变化后已选点位可能不属于这些装置，清空点位。
+                      patchFilter(tabId, {
+                        linkIds: Array.isArray(val) ? val : val ? [val] : [],
+                        pointIds: [],
+                      })
+                    }}
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL}>
+                <FilterField label="业务类型">
+                  <BusinessTypeSelect
+                    settings={props.settings}
+                    value={data.businessType}
+                    onChange={(val) => {
+                      // 业务类型变化后已选点位可能不在新范围内，清空点位。
+                      patchFilter(tabId, {
+                        businessType: typeof val === 'string' ? val : '',
+                        pointIds: [],
+                      })
+                    }}
+                    placeholder="按业务类型筛选点位"
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL}>
+                <FilterField label="数据类型" required>
+                  <PointTypeSelect
+                    value={data.pointType}
+                    onChange={(value) => changePointType(tabId, value)}
+                    placeholder="先选择数据类型"
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL_WIDE}>
+                <FilterField label="点位" hint="最多 200 个；不选则查该类型全部">
+                  <PointSelect
+                    settings={props.settings}
+                    stationId={data.stationId}
+                    linkIds={data.linkIds}
+                    pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
+                    businessType={data.businessType || undefined}
+                    mode="multiple"
+                    maxCount={MAX_POINT_IDS}
+                    value={data.pointIds}
+                    onChange={(val) => {
+                      const list = Array.isArray(val) ? val : val ? [val] : []
+                      patchFilter(tabId, { pointIds: list.slice(0, MAX_POINT_IDS) })
+                    }}
+                    placeholder={data.pointType === undefined ? '先选择数据类型' : '不选则查询该类型全部点位'}
+                    style={{ width: '100%' }}
+                    disabled={!data.stationId || data.pointType === undefined}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL}>
+                <FilterField label="传送原因" hint="可多选">
+                  <Select
+                    mode="multiple"
+                    allowClear
+                    showSearch
+                    optionFilterProp="label"
+                    value={data.cots}
+                    onChange={(vals) => patchFilter(tabId, { cots: vals as number[] })}
+                    style={{ width: '100%' }}
+                    placeholder="全部传送原因"
+                    options={cotItems.map((item) => ({
+                      value: item.value,
+                      label: `${item.value} - ${item.nameZh || item.name}`,
+                    }))}
+                  />
+                </FilterField>
+              </Col>
+              {isSinglePoint && (
+                <Col {...FILTER_COL}>
+                  <FilterField label="主值">
+                    <Select
+                      value={data.boolMatch}
+                      onChange={(value) => patchFilter(tabId, { boolMatch: value as BoolMatch })}
+                      style={{ width: '100%' }}
+                      options={[
+                        { label: '全部', value: 'all' },
+                        { label: '是（合/动作）', value: 'yes' },
+                        { label: '否（分/未动作）', value: 'no' },
+                      ]}
+                    />
+                  </FilterField>
+                </Col>
               )}
+              <Col {...FILTER_COL_FULL}>
+                <TimeRangePicker
+                  start={data.startTime}
+                  end={data.endTime}
+                  onChange={(start, end) => updateTimeRange(tabId, start, end)}
+                />
+              </Col>
               {supportsRange && (
-                <Space direction="vertical" size={2}>
-                  <span style={{ fontSize: 13, color: 'var(--text-2)' }}>主值条件（按落库原始值，空值不限）</span>
-                  <Space wrap size={8}>
-                    <Space.Compact>
-                      <Select
-                        value={data.rangeMinExclusive ? 'gt' : 'gte'}
-                        onChange={(value) => patchFilter(tabId, { rangeMinExclusive: value === 'gt' })}
-                        style={{ width: 68 }}
-                        aria-label="下限比较符"
-                        options={[
-                          { label: '≥', value: 'gte' },
-                          { label: '>', value: 'gt' },
-                        ]}
-                      />
-                      <InputNumber
-                        value={data.rangeMin}
-                        onChange={(value) => patchFilter(tabId, { rangeMin: value ?? null })}
-                        placeholder="下限值"
-                        style={{ width: 140 }}
-                      />
-                    </Space.Compact>
-                    <Space.Compact>
-                      <Select
-                        value={data.rangeMaxExclusive ? 'lt' : 'lte'}
-                        onChange={(value) => patchFilter(tabId, { rangeMaxExclusive: value === 'lt' })}
-                        style={{ width: 68 }}
-                        aria-label="上限比较符"
-                        options={[
-                          { label: '≤', value: 'lte' },
-                          { label: '<', value: 'lt' },
-                        ]}
-                      />
-                      <InputNumber
-                        value={data.rangeMax}
-                        onChange={(value) => patchFilter(tabId, { rangeMax: value ?? null })}
-                        placeholder="上限值"
-                        style={{ width: 140 }}
-                      />
-                    </Space.Compact>
-                  </Space>
-                  {rangeError && <span style={{ color: 'var(--danger)', fontSize: 12 }}>{rangeError}</span>}
-                </Space>
+                <Col {...FILTER_COL_WIDE}>
+                  <FilterField label="主值条件" hint="按落库原始值，空值不限">
+                    <Space wrap size={8}>
+                      <Space.Compact>
+                        <Select
+                          value={data.rangeMinExclusive ? 'gt' : 'gte'}
+                          onChange={(value) => patchFilter(tabId, { rangeMinExclusive: value === 'gt' })}
+                          style={{ width: 68 }}
+                          aria-label="下限比较符"
+                          options={[
+                            { label: '≥', value: 'gte' },
+                            { label: '>', value: 'gt' },
+                          ]}
+                        />
+                        <InputNumber
+                          value={data.rangeMin}
+                          onChange={(value) => patchFilter(tabId, { rangeMin: value ?? null })}
+                          placeholder="下限值"
+                          style={{ width: 140 }}
+                        />
+                      </Space.Compact>
+                      <Space.Compact>
+                        <Select
+                          value={data.rangeMaxExclusive ? 'lt' : 'lte'}
+                          onChange={(value) => patchFilter(tabId, { rangeMaxExclusive: value === 'lt' })}
+                          style={{ width: 68 }}
+                          aria-label="上限比较符"
+                          options={[
+                            { label: '≤', value: 'lte' },
+                            { label: '<', value: 'lt' },
+                          ]}
+                        />
+                        <InputNumber
+                          value={data.rangeMax}
+                          onChange={(value) => patchFilter(tabId, { rangeMax: value ?? null })}
+                          placeholder="上限值"
+                          style={{ width: 140 }}
+                        />
+                      </Space.Compact>
+                    </Space>
+                    {rangeError && <span className="time-range-error">{rangeError}</span>}
+                  </FilterField>
+                </Col>
               )}
-            </Space>
+            </Row>
             {data.pointType !== undefined && data.pointIds.length === 0 && (
               <span style={{ color: 'var(--warn)', fontSize: 13 }}>
                 未选择点位：将按当前场站/装置/业务类型过滤后查询该类型的全部点位，建议缩小时间范围。
               </span>
             )}
-          </Space>
+          </div>
         </Card>
 
         {/* 操作栏 */}
@@ -781,25 +724,11 @@ export function RecordsPage(props: Props) {
             <Button
               type="primary"
               icon={<FileTextOutlined />}
-              onClick={() => queryRecords(tabId, 0)}
-              loading={data.loading}
+              onClick={() => queryRecords(tabId)}
+              loading={pager.loading}
               disabled={data.pointType === undefined || !data.startTime.isBefore(data.endTime)}
             >
               查询记录
-            </Button>
-            <Button
-              onClick={() => queryRecords(tabId, data.page - 1)}
-              loading={data.loading}
-              disabled={data.page === 0}
-            >
-              上一页
-            </Button>
-            <Button
-              onClick={() => queryRecords(tabId, data.page + 1)}
-              loading={data.loading}
-              disabled={!data.nextToken}
-            >
-              下一页
             </Button>
             <Select
               value={data.desc ? 'desc' : 'asc'}
@@ -810,20 +739,15 @@ export function RecordsPage(props: Props) {
                 { label: '升序', value: 'asc' },
               ]}
             />
-            <Select
-              value={data.pageSize}
-              onChange={(size) => changePageSize(tabId, size)}
-              style={{ width: 120 }}
-              options={[
-                { label: '20条/页', value: 20 },
-                { label: '50条/页', value: 50 },
-                { label: '100条/页', value: 100 },
-                { label: '200条/页', value: 200 },
-              ]}
+            <CursorPagination
+              page={pager.page}
+              pageSize={data.pageSize}
+              hasNext={pager.hasNext}
+              currentCount={pager.items.length}
+              loading={pager.loading}
+              onChangePage={(targetPage) => pagers.goTo(tabId, targetPage)}
+              onPageSizeChange={(size) => changePageSize(tabId, size)}
             />
-            <span style={{ color: 'var(--text-2)' }}>
-              第 {data.page + 1} 页 · 本页 {data.records.length} 条
-            </span>
           </Space>
         </Card>
 
@@ -833,9 +757,9 @@ export function RecordsPage(props: Props) {
             className="fixed-left-table"
             components={TABLE_COMPONENTS}
             columns={columns}
-            dataSource={data.records}
+            dataSource={pager.items}
             rowKey={(record, index) => `${record.pointId}-${record.ts}-${index}`}
-            loading={data.loading}
+            loading={pager.loading}
             pagination={false}
             locale={{ emptyText: '选择数据类型并设置时间范围后查询' }}
             scroll={{ x: totalWidth }}
@@ -876,6 +800,7 @@ export function RecordsPage(props: Props) {
           destroyOnHidden
           items={activeTabs.map(tabInfo => {
             const data = tabData.get(tabInfo.id)
+            const pager = pagers.getPager(tabInfo.id)
             const pointType = data?.pointType
             const known = pointType !== undefined
             const baseLabel = known ? pointTypeLabel(pointType) : '待选类型'
@@ -892,9 +817,9 @@ export function RecordsPage(props: Props) {
                 <span>
                   <Badge color={color} />
                   {label}
-                  {data && data.records.length > 0 && (
+                  {data && pager.items.length > 0 && (
                     <Tag color={color} style={{ marginLeft: 8 }}>
-                      {data.records.length}
+                      {pager.items.length}
                     </Tag>
                   )}
                   <CloseOutlined

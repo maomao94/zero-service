@@ -3,6 +3,7 @@ import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
+import { formatDisplayTime } from '../lib/format'
 import type { Settings } from '../lib/api'
 import type { CreateExportTaskRes, DeviceItem, PointMappingItem } from '../types'
 import { LedgerType, pointTypeLabel } from '../types'
@@ -393,14 +394,14 @@ export function DevicesPage(props: Props) {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 180,
-      render: (text) => text || '-',
+      render: (text) => formatDisplayTime(text),
     },
     {
       title: '更新时间',
       dataIndex: 'updateTime',
       key: 'updateTime',
       width: 180,
-      render: (text) => text || '-',
+      render: (text) => formatDisplayTime(text),
     },
     {
       title: '操作',
@@ -706,6 +707,7 @@ export function DevicesPage(props: Props) {
               dataIndex: 'updateTime',
               key: 'updateTime',
               width: 180,
+              render: (text) => formatDisplayTime(text),
             },
             {
               title: '操作',

@@ -4,7 +4,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { DownloadOutlined, FileExcelOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons'
 import { invoke, requestFileDownloadUrl, triggerFileDownload, uploadFile } from '../lib/api'
 import type { Settings } from '../lib/api'
-import { formatDurationMs } from '../lib/format'
+import { formatDisplayTime, formatDurationMs } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
 import { CopyableText, EllipsisText, ResizableTable, StatusTag, TaskProgress, TaskSpinner } from '../components'
 import type { StatusTone } from '../components'
@@ -397,14 +397,14 @@ export function ImportCenterPage(props: Props) {
       dataIndex: 'createTime',
       key: 'createTime',
       width: 200,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '完成时间',
       dataIndex: 'finishTime',
       key: 'finishTime',
       width: 200,
-      render: (value: string) => value || '-',
+      render: (value: string) => formatDisplayTime(value),
     },
     {
       title: '耗时',

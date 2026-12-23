@@ -6,7 +6,7 @@ import { displayUnassigned } from '../lib/format'
 import type { PointMappingItem, PointType } from '../types'
 import { pointTypeColor, pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
-import { DetailCard, useDetailCard } from './DetailCard'
+import { DetailPopover } from './DetailPopover'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
 type MatchMode = 'fuzzy' | 'exact'
@@ -39,7 +39,6 @@ interface PointSelectProps {
 
 export function PointSelect(props: PointSelectProps) {
   const { businessTypeLabel } = useBusinessTypes(props.settings)
-  const detailCard = useDetailCard()
   const [points, setPoints] = useState<PointMappingItem[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -221,80 +220,76 @@ export function PointSelect(props: PointSelectProps) {
             return <div>{String(option.value ?? '')}</div>
           }
           return (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '2px',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-              onMouseEnter={(event) => {
-                detailCard.show({
-                  rect: event.currentTarget.getBoundingClientRect(),
-                  copyText: p.pointId,
-                  copyLabel: '点位ID',
-                  content: (
-                    <div>
-                      <div><strong>点位ID：</strong>{p.pointId}</div>
-                      <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
-                      <div><strong>所属站点：</strong>{p.stationId}</div>
-                      <div><strong>所属装置：</strong>{p.linkKey}</div>
-                      <div><strong>设备ID：</strong>{displayUnassigned(p.deviceId)}</div>
-                      <div><strong>设备名称：</strong>{displayUnassigned(p.deviceName)}</div>
-                      <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
-                      <div><strong>点位类型：</strong>{p.pointType ? pointTypeLabel(p.pointType) : '-'}</div>
-                    </div>
-                  ),
-                })
-              }}
-              onMouseLeave={detailCard.scheduleHide}
+            <DetailPopover
+              copyText={p.pointId}
+              copyLabel="点位ID"
+              content={
+                <div>
+                  <div><strong>点位ID：</strong>{p.pointId}</div>
+                  <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
+                  <div><strong>所属站点：</strong>{p.stationId}</div>
+                  <div><strong>所属装置：</strong>{p.linkKey}</div>
+                  <div><strong>设备ID：</strong>{displayUnassigned(p.deviceId)}</div>
+                  <div><strong>设备名称：</strong>{displayUnassigned(p.deviceName)}</div>
+                  <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
+                  <div><strong>点位类型：</strong>{p.pointType ? pointTypeLabel(p.pointType) : '-'}</div>
+                </div>
+              }
             >
               <div
                 style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '2px',
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
                 }}
               >
-                {p.pointId}
-              </div>
-              {p.pointName ? (
                 <div
-                  title={p.pointName}
                   style={{
-                    fontSize: 12,
-                    lineHeight: '18px',
-                    color: 'var(--text-2)',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  {p.pointName}
+                  {p.pointId}
                 </div>
-              ) : null}
-              <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                {p.linkKey ? (
-                  <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
-                    {p.linkKey}
-                  </Tag>
-                ) : null}
-                {p.pointType ? (
-                  <Tag
-                    color={pointTypeColor(p.pointType)}
-                    style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}
+                {p.pointName ? (
+                  <div
+                    title={p.pointName}
+                    style={{
+                      fontSize: 12,
+                      lineHeight: '18px',
+                      color: 'var(--text-2)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
                   >
-                    {pointTypeLabel(p.pointType)}
-                  </Tag>
+                    {p.pointName}
+                  </div>
                 ) : null}
+                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {p.linkKey ? (
+                    <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                      {p.linkKey}
+                    </Tag>
+                  ) : null}
+                  {p.pointType ? (
+                    <Tag
+                      color={pointTypeColor(p.pointType)}
+                      style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}
+                    >
+                      {pointTypeLabel(p.pointType)}
+                    </Tag>
+                  ) : null}
+                </div>
               </div>
-            </div>
+            </DetailPopover>
           )
         }}
       />
-      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
     </>
   )
 }

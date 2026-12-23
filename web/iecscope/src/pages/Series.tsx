@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import {
@@ -24,7 +24,8 @@ import { useChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { AggregateFunc, PointType, PointValueType, resolvePointValueType } from '../types'
 import type { SeriesPoint } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_FULL } from '../components'
+import { useCursorQueries } from '../hooks/useCursorQueries'
 import {
   SERIES_INTERVALS,
   formatSpan,
@@ -132,6 +133,23 @@ function flattenSeriesRows(results: SeriesResult[], order: 'asc' | 'desc'): Seri
   return rows
 }
 
+type RawCursorMap = Record<string, string>
+
+// 原始数据多点位分页游标：把每个点位各自的 nextPageToken 打包成一个不透明页游标，
+// 由通用游标分页 hook 统一维护翻页栈。
+function parseRawCursorMap(token: string): RawCursorMap {
+  if (!token) return {}
+  try {
+    const parsed = JSON.parse(token) as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return parsed as RawCursorMap
+    }
+  } catch {
+    // 非法游标按首页处理
+  }
+  return {}
+}
+
 function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
   const lines = [headers.join(','), ...rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))]
   const blob = new Blob([`\uFEFF${lines.join('\n')}`], { type: 'text/csv;charset=utf-8;' })
@@ -156,26 +174,130 @@ export function SeriesPage(props: Props) {
   const [mode, setMode] = useState<DownsampleMode>('auto')
   const [intervalGo, setIntervalGo] = useState('5m')
   const [aggFunc, setAggFunc] = useState(1)
-  const [results, setResults] = useState<SeriesResult[]>([])
-  const [snapshot, setSnapshot] = useState<QuerySnapshot | null>(null)
-  const [loading, setLoading] = useState(false)
   const [activeTab, setActiveTab] = useState('chart')
   const [tableOrder, setTableOrder] = useState<'asc' | 'desc'>('desc')
-  const [rawPage, setRawPage] = useState(0)
 
-  const resultsRef = useRef<SeriesResult[]>([])
-  const rawTokensRef = useRef<Map<string, string[]>>(new Map())
-  const requestSeq = useRef(0)
+  async function fetchSeriesPage(
+    snap: QuerySnapshot,
+    pointId: string,
+    pageToken: string,
+    signal?: AbortSignal,
+  ): Promise<{ points: SeriesPoint[]; nextPageToken: string }> {
+    const res = await invoke<{ points: SeriesPoint[]; nextPageToken: string }>(
+      props.settings,
+      'iecscope.querySeries',
+      {
+        pointType: snap.pointType,
+        pointId,
+        startTime: snap.startTime,
+        endTime: snap.endTime,
+        pageSize: snap.mode === 'raw' ? SERIES_RAW_PAGE_SIZE : SERIES_DOWNSAMPLE_PAGE_SIZE,
+        pageToken: pageToken || undefined,
+        desc: false,
+        downsample: snap.downsample,
+      },
+      { signal },
+    )
+    const points = res.points ?? []
+    const isCount = snap.downsample?.func === AggregateFunc.COUNT
+    return {
+      // 兼容 protojson 枚举名（POINT_VALUE_TYPE_*）、数值枚举及旧版后端未回填 valueType 的情况。
+      points: points.map((point) => ({
+        ...point,
+        valueType: isCount
+          ? PointValueType.INT
+          : (resolvePointValueType(point.valueType) ?? PointValueType.UNSPECIFIED),
+      })),
+      nextPageToken: res.nextPageToken ?? '',
+    }
+  }
+
+  // 曲线查询：多点位并行拉取当前页，游标栈/缓存/加载态/竞态统一交给 TanStack Query。
+  const pagers = useCursorQueries<SeriesResult, QuerySnapshot, { mode: DownsampleMode }>({
+    queryKey: (params, pageToken, requestId) => [
+      'iecscope',
+      'querySeries',
+      props.settings.baseUrl,
+      props.settings.appId,
+      params,
+      pageToken,
+      requestId,
+    ],
+    queryFn: async (params, pageToken, signal) => {
+      const rawMode = params.mode === 'raw'
+      const tokens = parseRawCursorMap(pageToken)
+      const hasPageToken = pageToken !== ''
+      const settled = await Promise.allSettled(
+        params.pointIds.map(async (pointId) => {
+          // 原始数据翻页时，已无下一页的点位不再请求，直接返回空页。
+          if (rawMode && hasPageToken && !(pointId in tokens)) {
+            return { pointId, points: [], nextPageToken: '' }
+          }
+          const res = await fetchSeriesPage(params, pointId, tokens[pointId] ?? '', signal)
+          return { pointId, points: res.points, nextPageToken: res.nextPageToken }
+        }),
+      )
+      const items: SeriesResult[] = settled.map((item, index) => {
+        const pointId = params.pointIds[index]
+        if (item.status === 'rejected') {
+          return { pointId, points: [], nextToken: '', error: describeError(item.reason) }
+        }
+        return {
+          pointId,
+          points: item.value.points,
+          nextToken: item.value.nextPageToken,
+          error: '',
+        }
+      })
+      let nextPageToken = ''
+      if (rawMode) {
+        const nextTokens: RawCursorMap = {}
+        for (const item of items) {
+          if (item.nextToken) nextTokens[item.pointId] = item.nextToken
+        }
+        if (Object.keys(nextTokens).length > 0) {
+          nextPageToken = JSON.stringify(nextTokens)
+        }
+      }
+      return { items, nextPageToken, meta: { mode: params.mode } }
+    },
+    onPageSuccess: (_id, page, pageIndex) => {
+      const failed = page.items.filter((item) => item.error)
+      const total = page.items.reduce((sum, item) => sum + item.points.length, 0)
+      const rawMode = page.meta?.mode === 'raw'
+      if (failed.length === page.items.length && page.items.length > 0) {
+        const errorText = failed[0]?.error ?? '查询失败'
+        props.onError(errorText)
+        message.error(`查询失败：${errorText}`)
+        return
+      }
+      props.onError('')
+      if (pageIndex === 0) {
+        message.success(
+          rawMode
+            ? `已加载 ${page.items.length} 个点位，当前页共 ${total.toLocaleString()} 个数据点`
+            : `已加载 ${page.items.length} 个点位，共 ${total.toLocaleString()} 个数据点`,
+        )
+      }
+      if (failed.length > 0) {
+        const action = rawMode && pageIndex > 0 ? '翻页' : '查询'
+        message.warning(`${failed.length} 个点位${action}失败：${failed[0]?.error}`)
+      }
+    },
+    onError: (_id, error) => {
+      const errorText = describeError(error)
+      props.onError(errorText)
+      message.error(errorText)
+    },
+  })
+  const seriesPager = pagers.getPager('series')
+  const results = seriesPager.items
+  const snapshot = seriesPager.params
+  const loading = seriesPager.loading
 
   // 条件变更：清空游标与已加载结果，下一次查询从第一页重新开始。
   function resetResults() {
-    requestSeq.current += 1
-    resultsRef.current = []
-    rawTokensRef.current.clear()
-    setRawPage(0)
-    setResults([])
-    setSnapshot(null)
-    setLoading(false)
+    pagers.reset('series')
   }
 
   const spanMs = Math.max(0, endTime.diff(startTime))
@@ -200,35 +322,6 @@ export function SeriesPage(props: Props) {
     }
     return `手动降采样：跨度 ${formatSpan(spanMs)}，窗口 ${manualChoice.label}，每点位约 ${manualWindows.toLocaleString()} 点`
   }, [spanMs, mode, autoPlan, manualWindows, manualChoice])
-
-  async function fetchSeriesPage(
-    snap: QuerySnapshot,
-    pointId: string,
-    pageToken: string,
-  ): Promise<{ points: SeriesPoint[]; nextPageToken: string }> {
-    const res = await invoke<{ points: SeriesPoint[]; nextPageToken: string }>(props.settings, 'iecscope.querySeries', {
-      pointType: snap.pointType,
-      pointId,
-      startTime: snap.startTime,
-      endTime: snap.endTime,
-      pageSize: snap.mode === 'raw' ? SERIES_RAW_PAGE_SIZE : SERIES_DOWNSAMPLE_PAGE_SIZE,
-      pageToken: pageToken || undefined,
-      desc: false,
-      downsample: snap.downsample,
-    })
-    const points = res.points ?? []
-    const isCount = snap.downsample?.func === AggregateFunc.COUNT
-    return {
-      // 兼容 protojson 枚举名（POINT_VALUE_TYPE_*）、数值枚举及旧版后端未回填 valueType 的情况。
-      points: points.map((point) => ({
-        ...point,
-        valueType: isCount
-          ? PointValueType.INT
-          : (resolvePointValueType(point.valueType) ?? PointValueType.UNSPECIFIED),
-      })),
-      nextPageToken: res.nextPageToken ?? '',
-    }
-  }
 
   function buildSnapshot(runMode: DownsampleMode): QuerySnapshot | null {
     if (pointType === undefined) {
@@ -281,143 +374,17 @@ export function SeriesPage(props: Props) {
     return planText
   }
 
-  async function runQuery(runMode: DownsampleMode = mode) {
+  function runQuery(runMode: DownsampleMode = mode) {
     if (pointIds.length === 0) {
       message.warning('请至少选择一个点位')
       return
     }
     const snap = buildSnapshot(runMode)
     if (!snap) return
-
-    const runId = ++requestSeq.current
     setMode(runMode)
     setActiveTab(runMode === 'raw' ? 'table' : 'chart')
-    setLoading(true)
-    setSnapshot(snap)
     setTableOrder('desc')
-    setRawPage(0)
-    resultsRef.current = []
-    setResults([])
-    rawTokensRef.current = new Map(snap.pointIds.map((pointId) => [pointId, ['']]))
-
-    try {
-      const settled = await Promise.allSettled(
-        snap.pointIds.map(async (pointId) => {
-          const res = await fetchSeriesPage(snap, pointId, '')
-          return { pointId, points: res.points ?? [], nextPageToken: res.nextPageToken ?? '' }
-        }),
-      )
-      if (runId !== requestSeq.current) return
-
-      const loaded: SeriesResult[] = settled.map((item, index) => {
-        const pointId = snap.pointIds[index]
-        if (item.status === 'rejected') {
-          return { pointId, points: [], nextToken: '', error: describeError(item.reason) }
-        }
-        return {
-          pointId,
-          points: item.value.points,
-          nextToken: item.value.nextPageToken,
-          error: '',
-        }
-      })
-      resultsRef.current = loaded
-      setResults(loaded)
-
-      const failed = loaded.filter((item) => item.error)
-      const total = loaded.reduce((sum, item) => sum + item.points.length, 0)
-      if (failed.length === loaded.length) {
-        const errorText = failed[0]?.error ?? '查询失败'
-        props.onError(errorText)
-        message.error(`查询失败：${errorText}`)
-      } else {
-        props.onError('')
-        message.success(
-          runMode === 'raw'
-            ? `已加载 ${loaded.length} 个点位，当前页共 ${total.toLocaleString()} 个数据点`
-            : `已加载 ${loaded.length} 个点位，共 ${total.toLocaleString()} 个数据点`,
-        )
-        if (failed.length > 0) {
-          message.warning(`${failed.length} 个点位查询失败：${failed[0]?.error}`)
-        }
-      }
-    } catch (error) {
-      if (runId !== requestSeq.current) return
-      const errorText = describeError(error)
-      props.onError(errorText)
-      message.error(errorText)
-    } finally {
-      if (runId === requestSeq.current) setLoading(false)
-    }
-  }
-
-  // 原始数据明细翻页：每个点位维护各自的游标栈，翻页只替换当前页数据。
-  async function loadRawPage(targetPage: number) {
-    if (!snapshot || snapshot.mode !== 'raw' || targetPage < 0 || loading) return
-    if (targetPage !== rawPage + 1 && targetPage !== rawPage - 1) return
-
-    const tokens = new Map<string, string>()
-    if (targetPage === rawPage + 1) {
-      for (const result of results) {
-        if (!result.nextToken) continue
-        const stack = rawTokensRef.current.get(result.pointId) ?? ['']
-        stack[targetPage] = result.nextToken
-        rawTokensRef.current.set(result.pointId, stack)
-        tokens.set(result.pointId, result.nextToken)
-      }
-    } else {
-      for (const pointId of snapshot.pointIds) {
-        const stack = rawTokensRef.current.get(pointId) ?? ['']
-        if (stack[targetPage] !== undefined) {
-          tokens.set(pointId, stack[targetPage])
-        }
-      }
-    }
-    if (tokens.size === 0) return
-
-    const runId = ++requestSeq.current
-    setLoading(true)
-    try {
-      const settled = await Promise.allSettled(
-        snapshot.pointIds.map(async (pointId) => {
-          if (!tokens.has(pointId)) {
-            return { pointId, points: [], nextPageToken: '' }
-          }
-          const res = await fetchSeriesPage(snapshot, pointId, tokens.get(pointId) ?? '')
-          return { pointId, points: res.points ?? [], nextPageToken: res.nextPageToken ?? '' }
-        }),
-      )
-      if (runId !== requestSeq.current) return
-
-      const loaded: SeriesResult[] = settled.map((item, index) => {
-        const pointId = snapshot.pointIds[index]
-        if (item.status === 'rejected') {
-          return { pointId, points: [], nextToken: '', error: describeError(item.reason) }
-        }
-        return {
-          pointId,
-          points: item.value.points,
-          nextToken: item.value.nextPageToken,
-          error: '',
-        }
-      })
-      resultsRef.current = loaded
-      setResults(loaded)
-      setRawPage(targetPage)
-      const failed = loaded.filter((item) => item.error)
-      if (failed.length > 0) {
-        message.warning(`${failed.length} 个点位翻页失败：${failed[0]?.error}`)
-      } else {
-        props.onError('')
-      }
-    } catch (error) {
-      if (runId !== requestSeq.current) return
-      const errorText = describeError(error)
-      props.onError(errorText)
-      message.error(errorText)
-    } finally {
-      if (runId === requestSeq.current) setLoading(false)
-    }
+    pagers.run('series', snap)
   }
 
   // 数据表格仅在表格 Tab 激活时拍平排序，避免图表视图承担全量表格开销。
@@ -552,7 +519,7 @@ export function SeriesPage(props: Props) {
   const totalPoints = results.reduce((sum, item) => sum + item.points.length, 0)
   const failedPoints = results.filter((item) => item.error)
   const isRawMode = snapshot?.mode === 'raw'
-  const hasRawNext = isRawMode && results.some((item) => item.nextToken)
+  const hasRawNext = isRawMode && seriesPager.hasNext
   const resultSpanMs = snapshot ? Math.max(0, dayjs(snapshot.endTime).diff(dayjs(snapshot.startTime))) : 0
   const modeLabel = snapshot ? (snapshot.mode === 'raw' ? '原始数据' : `${snapshot.mode === 'auto' ? '自动' : '手动'}降采样 · ${snapshot.intervalLabel}`) : '-'
 
@@ -566,79 +533,76 @@ export function SeriesPage(props: Props) {
       </div>
 
       <Card title="查询条件" style={{ marginBottom: 16 }}>
-        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-          <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={8}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>场站</div>
-              <StationSelect
-                settings={props.settings}
-                value={stationId}
-                onChange={(val) => {
-                  resetResults()
-                  setStationId(val || '')
-                  setLinkIds([])
-                  setPointIds([])
-                }}
-                style={{ width: '100%' }}
-              />
+        <Space direction="vertical" size="small" style={{ width: '100%' }}>
+          <Row gutter={[16, 16]} align="bottom">
+            <Col {...FILTER_COL}>
+              <FilterField label="场站">
+                <StationSelect
+                  settings={props.settings}
+                  value={stationId}
+                  onChange={(val) => {
+                    resetResults()
+                    setStationId(val || '')
+                    setLinkIds([])
+                    setPointIds([])
+                  }}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
             </Col>
-            <Col xs={24} sm={12} md={8}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>装置</div>
-              <LinkSelect
-                settings={props.settings}
-                stationId={stationId}
-                value={linkIds}
-                mode="multiple"
-                placeholder="选择装置（可多选）"
-                onChange={(val) => {
-                  resetResults()
-                  setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
-                  setPointIds([])
-                }}
-                style={{ width: '100%' }}
-              />
+            <Col {...FILTER_COL}>
+              <FilterField label="装置">
+                <LinkSelect
+                  settings={props.settings}
+                  stationId={stationId}
+                  value={linkIds}
+                  mode="multiple"
+                  placeholder="选择装置（可多选）"
+                  onChange={(val) => {
+                    resetResults()
+                    setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
+                    setPointIds([])
+                  }}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
             </Col>
-            <Col xs={24} sm={12} md={8}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>
-                数据类型 <span style={{ color: 'var(--danger)' }}>*</span>
-              </div>
-              <PointTypeSelect
-                value={pointType}
-                onChange={(value) => {
-                  resetResults()
-                  setPointType(value)
-                  // 点位查询按类型定位超表，切换类型后已选点位不再有效。
-                  setPointIds([])
-                }}
-                placeholder="选择数据类型"
-                style={{ width: '100%' }}
-              />
+            <Col {...FILTER_COL}>
+              <FilterField label="数据类型" required>
+                <PointTypeSelect
+                  value={pointType}
+                  onChange={(value) => {
+                    resetResults()
+                    setPointType(value)
+                    // 点位查询按类型定位超表，切换类型后已选点位不再有效。
+                    setPointIds([])
+                  }}
+                  placeholder="选择数据类型"
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
             </Col>
-          </Row>
-
-          <Row gutter={[16, 16]}>
-            <Col xs={24} md={8}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>
-                点位（最多 {MAX_COMPARE_POINTS} 个，用于同图对比）
-              </div>
-              <PointSelect
-                settings={props.settings}
-                stationId={stationId}
-                linkIds={linkIds}
-                pointTypes={pointType === undefined ? undefined : [pointType as PointType]}
-                value={pointIds}
-                onChange={(value) => {
-                  resetResults()
-                  setPointIds(Array.isArray(value) ? value : value ? [value] : [])
-                }}
-                mode="multiple"
-                maxCount={MAX_COMPARE_POINTS}
-                disabled={!stationId || pointType === undefined}
-                placeholder={pointType === undefined ? '先选择数据类型' : !stationId ? '先选择场站' : `选择点位（最多 ${MAX_COMPARE_POINTS} 个）`}
-                style={{ width: '100%' }}
-              />
+            <Col {...FILTER_COL}>
+              <FilterField label="点位" hint="最多 5 个，用于同图对比">
+                <PointSelect
+                  settings={props.settings}
+                  stationId={stationId}
+                  linkIds={linkIds}
+                  pointTypes={pointType === undefined ? undefined : [pointType as PointType]}
+                  value={pointIds}
+                  onChange={(value) => {
+                    resetResults()
+                    setPointIds(Array.isArray(value) ? value : value ? [value] : [])
+                  }}
+                  mode="multiple"
+                  maxCount={MAX_COMPARE_POINTS}
+                  disabled={!stationId || pointType === undefined}
+                  placeholder={pointType === undefined ? '先选择数据类型' : !stationId ? '先选择场站' : '选择点位（最多 5 个）'}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
             </Col>
-            <Col xs={24} md={16}>
+            <Col {...FILTER_COL_FULL}>
               <TimeRangePicker
                 start={startTime}
                 end={endTime}
@@ -649,66 +613,66 @@ export function SeriesPage(props: Props) {
                 }}
               />
             </Col>
-          </Row>
-
-          <Row gutter={[16, 16]}>
-            <Col xs={24} sm={12} md={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>数据模式</div>
-              <Select
-                value={mode}
-                onChange={(value: DownsampleMode) => {
-                  resetResults()
-                  setMode(value)
-                }}
-                style={{ width: '100%' }}
-                options={[
-                  { label: '自动降采样', value: 'auto' },
-                  { label: '手动降采样', value: 'manual' },
-                  { label: '原始数据（分页）', value: 'raw' },
-                ]}
-              />
-            </Col>
-            {mode === 'manual' && (
-              <Col xs={24} sm={12} md={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>降采样窗口</div>
+            <Col {...FILTER_COL}>
+              <FilterField label="数据模式">
                 <Select
-                  value={intervalGo}
-                  onChange={(value) => {
+                  value={mode}
+                  onChange={(value: DownsampleMode) => {
                     resetResults()
-                    setIntervalGo(value)
+                    setMode(value)
                   }}
                   style={{ width: '100%' }}
-                  options={SERIES_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
+                  options={[
+                    { label: '自动降采样', value: 'auto' },
+                    { label: '手动降采样', value: 'manual' },
+                    { label: '原始数据（分页）', value: 'raw' },
+                  ]}
                 />
+              </FilterField>
+            </Col>
+            {mode === 'manual' && (
+              <Col {...FILTER_COL}>
+                <FilterField label="降采样窗口">
+                  <Select
+                    value={intervalGo}
+                    onChange={(value) => {
+                      resetResults()
+                      setIntervalGo(value)
+                    }}
+                    style={{ width: '100%' }}
+                    options={SERIES_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
+                  />
+                </FilterField>
               </Col>
             )}
             {mode !== 'raw' && (
-              <Col xs={24} sm={12} md={6}>
-                <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>聚合方式</div>
-                <Select
-                  value={aggFunc}
-                  onChange={(value) => {
-                    resetResults()
-                    setAggFunc(value)
-                  }}
-                  style={{ width: '100%' }}
-                  options={AGG_FUNCS}
-                />
+              <Col {...FILTER_COL}>
+                <FilterField label="聚合方式">
+                  <Select
+                    value={aggFunc}
+                    onChange={(value) => {
+                      resetResults()
+                      setAggFunc(value)
+                    }}
+                    style={{ width: '100%' }}
+                    options={AGG_FUNCS}
+                  />
+                </FilterField>
               </Col>
             )}
-            <Col xs={24} sm={12} md={6}>
-              <div style={{ marginBottom: 4, fontSize: 13, color: 'var(--text-2)' }}>&nbsp;</div>
-              <Button
-                type="primary"
-                size="large"
-                icon={<LineChartOutlined />}
-                onClick={() => void runQuery()}
-                loading={loading}
-                disabled={!planValid || pointIds.length === 0 || pointType === undefined}
-                block
-              >
-                查询曲线
-              </Button>
+            <Col {...FILTER_COL}>
+              <div className="filter-field-action">
+                <Button
+                  type="primary"
+                  icon={<LineChartOutlined />}
+                  onClick={() => runQuery()}
+                  loading={loading}
+                  disabled={!planValid || pointIds.length === 0 || pointType === undefined}
+                  block
+                >
+                  查询曲线
+                </Button>
+              </div>
             </Col>
           </Row>
 
@@ -762,17 +726,17 @@ export function SeriesPage(props: Props) {
           {isRawMode && (
             <Card size="small" style={{ marginBottom: 16 }}>
               <Space wrap>
-                <Button onClick={() => void loadRawPage(rawPage - 1)} loading={loading} disabled={rawPage === 0 || loading}>
-                  上一页
-                </Button>
-                <Button onClick={() => void loadRawPage(rawPage + 1)} loading={loading} disabled={!hasRawNext || loading}>
-                  下一页
-                </Button>
-                <span style={{ color: 'var(--text-2)' }}>
-                  第 {rawPage + 1} 页 · 本页 {totalPoints.toLocaleString()} 点{hasRawNext ? ' · 还有更多' : ''}
-                </span>
+                <CursorPagination
+                  page={seriesPager.page}
+                  pageSize={SERIES_RAW_PAGE_SIZE}
+                  hasNext={hasRawNext}
+                  currentCount={totalPoints}
+                  countUnit="点"
+                  loading={loading}
+                  onChangePage={(targetPage) => pagers.goTo('series', targetPage)}
+                />
                 {hasRawNext && (
-                  <Button size="small" type="primary" onClick={() => void runQuery('auto')}>
+                  <Button size="small" type="primary" onClick={() => runQuery('auto')}>
                     改用自动降采样
                   </Button>
                 )}

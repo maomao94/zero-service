@@ -4,6 +4,20 @@ export function toGatewayTime(value: string): string {
   return normalized.length === 16 ? `${normalized}:00` : normalized
 }
 
+/**
+ * 管理类时间展示：关系库/任务元数据接口可能返回微秒时间（如 2026-12-22 11:13:42.567938），
+ * 前端展示统一裁剪到秒级 yyyy-MM-dd HH:mm:ss，不修改接口原始值。
+ * 时序库 ts 等需要原精度的时间字段不走此函数，继续使用后端原始字符串。
+ */
+export function formatDisplayTime(value?: string | number | null, fallback = '-'): string {
+  if (value === null || value === undefined) return fallback
+  const text = String(value).trim()
+  if (!text) return fallback
+  const normalized = text.replace('T', ' ')
+  const match = normalized.match(/^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/)
+  return match ? match[1] : normalized
+}
+
 export function nowGatewayTime(): string {
   return formatGatewayTime(new Date())
 }

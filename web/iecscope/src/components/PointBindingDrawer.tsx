@@ -3,6 +3,7 @@ import { Button, Drawer, Input, Modal, Popconfirm, Space, Tag, Tooltip, message 
 import { DeleteOutlined, EyeOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
+import { formatDisplayTime } from '../lib/format'
 import type { Settings } from '../lib/api'
 import {
   POINT_BIND_BATCH_LIMIT,
@@ -253,7 +254,7 @@ export function PointBindingDrawer(props: Props) {
       dataIndex: 'updateTime',
       key: 'updateTime',
       width: 170,
-      render: (text?: string) => text || '-',
+      render: (text?: string) => formatDisplayTime(text),
     },
     {
       title: '操作',
