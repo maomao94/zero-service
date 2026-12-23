@@ -24,7 +24,9 @@ export function ConnectScreen({ settings, onSave }: Props) {
   const [baseUrl, setBaseUrl] = useState(settings.baseUrl || defaultGateway())
   const [appId, setAppId] = useState(settings.appId)
   const [secret, setSecret] = useState(settings.secret)
+  const [signKey, setSignKey] = useState(settings.signKey)
   const [showSecret, setShowSecret] = useState(false)
+  const [showSignKey, setShowSignKey] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
 
@@ -38,6 +40,10 @@ export function ConnectScreen({ settings, onSave }: Props) {
       setError('请输入应用凭据')
       return
     }
+    if (!signKey.trim()) {
+      setError('请输入签名密钥')
+      return
+    }
 
     // 验证连接
     setConnecting(true)
@@ -47,6 +53,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
       baseUrl: baseUrl.trim(),
       appId: appId.trim(),
       secret: secret.trim(),
+      signKey: signKey.trim(),
     }
 
     try {
@@ -59,6 +66,8 @@ export function ConnectScreen({ settings, onSave }: Props) {
       if (err instanceof ApiError) {
         if (err.code === 100401 || err.code === 130101) {
           setError('应用凭据验证失败，请检查 App ID 和 Secret 是否正确')
+        } else if (err.code === 130006) {
+          setError('签名校验失败，请检查签名密钥是否与当前应用一致')
         } else if (err.code === -1 && err.message.includes('fetch')) {
           setError(`无法连接到网关：${baseUrl}\n请检查网关地址是否正确，以及网络是否可达`)
         } else {
@@ -136,6 +145,30 @@ export function ConnectScreen({ settings, onSave }: Props) {
                     title={showSecret ? '隐藏密钥' : '显示密钥'}
                     icon={showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
                     onClick={() => setShowSecret((v) => !v)}
+                    disabled={connecting}
+                    style={{ marginInlineEnd: -7 }}
+                  />
+                }
+              />
+            </Field>
+            <Field label="签名密钥" hint="网关开启签名校验时使用，用于生成请求签名">
+              <Input
+                type={showSignKey ? 'text' : 'password'}
+                placeholder="sk_xxx"
+                value={signKey}
+                onChange={(e) => setSignKey(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void handleSave()
+                }}
+                disabled={connecting}
+                suffix={
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label={showSignKey ? '隐藏签名密钥' : '显示签名密钥'}
+                    title={showSignKey ? '隐藏签名密钥' : '显示签名密钥'}
+                    icon={showSignKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                    onClick={() => setShowSignKey((v) => !v)}
                     disabled={connecting}
                     style={{ marginInlineEnd: -7 }}
                   />

@@ -38,8 +38,9 @@ IEC 104 动环数据的查询、监控与运维前端，对接 `app/iecscope` �
 
 - 网关地址：留空表示同源，由 nginx 反代 `/v1/` 到 opengtw
 - App ID / App Secret：动环只读应用凭据，仅保存在当前浏览器 localStorage
+- 签名密钥（Sign Key）：网关应用启用 `signRequired` 时必填，用于对 `/v1/gateway` 请求做 HMAC-SHA256 签名；`timestamp`、`nonce` 随请求体一同签名并发送
 
-也可在构建时通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET` 预置。
+也可在构建时通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET`、`VITE_APP_SIGN_KEY` 预置。
 
 ## 本地开发
 
