@@ -16,7 +16,7 @@ import {
   Tag,
   message,
 } from 'antd'
-import { DownloadOutlined, LineChartOutlined, ProfileOutlined, TableOutlined } from '@ant-design/icons'
+import { DownloadOutlined, LineChartOutlined, TableOutlined } from '@ant-design/icons'
 import type { TableProps } from 'antd'
 import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
@@ -56,19 +56,6 @@ interface QuerySnapshot {
   downsample?: { interval: string; func: number }
   planText: string
   intervalLabel: string
-}
-
-interface SeriesSummary {
-  pointId: string
-  count: number
-  firstTs: string
-  lastTs: string
-  last: number
-  avg: number
-  max: number
-  min: number
-  valueType: number
-  error: string
 }
 
 interface SeriesTableRow {
@@ -420,26 +407,6 @@ export function SeriesPage(props: Props) {
     }
   }
 
-  const summaries = useMemo<SeriesSummary[]>(() => {
-    return results.map((result) => {
-      const values = result.points.map((point) => Number(point.value)).filter((value) => !Number.isNaN(value))
-      const firstPoint = result.points[0]
-      const lastPoint = result.points[result.points.length - 1]
-      return {
-        pointId: result.pointId,
-        count: result.points.length,
-        firstTs: firstPoint?.ts ?? '',
-        lastTs: lastPoint?.ts ?? '',
-        last: lastPoint ? Number(lastPoint.value) : 0,
-        avg: values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : 0,
-        max: values.length > 0 ? Math.max(...values) : 0,
-        min: values.length > 0 ? Math.min(...values) : 0,
-        valueType: lastPoint?.valueType ?? firstPoint?.valueType ?? 0,
-        error: result.error,
-      }
-    })
-  }, [results])
-
   // 数据表格仅在表格 Tab 激活时拍平排序，避免图表视图承担全量表格开销。
   const tableRows = useMemo<SeriesTableRow[]>(() => {
     if (activeTab !== 'table') return []
@@ -524,25 +491,7 @@ export function SeriesPage(props: Props) {
     },
   ]
 
-  const summaryColumns: TableProps<SeriesSummary>['columns'] = [
-    { title: '点位 ID', dataIndex: 'pointId', render: (value: string) => <code style={{ fontSize: 12 }}>{value}</code> },
-    { title: '类型', dataIndex: 'valueType', width: 80, render: (value: number) => valueTypeLabel(value) },
-    { title: '点数', dataIndex: 'count', width: 100, align: 'right', render: (value: number) => value.toLocaleString() },
-    { title: '首点时间', dataIndex: 'firstTs', width: 200, render: (value: string) => value || '-' },
-    { title: '末点时间', dataIndex: 'lastTs', width: 200, render: (value: string) => value || '-' },
-    { title: '末值', dataIndex: 'last', width: 120, align: 'right', render: (value: number, row) => formatValue(value, row.valueType) },
-    { title: '平均值', dataIndex: 'avg', width: 120, align: 'right', render: (value: number, row) => formatValue(value, row.valueType) },
-    { title: '最大值', dataIndex: 'max', width: 120, align: 'right', render: (value: number, row) => formatValue(value, row.valueType) },
-    { title: '最小值', dataIndex: 'min', width: 120, align: 'right', render: (value: number, row) => formatValue(value, row.valueType) },
-    {
-      title: '状态',
-      key: 'status',
-      width: 110,
-      render: (_, row) => (row.error ? <Tag color="red">失败</Tag> : <Tag color="green">当前页</Tag>),
-    },
-  ]
-
-  const totalPoints = summaries.reduce((sum, item) => sum + item.count, 0)
+  const totalPoints = results.reduce((sum, item) => sum + item.points.length, 0)
   const failedPoints = results.filter((item) => item.error)
   const isRawMode = snapshot?.mode === 'raw'
   const hasRawNext = isRawMode && results.some((item) => item.nextToken)
@@ -711,7 +660,7 @@ export function SeriesPage(props: Props) {
             <Alert
               type="warning"
               showIcon
-              message={`原始数据仅展示单页（每页 ${SERIES_RAW_PAGE_SIZE.toLocaleString()} 点），仅提供数据表格与点位汇总，可通过结果区上一页/下一页查看明细；长区间趋势请使用降采样。`}
+              message={`原始数据仅展示单页（每页 ${SERIES_RAW_PAGE_SIZE.toLocaleString()} 点），仅提供数据表格，可通过结果区上一页/下一页查看明细；长区间趋势请使用降采样。`}
             />
           )}
         </Space>
@@ -856,29 +805,6 @@ export function SeriesPage(props: Props) {
                         rowKey="key"
                         pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }}
                         scroll={{ x: 760 }}
-                      />
-                    </>
-                  ),
-                },
-                {
-                  key: 'summary',
-                  label: (
-                    <span>
-                      <ProfileOutlined /> 点位汇总
-                    </span>
-                  ),
-                  children: (
-                    <>
-                      <div style={{ marginBottom: 8, color: '#888', fontSize: 12 }}>
-                        汇总基于当前页数据计算；原始数据多页查看时请逐页查看或改用降采样。
-                      </div>
-                      <ResizableTable
-                        columns={summaryColumns}
-                        dataSource={summaries}
-                        size="small"
-                        rowKey="pointId"
-                        pagination={false}
-                        scroll={{ x: 1250 }}
                       />
                     </>
                   ),
