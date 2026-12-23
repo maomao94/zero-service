@@ -28,7 +28,9 @@ type importErrorWriter struct {
 	savedPath string
 }
 
-func newImportErrorWriter(cfg config.ImportConfig, ledgerType, taskID string) (*importErrorWriter, error) {
+// newImportErrorWriter 创建问题明细写入器。
+// 路径规则：<Import.PathPrefix>/<yyyymmdd>/<taskId>-error.xlsx。
+func newImportErrorWriter(rootPath string, cfg config.ImportConfig, ledgerType, taskID string) (*importErrorWriter, error) {
 	var specs []ledgerColumnSpec
 	switch ledgerType {
 	case model.ImportLedgerTypeDevice:
@@ -40,20 +42,19 @@ func newImportErrorWriter(cfg config.ImportConfig, ledgerType, taskID string) (*
 	}
 	relPath, err := filex.JoinStoredPath(
 		cfg.EffectivePathPrefix(),
-		"import-errors",
 		carbonx.NowDateCompact(),
 		taskID+"-error.xlsx",
 	)
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err := filex.ResolveStoredPath(cfg.EffectiveRootPath(), relPath); err != nil {
+	if _, _, err := filex.ResolveStoredPath(rootPath, relPath); err != nil {
 		return nil, err
 	}
 	headers := append([]string{"行号"}, ledgerColumnDisplays(specs)...)
 	headers = append(headers, "错误原因")
 	return &importErrorWriter{
-		rootPath: cfg.EffectiveRootPath(),
+		rootPath: rootPath,
 		relPath:  relPath,
 		headers:  headers,
 	}, nil

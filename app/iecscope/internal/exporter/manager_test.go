@@ -50,9 +50,11 @@ func newExporterTestDB(t *testing.T) *gormx.DB {
 
 func newTestManager(t *testing.T, db *gormx.DB, cfg config.ExportConfig) (*Manager, *model.IecExportTaskStore) {
 	t.Helper()
-	if cfg.RootPath == "" {
-		cfg.RootPath = t.TempDir()
-	}
+	return newTestManagerWithRoot(t, db, cfg, t.TempDir())
+}
+
+func newTestManagerWithRoot(t *testing.T, db *gormx.DB, cfg config.ExportConfig, root string) (*Manager, *model.IecExportTaskStore) {
+	t.Helper()
 	if cfg.PathPrefix == "" {
 		cfg.PathPrefix = "iecscope/tmp/exports"
 	}
@@ -72,7 +74,7 @@ func newTestManager(t *testing.T, db *gormx.DB, cfg config.ExportConfig) (*Manag
 		cfg.FileRetention = time.Hour
 	}
 	store := model.NewIecExportTaskStore(db)
-	manager, err := NewManager(cfg, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db))
+	manager, err := NewManager(cfg, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db))
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -154,7 +156,7 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 	if !strings.HasPrefix(csvTask.FilePath.String, "iecscope/tmp/exports/") {
 		t.Fatalf("csv filePath = %q", csvTask.FilePath.String)
 	}
-	_, fullPath, err := filex.ResolveStoredPath(manager.cfg.EffectiveRootPath(), csvTask.FilePath.String)
+	_, fullPath, err := filex.ResolveStoredPath(manager.rootPath, csvTask.FilePath.String)
 	if err != nil {
 		t.Fatalf("resolve csv path: %v", err)
 	}
@@ -174,7 +176,7 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 	if xlsxTask.Status != model.ExportTaskStatusSucceeded || xlsxTask.FileSize <= 0 {
 		t.Fatalf("xlsx task = %+v", xlsxTask)
 	}
-	_, xlsxPath, err := filex.ResolveStoredPath(manager.cfg.EffectiveRootPath(), xlsxTask.FilePath.String)
+	_, xlsxPath, err := filex.ResolveStoredPath(manager.rootPath, xlsxTask.FilePath.String)
 	if err != nil {
 		t.Fatalf("resolve xlsx path: %v", err)
 	}
@@ -229,7 +231,7 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 	if pointTask.Status != model.ExportTaskStatusSucceeded || pointTask.Exported != 2 {
 		t.Fatalf("point task = %+v", pointTask)
 	}
-	_, pointPath, err := filex.ResolveStoredPath(manager.cfg.EffectiveRootPath(), pointTask.FilePath.String)
+	_, pointPath, err := filex.ResolveStoredPath(manager.rootPath, pointTask.FilePath.String)
 	if err != nil {
 		t.Fatalf("resolve point path: %v", err)
 	}
@@ -286,7 +288,7 @@ func TestManagerExportsFilteredDeviceAndPointLedgers(t *testing.T) {
 		if task.Status != model.ExportTaskStatusSucceeded {
 			t.Fatalf("filtered task = %+v", task)
 		}
-		_, fullPath, err := filex.ResolveStoredPath(manager.cfg.EffectiveRootPath(), task.FilePath.String)
+		_, fullPath, err := filex.ResolveStoredPath(manager.rootPath, task.FilePath.String)
 		if err != nil {
 			t.Fatalf("resolve path: %v", err)
 		}
@@ -329,7 +331,7 @@ func TestManagerExportsFilteredDeviceAndPointLedgers(t *testing.T) {
 	if pointTask.Exported != 1 || pointTask.Total != 1 {
 		t.Fatalf("filtered point task = %+v", pointTask)
 	}
-	_, pointFullPath, err := filex.ResolveStoredPath(manager.cfg.EffectiveRootPath(), pointTask.FilePath.String)
+	_, pointFullPath, err := filex.ResolveStoredPath(manager.rootPath, pointTask.FilePath.String)
 	if err != nil {
 		t.Fatalf("resolve point path: %v", err)
 	}
@@ -391,12 +393,11 @@ func TestManagerExportRowLimitAndFormatFallback(t *testing.T) {
 func TestManagerSweepExpiresFilesAndFailsStaleTasks(t *testing.T) {
 	db := newExporterTestDB(t)
 	root := t.TempDir()
-	manager, store := newTestManager(t, db, config.ExportConfig{
-		RootPath:      root,
+	manager, store := newTestManagerWithRoot(t, db, config.ExportConfig{
 		SweepInterval: 20 * time.Millisecond,
 		StaleAfter:    time.Hour,
 		FileRetention: time.Hour,
-	})
+	}, root)
 	ctx := context.Background()
 
 	// 过期成功的导出文件应被删除并标记 expired。

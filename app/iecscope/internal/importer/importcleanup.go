@@ -48,7 +48,7 @@ func (m *Manager) removeImportTaskFiles(task *model.IecImportTask) error {
 		if path == "" {
 			continue
 		}
-		if err := removeImportStoredFile(m.cfg.EffectiveRootPath(), path); err != nil {
+		if err := removeImportStoredFile(m.rootPath, path); err != nil {
 			return err
 		}
 	}

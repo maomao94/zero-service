@@ -762,7 +762,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('task.ignored', 'int64', '单行校验失败被忽略的行数'),
       field('task.errorMessage', 'string', '失败原因'),
       field('task.errorFilePath', 'string', '问题明细文件相对路径；前端凭此调用 /v1/file/download-url 申请下载，无忽略行时为空'),
-      field('task.sourceFilePath', 'string', '归档到共享卷的源文件相对路径（iecscope/tmp/exports/import-sources/...）；前端凭此申请源文件下载地址用于审计'),
+      field('task.sourceFilePath', 'string', '归档到共享卷的源文件相对路径（iecscope/tmp/imports/...）；前端凭此申请源文件下载地址用于审计'),
       field('task.durationMs', 'int64', '任务处理耗时（毫秒），按开始处理到完成时间计算；未完成时为 0'),
       field('task.createTime', 'string', '创建时间'),
       field('task.startTime', 'string', '开始处理时间'),
@@ -770,7 +770,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     ],
     [
       '流程：先调用 opengtw /v1/file/upload 上传台账文件（传入 ticketTTL 申请长有效期票据），将返回的 url 按当前网关访问地址拼成绝对地址后传入本方法；也支持 OSS 等任意 http/https 绝对地址。',
-      '所有地址均由后台统一流式下载归档到共享卷 iecscope/tmp/exports/import-sources/<yyyymmdd>/<taskId>.<ext> 后回写 sourceFilePath，再解析归档文件。',
+      '所有地址均由后台统一流式下载归档到共享卷 iecscope/tmp/imports/<yyyymmdd>/<taskId>-source.<ext> 后回写 sourceFilePath，再解析归档文件。',
       '任务只在接收请求的实例内执行，不依赖节点标识；服务周期扫描超过 StaleAfter（默认 24 小时）未闭环的待处理/运行中任务并置为失败。',
       '导入成功后保留归档源文件与任务表 fileUrl/sourceFilePath 供审计；前端凭 sourceFilePath 调用 /v1/file/download-url 下载原文件。',
       '单行解析或跨行校验失败的记录会被忽略并计入 ignored，问题行导出为 errorFilePath，前端向 opengtw /v1/file/download-url 申请临时下载地址；文件结构或数据库错误会导致任务失败并整体回滚。',

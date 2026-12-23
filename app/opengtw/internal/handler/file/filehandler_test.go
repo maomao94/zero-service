@@ -234,7 +234,7 @@ func TestFileDownloadUrlBatchErrors(t *testing.T) {
 func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 	svcCtx, root := newFileTestContext(t, 1<<20)
 	appID := "app_abc123"
-	relPath := appID + "/iecscope/tmp/import-errors/20261221/task-error.xlsx"
+	relPath := appID + "/file/20261221/task-error.xlsx"
 
 	fullPath := filepath.Join(root, filepath.FromSlash(relPath))
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
@@ -270,7 +270,7 @@ func TestFileDownloadUrlRequiresAppScopeAndExistingFile(t *testing.T) {
 		{"empty path", appID, "", extproto.Code__1_00_PARAM_MISSING},
 		{"other app path", appID, "app_other/file/a.txt", extproto.Code__1_00_UNAUTHORIZED},
 		{"traversal", appID, appID + "/../app_other/a.txt", extproto.Code__1_00_UNAUTHORIZED},
-		{"not found", appID, appID + "/iecscope/tmp/import-errors/not-found.xlsx", extproto.Code__1_00_FILE_NOT_FOUND},
+		{"not found", appID, appID + "/file/20261221/not-found.xlsx", extproto.Code__1_00_FILE_NOT_FOUND},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -319,7 +319,7 @@ func TestFileDownloadUrlAllowsConfiguredSharedPrefix(t *testing.T) {
 	}
 
 	// 外部导入源文件归档目录默认也允许跨应用申请下载。
-	importSourcePath := "iecscope/import-sources/20261221/task.csv"
+	importSourcePath := "iecscope/tmp/imports/20261221/task-source.csv"
 	importSourceFull := filepath.Join(root, filepath.FromSlash(importSourcePath))
 	if err := os.MkdirAll(filepath.Dir(importSourceFull), 0o755); err != nil {
 		t.Fatal(err)

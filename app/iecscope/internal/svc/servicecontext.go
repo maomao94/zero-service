@@ -67,9 +67,9 @@ func NewServiceContext(c config.Config) *ServiceContext {
 				zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn()),
 		}
 	}
-	importManager, err := importer.NewManager(c.Import, importTaskStore, iecDeviceStore, devicePointMappingStore, cacheClearer)
+	importManager, err := importer.NewManager(c.Import, c.EffectiveRootPath(), importTaskStore, iecDeviceStore, devicePointMappingStore, cacheClearer)
 	logx.Must(err)
-	exportManager, err := exporter.NewManager(c.Export, exportTaskStore, iecDeviceStore, devicePointMappingStore)
+	exportManager, err := exporter.NewManager(c.Export, c.EffectiveRootPath(), exportTaskStore, iecDeviceStore, devicePointMappingStore)
 	logx.Must(err)
 	return &ServiceContext{
 		Config:                  c,

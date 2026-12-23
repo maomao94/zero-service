@@ -37,11 +37,10 @@ func newImportLogicTestContext(t *testing.T) (*svc.ServiceContext, *model.IecImp
 	mappingStore := model.NewDevicePointMappingStore(db)
 	root := t.TempDir()
 	manager, err := importer.NewManager(config.ImportConfig{
-		RootPath:        root,
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
-	}, store, deviceStore, mappingStore, nil)
+	}, root, store, deviceStore, mappingStore, nil)
 	if err != nil {
 		t.Fatalf("importer.NewManager: %v", err)
 	}
@@ -97,8 +96,8 @@ func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 				t.Fatalf("finished task = %+v", finished)
 			}
 			if finished.FileUrl != fileURL || !finished.SourceFilePath.Valid ||
-				!strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/import-sources/") ||
-				!strings.HasSuffix(finished.SourceFilePath.String, ".csv") {
+				!strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/") ||
+				!strings.HasSuffix(finished.SourceFilePath.String, "-source.csv") {
 				t.Fatalf("finished audit file info = %+v", finished)
 			}
 			_, fullPath, resolveErr := filex.ResolveStoredPath(root, finished.SourceFilePath.String)
@@ -147,7 +146,7 @@ func TestCreateImportTaskWithUserOperator(t *testing.T) {
 			if finished.CreateUser != "user_1" || finished.UpdateUser != "user_1" || finished.Created != 1 {
 				t.Fatalf("finished task = %+v", finished)
 			}
-			if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/import-sources/") {
+			if !finished.SourceFilePath.Valid || !strings.HasPrefix(finished.SourceFilePath.String, "iecscope/test/import/") {
 				t.Fatalf("sourceFilePath = %q", finished.SourceFilePath.String)
 			}
 			return
@@ -163,8 +162,8 @@ func TestCreateImportTaskWithUserOperator(t *testing.T) {
 func TestListImportTasksReturnsErrorFilePath(t *testing.T) {
 	svcCtx, store, _ := newImportLogicTestContext(t)
 	ctx := context.Background()
-	errorPath := "iecscope/test/import/import-errors/20261221/task-error.xlsx"
-	sourcePath := "iecscope/test/import/import-sources/20261221/source.csv"
+	errorPath := "iecscope/test/import/20261221/task-error.xlsx"
+	sourcePath := "iecscope/test/import/20261221/source-source.csv"
 	task := &model.IecImportTask{
 		LedgerType:     model.ImportLedgerTypePoint,
 		FileName:       "点表台账.csv",

@@ -48,7 +48,7 @@ func TestFileConfigDefaults(t *testing.T) {
 		t.Fatalf("ticket secret fallback = %q", c.EffectiveTicketSecret("jwt-secret"))
 	}
 	if prefixes := c.EffectiveSharedDownloadPrefixes(); len(prefixes) != 2 ||
-		prefixes[0] != "iecscope/tmp/exports" || prefixes[1] != "iecscope/import-sources" {
+		prefixes[0] != "iecscope/tmp/exports" || prefixes[1] != "iecscope/tmp/imports" {
 		t.Fatalf("default shared prefixes = %v", prefixes)
 	}
 	c.TicketSecret = "file-secret"

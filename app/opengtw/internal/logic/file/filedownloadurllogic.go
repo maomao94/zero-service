@@ -114,7 +114,7 @@ func (i *downloadUrlIssuer) issue(rawPath string) (*types.FileDownloadUrlReply, 
 }
 
 // fileDownloadPathAllowed 判断应用是否有权申请该文件的临时下载地址：
-// 默认仅允许本应用目录，另允许配置的公共共享目录前缀（如 iecscope/tmp/exports、iecscope/import-sources）。
+// 默认仅允许本应用目录，另允许配置的公共共享目录前缀（如 iecscope/tmp/exports、iecscope/tmp/imports）。
 func fileDownloadPathAllowed(relPath, appID string, sharedPrefixes []string) bool {
 	if strings.HasPrefix(relPath, appID+"/") {
 		return true

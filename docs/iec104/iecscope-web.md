@@ -155,7 +155,7 @@
 - 菜单入口「下载中心」支持把设备表台账、点表台账异步导出，前端不传格式时后台默认按 CSV 导出，接口同时支持 XLSX 与 CSV；导出列与导入模板一致，可直接回填后重新导入。点位管理、设备管理页面提供「导出台账」按钮，按当前筛选条件创建导出任务并跳转下载中心。
 - 操作流程：选择台账类型 → 点击「创建导出任务」→ 调用 `iecscope.createExportTask` 创建任务（前端不传 `format`，后台默认 CSV）→ 后台单 worker 分批查询关系库并流式写文件；列表每 1 秒轮询 `iecscope.listExportTasks` 刷新进度，完成后点击「下载」由前端调用 opengtw `POST /v1/file/download-url` 换取临时下载链接。
 - 任务列表支持按台账类型、状态筛选，展示任务 ID、格式、文件名、状态、进度条、已导出/总行数、文件大小、过期时间、错误信息、时间和耗时；XLSX 受单表 1048575 数据行限制；导出文件默认保留 7 天，过期后列表显示「已过期」且不再提供下载。
-- 导出任务与文件路径不绑定 `app_id`，后续内网用户身份调用也可复用；`iecscope` 只保存相对路径 `iecscope/tmp/exports/<yyyymmdd>/<fileName>`，前端调用 opengtw `POST /v1/file/download-url` 申请临时下载链接（opengtw `File.SharedDownloadPrefixes` 默认放行 `iecscope/tmp/exports` 与 `iecscope/import-sources` 公共前缀）。
+- 导出任务与文件路径不绑定 `app_id`，后续内网用户身份调用也可复用；`iecscope` 只保存相对路径 `iecscope/tmp/exports/<yyyymmdd>/<fileName>`，前端调用 opengtw `POST /v1/file/download-url` 申请临时下载链接（opengtw `File.SharedDownloadPrefixes` 默认放行 `iecscope/tmp/exports` 与 `iecscope/tmp/imports` 公共前缀）。
 
 <div align="center">
   <img src="../images/iecscope/download-center.png" alt="下载中心：设备表/点表台账异步导出、进度、文件大小、过期时间与下载" style="max-width: 92%; height: auto;" />
