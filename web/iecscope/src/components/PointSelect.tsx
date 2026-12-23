@@ -298,6 +298,11 @@ export function PointSelect(props: PointSelectProps) {
                 <span style={{ color: '#1677ff' }}>
                   装置：<span style={{ color: '#595959' }}>{p.linkKey}</span>
                 </span>
+                {p.pointType ? (
+                  <span style={{ color: pointTypeColor(p.pointType) }}>
+                    点位类型：{pointTypeLabel(p.pointType)}
+                  </span>
+                ) : null}
               </div>
             </div>
           )
