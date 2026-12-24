@@ -1082,9 +1082,8 @@ INTERVAL(1n);
 {"synced": 1, "skipped": 1}
 ```
 
-- 按关系库当前 `iec_device_point_mapping` 刷新已存在子表的 `tag_device_id` / `tag_business_type`；
-- 单次最多 200 个点位；映射不存在、`point_type` 未知或子表未落库的点位计入 `skipped`；
-- 由前端在点位新增/编辑、批量绑定/解绑成功后提示用户确认，再直接调用 `iecscope.syncPointMappingTags`；`ieccaller` 不感知时序库，台账批量导入暂不自动调用。
+- 点位新增/编辑、批量绑定/解绑设备、绑定/解绑业务类型统一通过 `iecscope.createPointMapping` / `iecscope.updatePointMapping` / `iecscope.bindDevicePoints` / `iecscope.unbindDevicePoints` / `iecscope.bindBusinessTypePoints` / `iecscope.unbindBusinessTypePoints` 发起：`iecscope` 先经 `IecCallerConf` 调用 `ieccaller` 更新关系库映射，成功后直接调用本地 `PointTagSyncer` 同步已落库子表的 `tag_device_id` / `tag_business_type` 并返回 `synced` / `skipped`；身份仍由 `ieccaller` 按关系库当前映射维护。标签同步失败只记录 error 日志，不回滚已提交的关系库映射变更；
+- `SyncPointMappingTags` 保留为手动重试/批量同步接口；台账批量导入不自动触发标签同步，大数据导入前应由业务维护好点表，或未维护完成前关闭 `SkipUnassigned=true` 对应写入通道，避免未配置点位持续落库。
 
 - 执行单条 `DELETE FROM iec104.<stable>`，删除该超表下全部子表数据；
 - 保留超表、子表结构、标签和映射配置，采集侧无需重启即可继续写入；

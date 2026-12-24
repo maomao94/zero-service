@@ -26,7 +26,6 @@ import {
   isPointBound,
 } from '../lib/pointBinding'
 import type { PointBindTarget } from '../lib/pointBinding'
-import { promptSyncPointMappingTags } from '../lib/pointTagSync'
 import type { PointMappingItem } from '../types'
 import { pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -219,7 +218,6 @@ export function PointBindModal(props: Props) {
     try {
       await bindPointsToTarget(settings, target, pointIds, lockedStationId)
       message.success(`已绑定 ${pointIds.length} 个点位`)
-      promptSyncPointMappingTags(settings, pointIds, '绑定')
       setSelected(new Map())
       setSelectedOpen(false)
       props.onSuccess?.(pointIds.length)

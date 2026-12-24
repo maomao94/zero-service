@@ -74,7 +74,7 @@ Export:
   SweepInterval: 10m
   # 导出文件保留时长，超过后后台删除并将任务置为 expired。
   FileRetention: 168h
-# 下游 ieccaller：导入成功刷新设备/点位映射后清理 ieccaller 内存缓存并集群广播。
+# 下游 ieccaller：点位映射变更代理（编辑/绑定/解绑后同步标签）与导入后清理内存缓存并集群广播。
 IecCallerConf:
   # Target: nacos://127.0.0.1:8848/iec-caller?namespaceid=public
   Endpoints:

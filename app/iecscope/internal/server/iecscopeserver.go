@@ -59,6 +59,42 @@ func (s *IecScopeServer) ListPoints(ctx context.Context, in *iecscope.ListPoints
 	return l.ListPoints(in)
 }
 
+// 点位维护：创建点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+func (s *IecScopeServer) CreatePointMapping(ctx context.Context, in *iecscope.CreatePointMappingReq) (*iecscope.CreatePointMappingRes, error) {
+	l := logic.NewCreatePointMappingLogic(ctx, s.svcCtx)
+	return l.CreatePointMapping(in)
+}
+
+// 点位维护：编辑点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+func (s *IecScopeServer) UpdatePointMapping(ctx context.Context, in *iecscope.UpdatePointMappingReq) (*iecscope.UpdatePointMappingRes, error) {
+	l := logic.NewUpdatePointMappingLogic(ctx, s.svcCtx)
+	return l.UpdatePointMapping(in)
+}
+
+// 点位维护：批量绑定设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+func (s *IecScopeServer) BindDevicePoints(ctx context.Context, in *iecscope.BindDevicePointsReq) (*iecscope.BindDevicePointsRes, error) {
+	l := logic.NewBindDevicePointsLogic(ctx, s.svcCtx)
+	return l.BindDevicePoints(in)
+}
+
+// 点位维护：批量解绑设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+func (s *IecScopeServer) UnbindDevicePoints(ctx context.Context, in *iecscope.UnbindDevicePointsReq) (*iecscope.UnbindDevicePointsRes, error) {
+	l := logic.NewUnbindDevicePointsLogic(ctx, s.svcCtx)
+	return l.UnbindDevicePoints(in)
+}
+
+// 点位维护：批量绑定业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+func (s *IecScopeServer) BindBusinessTypePoints(ctx context.Context, in *iecscope.BindBusinessTypePointsReq) (*iecscope.BindBusinessTypePointsRes, error) {
+	l := logic.NewBindBusinessTypePointsLogic(ctx, s.svcCtx)
+	return l.BindBusinessTypePoints(in)
+}
+
+// 点位维护：批量解绑业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+func (s *IecScopeServer) UnbindBusinessTypePoints(ctx context.Context, in *iecscope.UnbindBusinessTypePointsReq) (*iecscope.UnbindBusinessTypePointsRes, error) {
+	l := logic.NewUnbindBusinessTypePointsLogic(ctx, s.svcCtx)
+	return l.UnbindBusinessTypePoints(in)
+}
+
 // 实时快照：按点位集合或站点/链路范围取最新记录。
 func (s *IecScopeServer) QueryLatest(ctx context.Context, in *iecscope.QueryLatestReq) (*iecscope.QueryLatestRes, error) {
 	l := logic.NewQueryLatestLogic(ctx, s.svcCtx)

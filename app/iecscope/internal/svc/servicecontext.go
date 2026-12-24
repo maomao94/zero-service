@@ -39,6 +39,7 @@ type ServiceContext struct {
 	BusinessTypeStore       *model.BusinessTypeStore
 	DevicePointMappingStore *model.DevicePointMappingStore
 	PointTagSyncer          *tagsync.Syncer
+	IecCallerClient         ieccaller.IecCallerClient
 	IecLinkStore            *model.IecLinkStore
 	IecDeviceStore          *model.IecDeviceStore
 	ImportTaskStore         *model.IecImportTaskStore
@@ -63,11 +64,12 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	importTaskStore := model.NewIecImportTaskStore(relationDB)
 	exportTaskStore := model.NewIecExportTaskStore(relationDB)
 	var cacheClearer importer.PointMappingCacheClearer
+	var iecCallerClient ieccaller.IecCallerClient
 	if c.IecCallerConf != nil {
-		cacheClearer = &iecCallerCacheClearer{
-			client: ieccaller.NewIecCallerClient(zrpc.MustNewClient(*c.IecCallerConf,
-				zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn()),
-		}
+		conn := zrpc.MustNewClient(*c.IecCallerConf,
+			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn()
+		iecCallerClient = ieccaller.NewIecCallerClient(conn)
+		cacheClearer = &iecCallerCacheClearer{client: iecCallerClient}
 	}
 	importManager, err := importer.NewManager(c.Import, c.EffectiveRootPath(), importTaskStore, iecDeviceStore, devicePointMappingStore, cacheClearer)
 	logx.Must(err)
@@ -80,6 +82,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		BusinessTypeStore:       businessTypeStore,
 		DevicePointMappingStore: devicePointMappingStore,
 		PointTagSyncer:          tagsync.NewSyncer(devicePointMappingStore, db),
+		IecCallerClient:         iecCallerClient,
 		IecLinkStore:            iecLinkStore,
 		IecDeviceStore:          iecDeviceStore,
 		ImportTaskStore:         importTaskStore,

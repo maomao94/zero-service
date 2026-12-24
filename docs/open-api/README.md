@@ -27,7 +27,7 @@
 `web/openapi` 是配套的浏览器调试台：
 
 - 开发端口 `5181`，生产挂在 `/openapi/`。
-- 接口测试目录收录 132 个方法（Podman 15、Modbus 23、GIS 24、IECScope 39、IECCaller 31），支持跨服务搜索、JSON 编辑、写操作确认及响应详情；内部运维方法带独立风险提示。实际可调用的方法以转发服务注册结果为准。
+- 接口测试目录收录 138 个方法（Podman 15、Modbus 23、GIS 24、IECScope 45、IECCaller 31），支持跨服务搜索、JSON 编辑、写操作确认及响应详情；内部运维方法带独立风险提示。实际可调用的方法以转发服务注册结果为准。
 - 应用管理：JWT 鉴权，创建、启停、重置密钥，secret 只展示一次。
 - 请求历史：最近 50 条，支持过滤与回填；不保存 secret。
 - 错误码速查：BC=30 与常用 extproto 错误码。
@@ -135,7 +135,7 @@ Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delet
 
 #### IECScope
 
-共 39 个方法，覆盖大屏概览、动环目录、站点/链路详情、时序查询、统计聚合、字典、存储运维、点位标签同步、导入中心与下载中心。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
+共 45 个方法，覆盖大屏概览、动环目录、站点/链路详情、点位映射维护与标签同步、时序查询、统计聚合、字典、存储运维、导入中心与下载中心。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
 
 | 分组 | method |
 | --- | --- |
@@ -146,6 +146,7 @@ Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delet
 | 字典与下拉 | `iecscope.getDataDictionary`、`iecscope.listBusinessTypes`、`iecscope.listDevices` |
 | 存储运维 | `iecscope.listTables`、`iecscope.describeTable`、`iecscope.getStorageStats`、`iecscope.listStableStats`、`iecscope.getStableDataMetrics`、`iecscope.getClusterStats`、`iecscope.getWriteStats`、`iecscope.getQueryStats`、`iecscope.listRunningQueries`、`iecscope.listStorageApps`、`iecscope.deletePointSubtable`、`iecscope.clearPointSubtable`、`iecscope.clearStableData`、`iecscope.queryRaw` |
 | 点位标签同步 | `iecscope.syncPointMappingTags`、`iecscope.describePointSubtable` |
+| 点位映射维护 | `iecscope.createPointMapping`、`iecscope.updatePointMapping`、`iecscope.bindDevicePoints`、`iecscope.unbindDevicePoints`、`iecscope.bindBusinessTypePoints`、`iecscope.unbindBusinessTypePoints` |
 | 导入中心 | `iecscope.createImportTask`、`iecscope.listImportTasks` |
 | 下载中心 | `iecscope.createExportTask`、`iecscope.listExportTasks` |
 

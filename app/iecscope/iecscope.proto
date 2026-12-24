@@ -35,6 +35,18 @@ service IecScope {
   // 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
   // 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
   rpc ListPoints(ListPointsReq) returns (ListPointsRes);
+  // 点位维护：创建点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+  rpc CreatePointMapping(CreatePointMappingReq) returns (CreatePointMappingRes);
+  // 点位维护：编辑点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+  rpc UpdatePointMapping(UpdatePointMappingReq) returns (UpdatePointMappingRes);
+  // 点位维护：批量绑定设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+  rpc BindDevicePoints(BindDevicePointsReq) returns (BindDevicePointsRes);
+  // 点位维护：批量解绑设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+  rpc UnbindDevicePoints(UnbindDevicePointsReq) returns (UnbindDevicePointsRes);
+  // 点位维护：批量绑定业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+  rpc BindBusinessTypePoints(BindBusinessTypePointsReq) returns (BindBusinessTypePointsRes);
+  // 点位维护：批量解绑业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+  rpc UnbindBusinessTypePoints(UnbindBusinessTypePointsReq) returns (UnbindBusinessTypePointsRes);
   // 实时快照：按点位集合或站点/链路范围取最新记录。
   rpc QueryLatest(QueryLatestReq) returns (QueryLatestRes);
   // 单点位曲线：原始点或窗口降采样。
@@ -1907,28 +1919,28 @@ message PointMappingItem {
   string device_id = 13 [json_name = "deviceId"];
   // 业务设备名称。
   string device_name = 14 [json_name = "deviceName"];
-  // 点位名称，来自点位映射；未配置为空。
-  string point_name = 15 [json_name = "pointName"];
-  // 业务类型编码。
-  string business_type = 16 [json_name = "businessType"];
-  // 点位类型，来自点位映射表 point_type；0 表示未指定。
-  PointType point_type = 17 [json_name = "pointType"];
-  // 是否允许推送：0-不允许，1-允许。
-  int32 enable_push = 18 [json_name = "enablePush"];
-  // 备注。
-  string description = 19 [json_name = "description"];
-  // 扩展字段1，来自点位映射表 ext_1。
-  string ext1 = 20 [json_name = "ext1"];
-  // 扩展字段2，来自点位映射表 ext_2。
-  string ext2 = 21 [json_name = "ext2"];
-  // 扩展字段3，来自点位映射表 ext_3。
-  string ext3 = 22 [json_name = "ext3"];
-  // 扩展字段4，来自点位映射表 ext_4。
-  string ext4 = 23 [json_name = "ext4"];
-  // 扩展字段5，来自点位映射表 ext_5。
-  string ext5 = 24 [json_name = "ext5"];
   // 所属业务设备类型，来自 iec_device.device_type；设备未配置或未分类时为空。
-  string device_type = 25 [json_name = "deviceType"];
+  string device_type = 15 [json_name = "deviceType"];
+  // 点位名称，来自点位映射；未配置为空。
+  string point_name = 16 [json_name = "pointName"];
+  // 业务类型编码。
+  string business_type = 17 [json_name = "businessType"];
+  // 点位类型，来自点位映射表 point_type；0 表示未指定。
+  PointType point_type = 18 [json_name = "pointType"];
+  // 是否允许推送：0-不允许，1-允许。
+  int32 enable_push = 19 [json_name = "enablePush"];
+  // 备注。
+  string description = 20 [json_name = "description"];
+  // 扩展字段1，来自点位映射表 ext_1。
+  string ext1 = 21 [json_name = "ext1"];
+  // 扩展字段2，来自点位映射表 ext_2。
+  string ext2 = 22 [json_name = "ext2"];
+  // 扩展字段3，来自点位映射表 ext_3。
+  string ext3 = 23 [json_name = "ext3"];
+  // 扩展字段4，来自点位映射表 ext_4。
+  string ext4 = 24 [json_name = "ext4"];
+  // 扩展字段5，来自点位映射表 ext_5。
+  string ext5 = 25 [json_name = "ext5"];
 }
 
 // ListTablesReq 超表目录请求。
@@ -2522,4 +2534,148 @@ message DescribePointSubtableRes {
   repeated SubtableTag tags = 6 [json_name = "tags"];
   // TDengine 返回的 CREATE TABLE 语句；子表不存在或元数据不可用时为空串。
   string ddl = 7 [json_name = "ddl"];
+}
+
+// CreatePointMappingReq 创建点位映射请求（代理 ieccaller）。
+message CreatePointMappingReq {
+  // 业务站点标识，必填。
+  string station = 1 [json_name = "station"];
+  // 链路业务键（link_key），必填；link_id 由系统自动推导。
+  string link_key = 2 [json_name = "linkKey"];
+  // 104 公共地址（COA），必填。
+  int64 coa = 3 [json_name = "coa"];
+  // 104 信息对象地址（IOA），必填。
+  int64 ioa = 4 [json_name = "ioa"];
+  // 业务设备标识，可选（为空时自动设置为 __unassigned__）。
+  string device_id = 5 [json_name = "deviceId"];
+  // 点位名称，可选。
+  string point_name = 6 [json_name = "pointName"];
+  // 业务类型编码，可选（为空时自动设置为 __unassigned__）。
+  string business_type = 7 [json_name = "businessType"];
+  // 是否允许推送：0=不允许，1=允许（前端必传）。
+  int32 enable_push = 8 [json_name = "enablePush"];
+  // 备注，可选。
+  string description = 9 [json_name = "description"];
+  // 机构代码，可选。
+  string dept_code = 10 [json_name = "deptCode"];
+  // 扩展字段 1-5，可选。
+  string ext1 = 11 [json_name = "ext1"];
+  string ext2 = 12 [json_name = "ext2"];
+  string ext3 = 13 [json_name = "ext3"];
+  string ext4 = 14 [json_name = "ext4"];
+  string ext5 = 15 [json_name = "ext5"];
+}
+
+// CreatePointMappingRes 创建点位映射响应。
+message CreatePointMappingRes {
+  // 创建成功的点位全局唯一标识。
+  string point_id = 1 [json_name = "pointId"];
+  // 成功刷新标签的已存在子表数。
+  int32 synced = 2 [json_name = "synced"];
+  // 未落库或无法定位子表而跳过的点位数。
+  int32 skipped = 3 [json_name = "skipped"];
+}
+
+// UpdatePointMappingReq 更新点位映射请求（代理 ieccaller）。
+message UpdatePointMappingReq {
+  // 主键 ID，必填。
+  string id = 1 [json_name = "id"];
+  // 业务设备标识；整条表单提交，为空时恢复 __unassigned__。
+  string device_id = 2 [json_name = "deviceId"];
+  // 点位名称；整条表单提交，为空时清空。
+  string point_name = 3 [json_name = "pointName"];
+  // 业务类型编码；整条表单提交，为空时恢复 __unassigned__。
+  string business_type = 4 [json_name = "businessType"];
+  // 是否允许推送：0=不允许，1=允许（为空时保持原值）。
+  optional int32 enable_push = 5 [json_name = "enablePush"];
+  // 备注；整条表单提交，为空时清空。
+  string description = 6 [json_name = "description"];
+  // 扩展字段 1-5；整条表单提交，为空时清空。
+  string ext1 = 7 [json_name = "ext1"];
+  string ext2 = 8 [json_name = "ext2"];
+  string ext3 = 9 [json_name = "ext3"];
+  string ext4 = 10 [json_name = "ext4"];
+  string ext5 = 11 [json_name = "ext5"];
+}
+
+// UpdatePointMappingRes 更新点位映射响应。
+message UpdatePointMappingRes {
+  // 更新后的点位全局唯一标识。
+  string point_id = 1 [json_name = "pointId"];
+  // 成功刷新标签的已存在子表数。
+  int32 synced = 2 [json_name = "synced"];
+  // 未落库或无法定位子表而跳过的点位数。
+  int32 skipped = 3 [json_name = "skipped"];
+}
+
+// BindDevicePointsReq 批量绑定设备点位请求（代理 ieccaller）。
+message BindDevicePointsReq {
+  // 业务站点标识，必填；设备与点位必须都属于该场站。
+  string station = 1 [json_name = "station"];
+  // 业务设备标识，必填；需在该场站存在。
+  string device_id = 2 [json_name = "deviceId"];
+  // 点位 ID 列表，必填，最多 200 个；仅未绑定设备的点位可绑定。
+  repeated string point_ids = 3 [json_name = "pointIds"];
+}
+
+// BindDevicePointsRes 批量绑定设备点位响应。
+message BindDevicePointsRes {
+  // 成功刷新标签的已存在子表数。
+  int32 synced = 1 [json_name = "synced"];
+  // 未落库或无法定位子表而跳过的点位数。
+  int32 skipped = 2 [json_name = "skipped"];
+}
+
+// UnbindDevicePointsReq 批量解绑设备点位请求（代理 ieccaller）。
+message UnbindDevicePointsReq {
+  // 业务站点标识，必填。
+  string station = 1 [json_name = "station"];
+  // 业务设备标识，必填；需在该场站存在。
+  string device_id = 2 [json_name = "deviceId"];
+  // 点位 ID 列表，必填，最多 200 个；需全部当前绑定到该设备。
+  repeated string point_ids = 3 [json_name = "pointIds"];
+}
+
+// UnbindDevicePointsRes 批量解绑设备点位响应。
+message UnbindDevicePointsRes {
+  // 成功刷新标签的已存在子表数。
+  int32 synced = 1 [json_name = "synced"];
+  // 未落库或无法定位子表而跳过的点位数。
+  int32 skipped = 2 [json_name = "skipped"];
+}
+
+// BindBusinessTypePointsReq 批量绑定业务类型点位请求（代理 ieccaller）。
+message BindBusinessTypePointsReq {
+  // 业务站点标识，必填；点位必须属于该场站。
+  string station = 1 [json_name = "station"];
+  // 业务类型编码，必填；需已配置且处于启用状态。
+  string business_type = 2 [json_name = "businessType"];
+  // 点位 ID 列表，必填，最多 200 个；仅未绑定业务类型的点位可绑定。
+  repeated string point_ids = 3 [json_name = "pointIds"];
+}
+
+// BindBusinessTypePointsRes 批量绑定业务类型点位响应。
+message BindBusinessTypePointsRes {
+  // 成功刷新标签的已存在子表数。
+  int32 synced = 1 [json_name = "synced"];
+  // 未落库或无法定位子表而跳过的点位数。
+  int32 skipped = 2 [json_name = "skipped"];
+}
+
+// UnbindBusinessTypePointsReq 批量解绑业务类型点位请求（代理 ieccaller）。
+message UnbindBusinessTypePointsReq {
+  // 业务站点标识，必填。
+  string station = 1 [json_name = "station"];
+  // 业务类型编码，必填；需已配置。
+  string business_type = 2 [json_name = "businessType"];
+  // 点位 ID 列表，必填，最多 200 个；需全部当前绑定到该业务类型。
+  repeated string point_ids = 3 [json_name = "pointIds"];
+}
+
+// UnbindBusinessTypePointsRes 批量解绑业务类型点位响应。
+message UnbindBusinessTypePointsRes {
+  // 成功刷新标签的已存在子表数。
+  int32 synced = 1 [json_name = "synced"];
+  // 未落库或无法定位子表而跳过的点位数。
+  int32 skipped = 2 [json_name = "skipped"];
 }

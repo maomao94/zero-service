@@ -5,7 +5,6 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
-import { promptSyncPointMappingTags } from '../lib/pointTagSync'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, ResizableTable } from '../components'
@@ -168,7 +167,7 @@ export function PointsPage(props: Props) {
   // 新增点位
   async function createPointMapping(values: any) {
     try {
-      const res = await invoke<{ mapping?: PointMappingItem }>(props.settings, 'ieccaller.createPointMapping', {
+      await invoke(props.settings, 'iecscope.createPointMapping', {
         station: values.station,
         linkKey: values.linkKey,
         coa: values.coa,
@@ -186,10 +185,6 @@ export function PointsPage(props: Props) {
         ext5: values.ext5 || undefined,
       })
       message.success('新增成功')
-      const createdPointId = res.mapping?.pointId
-      if (createdPointId) {
-        promptSyncPointMappingTags(props.settings, [createdPointId], '新增')
-      }
       setModalVisible(false)
       form.resetFields()
       void query(pageNum)
@@ -203,7 +198,7 @@ export function PointsPage(props: Props) {
   async function updatePointMapping(values: any) {
     if (!currentRecord?.id) return
     try {
-      await invoke(props.settings, 'ieccaller.updatePointMapping', {
+      await invoke(props.settings, 'iecscope.updatePointMapping', {
         id: String(currentRecord.id),
         // 整条表单提交：编辑区字段全部显式传值，留空传空串清空/恢复未分配。
         pointName: values.pointName || '',
@@ -218,7 +213,6 @@ export function PointsPage(props: Props) {
         ext5: values.ext5 || '',
       })
       message.success('更新成功')
-      promptSyncPointMappingTags(props.settings, [currentRecord.pointId], '更新')
       setModalVisible(false)
       form.resetFields()
       setCurrentRecord(null)
