@@ -11,7 +11,7 @@ require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/aliyun/aliyun-oss-go-sdk v3.0.2+incompatible
 	github.com/benbjohnson/clock v1.3.5
-	github.com/brianvoe/gofakeit/v7 v7.20.0
+	github.com/brianvoe/gofakeit/v7 v7.20.1
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
@@ -28,7 +28,7 @@ require (
 	github.com/docker/go-connections v0.8.2
 	github.com/doquangtan/socketio/v4 v4.1.9
 	github.com/doug-martin/goqu/v9 v9.27.1
-	github.com/dromara/carbon/v2 v2.7.2
+	github.com/dromara/carbon/v2 v2.7.3
 	github.com/dsoprea/go-exif/v3 v3.0.1
 	github.com/dsoprea/go-logging v0.0.0-20200710184922-b02d349568dd
 	github.com/duke-git/lancet/v2 v2.4.0
