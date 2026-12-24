@@ -110,8 +110,8 @@ func createAndRunExportTaskWithFilter(t *testing.T, manager *Manager, store *mod
 	if err := store.Create(context.Background(), task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatalf("enqueue task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue task failed: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {

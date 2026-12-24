@@ -24,7 +24,7 @@ import (
 
 func newImporterTestDB(t *testing.T) *gormx.DB {
 	t.Helper()
-	dsn := "file:" + t.TempDir() + "/importer.db?_loc=auto&parseTime=true"
+	dsn := "file:" + t.TempDir() + "/importer.db?_loc=auto&parseTime=true&_busy_timeout=5000&_journal_mode=WAL"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
 	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecImportTask{}, &model.IecLink{})
 	t.Cleanup(func() {
@@ -414,8 +414,8 @@ func TestManagerArchivesSourceToMountedVolume(t *testing.T) {
 	if err := taskStore.Create(ctx, firstTask); err != nil {
 		t.Fatalf("create first task: %v", err)
 	}
-	if !manager.Enqueue(firstTask.Id) {
-		t.Fatal("enqueue first task failed")
+	if err := manager.Enqueue(firstTask.Id); err != nil {
+		t.Fatalf("enqueue first task failed: %v", err)
 	}
 	finished := waitImportTask(t, taskStore, firstTask.Id)
 	if finished.Status != model.ImportTaskStatusSucceeded || finished.Created != 1 {
@@ -518,8 +518,8 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 	if err := taskStore.Create(ctx, deviceTask); err != nil {
 		t.Fatalf("create device task: %v", err)
 	}
-	if !manager.Enqueue(deviceTask.Id) {
-		t.Fatal("enqueue device task failed")
+	if err := manager.Enqueue(deviceTask.Id); err != nil {
+		t.Fatalf("enqueue device task failed: %v", err)
 	}
 	if finished := waitImportTask(t, taskStore, deviceTask.Id); finished.Status != model.ImportTaskStatusSucceeded {
 		t.Fatalf("device task = %+v", finished)
@@ -551,8 +551,8 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 	if err := taskStore.Create(ctx, pointTask); err != nil {
 		t.Fatalf("create point task: %v", err)
 	}
-	if !manager.Enqueue(pointTask.Id) {
-		t.Fatal("enqueue point task failed")
+	if err := manager.Enqueue(pointTask.Id); err != nil {
+		t.Fatalf("enqueue point task failed: %v", err)
 	}
 	if finished := waitImportTask(t, taskStore, pointTask.Id); finished.Status != model.ImportTaskStatusSucceeded {
 		t.Fatalf("point task = %+v", finished)
@@ -629,8 +629,8 @@ func TestManagerClearsCacheAsyncWithoutBlockingTaskFinish(t *testing.T) {
 	if err := taskStore.Create(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatal("enqueue task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue task failed: %v", err)
 	}
 	if finished := waitImportTask(t, taskStore, task.Id); finished.Status != model.ImportTaskStatusSucceeded {
 		t.Fatalf("task should finish while cache clear is blocked: %+v", finished)

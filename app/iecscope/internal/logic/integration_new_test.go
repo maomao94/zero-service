@@ -29,7 +29,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 		endTime   = "2026-12-04 12:30:00"
 	)
 
-	floatType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+	floatType := PointType_POINT_TYPE_MEASURED_FLOAT
 	floatPoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
 		StationId: station,
 		PageSize:  5,
@@ -74,18 +74,18 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	}
 
 	// 2) 计数统计按分组维度：NONE/STATION/LINK/DEVICE/POINT 均能返回完整时间桶。
-	for _, group := range []iecscope.EnergyGroup{
-		iecscope.EnergyGroup_ENERGY_GROUP_NONE,
-		iecscope.EnergyGroup_ENERGY_GROUP_STATION,
-		iecscope.EnergyGroup_ENERGY_GROUP_LINK,
-		iecscope.EnergyGroup_ENERGY_GROUP_DEVICE,
+	for _, group := range []EnergyGroup{
+		EnergyGroup_ENERGY_GROUP_NONE,
+		EnergyGroup_ENERGY_GROUP_STATION,
+		EnergyGroup_ENERGY_GROUP_LINK,
+		EnergyGroup_ENERGY_GROUP_DEVICE,
 	} {
 		res, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 			Scope:       &iecscope.Scope{StationId: station},
 			PointType:   floatType,
 			StartTime:   startTime,
 			EndTime:     endTime,
-			Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
+			Granularity: TimeGranularity_TIME_GRANULARITY_HOUR,
 			GroupBy:     group,
 		})
 		if err != nil {
@@ -98,7 +98,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 			if sample.GetBucket() == "" || sample.GetTs() == "" {
 				t.Fatalf("QueryCountStats(%v) bucket/ts empty: %+v", group, sample)
 			}
-			if group == iecscope.EnergyGroup_ENERGY_GROUP_DEVICE && sample.GetDeviceId() == "" {
+			if group == EnergyGroup_ENERGY_GROUP_DEVICE && sample.GetDeviceId() == "" {
 				t.Fatalf("device group sample without device id: %+v", sample)
 			}
 		}
@@ -109,8 +109,8 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 		PointType:   floatType,
 		StartTime:   startTime,
 		EndTime:     endTime,
-		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
-		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_POINT,
+		Granularity: TimeGranularity_TIME_GRANULARITY_HOUR,
+		GroupBy:     EnergyGroup_ENERGY_GROUP_POINT,
 	})
 	if err != nil {
 		t.Fatalf("QueryCountStats(POINT): %v", err)
@@ -120,14 +120,14 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 	}
 
 	// 2.1) 月/年粒度使用自然时间单位窗口，汇总结果必须与小时粒度一致。
-	countTotal := func(granularity iecscope.TimeGranularity) (int64, int) {
+	countTotal := func(granularity TimeGranularity) (int64, int) {
 		res, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 			Scope:       &iecscope.Scope{StationId: station},
 			PointType:   floatType,
 			StartTime:   startTime,
 			EndTime:     endTime,
 			Granularity: granularity,
-			GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+			GroupBy:     EnergyGroup_ENERGY_GROUP_NONE,
 		})
 		if err != nil {
 			t.Fatalf("QueryCountStats(%v): %v", granularity, err)
@@ -141,9 +141,9 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 		}
 		return total, len(res.GetSamples())
 	}
-	hourTotal, _ := countTotal(iecscope.TimeGranularity_TIME_GRANULARITY_HOUR)
-	monthTotal, monthBuckets := countTotal(iecscope.TimeGranularity_TIME_GRANULARITY_MONTH)
-	yearTotal, yearBuckets := countTotal(iecscope.TimeGranularity_TIME_GRANULARITY_YEAR)
+	hourTotal, _ := countTotal(TimeGranularity_TIME_GRANULARITY_HOUR)
+	monthTotal, monthBuckets := countTotal(TimeGranularity_TIME_GRANULARITY_MONTH)
+	yearTotal, yearBuckets := countTotal(TimeGranularity_TIME_GRANULARITY_YEAR)
 	if monthBuckets != 1 || yearBuckets != 1 {
 		t.Fatalf("month/year buckets = %d/%d, want 1/1 for %s~%s", monthBuckets, yearBuckets, startTime, endTime)
 	}
@@ -158,7 +158,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 		StartTime: startTime,
 		EndTime:   endTime,
 		Interval:  "1h",
-		GroupBy:   iecscope.EnergyGroup_ENERGY_GROUP_DEVICE,
+		GroupBy:   EnergyGroup_ENERGY_GROUP_DEVICE,
 		PageSize:  50,
 	})
 	if err != nil {
@@ -209,7 +209,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 		StartTime: "2026-12-04 10:00:00",
 		EndTime:   "2026-12-04 11:00:00",
 		Interval:  "1h",
-		GroupBy:   iecscope.EnergyGroup_ENERGY_GROUP_DEVICE,
+		GroupBy:   EnergyGroup_ENERGY_GROUP_DEVICE,
 		PageSize:  50,
 	})
 	if err != nil {
@@ -234,7 +234,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 		PageSize:  100,
 		Downsample: &iecscope.Downsample{
 			Interval: "1h",
-			Func:     iecscope.AggregateFunc_AGG_FUNC_COUNT,
+			Func:     AggregateFunc_AGG_FUNC_COUNT,
 		},
 	}
 	full, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(seriesBase)
@@ -262,7 +262,7 @@ func TestIntegrationPointLevelAndFilters(t *testing.T) {
 			Desc:      true,
 			Downsample: &iecscope.Downsample{
 				Interval: "1h",
-				Func:     iecscope.AggregateFunc_AGG_FUNC_COUNT,
+				Func:     AggregateFunc_AGG_FUNC_COUNT,
 			},
 		})
 		if err != nil {
@@ -370,15 +370,15 @@ func TestIntegrationCountStatsCalendarBoundaries(t *testing.T) {
 		t.Fatalf("close tsdb writer: %v", err)
 	}
 
-	assertBuckets := func(granularity iecscope.TimeGranularity, startTime, endTime string, want map[string]int64) {
+	assertBuckets := func(granularity TimeGranularity, startTime, endTime string, want map[string]int64) {
 		t.Helper()
 		res, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 			Scope:       &iecscope.Scope{StationId: station},
-			PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+			PointType:   PointType_POINT_TYPE_MEASURED_FLOAT,
 			StartTime:   startTime,
 			EndTime:     endTime,
 			Granularity: granularity,
-			GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+			GroupBy:     EnergyGroup_ENERGY_GROUP_NONE,
 		})
 		if err != nil {
 			t.Fatalf("QueryCountStats(%v, %s~%s): %v", granularity, startTime, endTime, err)
@@ -400,19 +400,19 @@ func TestIntegrationCountStatsCalendarBoundaries(t *testing.T) {
 	}
 
 	assertBuckets(
-		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+		TimeGranularity_TIME_GRANULARITY_MONTH,
 		"2026-11-30 23:59:59",
 		"2026-12-01 00:00:00",
 		map[string]int64{"2026-11": 1, "2026-12": 1},
 	)
 	assertBuckets(
-		iecscope.TimeGranularity_TIME_GRANULARITY_YEAR,
+		TimeGranularity_TIME_GRANULARITY_YEAR,
 		"2025-12-31 23:59:59",
 		"2026-01-01 00:00:00",
 		map[string]int64{"2025": 1, "2026": 1},
 	)
 	assertBuckets(
-		iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+		TimeGranularity_TIME_GRANULARITY_DAY,
 		"2026-12-01 23:59:59",
 		"2026-12-02 00:00:00",
 		map[string]int64{"2026-12-01": 1, "2026-12-02": 1},

@@ -2,6 +2,8 @@ package logic
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"zero-service/app/iecscope/internal/exporter"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/errx"
+	"zero-service/common/taskx"
 	"zero-service/common/tool"
 	"zero-service/model"
 	"zero-service/third_party/extproto"
@@ -31,7 +34,7 @@ func NewCreateExportTaskLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 	}
 }
 
-// CreateExportTask 校验台账类型与导出格式，落地待处理任务并唤醒后台 worker。
+// CreateExportTask 校验台账类型与导出格式，落地待处理任务并提交后台并发池执行。
 func (l *CreateExportTaskLogic) CreateExportTask(in *iecscope.CreateExportTaskReq) (*iecscope.CreateExportTaskRes, error) {
 	ledgerType, ok := ledgerTypeFromPb(in.GetLedgerType())
 	if !ok {
@@ -82,17 +85,23 @@ func (l *CreateExportTaskLogic) CreateExportTask(in *iecscope.CreateExportTaskRe
 		logx.Field("ledger_type", ledgerType),
 		logx.Field("format", format),
 	)
-	if !l.svcCtx.ExportManager.Enqueue(task.Id) {
-		finishErr := l.svcCtx.ExportTaskStore.Finish(l.ctx, task.Id, model.ExportTaskResult{
+	if err := l.svcCtx.ExportManager.Enqueue(task.Id); err != nil {
+		message := "导出任务启动失败，请稍后重试"
+		if errors.Is(err, taskx.ErrPoolFull) {
+			message = fmt.Sprintf("当前导出任务并发数已达上限（%d 个），任务已记录为失败，请稍后再创建导出任务", l.svcCtx.Config.Export.EffectiveMaxConcurrent())
+		}
+		finishCtx, finishCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		finishErr := l.svcCtx.ExportTaskStore.Finish(finishCtx, task.Id, model.ExportTaskResult{
 			Status:       model.ExportTaskStatusFailed,
 			UpdateUser:   operator,
-			ErrorMessage: "当前导出任务队列已满，请稍后重试",
+			ErrorMessage: message,
 		})
+		finishCancel()
 		if finishErr != nil {
-			logx.WithContext(taskLogCtx).Errorf("mark queue-full export task failed: %v", finishErr)
+			logx.WithContext(taskLogCtx).Errorf("mark enqueue-failed export task failed: %v", finishErr)
 		}
-		logx.WithContext(taskLogCtx).Errorf("enqueue export task failed, queue full")
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "当前导出任务队列已满，请稍后重试")
+		logx.WithContext(taskLogCtx).Errorf("enqueue export task failed: %v", err)
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "%s", message)
 	}
 	logx.WithContext(taskLogCtx).Infof("export task created operator=%q", operator)
 	return &iecscope.CreateExportTaskRes{Task: toPbExportTask(task)}, nil

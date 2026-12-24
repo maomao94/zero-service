@@ -18,7 +18,7 @@ func (m *Manager) cleanupExpiredFiles(ctx context.Context) {
 	cutoff := time.Now().Add(-m.cfg.EffectiveFileRetention())
 	tasks, err := m.store.ListFileRetentionExpired(ctx, cutoff, 100)
 	if err != nil {
-		if m.ctx.Err() == nil {
+		if m.Context().Err() == nil {
 			logx.WithContext(ctx).Errorf("list expired import files failed: %v", err)
 		}
 		return

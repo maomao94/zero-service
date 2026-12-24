@@ -18,6 +18,8 @@ const (
 	ImportTaskStatusSucceeded = "succeeded"
 	// ImportTaskStatusFailed 任务失败，error_message 记录原因。
 	ImportTaskStatusFailed = "failed"
+	// ImportTaskStatusStopped 任务已被停止，已提交批次保留。
+	ImportTaskStatusStopped = "stopped"
 
 	// ImportLedgerTypeDevice 设备表台账。
 	ImportLedgerTypeDevice = "device"
@@ -40,7 +42,7 @@ type IecImportTask struct {
 	FileUrl    string `gorm:"column:file_url;size:2048;comment:台账文件下载地址，保留用于审计" json:"-"`
 	// SourceFilePath 归档到共享卷的源文件相对路径，前端凭此申请临时下载地址用于审计。
 	SourceFilePath sql.NullString `gorm:"column:source_file_path;size:512;comment:归档源文件相对路径" json:"-"`
-	Status         string         `gorm:"column:status;size:16;not null;default:'pending';index:idx_iec_import_task_status;comment:任务状态 pending/running/succeeded/failed" json:"status"`
+	Status         string         `gorm:"column:status;size:16;not null;default:'pending';index:idx_iec_import_task_status;comment:任务状态 pending/running/succeeded/failed/stopped" json:"status"`
 
 	Total   int64 `gorm:"column:total;not null;default:0;comment:已处理数据总行数" json:"total"`
 	Created int64 `gorm:"column:created;not null;default:0;comment:新增记录数" json:"created"`
@@ -61,6 +63,7 @@ func (IecImportTask) TableName() string { return "iec_import_task" }
 type ImportTaskFilter struct {
 	LedgerType string
 	Status     string
+	Statuses   []string
 }
 
 // ImportTaskResult 任务完成时的最终状态与统计。
@@ -214,7 +217,9 @@ func (s *IecImportTaskStore) List(ctx context.Context, filter ImportTaskFilter, 
 	if filter.LedgerType != "" {
 		db = db.Where("ledger_type = ?", filter.LedgerType)
 	}
-	if filter.Status != "" {
+	if len(filter.Statuses) > 0 {
+		db = db.Where("status IN ?", filter.Statuses)
+	} else if filter.Status != "" {
 		db = db.Where("status = ?", filter.Status)
 	}
 	var tasks []IecImportTask

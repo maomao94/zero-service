@@ -23,55 +23,42 @@ func currentOperator(ctx context.Context) string {
 	return strings.TrimSpace(authctx.GetAppID(ctx))
 }
 
-func ledgerTypeFromPb(value iecscope.LedgerType) (string, bool) {
+func ledgerTypeFromPb(value LedgerType) (string, bool) {
 	switch value {
-	case iecscope.LedgerType_LEDGER_TYPE_DEVICE:
+	case LedgerType_LEDGER_TYPE_DEVICE:
 		return model.ImportLedgerTypeDevice, true
-	case iecscope.LedgerType_LEDGER_TYPE_POINT:
+	case LedgerType_LEDGER_TYPE_POINT:
 		return model.ImportLedgerTypePoint, true
 	default:
 		return "", false
 	}
 }
 
-func ledgerTypeToPb(value string) iecscope.LedgerType {
+func ledgerTypeToPb(value string) LedgerType {
 	switch value {
 	case model.ImportLedgerTypeDevice:
-		return iecscope.LedgerType_LEDGER_TYPE_DEVICE
+		return LedgerType_LEDGER_TYPE_DEVICE
 	case model.ImportLedgerTypePoint:
-		return iecscope.LedgerType_LEDGER_TYPE_POINT
+		return LedgerType_LEDGER_TYPE_POINT
 	default:
-		return iecscope.LedgerType_LEDGER_TYPE_UNSPECIFIED
+		return LedgerType_LEDGER_TYPE_UNSPECIFIED
 	}
 }
 
-func importStatusFromPb(value iecscope.ImportTaskStatus) (string, bool) {
-	switch value {
-	case iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_PENDING:
+func importStatusFromFilterValue(value string) (string, bool) {
+	switch strings.TrimSpace(value) {
+	case model.ImportTaskStatusPending:
 		return model.ImportTaskStatusPending, true
-	case iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_RUNNING:
+	case model.ImportTaskStatusRunning:
 		return model.ImportTaskStatusRunning, true
-	case iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_SUCCEEDED:
+	case model.ImportTaskStatusSucceeded:
 		return model.ImportTaskStatusSucceeded, true
-	case iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_FAILED:
+	case model.ImportTaskStatusFailed:
 		return model.ImportTaskStatusFailed, true
+	case model.ImportTaskStatusStopped:
+		return model.ImportTaskStatusStopped, true
 	default:
 		return "", false
-	}
-}
-
-func importStatusToPb(value string) iecscope.ImportTaskStatus {
-	switch value {
-	case model.ImportTaskStatusPending:
-		return iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_PENDING
-	case model.ImportTaskStatusRunning:
-		return iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_RUNNING
-	case model.ImportTaskStatusSucceeded:
-		return iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_SUCCEEDED
-	case model.ImportTaskStatusFailed:
-		return iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_FAILED
-	default:
-		return iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_UNSPECIFIED
 	}
 }
 
@@ -86,7 +73,7 @@ func toPbImportTask(task *model.IecImportTask) *iecscope.ImportTaskItem {
 		CreateUser:     task.CreateUser,
 		LedgerType:     ledgerTypeToPb(task.LedgerType),
 		FileName:       task.FileName,
-		Status:         importStatusToPb(task.Status),
+		Status:         task.Status,
 		Total:          task.Total,
 		Created:        task.Created,
 		Updated:        task.Updated,
@@ -203,61 +190,46 @@ func exportFilterFromPb(in *iecscope.ExportFilter) (model.ExportFilter, error) {
 	}, nil
 }
 
-func exportFormatFromPb(value iecscope.LedgerExportFormat) (string, bool) {
+func exportFormatFromPb(value LedgerExportFormat) (string, bool) {
 	switch value {
-	case iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED:
+	case LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED:
 		return model.ExportFormatCSV, true
-	case iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX:
+	case LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX:
 		return model.ExportFormatXLSX, true
-	case iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV:
+	case LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV:
 		return model.ExportFormatCSV, true
 	default:
 		return "", false
 	}
 }
 
-func exportFormatToPb(value string) iecscope.LedgerExportFormat {
+func exportFormatToPb(value string) LedgerExportFormat {
 	switch value {
 	case model.ExportFormatXLSX:
-		return iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX
+		return LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX
 	case model.ExportFormatCSV:
-		return iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV
+		return LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV
 	default:
-		return iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED
+		return LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED
 	}
 }
 
-func exportStatusFromPb(value iecscope.ExportTaskStatus) (string, bool) {
-	switch value {
-	case iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_PENDING:
+func exportStatusFromFilterValue(value string) (string, bool) {
+	switch strings.TrimSpace(value) {
+	case model.ExportTaskStatusPending:
 		return model.ExportTaskStatusPending, true
-	case iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_RUNNING:
+	case model.ExportTaskStatusRunning:
 		return model.ExportTaskStatusRunning, true
-	case iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_SUCCEEDED:
+	case model.ExportTaskStatusSucceeded:
 		return model.ExportTaskStatusSucceeded, true
-	case iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_FAILED:
+	case model.ExportTaskStatusFailed:
 		return model.ExportTaskStatusFailed, true
-	case iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_EXPIRED:
+	case model.ExportTaskStatusExpired:
 		return model.ExportTaskStatusExpired, true
+	case model.ExportTaskStatusStopped:
+		return model.ExportTaskStatusStopped, true
 	default:
 		return "", false
-	}
-}
-
-func exportStatusToPb(value string) iecscope.ExportTaskStatus {
-	switch value {
-	case model.ExportTaskStatusPending:
-		return iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_PENDING
-	case model.ExportTaskStatusRunning:
-		return iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_RUNNING
-	case model.ExportTaskStatusSucceeded:
-		return iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_SUCCEEDED
-	case model.ExportTaskStatusFailed:
-		return iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_FAILED
-	case model.ExportTaskStatusExpired:
-		return iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_EXPIRED
-	default:
-		return iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_UNSPECIFIED
 	}
 }
 
@@ -273,7 +245,7 @@ func toPbExportTask(task *model.IecExportTask) *iecscope.ExportTaskItem {
 		LedgerType:   ledgerTypeToPb(task.LedgerType),
 		Format:       exportFormatToPb(task.Format),
 		FileName:     task.FileName,
-		Status:       exportStatusToPb(task.Status),
+		Status:       task.Status,
 		Total:        task.Total,
 		Exported:     task.Exported,
 		FileSize:     task.FileSize,

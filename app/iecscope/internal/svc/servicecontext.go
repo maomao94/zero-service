@@ -8,8 +8,12 @@ import (
 	"zero-service/app/iecscope/internal/exporter"
 	"zero-service/app/iecscope/internal/importer"
 	"zero-service/app/iecscope/internal/tagsync"
+	iecmqtt "zero-service/app/iecscope/mqtt"
 	"zero-service/common/gormx"
 	"zero-service/common/grpcx"
+	"zero-service/common/mqttx"
+	"zero-service/common/mqttx/broadcast"
+	"zero-service/common/tool"
 	"zero-service/common/tsdbx"
 	"zero-service/model"
 
@@ -46,6 +50,9 @@ type ServiceContext struct {
 	ImportManager           *importer.Manager
 	ExportTaskStore         *model.IecExportTaskStore
 	ExportManager           *exporter.Manager
+	MqttClient              mqttx.Client
+	Broadcaster             broadcast.Broadcaster
+	BroadcastInstanceID     string
 }
 
 // NewServiceContext 创建服务上下文。
@@ -75,6 +82,18 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	logx.Must(err)
 	exportManager, err := exporter.NewManager(c.Export, c.EffectiveRootPath(), exportTaskStore, iecDeviceStore, devicePointMappingStore)
 	logx.Must(err)
+	uid, err := tool.SimpleUUID()
+	logx.Must(err)
+	instanceID := "iecscope-" + uid
+	mqttCfg := c.MqttConfig
+	mqttCfg.ClientID = instanceID
+	mqttClient := mqttx.MustNewClient(mqttCfg)
+	broadcaster := broadcast.NewBroadcaster(mqttClient, instanceID,
+		broadcast.WithPrefix(broadcast.Prefix("iecscope")))
+	iecmqtt.NewBroadcast(importManager, exportManager).RegisterExecutors(broadcaster)
+	if err := broadcaster.AddBroadcastHandler(); err != nil {
+		logx.Must(err)
+	}
 	return &ServiceContext{
 		Config:                  c,
 		DB:                      db,
@@ -89,6 +108,9 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		ImportManager:           importManager,
 		ExportTaskStore:         exportTaskStore,
 		ExportManager:           exportManager,
+		MqttClient:              mqttClient,
+		Broadcaster:             broadcaster,
+		BroadcastInstanceID:     instanceID,
 	}
 }
 
@@ -99,6 +121,9 @@ func (s *ServiceContext) Close() {
 	}
 	if s.ExportManager != nil {
 		s.ExportManager.Stop()
+	}
+	if s.MqttClient != nil {
+		s.MqttClient.Close()
 	}
 	if s.DB != nil {
 		_ = s.DB.Close()

@@ -95,7 +95,7 @@ func TestListPointsFiltersPointTypes(t *testing.T) {
 
 	res, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
 		StationId:  "S1",
-		PointTypes: []iecscope.PointType{iecscope.PointType_POINT_TYPE_SINGLE_POINT, iecscope.PointType_POINT_TYPE_MEASURED_FLOAT},
+		PointTypes: []PointType{PointType_POINT_TYPE_SINGLE_POINT, PointType_POINT_TYPE_MEASURED_FLOAT},
 		PageSize:   10,
 		PageNum:    1,
 	})
@@ -106,15 +106,15 @@ func TestListPointsFiltersPointTypes(t *testing.T) {
 		t.Fatalf("ListPoints total=%d len=%d, want 2/2", res.GetTotal(), len(res.GetItems()))
 	}
 	for _, item := range res.GetItems() {
-		if item.GetPointType() != iecscope.PointType_POINT_TYPE_SINGLE_POINT &&
-			item.GetPointType() != iecscope.PointType_POINT_TYPE_MEASURED_FLOAT {
+		if item.GetPointType() != PointType_POINT_TYPE_SINGLE_POINT &&
+			item.GetPointType() != PointType_POINT_TYPE_MEASURED_FLOAT {
 			t.Fatalf("unexpected pointType in result: %v", item.GetPointType())
 		}
 	}
 
 	_, err = NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
 		StationId:  "S1",
-		PointTypes: []iecscope.PointType{iecscope.PointType_POINT_TYPE_UNSPECIFIED},
+		PointTypes: []PointType{PointType_POINT_TYPE_UNSPECIFIED},
 		PageSize:   10,
 		PageNum:    1,
 	})

@@ -78,14 +78,14 @@ func TestTokenRoundTrip(t *testing.T) {
 		{
 			name: "default_point_id_order",
 			cursor: pointStatsCursor{
-				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+				Order:   PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
 				PointID: validPointID,
 			},
 		},
 		{
 			name: "data_count_desc_order",
 			cursor: pointStatsCursor{
-				Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+				Order:     PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
 				DataCount: 1000,
 				PointID:   validPointID,
 			},
@@ -93,7 +93,7 @@ func TestTokenRoundTrip(t *testing.T) {
 		{
 			name: "last_ts_asc_order",
 			cursor: pointStatsCursor{
-				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+				Order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
 				LastTs:  1700000000000000,
 				PointID: validPointID,
 			},
@@ -101,7 +101,7 @@ func TestTokenRoundTrip(t *testing.T) {
 		{
 			name: "last_ts_desc_order",
 			cursor: pointStatsCursor{
-				Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
+				Order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
 				LastTs:  1700000000000000,
 				PointID: validPointID,
 			},
@@ -149,7 +149,7 @@ func TestTokenRoundTrip(t *testing.T) {
 
 	// 测试非法 point_id 的游标
 	invalidCursor := pointStatsCursor{
-		Order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+		Order:   PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
 		PointID: "invalid point id",
 	}
 	invalidToken, _ := encodePointStatsCursor(invalidCursor)
@@ -200,13 +200,13 @@ func TestParseScopeValidation(t *testing.T) {
 	if _, err := parseScope(&iecscope.Scope{}); err != nil {
 		t.Fatalf("parseScope(empty) error = %v", err)
 	}
-	if _, err := parsePointType(iecscope.PointType(99)); err == nil {
+	if _, err := parsePointType(PointType(99)); err == nil {
 		t.Fatal("parsePointType(unknown) error = nil")
 	}
-	if _, err := parsePointType(iecscope.PointType_POINT_TYPE_UNSPECIFIED); err == nil {
+	if _, err := parsePointType(PointType_POINT_TYPE_UNSPECIFIED); err == nil {
 		t.Fatal("parsePointType(unspecified) error = nil")
 	}
-	if info, err := parsePointType(iecscope.PointType_POINT_TYPE_SINGLE_POINT); err != nil || info.stable == "" {
+	if info, err := parsePointType(PointType_POINT_TYPE_SINGLE_POINT); err != nil || info.stable == "" {
 		t.Fatalf("parsePointType(single) = %+v, %v", info, err)
 	}
 	if types, err := typesFromList(nil); err != nil || len(types) != len(pointTypeInfos) {
@@ -218,25 +218,25 @@ func TestParseScopeValidation(t *testing.T) {
 // 字典 point_type 的 value、ListTypeCh 的 point_type 与本服务请求参数是同一套编号：
 // 0 固定为 UNSPECIFIED 未指定，有效业务分类从 1 开始。
 func TestPointTypeNumberingMatchesDataType(t *testing.T) {
-	if iecscope.PointType_POINT_TYPE_UNSPECIFIED != 0 {
-		t.Fatalf("UNSPECIFIED = %d, want 0", iecscope.PointType_POINT_TYPE_UNSPECIFIED)
+	if PointType_POINT_TYPE_UNSPECIFIED != 0 {
+		t.Fatalf("UNSPECIFIED = %d, want 0", PointType_POINT_TYPE_UNSPECIFIED)
 	}
-	if iecscope.PointType_POINT_TYPE_SINGLE_POINT != 1 {
-		t.Fatalf("SINGLE_POINT = %d, want 1", iecscope.PointType_POINT_TYPE_SINGLE_POINT)
+	if PointType_POINT_TYPE_SINGLE_POINT != 1 {
+		t.Fatalf("SINGLE_POINT = %d, want 1", PointType_POINT_TYPE_SINGLE_POINT)
 	}
 	for _, info := range pointTypeInfos {
 		if int(info.pointType) != int(info.dataType) {
 			t.Fatalf("%s 枚举编号 %d 与消息体业务分类编号 %d 不一致",
-				iecscope.PointType_name[int32(info.pointType)], info.pointType, info.dataType)
+				PointType_name[int32(info.pointType)], info.pointType, info.dataType)
 		}
 	}
 }
 
 func TestParseEnergyGroup(t *testing.T) {
-	if group, err := parseEnergyGroup(iecscope.EnergyGroup_ENERGY_GROUP_UNSPECIFIED); err != nil || group != iecscope.EnergyGroup_ENERGY_GROUP_NONE {
+	if group, err := parseEnergyGroup(EnergyGroup_ENERGY_GROUP_UNSPECIFIED); err != nil || group != EnergyGroup_ENERGY_GROUP_NONE {
 		t.Fatalf("parseEnergyGroup(UNSPECIFIED) = %v, %v", group, err)
 	}
-	if _, err := parseEnergyGroup(iecscope.EnergyGroup(99)); err == nil {
+	if _, err := parseEnergyGroup(EnergyGroup(99)); err == nil {
 		t.Fatal("parseEnergyGroup(99) error = nil")
 	}
 }
@@ -261,49 +261,49 @@ func TestCountWindowsForGranularity(t *testing.T) {
 		name        string
 		start       time.Time
 		end         time.Time
-		granularity iecscope.TimeGranularity
+		granularity TimeGranularity
 		want        int
 	}{
 		{
 			name:        "hour",
 			start:       time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
 			end:         time.Date(2026, 12, 3, 12, 0, 0, 0, shanghai),
-			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
+			granularity: TimeGranularity_TIME_GRANULARITY_HOUR,
 			want:        3,
 		},
 		{
 			name:        "day",
 			start:       time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
 			end:         time.Date(2026, 12, 5, 10, 0, 0, 0, shanghai),
-			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+			granularity: TimeGranularity_TIME_GRANULARITY_DAY,
 			want:        3,
 		},
 		{
 			name:        "month across year boundary",
 			start:       time.Date(2026, 11, 15, 0, 0, 0, 0, shanghai),
 			end:         time.Date(2027, 1, 10, 0, 0, 0, 0, shanghai),
-			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+			granularity: TimeGranularity_TIME_GRANULARITY_MONTH,
 			want:        3,
 		},
 		{
 			name:        "month same month",
 			start:       time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
 			end:         time.Date(2026, 12, 4, 12, 0, 0, 0, shanghai),
-			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+			granularity: TimeGranularity_TIME_GRANULARITY_MONTH,
 			want:        1,
 		},
 		{
 			name:        "year across multiple years",
 			start:       time.Date(2024, 6, 1, 0, 0, 0, 0, shanghai),
 			end:         time.Date(2026, 3, 1, 0, 0, 0, 0, shanghai),
-			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_YEAR,
+			granularity: TimeGranularity_TIME_GRANULARITY_YEAR,
 			want:        3,
 		},
 		{
 			name:        "empty range",
 			start:       time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
 			end:         time.Date(2026, 12, 3, 10, 0, 0, 0, shanghai),
-			granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+			granularity: TimeGranularity_TIME_GRANULARITY_MONTH,
 			want:        0,
 		},
 	}
@@ -330,8 +330,8 @@ func TestValidateCountWindowsUsesCalendarBucketCount(t *testing.T) {
 	if err := validateCountWindows(
 		start,
 		end,
-		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
-		iecscope.EnergyGroup_ENERGY_GROUP_POINT,
+		TimeGranularity_TIME_GRANULARITY_MONTH,
+		EnergyGroup_ENERGY_GROUP_POINT,
 		200,
 	); err != nil {
 		t.Fatalf("validateCountWindows(month, 200 points) error = %v, want nil", err)
@@ -342,8 +342,8 @@ func TestValidateCountWindowsUsesCalendarBucketCount(t *testing.T) {
 	if err := validateCountWindows(
 		longStart,
 		longEnd,
-		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
-		iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+		TimeGranularity_TIME_GRANULARITY_MONTH,
+		EnergyGroup_ENERGY_GROUP_NONE,
 		0,
 	); err == nil || !strings.Contains(err.Error(), "不能超过 3660 天") {
 		t.Fatalf("validateCountWindows(month, >10y) error = %v, want range error", err)
@@ -357,7 +357,7 @@ func TestQueryConsumptionRequiresPointIDs(t *testing.T) {
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",
-		GroupBy:   iecscope.EnergyGroup_ENERGY_GROUP_POINT,
+		GroupBy:   EnergyGroup_ENERGY_GROUP_POINT,
 	}); err == nil {
 		t.Fatal("QueryConsumption(POINT without pointIds) error = nil, want rejected")
 	}
@@ -376,7 +376,7 @@ func TestAggregateStatsRejectPointIDs(t *testing.T) {
 		t.Fatal("QueryConsumption(pointIds) error = nil, want rejected")
 	}
 	analog := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
-	pointType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+	pointType := PointType_POINT_TYPE_MEASURED_FLOAT
 	if _, err := analog.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{PointIds: pointIDs},
 		PointType: pointType,
@@ -390,7 +390,7 @@ func TestAggregateStatsRejectPointIDs(t *testing.T) {
 
 // TestQueryAnalogStatsRejectsNonAnalog 校验模拟量统计拒绝非模拟量点位类型（无需数据库）。
 func TestQueryAnalogStatsRejectsNonAnalog(t *testing.T) {
-	counter := iecscope.PointType_POINT_TYPE_COUNTER
+	counter := PointType_POINT_TYPE_COUNTER
 	logic := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
 	if _, err := logic.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		PointType: counter,

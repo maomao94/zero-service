@@ -85,10 +85,14 @@ service IecScope {
   rpc CreateImportTask(CreateImportTaskReq) returns (CreateImportTaskRes);
   // 导入中心：分页查询台账导入任务状态与导入结果。
   rpc ListImportTasks(ListImportTasksReq) returns (ListImportTasksRes);
+  // 导入中心：停止正在执行的导入任务；通过 MQTT 广播按 taskId 路由到任务所属实例取消并清理临时文件。
+  rpc StopImportTask(StopImportTaskReq) returns (StopImportTaskRes);
   // 下载中心：创建台账异步导出任务（分批查询关系库并流式写入共享卷文件），支持设备表台账与点表台账。
   rpc CreateExportTask(CreateExportTaskReq) returns (CreateExportTaskRes);
   // 下载中心：分页查询台账导出任务状态、进度与导出文件信息。
   rpc ListExportTasks(ListExportTasksReq) returns (ListExportTasksRes);
+  // 下载中心：停止正在执行的导出任务；通过 MQTT 广播按 taskId 路由到任务所属实例取消并清理临时文件。
+  rpc StopExportTask(StopExportTaskReq) returns (StopExportTaskRes);
   // 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
   // 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
   rpc ListTables(ListTablesReq) returns (ListTablesRes);
@@ -138,172 +142,6 @@ service IecScope {
   rpc DescribePointSubtable(DescribePointSubtableReq) returns (DescribePointSubtableRes);
 }
 
-// PointType 点位业务分类，仅覆盖 IEC 104 监视方向。
-//
-// 编号与消息体 pointType（业务汇总分类）完全同一套：0 保留为未指定，
-// 有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。
-// 前端从推送消息、ListTypeCh 或数据字典拿到的 pointType 数值可直接回传本服务的查询参数。
-// 数据类接口的 point_type 为必填语义；proto3 零值即 POINT_TYPE_UNSPECIFIED（0），
-// 省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
-enum PointType {
-  // 未指定（proto3 零值），服务端拒绝。
-  POINT_TYPE_UNSPECIFIED = 0;
-  // 单点遥信。
-  POINT_TYPE_SINGLE_POINT = 1;
-  // 双点遥信。
-  POINT_TYPE_DOUBLE_POINT = 2;
-  // 标度化遥测。
-  POINT_TYPE_MEASURED_SCALED = 3;
-  // 归一化遥测。
-  POINT_TYPE_MEASURED_NORMAL = 4;
-  // 步位置。
-  POINT_TYPE_STEP_POSITION = 5;
-  // 32 位状态。
-  POINT_TYPE_BIT_STRING32 = 6;
-  // 短浮点遥测。
-  POINT_TYPE_MEASURED_FLOAT = 7;
-  // 累计量（电能等）。
-  POINT_TYPE_COUNTER = 8;
-  // 继电保护事件。
-  POINT_TYPE_PROTECTION_EVENT = 9;
-  // 继电保护成组启动事件。
-  POINT_TYPE_PACKED_START_EVENT = 10;
-  // 继电保护成组输出电路。
-  POINT_TYPE_PACKED_OUTPUT_CIRCUIT = 11;
-  // 带变位检出的成组单点。
-  POINT_TYPE_PACKED_SINGLE_POINT = 12;
-  // 未知类型兜底。
-  POINT_TYPE_UNKNOWN = 21;
-}
-
-// PointValueType 主值类型，决定 value 的业务解释。
-enum PointValueType {
-  // 未指定。
-  POINT_VALUE_TYPE_UNSPECIFIED = 0;
-  // 布尔型，0/1。
-  POINT_VALUE_TYPE_BOOL = 1;
-  // 整型。
-  POINT_VALUE_TYPE_INT = 2;
-  // 浮点型。
-  POINT_VALUE_TYPE_FLOAT = 3;
-}
-
-// AggregateFunc 窗口降采样聚合函数。
-enum AggregateFunc {
-  // 未指定，服务端按 AVG 处理。
-  AGG_FUNC_UNSPECIFIED = 0;
-  // 窗口平均值。
-  AGG_FUNC_AVG = 1;
-  // 窗口最大值。
-  AGG_FUNC_MAX = 2;
-  // 窗口最小值。
-  AGG_FUNC_MIN = 3;
-  // 窗口内第一条记录。
-  AGG_FUNC_FIRST = 4;
-  // 窗口内最后一条记录。
-  AGG_FUNC_LAST = 5;
-  // 窗口求和。
-  AGG_FUNC_SUM = 6;
-  // 窗口内记录条数。
-  AGG_FUNC_COUNT = 7;
-}
-
-// LedgerType 台账文件类型（导入中心）。
-enum LedgerType {
-  // 未指定（创建任务时会被拒绝）。
-  LEDGER_TYPE_UNSPECIFIED = 0;
-  // 设备表台账：刷新 iec_device。
-  LEDGER_TYPE_DEVICE = 1;
-  // 点表台账：刷新 iec_device_point_mapping。
-  LEDGER_TYPE_POINT = 2;
-}
-
-// ImportTaskStatus 台账导入任务状态。
-enum ImportTaskStatus {
-  // 未指定。
-  IMPORT_TASK_STATUS_UNSPECIFIED = 0;
-  // 待处理。
-  IMPORT_TASK_STATUS_PENDING = 1;
-  // 导入中。
-  IMPORT_TASK_STATUS_RUNNING = 2;
-  // 导入成功。
-  IMPORT_TASK_STATUS_SUCCEEDED = 3;
-  // 导入失败。
-  IMPORT_TASK_STATUS_FAILED = 4;
-}
-
-// LedgerExportFormat 台账导出文件格式。
-enum LedgerExportFormat {
-  // 未指定，按 CSV 处理。
-  LEDGER_EXPORT_FORMAT_UNSPECIFIED = 0;
-  // Excel 工作簿 .xlsx。
-  LEDGER_EXPORT_FORMAT_XLSX = 1;
-  // CSV 文件（UTF-8 BOM）。
-  LEDGER_EXPORT_FORMAT_CSV = 2;
-}
-
-// ExportTaskStatus 台账导出任务状态。
-enum ExportTaskStatus {
-  // 未指定。
-  EXPORT_TASK_STATUS_UNSPECIFIED = 0;
-  // 待处理。
-  EXPORT_TASK_STATUS_PENDING = 1;
-  // 导出中。
-  EXPORT_TASK_STATUS_RUNNING = 2;
-  // 导出成功，文件可下载。
-  EXPORT_TASK_STATUS_SUCCEEDED = 3;
-  // 导出失败。
-  EXPORT_TASK_STATUS_FAILED = 4;
-  // 导出文件超过保留期已清理。
-  EXPORT_TASK_STATUS_EXPIRED = 5;
-}
-
-// PointStatsOrder 点位统计排序方式。
-enum PointStatsOrder {
-  // 未指定，按 point_id 升序。
-  POINT_STATS_ORDER_UNSPECIFIED = 0;
-  // 按数据量倒序。
-  POINT_STATS_ORDER_DATA_COUNT_DESC = 1;
-  // 按最后上报时间升序，用于断流排查。
-  POINT_STATS_ORDER_LAST_TS_ASC = 2;
-  // 按最后上报时间倒序。
-  POINT_STATS_ORDER_LAST_TS_DESC = 3;
-}
-
-// EnergyGroup 统计分组维度，QueryConsumption / QueryAnalogStats / QueryCountStats 共用。
-//
-// 注意：QueryConsumption 与 QueryAnalogStats 不支持 POINT；
-// 点位粒度统计请改用 QueryPointConsumption / QueryPointAnalogStats。
-// POINT 仅在 QueryCountStats 中有效。
-enum EnergyGroup {
-  // 未指定，按 NONE 处理。
-  ENERGY_GROUP_UNSPECIFIED = 0;
-  // 汇总整个 scope。
-  ENERGY_GROUP_NONE = 1;
-  // 按站点分组。
-  ENERGY_GROUP_STATION = 2;
-  // 按链路分组。
-  ENERGY_GROUP_LINK = 3;
-  // 按点位分组；仅 QueryCountStats 支持。
-  ENERGY_GROUP_POINT = 4;
-  // 按业务设备分组。
-  ENERGY_GROUP_DEVICE = 5;
-}
-
-// TimeGranularity 计数统计时间粒度。
-enum TimeGranularity {
-  // 未指定。
-  TIME_GRANULARITY_UNSPECIFIED = 0;
-  // 小时。
-  TIME_GRANULARITY_HOUR = 1;
-  // 天。
-  TIME_GRANULARITY_DAY = 2;
-  // 月。
-  TIME_GRANULARITY_MONTH = 3;
-  // 年。
-  TIME_GRANULARITY_YEAR = 4;
-}
-
 // Scope 统一业务过滤范围，字段之间为 AND；空 Scope 表示全量。
 message Scope {
   // 业务站点标识，可选。
@@ -333,10 +171,10 @@ message PointItem {
   string station_id = 3 [json_name = "stationId"];
   // 采集链路技术标识，由 link_key 派生。
   string link_id = 4 [json_name = "linkId"];
-  // 点位业务分类。
-  PointType point_type = 5 [json_name = "pointType"];
-  // 主值类型。
-  PointValueType value_type = 6 [json_name = "valueType"];
+  // 点位业务分类原始编号：0 未指定，1 单点遥信，2 双点遥信，3 标度化遥测，4 归一化遥测，5 步位置，6 32 位状态，7 短浮点遥测，8 累计量，9 继电保护事件，10 继电保护成组启动事件，11 继电保护成组输出电路，12 带变位检出的成组单点，21 未知。
+  int32 point_type = 5 [json_name = "pointType"];
+  // 主值类型原始编号：0 未指定，1 布尔，2 整型，3 浮点。
+  int32 value_type = 6 [json_name = "valueType"];
   // 104 公共地址。
   uint32 coa = 7 [json_name = "coa"];
   // 104 信息对象地址。
@@ -396,8 +234,8 @@ message PointRecord {
   // 完整协议 body JSON（采集侧原始报文，含派生字段）。
   // 派生字段需要从它解析，因此记录类接口始终返回。
   string body_raw = 13 [json_name = "bodyRaw"];
-  // 点位业务分类，同时决定 body 的取值分支。
-  PointType point_type = 14 [json_name = "pointType"];
+  // 点位业务分类原始编号（取值同 PointItem.point_type）：0 未指定，1~12 具体类型，21 未知。
+  int32 point_type = 14 [json_name = "pointType"];
   // 业务设备名称，未配置为空。
   string device_name = 15 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
@@ -957,8 +795,8 @@ message ListPointsReq {
   string business_type = 6 [json_name = "businessType"];
   // 关键字：点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，可选，优先级低于 point_ids。
   string keyword = 7 [json_name = "keyword"];
-  // 点位类型多选过滤，可选；为空表示全部类型，最多 20 个。
-  repeated PointType point_types = 8 [json_name = "pointTypes"];
+  // 点位类型多选过滤原始编号（取值同 PointItem.point_type，0 未指定，1~12、21），可选；为空表示全部类型，最多 20 个。
+  repeated int32 point_types = 8 [json_name = "pointTypes"];
   // 每页条数，默认 50，最大 200。
   int64 page_size = 100 [json_name = "pageSize"];
   // 页码，从 1 开始。
@@ -989,8 +827,8 @@ message LatestItem {
 message QueryLatestReq {
   // 业务过滤范围，point_ids 最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
-  PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型原始编号（取值同 PointItem.point_type，0 未指定，1~12、21）；一次只查一种业务模型，省略或传 0 会被拒绝。
+  int32 point_type = 2 [json_name = "pointType"];
   // 每页条数，默认 200，最大 1000。
   // 注意：如果 scope.point_ids 不为空，实际返回条数 ≤ min(page_size, len(point_ids))。
   int64 page_size = 3 [json_name = "pageSize"];
@@ -1007,15 +845,14 @@ message QueryLatestRes {
 }
 
 // Downsample 窗口降采样参数。
-// Downsample 降采样参数。
 //
 // 用于将密集时序数据按窗口聚合，减少前端渲染压力。
 // 例如：1小时内有3600个原始点，降采样为 interval="5m" func=AVG 后只返回12个点。
 message Downsample {
   // 聚合窗口宽度，Go duration 文本，例如 "1m"、"5m"、"1h"。
   string interval = 1 [json_name = "interval"];
-  // 聚合函数，决定每个窗口如何计算代表值。
-  AggregateFunc func = 2 [json_name = "func"];
+  // 聚合函数原始编号：0 未指定（按 AVG 处理），1 AVG，2 MAX，3 MIN，4 FIRST，5 LAST，6 SUM，7 COUNT。
+  int32 func = 2 [json_name = "func"];
 }
 
 // SeriesPoint 时间序列上的一个点。
@@ -1024,16 +861,14 @@ message SeriesPoint {
   string ts = 1 [json_name = "ts"];
   // 主值。
   double value = 2 [json_name = "value"];
-  // 主值类型。
-  PointValueType value_type = 3 [json_name = "valueType"];
+  // 主值类型原始编号：0 未指定，1 布尔，2 整型，3 浮点。
+  int32 value_type = 3 [json_name = "valueType"];
 }
 
 // QuerySeriesReq 单点位曲线请求。
 message QuerySeriesReq {
-  // 点位类型，必填；前端必须先选类型再选点位。
-  // 用于直接定位超表与主值列，服务端不再反查点位所属超表。
-  // proto3 零值为 UNSPECIFIED，调用方必须显式传入选中的类型。
-  PointType point_type = 1 [json_name = "pointType"];
+  // 点位类型原始编号（取值同 PointItem.point_type，0 未指定，1~12、21），必填；用于直接定位超表与主值列，服务端不再反查点位所属超表。
+  int32 point_type = 1 [json_name = "pointType"];
   // 点位全局唯一标识。
   string point_id = 2 [json_name = "pointId"];
   // 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限。
@@ -1097,9 +932,8 @@ message ValueFilter {
 // 点位类型必填：类型决定超表、主值列与返回记录的列集合，客户端必须先选类型。
 // point_ids 为空表示查询该类型下全部点位，此时必须同时指定起止时间。
 message QueryRecordsReq {
-  // 点位类型，必填；用于直接定位超表与主值列，服务端不再反查点位所属超表。
-  // proto3 零值为 UNSPECIFIED，调用方必须显式传入选中的类型。
-  PointType point_type = 1 [json_name = "pointType"];
+  // 点位类型原始编号（取值同 PointItem.point_type，0 未指定，1~12、21），必填；用于直接定位超表与主值列，服务端不再反查点位所属超表。
+  int32 point_type = 1 [json_name = "pointType"];
   // 点位集合，最多 200 个；为空表示该类型下的全部点位（整表单页扫描）。
   repeated string point_ids = 2 [json_name = "pointIds"];
   // 起始时间，yyyy-MM-dd HH:mm:ss，空表示不限；point_ids 为空时必填。
@@ -1138,8 +972,8 @@ message QueryRecordsRes {
 message QueryTypeStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型过滤；为空表示全部类型，仅类型分布接口允许跨类型。
-  repeated PointType point_types = 2 [json_name = "pointTypes"];
+  // 点位类型原始编号（取值同 PointItem.point_type，0 未指定，1~12、21）；为空表示全部类型，仅类型分布接口允许跨类型。
+  repeated int32 point_types = 2 [json_name = "pointTypes"];
   // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
   string start_time = 3 [json_name = "startTime"];
   // 数据量统计窗口终点，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
@@ -1150,8 +984,8 @@ message QueryTypeStatsReq {
 
 // TypeStat 单个点位类型的统计结果。
 message TypeStat {
-  // 点位业务分类。
-  PointType point_type = 1 [json_name = "pointType"];
+  // 点位业务分类原始编号（取值同 PointItem.point_type，0 未指定，1~12、21）。
+  int32 point_type = 1 [json_name = "pointType"];
   // 点位数量。
   int64 point_count = 2 [json_name = "pointCount"];
   // 活跃点位数量。
@@ -1179,16 +1013,16 @@ message QueryTypeStatsRes {
 message QueryPointStatsReq {
   // 业务过滤范围。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
-  PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型原始编号（取值同 PointItem.point_type，0 未指定，1~12、21）；一次只查一种业务模型，省略或传 0 会被拒绝。
+  int32 point_type = 2 [json_name = "pointType"];
   // 数据量统计窗口起点，yyyy-MM-dd HH:mm:ss，空表示不限。
   string start_time = 3 [json_name = "startTime"];
   // 数据量统计窗口终点，yyyy-MM-dd HH:mm:ss，空表示到当前时间。
   string end_time = 4 [json_name = "endTime"];
   // 断流过滤：最后上报早于该时间，yyyy-MM-dd HH:mm:ss；空表示不过滤。
   string last_ts_before = 5 [json_name = "lastTsBefore"];
-  // 排序方式（游标与排序方式绑定，切换排序必须从首页开始）。
-  PointStatsOrder order = 6 [json_name = "order"];
+  // 排序方式原始编号（游标与排序方式绑定，切换排序必须从首页开始）：0 未指定（按 point_id 升序），1 按数据量倒序，2 按最后上报时间升序，3 按最后上报时间倒序。
+  int32 order = 6 [json_name = "order"];
   // 每页条数，默认 200，最大 1000。
   int64 page_size = 7 [json_name = "pageSize"];
   // 上一页返回的游标（keyset pagination），首页为空。
@@ -1209,8 +1043,8 @@ message PointStat {
   string link_id = 4 [json_name = "linkId"];
   // 业务设备标识，未配置时为空。
   string device_id = 5 [json_name = "deviceId"];
-  // 点位业务分类。
-  PointType point_type = 6 [json_name = "pointType"];
+  // 点位业务分类原始编号（取值同 PointItem.point_type，0 未指定，1~12、21）。
+  int32 point_type = 6 [json_name = "pointType"];
   // 统计窗口内数据条数。
   int64 data_count = 7 [json_name = "dataCount"];
   // 统计窗口内无效记录条数。
@@ -1221,8 +1055,8 @@ message PointStat {
   string last_ts = 10 [json_name = "lastTs"];
   // 统计窗口内最新主值。
   double last_value = 11 [json_name = "lastValue"];
-  // 统计窗口内最新主值类型。
-  PointValueType last_value_type = 12 [json_name = "lastValueType"];
+  // 统计窗口内最新主值类型原始编号：0 未指定，1 布尔，2 整型，3 浮点。
+  int32 last_value_type = 12 [json_name = "lastValueType"];
   // 业务设备名称，未配置为空。
   string device_name = 13 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
@@ -1253,8 +1087,8 @@ message QueryConsumptionReq {
   string end_time = 3 [json_name = "endTime"];
   // 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
   string interval = 4 [json_name = "interval"];
-  // 分组维度，仅支持 NONE / STATION / LINK / DEVICE。
-  EnergyGroup group_by = 5 [json_name = "groupBy"];
+  // 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），5 按业务设备（DEVICE）；本接口不支持 4（POINT）。
+  int32 group_by = 5 [json_name = "groupBy"];
   // 每页条数，默认 500，最大 2000。
   int64 page_size = 6 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
@@ -1307,16 +1141,16 @@ message QueryAnalogStatsReq {
   // 业务过滤范围，缩小统计范围。
   // 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；仅允许三种模拟量，省略或传 0（UNSPECIFIED）会被拒绝。
-  PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型原始编号（取值同 PointItem.point_type）：仅允许 3（标度化遥测）、4（归一化遥测）、7（短浮点遥测），省略或传 0 会被拒绝。
+  int32 point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
   string end_time = 4 [json_name = "endTime"];
   // 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
   string interval = 5 [json_name = "interval"];
-  // 分组维度，仅支持 NONE / STATION / LINK / DEVICE。
-  EnergyGroup group_by = 6 [json_name = "groupBy"];
+  // 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），5 按业务设备（DEVICE）；本接口不支持 4（POINT）。
+  int32 group_by = 6 [json_name = "groupBy"];
   // 每页条数，默认 500，最大 2000。
   int64 page_size = 7 [json_name = "pageSize"];
   // 上一页返回的游标，首页为空。
@@ -1375,16 +1209,16 @@ message QueryAnalogStatsRes {
 message QueryCountStatsReq {
   // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；一次只查一种业务模型，省略或传 0（UNSPECIFIED）会被拒绝。
-  PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型原始编号（取值同 PointItem.point_type，0 未指定，1~12、21）；一次只查一种业务模型，省略或传 0 会被拒绝。
+  int32 point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
   string end_time = 4 [json_name = "endTime"];
-  // 时间粒度。
-  TimeGranularity granularity = 5 [json_name = "granularity"];
-  // 分组维度。
-  EnergyGroup group_by = 6 [json_name = "groupBy"];
+  // 时间粒度原始编号：0 未指定（非法），1 小时（HOUR），2 天（DAY），3 月（MONTH），4 年（YEAR）。
+  int32 granularity = 5 [json_name = "granularity"];
+  // 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），4 按点位（POINT，需配合 scope.point_ids），5 按业务设备（DEVICE）。
+  int32 group_by = 6 [json_name = "groupBy"];
 }
 
 // CountSample 单个分组单个时间桶的计数结果。
@@ -1457,8 +1291,8 @@ message QueryPointConsumptionRes {
 message QueryPointAnalogStatsReq {
   // 业务过滤范围，point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
-  // 点位类型；仅允许三种模拟量，省略或传 0（UNSPECIFIED）会被拒绝。
-  PointType point_type = 2 [json_name = "pointType"];
+  // 点位类型原始编号（取值同 PointItem.point_type）：仅允许 3（标度化遥测）、4（归一化遥测）、7（短浮点遥测），省略或传 0 会被拒绝。
+  int32 point_type = 2 [json_name = "pointType"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
@@ -1520,56 +1354,12 @@ message QueryRawRes {
   repeated string warnings = 10 [json_name = "warnings"];
 }
 
-// RawColumnType 数据库列类型枚举，覆盖 TDengine 常用类型。
-enum RawColumnType {
-  // 未指定或无法识别。
-  RAW_COLUMN_TYPE_UNSPECIFIED = 0;
-  // 布尔。
-  RAW_COLUMN_TYPE_BOOL = 1;
-  // 8 位有符号整数。
-  RAW_COLUMN_TYPE_TINYINT = 2;
-  // 16 位有符号整数。
-  RAW_COLUMN_TYPE_SMALLINT = 3;
-  // 32 位有符号整数。
-  RAW_COLUMN_TYPE_INT = 4;
-  // 64 位有符号整数。
-  RAW_COLUMN_TYPE_BIGINT = 5;
-  // 8 位无符号整数。
-  RAW_COLUMN_TYPE_UTINYINT = 6;
-  // 16 位无符号整数。
-  RAW_COLUMN_TYPE_USMALLINT = 7;
-  // 32 位无符号整数。
-  RAW_COLUMN_TYPE_UINT = 8;
-  // 64 位无符号整数。
-  RAW_COLUMN_TYPE_UBIGINT = 9;
-  // 单精度浮点。
-  RAW_COLUMN_TYPE_FLOAT = 10;
-  // 双精度浮点。
-  RAW_COLUMN_TYPE_DOUBLE = 11;
-  // 二进制。
-  RAW_COLUMN_TYPE_BINARY = 12;
-  // 变长二进制。
-  RAW_COLUMN_TYPE_VARBINARY = 13;
-  // 变长字符串。
-  RAW_COLUMN_TYPE_VARCHAR = 14;
-  // 定长字符串。
-  RAW_COLUMN_TYPE_NCHAR = 15;
-  // JSON 文本。
-  RAW_COLUMN_TYPE_JSON = 16;
-  // 时间戳。
-  RAW_COLUMN_TYPE_TIMESTAMP = 17;
-  // 几何类型。
-  RAW_COLUMN_TYPE_GEOMETRY = 18;
-  // 定点小数。
-  RAW_COLUMN_TYPE_DECIMAL = 19;
-}
-
 // RawColumn 结果列元数据。
 message RawColumn {
   // 列名。
   string name = 1 [json_name = "name"];
-  // 列类型枚举，便于上游系统按类型解析。
-  RawColumnType type = 2 [json_name = "type"];
+  // 列类型原始编号：0 未指定或无法识别，1 BOOL，2 TINYINT，3 SMALLINT，4 INT，5 BIGINT，6 UTINYINT，7 USMALLINT，8 UINT，9 UBIGINT，10 FLOAT，11 DOUBLE，12 BINARY，13 VARBINARY，14 VARCHAR，15 NCHAR，16 JSON，17 TIMESTAMP，18 GEOMETRY，19 DECIMAL。
+  int32 type = 2 [json_name = "type"];
   // 数据库原始类型名，例如 VARCHAR、BIGINT、TIMESTAMP，用于排查未知类型。
   string type_name = 3 [json_name = "typeName"];
 }
@@ -1713,8 +1503,8 @@ message CreateImportTaskReq {
   string url = 1 [json_name = "url"];
   // 原始台账文件名，用于展示与识别 .csv/.xlsx 格式；为空时尝试从 url 解析文件名，仍无法解析则拒绝。
   string file_name = 2 [json_name = "fileName"];
-  // 台账类型，必填。
-  LedgerType ledger_type = 3 [json_name = "ledgerType"];
+  // 台账类型，必填：device（设备表台账，刷新 iec_device）或 point（点表台账，刷新 iec_device_point_mapping）。
+  string ledger_type = 3 [json_name = "ledgerType"];
 }
 
 // CreateImportTaskRes 创建台账导入任务响应。
@@ -1729,10 +1519,10 @@ message ListImportTasksReq {
   int64 page_size = 1 [json_name = "pageSize"];
   // 页码，从 1 开始。
   int64 page_num = 2 [json_name = "pageNum"];
-  // 台账类型过滤，可选；未指定表示全部。
-  LedgerType ledger_type = 3 [json_name = "ledgerType"];
-  // 任务状态过滤，可选；未指定表示全部。
-  ImportTaskStatus status = 4 [json_name = "status"];
+  // 台账类型过滤，可选：device 或 point；为空表示全部。
+  string ledger_type = 3 [json_name = "ledgerType"];
+  // 任务状态筛选，可选；空数组表示全部，支持 pending/running/succeeded/failed/stopped。
+  repeated string statuses = 4 [json_name = "statuses"];
 }
 
 // ImportTaskItem 台账导入任务项。
@@ -1745,12 +1535,12 @@ message ImportTaskItem {
   string update_time = 3 [json_name = "updateTime"];
   // 创建人/应用标识：优先用户身份（user-id），其次开放平台应用标识（app-id）。
   string create_user = 4 [json_name = "createUser"];
-  // 台账类型。
-  LedgerType ledger_type = 5 [json_name = "ledgerType"];
+  // 台账类型：device（设备表台账）或 point（点表台账）。
+  string ledger_type = 5 [json_name = "ledgerType"];
   // 原始文件名。
   string file_name = 6 [json_name = "fileName"];
-  // 任务状态。
-  ImportTaskStatus status = 7 [json_name = "status"];
+  // 任务状态（数据库原值 pending/running/succeeded/failed/stopped）。
+  string status = 7 [json_name = "status"];
   // 已处理数据总行数（含重复跳过与校验忽略行，失败时为 0）。
   int64 total = 8 [json_name = "total"];
   // 新增记录数。
@@ -1787,6 +1577,18 @@ message ListImportTasksRes {
   int64 page_size = 4 [json_name = "pageSize"];
 }
 
+// StopImportTaskReq 停止台账导入任务请求。
+message StopImportTaskReq {
+  // 导入任务主键。
+  string id = 1 [json_name = "id"];
+}
+
+// StopImportTaskRes 停止台账导入任务响应。
+message StopImportTaskRes {
+  // 停止后的任务详情（状态为 stopped；若停止前已完成则为 succeeded）。
+  ImportTaskItem task = 1 [json_name = "task"];
+}
+
 // ExportFilter 台账导出数据筛选条件，与点位管理/设备管理列表筛选口径一致。
 message ExportFilter {
   // 业务站点过滤，可选。
@@ -1801,8 +1603,8 @@ message ExportFilter {
   string device_id = 5 [json_name = "deviceId"];
   // 业务类型编码过滤，可选（点表导出）。
   string business_type = 6 [json_name = "businessType"];
-  // 点位类型多选过滤，可选，最多 20 个（点表导出）。
-  repeated PointType point_types = 7 [json_name = "pointTypes"];
+  // 点位类型多选过滤原始编号（取值同 PointItem.point_type，0 未指定，1~12、21），可选；最多 20 个（点表导出）。
+  repeated int32 point_types = 7 [json_name = "pointTypes"];
   // 关键字：设备导出匹配设备ID/名称，点表导出匹配点位ID/名称/设备ID/设备名称。
   string keyword = 8 [json_name = "keyword"];
   // 机构编码过滤，可选。
@@ -1813,10 +1615,10 @@ message ExportFilter {
 
 // CreateExportTaskReq 创建台账导出任务请求。
 message CreateExportTaskReq {
-  // 台账类型，必填：设备表台账或点表台账。
-  LedgerType ledger_type = 1 [json_name = "ledgerType"];
-  // 导出格式，可选；支持 XLSX / CSV，未指定时默认 CSV。
-  LedgerExportFormat format = 2 [json_name = "format"];
+  // 台账类型，必填：device（设备表台账）或 point（点表台账）。
+  string ledger_type = 1 [json_name = "ledgerType"];
+  // 导出格式，可选：csv（UTF-8 BOM）或 xlsx；未指定或为空按 csv 处理。
+  string format = 2 [json_name = "format"];
   // 导出数据筛选条件，可选；省略时不筛选，导出全部数据。
   ExportFilter filter = 3 [json_name = "filter"];
 }
@@ -1833,10 +1635,10 @@ message ListExportTasksReq {
   int64 page_size = 1 [json_name = "pageSize"];
   // 页码，从 1 开始。
   int64 page_num = 2 [json_name = "pageNum"];
-  // 台账类型过滤，可选；未指定表示全部。
-  LedgerType ledger_type = 3 [json_name = "ledgerType"];
-  // 任务状态过滤，可选；未指定表示全部。
-  ExportTaskStatus status = 4 [json_name = "status"];
+  // 台账类型过滤，可选：device 或 point；为空表示全部。
+  string ledger_type = 3 [json_name = "ledgerType"];
+  // 任务状态筛选，可选；空数组表示全部，支持 pending/running/succeeded/failed/expired/stopped。
+  repeated string statuses = 4 [json_name = "statuses"];
 }
 
 // ExportTaskItem 台账导出任务项。
@@ -1849,14 +1651,14 @@ message ExportTaskItem {
   string update_time = 3 [json_name = "updateTime"];
   // 创建人/应用标识。
   string create_user = 4 [json_name = "createUser"];
-  // 台账类型。
-  LedgerType ledger_type = 5 [json_name = "ledgerType"];
-  // 导出格式。
-  LedgerExportFormat format = 6 [json_name = "format"];
+  // 台账类型：device（设备表台账）或 point（点表台账）。
+  string ledger_type = 5 [json_name = "ledgerType"];
+  // 导出格式：csv（UTF-8 BOM）或 xlsx。
+  string format = 6 [json_name = "format"];
   // 导出文件名，与下载时的附件文件名一致。
   string file_name = 7 [json_name = "fileName"];
-  // 任务状态。
-  ExportTaskStatus status = 8 [json_name = "status"];
+  // 任务状态（数据库原值 pending/running/succeeded/failed/expired/stopped）。
+  string status = 8 [json_name = "status"];
   // 待导出总行数（统计口径）。
   int64 total = 9 [json_name = "total"];
   // 已导出行数。
@@ -1887,6 +1689,18 @@ message ListExportTasksRes {
   int64 page_num = 3 [json_name = "pageNum"];
   // 每页条数。
   int64 page_size = 4 [json_name = "pageSize"];
+}
+
+// StopExportTaskReq 停止台账导出任务请求。
+message StopExportTaskReq {
+  // 导出任务主键。
+  string id = 1 [json_name = "id"];
+}
+
+// StopExportTaskRes 停止台账导出任务响应。
+message StopExportTaskRes {
+  // 停止后的任务详情（状态为 stopped；若停止前已完成则为 succeeded）。
+  ExportTaskItem task = 1 [json_name = "task"];
 }
 
 // PointMappingItem 点位映射行（关系库口径，不含时序最新值）。
@@ -1925,8 +1739,8 @@ message PointMappingItem {
   string point_name = 16 [json_name = "pointName"];
   // 业务类型编码。
   string business_type = 17 [json_name = "businessType"];
-  // 点位类型，来自点位映射表 point_type；0 表示未指定。
-  PointType point_type = 18 [json_name = "pointType"];
+  // 点位类型原始编号（取值同 PointItem.point_type，0 未指定，1~12、21），来自点位映射表 point_type。
+  int32 point_type = 18 [json_name = "pointType"];
   // 是否允许推送：0-不允许，1-允许。
   int32 enable_push = 19 [json_name = "enablePush"];
   // 备注。
@@ -2006,20 +1820,6 @@ message TableColumn {
   string comment = 4 [json_name = "comment"];
   // 是否该超表的主值列。
   bool is_value = 5 [json_name = "isValue"];
-}
-
-// DataMetricsStatus 超表数据指标（行数、首末时间）的计算状态。
-enum DataMetricsStatus {
-  // 未指定。
-  DATA_METRICS_STATUS_UNSPECIFIED = 0;
-  // 未请求计算，行数与首末时间为零值。
-  DATA_METRICS_STATUS_SKIPPED = 1;
-  // 计算成功。
-  DATA_METRICS_STATUS_OK = 2;
-  // 超过 metrics_timeout_ms 被中断。
-  DATA_METRICS_STATUS_TIMEOUT = 3;
-  // 执行失败，原因见 metrics_error。
-  DATA_METRICS_STATUS_ERROR = 4;
 }
 
 // GetStorageStatsReq 时序库容量与配置概览请求（无过滤参数）。
@@ -2149,9 +1949,9 @@ message StableDataMetrics {
   string first_ts = 3 [json_name = "firstTs"];
   // 最新数据时间，yyyy-MM-dd HH:mm:ss（LAST(ts)）；空表示无数据或未统计。
   string last_ts = 4 [json_name = "lastTs"];
-  // 数据指标计算状态。
-  DataMetricsStatus metrics_status = 5 [json_name = "metricsStatus"];
-  // 数据指标失败原因，metrics_status=ERROR 时有值。
+  // 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过 metrics_timeout_ms 被中断），4 ERROR（执行失败，原因见 metrics_error）。
+  int32 metrics_status = 5 [json_name = "metricsStatus"];
+  // 数据指标失败原因，metrics_status=4（ERROR）时有值。
   string metrics_error = 6 [json_name = "metricsError"];
 }
 

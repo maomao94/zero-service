@@ -6,6 +6,7 @@ import (
 
 	"zero-service/common/filex"
 	"zero-service/common/gormx"
+	"zero-service/common/mqttx"
 	"zero-service/common/nacosx"
 	"zero-service/common/tsdbx"
 
@@ -30,6 +31,8 @@ type Config struct {
 	Import ImportConfig `json:",optional"`
 	// Export 下载中心配置：异步行分批查询并流式写出台账文件。
 	Export ExportConfig `json:",optional"`
+	// MqttConfig MQTT 配置，必填：用于导入/导出任务跨实例广播停止（MQTT 广播 + ack）。
+	MqttConfig mqttx.MqttConfig
 	// IecCallerConf IEC 104 下游 ieccaller 连接配置，用于点位映射变更代理与导入后清理内存缓存。
 	// 省略时跳过远程缓存清理并记录错误日志。
 	IecCallerConf *zrpc.RpcClientConf `json:",optional"`
@@ -55,6 +58,8 @@ type ImportConfig struct {
 	DownloadTimeout time.Duration `json:",default=5m"`
 	// MaxRows 单个台账文件允许的最大数据行数。
 	MaxRows int `json:",default=200000"`
+	// MaxConcurrent 单实例允许同时执行的导入任务数量，默认 5；达到上限时创建任务直接返回失败。
+	MaxConcurrent int `json:",default=5"`
 	// StaleAfter 任务超过该时长未更新（pending/running）则扫描置为失败，默认 24 小时。
 	StaleAfter time.Duration `json:",default=24h"`
 	// SweepInterval 扫描超时导入任务的间隔，默认 10 分钟。
@@ -95,6 +100,14 @@ func (c ImportConfig) EffectiveMaxRows() int {
 	return c.MaxRows
 }
 
+// EffectiveMaxConcurrent 返回导入任务并发上限，非法值回落到 5。
+func (c ImportConfig) EffectiveMaxConcurrent() int {
+	if c.MaxConcurrent <= 0 {
+		return 5
+	}
+	return c.MaxConcurrent
+}
+
 // EffectiveStaleAfter 返回任务超时阈值，非法值回落到 24 小时。
 func (c ImportConfig) EffectiveStaleAfter() time.Duration {
 	if c.StaleAfter <= 0 {
@@ -127,6 +140,8 @@ type ExportConfig struct {
 	MaxRows int `json:",default=1000000"`
 	// BatchSize 分批查询数据库的单批行数，默认 1000。
 	BatchSize int `json:",default=1000"`
+	// MaxConcurrent 单实例允许同时执行的导出任务数量，默认 5；达到上限时创建任务直接返回失败。
+	MaxConcurrent int `json:",default=5"`
 	// StaleAfter 任务超过该时长未更新（pending/running）则扫描置为失败，默认 24 小时。
 	StaleAfter time.Duration `json:",default=24h"`
 	// SweepInterval 扫描超时任务与过期导出文件的间隔，默认 10 分钟。
@@ -157,6 +172,14 @@ func (c ExportConfig) EffectiveBatchSize() int {
 		return 1000
 	}
 	return c.BatchSize
+}
+
+// EffectiveMaxConcurrent 返回导出任务并发上限，非法值回落到 5。
+func (c ExportConfig) EffectiveMaxConcurrent() int {
+	if c.MaxConcurrent <= 0 {
+		return 5
+	}
+	return c.MaxConcurrent
 }
 
 // EffectiveStaleAfter 返回任务超时阈值，非法值回落到 24 小时。

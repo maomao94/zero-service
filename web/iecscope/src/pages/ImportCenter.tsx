@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Select, Space, Tag, Upload, message } from 'antd'
+import { Alert, Button, Card, Modal, Select, Space, Tag, Upload, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { DownloadOutlined, FileExcelOutlined, ReloadOutlined, UploadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, FileExcelOutlined, ReloadOutlined, StopOutlined, UploadOutlined } from '@ant-design/icons'
 import { invoke, requestFileDownloadUrl, triggerFileDownload, uploadFile } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatDisplayTime, formatDurationMs } from '../lib/format'
@@ -9,7 +9,7 @@ import { syncServerClock } from '../lib/serverClock'
 import { CopyableText, EllipsisText, ResizableTable, StatusTag, TaskProgress, TaskSpinner } from '../components'
 import type { StatusTone } from '../components'
 import { ImportTaskStatus, LedgerType, resolveImportTaskStatus, resolveLedgerType } from '../types'
-import type { CreateImportTaskRes, ImportTaskItem, ListImportTasksRes } from '../types'
+import type { CreateImportTaskRes, ImportTaskItem, ListImportTasksRes, StopImportTaskRes } from '../types'
 
 interface Props {
   settings: Settings
@@ -18,6 +18,15 @@ interface Props {
 }
 
 const TEMPLATE_BASE = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}templates/`
+const IMPORT_TASK_STATUS_OPTIONS = [
+  { label: '全部状态', value: ImportTaskStatus.UNSPECIFIED },
+  { label: '待处理', value: ImportTaskStatus.PENDING },
+  { label: '导入中', value: ImportTaskStatus.RUNNING },
+  { label: '成功', value: ImportTaskStatus.SUCCEEDED },
+  { label: '失败', value: ImportTaskStatus.FAILED },
+  { label: '已停止', value: ImportTaskStatus.STOPPED },
+]
+
 // 上传票据需覆盖异步导入任务排队时长（默认 StaleAfter 24h），按临时文件保留期申请 7 天。
 const IMPORT_UPLOAD_TICKET_TTL_SECONDS = 7 * 24 * 60 * 60
 
@@ -48,6 +57,8 @@ function taskStatusMeta(value: ImportTaskStatus | string): { label: string; tone
       return { label: '成功', tone: 'success' }
     case ImportTaskStatus.FAILED:
       return { label: '失败', tone: 'danger' }
+    case ImportTaskStatus.STOPPED:
+      return { label: '已停止', tone: 'warning' }
     default:
       return { label: '未知', tone: 'neutral' }
   }
@@ -80,6 +91,7 @@ export function ImportCenterPage(props: Props) {
   const [submitting, setSubmitting] = useState(false)
 
   const [taskLedgerTypeFilter, setTaskLedgerTypeFilter] = useState<LedgerType>(LedgerType.UNSPECIFIED)
+  const [taskStatusFilter, setTaskStatusFilter] = useState<ImportTaskStatus>(ImportTaskStatus.UNSPECIFIED)
 
   const [items, setItems] = useState<ImportTaskItem[]>([])
   const [total, setTotal] = useState(0)
@@ -99,6 +111,7 @@ export function ImportCenterPage(props: Props) {
     nextSize = pageSize,
     silent = false,
     nextLedgerType = taskLedgerTypeFilter,
+    nextStatus = taskStatusFilter,
   ) {
     if (!silent) setLoading(true)
     try {
@@ -108,6 +121,9 @@ export function ImportCenterPage(props: Props) {
       }
       if (nextLedgerType !== LedgerType.UNSPECIFIED) {
         request.ledgerType = nextLedgerType
+      }
+      if (nextStatus !== ImportTaskStatus.UNSPECIFIED) {
+        request.statuses = [nextStatus]
       }
       const res = await invoke<ListImportTasksRes>(props.settings, 'iecscope.listImportTasks', request)
       const nextItems = res.items ?? []
@@ -136,12 +152,12 @@ export function ImportCenterPage(props: Props) {
         invoke<ListImportTasksRes>(props.settings, 'iecscope.listImportTasks', {
           pageNum: 1,
           pageSize: 1,
-          status: ImportTaskStatus.PENDING,
+          statuses: [ImportTaskStatus.PENDING],
         }),
         invoke<ListImportTasksRes>(props.settings, 'iecscope.listImportTasks', {
           pageNum: 1,
           pageSize: 1,
-          status: ImportTaskStatus.RUNNING,
+          statuses: [ImportTaskStatus.RUNNING],
         }),
       ])
       const pendingTotal = Number(pending.total ?? 0)
@@ -172,12 +188,18 @@ export function ImportCenterPage(props: Props) {
     }, 1000)
     return () => window.clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shouldPollTasks, pageNum, pageSize, taskLedgerTypeFilter])
+  }, [shouldPollTasks, pageNum, pageSize, taskLedgerTypeFilter, taskStatusFilter])
 
   function handleTaskLedgerTypeFilterChange(value: LedgerType) {
     setTaskLedgerTypeFilter(value)
     setPageNum(1)
-    void loadTasks(1, pageSize, false, value)
+    void loadTasks(1, pageSize, false, value, taskStatusFilter)
+  }
+
+  function handleTaskStatusFilterChange(value: ImportTaskStatus) {
+    setTaskStatusFilter(value)
+    setPageNum(1)
+    void loadTasks(1, pageSize, false, taskLedgerTypeFilter, value)
   }
 
   async function handleSubmitImport() {
@@ -198,8 +220,9 @@ export function ImportCenterPage(props: Props) {
       syncServerClock(props.settings.baseUrl, created.task?.createTime)
       setSelectedFile(null)
       setTaskLedgerTypeFilter(LedgerType.UNSPECIFIED)
+      setTaskStatusFilter(ImportTaskStatus.UNSPECIFIED)
       setHasGlobalActiveTask(true)
-      await loadTasks(1, pageSize, true, LedgerType.UNSPECIFIED)
+      await loadTasks(1, pageSize, true, LedgerType.UNSPECIFIED, ImportTaskStatus.UNSPECIFIED)
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
       props.onError(msg)
@@ -207,6 +230,38 @@ export function ImportCenterPage(props: Props) {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function confirmStopTask(task: ImportTaskItem) {
+    Modal.confirm({
+      title: '确认停止导入任务',
+      content: `确定要停止导入任务 ${task.id} 吗？停止后已提交批次保留，未处理数据不再导入。`,
+      okText: '停止',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          const res = await invoke<StopImportTaskRes>(props.settings, 'iecscope.stopImportTask', { id: task.id })
+          const status = resolveImportTaskStatus(res.task?.status)
+          if (status === ImportTaskStatus.STOPPED) {
+            message.success('导入任务已停止')
+          } else if (status === ImportTaskStatus.SUCCEEDED) {
+            message.info('任务在停止前已完成')
+          } else if (status === ImportTaskStatus.PENDING || status === ImportTaskStatus.RUNNING) {
+            message.success('停止请求已发送')
+          } else {
+            message.info('任务在停止前已结束')
+          }
+          props.onError('')
+          await loadTasks(pageNum, pageSize, true)
+          await refreshGlobalActiveTask()
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          props.onError(msg)
+          message.error(`停止导入任务失败：${msg}`)
+        }
+      },
+    })
   }
 
   async function handleDownloadFile(relPath: string, label: string, fileName?: string) {
@@ -322,6 +377,16 @@ export function ImportCenterPage(props: Props) {
             />
           )
         }
+        if (status === ImportTaskStatus.STOPPED) {
+          return (
+            <TaskProgress
+              percent={100}
+              label="已停止"
+              status="warning"
+              meta={`已停止 · 已处理 ${processed} 行`}
+            />
+          )
+        }
         return '-'
       },
     },
@@ -417,6 +482,27 @@ export function ImportCenterPage(props: Props) {
         return formatDurationMs(value)
       },
     },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 80,
+      fixed: 'right',
+      render: (_, task) => {
+        const status = resolveImportTaskStatus(task.status)
+        if (status !== ImportTaskStatus.PENDING && status !== ImportTaskStatus.RUNNING) return '-'
+        return (
+          <Button
+            type="link"
+            size="small"
+            danger
+            icon={<StopOutlined />}
+            onClick={() => confirmStopTask(task)}
+          >
+            停止
+          </Button>
+        )
+      },
+    },
   ]
 
   return (
@@ -487,7 +573,7 @@ export function ImportCenterPage(props: Props) {
             type="info"
             showIcon
             message="流程说明"
-            description="第一步将文件上传至网关文件服务，第二步由 iecscope 后台统一下载归档到共享卷、按批校验并刷新关系库；单行校验失败会跳过并计入校验忽略，可下载问题明细文件。任务创建后可离开本页，列表自动刷新状态与进度。"
+            description="第一步将文件上传至网关文件服务，第二步由 iecscope 后台统一下载归档到共享卷、按批校验并刷新关系库；单行校验失败会跳过并计入校验忽略，可下载问题明细文件。导入任务按单实例并发上限执行（默认 5 个），达到上限时创建会提示并发已满并记录失败原因，可先继续检查或整理台账文件，待并发空闲后再创建任务，无需反复提交；请勿同时导入多个超大文件，建议按场站拆分后分批导入；运行中任务可点击「停止」中止，已提交批次保留。任务创建后可离开本页，列表自动刷新状态与进度。"
           />
         </Space>
       </Card>
@@ -507,6 +593,14 @@ export function ImportCenterPage(props: Props) {
                 { label: '设备表台账', value: LedgerType.DEVICE },
                 { label: '点表台账', value: LedgerType.POINT },
               ]}
+            />
+            <span style={{ color: 'var(--text-2)' }}>状态：</span>
+            <Select
+              value={taskStatusFilter}
+              onChange={(value) => handleTaskStatusFilterChange(value as ImportTaskStatus)}
+              style={{ width: 130 }}
+              aria-label="导入状态筛选"
+              options={IMPORT_TASK_STATUS_OPTIONS}
             />
             <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadTasks(pageNum, pageSize, false)}>
               刷新

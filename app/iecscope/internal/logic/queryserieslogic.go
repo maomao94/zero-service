@@ -131,8 +131,8 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 			return nil, dbError(err)
 		}
-		if in.GetDownsample().GetFunc() == iecscope.AggregateFunc_AGG_FUNC_COUNT {
-			valueType = iecscope.PointValueType_POINT_VALUE_TYPE_INT
+		if in.GetDownsample().GetFunc() == AggregateFunc_AGG_FUNC_COUNT {
+			valueType = PointValueType_POINT_VALUE_TYPE_INT
 		}
 	}
 

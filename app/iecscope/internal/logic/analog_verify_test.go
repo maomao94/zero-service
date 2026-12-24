@@ -13,11 +13,11 @@ func TestAnalogStatsPointCount(t *testing.T) {
 
 	res, err := l.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{StationId: "330KV"},
-		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType: PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime: "2026-12-04 00:00:00",
 		EndTime:   "2026-12-05 00:00:00",
 		Interval:  "1h",
-		GroupBy:   iecscope.EnergyGroup_ENERGY_GROUP_STATION,
+		GroupBy:   EnergyGroup_ENERGY_GROUP_STATION,
 		PageSize:  50,
 	})
 	if err != nil {

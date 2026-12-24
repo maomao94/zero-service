@@ -191,6 +191,12 @@ func (s *IecScopeServer) ListImportTasks(ctx context.Context, in *iecscope.ListI
 	return l.ListImportTasks(in)
 }
 
+// 导入中心：停止正在执行的导入任务；通过 MQTT 广播按 taskId 路由到任务所属实例取消并清理临时文件。
+func (s *IecScopeServer) StopImportTask(ctx context.Context, in *iecscope.StopImportTaskReq) (*iecscope.StopImportTaskRes, error) {
+	l := logic.NewStopImportTaskLogic(ctx, s.svcCtx)
+	return l.StopImportTask(in)
+}
+
 // 下载中心：创建台账异步导出任务（分批查询关系库并流式写入共享卷文件），支持设备表台账与点表台账。
 func (s *IecScopeServer) CreateExportTask(ctx context.Context, in *iecscope.CreateExportTaskReq) (*iecscope.CreateExportTaskRes, error) {
 	l := logic.NewCreateExportTaskLogic(ctx, s.svcCtx)
@@ -201,6 +207,12 @@ func (s *IecScopeServer) CreateExportTask(ctx context.Context, in *iecscope.Crea
 func (s *IecScopeServer) ListExportTasks(ctx context.Context, in *iecscope.ListExportTasksReq) (*iecscope.ListExportTasksRes, error) {
 	l := logic.NewListExportTasksLogic(ctx, s.svcCtx)
 	return l.ListExportTasks(in)
+}
+
+// 下载中心：停止正在执行的导出任务；通过 MQTT 广播按 taskId 路由到任务所属实例取消并清理临时文件。
+func (s *IecScopeServer) StopExportTask(ctx context.Context, in *iecscope.StopExportTaskReq) (*iecscope.StopExportTaskRes, error) {
+	l := logic.NewStopExportTaskLogic(ctx, s.svcCtx)
+	return l.StopExportTask(in)
 }
 
 // 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。

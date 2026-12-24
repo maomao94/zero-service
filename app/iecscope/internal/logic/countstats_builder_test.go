@@ -1,11 +1,11 @@
 package logic
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
-	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
 )
@@ -13,30 +13,30 @@ import (
 func TestCountStatsQuerySpec(t *testing.T) {
 	tests := []struct {
 		name       string
-		group      iecscope.EnergyGroup
+		group      EnergyGroup
 		partitions []string
 		fragments  []string
 	}{
 		{
 			name:      "none",
-			group:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+			group:     EnergyGroup_ENERGY_GROUP_NONE,
 			fragments: []string{"_wstart AS `ts`", "COUNT(*) AS `cnt`"},
 		},
 		{
 			name:       "station",
-			group:      iecscope.EnergyGroup_ENERGY_GROUP_STATION,
+			group:      EnergyGroup_ENERGY_GROUP_STATION,
 			partitions: []string{"tag_station"},
 			fragments:  []string{"`tag_station` AS `station_id`"},
 		},
 		{
 			name:       "link",
-			group:      iecscope.EnergyGroup_ENERGY_GROUP_LINK,
+			group:      EnergyGroup_ENERGY_GROUP_LINK,
 			partitions: []string{"tag_station", "tag_link_id"},
 			fragments:  []string{"`tag_station` AS `station_id`", "`tag_link_id` AS `link_id`"},
 		},
 		{
 			name:       "point",
-			group:      iecscope.EnergyGroup_ENERGY_GROUP_POINT,
+			group:      EnergyGroup_ENERGY_GROUP_POINT,
 			partitions: []string{"tag_point_id", "tag_station", "tag_link_id"},
 			fragments: []string{
 				"`tag_point_id` AS `point_id`",
@@ -46,7 +46,7 @@ func TestCountStatsQuerySpec(t *testing.T) {
 		},
 		{
 			name:       "device",
-			group:      iecscope.EnergyGroup_ENERGY_GROUP_DEVICE,
+			group:      EnergyGroup_ENERGY_GROUP_DEVICE,
 			partitions: []string{"tag_station", "tag_device_id"},
 			fragments:  []string{"`tag_station` AS `station_id`", "`tag_device_id` AS `device_id`"},
 		},
@@ -75,28 +75,28 @@ func TestCountStatsQuerySpec(t *testing.T) {
 
 func TestCountStatsWindowClause(t *testing.T) {
 	tests := []struct {
-		group       iecscope.EnergyGroup
+		group       EnergyGroup
 		partitionBy string
 	}{
-		{group: iecscope.EnergyGroup_ENERGY_GROUP_NONE},
-		{group: iecscope.EnergyGroup_ENERGY_GROUP_STATION, partitionBy: "PARTITION BY tag_station"},
-		{group: iecscope.EnergyGroup_ENERGY_GROUP_LINK, partitionBy: "PARTITION BY tag_station, tag_link_id"},
-		{group: iecscope.EnergyGroup_ENERGY_GROUP_POINT, partitionBy: "PARTITION BY tag_point_id, tag_station, tag_link_id"},
-		{group: iecscope.EnergyGroup_ENERGY_GROUP_DEVICE, partitionBy: "PARTITION BY tag_station, tag_device_id"},
+		{group: EnergyGroup_ENERGY_GROUP_NONE},
+		{group: EnergyGroup_ENERGY_GROUP_STATION, partitionBy: "PARTITION BY tag_station"},
+		{group: EnergyGroup_ENERGY_GROUP_LINK, partitionBy: "PARTITION BY tag_station, tag_link_id"},
+		{group: EnergyGroup_ENERGY_GROUP_POINT, partitionBy: "PARTITION BY tag_point_id, tag_station, tag_link_id"},
+		{group: EnergyGroup_ENERGY_GROUP_DEVICE, partitionBy: "PARTITION BY tag_station, tag_device_id"},
 	}
 	granularities := []struct {
-		granularity iecscope.TimeGranularity
+		granularity TimeGranularity
 		want        string
 	}{
-		{granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR, want: "INTERVAL(1h)"},
-		{granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY, want: tsdbx.DayIntervalClause()},
-		{granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH, want: "INTERVAL(1n)"},
-		{granularity: iecscope.TimeGranularity_TIME_GRANULARITY_YEAR, want: "INTERVAL(1y)"},
+		{granularity: TimeGranularity_TIME_GRANULARITY_HOUR, want: "INTERVAL(1h)"},
+		{granularity: TimeGranularity_TIME_GRANULARITY_DAY, want: tsdbx.DayIntervalClause()},
+		{granularity: TimeGranularity_TIME_GRANULARITY_MONTH, want: "INTERVAL(1n)"},
+		{granularity: TimeGranularity_TIME_GRANULARITY_YEAR, want: "INTERVAL(1y)"},
 	}
 
 	for _, tt := range tests {
 		for _, g := range granularities {
-			name := tt.group.String() + "/" + g.granularity.String()
+			name := fmt.Sprintf("%d/%d", tt.group, g.granularity)
 			t.Run(name, func(t *testing.T) {
 				spec := buildCountStatsQuerySpec(tt.group)
 				got := partitionClause(spec.partitionCols, countIntervalClause(g.granularity))

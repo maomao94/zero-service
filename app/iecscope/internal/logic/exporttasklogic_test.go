@@ -60,15 +60,15 @@ func TestCreateExportTaskRunsAsyncWithoutAppID(t *testing.T) {
 	}
 	ctx := authctx.WithUserID(context.Background(), "user-1")
 	res, err := NewCreateExportTaskLogic(ctx, svcCtx).CreateExportTask(&iecscope.CreateExportTaskReq{
-		LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE,
-		Format:     iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV,
+		LedgerType: LedgerType_LEDGER_TYPE_DEVICE,
+		Format:     LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV,
 	})
 	if err != nil {
 		t.Fatalf("CreateExportTask: %v", err)
 	}
 	task := res.GetTask()
-	if task.GetId() == "" || task.GetLedgerType() != iecscope.LedgerType_LEDGER_TYPE_DEVICE ||
-		task.GetFormat() != iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV ||
+	if task.GetId() == "" || task.GetLedgerType() != LedgerType_LEDGER_TYPE_DEVICE ||
+		task.GetFormat() != LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV ||
 		!strings.Contains(task.GetFileName(), "设备表台账") || !strings.HasSuffix(task.GetFileName(), ".csv") {
 		t.Fatalf("created task = %+v", task)
 	}
@@ -107,14 +107,39 @@ func TestCreateExportTaskRunsAsyncWithoutAppID(t *testing.T) {
 	t.Fatal("export task not finished before timeout")
 }
 
+func TestCreateExportTaskRejectsWhenPoolFull(t *testing.T) {
+	svcCtx, store := newExportLogicTestContext(t)
+	for _, id := range []string{"hold-1", "hold-2", "hold-3", "hold-4", "hold-5"} {
+		if err := svcCtx.ExportManager.Start(id, func(ctx context.Context) {
+			<-ctx.Done()
+		}); err != nil {
+			t.Fatalf("occupy export pool %s: %v", id, err)
+		}
+	}
+	_, err := NewCreateExportTaskLogic(context.Background(), svcCtx).CreateExportTask(&iecscope.CreateExportTaskReq{
+		LedgerType: LedgerType_LEDGER_TYPE_DEVICE,
+		Format:     LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV,
+	})
+	if !errx.IsErrorByPbCode(err, extproto.Code__1_00_BIZ) || !strings.Contains(err.Error(), "并发数已达上限（5 个）") {
+		t.Fatalf("pool full err = %v", err)
+	}
+	tasks, total, listErr := store.List(context.Background(), model.ExportTaskFilter{}, 1, 10)
+	if listErr != nil || total != 1 || len(tasks) != 1 {
+		t.Fatalf("failed task list = (%+v,%d,%v)", tasks, total, listErr)
+	}
+	if tasks[0].Status != model.ExportTaskStatusFailed || !strings.Contains(tasks[0].ErrorMessage.String, "并发数已达上限（5 个）") {
+		t.Fatalf("pool full task = %+v", tasks[0])
+	}
+}
+
 func TestExportFormatFromPbDefaultsToCSV(t *testing.T) {
 	cases := []struct {
-		value iecscope.LedgerExportFormat
+		value LedgerExportFormat
 		want  string
 	}{
-		{iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED, model.ExportFormatCSV},
-		{iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV, model.ExportFormatCSV},
-		{iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX, model.ExportFormatXLSX},
+		{LedgerExportFormat_LEDGER_EXPORT_FORMAT_UNSPECIFIED, model.ExportFormatCSV},
+		{LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV, model.ExportFormatCSV},
+		{LedgerExportFormat_LEDGER_EXPORT_FORMAT_XLSX, model.ExportFormatXLSX},
 	}
 	for _, tc := range cases {
 		got, ok := exportFormatFromPb(tc.value)
@@ -122,7 +147,7 @@ func TestExportFormatFromPbDefaultsToCSV(t *testing.T) {
 			t.Fatalf("exportFormatFromPb(%v) = (%q, %v), want (%q, true)", tc.value, got, ok, tc.want)
 		}
 	}
-	if got, ok := exportFormatFromPb(iecscope.LedgerExportFormat(99)); ok || got != "" {
+	if got, ok := exportFormatFromPb(LedgerExportFormat("invalid")); ok || got != "" {
 		t.Fatalf("exportFormatFromPb(invalid) = (%q, %v), want (\"\", false)", got, ok)
 	}
 }
@@ -142,28 +167,28 @@ func TestCreateExportTaskValidation(t *testing.T) {
 		},
 		{
 			name: "invalid ledger type",
-			req:  &iecscope.CreateExportTaskReq{LedgerType: iecscope.LedgerType(99)},
+			req:  &iecscope.CreateExportTaskReq{LedgerType: "invalid"},
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},
 		{
 			name: "invalid format",
-			req:  &iecscope.CreateExportTaskReq{LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE, Format: iecscope.LedgerExportFormat(99)},
+			req:  &iecscope.CreateExportTaskReq{LedgerType: LedgerType_LEDGER_TYPE_DEVICE, Format: "invalid"},
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},
 		{
 			name: "point export missing station",
 			req: &iecscope.CreateExportTaskReq{
-				LedgerType: iecscope.LedgerType_LEDGER_TYPE_POINT,
+				LedgerType: LedgerType_LEDGER_TYPE_POINT,
 			},
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},
 		{
 			name: "invalid filter point type",
 			req: &iecscope.CreateExportTaskReq{
-				LedgerType: iecscope.LedgerType_LEDGER_TYPE_POINT,
+				LedgerType: LedgerType_LEDGER_TYPE_POINT,
 				Filter: &iecscope.ExportFilter{
 					StationId:  "S1",
-					PointTypes: []iecscope.PointType{iecscope.PointType(99)},
+					PointTypes: []PointType{PointType(99)},
 				},
 			},
 			code: extproto.Code__1_00_PARAM_INVALID,
@@ -191,8 +216,8 @@ func TestCreateExportTaskAppliesFilter(t *testing.T) {
 	}
 	ctx := authctx.WithUserID(context.Background(), "user-1")
 	res, err := NewCreateExportTaskLogic(ctx, svcCtx).CreateExportTask(&iecscope.CreateExportTaskReq{
-		LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE,
-		Format:     iecscope.LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV,
+		LedgerType: LedgerType_LEDGER_TYPE_DEVICE,
+		Format:     LedgerExportFormat_LEDGER_EXPORT_FORMAT_CSV,
 		Filter: &iecscope.ExportFilter{
 			StationId: "S1",
 			Keyword:   "变压器",
@@ -238,8 +263,8 @@ func TestListExportTasksFilterAndPagination(t *testing.T) {
 	pointSucceeded, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{
 		PageSize:   10,
 		PageNum:    1,
-		LedgerType: iecscope.LedgerType_LEDGER_TYPE_POINT,
-		Status:     iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_SUCCEEDED,
+		LedgerType: LedgerType_LEDGER_TYPE_POINT,
+		Statuses:   []string{model.ExportTaskStatusSucceeded},
 	})
 	if err != nil {
 		t.Fatalf("ListExportTasks point succeeded: %v", err)
@@ -248,13 +273,28 @@ func TestListExportTasksFilterAndPagination(t *testing.T) {
 		t.Fatalf("point succeeded items = %+v", pointSucceeded.GetItems())
 	}
 	expired, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{
-		Status: iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_EXPIRED,
+		Statuses: []string{model.ExportTaskStatusExpired},
 	})
 	if err != nil {
 		t.Fatalf("ListExportTasks expired: %v", err)
 	}
-	if len(expired.GetItems()) != 1 || expired.GetItems()[0].GetStatus() != iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_EXPIRED {
+	if len(expired.GetItems()) != 1 || expired.GetItems()[0].GetStatus() != model.ExportTaskStatusExpired {
 		t.Fatalf("expired items = %+v", expired.GetItems())
+	}
+	multi, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{
+		Statuses: []string{model.ExportTaskStatusSucceeded, model.ExportTaskStatusExpired},
+	})
+	if err != nil {
+		t.Fatalf("ListExportTasks statuses: %v", err)
+	}
+	if multi.GetTotal() != 3 {
+		t.Fatalf("statuses total = %d, want 3", multi.GetTotal())
+	}
+	for _, item := range multi.GetItems() {
+		status := item.GetStatus()
+		if status != model.ExportTaskStatusSucceeded && status != model.ExportTaskStatusExpired {
+			t.Fatalf("unexpected status in multi filter: %v", status)
+		}
 	}
 	all, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{})
 	if err != nil {
@@ -269,10 +309,10 @@ func TestListExportTasksFilterAndPagination(t *testing.T) {
 		if item.GetFileName() == "d.xlsx" {
 			foundSucceededPath = item.GetFilePath() == "iecscope/tmp/exports/20261221/d.xlsx"
 		}
-		if item.GetStatus() == iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_FAILED && item.GetFilePath() != "" {
+		if item.GetStatus() == model.ExportTaskStatusFailed && item.GetFilePath() != "" {
 			t.Fatalf("failed task returned filePath: %+v", item)
 		}
-		if item.GetStatus() == iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_EXPIRED && item.GetFilePath() != "" {
+		if item.GetStatus() == model.ExportTaskStatusExpired && item.GetFilePath() != "" {
 			t.Fatalf("expired task returned filePath: %+v", item)
 		}
 	}
@@ -282,10 +322,12 @@ func TestListExportTasksFilterAndPagination(t *testing.T) {
 	if _, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{PageSize: 101}); err == nil {
 		t.Fatal("pageSize 101 should fail")
 	}
-	if _, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{Status: iecscope.ExportTaskStatus(99)}); err == nil {
-		t.Fatal("invalid status should fail")
-	}
-	if _, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{LedgerType: iecscope.LedgerType(99)}); err == nil {
+	if _, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{LedgerType: "invalid"}); err == nil {
 		t.Fatal("invalid ledgerType should fail")
+	}
+	if _, err := NewListExportTasksLogic(ctx, svcCtx).ListExportTasks(&iecscope.ListExportTasksReq{
+		Statuses: []string{"unknown"},
+	}); err == nil {
+		t.Fatal("invalid statuses should fail")
 	}
 }

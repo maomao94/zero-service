@@ -118,7 +118,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 			DeviceName:   pm.DeviceName,
 			PointName:    pm.PointName,
 			BusinessType: pm.BusinessType,
-			PointType:    iecscope.PointType(m.PointType),
+			PointType:    PointType(m.PointType),
 			EnablePush:   int32(m.EnablePush),
 			Description:  m.Description.String,
 			Ext1:         pm.Ext1,

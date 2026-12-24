@@ -3,7 +3,34 @@ package mqttx
 import (
 	"context"
 	"testing"
+
+	"github.com/zeromicro/go-zero/core/conf"
 )
+
+func TestMqttConfigQosDefaultsToOneAndKeepsExplicitValues(t *testing.T) {
+	var defaulted MqttConfig
+	if err := conf.LoadFromYamlBytes([]byte(`
+Broker:
+  - tcp://127.0.0.1:1883
+`), &defaulted); err != nil {
+		t.Fatalf("load default qos config: %v", err)
+	}
+	if defaulted.Qos != 1 {
+		t.Fatalf("defaulted qos = %d, want 1", defaulted.Qos)
+	}
+
+	var explicitZero MqttConfig
+	if err := conf.LoadFromYamlBytes([]byte(`
+Broker:
+  - tcp://127.0.0.1:1883
+Qos: 0
+`), &explicitZero); err != nil {
+		t.Fatalf("load explicit zero qos config: %v", err)
+	}
+	if explicitZero.Qos != 0 {
+		t.Fatalf("explicit qos = %d, want 0", explicitZero.Qos)
+	}
+}
 
 func TestAdjustConfigDefaults(t *testing.T) {
 	cfg := MqttConfig{}

@@ -486,7 +486,7 @@ func TestCompleteCoverage(t *testing.T) {
 
 	// 10. QueryLatest - 多种过滤组合
 	t.Run("QueryLatest_Combinations", func(t *testing.T) {
-		floatType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+		floatType := PointType_POINT_TYPE_MEASURED_FLOAT
 
 		// 只指定站点
 		byStation, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
@@ -686,7 +686,7 @@ func TestCompleteCoverage(t *testing.T) {
 
 	// 14. QueryPointStats - 不同排序方式的游标不能混用
 	t.Run("QueryPointStats_CursorOrderMismatch", func(t *testing.T) {
-		floatType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+		floatType := PointType_POINT_TYPE_MEASURED_FLOAT
 
 		// 获取按数据量排序的第一页
 		page1, err := NewQueryPointStatsLogic(ctx, svcCtx).QueryPointStats(&iecscope.QueryPointStatsReq{
@@ -694,7 +694,7 @@ func TestCompleteCoverage(t *testing.T) {
 			PointType: floatType,
 			StartTime: "2026-12-04 10:00:00",
 			EndTime:   "2026-12-04 12:00:00",
-			Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+			Order:     PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
 			PageSize:  2,
 		})
 		if err != nil {
@@ -710,7 +710,7 @@ func TestCompleteCoverage(t *testing.T) {
 			PointType: floatType,
 			StartTime: "2026-12-04 10:00:00",
 			EndTime:   "2026-12-04 12:00:00",
-			Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, // 切换排序
+			Order:     PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, // 切换排序
 			PageSize:  2,
 			PageToken: page1.GetNextPageToken(), // 使用前一种排序的游标
 		})
@@ -722,11 +722,11 @@ func TestCompleteCoverage(t *testing.T) {
 
 	// 15. QueryConsumption - 不同分组维度
 	t.Run("QueryConsumption_AllGroups", func(t *testing.T) {
-		groups := []iecscope.EnergyGroup{
-			iecscope.EnergyGroup_ENERGY_GROUP_NONE,
-			iecscope.EnergyGroup_ENERGY_GROUP_STATION,
-			iecscope.EnergyGroup_ENERGY_GROUP_LINK,
-			iecscope.EnergyGroup_ENERGY_GROUP_DEVICE,
+		groups := []EnergyGroup{
+			EnergyGroup_ENERGY_GROUP_NONE,
+			EnergyGroup_ENERGY_GROUP_STATION,
+			EnergyGroup_ENERGY_GROUP_LINK,
+			EnergyGroup_ENERGY_GROUP_DEVICE,
 		}
 
 		for _, group := range groups {
@@ -745,15 +745,15 @@ func TestCompleteCoverage(t *testing.T) {
 			// 验证分组字段
 			for _, sample := range res.GetSamples() {
 				switch group {
-				case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+				case EnergyGroup_ENERGY_GROUP_DEVICE:
 					if sample.GetDeviceId() == "" {
 						t.Fatalf("DEVICE 分组但 device_id 为空: %+v", sample)
 					}
-				case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+				case EnergyGroup_ENERGY_GROUP_LINK:
 					if sample.GetLinkId() == "" {
 						t.Fatalf("LINK 分组但 link_id 为空: %+v", sample)
 					}
-				case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+				case EnergyGroup_ENERGY_GROUP_STATION:
 					if sample.GetStationId() == "" {
 						t.Fatalf("STATION 分组但 station_id 为空: %+v", sample)
 					}
@@ -769,12 +769,12 @@ func TestCompleteCoverage(t *testing.T) {
 
 	// 16. QueryAnalogStats - 不同分组维度
 	t.Run("QueryAnalogStats_AllGroups", func(t *testing.T) {
-		floatType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
-		groups := []iecscope.EnergyGroup{
-			iecscope.EnergyGroup_ENERGY_GROUP_NONE,
-			iecscope.EnergyGroup_ENERGY_GROUP_STATION,
-			iecscope.EnergyGroup_ENERGY_GROUP_LINK,
-			iecscope.EnergyGroup_ENERGY_GROUP_DEVICE,
+		floatType := PointType_POINT_TYPE_MEASURED_FLOAT
+		groups := []EnergyGroup{
+			EnergyGroup_ENERGY_GROUP_NONE,
+			EnergyGroup_ENERGY_GROUP_STATION,
+			EnergyGroup_ENERGY_GROUP_LINK,
+			EnergyGroup_ENERGY_GROUP_DEVICE,
 		}
 
 		for _, group := range groups {
@@ -807,28 +807,28 @@ func TestCompleteCoverage(t *testing.T) {
 
 	// 17. QueryCountStats - 不同时间粒度
 	t.Run("QueryCountStats_AllGranularities", func(t *testing.T) {
-		floatType := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+		floatType := PointType_POINT_TYPE_MEASURED_FLOAT
 
 		testCases := []struct {
-			granularity iecscope.TimeGranularity
+			granularity TimeGranularity
 			startTime   string
 			endTime     string
 			expectMin   int // 预期最少有这么多桶
 		}{
 			{
-				granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
+				granularity: TimeGranularity_TIME_GRANULARITY_HOUR,
 				startTime:   "2026-12-04 10:00:00",
 				endTime:     "2026-12-04 12:00:00",
 				expectMin:   2,
 			},
 			{
-				granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
+				granularity: TimeGranularity_TIME_GRANULARITY_DAY,
 				startTime:   "2026-12-01 00:00:00",
 				endTime:     "2026-12-03 00:00:00",
 				expectMin:   2,
 			},
 			{
-				granularity: iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
+				granularity: TimeGranularity_TIME_GRANULARITY_MONTH,
 				startTime:   "2026-11-01 00:00:00",
 				endTime:     "2026-12-31 23:59:59",
 				expectMin:   2,
@@ -842,7 +842,7 @@ func TestCompleteCoverage(t *testing.T) {
 				StartTime:   tc.startTime,
 				EndTime:     tc.endTime,
 				Granularity: tc.granularity,
-				GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+				GroupBy:     EnergyGroup_ENERGY_GROUP_NONE,
 			})
 			if err != nil {
 				t.Fatalf("QueryCountStats(%v) failed: %v", tc.granularity, err)

@@ -47,8 +47,10 @@ const (
 	IecScope_ListDevices_FullMethodName              = "/iecscope.IecScope/ListDevices"
 	IecScope_CreateImportTask_FullMethodName         = "/iecscope.IecScope/CreateImportTask"
 	IecScope_ListImportTasks_FullMethodName          = "/iecscope.IecScope/ListImportTasks"
+	IecScope_StopImportTask_FullMethodName           = "/iecscope.IecScope/StopImportTask"
 	IecScope_CreateExportTask_FullMethodName         = "/iecscope.IecScope/CreateExportTask"
 	IecScope_ListExportTasks_FullMethodName          = "/iecscope.IecScope/ListExportTasks"
+	IecScope_StopExportTask_FullMethodName           = "/iecscope.IecScope/StopExportTask"
 	IecScope_ListTables_FullMethodName               = "/iecscope.IecScope/ListTables"
 	IecScope_DescribeTable_FullMethodName            = "/iecscope.IecScope/DescribeTable"
 	IecScope_GetStorageStats_FullMethodName          = "/iecscope.IecScope/GetStorageStats"
@@ -148,10 +150,14 @@ type IecScopeClient interface {
 	CreateImportTask(ctx context.Context, in *CreateImportTaskReq, opts ...grpc.CallOption) (*CreateImportTaskRes, error)
 	// 导入中心：分页查询台账导入任务状态与导入结果。
 	ListImportTasks(ctx context.Context, in *ListImportTasksReq, opts ...grpc.CallOption) (*ListImportTasksRes, error)
+	// 导入中心：停止正在执行的导入任务；通过 MQTT 广播按 taskId 路由到任务所属实例取消并清理临时文件。
+	StopImportTask(ctx context.Context, in *StopImportTaskReq, opts ...grpc.CallOption) (*StopImportTaskRes, error)
 	// 下载中心：创建台账异步导出任务（分批查询关系库并流式写入共享卷文件），支持设备表台账与点表台账。
 	CreateExportTask(ctx context.Context, in *CreateExportTaskReq, opts ...grpc.CallOption) (*CreateExportTaskRes, error)
 	// 下载中心：分页查询台账导出任务状态、进度与导出文件信息。
 	ListExportTasks(ctx context.Context, in *ListExportTasksReq, opts ...grpc.CallOption) (*ListExportTasksRes, error)
+	// 下载中心：停止正在执行的导出任务；通过 MQTT 广播按 taskId 路由到任务所属实例取消并清理临时文件。
+	StopExportTask(ctx context.Context, in *StopExportTaskReq, opts ...grpc.CallOption) (*StopExportTaskRes, error)
 	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 	// 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
 	ListTables(ctx context.Context, in *ListTablesReq, opts ...grpc.CallOption) (*ListTablesRes, error)
@@ -489,6 +495,16 @@ func (c *iecScopeClient) ListImportTasks(ctx context.Context, in *ListImportTask
 	return out, nil
 }
 
+func (c *iecScopeClient) StopImportTask(ctx context.Context, in *StopImportTaskReq, opts ...grpc.CallOption) (*StopImportTaskRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StopImportTaskRes)
+	err := c.cc.Invoke(ctx, IecScope_StopImportTask_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecScopeClient) CreateExportTask(ctx context.Context, in *CreateExportTaskReq, opts ...grpc.CallOption) (*CreateExportTaskRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(CreateExportTaskRes)
@@ -503,6 +519,16 @@ func (c *iecScopeClient) ListExportTasks(ctx context.Context, in *ListExportTask
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListExportTasksRes)
 	err := c.cc.Invoke(ctx, IecScope_ListExportTasks_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) StopExportTask(ctx context.Context, in *StopExportTaskReq, opts ...grpc.CallOption) (*StopExportTaskRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StopExportTaskRes)
+	err := c.cc.Invoke(ctx, IecScope_StopExportTask_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -741,10 +767,14 @@ type IecScopeServer interface {
 	CreateImportTask(context.Context, *CreateImportTaskReq) (*CreateImportTaskRes, error)
 	// 导入中心：分页查询台账导入任务状态与导入结果。
 	ListImportTasks(context.Context, *ListImportTasksReq) (*ListImportTasksRes, error)
+	// 导入中心：停止正在执行的导入任务；通过 MQTT 广播按 taskId 路由到任务所属实例取消并清理临时文件。
+	StopImportTask(context.Context, *StopImportTaskReq) (*StopImportTaskRes, error)
 	// 下载中心：创建台账异步导出任务（分批查询关系库并流式写入共享卷文件），支持设备表台账与点表台账。
 	CreateExportTask(context.Context, *CreateExportTaskReq) (*CreateExportTaskRes, error)
 	// 下载中心：分页查询台账导出任务状态、进度与导出文件信息。
 	ListExportTasks(context.Context, *ListExportTasksReq) (*ListExportTasksRes, error)
+	// 下载中心：停止正在执行的导出任务；通过 MQTT 广播按 taskId 路由到任务所属实例取消并清理临时文件。
+	StopExportTask(context.Context, *StopExportTaskReq) (*StopExportTaskRes, error)
 	// 超表目录：只返回超表名、业务注释与列数，供 SQL 管理器对象树首屏使用。
 	// 数据来自代码内置超表定义（rawpoint.Schemas），不查询数据库，不代表库内实时表清单。
 	ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error)
@@ -886,11 +916,17 @@ func (UnimplementedIecScopeServer) CreateImportTask(context.Context, *CreateImpo
 func (UnimplementedIecScopeServer) ListImportTasks(context.Context, *ListImportTasksReq) (*ListImportTasksRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListImportTasks not implemented")
 }
+func (UnimplementedIecScopeServer) StopImportTask(context.Context, *StopImportTaskReq) (*StopImportTaskRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method StopImportTask not implemented")
+}
 func (UnimplementedIecScopeServer) CreateExportTask(context.Context, *CreateExportTaskReq) (*CreateExportTaskRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateExportTask not implemented")
 }
 func (UnimplementedIecScopeServer) ListExportTasks(context.Context, *ListExportTasksReq) (*ListExportTasksRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListExportTasks not implemented")
+}
+func (UnimplementedIecScopeServer) StopExportTask(context.Context, *StopExportTaskReq) (*StopExportTaskRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method StopExportTask not implemented")
 }
 func (UnimplementedIecScopeServer) ListTables(context.Context, *ListTablesReq) (*ListTablesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListTables not implemented")
@@ -1462,6 +1498,24 @@ func _IecScope_ListImportTasks_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_StopImportTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopImportTaskReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).StopImportTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_StopImportTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).StopImportTask(ctx, req.(*StopImportTaskReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecScope_CreateExportTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CreateExportTaskReq)
 	if err := dec(in); err != nil {
@@ -1494,6 +1548,24 @@ func _IecScope_ListExportTasks_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).ListExportTasks(ctx, req.(*ListExportTasksReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_StopExportTask_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopExportTaskReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).StopExportTask(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_StopExportTask_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).StopExportTask(ctx, req.(*StopExportTaskReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1888,12 +1960,20 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IecScope_ListImportTasks_Handler,
 		},
 		{
+			MethodName: "StopImportTask",
+			Handler:    _IecScope_StopImportTask_Handler,
+		},
+		{
 			MethodName: "CreateExportTask",
 			Handler:    _IecScope_CreateExportTask_Handler,
 		},
 		{
 			MethodName: "ListExportTasks",
 			Handler:    _IecScope_ListExportTasks_Handler,
+		},
+		{
+			MethodName: "StopExportTask",
+			Handler:    _IecScope_StopExportTask_Handler,
 		},
 		{
 			MethodName: "ListTables",

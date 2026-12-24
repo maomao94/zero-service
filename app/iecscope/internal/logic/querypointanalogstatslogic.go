@@ -71,7 +71,7 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 		return nil, err
 	}
 	// 点位级接口固定 POINT 分组，校验窗口数量上限。
-	if err := validateStatsWindows(start, end, interval, iecscope.EnergyGroup_ENERGY_GROUP_POINT, len(filter.pointIDs)); err != nil {
+	if err := validateStatsWindows(start, end, interval, EnergyGroup_ENERGY_GROUP_POINT, len(filter.pointIDs)); err != nil {
 		return nil, err
 	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)

@@ -94,7 +94,7 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Skip("站点下没有点位")
 	}
 	first := points.GetItems()[0]
-	floatPt := iecscope.PointType_POINT_TYPE_MEASURED_FLOAT
+	floatPt := PointType_POINT_TYPE_MEASURED_FLOAT
 	t.Logf("point=%s", first.GetPointId())
 
 	latest, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
@@ -164,11 +164,11 @@ func TestIntegrationQueries(t *testing.T) {
 
 	analog, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType: PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime: start,
 		EndTime:   end,
 		Interval:  "1h",
-		GroupBy:   iecscope.EnergyGroup_ENERGY_GROUP_STATION,
+		GroupBy:   EnergyGroup_ENERGY_GROUP_STATION,
 		PageSize:  10,
 	})
 	if err != nil {
@@ -178,11 +178,11 @@ func TestIntegrationQueries(t *testing.T) {
 
 	countStats, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType:   PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime:   start,
 		EndTime:     end,
-		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
-		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_STATION,
+		Granularity: TimeGranularity_TIME_GRANULARITY_DAY,
+		GroupBy:     EnergyGroup_ENERGY_GROUP_STATION,
 	})
 	if err != nil {
 		t.Fatalf("QueryCountStats: %v", err)
@@ -191,11 +191,11 @@ func TestIntegrationQueries(t *testing.T) {
 
 	countNone, err := NewQueryCountStatsLogic(ctx, svcCtx).QueryCountStats(&iecscope.QueryCountStatsReq{
 		Scope:       &iecscope.Scope{StationId: station.GetStationId()},
-		PointType:   iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType:   PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime:   start,
 		EndTime:     end,
-		Granularity: iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
-		GroupBy:     iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+		Granularity: TimeGranularity_TIME_GRANULARITY_HOUR,
+		GroupBy:     EnergyGroup_ENERGY_GROUP_NONE,
 	})
 	if err != nil {
 		t.Fatalf("QueryCountStats none: %v", err)
@@ -225,7 +225,7 @@ func TestIntegrationQueries(t *testing.T) {
 				PageSize:  10,
 				Downsample: &iecscope.Downsample{
 					Interval: "1h",
-					Func:     iecscope.AggregateFunc_AGG_FUNC_AVG,
+					Func:     AggregateFunc_AGG_FUNC_AVG,
 				},
 			})
 			if err != nil {
@@ -283,7 +283,7 @@ func TestIntegrationQueries(t *testing.T) {
 			PageSize:  10,
 			Downsample: &iecscope.Downsample{
 				Interval: "1h",
-				Func:     iecscope.AggregateFunc_AGG_FUNC_AVG,
+				Func:     AggregateFunc_AGG_FUNC_AVG,
 			},
 		})
 		if err != nil {
@@ -297,7 +297,7 @@ func TestIntegrationQueries(t *testing.T) {
 		PointType: floatPt,
 		StartTime: start,
 		EndTime:   end,
-		Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+		Order:     PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
 		PageSize:  3,
 	})
 	if err != nil {
@@ -311,7 +311,7 @@ func TestIntegrationQueries(t *testing.T) {
 		StartTime:    start,
 		EndTime:      end,
 		LastTsBefore: end,
-		Order:        iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+		Order:        PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
 		PageSize:     3,
 	})
 	if err != nil {
@@ -321,11 +321,11 @@ func TestIntegrationQueries(t *testing.T) {
 
 	analogByLink, err := NewQueryAnalogStatsLogic(ctx, svcCtx).QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
 		Scope:     &iecscope.Scope{StationId: station.GetStationId()},
-		PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType: PointType_POINT_TYPE_MEASURED_FLOAT,
 		StartTime: start,
 		EndTime:   end,
 		Interval:  "24h",
-		GroupBy:   iecscope.EnergyGroup_ENERGY_GROUP_LINK,
+		GroupBy:   EnergyGroup_ENERGY_GROUP_LINK,
 		PageSize:  10,
 	})
 	if err != nil {
@@ -339,7 +339,7 @@ func TestIntegrationQueries(t *testing.T) {
 		StartTime: start,
 		EndTime:   end,
 		Interval:  "1h",
-		GroupBy:   iecscope.EnergyGroup_ENERGY_GROUP_NONE,
+		GroupBy:   EnergyGroup_ENERGY_GROUP_NONE,
 		PageSize:  10,
 	})
 	if err != nil {
@@ -359,7 +359,7 @@ func TestIntegrationQueries(t *testing.T) {
 	if len(raw.GetRows()) != 1 || len(raw.GetColumns()) != 1 {
 		t.Fatalf("QueryRaw rows=%d columns=%d", len(raw.GetRows()), len(raw.GetColumns()))
 	}
-	if raw.GetColumns()[0].GetType() != iecscope.RawColumnType_RAW_COLUMN_TYPE_BIGINT {
+	if raw.GetColumns()[0].GetType() != RawColumnType_RAW_COLUMN_TYPE_BIGINT {
 		t.Fatalf("QueryRaw column type = %v", raw.GetColumns()[0].GetType())
 	}
 	t.Logf("raw columns=%v rows=%v elapsed=%dms", raw.GetColumns(), raw.GetRows(), raw.GetElapsedMs())

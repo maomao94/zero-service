@@ -14,7 +14,7 @@ func TestQuerySeriesRejectsUnknownPointType(t *testing.T) {
 	svcCtx := &svc.ServiceContext{}
 	_, err := NewQuerySeriesLogic(context.Background(), svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
 		PointId:   "h1_1_1",
-		PointType: iecscope.PointType_POINT_TYPE_UNKNOWN,
+		PointType: PointType_POINT_TYPE_UNKNOWN,
 	})
 	if err == nil {
 		t.Fatal("pointType=UNKNOWN 应返回参数错误")
