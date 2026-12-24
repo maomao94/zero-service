@@ -3,6 +3,7 @@ package exporter
 import (
 	"database/sql"
 	"strconv"
+	"strings"
 
 	"zero-service/app/iecscope/internal/importer"
 	"zero-service/common/iec104/dictionary"
@@ -38,8 +39,9 @@ func pointExportRow(mapping model.IecDevicePointMapping) []string {
 		mapping.LinkKey,
 		strconv.Itoa(mapping.Coa),
 		strconv.Itoa(mapping.Ioa),
-		mapping.DeviceId,
 		mapping.PointName.String,
+		mapping.DeviceId,
+		deviceNameForExport(mapping),
 		mapping.BusinessType,
 		pointTypeExportText(mapping.PointType),
 		enablePushExportText(mapping.EnablePush),
@@ -51,6 +53,13 @@ func pointExportRow(mapping model.IecDevicePointMapping) []string {
 		nullableText(mapping.Ext5),
 		mapping.DeptCode,
 	}
+}
+
+func deviceNameForExport(mapping model.IecDevicePointMapping) string {
+	if !mapping.HasDeviceConfigured() || mapping.Device == nil {
+		return ""
+	}
+	return strings.TrimSpace(mapping.Device.DeviceName)
 }
 
 func nullableText(value sql.NullString) string {

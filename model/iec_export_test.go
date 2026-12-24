@@ -80,22 +80,34 @@ func TestStreamExportUsesBusinessOrderCursorBatches(t *testing.T) {
 		{Station: "S1", LinkKey: linkB, LinkID: util.LinkIDFromKey(linkB), Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
 		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 2, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
 		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 10, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
-		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 2, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
+		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 2, DeviceID: "D2", BusinessType: "__unassigned__"},
 	}
 	if _, _, err := pointStore.ImportPointMappings(ctx, seedPoints, "seed", nil); err != nil {
 		t.Fatalf("seed points: %v", err)
 	}
 
 	var pointKeys []string
+	var pointDeviceNames []string
 	var pointBatches []int
 	if err := pointStore.StreamExport(ctx, ExportFilter{}, 2, func(rows []IecDevicePointMapping) error {
 		pointBatches = append(pointBatches, len(rows))
 		for _, row := range rows {
 			pointKeys = append(pointKeys, fmt.Sprintf("%s/%s/%d/%d/%s", row.Station, row.LinkKey, row.Coa, row.Ioa, row.BusinessType))
+			name := ""
+			if row.Device != nil {
+				name = row.Device.DeviceName
+			}
+			pointDeviceNames = append(pointDeviceNames, name)
 		}
 		return nil
 	}); err != nil {
 		t.Fatalf("StreamExport points: %v", err)
+	}
+	wantPointNames := []string{
+		"设备2", "", "", "", "",
+	}
+	if got, want := strings.Join(pointDeviceNames, ","), strings.Join(wantPointNames, ","); got != want {
+		t.Fatalf("point export device names = %q, want %q", got, want)
 	}
 	wantPointKeys := []string{
 		"S1/link-a/1/2/__unassigned__",

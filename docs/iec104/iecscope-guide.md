@@ -1134,7 +1134,7 @@ INTERVAL(1n);
 3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `RUNNING` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
 
 - 设备台账必填列：`场站`、`设备ID`、`设备名称`；`机构编码` 选填。按 `(station, device_id)` upsert，软删除设备自动恢复。
-- 点表台账必填列：`场站`、`装置业务键`、`COA`、`IOA`；可选列：`设备ID`、`点位名称`、`业务类型编码`、`点位类型`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`装置业务键` 对应的装置必须已在装置表 `iec_link` 中存在且归属同一场站（从站 IP/端口由装置表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型`/`允许推送` 留空保留已有值（新增默认 0/1）；`COA` 有效范围为 `1~65535`。
+- 点表台账必填列：`场站`、`装置业务键`、`COA`、`IOA`；可选列：`点位名称`、`设备ID`、`设备名称`、`业务类型编码`、`点位类型`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`装置业务键` 对应的装置必须已在装置表 `iec_link` 中存在且归属同一场站（从站 IP/端口由装置表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型`/`允许推送` 留空保留已有值（新增默认 0/1）；`COA` 有效范围为 `1~65535`。`设备名称` 仅用于导出台账对照展示，导入时忽略该列，以 `设备ID` 关联设备台账为准。
 - 点表台账的业务类型编码（除 `__unassigned__` 外）必须在 `iec_business_type` 中已配置且启用；设备ID 非未分配时必须在同场站设备表中存在。
 - 支持 `.xlsx` 与 `.csv`（UTF-8 / GB18030），XLSX 使用 excelize 流式读取第一个工作表；下载后按行流式解析、每 500 行批量 upsert，不一次性载入整表行数据；同文件内重复业务键按最后一行覆盖并计入 `skipped`。
 - 单行解析失败或点表设备/业务类型校验失败会跳过该行并计入 `ignored`，问题行按模板列 + `行号` + `错误原因` 写入问题明细 `.xlsx`；任务成功后 `error_file_path` 为相对路径（如 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-error.xlsx`，无忽略行时为空），前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址，再访问返回的 `url` 下载。问题文件写入与 `opengtw` 相同的映射卷（顶层 `RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/imports`），部署时需给 `iecscope` 容器挂载与 `opengtw` `File.RootPath` 相同的宿主机目录。
@@ -1190,7 +1190,7 @@ INTERVAL(1n);
 2. 调用 `ListExportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED`）、`total`、`exported`、`file_size`、`file_path`、`expires_at`、`duration_ms`（处理耗时毫秒）与 `error_message`。`RUNNING` 时按批刷新 `exported`，轮询即可获取实时进度。
 3. 导出完成后 `file_path` 为相对路径（`iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），前端使用应用凭据调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址再下载（应用开启签名时按 v1 协议携带 `timestamp`、`nonce` 与 `X-Sign`）；opengtw `File.SharedDownloadPrefixes` 默认放行公共前缀 `iecscope/tmp/exports`、`iecscope/tmp/imports`。顶层 `RootPath` 与 `File.RootPath` 默认均为 `/opt/nfs`，需挂载同一宿主机卷。
 
-- 导出列与导入模板完全一致：设备表台账 4 列；点表台账 16 列（点位类型导出为可识别的中文名称，允许推送导出为 `是`/`否`）。设备点位映射只导出未软删除数据；支持按当前页面筛选条件导出，筛选条件持久化到任务表 `filter_json`，由后台分批查询时应用。
+- 导出列与导入模板完全一致：设备表台账 4 列；点表台账 17 列（设备名称仅在设备ID已分配且设备存在时回填，未分配或设备缺失留空；点位类型导出为可识别的中文名称，允许推送导出为 `是`/`否`）。设备点位映射只导出未软删除数据；支持按当前页面筛选条件导出，筛选条件持久化到任务表 `filter_json`，由后台分批查询时应用。
 - 导出采用主键游标分批查询（`Export.BatchSize` 默认 1000）并流式写文件，内存占用与总行数无关；CSV 带 UTF-8 BOM，XLSX 使用 excelize StreamWriter。行数上限 `Export.MaxRows` 默认 1000000，XLSX 另受单表 1048575 数据行限制（超出请改用 CSV）。
 - `Export.StaleAfter` 默认 24 小时、`Export.SweepInterval` 默认 10 分钟：周期扫描把超时未闭环任务置为失败，并清理超过 `Export.FileRetention`（默认 7 天）的导出文件，将任务置为 `EXPIRED`。
 - 关系库表 `iec_export_task` 在开发/测试模式启动时由 GORM 自动建表；生产部署前需先按模型创建该表。
