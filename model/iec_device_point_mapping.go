@@ -52,7 +52,7 @@ type IecDevicePointMapping struct {
 	// PointName 点位名称，通过点位维护接口（UpdatePointMapping）维护。
 	// 仅存关系库，不落时序库：改名属于常态，写快照会让同一份历史数据前后名称不一致。
 	PointName   sql.NullString `gorm:"column:point_name;size:128;comment:点位名称，监控平台维护" json:"point_name"`
-	EnablePush  int            `gorm:"column:enable_push;not null;default:1;comment:是否允许caller服务推送数据：0-不允许，1-允许" json:"enable_push"`
+	EnablePush  int            `gorm:"column:enable_push;not null;default:0;comment:是否允许caller服务推送数据：0-不允许，1-允许" json:"enable_push"`
 	Description sql.NullString `gorm:"column:description;size:256;default:'';comment:备注信息" json:"description"`
 	Ext1        sql.NullString `gorm:"column:ext_1;size:64;default:'';comment:扩展字段1，如：alarm, normal, control等，用于主题拆分" json:"ext_1"`
 	Ext2        sql.NullString `gorm:"column:ext_2;size:64;default:'';comment:扩展字段2" json:"ext_2"`
@@ -600,43 +600,28 @@ func (s *DevicePointMappingStore) ListLinkEndpoints(ctx context.Context, station
 
 // CreatePm 首次 ASDU 到达时创建点位映射。
 //
-// 调用方已确认该地址的映射不存在，这里直接入库并写入缓存。
-// 创建失败直接返回错误，本轮 ASDU 跳过，下次 ASDU 到达时重试。
+// 以传入 seed 为准只落库；link_id / point_id 推导、设备与业务类型未分配默认值由 BeforeCreate 统一处理。
+// 自动创建的点位按默认允许推送（enable_push=1）初始化，后续可人工关闭。
 func (s *DevicePointMappingStore) CreatePm(ctx context.Context, seed PointMappingSeed) (*IecDevicePointMapping, error) {
-	linkID := strings.TrimSpace(seed.LinkId)
-	linkKey := strings.TrimSpace(seed.LinkKey)
-	// link_id 由 link_key 派生；不再由 host/port 计算。
-	if linkID == "" && linkKey != "" {
-		linkID = util.LinkIDFromKey(linkKey)
-	}
-	if linkID == "" || !util.ValidLinkID(linkID) {
-		return nil, fmt.Errorf("invalid link_id %q (link_key %q)", linkID, linkKey)
-	}
-	pointID := strings.TrimSpace(seed.PointId)
-	if pointID == "" {
-		pointID = util.PointID(linkID, uint32(seed.Coa), int64(seed.Ioa))
-	}
-	if !util.ValidPointID(pointID) {
-		return nil, fmt.Errorf("invalid point_id %q (coa=%d ioa=%d)", pointID, seed.Coa, seed.Ioa)
-	}
-
 	mapping := &IecDevicePointMapping{
-		Station:      seed.Station,
-		LinkKey:      linkKey,
-		LinkId:       linkID,
-		PointId:      pointID,
-		Coa:          seed.Coa,
-		Ioa:          seed.Ioa,
-		DeviceId:     util.Unassigned,
-		BusinessType: util.Unassigned,
-		PointType:    seed.PointType,
-		EnablePush:   1,
+		Station:    seed.Station,
+		LinkKey:    seed.LinkKey,
+		LinkId:     seed.LinkId,
+		PointId:    seed.PointId,
+		Coa:        seed.Coa,
+		Ioa:        seed.Ioa,
+		PointType:  seed.PointType,
+		EnablePush: 1,
 	}
 	if err := s.db.WithContext(ctx).Create(mapping).Error; err != nil {
 		return nil, err
 	}
-	s.cacheSet(mapping)
 	return mapping, nil
+}
+
+// CachePointMapping 将已落库的点位映射写入本地缓存，供业务层在自动建点成功后预热缓存。
+func (s *DevicePointMappingStore) CachePointMapping(mapping *IecDevicePointMapping) {
+	s.cacheSet(mapping)
 }
 
 // FillPointTypeIfUnset 幂等回填点位类型：仅当库中 point_type=0 时更新为 pointType。
@@ -1027,7 +1012,7 @@ func effectivePointAssignment(row PointImportRow, current IecDevicePointMapping,
 	return pointType, enablePush
 }
 
-// newPointMappingRecord 使用 map 批量写入，避免 GORM 把 enable_push=0 当作零值替换成默认值 1。
+// newPointMappingRecord 使用 map 批量写入，确保 enable_push 显式写入调用方给定值（含 0）。
 func newPointMappingRecord(id string, now time.Time, operator string, row PointImportRow, pointID string, pointType, enablePush int) map[string]any {
 	return map[string]any{
 		"id":            id,

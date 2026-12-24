@@ -41,14 +41,17 @@ func TestCreatePmFillsAssignmentDefaults(t *testing.T) {
 	if mapping.BusinessType != util.Unassigned {
 		t.Fatalf("BusinessType = %q, want %q", mapping.BusinessType, util.Unassigned)
 	}
+	if mapping.EnablePush != 1 {
+		t.Fatalf("EnablePush = %d, want 1", mapping.EnablePush)
+	}
 
 	var got IecDevicePointMapping
 	if err := store.db.WithContext(ctx).Where("id = ?", mapping.Id).First(&got).Error; err != nil {
 		t.Fatalf("find mapping error = %v", err)
 	}
-	if got.DeviceId != util.Unassigned || got.BusinessType != util.Unassigned {
-		t.Fatalf("persisted defaults = (%q, %q), want (%q, %q)",
-			got.DeviceId, got.BusinessType, util.Unassigned, util.Unassigned)
+	if got.DeviceId != util.Unassigned || got.BusinessType != util.Unassigned || got.EnablePush != 1 {
+		t.Fatalf("persisted defaults = (%q, %q, enable_push=%d), want (%q, %q, 1)",
+			got.DeviceId, got.BusinessType, got.EnablePush, util.Unassigned, util.Unassigned)
 	}
 }
 
