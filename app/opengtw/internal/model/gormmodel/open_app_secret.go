@@ -7,10 +7,10 @@ import (
 	"zero-service/common/gormx"
 )
 
-// OpenAppSecret 开放平台应用密钥：Basic 密码保存摘要，签名密钥加密保存。
+// OpenAppSecret 开放平台应用密钥：按版本保留多条记录，Basic 密码保存摘要，签名密钥加密保存。
 type OpenAppSecret struct {
+	gormx.StringIDModel
 	gormx.TimeMixin
-	gormx.IDModel
 	AppId         string    `gorm:"column:app_id;type:varchar(40);index:idx_open_app_secret_app_status;comment:应用ID"`
 	SecretHash    string    `gorm:"column:secret_hash;type:char(64);comment:sha256(secret)"`
 	SignKeyCipher string    `gorm:"column:sign_key_cipher;type:text;comment:加密后的HMAC签名密钥"`
@@ -34,11 +34,12 @@ func (s *OpenAppSecretStore) Create(ctx context.Context, secret *OpenAppSecret) 
 
 // ListUsable 返回当前可用于鉴权的密钥：
 // status=1 生效中，status=2 且尚未到 expire_at（重置后的旧密钥保留窗口）。
+// 同一应用若因并发出现多条 status=1，由调用方按 id 倒序只取最新一条。
 func (s *OpenAppSecretStore) ListUsable(ctx context.Context, now time.Time) ([]OpenAppSecret, error) {
 	var secrets []OpenAppSecret
 	err := s.db.WithContext(ctx).
 		Where("status = ? OR (status = ? AND expire_at > ?)", 1, 2, now).
-		Order("id ASC").
+		Order("app_id ASC, id DESC").
 		Find(&secrets).Error
 	if err != nil {
 		return nil, err
@@ -46,8 +47,7 @@ func (s *OpenAppSecretStore) ListUsable(ctx context.Context, now time.Time) ([]O
 	return secrets, nil
 }
 
-// FindActiveByAppId 返回应用当前生效的密钥记录（status=1）。
-// 同一应用在重置窗口内可能同时存在 status=1 和 status=2 的记录，这里只取 status=1。
+// FindActiveByAppId 返回应用当前生效的密钥记录（status=1），多条时取最新一条。
 func (s *OpenAppSecretStore) FindActiveByAppId(ctx context.Context, appID string) (*OpenAppSecret, error) {
 	var secret OpenAppSecret
 	err := s.db.WithContext(ctx).
