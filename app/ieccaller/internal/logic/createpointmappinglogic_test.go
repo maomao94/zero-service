@@ -20,6 +20,7 @@ func TestCreatePointMappingValidatesLinkAndRequiredFields(t *testing.T) {
 			LinkKey:    "link-1",
 			Coa:        1,
 			Ioa:        1,
+			PointType:  1,
 			EnablePush: 1,
 		}
 	}
@@ -36,7 +37,7 @@ func TestCreatePointMappingValidatesLinkAndRequiredFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePointMapping error = %v", err)
 	}
-	if res.GetMapping().GetStation() != "S1" || res.GetMapping().GetLinkId() != util.LinkIDFromKey("link-1") {
+	if res.GetMapping().GetStation() != "S1" || res.GetMapping().GetLinkId() != util.LinkIDFromKey("link-1") || res.GetMapping().GetPointType() != 1 {
 		t.Fatalf("created mapping = %+v", res.GetMapping())
 	}
 
@@ -48,6 +49,8 @@ func TestCreatePointMappingValidatesLinkAndRequiredFields(t *testing.T) {
 		"coa too big":           func(r *ieccaller.CreatePointMappingReq) { r.Coa = 65536 },
 		"ioa negative":          func(r *ieccaller.CreatePointMappingReq) { r.Ioa = -1 },
 		"ioa too big":           func(r *ieccaller.CreatePointMappingReq) { r.Ioa = 0x1000000 },
+		"point type missing":    func(r *ieccaller.CreatePointMappingReq) { r.PointType = 0 },
+		"point type control":    func(r *ieccaller.CreatePointMappingReq) { r.PointType = 13 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := req()
@@ -84,6 +87,7 @@ func TestCreatePointMappingValidatesBusinessType(t *testing.T) {
 			LinkKey:      "link-1",
 			Coa:          1,
 			Ioa:          ioa,
+			PointType:    2,
 			EnablePush:   1,
 			BusinessType: businessType,
 		})

@@ -67,7 +67,7 @@ func TestParsePointLedgerCSV(t *testing.T) {
 	header := []string{"场站", "链路业务键", "COA", "IOA", "设备ID", "点位名称", "业务类型编码", "点位类型", "允许推送", "备注", "扩展1", "扩展2", "扩展3", "扩展4", "扩展5", "机构编码"}
 	rowA := []string{"S1", "link-1", "1", "101", "dev-1", "温度", "telemetry", "短浮点遥测", "0", "备注", "alarm", "", "", "", "", "dept-1"}
 	rowB := []string{"S1", "link-1", "1", "101", "dev-2", "温度-覆盖", "telemetry", "TYPE_INVALID", "0", "备注", "normal", "", "", "", "", "dept-2"}
-	rowC := []string{"S1", "link-1", "2", "102", "", "未分配", "", "", "1", "备注", "", "", "", "", "", "dept-3"}
+	rowC := []string{"S1", "link-1", "2", "102", "", "未分配", "", "2", "1", "备注", "", "", "", "", "", "dept-3"}
 	csvText := strings.Join(header, ",") + "\n" +
 		strings.Join(rowA, ",") + "\n" +
 		strings.Join(rowB, ",") + "\n" +
@@ -106,7 +106,7 @@ func TestParsePointLedgerCSV(t *testing.T) {
 		t.Fatalf("first ext/dept = %+v", first)
 	}
 	second := rows[1]
-	if second.DeviceID != util.Unassigned || second.BusinessType != util.Unassigned || second.PointType != 0 {
+	if second.DeviceID != util.Unassigned || second.BusinessType != util.Unassigned || second.PointType != 2 {
 		t.Fatalf("second row = %+v", second)
 	}
 	if second.EnablePush == nil || *second.EnablePush != 1 {
@@ -114,9 +114,35 @@ func TestParsePointLedgerCSV(t *testing.T) {
 	}
 }
 
+func TestParsePointLedgerRejectsBlankPointType(t *testing.T) {
+	header := "场站,链路业务键,COA,IOA,点位类型\n"
+	row := "S1,link-1,1,101,\n"
+	var (
+		valid  []model.PointImportRow
+		issues []model.ImportIssue
+	)
+	err := ScanPointLedger("点表台账.csv", []byte(header+row), 100, func(row model.PointImportRow) error {
+		valid = append(valid, row)
+		return nil
+	}, func(issue model.ImportIssue) error {
+		issues = append(issues, issue)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("ScanPointLedger: %v", err)
+	}
+	if len(valid) != 0 || len(issues) != 1 || !strings.Contains(issues[0].Reason, "点位类型不能为空") {
+		t.Fatalf("valid=%d issues=%+v, want blank pointType rejected", len(valid), issues)
+	}
+	_, _, err = ParsePointLedger("点表台账.csv", []byte("场站,链路业务键,COA,IOA\nS1,link-1,1,101\n"), 100)
+	if err == nil || !strings.Contains(err.Error(), "缺少必需列") || !strings.Contains(err.Error(), "点位类型") {
+		t.Fatalf("missing pointType header err = %v", err)
+	}
+}
+
 func TestParsePointLedgerRejectsZeroCOA(t *testing.T) {
-	header := "场站,链路业务键,COA,IOA\n"
-	csvText := header + "S1,link-1,0,101\n"
+	header := "场站,链路业务键,COA,IOA,点位类型\n"
+	csvText := header + "S1,link-1,0,101,1\n"
 	var (
 		valid  []model.PointImportRow
 		issues []model.ImportIssue
@@ -396,7 +422,7 @@ func TestParseLedgerHeadersIgnoreRequiredMarker(t *testing.T) {
 	if skipped != 0 || len(deviceRows) != 1 || deviceRows[0].DeviceName != "设备1" {
 		t.Fatalf("device rows=%+v skipped=%d", deviceRows, skipped)
 	}
-	pointCSV := "场站*,链路业务键*,COA*,IOA*,设备ID\nS1,link-1,1,101,dev-1\n"
+	pointCSV := "场站*,链路业务键*,COA*,IOA*,点位类型*,设备ID\nS1,link-1,1,101,1,dev-1\n"
 	pointRows, skipped, err := ParsePointLedger("point.csv", []byte(pointCSV), 100)
 	if err != nil {
 		t.Fatalf("ParsePointLedger with required marks: %v", err)
@@ -448,19 +474,20 @@ func assertPointTemplateValidations(t *testing.T, data []byte) {
 		t.Fatal("business type column should not have a fixed dropdown validation")
 	}
 	cases := []struct {
-		sqref string
-		want  []string
+		sqref      string
+		want       []string
+		allowBlank bool
 	}{
-		{"H2:H1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}},
-		{"I2:I1048576", []string{"是", "否"}},
+		{"H2:H1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}, false},
+		{"I2:I1048576", []string{"是", "否"}, true},
 	}
 	for _, tc := range cases {
 		dv, ok := bySqref[tc.sqref]
 		if !ok {
 			t.Fatalf("missing data validation on %s", tc.sqref)
 		}
-		if dv.Type != "list" || !dv.ShowErrorMessage || !dv.AllowBlank {
-			t.Fatalf("validation on %s = %+v, want list with error alert and blank allowed", tc.sqref, dv)
+		if dv.Type != "list" || !dv.ShowErrorMessage || dv.AllowBlank != tc.allowBlank {
+			t.Fatalf("validation on %s = %+v, want list with error alert and allowBlank=%v", tc.sqref, dv, tc.allowBlank)
 		}
 		got := parseDropListFormula(dv.Formula1)
 		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
@@ -492,7 +519,7 @@ func parseDropListFormula(formula string) []string {
 }
 
 func TestParsePointLedgerAcceptsLegacyLinkKeyHeader(t *testing.T) {
-	csvText := "场站,装置业务键,COA,IOA\nS1,link-1,1,101\n"
+	csvText := "场站,装置业务键,COA,IOA,点位类型\nS1,link-1,1,101,1\n"
 	rows, skipped, err := ParsePointLedger("历史模板.csv", []byte(csvText), 100)
 	if err != nil {
 		t.Fatalf("ParsePointLedger legacy header: %v", err)
