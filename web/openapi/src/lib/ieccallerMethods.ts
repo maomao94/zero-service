@@ -47,7 +47,7 @@ const MAPPING_RESPONSE: MethodField[] = [
   field('mapping', 'PbDevicePointMapping', '点位映射详情'),
   field('mapping.id', 'string', '主键 ID，关系库字符串 UUID'),
   field('mapping.station', 'string', '业务站点标识；1~64 字节，不能包含空白、/、+、#、{、} 及控制字符'),
-  field('mapping.linkId', 'string', '装置技术标识，由 linkKey 自动推导'),
+  field('mapping.linkId', 'string', '链路技术标识，由 linkKey 自动推导'),
   field('mapping.pointId', 'string', '点位全局唯一标识，格式 <linkId>_<coa>_<ioa>'),
   field('mapping.coa', 'int64', '104 公共地址'),
   field('mapping.ioa', 'int64', '104 信息对象地址'),
@@ -76,7 +76,7 @@ const DEVICE_RESPONSE: MethodField[] = [
 
 const PAGE_MAPPING_FIELDS: MethodField[] = [
   field('station', 'string', '业务站点过滤'),
-  field('linkId', 'string', '装置技术标识过滤'),
+  field('linkId', 'string', '链路技术标识过滤'),
   field('pointId', 'string', '点位 ID 过滤；优先级低于 pointIds'),
   field('coa', 'int64', '公共地址过滤'),
   field('deviceId', 'string', '业务设备过滤；优先级低于 deviceIds'),
@@ -92,7 +92,7 @@ const PAGE_MAPPING_FIELDS: MethodField[] = [
 const DEVICE_LIST_FIELDS: MethodField[] = [
   field('deptCode', 'string', '组织编码过滤，可选'),
   field('stationId', 'string', '业务站点过滤，可选'),
-  field('linkIds', 'string[]', '装置过滤，可选，支持多选'),
+  field('linkIds', 'string[]', '链路过滤，可选，支持多选'),
   field('keyword', 'string', '设备 ID / 名称关键字'),
   field('pageSize', 'int64', '每页条数，默认 50，最大 200'),
   field('pageNum', 'int64', '页码，从 1 开始'),
@@ -271,19 +271,19 @@ export const IECCALLER_METHODS: MethodDefinition[] = [
     { pointId: 'h1_1_9001' },
     [
       field('pointId', 'string', '点位全局唯一标识；优先使用'),
-      field('linkId', 'string', '装置技术标识（由 link_key 派生），未传 pointId 时必填'),
+      field('linkId', 'string', '链路技术标识（由 link_key 派生），未传 pointId 时必填'),
       field('coa', 'int64', '104 公共地址，未传 pointId 时与 linkId、ioa 一起计算 pointId'),
       field('ioa', 'int64', '104 信息对象地址，未传 pointId 时与 linkId、coa 一起计算 pointId'),
       field('station', 'string', '兼容字段，当前查询逻辑不读取'),
     ],
     MAPPING_RESPONSE,
-    ['优先传 pointId；未传时按 linkId + coa + ioa 计算；装置地址来自装置管理，不再由点位映射携带。'],
+    ['优先传 pointId；未传时按 linkId + coa + ioa 计算；链路地址来自链路管理，不再由点位映射携带。'],
   ),
   method(
     'ieccaller-mapping',
     'PageListPointMapping',
     '点位映射分页',
-    '分页查询点位映射，支持站点、装置、设备、业务类型、点位类型与点位集合过滤。',
+    '分页查询点位映射，支持站点、链路、设备、业务类型、点位类型与点位集合过滤。',
     { station: '330KV', pageNum: 1, pageSize: 20 },
     PAGE_MAPPING_FIELDS,
     [
@@ -313,7 +313,7 @@ export const IECCALLER_METHODS: MethodDefinition[] = [
     'ieccaller-mapping',
     'CreatePointMapping',
     '新增点位映射',
-    '创建点位映射；装置需已配置，station + linkKey + coa + ioa 唯一，linkId 由 linkKey 自动推导。',
+    '创建点位映射；链路需已配置，station + linkKey + coa + ioa 唯一，linkId 由 linkKey 自动推导。',
     {
       station: '330KV',
       linkKey: 'link-001',
@@ -326,7 +326,7 @@ export const IECCALLER_METHODS: MethodDefinition[] = [
     },
     [
       field('station', 'string', '业务站点标识；1~64 字节，不能包含空白、/、+、#、{、} 及控制字符', true),
-      field('linkKey', 'string', '装置业务键，linkId 由系统自动推导，且装置需已配置存在', true),
+      field('linkKey', 'string', '链路业务键，linkId 由系统自动推导，且链路需已配置存在', true),
       field('coa', 'int64', '104 公共地址，有效范围 1–65535', true),
       field('ioa', 'int64', '104 信息对象地址', true),
       field('deviceId', 'string', '业务设备标识，留空自动设置为 __unassigned__；1~64 字节，不能包含空白、/、+、#、{、} 及控制字符'),
@@ -365,7 +365,7 @@ export const IECCALLER_METHODS: MethodDefinition[] = [
       field('ext5', 'string', '扩展字段 5；留空即清空'),
     ],
     MAPPING_RESPONSE,
-    ['其余可编辑字段整条表单提交，留空即清空/恢复未分配；装置地址由装置管理维护，不在点位接口更新；停用推送请把 enablePush 置为 0；删除映射走 DeletePointMapping。'],
+    ['其余可编辑字段整条表单提交，留空即清空/恢复未分配；链路地址由链路管理维护，不在点位接口更新；停用推送请把 enablePush 置为 0；删除映射走 DeletePointMapping。'],
     true,
   ),
   method(

@@ -78,7 +78,7 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Fatalf("ListLinks: %v", err)
 	}
 	if len(links.GetItems()) == 0 {
-		t.Skip("站点下没有装置")
+		t.Skip("站点下没有链路")
 	}
 	link := links.GetItems()[0]
 	t.Logf("link=%s points=%d", link.GetLinkKey(), link.GetPointCount())
@@ -254,7 +254,7 @@ func TestIntegrationQueries(t *testing.T) {
 		t.Logf("points page2=%d", len(secondPage.GetItems()))
 	}
 
-	// 按装置取最新快照
+	// 按链路取最新快照
 	latestByLink, err := NewQueryLatestLogic(ctx, svcCtx).QueryLatest(&iecscope.QueryLatestReq{
 		Scope:     &iecscope.Scope{LinkIds: []string{util.LinkIDFromKey(link.GetLinkKey())}},
 		PointType: floatPt,
@@ -265,7 +265,7 @@ func TestIntegrationQueries(t *testing.T) {
 	}
 	t.Logf("latest by link=%d", len(latestByLink.GetItems()))
 
-	// 短浮点点位：降采样曲线 + 按数据量排序 + 断流排序 + 按装置能效
+	// 短浮点点位：降采样曲线 + 按数据量排序 + 断流排序 + 按链路能效
 	floatPoints, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
 		StationId: station.GetStationId(),
 		PageSize:  1,

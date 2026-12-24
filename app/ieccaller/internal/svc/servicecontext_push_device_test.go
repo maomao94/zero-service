@@ -69,7 +69,7 @@ func TestPushASDUUnassignedDevicePushes(t *testing.T) {
 	}
 }
 
-// 装置地址变化后仍按当前 ASDU 的真实 host/port 推送，不再回写或清理点位映射缓存。
+// 链路地址变化后仍按当前 ASDU 的真实 host/port 推送，不再回写或清理点位映射缓存。
 func TestPushASDSUsesActualAddressWithoutUpdatingMapping(t *testing.T) {
 	svcCtx, fake, db := newDevicePushServiceContext(t)
 	createTestMapping(t, db, util.Unassigned)
@@ -88,7 +88,7 @@ func TestPushASDSUsesActualAddressWithoutUpdatingMapping(t *testing.T) {
 	}
 }
 
-// 点位映射的站点/装置身份与当前链路不一致：跳过推送且不输出任何通道。
+// 点位映射的站点/链路身份与当前链路不一致：跳过推送且不输出任何通道。
 func TestPushASDUSkipsWhenMappingIdentityMismatch(t *testing.T) {
 	svcCtx, fake, db := newDevicePushServiceContext(t)
 	createTestMapping(t, db, util.Unassigned)

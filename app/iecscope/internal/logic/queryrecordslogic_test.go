@@ -218,7 +218,7 @@ func TestRecordCOTInSQL(t *testing.T) {
 	}
 }
 
-// TestNormalizeRecordLinkIDsAndBusinessTypes 校验装置/业务类型过滤的格式与去重。
+// TestNormalizeRecordLinkIDsAndBusinessTypes 校验链路/业务类型过滤的格式与去重。
 func TestNormalizeRecordLinkIDsAndBusinessTypes(t *testing.T) {
 	links, err := normalizeRecordLinkIDs([]string{" h1jaznsxoz9hrdxfpc8i ", "h1jaznsxoz9hrdxfpc8i", ""})
 	if err != nil {

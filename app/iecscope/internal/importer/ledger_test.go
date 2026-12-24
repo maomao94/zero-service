@@ -64,7 +64,7 @@ func TestParseDeviceLedgerAllowsEmptyDeptCode(t *testing.T) {
 }
 
 func TestParsePointLedgerCSV(t *testing.T) {
-	header := []string{"场站", "装置业务键", "COA", "IOA", "设备ID", "点位名称", "业务类型编码", "点位类型", "允许推送", "备注", "扩展1", "扩展2", "扩展3", "扩展4", "扩展5", "机构编码"}
+	header := []string{"场站", "链路业务键", "COA", "IOA", "设备ID", "点位名称", "业务类型编码", "点位类型", "允许推送", "备注", "扩展1", "扩展2", "扩展3", "扩展4", "扩展5", "机构编码"}
 	rowA := []string{"S1", "link-1", "1", "101", "dev-1", "温度", "telemetry", "短浮点遥测", "0", "备注", "alarm", "", "", "", "", "dept-1"}
 	rowB := []string{"S1", "link-1", "1", "101", "dev-2", "温度-覆盖", "telemetry", "TYPE_INVALID", "0", "备注", "normal", "", "", "", "", "dept-2"}
 	rowC := []string{"S1", "link-1", "2", "102", "", "未分配", "", "", "1", "备注", "", "", "", "", "", "dept-3"}
@@ -115,7 +115,7 @@ func TestParsePointLedgerCSV(t *testing.T) {
 }
 
 func TestParsePointLedgerRejectsZeroCOA(t *testing.T) {
-	header := "场站,装置业务键,COA,IOA\n"
+	header := "场站,链路业务键,COA,IOA\n"
 	csvText := header + "S1,link-1,0,101\n"
 	var (
 		valid  []model.PointImportRow
@@ -396,7 +396,7 @@ func TestParseLedgerHeadersIgnoreRequiredMarker(t *testing.T) {
 	if skipped != 0 || len(deviceRows) != 1 || deviceRows[0].DeviceName != "设备1" {
 		t.Fatalf("device rows=%+v skipped=%d", deviceRows, skipped)
 	}
-	pointCSV := "场站*,装置业务键*,COA*,IOA*,设备ID\nS1,link-1,1,101,dev-1\n"
+	pointCSV := "场站*,链路业务键*,COA*,IOA*,设备ID\nS1,link-1,1,101,dev-1\n"
 	pointRows, skipped, err := ParsePointLedger("point.csv", []byte(pointCSV), 100)
 	if err != nil {
 		t.Fatalf("ParsePointLedger with required marks: %v", err)
@@ -489,4 +489,15 @@ func parseDropListFormula(formula string) []string {
 		return nil
 	}
 	return strings.Split(formula, ",")
+}
+
+func TestParsePointLedgerAcceptsLegacyLinkKeyHeader(t *testing.T) {
+	csvText := "场站,装置业务键,COA,IOA\nS1,link-1,1,101\n"
+	rows, skipped, err := ParsePointLedger("历史模板.csv", []byte(csvText), 100)
+	if err != nil {
+		t.Fatalf("ParsePointLedger legacy header: %v", err)
+	}
+	if skipped != 0 || len(rows) != 1 || rows[0].LinkKey != "link-1" {
+		t.Fatalf("rows=%d skipped=%d rows=%+v", len(rows), skipped, rows)
+	}
 }

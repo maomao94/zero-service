@@ -180,7 +180,7 @@ type DevicePointMappingFilter struct {
 	DeptCode     string
 	// Keyword 点位 ID / 设备 ID / 设备名称模糊匹配。
 	Keyword string
-	// LinkIds 装置（链路）技术标识多选，优先级高于 LinkId / LinkKey。
+	// LinkIds 链路技术标识多选，优先级高于 LinkId / LinkKey。
 	LinkIds []string
 	// DeviceIds 设备 ID 多选，优先级高于 DeviceId。
 	DeviceIds []string
@@ -432,7 +432,7 @@ func (s *DevicePointMappingStore) BatchUpdateByPointIDs(ctx context.Context, sta
 	return res.RowsAffected, res.Error
 }
 
-// StationStat 站点目录聚合：装置数与点位数（关系库口径）。
+// StationStat 站点目录聚合：链路数与点位数（关系库口径）。
 type StationStat struct {
 	StationId  string `gorm:"column:station_id" json:"station_id"`
 	LinkCount  int64  `gorm:"column:link_count" json:"link_count"`
@@ -445,7 +445,7 @@ type StationPointCount struct {
 	PointCount int64  `gorm:"column:point_count"`
 }
 
-// LinkPointCount 装置点位总数（实时聚合口径）。
+// LinkPointCount 链路点位总数（实时聚合口径）。
 type LinkPointCount struct {
 	LinkId     string `gorm:"column:link_id"`
 	PointCount int64  `gorm:"column:point_count"`
@@ -465,7 +465,7 @@ func (s *DevicePointMappingStore) ListStationPointCounts(ctx context.Context, st
 	return rows, nil
 }
 
-// ListLinkPointCounts 实时按装置聚合点位数；linkIDs 为空时返回空结果。
+// ListLinkPointCounts 实时按链路聚合点位数；linkIDs 为空时返回空结果。
 func (s *DevicePointMappingStore) ListLinkPointCounts(ctx context.Context, linkIDs []string) ([]LinkPointCount, error) {
 	if len(linkIDs) == 0 {
 		return []LinkPointCount{}, nil
@@ -509,7 +509,7 @@ func (s *DevicePointMappingStore) GetStationBindingStat(ctx context.Context, sta
 	return stat, err
 }
 
-// LinkBindingStat 装置绑定统计（关系库口径）。
+// LinkBindingStat 链路绑定统计（关系库口径）。
 type LinkBindingStat struct {
 	StationId                     string `gorm:"column:station_id"`
 	LinkKey                       string `gorm:"column:link_key"`
@@ -524,8 +524,8 @@ type LinkBindingStat struct {
 	BusinessTypeUnboundPointCount int64  `gorm:"column:business_type_unbound_point_count"`
 }
 
-// GetLinkBindingStat 统计单站点下指定装置的点位/设备/业务类型绑定计数。
-// stationID 必填，linkKey / linkID 至少传一个用于收敛到单装置。
+// GetLinkBindingStat 统计单站点下指定链路的点位/设备/业务类型绑定计数。
+// stationID 必填，linkKey / linkID 至少传一个用于收敛到单链路。
 func (s *DevicePointMappingStore) GetLinkBindingStat(ctx context.Context, stationID, linkKey, linkID string) (LinkBindingStat, error) {
 	applyScope := func(db *gorm.DB) *gorm.DB {
 		db = db.Where("station = ?", stationID)
@@ -571,7 +571,7 @@ func (s *DevicePointMappingStore) GetLinkBindingStat(ctx context.Context, statio
 	return stat, nil
 }
 
-// LinkEndpoint 装置（链路）当前展示用的从站地址。
+// LinkEndpoint 链路当前展示用的从站地址。
 type LinkEndpoint struct {
 	StationId string    `gorm:"column:station_id" json:"station_id"`
 	LinkKey   string    `gorm:"column:link_key" json:"link_key"`
@@ -580,7 +580,7 @@ type LinkEndpoint struct {
 	UpdatedAt time.Time `gorm:"column:last_update" json:"last_update"`
 }
 
-// ListLinkEndpoints 返回装置表的从站地址，用于装置目录展示。
+// ListLinkEndpoints 返回链路表的从站地址，用于链路目录展示。
 func (s *DevicePointMappingStore) ListLinkEndpoints(ctx context.Context, stationID, linkKey string) ([]LinkEndpoint, error) {
 	db := s.db.WithContext(ctx).Model(&IecLink{})
 	if stationID != "" {
@@ -853,7 +853,7 @@ func (s *DevicePointMappingStore) Create(ctx context.Context, mapping *IecDevice
 }
 
 // Update 更新点位映射；只允许更新 device_id/business_type/point_name/enable_push/description/ext*。
-// station/link_key/link_id/coa/ioa 是业务唯一键，不允许修改；host/port 归装置表维护，不在点位接口更新。
+// station/link_key/link_id/coa/ioa 是业务唯一键，不允许修改；host/port 归链路表维护，不在点位接口更新。
 func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates map[string]any) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
 	err := s.db.WithContext(ctx).Preload("Device").Where("id = ?", id).First(&mapping).Error
@@ -1109,7 +1109,7 @@ func filterValidPointRows(tx *gorm.DB, rows []PointImportRow) ([]PointImportRow,
 					RowNumber: row.RowNumber,
 					Values:    row.RawValues,
 					Reason: fmt.Sprintf(
-						"装置 %s 当前归属场站/业务键为 %s/%s，与导入行 %s/%s 不一致",
+						"链路 %s 当前归属场站/业务键为 %s/%s，与导入行 %s/%s 不一致",
 						row.LinkKey, existing.Station, existing.LinkKey, row.Station, row.LinkKey),
 				})
 				continue
@@ -1119,7 +1119,7 @@ func filterValidPointRows(tx *gorm.DB, rows []PointImportRow) ([]PointImportRow,
 				RowNumber: row.RowNumber,
 				Values:    row.RawValues,
 				Reason: fmt.Sprintf(
-					"装置 %s 不存在，请先配置装置（场站 %s）后再导入点位台账",
+					"链路 %s 不存在，请先配置链路（场站 %s）后再导入点位台账",
 					row.LinkKey, row.Station),
 			})
 			continue

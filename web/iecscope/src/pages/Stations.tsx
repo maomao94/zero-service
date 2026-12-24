@@ -35,7 +35,7 @@ export function StationsPage(props: Props) {
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
-  // 场站只是命令入口，弹窗内必须先选择该场站下的装置
+  // 场站只是命令入口，弹窗内必须先选择该场站下的链路
   const [pending, setPending] = useState<PendingCommand | null>(null)
   const [detailStationId, setDetailStationId] = useState('')
 
@@ -76,7 +76,7 @@ export function StationsPage(props: Props) {
       render: (text) => <strong style={{ color: 'var(--accent)' }}>{text}</strong>,
     },
     {
-      title: '装置数',
+      title: '链路数',
       dataIndex: 'linkCount',
       key: 'linkCount',
       width: 120,
@@ -115,10 +115,10 @@ export function StationsPage(props: Props) {
               onClick={() => setDetailStationId(record.stationId)}
             />
           </Tooltip>
-          <Tooltip title="查看装置">
+          <Tooltip title="查看链路">
             <Button
               type="text"
-              aria-label="查看装置"
+              aria-label="查看链路"
               size="small"
               icon={<LinkOutlined />}
               onClick={() => props.onOpenLinks(record.stationId)}
@@ -154,7 +154,7 @@ export function StationsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>场站概览</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          查询已配置的场站及其装置、点位统计；下发链路命令前先选择装置
+          查询已配置的场站及其链路、点位统计；下发链路命令前先选择链路
         </p>
       </div>
 
@@ -183,7 +183,7 @@ export function StationsPage(props: Props) {
           </Col>
           <Col xs={12} md={6}>
             <Card>
-              <Statistic title="装置总数" value={totalLinks} valueStyle={{ color: 'var(--ok)' }} />
+              <Statistic title="链路总数" value={totalLinks} valueStyle={{ color: 'var(--ok)' }} />
             </Card>
           </Col>
           <Col xs={12} md={6}>

@@ -127,7 +127,7 @@ export function DevicesPage(props: Props) {
     }
   }
 
-  // 从站点/装置详情跳转进入或场站/装置变化时，只同步筛选条件，不自动查询。
+  // 从站点/链路详情跳转进入或场站/链路变化时，只同步筛选条件，不自动查询。
   useEffect(() => {
     const nextLinkIds = props.linkId ? [props.linkId] : []
     setLinkIds(nextLinkIds)
@@ -469,7 +469,7 @@ export function DevicesPage(props: Props) {
               value={linkIds}
               onChange={(val) => { setLinkIds(val as string[]); setPageNum(1); }}
               mode="tags"
-              placeholder="选择装置（可多选）"
+              placeholder="选择链路（可多选）"
               style={{ width: 360 }}
               allowClear
             />

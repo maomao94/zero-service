@@ -238,10 +238,10 @@ func (svc ServiceContext) PushASDU(ctx context.Context, data *types.MsgBody, ioa
 		}
 	}
 	if query != nil {
-		// 点位映射的站点/装置身份必须与当前采集链路一致，不一致时跳过推送并限流打印 error。
+		// 点位映射的站点/链路身份必须与当前采集链路一致，不一致时跳过推送并限流打印 error。
 		if query.Station != data.Station || query.LinkKey != data.LinkKey || query.LinkId != data.LinkId {
 			if shouldLogPointIdentityMismatch(data.PointId) {
-				logx.WithContext(ctx).Errorf("point mapping identity mismatch, skip push | 点位映射站点/装置与当前链路不一致，跳过推送, pointId: %s, station: %s, storedStation: %s, linkKey: %s, storedLinkKey: %s, linkId: %s, storedLinkId: %s, msgId: %s",
+				logx.WithContext(ctx).Errorf("point mapping identity mismatch, skip push | 点位映射站点/链路与当前链路不一致，跳过推送, pointId: %s, station: %s, storedStation: %s, linkKey: %s, storedLinkKey: %s, linkId: %s, storedLinkId: %s, msgId: %s",
 					data.PointId, data.Station, query.Station, data.LinkKey, query.LinkKey, data.LinkId, query.LinkId, data.MsgId)
 			}
 			return nil

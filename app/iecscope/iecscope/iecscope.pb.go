@@ -557,7 +557,7 @@ const (
 	EnergyGroup_ENERGY_GROUP_NONE EnergyGroup = 1
 	// 按站点分组。
 	EnergyGroup_ENERGY_GROUP_STATION EnergyGroup = 2
-	// 按装置（链路）分组。
+	// 按链路分组。
 	EnergyGroup_ENERGY_GROUP_LINK EnergyGroup = 3
 	// 按点位分组；仅 QueryCountStats 支持。
 	EnergyGroup_ENERGY_GROUP_POINT EnergyGroup = 4
@@ -860,8 +860,8 @@ type Scope struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识，可选。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（采集链路）技术标识多选，由 link_key 派生（h + base36(link_key)），最多 100 个；
-	// 空表示不按装置过滤。
+	// 采集链路技术标识多选，由 link_key 派生（h + base36(link_key)），最多 100 个；
+	// 空表示不按链路过滤。
 	LinkIds []string `protobuf:"bytes,2,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 指定点位集合，最多 200 个，自动去重。
 	// 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
@@ -951,7 +951,7 @@ type PointItem struct {
 	PointName string `protobuf:"bytes,2,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,3,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（采集链路）技术标识，由 link_key 派生。
+	// 采集链路技术标识，由 link_key 派生。
 	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 点位业务分类。
 	PointType PointType `protobuf:"varint,5,opt,name=point_type,json=pointType,proto3,enum=iecscope.PointType" json:"point_type,omitempty"`
@@ -1107,7 +1107,7 @@ type PointRecord struct {
 	PointName string `protobuf:"bytes,3,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,4,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（采集链路）技术标识，由 link_key 派生。
+	// 采集链路技术标识，由 link_key 派生。
 	LinkId string `protobuf:"bytes,5,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 业务设备标识，未配置时为空。
 	DeviceId string `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
@@ -3369,7 +3369,7 @@ type StationItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）数量。
+	// 链路数量。
 	LinkCount int64 `protobuf:"varint,2,opt,name=link_count,json=linkCount,proto3" json:"link_count,omitempty"`
 	// 点位数量。
 	PointCount int64 `protobuf:"varint,3,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
@@ -3541,9 +3541,9 @@ func (x *GetDashboardOverviewReq) GetTopN() int64 {
 // GetDashboardOverviewRes 大屏概览响应。
 type GetDashboardOverviewRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 场站总数（关系库装置表去重场站数）。
+	// 场站总数（关系库链路表去重场站数）。
 	StationCount int64 `protobuf:"varint,1,opt,name=station_count,json=stationCount,proto3" json:"station_count,omitempty"`
-	// 装置（链路）总数（关系库装置表）。
+	// 链路总数（关系库链路表）。
 	LinkCount int64 `protobuf:"varint,2,opt,name=link_count,json=linkCount,proto3" json:"link_count,omitempty"`
 	// 点位总数（关系库点位映射表）。
 	PointCount int64 `protobuf:"varint,3,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
@@ -3620,12 +3620,12 @@ func (x *GetDashboardOverviewRes) GetTopStations() []*StationItem {
 	return nil
 }
 
-// ListLinksReq 装置目录请求。
+// ListLinksReq 链路目录请求。
 type ListLinksReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识，可选。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）业务键，可选。
+	// 链路业务键，可选。
 	LinkKey string `protobuf:"bytes,2,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	// 页码，从 1 开始，默认 1。
 	PageNum int64 `protobuf:"varint,3,opt,name=page_num,json=pageNum,proto3" json:"page_num,omitempty"`
@@ -3693,20 +3693,20 @@ func (x *ListLinksReq) GetPageSize() int64 {
 	return 0
 }
 
-// LinkItem 装置目录项。点位数来自关系库点位映射表，不含时序指标。
+// LinkItem 链路目录项。点位数来自关系库点位映射表，不含时序指标。
 type LinkItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 装置（链路）业务键，用户手动维护的稳定身份锚点。
+	// 链路业务键，用户手动维护的稳定身份锚点。
 	LinkKey string `protobuf:"bytes,1,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// 点位数量。
 	PointCount int64 `protobuf:"varint,3,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
-	// 装置（链路）技术标识，用于按链路查询时序数据。
+	// 链路技术标识，用于按链路查询时序数据。
 	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	// 从站 IP 或域名，来自装置表 iec_link。
+	// 从站 IP 或域名，来自链路表 iec_link。
 	Host string `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`
-	// 从站端口，来自装置表 iec_link。
+	// 从站端口，来自链路表 iec_link。
 	Port          int32 `protobuf:"varint,6,opt,name=port,proto3" json:"port,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3784,12 +3784,12 @@ func (x *LinkItem) GetPort() int32 {
 	return 0
 }
 
-// ListLinksRes 装置目录响应。
+// ListLinksRes 链路目录响应。
 type ListLinksRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 当前页装置。
+	// 当前页链路。
 	Items []*LinkItem `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	// 满足条件的装置总数。
+	// 满足条件的链路总数。
 	Total         int64 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -3890,7 +3890,7 @@ type GetStationDetailRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）数量。
+	// 链路数量。
 	LinkCount int64 `protobuf:"varint,2,opt,name=link_count,json=linkCount,proto3" json:"link_count,omitempty"`
 	// 点位映射总数。
 	PointCount int64 `protobuf:"varint,3,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
@@ -4012,14 +4012,14 @@ func (x *GetStationDetailRes) GetBusinessTypeUnboundPointCount() int64 {
 	return 0
 }
 
-// GetLinkDetailReq 装置详情请求。
+// GetLinkDetailReq 链路详情请求。
 type GetLinkDetailReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识，必填；用于把统计范围收敛到单站点。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）业务键，可选；与 link_id 至少传一个。
+	// 链路业务键，可选；与 link_id 至少传一个。
 	LinkKey string `protobuf:"bytes,2,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
-	// 装置（链路）技术标识，可选；与 link_key 至少传一个。
+	// 链路技术标识，可选；与 link_key 至少传一个。
 	LinkId        string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4076,14 +4076,14 @@ func (x *GetLinkDetailReq) GetLinkId() string {
 	return ""
 }
 
-// GetLinkDetailRes 装置详情响应（关系库元数据口径）。
+// GetLinkDetailRes 链路详情响应（关系库元数据口径）。
 type GetLinkDetailRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）业务键。
+	// 链路业务键。
 	LinkKey string `protobuf:"bytes,2,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
-	// 装置（链路）技术标识。
+	// 链路技术标识。
 	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 从站 IP 或域名，取该链路最近一次更新的映射记录，仅用于展示。
 	Host string `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
@@ -4095,7 +4095,7 @@ type GetLinkDetailRes struct {
 	BoundPointCount int64 `protobuf:"varint,7,opt,name=bound_point_count,json=boundPointCount,proto3" json:"bound_point_count,omitempty"`
 	// 未绑定点位数。
 	UnboundPointCount int64 `protobuf:"varint,8,opt,name=unbound_point_count,json=unboundPointCount,proto3" json:"unbound_point_count,omitempty"`
-	// 已绑定设备数：该装置下点位关联的去重设备数（排除未分配设备）。
+	// 已绑定设备数：该链路下点位关联的去重设备数（排除未分配设备）。
 	DeviceCount int64 `protobuf:"varint,9,opt,name=device_count,json=deviceCount,proto3" json:"device_count,omitempty"`
 	// 已绑定业务类型的点位数。
 	BusinessTypeBoundPointCount int64 `protobuf:"varint,10,opt,name=business_type_bound_point_count,json=businessTypeBoundPointCount,proto3" json:"business_type_bound_point_count,omitempty"`
@@ -4217,7 +4217,7 @@ type ListPointsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点过滤，可选。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）技术标识多选过滤，可选，最多 200 个。
+	// 链路技术标识多选过滤，可选，最多 200 个。
 	LinkIds []string `protobuf:"bytes,2,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 业务设备标识多选，最多 100 个；优先级高于 device_id。
 	DeviceIds []string `protobuf:"bytes,3,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
@@ -5063,7 +5063,7 @@ type QueryRecordsReq struct {
 	// 传送原因多选过滤，可选；取值 0~47，空表示不过滤。
 	// 传原始数值列表，选项与展示文案由前端字典自行定义。
 	Cots []int32 `protobuf:"varint,10,rep,packed,name=cots,proto3" json:"cots,omitempty"`
-	// 装置（链路）技术标识多选过滤，可选，最多 100 个；按 tag_link_id 过滤。
+	// 链路技术标识多选过滤，可选，最多 100 个；按 tag_link_id 过滤。
 	LinkIds []string `protobuf:"bytes,11,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 业务类型编码多选过滤，可选，最多 50 个；按 tag_business_type 过滤。
 	BusinessTypes []string `protobuf:"bytes,12,rep,name=business_types,json=businessTypes,proto3" json:"business_types,omitempty"`
@@ -5584,7 +5584,7 @@ type PointStat struct {
 	PointName string `protobuf:"bytes,2,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,3,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（采集链路）技术标识，由 link_key 派生。
+	// 采集链路技术标识，由 link_key 派生。
 	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 业务设备标识，未配置时为空。
 	DeviceId string `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
@@ -5906,7 +5906,7 @@ type ConsumptionSample struct {
 	Ts string `protobuf:"bytes,1,opt,name=ts,proto3" json:"ts,omitempty"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（采集链路）技术标识，由 link_key 派生。
+	// 采集链路技术标识，由 link_key 派生。
 	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 点位全局唯一标识。QueryPointConsumption 中恒有值（每点位每窗口一行）；
 	// QueryConsumption 中恒为空（不支持 group_by=POINT）。
@@ -6221,7 +6221,7 @@ type AnalogSample struct {
 	Ts string `protobuf:"bytes,1,opt,name=ts,proto3" json:"ts,omitempty"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（采集链路）技术标识，由 link_key 派生。
+	// 采集链路技术标识，由 link_key 派生。
 	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 点位全局唯一标识。QueryPointAnalogStats 中恒有值（每点位每窗口一行）；
 	// QueryAnalogStats 中恒为空（不支持 group_by=POINT）。
@@ -6535,7 +6535,7 @@ type CountSample struct {
 	Ts string `protobuf:"bytes,1,opt,name=ts,proto3" json:"ts,omitempty"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（采集链路）技术标识，由 link_key 派生。
+	// 采集链路技术标识，由 link_key 派生。
 	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 点位全局唯一标识，group_by=POINT 时有值。
 	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
@@ -7802,7 +7802,7 @@ type ListDevicesReq struct {
 	DeptCode string `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
 	// 业务站点过滤，可选。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
+	// 链路过滤，可选，支持多选；按点位映射表关联过滤。
 	LinkIds []string `protobuf:"bytes,3,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 设备 ID / 设备名称模糊匹配关键字，可选。
 	Keyword string `protobuf:"bytes,4,opt,name=keyword,proto3" json:"keyword,omitempty"`
@@ -8545,7 +8545,7 @@ type ExportFilter struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点过滤，可选。
 	StationId string `protobuf:"bytes,1,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）技术标识多选过滤，可选，最多 200 个。
+	// 链路技术标识多选过滤，可选，最多 200 个。
 	LinkIds []string `protobuf:"bytes,2,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 业务设备标识多选过滤，可选，最多 100 个。
 	DeviceIds []string `protobuf:"bytes,3,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
@@ -9121,9 +9121,9 @@ type PointMappingItem struct {
 	DeptCode string `protobuf:"bytes,6,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
 	// 业务站点标识。
 	StationId string `protobuf:"bytes,7,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）业务键。
+	// 链路业务键。
 	LinkKey string `protobuf:"bytes,8,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
-	// 装置（链路）技术标识。
+	// 链路技术标识。
 	LinkId string `protobuf:"bytes,9,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 点位全局唯一标识，<linkId>_<coa>_<ioa>。
 	PointId string `protobuf:"bytes,10,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`

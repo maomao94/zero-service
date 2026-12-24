@@ -37,7 +37,7 @@ export function LinkDetailModal(props: Props) {
         if (cancelled) return
         const msg = error instanceof Error ? error.message : String(error)
         props.onError(msg)
-        message.error(`加载装置详情失败：${msg}`)
+        message.error(`加载链路详情失败：${msg}`)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -52,7 +52,7 @@ export function LinkDetailModal(props: Props) {
 
   return (
     <Modal
-      title={`装置详情 - ${detail?.linkKey || props.linkKey || props.linkId}`}
+      title={`链路详情 - ${detail?.linkKey || props.linkKey || props.linkId}`}
       open={props.open}
       onCancel={props.onClose}
       footer={
@@ -128,7 +128,7 @@ export function LinkDetailModal(props: Props) {
           </Row>
           <Descriptions bordered size="small" column={2}>
             <Descriptions.Item label="站点标识">{detail.stationId}</Descriptions.Item>
-            <Descriptions.Item label="装置业务键">{detail.linkKey || '-'}</Descriptions.Item>
+            <Descriptions.Item label="链路业务键">{detail.linkKey || '-'}</Descriptions.Item>
             <Descriptions.Item label="技术标识">{detail.linkId || '-'}</Descriptions.Item>
             <Descriptions.Item label="从站地址">
               {detail.host ? `${detail.host}:${detail.port}` : '-'}

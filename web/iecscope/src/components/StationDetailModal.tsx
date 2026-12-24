@@ -53,7 +53,7 @@ export function StationDetailModal(props: Props) {
       footer={
         <Space>
           {props.onOpenLinks && (
-            <Button onClick={() => props.onOpenLinks?.(props.stationId)}>查看装置目录</Button>
+            <Button onClick={() => props.onOpenLinks?.(props.stationId)}>查看链路目录</Button>
           )}
           {props.onOpenPoints && (
             <Button type="primary" onClick={() => props.onOpenPoints?.(props.stationId)}>
@@ -74,7 +74,7 @@ export function StationDetailModal(props: Props) {
           <Row gutter={[12, 12]} style={{ marginBottom: 16 }}>
             <Col xs={12} md={8}>
               <Card size="small">
-                <Statistic title="装置数" value={detail.linkCount} suffix="个" />
+                <Statistic title="链路数" value={detail.linkCount} suffix="个" />
               </Card>
             </Col>
             <Col xs={12} md={8}>

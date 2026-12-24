@@ -8,7 +8,7 @@
 
 ```text
 站点 Station（tag_station）
-  └── 装置 Link（tag_link_id，由 link_key 标识的采集链路）
+  └── 链路 Link（tag_link_id，由 link_key 标识的采集链路）
         └── 点位 Point（tag_point_id，104 的 coa + ioa）
               └── 业务设备 Device（tag_device_id，点位映射维护，未配置为 __unassigned__）
                     └── 业务类型 BusinessType（tag_business_type，点位映射维护，未配置为 __unassigned__）
@@ -17,12 +17,12 @@
 | 概念 | 字段 | 是否必有 | 说明 |
 | --- | --- | --- | --- |
 | 站点 | `station_id` | 是 | 业务站点，例如 `330KV` |
-| 装置 | `link_id` | 是 | 采集链路，一条链路对应一台动环装置/规约设备 |
+| 链路 | `link_id` | 是 | 采集链路，一条链路对应一台动环装置/规约设备 |
 | 点位 | `point_id` | 是 | 全局唯一，格式 `<linkId>_<coa>_<ioa>`（明文十进制） |
 | 业务设备 | `device_id` | 是（TAG） | 点位映射维护；未配置时为 `__unassigned__` |
 | 业务类型 | `business_type` | 是（TAG） | 业务类型编码；未配置时为 `__unassigned__` |
 
-所有统计以**点位**为最小单位，装置维度固定用 `link_id`，不要用 `device_id` 当装置数口径。
+所有统计以**点位**为最小单位，链路维度固定用 `link_id`，不要用 `device_id` 当链路数口径。
 
 ## 2. 通用约定
 
@@ -143,20 +143,20 @@
 
 | 接口 | 解决的问题 | 典型使用者 |
 | --- | --- | --- |
-| `ListStations` | 有哪些站、每站装置数/点位数/设备数 | 首页、站点选择器 |
-| `GetDashboardOverview` | 大屏概览：场站/装置/点位/设备总数与 Top N 场站排行 | 状态概览首页 |
-| `ListLinks` | 某个站有哪些装置、每台装置点位数 | 装置列表 |
+| `ListStations` | 有哪些站、每站链路数/点位数/设备数 | 首页、站点选择器 |
+| `GetDashboardOverview` | 大屏概览：场站/链路/点位/设备总数与 Top N 场站排行 | 状态概览首页 |
+| `ListLinks` | 某个站有哪些链路、每台链路点位数 | 链路列表 |
 | `GetStationDetail` | 单站点点位/设备/业务类型绑定计数 | 站点详情 |
-| `GetLinkDetail` | 单装置点位/设备/业务类型绑定计数 | 装置详情 |
-| `ListPoints` | 某个站/装置/设备下的点位映射（关系库口径） | 点位选择、组态、点位管理 |
-| `QueryLatest` | 一批点位或一个装置当前最新值 | 实时监视、装置快照 |
+| `GetLinkDetail` | 单链路点位/设备/业务类型绑定计数 | 链路详情 |
+| `ListPoints` | 某个站/链路/设备下的点位映射（关系库口径） | 点位选择、组态、点位管理 |
+| `QueryLatest` | 一批点位或一个链路当前最新值 | 实时监视、链路快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
 | `QueryRecords` | 按点位类型查询单/多点位原始记录明细 | 排查、审计、回放 |
 | `QueryTypeStats` | 每种类型多少点位、多少数据、多少活跃 | 运维总览 |
 | `QueryPointStats` | 每个点位多少数据、首末时间、最新值、断流 | 点表体检、TopN |
-| `QueryConsumption` | 累计量窗口差值（用电量），按站/装置/设备汇总 | 能效分析、用电日报 |
+| `QueryConsumption` | 累计量窗口差值（用电量），按站/链路/设备汇总 | 能效分析、用电日报 |
 | `QueryPointConsumption` | 指定点位集合的累计量窗口差值，每点位每窗口一行 | 分项计量、重点回路 |
-| `QueryAnalogStats` | 模拟量窗口均值/极值/条数，按站/装置/设备汇总 | 能效分析、趋势报表 |
+| `QueryAnalogStats` | 模拟量窗口均值/极值/条数，按站/链路/设备汇总 | 能效分析、趋势报表 |
 | `QueryPointAnalogStats` | 指定点位集合的模拟量窗口均值/极值/条数 | 分项趋势、重点回路 |
 | `QueryCountStats` | 按年/月/日/时统计窗口内记录条数（告警/事件计数） | 告警统计、事件报表 |
 | `QueryRaw` | 自定义只读 SQL（仅内部） | 运维排查、临时分析 |
@@ -191,13 +191,13 @@
 
 ## 4. 目录类接口
 
-> 目录类接口已改为**关系库元数据口径**，只返回站点/装置的点位数与链路数，不再查询 TDengine，也不再返回活跃点位/数据量/首末时间（这些指标依赖时序库全表扫描，在大量子表场景下开销不可控）。
+> 目录类接口已改为**关系库元数据口径**，只返回站点/链路的点位数与链路数，不再查询 TDengine，也不再返回活跃点位/数据量/首末时间（这些指标依赖时序库全表扫描，在大量子表场景下开销不可控）。
 
 ### 4.0 GetDashboardOverview：大屏概览
 
 **能做什么**
 
-- 状态概览首页一次拿到场站/装置/点位/设备总数与 Top N 场站排行（按点位数倒序、同值按 `station_id` 升序）；
+- 状态概览首页一次拿到场站/链路/点位/设备总数与 Top N 场站排行（按点位数倒序、同值按 `station_id` 升序）；
 - 前端按 Top N 场站点位数与总点位数差值计算「其他」并绘制分布图。
 
 **请求参数**
@@ -208,7 +208,7 @@
 
 **返回**
 
-`GetDashboardOverviewRes`：`station_count`（装置表去重场站数）、`link_count`（装置表装置总数）、`point_count`（点位映射总点数）、`device_count`（设备表设备总数）、`top_stations`（`StationItem` 排行列表）。
+`GetDashboardOverviewRes`：`station_count`（链路表去重场站数）、`link_count`（链路表链路总数）、`point_count`（点位映射总点数）、`device_count`（设备表设备总数）、`top_stations`（`StationItem` 排行列表）。
 
 **SQL（关系库）**
 
@@ -235,7 +235,7 @@ LIMIT <top_n>;
 **能做什么**
 
 - 站点下拉框；
-- 每站装置数、点位数；
+- 每站链路数、点位数；
 - 快速了解站点规模。
 
 **请求参数**
@@ -253,7 +253,7 @@ LIMIT <top_n>;
 **SQL（关系库）**
 
 ```sql
--- 站点清单与装置数来自装置表 iec_link
+-- 站点清单与链路数来自链路表 iec_link
 SELECT station AS station_id, COUNT(*) AS link_count
 FROM iec_link
 WHERE is_deleted = 0 AND station = '<station_id>' -- 可选
@@ -274,12 +274,12 @@ WHERE is_deleted = 0 AND station IN (...)
 GROUP BY station;
 ```
 
-### 4.2 ListLinks：装置目录
+### 4.2 ListLinks：链路目录
 
 **能做什么**
 
-- 某个站下的装置列表；
-- 每台装置的点位数。
+- 某个站下的链路列表；
+- 每台链路的点位数。
 
 **请求参数**
 
@@ -292,12 +292,12 @@ GROUP BY station;
 
 **关键字段**
 
-`link_key`、`link_id`、`station_id`、`host`、`port`、`point_count`。装置清单与 `host` / `port` 来自装置表 `iec_link`（由 `ieccaller` 启动时按 `IecServerConfig` 自动同步），点位数实时聚合点位映射表；链路身份以 `link_key` / `link_id` 为准。
+`link_key`、`link_id`、`station_id`、`host`、`port`、`point_count`。链路清单与 `host` / `port` 来自链路表 `iec_link`（由 `ieccaller` 启动时按 `IecServerConfig` 自动同步），点位数实时聚合点位映射表；链路身份以 `link_key` / `link_id` 为准。
 
 **SQL（关系库）**
 
 ```sql
--- 装置清单来自装置表 iec_link，点位数实时聚合点位映射表
+-- 链路清单来自链路表 iec_link，点位数实时聚合点位映射表
 SELECT l.station AS station_id,
        l.link_key,
        l.link_id,
@@ -316,12 +316,12 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 ```
 
 
-### 4.2.1 GetStationDetail / GetLinkDetail：站点 / 装置详情
+### 4.2.1 GetStationDetail / GetLinkDetail：站点 / 链路详情
 
 **能做什么**
 
-- 站点详情/装置详情页展示点位、设备、业务类型的绑定情况，以及未绑定数量；
-- `station_id` 必填，装置详情还要求 `link_key` / `link_id` 至少传一个，统计始终收敛在单站点或单装置内，避免大站全表聚合。
+- 站点详情/链路详情页展示点位、设备、业务类型的绑定情况，以及未绑定数量；
+- `station_id` 必填，链路详情还要求 `link_key` / `link_id` 至少传一个，统计始终收敛在单站点或单链路内，避免大站全表聚合。
 
 **计数口径**
 
@@ -334,14 +334,14 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 | `business_type_unbound_point_count` | `business_type` 为 `__unassigned__` 的点位数 |
 | 站点 `device_count` | `iec_device` 中该站点的设备总数 |
 | 站点 `bound_device_count` / `unbound_device_count` | 设备表中至少关联 1 个点位的设备数 / 没有任何关联点位的设备数 |
-| 装置 `device_count` | 该装置下点位关联的去重设备数（排除未分配设备） |
+| 链路 `device_count` | 该链路下点位关联的去重设备数（排除未分配设备） |
 
 **返回**
 
 - `GetStationDetailRes`：`station_id`、`link_count`、`point_count`、`device_count`、`bound_device_count`、`unbound_device_count`、`bound_point_count`、`unbound_point_count`、`business_type_bound_point_count`、`business_type_unbound_point_count`；
 - `GetLinkDetailRes`：`station_id`、`link_key`、`link_id`、`host`、`port`、`point_count`、`bound_point_count`、`unbound_point_count`、`device_count`、`business_type_bound_point_count`、`business_type_unbound_point_count`。
 
-> 点位映射表已增加联合索引 `idx_iec_device_point_mapping_station_binding (station, link_key, link_id, device_id)`，单站/单装置统计走索引范围扫描；已有生产库需执行对应 `CREATE INDEX` 迁移。
+> 点位映射表已增加联合索引 `idx_iec_device_point_mapping_station_binding (station, link_key, link_id, device_id)`，单站/单链路统计走索引范围扫描；已有生产库需执行对应 `CREATE INDEX` 迁移。
 >
 > 点表管理列表与点表台账导出统一按业务顺序排序，并新增排序索引 `idx_iec_device_point_mapping_export_order (station, link_key, coa, ioa, business_type)`（由模型 gorm tag 自动维护），保证台账阅读顺序与分页列表一致。
 
@@ -350,7 +350,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 **能做什么**
 
 - 组态页面选点、点位管理；
-- 按站点/装置/设备/业务类型/点位类型列出点位映射；
+- 按站点/链路/设备/业务类型/点位类型列出点位映射；
 - 拿到 `point_id` 后再查曲线或最新值。
 
 > 该接口已从时序库切换为**关系库点位映射口径**，返回的是 `iec_device_point_mapping` 配置行，不是 TDengine 子表；因此不受“点位未落库就不会出现”的限制。
@@ -360,7 +360,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 | 参数 | 说明 |
 | --- | --- |
 | `station_id` | 业务站点过滤，可选 |
-| `link_ids` | 装置（链路）技术标识多选，最多 200 个；由 `link_key` 派生 `h + base36(link_key)` |
+| `link_ids` | 链路技术标识多选，最多 200 个；由 `link_key` 派生 `h + base36(link_key)` |
 | `device_ids` | 业务设备多选，最多 100 个；优先级高于 `device_id` |
 | `point_ids` | 点位多选，最多 200 个；优先级高于 `keyword` |
 | `device_id` | 单个业务设备过滤，可选；优先级低于 `device_ids` |
@@ -372,7 +372,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段；从站 `host` / `port` 属于装置表 `iec_link`，不在点位映射响应中返回。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段；从站 `host` / `port` 属于链路表 `iec_link`，不在点位映射响应中返回。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
 - `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；
@@ -414,7 +414,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 
 **能做什么**
 
-- 装置详情页一次性拿一个类型的全部点位最新值；
+- 链路详情页一次性拿一个类型的全部点位最新值；
 - 首页/大屏实时数据；
 - 判断点位是否有落库记录（`record` 是否为空）。
 
@@ -424,13 +424,13 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 // 指定一批点位
 {"scope": {"pointIds": ["h..._1001_2001", "h..._1001_2002"]}, "pointType": "POINT_TYPE_MEASURED_FLOAT"}
 
-// 按装置取一个类型的全部点位
+// 按链路取一个类型的全部点位
 {"scope": {"stationId": "330KV", "linkIds": ["h22msa3mecrphqy0nhjmcms"]}, "pointType": "POINT_TYPE_MEASURED_FLOAT"}
 ```
 
 **SQL**
 
-按点位集合或站点/装置范围，取每个点位最新一行：
+按点位集合或站点/链路范围，取每个点位最新一行：
 
 ```sql
 SELECT TBNAME            AS table_name,
@@ -533,7 +533,7 @@ LIMIT <page_size + 1>;
 
 `point_type` 必填：类型直接决定超表与主值列，服务不再反查 `information_schema.ins_tags`。
 `point_ids` 最多 200 个，为空表示查询该类型下全部点位，此时必须同时指定起止时间，避免整表无界扫描。
-`station_id` 可选，按 `tag_station` 过滤；`link_ids` 可选，多选装置（最多 100 个）；`business_types` 可选，多选业务类型（最多 50 个）；三者在不指定点位时同样生效，把整类查询限定在指定范围内，避免跨站扫描。
+`station_id` 可选，按 `tag_station` 过滤；`link_ids` 可选，多选链路（最多 100 个）；`business_types` 可选，多选业务类型（最多 50 个）；三者在不指定点位时同样生效，把整类查询限定在指定范围内，避免跨站扫描。
 `cots` 可选，多选传送原因数值列表（取值 0~47，最多 64 个），空表示全部；选项与文案由前端字典自行定义。
 
 分页游标是 `(ts, point_id)` 复合键：多点位时同一采集周期的多条记录 `ts` 相同，
@@ -711,7 +711,7 @@ PARTITION BY TBNAME;
 
 | 参数 | QueryConsumption | QueryAnalogStats |
 | --- | --- | --- |
-| `scope` | 站点/装置/设备/业务类型过滤；不接受 `point_ids` | 同左 |
+| `scope` | 站点/链路/设备/业务类型过滤；不接受 `point_ids` | 同左 |
 | `point_type` | 无此字段（固定累计量） | 必填：`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT` |
 | `start_time` / `end_time` | 必填，统计窗口 | 必填 |
 | `interval` | 必填，粒度 `1m` ~ `24h`，24h 按本地零点对齐 | 同左 |
@@ -837,7 +837,7 @@ INTERVAL(1h);
 
 | 参数 | 说明 |
 | --- | --- |
-| `scope` | 站点/装置/点位/设备/业务类型过滤；`group_by=POINT` 时 `scope.point_ids` 必填 |
+| `scope` | 站点/链路/点位/设备/业务类型过滤；`group_by=POINT` 时 `scope.point_ids` 必填 |
 | `point_type` | 必填，单种业务模型 |
 | `start_time` / `end_time` | 必填，统计窗口 |
 | `granularity` | `HOUR` / `DAY` / `MONTH` / `YEAR` |
@@ -1096,14 +1096,14 @@ INTERVAL(1n);
 
 ### 11.1 站点总览页
 
-1. `ListStations` 拿站点卡片：装置数、点位数；
-2. 点击站点 → `ListLinks` 拿装置列表；
-3. 点击装置 → `ListPoints` 拿点位映射，再按类型分别调用 `QueryLatest` 取实时值。
+1. `ListStations` 拿站点卡片：链路数、点位数；
+2. 点击站点 → `ListLinks` 拿链路列表；
+3. 点击链路 → `ListPoints` 拿点位映射，再按类型分别调用 `QueryLatest` 取实时值。
 
-### 11.2 装置实时页
+### 11.2 链路实时页
 
-1. `ListPoints` 按站点/装置拿到点位映射；
-2. `QueryLatest(point_type=...)` 按类型拿该装置最新值；
+1. `ListPoints` 按站点/链路拿到点位映射；
+2. `QueryLatest(point_type=...)` 按类型拿该链路最新值；
 3. 定时刷新（建议 5~10 秒），不要每个点位单独请求。
 
 ### 11.3 曲线/报表页
@@ -1117,7 +1117,7 @@ INTERVAL(1n);
 1. `QueryTypeStats` 看整体规模与类型分布；
 2. `QueryPointStats(order=LAST_TS_ASC, lastTsBefore=...)` 找断流点位——**不要传 start_time / end_time**（时间窗内无数据的点位不会出现在结果里，见 §7.2 的说明）；
 3. `QueryPointStats(order=DATA_COUNT_DESC)` 找异常高频点位；
-4. `ListLinks` 定位到具体装置。
+4. `ListLinks` 定位到具体链路。
 
 ### 11.5 能效日报
 
@@ -1130,7 +1130,7 @@ INTERVAL(1n);
 
 - `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 12 张表，整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；`ListStations` / `ListLinks` 已改为关系库元数据口径，不再查询时序库；
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
-- **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/装置过滤或调大 interval；
+- **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/链路过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
 - `QueryRaw` 默认返回 500 行、超时 5s；上限 5000 行、30s，单元格裁剪上限 8000 字符（默认不裁剪），越界按上限执行；`sql` 单条最大 8KB；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
@@ -1156,7 +1156,7 @@ INTERVAL(1n);
 3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `RUNNING` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
 
 - 设备台账必填列：`场站`、`设备ID`、`设备名称`；`机构编码` 选填。按 `(station, device_id)` upsert，软删除设备自动恢复。
-- 点表台账必填列：`场站`、`装置业务键`、`COA`、`IOA`；可选列：`点位名称`、`设备ID`、`设备名称`、`业务类型编码`、`点位类型`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`装置业务键` 对应的装置必须已在装置表 `iec_link` 中存在且归属同一场站（从站 IP/端口由装置表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型`/`允许推送` 留空保留已有值（新增默认 0/1）；`COA` 有效范围为 `1~65535`。`设备名称` 仅用于导出台账对照展示，导入时忽略该列，以 `设备ID` 关联设备台账为准。
+- 点表台账必填列：`场站`、`链路业务键`、`COA`、`IOA`；可选列：`点位名称`、`设备ID`、`设备名称`、`业务类型编码`、`点位类型`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属同一场站（从站 IP/端口由链路表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型`/`允许推送` 留空保留已有值（新增默认 0/1）；`COA` 有效范围为 `1~65535`。`设备名称` 仅用于导出台账对照展示，导入时忽略该列，以 `设备ID` 关联设备台账为准。
 - 点表台账的业务类型编码（除 `__unassigned__` 外）必须在 `iec_business_type` 中已配置且启用；设备ID 非未分配时必须在同场站设备表中存在。
 - 支持 `.xlsx` 与 `.csv`（UTF-8 / GB18030），XLSX 使用 excelize 流式读取第一个工作表；下载后按行流式解析、每 500 行批量 upsert，不一次性载入整表行数据；同文件内重复业务键按最后一行覆盖并计入 `skipped`。
 - 单行解析失败或点表设备/业务类型校验失败会跳过该行并计入 `ignored`，问题行按模板列 + `行号` + `错误原因` 写入问题明细 `.xlsx`；任务成功后 `error_file_path` 为相对路径（如 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-error.xlsx`，无忽略行时为空），前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址，再访问返回的 `url` 下载。问题文件写入与 `opengtw` 相同的映射卷（顶层 `RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/imports`），部署时需给 `iecscope` 容器挂载与 `opengtw` `File.RootPath` 相同的宿主机目录。
@@ -1185,7 +1185,7 @@ INTERVAL(1n);
 | 字段 | 进入问题明细的条件 |
 | --- | --- |
 | 场站 | 同设备表 |
-| 装置业务键 | 为空；不满足 `[A-Za-z0-9_-]{1,30}`；或无法生成合法 `link_id` / `point_id`；或装置在 `iec_link` 中不存在、归属场站与导入行不一致 |
+| 链路业务键 | 为空；不满足 `[A-Za-z0-9_-]{1,30}`；或无法生成合法 `link_id` / `point_id`；或链路在 `iec_link` 中不存在、归属场站与导入行不一致 |
 | COA | 为空；非整数；超出 `[1, 65535]`（0 无效） |
 | IOA | 为空；非整数；超出 `[0, 16777215]` |
 | 设备ID | 非空且非 `__unassigned__` 时不合法（超过 64 字节或含非法字符）；或填写的设备在 `iec_device` 同场站下不存在 |

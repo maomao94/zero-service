@@ -23,7 +23,7 @@ func TestCreatePointMappingValidatesLinkAndRequiredFields(t *testing.T) {
 			EnablePush: 1,
 		}
 	}
-	// 装置不存在时创建点位映射应失败。
+	// 链路不存在时创建点位映射应失败。
 	if _, err := NewCreatePointMappingLogic(ctx, &svcCtx).CreatePointMapping(req()); err == nil {
 		t.Fatal("CreatePointMapping without link error = nil, want error")
 	}

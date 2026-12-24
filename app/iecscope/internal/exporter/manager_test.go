@@ -351,7 +351,7 @@ func TestManagerExportsFilteredDeviceAndPointLedgers(t *testing.T) {
 		t.Fatalf("filtered device rows=%+v err=%v", deviceRows, err)
 	}
 
-	// 设备按装置关联筛选。
+	// 设备按链路关联筛选。
 	deviceByLinkTask := createAndRunExportTaskWithFilter(t, manager, store, model.ImportLedgerTypeDevice, model.ExportFormatCSV, model.ExportFilter{
 		Station: "S1",
 		LinkIDs: []string{linkIDA},

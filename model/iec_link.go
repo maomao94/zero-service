@@ -11,11 +11,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// IecLink 装置（链路）元数据表。
+// IecLink 链路元数据表。
 //
 // 设计约束：
-//   - 一个装置由 link_id 唯一标识，link_key 为用户维护的稳定业务键；
-//   - host/port 属于装置级属性，从点位映射表移出，统一在本表维护；
+//   - 一个链路由 link_id 唯一标识，link_key 为用户维护的稳定业务键；
+//   - host/port 属于链路级属性，从点位映射表移出，统一在本表维护；
 //   - 不存储点位数量等派生统计，目录点位数实时从点位映射表聚合。
 type IecLink struct {
 	gormx.LegacyStringBaseModel // id / create_time / update_time / delete_time / is_deleted
@@ -32,7 +32,7 @@ type IecLink struct {
 
 func (IecLink) TableName() string { return "iec_link" }
 
-// BeforeSave 统一裁剪空白并校验装置元数据。
+// BeforeSave 统一裁剪空白并校验链路元数据。
 func (m *IecLink) BeforeSave(tx *gorm.DB) error {
 	if m == nil {
 		return nil
@@ -57,7 +57,7 @@ func (m *IecLink) BeforeSave(tx *gorm.DB) error {
 	return nil
 }
 
-// IecLinkSeed 装置元数据写入种子。
+// IecLinkSeed 链路元数据写入种子。
 type IecLinkSeed struct {
 	Station string
 	LinkKey string
@@ -125,7 +125,7 @@ func upsertIecLinkTx(tx *gorm.DB, seed IecLinkSeed, operator string) (*IecLink, 
 	return &link, nil
 }
 
-// loadIecLinksForImport 批量预查已存在的装置表记录，用于导入前装置存在性与归属校验。
+// loadIecLinksForImport 批量预查已存在的链路表记录，用于导入前链路存在性与归属校验。
 func loadIecLinksForImport(tx *gorm.DB, rows []PointImportRow) (map[string]IecLink, error) {
 	ids := make([]string, 0, len(rows))
 	seen := make(map[string]struct{}, len(rows))
@@ -154,7 +154,7 @@ func loadIecLinksForImport(tx *gorm.DB, rows []PointImportRow) (map[string]IecLi
 	return out, nil
 }
 
-// IecLinkStore 装置元数据存储。
+// IecLinkStore 链路元数据存储。
 type IecLinkStore struct {
 	db *gormx.DB
 }
@@ -163,7 +163,7 @@ func NewIecLinkStore(db *gormx.DB) *IecLinkStore {
 	return &IecLinkStore{db: db}
 }
 
-// UpsertFromClient 同步 caller 配置中的装置元数据；存在时更新 station/link_key/host/port。
+// UpsertFromClient 同步 caller 配置中的链路元数据；存在时更新 station/link_key/host/port。
 func (s *IecLinkStore) UpsertFromClient(ctx context.Context, seed IecLinkSeed) (*IecLink, error) {
 	return upsertIecLinkTx(s.db.WithContext(ctx).DB, seed, "")
 }
@@ -176,7 +176,7 @@ func (s *IecLinkStore) FindByLinkID(ctx context.Context, linkID string) (*IecLin
 	return &link, nil
 }
 
-// FindByScope 按站点 / link_key / link_id 定位单个装置。
+// FindByScope 按站点 / link_key / link_id 定位单个链路。
 func (s *IecLinkStore) FindByScope(ctx context.Context, stationID, linkKey, linkID string) (*IecLink, error) {
 	db := s.db.WithContext(ctx).Model(&IecLink{})
 	if stationID = strings.TrimSpace(stationID); stationID != "" {
@@ -195,7 +195,7 @@ func (s *IecLinkStore) FindByScope(ctx context.Context, stationID, linkKey, link
 	return &link, nil
 }
 
-// CountTotals 统计装置表总装置数与去重场站数。
+// CountTotals 统计链路表总链路数与去重场站数。
 func (s *IecLinkStore) CountTotals(ctx context.Context) (stations, links int64, err error) {
 	type totals struct {
 		Stations int64 `gorm:"column:stations"`
@@ -210,7 +210,7 @@ func (s *IecLinkStore) CountTotals(ctx context.Context) (stations, links int64, 
 	return row.Stations, row.Links, nil
 }
 
-// CountByStations 按站点统计装置表记录数，返回 station → 装置数。
+// CountByStations 按站点统计链路表记录数，返回 station → 链路数。
 func (s *IecLinkStore) CountByStations(ctx context.Context, stationIDs []string) (map[string]int64, error) {
 	out := make(map[string]int64, len(stationIDs))
 	if len(stationIDs) == 0 {
@@ -234,7 +234,7 @@ func (s *IecLinkStore) CountByStations(ctx context.Context, stationIDs []string)
 	return out, nil
 }
 
-// CountByStation 统计指定站点在装置表中的装置数量。
+// CountByStation 统计指定站点在链路表中的链路数量。
 func (s *IecLinkStore) CountByStation(ctx context.Context, stationID string) (int64, error) {
 	var count int64
 	if err := s.db.WithContext(ctx).Model(&IecLink{}).
@@ -245,7 +245,7 @@ func (s *IecLinkStore) CountByStation(ctx context.Context, stationID string) (in
 	return count, nil
 }
 
-// ListStationStats 按站点聚合装置数量，支持真分页；点位数由点表实时聚合补齐。
+// ListStationStats 按站点聚合链路数量，支持真分页；点位数由点表实时聚合补齐。
 func (s *IecLinkStore) ListStationStats(ctx context.Context, stationID string, page, pageSize int64) ([]StationStat, int64, error) {
 	base := s.db.WithContext(ctx).Model(&IecLink{})
 	if stationID != "" {
@@ -262,7 +262,7 @@ func (s *IecLinkStore) ListStationStats(ctx context.Context, stationID string, p
 	return stats, result.Total, nil
 }
 
-// List 查询装置目录元数据，支持 station / linkKey 过滤与真分页。
+// List 查询链路目录元数据，支持 station / linkKey 过滤与真分页。
 func (s *IecLinkStore) List(ctx context.Context, stationID, linkKey string, page, pageSize int64) ([]IecLink, int64, error) {
 	base := s.db.WithContext(ctx).Model(&IecLink{})
 	if stationID = strings.TrimSpace(stationID); stationID != "" {

@@ -23,19 +23,19 @@ func NewIecScopeServer(svcCtx *svc.ServiceContext) *IecScopeServer {
 	}
 }
 
-// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
+// 站点目录：站点下的链路数与点位数（关系库元数据口径）。
 func (s *IecScopeServer) ListStations(ctx context.Context, in *iecscope.ListStationsReq) (*iecscope.ListStationsRes, error) {
 	l := logic.NewListStationsLogic(ctx, s.svcCtx)
 	return l.ListStations(in)
 }
 
-// 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+// 大屏概览：一次返回场站/链路/点位/设备总数，以及按点位数排序的 Top N 场站。
 func (s *IecScopeServer) GetDashboardOverview(ctx context.Context, in *iecscope.GetDashboardOverviewReq) (*iecscope.GetDashboardOverviewRes, error) {
 	l := logic.NewGetDashboardOverviewLogic(ctx, s.svcCtx)
 	return l.GetDashboardOverview(in)
 }
 
-// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
+// 链路目录：按站点列出链路及其点位数（关系库元数据口径）。
 func (s *IecScopeServer) ListLinks(ctx context.Context, in *iecscope.ListLinksReq) (*iecscope.ListLinksRes, error) {
 	l := logic.NewListLinksLogic(ctx, s.svcCtx)
 	return l.ListLinks(in)
@@ -47,7 +47,7 @@ func (s *IecScopeServer) GetStationDetail(ctx context.Context, in *iecscope.GetS
 	return l.GetStationDetail(in)
 }
 
-// 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+// 链路详情：链路内点位/设备/业务类型的绑定计数（关系库元数据口径）。
 func (s *IecScopeServer) GetLinkDetail(ctx context.Context, in *iecscope.GetLinkDetailReq) (*iecscope.GetLinkDetailRes, error) {
 	l := logic.NewGetLinkDetailLogic(ctx, s.svcCtx)
 	return l.GetLinkDetail(in)
@@ -59,7 +59,7 @@ func (s *IecScopeServer) ListPoints(ctx context.Context, in *iecscope.ListPoints
 	return l.ListPoints(in)
 }
 
-// 实时快照：按点位集合或站点/装置范围取最新记录。
+// 实时快照：按点位集合或站点/链路范围取最新记录。
 func (s *IecScopeServer) QueryLatest(ctx context.Context, in *iecscope.QueryLatestReq) (*iecscope.QueryLatestRes, error) {
 	l := logic.NewQueryLatestLogic(ctx, s.svcCtx)
 	return l.QueryLatest(in)
@@ -89,7 +89,7 @@ func (s *IecScopeServer) QueryPointStats(ctx context.Context, in *iecscope.Query
 	return l.QueryPointStats(in)
 }
 
-// 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
+// 累计量统计：按站点/链路/业务设备聚合窗口内累计量差值（用电量等）；
 func (s *IecScopeServer) QueryConsumption(ctx context.Context, in *iecscope.QueryConsumptionReq) (*iecscope.QueryConsumptionRes, error) {
 	l := logic.NewQueryConsumptionLogic(ctx, s.svcCtx)
 	return l.QueryConsumption(in)
@@ -101,7 +101,7 @@ func (s *IecScopeServer) QueryPointConsumption(ctx context.Context, in *iecscope
 	return l.QueryPointConsumption(in)
 }
 
-// 模拟量统计：按站点/装置/业务设备聚合窗口内模拟量均值/极值/条数；
+// 模拟量统计：按站点/链路/业务设备聚合窗口内模拟量均值/极值/条数；
 func (s *IecScopeServer) QueryAnalogStats(ctx context.Context, in *iecscope.QueryAnalogStatsReq) (*iecscope.QueryAnalogStatsRes, error) {
 	l := logic.NewQueryAnalogStatsLogic(ctx, s.svcCtx)
 	return l.QueryAnalogStats(in)
@@ -137,7 +137,7 @@ func (s *IecScopeServer) ListBusinessTypes(ctx context.Context, in *iecscope.Lis
 	return l.ListBusinessTypes(in)
 }
 
-// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
+// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位、设备 ID 与关键字筛选。
 func (s *IecScopeServer) ListDevices(ctx context.Context, in *iecscope.ListDevicesReq) (*iecscope.ListDevicesRes, error) {
 	l := logic.NewListDevicesLogic(ctx, s.svcCtx)
 	return l.ListDevices(in)

@@ -70,7 +70,7 @@ service IecCaller {
   rpc CreateBusinessType(CreateBusinessTypeReq) returns (CreateBusinessTypeRes);
   // 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
   rpc UpdateBusinessTypeStatus(UpdateBusinessTypeStatusReq) returns (UpdateBusinessTypeStatusRes);
-  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
+  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
   // 设备维护：创建（station + device_id 站点内唯一）
   rpc CreateDevice(CreateDeviceReq) returns (CreateDeviceRes);
@@ -427,7 +427,7 @@ message ListDevicesReq {
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
+  // 链路过滤，可选，支持多选；按点位映射表关联过滤。
   repeated string link_ids = 3 [json_name = "linkIds"];
   // 设备 ID / 设备名称模糊匹配关键字，可选。
   string keyword = 4 [json_name = "keyword"];
@@ -523,7 +523,7 @@ message QueryDeviceByIdRes {
 message CreatePointMappingReq {
   // 业务站点标识，必填。
   string station = 1 [json_name = "station"];
-  // 装置业务键（link_key），必填；link_id 由系统自动推导，且装置需已配置。
+  // 链路业务键（link_key），必填；link_id 由系统自动推导，且链路需已配置。
   string link_key = 2 [json_name = "linkKey"];
   // 104 公共地址（COA），必填。
   int64 coa = 3 [json_name = "coa"];

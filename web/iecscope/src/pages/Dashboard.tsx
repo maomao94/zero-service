@@ -118,7 +118,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>动环状态概览</h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-            IEC 104 场站装置实时监控{loadedAt ? ` · 更新于 ${loadedAt}` : ''}
+            IEC 104 场站链路实时监控{loadedAt ? ` · 更新于 ${loadedAt}` : ''}
           </p>
         </div>
         <Button type="primary" icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
@@ -135,7 +135,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
         </Col>
         <Col xs={24} sm={12} md={6}>
           <Card>
-            <Statistic title="装置" value={totalLinks} suffix="个" valueStyle={{ color: 'var(--ok)' }} />
+            <Statistic title="链路" value={totalLinks} suffix="个" valueStyle={{ color: 'var(--ok)' }} />
           </Card>
         </Col>
         <Col xs={24} sm={12} md={6}>

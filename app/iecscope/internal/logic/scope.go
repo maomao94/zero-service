@@ -29,7 +29,7 @@ const (
 	maxPointIDs = 200
 	// maxDeviceIDs 单次请求允许指定的设备上限。
 	maxDeviceIDs = 100
-	// maxLinkIDs 单次请求允许指定的装置（链路）上限。
+	// maxLinkIDs 单次请求允许指定的链路上限。
 	maxLinkIDs = 100
 	// maxBusinessTypes 单次请求允许指定的业务类型上限。
 	maxBusinessTypes = 50
@@ -172,7 +172,7 @@ func (info pointTypeInfo) hasColumn(name string) bool {
 type scopeFilter struct {
 	// stationID 业务站点标识。
 	stationID string
-	// linkIDs 装置（链路）标识集合。
+	// linkIDs 链路标识集合。
 	linkIDs []string
 	// pointIDs 点位集合。
 	pointIDs []string

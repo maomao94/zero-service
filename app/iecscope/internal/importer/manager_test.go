@@ -217,7 +217,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}
 
 	// 点表台账：引用已存在设备，验证 enable_push=0 与点位类型落库。
-	pointHeader := "场站,装置业务键,COA,IOA,设备ID,点位名称,业务类型编码,点位类型,允许推送,备注,扩展1,扩展2,扩展3,扩展4,扩展5,机构编码\n"
+	pointHeader := "场站,链路业务键,COA,IOA,设备ID,点位名称,业务类型编码,点位类型,允许推送,备注,扩展1,扩展2,扩展3,扩展4,扩展5,机构编码\n"
 	pointRows := "S1,link-1,1,101,D1,点位1,telemetry,7,0,备注,alarm,,,,,dept-1\n" +
 		"S1,link-1,2,102,,点位2,,,1,,,,,,,\n"
 	pointSource := putFile("/point.csv", pointHeader+pointRows)
@@ -488,7 +488,7 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 		case "/device.csv":
 			_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n"))
 		case "/point.csv":
-			_, _ = w.Write([]byte("场站,装置业务键,COA,IOA\nS1,link-1,1,101\n"))
+			_, _ = w.Write([]byte("场站,链路业务键,COA,IOA\nS1,link-1,1,101\n"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -496,7 +496,7 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 	defer server.Close()
 	root := t.TempDir()
 	deviceSource := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n")
-	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,装置业务键,COA,IOA\nS1,link-1,1,101\n")
+	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,链路业务键,COA,IOA\nS1,link-1,1,101\n")
 	manager, err := NewManager(config.ImportConfig{
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,

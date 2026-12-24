@@ -571,7 +571,7 @@ export function DownloadCenterPage(props: Props) {
           showIcon
           style={{ marginBottom: 16 }}
           message={ledgerType === LedgerType.POINT
-            ? '点表台账必须选择场站，可继续补充装置、设备、业务类型、点位类型、点位或关键词缩小导出范围。'
+            ? '点表台账必须选择场站，可继续补充链路、设备、业务类型、点位类型、点位或关键词缩小导出范围。'
             : '设备表台账可按需补充场站、设备或关键词条件，不填写则导出全部设备。'}
         />
         <Form layout="vertical">
@@ -594,7 +594,7 @@ export function DownloadCenterPage(props: Props) {
             />
           </Form.Item>
           {ledgerType === LedgerType.POINT && (
-            <Form.Item label="装置">
+            <Form.Item label="链路">
               <LinkSelect
                 settings={props.settings}
                 stationId={stationId}
@@ -605,7 +605,7 @@ export function DownloadCenterPage(props: Props) {
                   setPointIds([])
                 }}
                 style={{ width: '100%' }}
-                placeholder={stationId ? '选择装置（可选）' : '请先选择场站'}
+                placeholder={stationId ? '选择链路（可选）' : '请先选择场站'}
                 allowClear
               />
             </Form.Item>

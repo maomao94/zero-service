@@ -7,7 +7,7 @@ option java_multiple_files = true;
 option java_package = "com.github.iecscope.grpc";
 option java_outer_classname = "IecScopeProto";
 
-// IecScope 面向电力动环装置系统，提供站点 / 装置（链路）/ 点位的只读查询
+// IecScope 面向电力动环装置系统，提供站点 / 链路/ 点位的只读查询
 // 与运维、能效统计能力。
 //
 // 对外通过开放网关转发：RPC 名即 method 名，按 protojson 编解码。
@@ -22,38 +22,38 @@ option java_outer_classname = "IecScopeProto";
 //   - 时长（active_window、downsample.interval、energy.interval）：
 //     Go duration 文本，如 "5m"、"1h"、"24h"。
 service IecScope {
-  // 站点目录：站点下的装置数与点位数（关系库元数据口径）。
+  // 站点目录：站点下的链路数与点位数（关系库元数据口径）。
   rpc ListStations(ListStationsReq) returns (ListStationsRes);
-  // 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+  // 大屏概览：一次返回场站/链路/点位/设备总数，以及按点位数排序的 Top N 场站。
   rpc GetDashboardOverview(GetDashboardOverviewReq) returns (GetDashboardOverviewRes);
-  // 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
+  // 链路目录：按站点列出链路及其点位数（关系库元数据口径）。
   rpc ListLinks(ListLinksReq) returns (ListLinksRes);
   // 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
   rpc GetStationDetail(GetStationDetailReq) returns (GetStationDetailRes);
-  // 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+  // 链路详情：链路内点位/设备/业务类型的绑定计数（关系库元数据口径）。
   rpc GetLinkDetail(GetLinkDetailReq) returns (GetLinkDetailRes);
   // 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
   // 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
   rpc ListPoints(ListPointsReq) returns (ListPointsRes);
-  // 实时快照：按点位集合或站点/装置范围取最新记录。
+  // 实时快照：按点位集合或站点/链路范围取最新记录。
   rpc QueryLatest(QueryLatestReq) returns (QueryLatestRes);
   // 单点位曲线：原始点或窗口降采样。
   rpc QuerySeries(QuerySeriesReq) returns (QuerySeriesRes);
   // 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
   rpc QueryRecords(QueryRecordsReq) returns (QueryRecordsRes);
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
-  // 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
+  // 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryTypeStats(QueryTypeStatsReq) returns (QueryTypeStatsRes);
   // 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
-  // 支持按站点/装置/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
+  // 支持按站点/链路/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryPointStats(QueryPointStatsReq) returns (QueryPointStatsRes);
-  // 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
+  // 累计量统计：按站点/链路/业务设备聚合窗口内累计量差值（用电量等）；
   // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
   rpc QueryConsumption(QueryConsumptionReq) returns (QueryConsumptionRes);
   // 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
   // scope.point_ids 必填（最多 200 个），每点位每窗口一行。
   rpc QueryPointConsumption(QueryPointConsumptionReq) returns (QueryPointConsumptionRes);
-  // 模拟量统计：按站点/装置/业务设备聚合窗口内模拟量均值/极值/条数；
+  // 模拟量统计：按站点/链路/业务设备聚合窗口内模拟量均值/极值/条数；
   // 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
   rpc QueryAnalogStats(QueryAnalogStatsReq) returns (QueryAnalogStatsRes);
   // 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，
@@ -67,7 +67,7 @@ service IecScope {
   rpc GetDataDictionary(GetDataDictionaryReq) returns (GetDataDictionaryRes);
   // 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
   rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
-  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
+  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位、设备 ID 与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
   // 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
   rpc CreateImportTask(CreateImportTaskReq) returns (CreateImportTaskRes);
@@ -270,7 +270,7 @@ enum EnergyGroup {
   ENERGY_GROUP_NONE = 1;
   // 按站点分组。
   ENERGY_GROUP_STATION = 2;
-  // 按装置（链路）分组。
+  // 按链路分组。
   ENERGY_GROUP_LINK = 3;
   // 按点位分组；仅 QueryCountStats 支持。
   ENERGY_GROUP_POINT = 4;
@@ -296,8 +296,8 @@ enum TimeGranularity {
 message Scope {
   // 业务站点标识，可选。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（采集链路）技术标识多选，由 link_key 派生（h + base36(link_key)），最多 100 个；
-  // 空表示不按装置过滤。
+  // 采集链路技术标识多选，由 link_key 派生（h + base36(link_key)），最多 100 个；
+  // 空表示不按链路过滤。
   repeated string link_ids = 2 [json_name = "linkIds"];
   // 指定点位集合，最多 200 个，自动去重。
   // 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
@@ -319,7 +319,7 @@ message PointItem {
   string point_name = 2 [json_name = "pointName"];
   // 业务站点标识。
   string station_id = 3 [json_name = "stationId"];
-  // 装置（采集链路）技术标识，由 link_key 派生。
+  // 采集链路技术标识，由 link_key 派生。
   string link_id = 4 [json_name = "linkId"];
   // 点位业务分类。
   PointType point_type = 5 [json_name = "pointType"];
@@ -365,7 +365,7 @@ message PointRecord {
   string point_name = 3 [json_name = "pointName"];
   // 业务站点标识。
   string station_id = 4 [json_name = "stationId"];
-  // 装置（采集链路）技术标识，由 link_key 派生。
+  // 采集链路技术标识，由 link_key 派生。
   string link_id = 5 [json_name = "linkId"];
   // 业务设备标识，未配置时为空。
   string device_id = 6 [json_name = "deviceId"];
@@ -791,7 +791,7 @@ message ListStationsReq {
 message StationItem {
   // 业务站点标识。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）数量。
+  // 链路数量。
   int64 link_count = 2 [json_name = "linkCount"];
   // 点位数量。
   int64 point_count = 3 [json_name = "pointCount"];
@@ -815,9 +815,9 @@ message GetDashboardOverviewReq {
 
 // GetDashboardOverviewRes 大屏概览响应。
 message GetDashboardOverviewRes {
-  // 场站总数（关系库装置表去重场站数）。
+  // 场站总数（关系库链路表去重场站数）。
   int64 station_count = 1 [json_name = "stationCount"];
-  // 装置（链路）总数（关系库装置表）。
+  // 链路总数（关系库链路表）。
   int64 link_count = 2 [json_name = "linkCount"];
   // 点位总数（关系库点位映射表）。
   int64 point_count = 3 [json_name = "pointCount"];
@@ -827,11 +827,11 @@ message GetDashboardOverviewRes {
   repeated StationItem top_stations = 5 [json_name = "topStations"];
 }
 
-// ListLinksReq 装置目录请求。
+// ListLinksReq 链路目录请求。
 message ListLinksReq {
   // 业务站点标识，可选。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）业务键，可选。
+  // 链路业务键，可选。
   string link_key = 2 [json_name = "linkKey"];
   // 页码，从 1 开始，默认 1。
   int64 page_num = 3 [json_name = "pageNum"];
@@ -839,27 +839,27 @@ message ListLinksReq {
   int64 page_size = 4 [json_name = "pageSize"];
 }
 
-// LinkItem 装置目录项。点位数来自关系库点位映射表，不含时序指标。
+// LinkItem 链路目录项。点位数来自关系库点位映射表，不含时序指标。
 message LinkItem {
-  // 装置（链路）业务键，用户手动维护的稳定身份锚点。
+  // 链路业务键，用户手动维护的稳定身份锚点。
   string link_key = 1 [json_name = "linkKey"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
   // 点位数量。
   int64 point_count = 3 [json_name = "pointCount"];
-  // 装置（链路）技术标识，用于按链路查询时序数据。
+  // 链路技术标识，用于按链路查询时序数据。
   string link_id = 4 [json_name = "linkId"];
-  // 从站 IP 或域名，来自装置表 iec_link。
+  // 从站 IP 或域名，来自链路表 iec_link。
   string host = 5 [json_name = "host"];
-  // 从站端口，来自装置表 iec_link。
+  // 从站端口，来自链路表 iec_link。
   int32 port = 6 [json_name = "port"];
 }
 
-// ListLinksRes 装置目录响应。
+// ListLinksRes 链路目录响应。
 message ListLinksRes {
-  // 当前页装置。
+  // 当前页链路。
   repeated LinkItem items = 1 [json_name = "items"];
-  // 满足条件的装置总数。
+  // 满足条件的链路总数。
   int64 total = 2 [json_name = "total"];
 }
 
@@ -873,7 +873,7 @@ message GetStationDetailReq {
 message GetStationDetailRes {
   // 业务站点标识。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）数量。
+  // 链路数量。
   int64 link_count = 2 [json_name = "linkCount"];
   // 点位映射总数。
   int64 point_count = 3 [json_name = "pointCount"];
@@ -893,23 +893,23 @@ message GetStationDetailRes {
   int64 business_type_unbound_point_count = 10 [json_name = "businessTypeUnboundPointCount"];
 }
 
-// GetLinkDetailReq 装置详情请求。
+// GetLinkDetailReq 链路详情请求。
 message GetLinkDetailReq {
   // 业务站点标识，必填；用于把统计范围收敛到单站点。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）业务键，可选；与 link_id 至少传一个。
+  // 链路业务键，可选；与 link_id 至少传一个。
   string link_key = 2 [json_name = "linkKey"];
-  // 装置（链路）技术标识，可选；与 link_key 至少传一个。
+  // 链路技术标识，可选；与 link_key 至少传一个。
   string link_id = 3 [json_name = "linkId"];
 }
 
-// GetLinkDetailRes 装置详情响应（关系库元数据口径）。
+// GetLinkDetailRes 链路详情响应（关系库元数据口径）。
 message GetLinkDetailRes {
   // 业务站点标识。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）业务键。
+  // 链路业务键。
   string link_key = 2 [json_name = "linkKey"];
-  // 装置（链路）技术标识。
+  // 链路技术标识。
   string link_id = 3 [json_name = "linkId"];
   // 从站 IP 或域名，取该链路最近一次更新的映射记录，仅用于展示。
   string host = 4 [json_name = "host"];
@@ -921,7 +921,7 @@ message GetLinkDetailRes {
   int64 bound_point_count = 7 [json_name = "boundPointCount"];
   // 未绑定点位数。
   int64 unbound_point_count = 8 [json_name = "unboundPointCount"];
-  // 已绑定设备数：该装置下点位关联的去重设备数（排除未分配设备）。
+  // 已绑定设备数：该链路下点位关联的去重设备数（排除未分配设备）。
   int64 device_count = 9 [json_name = "deviceCount"];
   // 已绑定业务类型的点位数。
   int64 business_type_bound_point_count = 10 [json_name = "businessTypeBoundPointCount"];
@@ -933,7 +933,7 @@ message GetLinkDetailRes {
 message ListPointsReq {
   // 业务站点过滤，可选。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）技术标识多选过滤，可选，最多 200 个。
+  // 链路技术标识多选过滤，可选，最多 200 个。
   repeated string link_ids = 2 [json_name = "linkIds"];
   // 业务设备标识多选，最多 100 个；优先级高于 device_id。
   repeated string device_ids = 3 [json_name = "deviceIds"];
@@ -1108,7 +1108,7 @@ message QueryRecordsReq {
   // 传送原因多选过滤，可选；取值 0~47，空表示不过滤。
   // 传原始数值列表，选项与展示文案由前端字典自行定义。
   repeated int32 cots = 10 [json_name = "cots"];
-  // 装置（链路）技术标识多选过滤，可选，最多 100 个；按 tag_link_id 过滤。
+  // 链路技术标识多选过滤，可选，最多 100 个；按 tag_link_id 过滤。
   repeated string link_ids = 11 [json_name = "linkIds"];
   // 业务类型编码多选过滤，可选，最多 50 个；按 tag_business_type 过滤。
   repeated string business_types = 12 [json_name = "businessTypes"];
@@ -1193,7 +1193,7 @@ message PointStat {
   string point_name = 2 [json_name = "pointName"];
   // 业务站点标识。
   string station_id = 3 [json_name = "stationId"];
-  // 装置（采集链路）技术标识，由 link_key 派生。
+  // 采集链路技术标识，由 link_key 派生。
   string link_id = 4 [json_name = "linkId"];
   // 业务设备标识，未配置时为空。
   string device_id = 5 [json_name = "deviceId"];
@@ -1255,7 +1255,7 @@ message ConsumptionSample {
   string ts = 1 [json_name = "ts"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（采集链路）技术标识，由 link_key 派生。
+  // 采集链路技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
   // 点位全局唯一标识。QueryPointConsumption 中恒有值（每点位每窗口一行）；
   // QueryConsumption 中恒为空（不支持 group_by=POINT）。
@@ -1317,7 +1317,7 @@ message AnalogSample {
   string ts = 1 [json_name = "ts"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（采集链路）技术标识，由 link_key 派生。
+  // 采集链路技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
   // 点位全局唯一标识。QueryPointAnalogStats 中恒有值（每点位每窗口一行）；
   // QueryAnalogStats 中恒为空（不支持 group_by=POINT）。
@@ -1385,7 +1385,7 @@ message CountSample {
   string ts = 1 [json_name = "ts"];
   // 业务站点标识。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（采集链路）技术标识，由 link_key 派生。
+  // 采集链路技术标识，由 link_key 派生。
   string link_id = 3 [json_name = "linkId"];
   // 点位全局唯一标识，group_by=POINT 时有值。
   string point_id = 4 [json_name = "pointId"];
@@ -1646,7 +1646,7 @@ message ListDevicesReq {
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
+  // 链路过滤，可选，支持多选；按点位映射表关联过滤。
   repeated string link_ids = 3 [json_name = "linkIds"];
   // 设备 ID / 设备名称模糊匹配关键字，可选。
   string keyword = 4 [json_name = "keyword"];
@@ -1775,7 +1775,7 @@ message ListImportTasksRes {
 message ExportFilter {
   // 业务站点过滤，可选。
   string station_id = 1 [json_name = "stationId"];
-  // 装置（链路）技术标识多选过滤，可选，最多 200 个。
+  // 链路技术标识多选过滤，可选，最多 200 个。
   repeated string link_ids = 2 [json_name = "linkIds"];
   // 业务设备标识多选过滤，可选，最多 100 个。
   repeated string device_ids = 3 [json_name = "deviceIds"];
@@ -1887,9 +1887,9 @@ message PointMappingItem {
   string dept_code = 6 [json_name = "deptCode"];
   // 业务站点标识。
   string station_id = 7 [json_name = "stationId"];
-  // 装置（链路）业务键。
+  // 链路业务键。
   string link_key = 8 [json_name = "linkKey"];
-  // 装置（链路）技术标识。
+  // 链路技术标识。
   string link_id = 9 [json_name = "linkId"];
   // 点位全局唯一标识，<linkId>_<coa>_<ioa>。
   string point_id = 10 [json_name = "pointId"];

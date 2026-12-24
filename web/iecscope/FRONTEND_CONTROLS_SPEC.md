@@ -59,9 +59,9 @@
 
 ---
 
-### 2.2 装置选择器（LinkSelector）
+### 2.2 链路选择器（LinkSelector）
 
-**功能**：选择链路装置
+**功能**：选择采集链路
 
 **控件类型**：`Select`（单选）
 
@@ -70,7 +70,7 @@
 **视觉规范**：
 ```tsx
 <Select
-  placeholder="选择装置"
+  placeholder="选择链路"
   showSearch
   allowClear
   disabled={!stationId}
@@ -106,7 +106,7 @@
 
 **控件类型**：`Select`（单选或多选）
 
-**依赖**：依赖站点（stationId）和装置（linkId，可选）
+**依赖**：依赖站点（stationId）和链路（linkId，可选）
 
 **视觉规范**：
 
@@ -178,7 +178,7 @@
 
 **控件类型**：`Select`（单选或多选）
 
-**依赖**：依赖站点（stationId）和装置（linkId，可选）
+**依赖**：依赖站点（stationId）和链路（linkId，可选）
 
 **视觉规范**：
 
@@ -317,7 +317,7 @@
 
 | 控件类型 | Tag 1（左） | Tag 2（右） | 说明 |
 |---------|-----------|-----------|------|
-| **装置选择器** | 紫色站点Tag | 蓝色点位数Tag | `<Tag color="purple">{stationName}</Tag> <Tag color="blue">{pointCount} 点位</Tag>` |
+| **链路选择器** | 紫色站点Tag | 蓝色点位数Tag | `<Tag color="purple">{stationName}</Tag> <Tag color="blue">{pointCount} 点位</Tag>` |
 | **设备选择器** | 紫色站点Tag | 绿色点位数Tag | `<Tag color="purple">{stationName}</Tag> <Tag color="green">{pointCount} 点位</Tag>` |
 | **点位选择器** | 蓝色点位IDTag | 无 | `<Tag color="blue">{pointId}</Tag>` |
 
@@ -328,7 +328,7 @@
 ### 4.1 依赖联动加载
 
 ```tsx
-// 示例：站点 → 装置 → 点位 三级联动
+// 示例：站点 → 链路 → 点位 三级联动
 useEffect(() => {
   void loadStations()
 }, [])
@@ -457,7 +457,7 @@ async function loadDevices(stationId: string) {
 
 1. **抽取通用组件**：
    - `<StationSelect />` 通用站点选择器
-   - `<LinkSelect />` 通用装置选择器
+   - `<LinkSelect />` 通用链路选择器
    - `<DeviceSelect />` 通用设备选择器
    - `<PointSelect />` 通用点位选择器
 
@@ -490,7 +490,7 @@ async function loadDevices(stationId: string) {
   - 主题切换：`Segmented`；
   - 长文本省略/悬浮详情/复制：`Typography.Text ellipsis/copyable` + `Popover`；
   - 表格/分页：`Table`、`Pagination`、`Select`。
-- 只允许保留业务薄封装：如站点→装置→设备→点位联动选择、必填时间范围、二次确认弹窗、动态列宽表格等。
+- 只允许保留业务薄封装：如站点→链路→设备→点位联动选择、必填时间范围、二次确认弹窗、动态列宽表格等。
 - 新增基础能力前先确认 Ant Design / TanStack Query / ECharts 是否已有成熟实现。
 
 ### 8.2 游标分页统一规范

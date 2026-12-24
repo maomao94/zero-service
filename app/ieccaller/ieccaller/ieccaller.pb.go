@@ -3236,7 +3236,7 @@ type ListDevicesReq struct {
 	DeptCode string `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
 	// 业务站点过滤，可选。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
+	// 链路过滤，可选，支持多选；按点位映射表关联过滤。
 	LinkIds []string `protobuf:"bytes,3,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 设备 ID / 设备名称模糊匹配关键字，可选。
 	Keyword string `protobuf:"bytes,4,opt,name=keyword,proto3" json:"keyword,omitempty"`
@@ -4025,7 +4025,7 @@ type CreatePointMappingReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识，必填。
 	Station string `protobuf:"bytes,1,opt,name=station,proto3" json:"station,omitempty"`
-	// 装置业务键（link_key），必填；link_id 由系统自动推导，且装置需已配置。
+	// 链路业务键（link_key），必填；link_id 由系统自动推导，且链路需已配置。
 	LinkKey string `protobuf:"bytes,2,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	// 104 公共地址（COA），必填。
 	Coa int64 `protobuf:"varint,3,opt,name=coa,proto3" json:"coa,omitempty"`

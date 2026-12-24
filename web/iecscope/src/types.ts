@@ -187,7 +187,7 @@ export interface ListExportTasksRes {
 
 export interface Scope {
   stationId?: string
-  /** 装置（链路）技术标识多选；单装置时传长度为 1 的数组。 */
+  /** 链路技术标识多选；单链路时传长度为 1 的数组。 */
   linkIds?: string[]
   pointIds?: string[]
   deviceIds?: string[]
@@ -200,7 +200,7 @@ export interface Downsample {
 }
 
 // ========================================
-// 站点与装置
+// 站点与链路
 // ========================================
 
 export interface StationItem {
@@ -239,7 +239,7 @@ export interface LinkDetail {
   pointCount: number
   boundPointCount: number
   unboundPointCount: number
-  /** 已绑定设备数：装置下点位关联的去重设备数 */
+  /** 已绑定设备数：链路下点位关联的去重设备数 */
   deviceCount: number
   businessTypeBoundPointCount: number
   /** 未绑定业务类型的点位数 */
@@ -748,15 +748,15 @@ export interface GetStationDetailReq {
 export interface GetLinkDetailReq {
   /** 业务站点标识，必填 */
   stationId: string
-  /** 装置业务键，与 linkId 至少传一个 */
+  /** 链路业务键，与 linkId 至少传一个 */
   linkKey?: string
-  /** 装置技术标识，与 linkKey 至少传一个 */
+  /** 链路技术标识，与 linkKey 至少传一个 */
   linkId?: string
 }
 
 export interface ListPointsReq {
   stationId?: string
-  /** 装置（链路）技术标识多选过滤；单装置时传长度为 1 的数组。 */
+  /** 链路技术标识多选过滤；单链路时传长度为 1 的数组。 */
   linkIds?: string[]
   deviceIds?: string[]
   pointIds?: string[]
@@ -818,7 +818,7 @@ export interface QueryRecordsReq {
   stationId?: string
   /** 传送原因多选过滤，取值 0~47，空表示全部。 */
   cots?: number[]
-  /** 装置（链路）技术标识多选过滤，最多 100 个。 */
+  /** 链路技术标识多选过滤，最多 100 个。 */
   linkIds?: string[]
   /** 业务类型编码多选过滤，最多 50 个。 */
   businessTypes?: string[]
@@ -1103,7 +1103,7 @@ export const ENERGY_GROUP_LABELS: Record<EnergyGroup, string> = {
   [EnergyGroup.UNSPECIFIED]: '未指定',
   [EnergyGroup.NONE]: '整体汇总',
   [EnergyGroup.STATION]: '按站点',
-  [EnergyGroup.LINK]: '按装置',
+  [EnergyGroup.LINK]: '按链路',
   [EnergyGroup.POINT]: '按点位',
   [EnergyGroup.DEVICE]: '按设备',
 }

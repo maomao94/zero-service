@@ -273,7 +273,7 @@ func TestStationAndLinkBindingStats(t *testing.T) {
 		t.Fatalf("link stat = %+v", linkStat)
 	}
 
-	// 仅按 link_id 查询同样收敛到单装置。
+	// 仅按 link_id 查询同样收敛到单链路。
 	linkByID, err := pmStore.GetLinkBindingStat(ctx, "S1", "", "h2")
 	if err != nil {
 		t.Fatalf("GetLinkBindingStat by link_id: %v", err)

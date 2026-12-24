@@ -6,7 +6,7 @@
 
 ## 1. 一句话理解
 
-> 给一段时间和一个范围（站点/装置/设备；指定点位集合时使用点位级接口），按固定粒度切开：
+> 给一段时间和一个范围（站点/链路/设备；指定点位集合时使用点位级接口），按固定粒度切开：
 >
 > - `QueryConsumption` 算出每个窗口的**用电量**（累计量差值 + 复位标记）；
 > - `QueryAnalogStats` 算出每个窗口的**模拟量统计**（平均/最大/最小/条数）。
@@ -62,7 +62,7 @@ message QueryAnalogStatsReq {
 | 字段 | 必填 | 空值语义 | 示例 |
 | --- | --- | --- | --- |
 | `station_id` | 否 | 空 = 不按站点过滤 | `"330KV"` |
-| `link_ids` | 否 | 空 = 不按装置过滤；数组，最多 100 个 | `["h22msa3mecrphqy0nhjmcms"]` |
+| `link_ids` | 否 | 空 = 不按链路过滤；数组，最多 100 个 | `["h22msa3mecrphqy0nhjmcms"]` |
 | `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；点位级接口最多 200 个且必填 | `["h..._1001_2001"]` |
 | `device_ids` | 否 | 空 = 不按业务设备过滤；数组，最多 100 个 | `["d-001"]` |
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
@@ -93,7 +93,7 @@ message QueryAnalogStatsReq {
 - `QueryConsumption` 范围内点位数超过 **500**；
 - 窗口数 × 点位数超过 **20000**（聚合级累计量与两个点位级接口都适用）。
 
-超出时缩小时间范围、按站点/装置/设备过滤或调大 `interval` 后重试。
+超出时缩小时间范围、按站点/链路/设备过滤或调大 `interval` 后重试。
 
 ### 3.5 group_by
 
@@ -101,7 +101,7 @@ message QueryAnalogStatsReq {
 | --- | --- | --- |
 | `ENERGY_GROUP_NONE` | 整个 scope 汇总 | 每个窗口 1 条 |
 | `ENERGY_GROUP_STATION` | 按站点分组 | 每窗口 × 每站点 1 条 |
-| `ENERGY_GROUP_LINK` | 按装置分组 | 每窗口 × 每装置 1 条 |
+| `ENERGY_GROUP_LINK` | 按链路分组 | 每窗口 × 每链路 1 条 |
 | `ENERGY_GROUP_DEVICE` | 按业务设备分组 | 每窗口 × 每设备 1 条 |
 
 空值等价于 `NONE`。`QueryConsumption` / `QueryAnalogStats` 不支持 `ENERGY_GROUP_POINT`；
@@ -162,7 +162,7 @@ message AnalogSample {
 | --- | --- | --- |
 | `ts` | 窗口起点，`yyyy-MM-dd HH:mm:ss` | 不会为空 |
 | `station_id` | 站点 | `group_by=NONE` 时为空 |
-| `link_id` | 装置（链路） | `group_by=NONE/STATION` 时为空 |
+| `link_id` | 链路 | `group_by=NONE/STATION` 时为空 |
 | `point_id` | 点位 | 聚合级接口为空；`QueryPointConsumption` / `QueryPointAnalogStats` 有值 |
 | `point_name` | 点位名称，按 `point_id` 从关系库 `iec_device_point_mapping` 回填 | 聚合级接口或点位未配置名称时为空 |
 | `device_id` | 业务设备 | 仅 `group_by=DEVICE` 时有值 |
@@ -227,7 +227,7 @@ min = MIN(value)
 
 ## 6. 分组维度与点位级返回示例
 
-假设站点 `PS-01` 下有两台装置、三个点位，查询 2 个窗口。
+假设站点 `PS-01` 下有两台链路、三个点位，查询 2 个窗口。
 
 ### NONE
 
@@ -273,7 +273,7 @@ min = MIN(value)
 
 | 场景 | 原因 |
 | --- | --- |
-| scope 内没有点位 | 站点/装置/类型过滤后没有匹配点位 |
+| scope 内没有点位 | 站点/链路/类型过滤后没有匹配点位 |
 | 点位从未落库 | 目录和统计都不会包含它 |
 | 时间范围内没有数据 | 所有窗口都没有记录 |
 | 用 `QueryConsumption` 查了只有模拟量的范围 | 换用 `QueryAnalogStats` |
@@ -323,7 +323,7 @@ min = MIN(value)
 
 按 24h 自然日窗口返回各站点的用电量（起止边界与数据覆盖决定实际窗口数）。
 
-### 8.2 某装置 1 小时用电量（QueryConsumption）
+### 8.2 某链路 1 小时用电量（QueryConsumption）
 
 ```json
 {

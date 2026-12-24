@@ -202,7 +202,7 @@ func (s *IecCallerServer) UpdateBusinessTypeStatus(ctx context.Context, in *iecc
 	return l.UpdateBusinessTypeStatus(in)
 }
 
-// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
+// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位与关键字筛选。
 func (s *IecCallerServer) ListDevices(ctx context.Context, in *ieccaller.ListDevicesReq) (*ieccaller.ListDevicesRes, error) {
 	l := logic.NewListDevicesLogic(ctx, s.svcCtx)
 	return l.ListDevices(in)

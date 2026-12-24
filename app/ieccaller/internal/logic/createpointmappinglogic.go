@@ -89,15 +89,15 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	// 创建人/更新人取自调用上下文（用户或开放平台应用），不接受客户端伪造。
 	operator := currentOperator(l.ctx)
 
-	// 装置必须先配置存在，点位映射只关联装置；host/port 由装置表统一维护。
+	// 链路必须先配置存在，点位映射只关联链路；host/port 由链路表统一维护。
 	linkID := util.LinkIDFromKey(linkKey)
 	link, err := l.svcCtx.IecLinkStore.FindByLinkID(l.ctx, linkID)
 	if err != nil {
-		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_PARAM_INVALID, err, "装置不存在，请先配置装置")
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_PARAM_INVALID, err, "链路不存在，请先配置链路")
 	}
 	if link.Station != station {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID,
-			"装置 "+linkKey+" 不属于场站 "+station+"（当前场站 "+link.Station+"）")
+			"链路 "+linkKey+" 不属于场站 "+station+"（当前场站 "+link.Station+"）")
 	}
 
 	// 构造点位映射对象

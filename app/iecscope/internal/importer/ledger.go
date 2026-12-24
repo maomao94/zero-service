@@ -29,7 +29,7 @@ var deviceLedgerColumns = []ledgerColumnSpec{
 
 var pointLedgerColumns = []ledgerColumnSpec{
 	{field: "station", display: "场站", required: true, aliases: []string{"场站", "站点", "station", "stationId", "station_id"}},
-	{field: "linkKey", display: "装置业务键", required: true, aliases: []string{"装置业务键", "链路业务键", "装置键", "linkKey", "link_key"}},
+	{field: "linkKey", display: "链路业务键", required: true, aliases: []string{"链路业务键", "装置业务键", "链路键", "装置键", "linkKey", "link_key"}},
 	{field: "coa", display: "COA", required: true, aliases: []string{"COA", "公共地址", "coa"}},
 	{field: "ioa", display: "IOA", required: true, aliases: []string{"IOA", "信息对象地址", "ioa"}},
 	{field: "pointName", display: "点位名称", aliases: []string{"点位名称", "点位名", "pointName", "point_name"}},
@@ -256,14 +256,14 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 		return model.PointImportRow{}, err
 	}
 	if linkKey == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "装置业务键不能为空")
+		return model.PointImportRow{}, rowError(rowNumber, "链路业务键不能为空")
 	}
 	if !util.ValidLinkKey(linkKey) {
-		return model.PointImportRow{}, rowError(rowNumber, "装置业务键仅允许 1~%d 位字母、数字、下划线或连字符", util.LinkKeyMaxBytes)
+		return model.PointImportRow{}, rowError(rowNumber, "链路业务键仅允许 1~%d 位字母、数字、下划线或连字符", util.LinkKeyMaxBytes)
 	}
 	linkID := util.LinkIDFromKey(linkKey)
 	if linkID == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "装置业务键不合法")
+		return model.PointImportRow{}, rowError(rowNumber, "链路业务键不合法")
 	}
 	coa, err := parseRequiredInt(cellValue(sheetRow, headers, "coa"), "COA")
 	if err != nil {
@@ -281,7 +281,7 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 	}
 	pointID := util.PointID(linkID, uint32(coa), int64(ioa))
 	if pointID == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "无法生成 pointId，请检查装置业务键、COA 与 IOA")
+		return model.PointImportRow{}, rowError(rowNumber, "无法生成 pointId，请检查链路业务键、COA 与 IOA")
 	}
 
 	if deviceID == "" {
