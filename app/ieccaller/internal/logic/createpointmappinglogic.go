@@ -70,6 +70,9 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 	if businessType == "" {
 		businessType = util.Unassigned
 	}
+	if err := validateBusinessTypeForPointMapping(l.ctx, l.svcCtx, businessType); err != nil {
+		return nil, err
+	}
 
 	// 验证设备是否属于对应场站（禁止跨站绑定）
 	if deviceID != util.Unassigned {

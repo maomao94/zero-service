@@ -72,6 +72,9 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	if businessType == "" {
 		businessType = util.Unassigned
 	}
+	if err := validateBusinessTypeForPointMapping(l.ctx, l.svcCtx, businessType); err != nil {
+		return nil, err
+	}
 	updates["business_type"] = businessType
 
 	// 点位名称、备注与扩展字段整字段覆盖，留空即清空。
