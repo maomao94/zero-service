@@ -244,3 +244,15 @@ func (s *IecScopeServer) ClearStableData(ctx context.Context, in *iecscope.Clear
 	l := logic.NewClearStableDataLogic(ctx, s.svcCtx)
 	return l.ClearStableData(in)
 }
+
+// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
+func (s *IecScopeServer) SyncPointMappingTags(ctx context.Context, in *iecscope.SyncPointMappingTagsReq) (*iecscope.SyncPointMappingTagsRes, error) {
+	l := logic.NewSyncPointMappingTagsLogic(ctx, s.svcCtx)
+	return l.SyncPointMappingTags(in)
+}
+
+// 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
+func (s *IecScopeServer) DescribePointSubtable(ctx context.Context, in *iecscope.DescribePointSubtableReq) (*iecscope.DescribePointSubtableRes, error) {
+	l := logic.NewDescribePointSubtableLogic(ctx, s.svcCtx)
+	return l.DescribePointSubtable(in)
+}

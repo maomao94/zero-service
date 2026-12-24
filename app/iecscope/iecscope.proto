@@ -117,6 +117,13 @@ service IecScope {
   // 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
   // 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
   rpc ClearStableData(ClearStableDataReq) returns (ClearStableDataRes);
+  // 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
+  // tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
+  // 供前端在点位映射手工变更成功后按用户确认调用。
+  rpc SyncPointMappingTags(SyncPointMappingTagsReq) returns (SyncPointMappingTagsRes);
+  // 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
+  // 供前端查看 TDengine 子表标签是否已同步。
+  rpc DescribePointSubtable(DescribePointSubtableReq) returns (DescribePointSubtableRes);
 }
 
 // PointType 点位业务分类，仅覆盖 IEC 104 监视方向。
@@ -2455,4 +2462,56 @@ message ClearStableDataRes {
   string stable = 1 [json_name = "stable"];
   // 实际删除的数据行数，由 TDengine DELETE 返回。
   int64 deleted_rows = 2 [json_name = "deletedRows"];
+}
+
+// SyncPointMappingTagsReq 点位映射标签同步请求。
+//
+// 按关系库当前映射刷新已落库子表的设备与业务类型标签；单次最多 200 个点位。
+message SyncPointMappingTagsReq {
+  // 待同步点位 ID 集合，单次最多 200 个。
+  repeated string point_ids = 1 [json_name = "pointIds"];
+}
+
+// SyncPointMappingTagsRes 点位映射标签同步响应。
+message SyncPointMappingTagsRes {
+  // 成功刷新标签的已存在子表数。
+  int32 synced = 1 [json_name = "synced"];
+  // 映射不存在、类型未知或子表尚未落库而跳过的点位数。
+  int32 skipped = 2 [json_name = "skipped"];
+}
+
+// DescribePointSubtableReq 点位子表详情请求。
+message DescribePointSubtableReq {
+  // 超表名，必须存在于内置超表目录。
+  string stable = 1 [json_name = "stable"];
+  // 点位全局唯一标识。
+  string point_id = 2 [json_name = "pointId"];
+}
+
+// SubtableTag 点位子表标签当前值。
+message SubtableTag {
+  // 标签名，例如 tag_device_id。
+  string name = 1 [json_name = "name"];
+  // 标签当前值。
+  string value = 2 [json_name = "value"];
+  // 标签业务说明。
+  string comment = 3 [json_name = "comment"];
+}
+
+// DescribePointSubtableRes 点位子表详情响应。
+message DescribePointSubtableRes {
+  // 实际所在库名。
+  string database = 1 [json_name = "database"];
+  // 超表名。
+  string stable = 2 [json_name = "stable"];
+  // 点位全局唯一标识。
+  string point_id = 3 [json_name = "pointId"];
+  // 子表名；子表不存在时仍按规则返回期望名称。
+  string table = 4 [json_name = "table"];
+  // 子表是否存在；false 表示尚未落库。
+  bool existed = 5 [json_name = "existed"];
+  // 子表标签当前值，按超表标签定义顺序返回。
+  repeated SubtableTag tags = 6 [json_name = "tags"];
+  // TDengine 返回的 CREATE TABLE 语句；子表不存在或元数据不可用时为空串。
+  string ddl = 7 [json_name = "ddl"];
 }

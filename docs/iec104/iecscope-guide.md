@@ -1064,6 +1064,28 @@ INTERVAL(1n);
 {"stable": "iec_single_point", "deletedRows": 63400}
 ```
 
+**DescribePointSubtable：查看点位子表结构与标签**
+
+```json
+{"stable": "iec_measured_value_float", "pointId": "h1_1_9001"}
+```
+
+响应包含 `database`、`stable`、`pointId`、`table`、`existed`、`tags`（按超表标签定义顺序返回 `name` / `value` / `comment`）与 `ddl`；子表未落库时 `existed=false`、`tags` 为空、`ddl` 为空。点位管理列表点击「子表结构与标签」按钮调用该接口，前端将 `tag_device_id` / `tag_business_type` 与关系库当前映射对比展示同步状态。
+
+**SyncPointMappingTags：同步点位映射标签**
+
+```json
+{"pointIds": ["h1_1_9001", "h1_1_9002"]}
+```
+
+```json
+{"synced": 1, "skipped": 1}
+```
+
+- 按关系库当前 `iec_device_point_mapping` 刷新已存在子表的 `tag_device_id` / `tag_business_type`；
+- 单次最多 200 个点位；映射不存在、`point_type` 未知或子表未落库的点位计入 `skipped`；
+- 由前端在点位新增/编辑、批量绑定/解绑成功后提示用户确认，再直接调用 `iecscope.syncPointMappingTags`；`ieccaller` 不感知时序库，台账批量导入暂不自动调用。
+
 - 执行单条 `DELETE FROM iec104.<stable>`，删除该超表下全部子表数据；
 - 保留超表、子表结构、标签和映射配置，采集侧无需重启即可继续写入；
 - `deleted_rows` 是 TDengine 返回的实际删除行数（`int64`）；

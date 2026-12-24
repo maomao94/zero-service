@@ -3,9 +3,39 @@ package tsdbx
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/doug-martin/goqu/v9"
 )
+
+// TagValue 一条子表标签赋值。
+type TagValue struct {
+	Name  string
+	Value string
+}
+
+// SetSubtableTags 修改已存在子表的标签值，不重写历史数据行。
+//
+// 仅支持字符串标签；表名与标签名走标识符白名单校验，标签值按 TDengine
+// 字符串字面量转义。调用方负责确认子表已存在。
+func (d *DB) SetSubtableTags(ctx context.Context, table string, tags ...TagValue) error {
+	if !validIdentifier(table) {
+		return fmt.Errorf("tdengine set subtable tags: invalid table %q", table)
+	}
+	if len(tags) == 0 {
+		return fmt.Errorf("tdengine set subtable tags: at least one tag is required")
+	}
+	parts := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		if !validIdentifier(tag.Name) {
+			return fmt.Errorf("tdengine set subtable tags: invalid tag %q", tag.Name)
+		}
+		parts = append(parts, fmt.Sprintf("`%s`='%s'", tag.Name, escapeString(tag.Value)))
+	}
+	statement := fmt.Sprintf("ALTER TABLE `%s`.`%s` SET TAG %s", d.dbName, table, strings.Join(parts, ", "))
+	_, err := d.ExecSQL(ctx, statement)
+	return err
+}
 
 // subtableNameRow information_schema.ins_tables 子表名查询结果。
 type subtableNameRow struct {

@@ -64,6 +64,36 @@ func TestDBDropTable(t *testing.T) {
 	}
 }
 
+func TestDBSetSubtableTags(t *testing.T) {
+	fake := &adminFakeDB{affected: 1}
+	db := newAdminTestDB(fake)
+	err := db.SetSubtableTags(context.Background(), "mf_h1_1_9001",
+		TagValue{Name: "tag_device_id", Value: "D1"},
+		TagValue{Name: "tag_business_type", Value: "O'neil\\A"},
+	)
+	if err != nil {
+		t.Fatalf("SetSubtableTags: %v", err)
+	}
+	want := "ALTER TABLE `iec104`.`mf_h1_1_9001` SET TAG `tag_device_id`='D1', `tag_business_type`='O''neil\\\\A'"
+	if len(fake.queries) != 1 || fake.queries[0] != want {
+		t.Fatalf("queries = %#v, want %q", fake.queries, want)
+	}
+
+	fake.queries = nil
+	if err := db.SetSubtableTags(context.Background(), "sp_h1_1_1"); err == nil {
+		t.Fatal("empty tags should be rejected")
+	}
+	if err := db.SetSubtableTags(context.Background(), "sp_h1_1_1;drop", TagValue{Name: "tag_device_id", Value: "D1"}); err == nil {
+		t.Fatal("invalid table should be rejected")
+	}
+	if err := db.SetSubtableTags(context.Background(), "sp_h1_1_1", TagValue{Name: "tag-device", Value: "D1"}); err == nil {
+		t.Fatal("invalid tag name should be rejected")
+	}
+	if len(fake.queries) != 0 {
+		t.Fatalf("invalid SetSubtableTags executed SQL: %#v", fake.queries)
+	}
+}
+
 func TestDBClearTable(t *testing.T) {
 	fake := &adminFakeDB{affected: 3}
 	db := newAdminTestDB(fake)

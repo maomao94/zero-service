@@ -1,13 +1,14 @@
 import React, { useState } from 'react'
 import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, TagsOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
+import { promptSyncPointMappingTags } from '../lib/pointTagSync'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -39,6 +40,7 @@ export function PointsPage(props: Props) {
   const [editMode, setEditMode] = useState(false)
   const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
   const [detailRecord, setDetailRecord] = useState<PointMappingItem | null>(null)
+  const [subtableRecord, setSubtableRecord] = useState<PointMappingItem | null>(null)
   const [form] = Form.useForm()
   // 弹窗内场站是动态字段，getFieldValue 不会触发重渲染；用 useWatch 保证切换场站后设备/装置下拉同步刷新。
   const watchedStation = Form.useWatch('station', form)
@@ -166,7 +168,7 @@ export function PointsPage(props: Props) {
   // 新增点位
   async function createPointMapping(values: any) {
     try {
-      await invoke(props.settings, 'ieccaller.createPointMapping', {
+      const res = await invoke<{ mapping?: PointMappingItem }>(props.settings, 'ieccaller.createPointMapping', {
         station: values.station,
         linkKey: values.linkKey,
         coa: values.coa,
@@ -184,6 +186,10 @@ export function PointsPage(props: Props) {
         ext5: values.ext5 || undefined,
       })
       message.success('新增成功')
+      const createdPointId = res.mapping?.pointId
+      if (createdPointId) {
+        promptSyncPointMappingTags(props.settings, [createdPointId], '新增')
+      }
       setModalVisible(false)
       form.resetFields()
       void query(pageNum)
@@ -212,6 +218,7 @@ export function PointsPage(props: Props) {
         ext5: values.ext5 || '',
       })
       message.success('更新成功')
+      promptSyncPointMappingTags(props.settings, [currentRecord.pointId], '更新')
       setModalVisible(false)
       form.resetFields()
       setCurrentRecord(null)
@@ -507,10 +514,19 @@ export function PointsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 190,
+      width: 220,
       fixed: 'right',
       render: (_, record) => (
         <Space size={4}>
+          <Tooltip title="子表结构与标签">
+            <Button
+              type="text"
+              aria-label="子表结构与标签"
+              size="small"
+              icon={<TagsOutlined />}
+              onClick={() => setSubtableRecord(record)}
+            />
+          </Tooltip>
           <Tooltip title="编辑">
             <Button
               type="text"
@@ -894,6 +910,13 @@ export function PointsPage(props: Props) {
           if (code === UNASSIGNED_CODE) return '未分配'
           return bizTypes.find((item) => item.code === code)?.name ?? code
         }}
+      />
+
+      {/* 点位子表结构与标签对话框 */}
+      <PointSubtableModal
+        settings={props.settings}
+        record={subtableRecord}
+        onClose={() => setSubtableRecord(null)}
       />
 
       {/* 删除点位子表确认对话框 */}

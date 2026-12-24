@@ -56,6 +56,8 @@ const (
 	IecScope_DeletePointSubtable_FullMethodName   = "/iecscope.IecScope/DeletePointSubtable"
 	IecScope_ClearPointSubtable_FullMethodName    = "/iecscope.IecScope/ClearPointSubtable"
 	IecScope_ClearStableData_FullMethodName       = "/iecscope.IecScope/ClearStableData"
+	IecScope_SyncPointMappingTags_FullMethodName  = "/iecscope.IecScope/SyncPointMappingTags"
+	IecScope_DescribePointSubtable_FullMethodName = "/iecscope.IecScope/DescribePointSubtable"
 )
 
 // IecScopeClient is the client API for IecScope service.
@@ -172,6 +174,13 @@ type IecScopeClient interface {
 	// 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
 	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
 	ClearStableData(ctx context.Context, in *ClearStableDataReq, opts ...grpc.CallOption) (*ClearStableDataRes, error)
+	// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
+	// tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
+	// 供前端在点位映射手工变更成功后按用户确认调用。
+	SyncPointMappingTags(ctx context.Context, in *SyncPointMappingTagsReq, opts ...grpc.CallOption) (*SyncPointMappingTagsRes, error)
+	// 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
+	// 供前端查看 TDengine 子表标签是否已同步。
+	DescribePointSubtable(ctx context.Context, in *DescribePointSubtableReq, opts ...grpc.CallOption) (*DescribePointSubtableRes, error)
 }
 
 type iecScopeClient struct {
@@ -552,6 +561,26 @@ func (c *iecScopeClient) ClearStableData(ctx context.Context, in *ClearStableDat
 	return out, nil
 }
 
+func (c *iecScopeClient) SyncPointMappingTags(ctx context.Context, in *SyncPointMappingTagsReq, opts ...grpc.CallOption) (*SyncPointMappingTagsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SyncPointMappingTagsRes)
+	err := c.cc.Invoke(ctx, IecScope_SyncPointMappingTags_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) DescribePointSubtable(ctx context.Context, in *DescribePointSubtableReq, opts ...grpc.CallOption) (*DescribePointSubtableRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DescribePointSubtableRes)
+	err := c.cc.Invoke(ctx, IecScope_DescribePointSubtable_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IecScopeServer is the server API for IecScope service.
 // All implementations must embed UnimplementedIecScopeServer
 // for forward compatibility.
@@ -666,6 +695,13 @@ type IecScopeServer interface {
 	// 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
 	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
 	ClearStableData(context.Context, *ClearStableDataReq) (*ClearStableDataRes, error)
+	// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
+	// tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
+	// 供前端在点位映射手工变更成功后按用户确认调用。
+	SyncPointMappingTags(context.Context, *SyncPointMappingTagsReq) (*SyncPointMappingTagsRes, error)
+	// 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
+	// 供前端查看 TDengine 子表标签是否已同步。
+	DescribePointSubtable(context.Context, *DescribePointSubtableReq) (*DescribePointSubtableRes, error)
 	mustEmbedUnimplementedIecScopeServer()
 }
 
@@ -786,6 +822,12 @@ func (UnimplementedIecScopeServer) ClearPointSubtable(context.Context, *ClearPoi
 }
 func (UnimplementedIecScopeServer) ClearStableData(context.Context, *ClearStableDataReq) (*ClearStableDataRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClearStableData not implemented")
+}
+func (UnimplementedIecScopeServer) SyncPointMappingTags(context.Context, *SyncPointMappingTagsReq) (*SyncPointMappingTagsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method SyncPointMappingTags not implemented")
+}
+func (UnimplementedIecScopeServer) DescribePointSubtable(context.Context, *DescribePointSubtableReq) (*DescribePointSubtableRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method DescribePointSubtable not implemented")
 }
 func (UnimplementedIecScopeServer) mustEmbedUnimplementedIecScopeServer() {}
 func (UnimplementedIecScopeServer) testEmbeddedByValue()                  {}
@@ -1474,6 +1516,42 @@ func _IecScope_ClearStableData_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_SyncPointMappingTags_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SyncPointMappingTagsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).SyncPointMappingTags(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_SyncPointMappingTags_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).SyncPointMappingTags(ctx, req.(*SyncPointMappingTagsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_DescribePointSubtable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DescribePointSubtableReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).DescribePointSubtable(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_DescribePointSubtable_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).DescribePointSubtable(ctx, req.(*DescribePointSubtableReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IecScope_ServiceDesc is the grpc.ServiceDesc for IecScope service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1628,6 +1706,14 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ClearStableData",
 			Handler:    _IecScope_ClearStableData_Handler,
+		},
+		{
+			MethodName: "SyncPointMappingTags",
+			Handler:    _IecScope_SyncPointMappingTags_Handler,
+		},
+		{
+			MethodName: "DescribePointSubtable",
+			Handler:    _IecScope_DescribePointSubtable_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

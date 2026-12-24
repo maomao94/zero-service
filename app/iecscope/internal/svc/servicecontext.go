@@ -7,6 +7,7 @@ import (
 	"zero-service/app/iecscope/internal/config"
 	"zero-service/app/iecscope/internal/exporter"
 	"zero-service/app/iecscope/internal/importer"
+	"zero-service/app/iecscope/internal/tagsync"
 	"zero-service/common/gormx"
 	"zero-service/common/grpcx"
 	"zero-service/common/tsdbx"
@@ -37,6 +38,7 @@ type ServiceContext struct {
 	RelationDB              *gormx.DB
 	BusinessTypeStore       *model.BusinessTypeStore
 	DevicePointMappingStore *model.DevicePointMappingStore
+	PointTagSyncer          *tagsync.Syncer
 	IecLinkStore            *model.IecLinkStore
 	IecDeviceStore          *model.IecDeviceStore
 	ImportTaskStore         *model.IecImportTaskStore
@@ -77,6 +79,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		RelationDB:              relationDB,
 		BusinessTypeStore:       businessTypeStore,
 		DevicePointMappingStore: devicePointMappingStore,
+		PointTagSyncer:          tagsync.NewSyncer(devicePointMappingStore, db),
 		IecLinkStore:            iecLinkStore,
 		IecDeviceStore:          iecDeviceStore,
 		ImportTaskStore:         importTaskStore,
