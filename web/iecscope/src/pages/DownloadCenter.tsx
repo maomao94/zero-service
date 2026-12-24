@@ -6,7 +6,7 @@ import { invoke, requestFileDownloadUrl, triggerFileDownload } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { computeProgressPercent, formatDisplayTime, formatDurationMs, formatProgressPercent } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
-import { BusinessTypeSelect, CopyableText, DeviceSelect, EllipsisText, LinkSelect, PointTypeMultiSelect, ResizableTable, StationSelect, StatusTag, TaskProgress } from '../components'
+import { BusinessTypeSelect, CopyableText, DeviceSelect, EllipsisText, LinkSelect, PointSelect, PointTypeMultiSelect, ResizableTable, StationSelect, StatusTag, TaskProgress } from '../components'
 import type { StatusTone } from '../components'
 import {
   ExportTaskStatus,
@@ -79,6 +79,7 @@ export function DownloadCenterPage(props: Props) {
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
   const [pointTypes, setPointTypes] = useState<number[]>([])
+  const [pointIds, setPointIds] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
 
   const [taskLedgerTypeFilter, setTaskLedgerTypeFilter] = useState<LedgerType>(LedgerType.UNSPECIFIED)
@@ -200,6 +201,7 @@ export function DownloadCenterPage(props: Props) {
     setDeviceIds([])
     setBusinessType('')
     setPointTypes([])
+    setPointIds([])
     setKeyword('')
     setExportModalOpen(true)
   }
@@ -211,12 +213,13 @@ export function DownloadCenterPage(props: Props) {
     }
     const filter: Record<string, unknown> = {}
     if (stationId) filter.stationId = stationId
-    if (linkId) filter.linkIds = [linkId]
     if (deviceIds.length > 0) filter.deviceIds = deviceIds
     if (keyword.trim()) filter.keyword = keyword.trim()
     if (ledgerType === LedgerType.POINT) {
+      if (linkId) filter.linkIds = [linkId]
       if (businessType) filter.businessType = businessType
       if (pointTypes.length > 0) filter.pointTypes = pointTypes
+      if (pointIds.length > 0) filter.pointIds = pointIds
     }
     setSubmitting(true)
     try {
@@ -568,8 +571,8 @@ export function DownloadCenterPage(props: Props) {
           showIcon
           style={{ marginBottom: 16 }}
           message={ledgerType === LedgerType.POINT
-            ? '点表台账必须选择场站，可继续补充装置、设备、业务类型、点位类型或关键词缩小导出范围。'
-            : '设备表台账可按需补充场站、装置、设备或关键词条件，不填写则导出全部设备。'}
+            ? '点表台账必须选择场站，可继续补充装置、设备、业务类型、点位类型、点位或关键词缩小导出范围。'
+            : '设备表台账可按需补充场站、设备或关键词条件，不填写则导出全部设备。'}
         />
         <Form layout="vertical">
           <Form.Item
@@ -584,32 +587,39 @@ export function DownloadCenterPage(props: Props) {
                 setStationId(value || '')
                 setLinkId('')
                 setDeviceIds([])
+                setPointIds([])
               }}
               style={{ width: '100%' }}
               placeholder={ledgerType === LedgerType.POINT ? '选择场站（必选）' : '选择场站（可选）'}
             />
           </Form.Item>
-          <Form.Item label="装置">
-            <LinkSelect
-              settings={props.settings}
-              stationId={stationId}
-              value={linkId}
-              onChange={(value) => {
-                setLinkId(Array.isArray(value) ? value[0] || '' : value || '')
-                setDeviceIds([])
-              }}
-              style={{ width: '100%' }}
-              placeholder={stationId ? '选择装置（可选）' : '请先选择场站'}
-              allowClear
-            />
-          </Form.Item>
+          {ledgerType === LedgerType.POINT && (
+            <Form.Item label="装置">
+              <LinkSelect
+                settings={props.settings}
+                stationId={stationId}
+                value={linkId}
+                onChange={(value) => {
+                  setLinkId(Array.isArray(value) ? value[0] || '' : value || '')
+                  setDeviceIds([])
+                  setPointIds([])
+                }}
+                style={{ width: '100%' }}
+                placeholder={stationId ? '选择装置（可选）' : '请先选择场站'}
+                allowClear
+              />
+            </Form.Item>
+          )}
           <Form.Item label="设备ID">
             <DeviceSelect
               settings={props.settings}
               stationId={stationId}
-              linkIds={linkId ? [linkId] : undefined}
+              linkIds={ledgerType === LedgerType.POINT && linkId ? [linkId] : undefined}
               value={deviceIds}
-              onChange={(value) => setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])}
+              onChange={(value) => {
+                setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
+                setPointIds([])
+              }}
               mode="tags"
               style={{ width: '100%' }}
               placeholder={stationId ? '设备ID（可多选或输入，可选）' : '请先选择场站'}
@@ -622,7 +632,10 @@ export function DownloadCenterPage(props: Props) {
                 <BusinessTypeSelect
                   settings={props.settings}
                   value={businessType}
-                  onChange={(value) => setBusinessType(Array.isArray(value) ? value[0] || '' : value || '')}
+                  onChange={(value) => {
+                    setBusinessType(Array.isArray(value) ? value[0] || '' : value || '')
+                    setPointIds([])
+                  }}
                   style={{ width: '100%' }}
                   placeholder="选择业务类型（可选）"
                   allowClear
@@ -631,11 +644,31 @@ export function DownloadCenterPage(props: Props) {
               <Form.Item label="点位类型">
                 <PointTypeMultiSelect
                   value={pointTypes}
-                  onChange={setPointTypes}
+                  onChange={(value) => {
+                    setPointTypes(value)
+                    setPointIds([])
+                  }}
                   style={{ width: '100%' }}
                   placeholder="点位类型（可多选，可选）"
                   allowClear
                   maxCount={20}
+                />
+              </Form.Item>
+              <Form.Item label="点位">
+                <PointSelect
+                  settings={props.settings}
+                  stationId={stationId}
+                  linkIds={linkId ? [linkId] : undefined}
+                  deviceIds={deviceIds}
+                  businessType={businessType || undefined}
+                  pointTypes={pointTypes.length > 0 ? pointTypes : undefined}
+                  value={pointIds}
+                  onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                  mode="tags"
+                  style={{ width: '100%' }}
+                  placeholder={stationId ? '点位ID（可多选或输入，最多200个，可选）' : '请先选择场站'}
+                  allowClear
+                  maxCount={200}
                 />
               </Form.Item>
             </>
