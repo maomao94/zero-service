@@ -320,6 +320,7 @@ export function PointBindingDrawer(props: Props) {
               >
                 <Space size={8} wrap>
                   <strong>{target.deviceName || target.deviceId}</strong>
+                  {target.deviceType ? ` · ${target.deviceType}` : ''}
                   <Tag color="blue" style={{ marginInlineEnd: 0 }}>
                     设备ID：{target.deviceId}
                   </Tag>

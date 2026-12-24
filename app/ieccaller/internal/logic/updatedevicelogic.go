@@ -8,6 +8,7 @@ import (
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/errx"
+	"zero-service/common/iec104/util"
 	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"
@@ -28,15 +29,22 @@ func NewUpdateDeviceLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Upda
 	}
 }
 
-// 设备维护：更新名称/机构（station、device_id 为业务键，不允许修改）
+// 设备维护：更新名称/设备类型/机构（station、device_id 为业务键，不允许修改）
 func (l *UpdateDeviceLogic) UpdateDevice(in *ieccaller.UpdateDeviceReq) (*ieccaller.UpdateDeviceRes, error) {
 	store := l.svcCtx.IecDeviceStore
 	id := strings.TrimSpace(in.GetId())
 	if id == "" {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "id 不能为空")
 	}
+	if strings.TrimSpace(in.GetDeviceType()) == "" {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "deviceType 不能为空")
+	}
+	deviceType, err := util.NormalizeDeviceType(in.GetDeviceType())
+	if err != nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
+	}
 
-	device, err := store.Update(l.ctx, id, in.GetDeviceName(), in.GetDeptCode(), currentOperator(l.ctx))
+	device, err := store.Update(l.ctx, id, in.GetDeviceName(), deviceType, in.GetDeptCode(), currentOperator(l.ctx))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "设备不存在")

@@ -1658,6 +1658,8 @@ message ListDevicesReq {
   repeated string point_ids = 7 [json_name = "pointIds"];
   // 业务设备标识过滤，可选，支持多选，最多 100 个。
   repeated string device_ids = 8 [json_name = "deviceIds"];
+  // 设备类型过滤，可选；按 device_type 精确匹配。
+  string device_type = 9 [json_name = "deviceType"];
 }
 
 message DeviceItem {
@@ -1677,6 +1679,8 @@ message DeviceItem {
   string device_name = 7 [json_name = "deviceName"];
   // 关联点位数。
   int64 point_count = 8 [json_name = "pointCount"];
+  // 设备类型，来自关系库 iec_device.device_type；空串表示未分类。
+  string device_type = 9 [json_name = "deviceType"];
 }
 
 // ListDevicesRes 设备下拉与设备管理分页响应。
@@ -1791,6 +1795,8 @@ message ExportFilter {
   string keyword = 8 [json_name = "keyword"];
   // 机构编码过滤，可选。
   string dept_code = 9 [json_name = "deptCode"];
+  // 设备类型过滤，可选（设备表导出），按 device_type 精确匹配。
+  string device_type = 10 [json_name = "deviceType"];
 }
 
 // CreateExportTaskReq 创建台账导出任务请求。

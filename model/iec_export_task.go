@@ -65,6 +65,7 @@ type ExportTaskFilter struct {
 // ExportFilter 台账导出的数据筛选条件，与点位管理/设备管理列表筛选口径一致。
 type ExportFilter struct {
 	Station      string
+	DeviceType   string
 	LinkIDs      []string
 	DeviceIDs    []string
 	PointIDs     []string

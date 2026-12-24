@@ -29,6 +29,7 @@ func deviceExportRow(device model.IecDevice) []string {
 		device.Station,
 		device.DeviceId,
 		device.DeviceName,
+		device.DeviceType,
 		device.DeptCode,
 	}
 }

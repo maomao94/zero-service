@@ -307,7 +307,7 @@ export function PointBindModal(props: Props) {
   const targetTitle = !target
     ? '绑定点位'
     : target.type === 'device'
-      ? `绑定点位 — ${target.deviceName || target.deviceId}（${target.deviceId}）`
+      ? `绑定点位 — ${target.deviceName || target.deviceId}${target.deviceType ? ` · ${target.deviceType}` : ''}（${target.deviceId}）`
       : `绑定点位 — ${target.name || target.code}（${target.code}）`
 
   return (

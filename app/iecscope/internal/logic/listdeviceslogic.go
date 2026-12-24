@@ -48,9 +48,14 @@ func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.L
 	if err != nil {
 		return nil, err
 	}
+	deviceType, err := util.NormalizeDeviceType(in.GetDeviceType())
+	if err != nil {
+		return nil, paramInvalid("deviceType 不合法: %s", err.Error())
+	}
 	items, total, err := l.svcCtx.IecDeviceStore.ListDevices(l.ctx,
 		strings.TrimSpace(in.GetDeptCode()),
 		strings.TrimSpace(in.GetStationId()),
+		deviceType,
 		deviceIDs,
 		linkIDs,
 		pointIDs,
@@ -70,6 +75,7 @@ func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.L
 			StationId:  items[i].Station,
 			DeviceId:   items[i].DeviceId,
 			DeviceName: items[i].DeviceName,
+			DeviceType: items[i].DeviceType,
 			PointCount: items[i].PointCount,
 		})
 	}

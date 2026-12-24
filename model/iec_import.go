@@ -33,6 +33,7 @@ type DeviceImportRow struct {
 	Station    string
 	DeviceID   string
 	DeviceName string
+	DeviceType string
 	DeptCode   string
 }
 

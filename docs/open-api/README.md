@@ -237,7 +237,7 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 
 用于把关系库中的设备表台账、点表台账异步导出为可直接回填的 XLSX/CSV 文件：
 
-1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（支持 `LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，未指定时默认 CSV）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`）。接口立即返回 `PENDING` 任务，后台由当前 `iecscope` 实例单 worker 串行执行。
+1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（支持 `LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，未指定时默认 CSV）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`、`deviceType`；`deviceType` 仅用于设备表台账导出，按 `iec_device.device_type` 精确匹配）。接口立即返回 `PENDING` 任务，后台由当前 `iecscope` 实例单 worker 串行执行。
 2. 通过 `iecscope.listExportTasks` 分页查询任务状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED`）、`total`、`exported`、`fileSize`、`filePath`、`expiresAt`、`durationMs`（处理耗时毫秒）与 `errorMessage`；`RUNNING` 时按批刷新 `exported`，前端轮询获取进度。
 3. 导出完成后，前端使用应用凭据（应用开启签名时按 v1 协议携带 `timestamp`、`nonce` 与 `X-Sign`）调用 `POST /v1/file/download-url`，传入 `filePath`（相对路径 `iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），再访问返回的临时下载地址；opengtw 通过 `File.SharedDownloadPrefixes`（默认包含 `iecscope/tmp/exports`、`iecscope/tmp/imports`）允许公共目录申请下载。
 

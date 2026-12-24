@@ -3247,7 +3247,9 @@ type ListDevicesReq struct {
 	// 点位过滤，可选，支持多选：只返回包含这些点位的设备。
 	PointIds []string `protobuf:"bytes,7,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
 	// 业务设备标识过滤，可选，支持多选，最多 100 个。
-	DeviceIds     []string `protobuf:"bytes,8,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
+	DeviceIds []string `protobuf:"bytes,8,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
+	// 设备类型过滤，可选；按 device_type 精确匹配。
+	DeviceType    string `protobuf:"bytes,9,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3338,16 +3340,25 @@ func (x *ListDevicesReq) GetDeviceIds() []string {
 	return nil
 }
 
+func (x *ListDevicesReq) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 type DeviceItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	CreateTime    string                 `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
-	UpdateTime    string                 `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	DeptCode      string                 `protobuf:"bytes,4,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
-	StationId     string                 `protobuf:"bytes,5,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	PointCount    int64                  `protobuf:"varint,8,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	CreateTime string                 `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	UpdateTime string                 `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	DeptCode   string                 `protobuf:"bytes,4,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	StationId  string                 `protobuf:"bytes,5,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	DeviceId   string                 `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName string                 `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	PointCount int64                  `protobuf:"varint,8,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	// 设备类型，业务自定义自由文本；空串表示未分类。
+	DeviceType    string `protobuf:"bytes,9,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3438,6 +3449,13 @@ func (x *DeviceItem) GetPointCount() int64 {
 	return 0
 }
 
+func (x *DeviceItem) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 // ListDevicesRes 设备下拉与设备管理分页响应。
 type ListDevicesRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3524,7 +3542,9 @@ type PbDevice struct {
 	DeviceId   string                 `protobuf:"bytes,8,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	DeviceName string                 `protobuf:"bytes,9,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 关联点位数，列表/详情返回时填充。
-	PointCount    int64 `protobuf:"varint,10,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	PointCount int64 `protobuf:"varint,10,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	// 设备类型，业务自定义自由文本（如一次设备、二次装置、采集网关等）。
+	DeviceType    string `protobuf:"bytes,11,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3629,12 +3649,21 @@ func (x *PbDevice) GetPointCount() int64 {
 	return 0
 }
 
+func (x *PbDevice) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 type CreateDeviceReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeptCode      string                 `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
-	Station       string                 `protobuf:"bytes,2,opt,name=station,proto3" json:"station,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,4,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	DeptCode   string                 `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	Station    string                 `protobuf:"bytes,2,opt,name=station,proto3" json:"station,omitempty"`
+	DeviceId   string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName string                 `protobuf:"bytes,4,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 设备类型，必填；业务自定义自由文本（如一次设备、二次装置、采集网关、传感器等），最多 64 个字符。
+	DeviceType    string `protobuf:"bytes,5,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3697,6 +3726,13 @@ func (x *CreateDeviceReq) GetDeviceName() string {
 	return ""
 }
 
+func (x *CreateDeviceReq) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 type CreateDeviceRes struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Device        *PbDevice              `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
@@ -3742,10 +3778,12 @@ func (x *CreateDeviceRes) GetDevice() *PbDevice {
 }
 
 type UpdateDeviceReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	DeptCode      string                 `protobuf:"bytes,2,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,3,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DeptCode   string                 `protobuf:"bytes,2,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	DeviceName string                 `protobuf:"bytes,3,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 设备类型，必填；业务自定义自由文本，最多 64 个字符。
+	DeviceType    string `protobuf:"bytes,4,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3797,6 +3835,13 @@ func (x *UpdateDeviceReq) GetDeptCode() string {
 func (x *UpdateDeviceReq) GetDeviceName() string {
 	if x != nil {
 		return x.DeviceName
+	}
+	return ""
+}
+
+func (x *UpdateDeviceReq) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
 	}
 	return ""
 }
@@ -5121,7 +5166,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\"N\n" +
 	"\x1bUpdateBusinessTypeStatusRes\x12/\n" +
-	"\x04item\x18\x01 \x01(\v2\x1b.ieccaller.BusinessTypeItemR\x04item\"\xf5\x01\n" +
+	"\x04item\x18\x01 \x01(\v2\x1b.ieccaller.BusinessTypeItemR\x04item\"\x96\x02\n" +
 	"\x0eListDevicesReq\x12\x1b\n" +
 	"\tdept_code\x18\x01 \x01(\tR\bdeptCode\x12\x1d\n" +
 	"\n" +
@@ -5132,7 +5177,9 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\bpage_num\x18\x06 \x01(\x03R\apageNum\x12\x1b\n" +
 	"\tpoint_ids\x18\a \x03(\tR\bpointIds\x12\x1d\n" +
 	"\n" +
-	"device_ids\x18\b \x03(\tR\tdeviceIds\"\xf9\x01\n" +
+	"device_ids\x18\b \x03(\tR\tdeviceIds\x12\x1f\n" +
+	"\vdevice_type\x18\t \x01(\tR\n" +
+	"deviceType\"\x9a\x02\n" +
 	"\n" +
 	"DeviceItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
@@ -5147,12 +5194,14 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\vdevice_name\x18\a \x01(\tR\n" +
 	"deviceName\x12\x1f\n" +
 	"\vpoint_count\x18\b \x01(\x03R\n" +
-	"pointCount\"\x8b\x01\n" +
+	"pointCount\x12\x1f\n" +
+	"\vdevice_type\x18\t \x01(\tR\n" +
+	"deviceType\"\x8b\x01\n" +
 	"\x0eListDevicesRes\x12+\n" +
 	"\x05items\x18\x01 \x03(\v2\x15.ieccaller.DeviceItemR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x19\n" +
 	"\bpage_num\x18\x03 \x01(\x03R\apageNum\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xb4\x02\n" +
+	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xd5\x02\n" +
 	"\bPbDevice\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcreate_time\x18\x02 \x01(\tR\n" +
@@ -5170,20 +5219,26 @@ const file_ieccaller_proto_rawDesc = "" +
 	"deviceName\x12\x1f\n" +
 	"\vpoint_count\x18\n" +
 	" \x01(\x03R\n" +
-	"pointCount\"\x86\x01\n" +
+	"pointCount\x12\x1f\n" +
+	"\vdevice_type\x18\v \x01(\tR\n" +
+	"deviceType\"\xa7\x01\n" +
 	"\x0fCreateDeviceReq\x12\x1b\n" +
 	"\tdept_code\x18\x01 \x01(\tR\bdeptCode\x12\x18\n" +
 	"\astation\x18\x02 \x01(\tR\astation\x12\x1b\n" +
 	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x04 \x01(\tR\n" +
-	"deviceName\">\n" +
+	"deviceName\x12\x1f\n" +
+	"\vdevice_type\x18\x05 \x01(\tR\n" +
+	"deviceType\">\n" +
 	"\x0fCreateDeviceRes\x12+\n" +
-	"\x06device\x18\x01 \x01(\v2\x13.ieccaller.PbDeviceR\x06device\"_\n" +
+	"\x06device\x18\x01 \x01(\v2\x13.ieccaller.PbDeviceR\x06device\"\x80\x01\n" +
 	"\x0fUpdateDeviceReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tdept_code\x18\x02 \x01(\tR\bdeptCode\x12\x1f\n" +
 	"\vdevice_name\x18\x03 \x01(\tR\n" +
-	"deviceName\">\n" +
+	"deviceName\x12\x1f\n" +
+	"\vdevice_type\x18\x04 \x01(\tR\n" +
+	"deviceType\">\n" +
 	"\x0fUpdateDeviceRes\x12+\n" +
 	"\x06device\x18\x01 \x01(\v2\x13.ieccaller.PbDeviceR\x06device\"!\n" +
 	"\x0fDeleteDeviceReq\x12\x0e\n" +

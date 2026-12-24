@@ -133,14 +133,14 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 	db := newExporterTestDB(t)
 	now := time.Now()
 	devices := []model.IecDevice{
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeptCode: "dept-1"},
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "设备2", DeptCode: "dept-2"},
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D1", DeviceName: "跨站设备", DeptCode: "dept-3"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "设备2", DeviceType: "一次设备", DeptCode: "dept-2"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D1", DeviceName: "跨站设备", DeviceType: "一次设备", DeptCode: "dept-3"},
 	}
 	if err := db.Create(&devices).Error; err != nil {
 		t.Fatalf("create devices: %v", err)
 	}
-	deletedDevice := &model.IecDevice{Station: "S2", DeviceId: "DELETED", DeviceName: "已删除", DeptCode: "dept-x"}
+	deletedDevice := &model.IecDevice{Station: "S2", DeviceId: "DELETED", DeviceName: "已删除", DeviceType: "一次设备", DeptCode: "dept-x"}
 	if err := db.Create(deletedDevice).Error; err != nil {
 		t.Fatalf("create deleted device: %v", err)
 	}
@@ -168,8 +168,8 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		t.Fatalf("csv missing utf-8 bom")
 	}
 	csvRows, skipped, err := importer.ParseDeviceLedger(csvTask.FileName, data, 100)
-	if err != nil || skipped != 0 || len(csvRows) != 3 {
-		t.Fatalf("parse csv rows=%d skipped=%d err=%v", len(csvRows), skipped, err)
+	if err != nil || skipped != 0 || len(csvRows) != 3 || csvRows[0].DeviceType != "一次设备" {
+		t.Fatalf("parse csv rows=%d skipped=%d err=%v rows=%+v", len(csvRows), skipped, err, csvRows)
 	}
 
 	xlsxTask := createAndRunExportTask(t, manager, store, model.ImportLedgerTypeDevice, model.ExportFormatXLSX)
@@ -301,9 +301,9 @@ func TestManagerExportsFilteredDeviceAndPointLedgers(t *testing.T) {
 	db := newExporterTestDB(t)
 	now := time.Now()
 	devices := []model.IecDevice{
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D1", DeviceName: "变压器A", DeptCode: "dept-1"},
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "开关B", DeptCode: "dept-1"},
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D3", DeviceName: "设备C", DeptCode: "dept-2"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D1", DeviceName: "变压器A", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "开关B", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D3", DeviceName: "设备C", DeviceType: "一次设备", DeptCode: "dept-2"},
 	}
 	if err := db.Create(&devices).Error; err != nil {
 		t.Fatalf("create devices: %v", err)
@@ -406,7 +406,7 @@ func TestManagerExportRowLimitAndFormatFallback(t *testing.T) {
 	db := newExporterTestDB(t)
 	now := time.Now()
 	for _, deviceID := range []string{"D1", "D2"} {
-		device := &model.IecDevice{Station: "S1", DeviceId: deviceID, DeviceName: deviceID, DeptCode: "dept"}
+		device := &model.IecDevice{Station: "S1", DeviceId: deviceID, DeviceName: deviceID, DeviceType: "一次设备", DeptCode: "dept"}
 		device.CreateTime, device.UpdateTime = now, now
 		if err := db.Create(device).Error; err != nil {
 			t.Fatalf("create device: %v", err)

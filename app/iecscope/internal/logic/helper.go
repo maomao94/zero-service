@@ -10,6 +10,7 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/authctx"
 	"zero-service/common/carbonx"
+	"zero-service/common/iec104/util"
 	"zero-service/model"
 )
 
@@ -184,8 +185,13 @@ func exportFilterFromPb(in *iecscope.ExportFilter) (model.ExportFilter, error) {
 			pointTypes = append(pointTypes, int(info.pointType))
 		}
 	}
+	deviceType, err := util.NormalizeDeviceType(in.GetDeviceType())
+	if err != nil {
+		return model.ExportFilter{}, paramInvalid("filter.deviceType 不合法: %s", err.Error())
+	}
 	return model.ExportFilter{
 		Station:      station,
+		DeviceType:   deviceType,
 		LinkIDs:      linkIDs,
 		DeviceIDs:    deviceIDs,
 		PointIDs:     pointIDs,

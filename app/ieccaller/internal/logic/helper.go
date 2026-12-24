@@ -128,6 +128,7 @@ func toPbDevice(d *model.IecDevice, pointCount int64) *ieccaller.PbDevice {
 		Station:    d.Station,
 		DeviceId:   d.DeviceId,
 		DeviceName: d.DeviceName,
+		DeviceType: d.DeviceType,
 		PointCount: pointCount,
 	}
 }

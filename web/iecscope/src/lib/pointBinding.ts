@@ -13,6 +13,7 @@ export type PointBindTarget =
       stationId: string
       deviceId: string
       deviceName?: string
+      deviceType?: string
       deptCode?: string
     }
   | {

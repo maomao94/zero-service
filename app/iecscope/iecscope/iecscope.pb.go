@@ -7813,7 +7813,9 @@ type ListDevicesReq struct {
 	// 点位过滤，可选，支持多选：只返回包含这些点位的设备。
 	PointIds []string `protobuf:"bytes,7,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
 	// 业务设备标识过滤，可选，支持多选，最多 100 个。
-	DeviceIds     []string `protobuf:"bytes,8,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
+	DeviceIds []string `protobuf:"bytes,8,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
+	// 设备类型过滤，可选；按 device_type 精确匹配。
+	DeviceType    string `protobuf:"bytes,9,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7904,6 +7906,13 @@ func (x *ListDevicesReq) GetDeviceIds() []string {
 	return nil
 }
 
+func (x *ListDevicesReq) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 type DeviceItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 设备主键。
@@ -7921,7 +7930,9 @@ type DeviceItem struct {
 	// 设备名称，来自关系库 iec_device。
 	DeviceName string `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 关联点位数。
-	PointCount    int64 `protobuf:"varint,8,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	PointCount int64 `protobuf:"varint,8,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	// 设备类型，来自关系库 iec_device.device_type；空串表示未分类。
+	DeviceType    string `protobuf:"bytes,9,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8010,6 +8021,13 @@ func (x *DeviceItem) GetPointCount() int64 {
 		return x.PointCount
 	}
 	return 0
+}
+
+func (x *DeviceItem) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
 }
 
 // ListDevicesRes 设备下拉与设备管理分页响应。
@@ -8560,7 +8578,9 @@ type ExportFilter struct {
 	// 关键字：设备导出匹配设备ID/名称，点表导出匹配点位ID/名称/设备ID/设备名称。
 	Keyword string `protobuf:"bytes,8,opt,name=keyword,proto3" json:"keyword,omitempty"`
 	// 机构编码过滤，可选。
-	DeptCode      string `protobuf:"bytes,9,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	DeptCode string `protobuf:"bytes,9,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	// 设备类型过滤，可选（设备表导出），按 device_type 精确匹配。
+	DeviceType    string `protobuf:"bytes,10,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8654,6 +8674,13 @@ func (x *ExportFilter) GetKeyword() string {
 func (x *ExportFilter) GetDeptCode() string {
 	if x != nil {
 		return x.DeptCode
+	}
+	return ""
+}
+
+func (x *ExportFilter) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
 	}
 	return ""
 }
@@ -13305,7 +13332,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04sort\x18\x03 \x01(\x05R\x04sort\x12\x18\n" +
 	"\aenabled\x18\x04 \x01(\bR\aenabled\"H\n" +
 	"\x14ListBusinessTypesRes\x120\n" +
-	"\x05items\x18\x01 \x03(\v2\x1a.iecscope.BusinessTypeItemR\x05items\"\xf5\x01\n" +
+	"\x05items\x18\x01 \x03(\v2\x1a.iecscope.BusinessTypeItemR\x05items\"\x96\x02\n" +
 	"\x0eListDevicesReq\x12\x1b\n" +
 	"\tdept_code\x18\x01 \x01(\tR\bdeptCode\x12\x1d\n" +
 	"\n" +
@@ -13316,7 +13343,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\bpage_num\x18\x06 \x01(\x03R\apageNum\x12\x1b\n" +
 	"\tpoint_ids\x18\a \x03(\tR\bpointIds\x12\x1d\n" +
 	"\n" +
-	"device_ids\x18\b \x03(\tR\tdeviceIds\"\xf9\x01\n" +
+	"device_ids\x18\b \x03(\tR\tdeviceIds\x12\x1f\n" +
+	"\vdevice_type\x18\t \x01(\tR\n" +
+	"deviceType\"\x9a\x02\n" +
 	"\n" +
 	"DeviceItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
@@ -13331,7 +13360,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\vdevice_name\x18\a \x01(\tR\n" +
 	"deviceName\x12\x1f\n" +
 	"\vpoint_count\x18\b \x01(\x03R\n" +
-	"pointCount\"\x8a\x01\n" +
+	"pointCount\x12\x1f\n" +
+	"\vdevice_type\x18\t \x01(\tR\n" +
+	"deviceType\"\x8a\x01\n" +
 	"\x0eListDevicesRes\x12*\n" +
 	"\x05items\x18\x01 \x03(\v2\x14.iecscope.DeviceItemR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x19\n" +
@@ -13381,7 +13412,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x05items\x18\x01 \x03(\v2\x18.iecscope.ImportTaskItemR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x19\n" +
 	"\bpage_num\x18\x03 \x01(\x03R\apageNum\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xb3\x02\n" +
+	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xd4\x02\n" +
 	"\fExportFilter\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x01 \x01(\tR\tstationId\x12\x19\n" +
@@ -13394,7 +13425,10 @@ const file_iecscope_proto_rawDesc = "" +
 	"\vpoint_types\x18\a \x03(\x0e2\x13.iecscope.PointTypeR\n" +
 	"pointTypes\x12\x18\n" +
 	"\akeyword\x18\b \x01(\tR\akeyword\x12\x1b\n" +
-	"\tdept_code\x18\t \x01(\tR\bdeptCode\"\xb2\x01\n" +
+	"\tdept_code\x18\t \x01(\tR\bdeptCode\x12\x1f\n" +
+	"\vdevice_type\x18\n" +
+	" \x01(\tR\n" +
+	"deviceType\"\xb2\x01\n" +
 	"\x13CreateExportTaskReq\x125\n" +
 	"\vledger_type\x18\x01 \x01(\x0e2\x14.iecscope.LedgerTypeR\n" +
 	"ledgerType\x124\n" +

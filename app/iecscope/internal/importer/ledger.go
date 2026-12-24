@@ -24,6 +24,7 @@ var deviceLedgerColumns = []ledgerColumnSpec{
 	{field: "station", display: "场站", required: true, aliases: []string{"场站", "站点", "station", "stationId", "station_id"}},
 	{field: "deviceId", display: "设备ID", required: true, aliases: []string{"设备ID", "设备编号", "deviceId", "device_id"}},
 	{field: "deviceName", display: "设备名称", required: true, aliases: []string{"设备名称", "设备名", "deviceName", "device_name"}},
+	{field: "deviceType", display: "设备类型", required: true, aliases: []string{"设备类型", "设备类别", "设备分类", "deviceType", "device_type"}},
 	{field: "deptCode", display: "机构编码", aliases: []string{"机构编码", "机构代码", "deptCode", "dept_code"}},
 }
 
@@ -202,6 +203,14 @@ func parseDeviceLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (mode
 	station := strings.TrimSpace(cellValue(sheetRow, headers, "station"))
 	deviceID := strings.TrimSpace(cellValue(sheetRow, headers, "deviceId"))
 	deviceName := strings.TrimSpace(cellValue(sheetRow, headers, "deviceName"))
+	deviceTypeRaw := strings.TrimSpace(cellValue(sheetRow, headers, "deviceType"))
+	if deviceTypeRaw == "" {
+		return model.DeviceImportRow{}, rowError(rowNumber, "设备类型不能为空")
+	}
+	deviceType, err := util.NormalizeDeviceType(deviceTypeRaw)
+	if err != nil {
+		return model.DeviceImportRow{}, rowError(rowNumber, "%v", err)
+	}
 	deptCode := strings.TrimSpace(cellValue(sheetRow, headers, "deptCode"))
 
 	if err := validateTopicCell(rowNumber, "场站", station, util.StationMaxBytes); err != nil {
@@ -231,6 +240,7 @@ func parseDeviceLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (mode
 		Station:    station,
 		DeviceID:   deviceID,
 		DeviceName: deviceName,
+		DeviceType: deviceType,
 		DeptCode:   deptCode,
 	}, nil
 }

@@ -469,6 +469,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('deptCode', 'string', '组织编码过滤，可选'),
       field('stationId', 'string', '业务站点过滤，可选'),
       field('linkIds', 'string[]', '链路过滤，可选，支持多选'),
+      field('deviceType', 'string', '设备类型过滤，可选；按 device_type 精确匹配'),
       field('keyword', 'string', '设备 ID / 名称关键字'),
       field('pageSize', 'int64', '每页条数，默认 50，最大 200'),
       field('pageNum', 'int64', '页码，从 1 开始'),
@@ -478,6 +479,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('items', 'DeviceItem[]', '设备项集合'),
       field('items[].deviceId', 'string', '设备标识'),
       field('items[].deviceName', 'string', '设备名称'),
+      field('items[].deviceType', 'string', '设备类型，业务自定义自由文本'),
       field('items[].pointCount', 'int64', '关联点位数'),
       field('total', 'int64', '满足条件的总条数'),
       field('pageNum', 'int64', '当前页码'),
@@ -819,6 +821,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('filter.pointTypes', 'PointType[]', '点位类型多选，最多 20 个（点表导出）'),
       field('filter.keyword', 'string', '关键字：设备导出匹配设备ID/名称，点表导出匹配点位ID/名称/设备ID/设备名称'),
       field('filter.deptCode', 'string', '机构编码过滤'),
+      field('filter.deviceType', 'string', '设备类型过滤（设备表导出），按 device_type 精确匹配'),
     ],
     [
       field('task', 'ExportTaskItem', '创建的导出任务，初始状态为待处理'),

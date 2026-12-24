@@ -696,6 +696,8 @@ export interface DeviceItem {
   stationId: string
   deviceId: string
   deviceName: string
+  /** 设备类型：业务自定义自由文本，空串表示未分类。 */
+  deviceType: string
   pointCount: number
 }
 

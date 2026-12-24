@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Card, Button, Input, Space, Modal, Form, message, Tooltip } from 'antd'
+import { AutoComplete, Card, Button, Input, Space, Modal, Form, Tag, message, Tooltip } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
@@ -21,11 +21,15 @@ interface Props {
   onOpenDownloads?: () => void
 }
 
+/** 设备类型常用建议值；仅作输入提示，不限制业务用户自定义。 */
+const DEVICE_TYPE_SUGGESTIONS = ['一次设备', '二次装置', '采集网关', '传感器', '辅助设备', '其他']
+
 interface DeviceQueryOverrides {
   stationId?: string
   linkIds?: string[]
   deviceIds?: string[]
   pointIds?: string[]
+  deviceType?: string
 }
 
 export function DevicesPage(props: Props) {
@@ -36,6 +40,7 @@ export function DevicesPage(props: Props) {
   const [linkIds, setLinkIds] = useState<string[]>(props.linkId ? [props.linkId] : [])
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
+  const [deviceType, setDeviceType] = useState('')
   const [keyword, setKeyword] = useState('')
 
   // 分页数据
@@ -74,6 +79,7 @@ export function DevicesPage(props: Props) {
     const queryLinkIds = overrides.linkIds ?? linkIds
     const queryDeviceIds = overrides.deviceIds ?? deviceIds
     const queryPointIds = overrides.pointIds ?? pointIds
+    const queryDeviceType = overrides.deviceType ?? deviceType
     try {
       const res = await invoke<{ items: DeviceItem[]; total: number; pageNum: number; pageSize: number }>(
         props.settings,
@@ -83,6 +89,7 @@ export function DevicesPage(props: Props) {
           linkIds: queryLinkIds.length > 0 ? queryLinkIds : undefined,
           deviceIds: queryDeviceIds.length > 0 ? queryDeviceIds : undefined,
           pointIds: queryPointIds.length > 0 ? queryPointIds : undefined,
+          deviceType: queryDeviceType.trim() || undefined,
           keyword: keyword || undefined,
           pageSize: size,
           pageNum: page,
@@ -111,6 +118,7 @@ export function DevicesPage(props: Props) {
       if (linkIds.length > 0) filter.linkIds = linkIds
       if (deviceIds.length > 0) filter.deviceIds = deviceIds
       if (pointIds.length > 0) filter.pointIds = pointIds
+      if (deviceType.trim()) filter.deviceType = deviceType.trim()
       if (keyword.trim()) filter.keyword = keyword.trim()
       await invoke<CreateExportTaskRes>(props.settings, 'iecscope.createExportTask', {
         ledgerType: LedgerType.DEVICE,
@@ -143,6 +151,7 @@ export function DevicesPage(props: Props) {
     setLinkIds([])
     setDeviceIds([])
     setPointIds([])
+    setDeviceType('')
     setKeyword('')
     setSelectedRowKeys([])
     setPageNum(1)
@@ -182,6 +191,7 @@ export function DevicesPage(props: Props) {
       stationId: device.stationId,
       deviceId: device.deviceId,
       deviceName: device.deviceName,
+      deviceType: device.deviceType,
       deptCode: device.deptCode,
     })
   }
@@ -202,6 +212,7 @@ export function DevicesPage(props: Props) {
         station: values.station,
         deviceId: values.deviceId,
         deviceName: values.deviceName,
+        deviceType: values.deviceType?.trim() || '',
         deptCode: values.deptCode || '',
       })
       message.success('创建成功')
@@ -220,6 +231,7 @@ export function DevicesPage(props: Props) {
       await invoke(props.settings, 'ieccaller.updateDevice', {
         id: values.id,
         deviceName: values.deviceName,
+        deviceType: values.deviceType?.trim() || '',
         deptCode: values.deptCode || '',
       })
       message.success('更新成功')
@@ -320,6 +332,7 @@ export function DevicesPage(props: Props) {
       station: device.stationId,
       deviceId: device.deviceId,
       deviceName: device.deviceName,
+      deviceType: device.deviceType,
       deptCode: device.deptCode,
     })
     setModalVisible(true)
@@ -359,6 +372,13 @@ export function DevicesPage(props: Props) {
       key: 'deviceName',
       width: 240,
       render: (text) => text || '-',
+    },
+    {
+      title: '设备类型',
+      dataIndex: 'deviceType',
+      key: 'deviceType',
+      width: 150,
+      render: (text) => (text ? <Tag color="blue">{text}</Tag> : '-'),
     },
     {
       title: '机构编码',
@@ -501,9 +521,17 @@ export function DevicesPage(props: Props) {
               placeholder="设备ID/名称关键词"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              style={{ width: 250 }}
+              style={{ width: 220 }}
               allowClear
               onPressEnter={() => { setPageNum(1); void queryDevices(1, pageSize); }}
+            />
+            <AutoComplete
+              value={deviceType}
+              onChange={(value) => { setDeviceType(value || ''); setPageNum(1); }}
+              options={DEVICE_TYPE_SUGGESTIONS.map((value) => ({ value }))}
+              style={{ width: 190 }}
+              allowClear
+              placeholder="设备类型过滤"
             />
           </Space>
           <Space>
@@ -639,6 +667,23 @@ export function DevicesPage(props: Props) {
             <Input placeholder="设备名称" />
           </Form.Item>
           <Form.Item
+            label="设备类型"
+            name="deviceType"
+            rules={[
+              { required: true, message: '请输入或选择设备类型' },
+              { max: 64, message: '设备类型长度不能超过64个字符' },
+            ]}
+            extra="可由业务自定义填写，如：一次设备、二次装置、采集网关、传感器、其他"
+          >
+            <AutoComplete
+              options={DEVICE_TYPE_SUGGESTIONS.map((value) => ({ value }))}
+              placeholder="选择或输入设备类型"
+              filterOption={(inputValue, option) =>
+                String(option?.value ?? '').toLowerCase().includes(inputValue.toLowerCase())
+              }
+            />
+          </Form.Item>
+          <Form.Item
             label="机构编码"
             name="deptCode"
             rules={[{ max: 64, message: '机构编码长度不能超过64个字符' }]}
@@ -666,6 +711,7 @@ export function DevicesPage(props: Props) {
             <Space direction="vertical" size="small" style={{ width: '100%' }}>
               <div><strong>场站：</strong>{currentDevice.stationId}</div>
               <div><strong>设备名称：</strong>{currentDevice.deviceName || '-'}</div>
+              <div><strong>设备类型：</strong>{currentDevice.deviceType || '-'}</div>
               <div><strong>机构编码：</strong>{currentDevice.deptCode || '-'}</div>
               <div><strong>关联点位数：</strong>{currentDevice.pointCount ?? '-'}</div>
             </Space>
