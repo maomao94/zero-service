@@ -167,7 +167,11 @@ func (m *Manager) Start(taskID string, fn func(ctx context.Context)) error {
 // StopTask 取消本实例上指定任务并等待其收尾完成；任务不在本实例时返回 (false, nil)，
 // 等待期间调用方上下文超时或取消直接返回上下文错误。
 func (m *Manager) StopTask(ctx context.Context, taskID string) (bool, error) {
-	if m == nil || strings.TrimSpace(taskID) == "" {
+	if m == nil {
+		return false, nil
+	}
+	taskID = strings.TrimSpace(taskID)
+	if taskID == "" {
 		return false, nil
 	}
 	value, ok := m.tasks.Load(taskID)
@@ -208,6 +212,8 @@ func (m *Manager) Stop() {
 func (m *Manager) runTask(taskID string, handle *taskHandle, taskCtx context.Context, fn func(context.Context)) {
 	defer m.wg.Done()
 	defer func() {
+		// 任务结束后释放子上下文，避免父上下文 m.ctx 长期保留已结束任务的 cancelCtx。
+		handle.cancel(context.Canceled)
 		m.tasks.CompareAndDelete(taskID, handle)
 		close(handle.done)
 	}()

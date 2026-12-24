@@ -252,6 +252,28 @@ func TestManagerStopsOnProcWrapUp(t *testing.T) {
 	}
 }
 
+func TestManagerCancelsTaskContextAfterCompletion(t *testing.T) {
+	manager := New()
+	defer manager.Stop()
+	finished := make(chan context.Context, 1)
+	if err := manager.Start("cleanup", func(ctx context.Context) {
+		finished <- ctx
+	}); err != nil {
+		t.Fatalf("start failed: %v", err)
+	}
+	taskCtx := <-finished
+	deadline := time.Now().Add(time.Second)
+	for taskCtx.Err() == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("task context was not cancelled after task completion")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if !errors.Is(context.Cause(taskCtx), context.Canceled) {
+		t.Fatalf("task context cause = %v, want context.Canceled", context.Cause(taskCtx))
+	}
+}
+
 func TestManagerStartInjectsTaskIDIntoTraceableContext(t *testing.T) {
 	manager := New()
 	defer manager.Stop()

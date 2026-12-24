@@ -64,9 +64,6 @@ func (l *StopImportTaskLogic) StopImportTask(in *iecscope.StopImportTaskReq) (*i
 		return nil, errx.NewErrorByPbCodeWrap(code, stopErr, "停止导入任务超时，请稍后重试")
 	}
 	if !handled {
-		if l.svcCtx.Broadcaster == nil {
-			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_INTERNAL, "停止广播组件未初始化")
-		}
 		payload, err := protojson.Marshal(&iecscope.StopImportTaskReq{Id: taskID})
 		if err != nil {
 			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_INTERNAL, err, "编码停止请求失败")

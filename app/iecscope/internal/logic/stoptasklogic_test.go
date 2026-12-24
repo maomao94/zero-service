@@ -235,6 +235,63 @@ func TestStopExportTaskBroadcastsToOwnerInstance(t *testing.T) {
 	}
 }
 
+func TestStopExportTaskBroadcastExpiredReturnsError(t *testing.T) {
+	db := newStopTestDB(t)
+	store := model.NewIecExportTaskStore(db)
+	deviceStore := model.NewIecDeviceStore(db)
+	mappingStore := model.NewDevicePointMappingStore(db)
+	manager, err := exporter.NewManager(config.ExportConfig{
+		PathPrefix:    "iecscope/test/exports",
+		BatchSize:     1,
+		MaxRows:       100,
+		StaleAfter:    time.Hour,
+		FileRetention: time.Hour,
+	}, t.TempDir(), store, deviceStore, mappingStore)
+	if err != nil {
+		t.Fatalf("exporter.NewManager: %v", err)
+	}
+	t.Cleanup(manager.Stop)
+	task := &model.IecExportTask{
+		CreateUser: "user_1",
+		UpdateUser: "user_1",
+		LedgerType: model.ImportLedgerTypeDevice,
+		Format:     model.ExportFormatCSV,
+		FileName:   "done.csv",
+		Status:     model.ExportTaskStatusRunning,
+	}
+	if err := store.Create(context.Background(), task); err != nil {
+		t.Fatalf("create export task: %v", err)
+	}
+	bc := &fakeStopBroadcaster{
+		onReply: func(_ context.Context, _ string, _ []byte) ([]byte, error) {
+			if finishErr := store.Finish(context.Background(), task.Id, model.ExportTaskResult{
+				Status:     model.ExportTaskStatusSucceeded,
+				UpdateUser: "user_1",
+				Total:      1,
+				Exported:   1,
+				FileSize:   10,
+				FilePath:   "iecscope/test/exports/done.csv",
+				ExpiresAt:  time.Now().Add(time.Hour),
+			}); finishErr != nil {
+				t.Fatalf("finish export task: %v", finishErr)
+			}
+			return nil, antsx.ErrReplyExpired
+		},
+	}
+	svcCtx := &svc.ServiceContext{
+		ExportTaskStore:         store,
+		ExportManager:           manager,
+		Broadcaster:             bc,
+		IecDeviceStore:          deviceStore,
+		DevicePointMappingStore: mappingStore,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := NewStopExportTaskLogic(ctx, svcCtx).StopExportTask(&iecscope.StopExportTaskReq{Id: task.Id}); !errx.IsErrorByPbCode(err, extproto.Code__1_00_BIZ_STATE) {
+		t.Fatalf("broadcast expired stop err = %v, want biz state error", err)
+	}
+}
+
 func TestStopTaskValidation(t *testing.T) {
 	svcCtx, importStore, _ := newImportLogicTestContext(t)
 	_, exportStore := newExportLogicTestContext(t)

@@ -11,18 +11,18 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-// ImportTaskStopper 导入任务本地停止能力（按 taskID 取消当前实例运行中的任务）。
+// ImportTaskStopper 导入任务本地停止能力（按 taskID 取消当前实例运行中的任务并等待收尾）。
 type ImportTaskStopper interface {
 	StopTask(ctx context.Context, taskID string) (bool, error)
 }
 
-// ExportTaskStopper 导出任务本地停止能力（按 taskID 取消当前实例运行中的任务）。
+// ExportTaskStopper 导出任务本地停止能力（按 taskID 取消当前实例运行中的任务并等待收尾）。
 type ExportTaskStopper interface {
 	StopTask(ctx context.Context, taskID string) (bool, error)
 }
 
 // Broadcast 任务停止集群广播执行器：payload 为 StopImportTaskReq / StopExportTaskReq 的 protojson，
-// 仅持有该任务的实例执行本地停止并回 ack，非持有实例返回 broadcast.ErrSkipAck 不回 ack，
+// 仅持有该任务的实例执行本地停止并等待收尾后回 ack，非持有实例返回 broadcast.ErrSkipAck 不回 ack，
 // 避免多实例部署下停止请求命中非任务所属实例时出现虚假成功。
 // 消费分发骨架（反序列化、防回环、ack 回发、errorKind 归一）由 common/mqttx/broadcast 提供。
 type Broadcast struct {

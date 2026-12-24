@@ -277,10 +277,15 @@ export function DownloadCenterPage(props: Props) {
       onOk: async () => {
         try {
           const res = await invoke<StopExportTaskRes>(props.settings, 'iecscope.stopExportTask', { id: task.id })
-          if (resolveExportTaskStatus(res.task?.status) === ExportTaskStatus.SUCCEEDED) {
-            message.info('任务在停止前已完成')
-          } else {
+          const status = resolveExportTaskStatus(res.task?.status)
+          if (status === ExportTaskStatus.STOPPED) {
             message.success('导出任务已停止')
+          } else if (status === ExportTaskStatus.SUCCEEDED) {
+            message.info('任务在停止前已完成')
+          } else if (status === ExportTaskStatus.PENDING || status === ExportTaskStatus.RUNNING) {
+            message.success('停止请求已发送')
+          } else {
+            message.info('任务在停止前已结束')
           }
           props.onError('')
           await loadTasks(pageNum, pageSize, true)

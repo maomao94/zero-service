@@ -242,10 +242,15 @@ export function ImportCenterPage(props: Props) {
       onOk: async () => {
         try {
           const res = await invoke<StopImportTaskRes>(props.settings, 'iecscope.stopImportTask', { id: task.id })
-          if (resolveImportTaskStatus(res.task?.status) === ImportTaskStatus.SUCCEEDED) {
-            message.info('任务在停止前已完成')
-          } else {
+          const status = resolveImportTaskStatus(res.task?.status)
+          if (status === ImportTaskStatus.STOPPED) {
             message.success('导入任务已停止')
+          } else if (status === ImportTaskStatus.SUCCEEDED) {
+            message.info('任务在停止前已完成')
+          } else if (status === ImportTaskStatus.PENDING || status === ImportTaskStatus.RUNNING) {
+            message.success('停止请求已发送')
+          } else {
+            message.info('任务在停止前已结束')
           }
           props.onError('')
           await loadTasks(pageNum, pageSize, true)
