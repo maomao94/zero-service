@@ -530,9 +530,9 @@ func decodeRecordCursor(token string) (recordCursor, error) {
 //   - last_ts DESC        → 游标 = (last_ts, point_id)
 type pointStatsCursor struct {
 	Order     PointStatsOrder `json:"order"`
-	DataCount int64                    `json:"dc,omitempty"`
-	LastTs    int64                    `json:"lt,omitempty"` // Unix 微秒
-	PointID   string                   `json:"pid"`
+	DataCount int64           `json:"dc,omitempty"`
+	LastTs    int64           `json:"lt,omitempty"` // Unix 微秒
+	PointID   string          `json:"pid"`
 }
 
 // encodePointStatsCursor 编码点位统计游标。
