@@ -807,7 +807,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-export',
     'CreateExportTask',
     '创建台账导出任务',
-    '创建设备表台账或点表台账异步导出任务。后台单 worker 分批查询关系库并流式写入共享卷文件，接口立即返回待处理任务；导出列与导入模板一致，可直接回填后重新导入。',
+    '创建设备表台账或点表台账异步导出任务。后台单 worker 分批查询关系库并流式写入共享卷文件，接口立即返回待处理任务；设备表台账导出列与导入模板一致，点表台账导出在导入列基础上额外包含设备名称、设备类型展示列，导出文件可直接回填后重新导入（点表展示列导入时忽略）。',
     { ledgerType: 'LEDGER_TYPE_DEVICE', format: 'LEDGER_EXPORT_FORMAT_CSV', filter: { stationId: 'S1', keyword: '主变' } },
     [
       field('ledgerType', 'LedgerType', 'LEDGER_TYPE_DEVICE 设备表台账 / LEDGER_TYPE_POINT 点表台账，必填', true),

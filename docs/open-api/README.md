@@ -242,7 +242,7 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 2. 通过 `iecscope.listExportTasks` 分页查询任务状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED`）、`total`、`exported`、`fileSize`、`filePath`、`expiresAt`、`durationMs`（处理耗时毫秒）与 `errorMessage`；`RUNNING` 时按批刷新 `exported`，前端轮询获取进度。
 3. 导出完成后，前端使用应用凭据（应用开启签名时按 v1 协议携带 `timestamp`、`nonce` 与 `X-Sign`）调用 `POST /v1/file/download-url`，传入 `filePath`（相对路径 `iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），再访问返回的临时下载地址；opengtw 通过 `File.SharedDownloadPrefixes`（默认包含 `iecscope/tmp/exports`、`iecscope/tmp/imports`）允许公共目录申请下载。
 
-- 导出列与导入模板完全一致，可直接回填后重新导入；CSV 带 UTF-8 BOM，前端不传 `format` 时默认导出 CSV；XLSX 与 CSV 均使用流式写入。
+- 设备表台账导出列与导入模板一致；点表台账导出在导入列基础上额外包含设备名称、设备类型展示列。导出文件可直接回填后重新导入（点表展示列导入时忽略）；CSV 带 UTF-8 BOM，前端不传 `format` 时默认导出 CSV；XLSX 与 CSV 均使用流式写入。
 - 后台按主键游标分批查询（默认每批 1000 行）并流式落盘，内存占用与总行数无关；默认上限 100 万行，XLSX 受单表 1048575 数据行限制。
 - 导出文件默认保留 7 天（`Export.FileRetention`），到期由周期任务删除文件并把任务置为 `EXPIRED`；超时未完成的任务按 `Export.StaleAfter`（默认 24 小时）置为失败。
 - 关系库新增 `iec_export_task` 表，开发/测试模式自动建表；生产部署前需按模型创建。

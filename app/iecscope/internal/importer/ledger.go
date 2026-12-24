@@ -35,7 +35,6 @@ var pointLedgerColumns = []ledgerColumnSpec{
 	{field: "ioa", display: "IOA", required: true, aliases: []string{"IOA", "信息对象地址", "ioa"}},
 	{field: "pointName", display: "点位名称", aliases: []string{"点位名称", "点位名", "pointName", "point_name"}},
 	{field: "deviceId", display: "设备ID", aliases: []string{"设备ID", "设备编号", "deviceId", "device_id"}},
-	{field: "deviceName", display: "设备名称", aliases: []string{"设备名称", "设备名", "deviceName", "device_name"}},
 	{field: "businessType", display: "业务类型编码", aliases: []string{"业务类型编码", "业务类型", "businessType", "business_type"}},
 	{field: "pointType", display: "点位类型", aliases: []string{"点位类型", "pointType", "point_type"}},
 	{field: "enablePush", display: "允许推送", aliases: []string{"允许推送", "enablePush", "enable_push"}},
@@ -376,7 +375,7 @@ func DeviceLedgerHeaders() []string {
 	return ledgerColumnDisplays(deviceLedgerColumns)
 }
 
-// PointLedgerHeaders 返回点表台账模板列头（导入/导出共用）。
+// PointLedgerHeaders 返回点表台账导入模板列头（导出列单独由导出模块定义）。
 func PointLedgerHeaders() []string {
 	return ledgerColumnDisplays(pointLedgerColumns)
 }

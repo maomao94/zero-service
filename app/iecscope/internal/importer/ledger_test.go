@@ -319,7 +319,7 @@ func TestFrontendLedgerTemplatesParse(t *testing.T) {
 		fields []string
 	}{
 		{"device-ledger-template.xlsx", deviceLedgerColumns, []string{"station", "deviceId", "deviceName", "deviceType", "deptCode"}},
-		{"point-ledger-template.xlsx", pointLedgerColumns, []string{"station", "linkKey", "coa", "ioa", "pointName", "deviceId", "deviceName", "businessType", "pointType", "enablePush", "description", "ext1", "ext2", "ext3", "ext4", "ext5", "deptCode"}},
+		{"point-ledger-template.xlsx", pointLedgerColumns, []string{"station", "linkKey", "coa", "ioa", "pointName", "deviceId", "businessType", "pointType", "enablePush", "description", "ext1", "ext2", "ext3", "ext4", "ext5", "deptCode"}},
 	}
 	for _, tc := range cases {
 		path := filepath.Join("..", "..", "..", "..", "web", "iecscope", "public", "templates", tc.file)
@@ -444,15 +444,15 @@ func assertPointTemplateValidations(t *testing.T, data []byte) {
 	for _, dv := range validations {
 		bySqref[dv.Sqref] = dv
 	}
-	if _, ok := bySqref["H2:H1048576"]; ok {
+	if _, ok := bySqref["G2:G1048576"]; ok {
 		t.Fatal("business type column should not have a fixed dropdown validation")
 	}
 	cases := []struct {
 		sqref string
 		want  []string
 	}{
-		{"I2:I1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}},
-		{"J2:J1048576", []string{"是", "否"}},
+		{"H2:H1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}},
+		{"I2:I1048576", []string{"是", "否"}},
 	}
 	for _, tc := range cases {
 		dv, ok := bySqref[tc.sqref]
@@ -468,11 +468,11 @@ func assertPointTemplateValidations(t *testing.T, data []byte) {
 		}
 		for _, option := range got {
 			switch tc.sqref[0] {
-			case 'I':
+			case 'H':
 				if _, err := parsePointTypeCell(option); err != nil {
 					t.Fatalf("point type option %q rejected by parser: %v", option, err)
 				}
-			case 'J':
+			case 'I':
 				if _, err := parseEnablePushCell(option); err != nil {
 					t.Fatalf("enable push option %q rejected by parser: %v", option, err)
 				}

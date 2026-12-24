@@ -252,48 +252,70 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		a.Description != "备注" || a.Ext1 != "alarm" || a.DeptCode != "dept-1" || a.EnablePush == nil || *a.EnablePush != 0 {
 		t.Fatalf("exported point A = %+v", a)
 	}
-	if len(a.RawValues) != 17 || a.RawValues[4] != "温度" || a.RawValues[5] != "D1" || a.RawValues[6] != "设备1" {
+	if len(a.RawValues) != 16 || a.RawValues[4] != "温度" || a.RawValues[5] != "D1" {
 		t.Fatalf("exported point A raw values = %+v", a.RawValues)
 	}
 	b := byIoa[102]
 	if b.DeviceID != util.Unassigned || b.BusinessType != util.Unassigned || b.PointType != 1 || b.EnablePush == nil || *b.EnablePush != 1 {
 		t.Fatalf("exported point B = %+v", b)
 	}
-	if len(b.RawValues) != 17 || b.RawValues[4] != "" || b.RawValues[5] != util.Unassigned || b.RawValues[6] != "" {
+	if len(b.RawValues) != 16 || b.RawValues[4] != "" || b.RawValues[5] != util.Unassigned {
 		t.Fatalf("exported point B raw values = %+v", b.RawValues)
 	}
 }
 
-func TestPointExportDeviceName(t *testing.T) {
+func TestPointExportDeviceNameAndType(t *testing.T) {
 	cases := []struct {
-		name    string
-		mapping model.IecDevicePointMapping
-		want    string
+		name     string
+		mapping  model.IecDevicePointMapping
+		wantName string
+		wantType string
 	}{
 		{
-			name:    "assigned device returns name",
-			mapping: model.IecDevicePointMapping{DeviceId: "D1", Device: &model.IecDevice{DeviceName: " 1号主变 "}},
-			want:    "1号主变",
+			name:     "assigned device returns name and type",
+			mapping:  model.IecDevicePointMapping{DeviceId: "D1", Device: &model.IecDevice{DeviceName: " 1号主变 ", DeviceType: " 一次设备 "}},
+			wantName: "1号主变",
+			wantType: "一次设备",
 		},
 		{
-			name:    "unassigned device ignores preload",
-			mapping: model.IecDevicePointMapping{DeviceId: util.Unassigned, Device: &model.IecDevice{DeviceName: "不应展示"}},
-			want:    "",
+			name:     "unassigned device ignores preload",
+			mapping:  model.IecDevicePointMapping{DeviceId: util.Unassigned, Device: &model.IecDevice{DeviceName: "不应展示", DeviceType: "不应展示"}},
+			wantName: "",
+			wantType: "",
 		},
 		{
-			name:    "assigned device missing returns empty",
-			mapping: model.IecDevicePointMapping{DeviceId: "D404"},
-			want:    "",
+			name:     "assigned device missing returns empty",
+			mapping:  model.IecDevicePointMapping{DeviceId: "D404"},
+			wantName: "",
+			wantType: "",
 		},
 	}
 	for _, tc := range cases {
-		if got := deviceNameForExport(tc.mapping); got != tc.want {
-			t.Fatalf("%s: deviceNameForExport = %q, want %q", tc.name, got, tc.want)
+		if got := deviceNameForExport(tc.mapping); got != tc.wantName {
+			t.Fatalf("%s: deviceNameForExport = %q, want %q", tc.name, got, tc.wantName)
+		}
+		if got := deviceTypeForExport(tc.mapping); got != tc.wantType {
+			t.Fatalf("%s: deviceTypeForExport = %q, want %q", tc.name, got, tc.wantType)
 		}
 	}
-	headers := importer.PointLedgerHeaders()
-	if len(headers) != 17 || headers[4] != "点位名称" || headers[5] != "设备ID" || headers[6] != "设备名称" {
-		t.Fatalf("point ledger headers = %v", headers)
+	headers := pointExportHeaders()
+	if len(headers) != 18 || headers[4] != "点位名称" || headers[5] != "设备ID" || headers[6] != "设备名称" || headers[7] != "设备类型" || headers[8] != "业务类型编码" {
+		t.Fatalf("point export headers = %v", headers)
+	}
+	// 导入模板列不包含只用于导出展示的设备名称、设备类型。
+	importHeaders := importer.PointLedgerHeaders()
+	if len(importHeaders) != 16 {
+		t.Fatalf("point import template headers = %v", importHeaders)
+	}
+	for _, h := range importHeaders {
+		if h == "设备名称" || h == "设备类型" {
+			t.Fatalf("point import template should not contain export-only column %q: %v", h, importHeaders)
+		}
+	}
+	mapping := model.IecDevicePointMapping{DeviceId: "D1", Device: &model.IecDevice{DeviceName: "1号主变", DeviceType: "一次设备"}}
+	row := pointExportRow(mapping)
+	if len(row) != 18 || row[5] != "D1" || row[6] != "1号主变" || row[7] != "一次设备" {
+		t.Fatalf("point export row = %v", row)
 	}
 }
 
