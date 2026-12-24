@@ -60,7 +60,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [importPreset, setImportPreset] = useState<{ ledgerType: LedgerType; nonce: number } | undefined>()
 
-  const configured = settings.baseUrl.trim() && settings.appId.trim() && settings.secret.trim() && settings.signKey.trim()
+  const configured = settings.baseUrl.trim() && settings.appId.trim() && settings.secret.trim()
 
   // 打开页面：已打开则仅切换，未打开则追加标签
   function openPage(target: Page) {

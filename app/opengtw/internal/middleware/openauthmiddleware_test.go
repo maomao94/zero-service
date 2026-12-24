@@ -146,3 +146,29 @@ func TestCredentialCacheRefreshDropsDisabledApp(t *testing.T) {
 		t.Fatal("disabled app should be removed from cache")
 	}
 }
+
+func TestCredentialCacheUsesLatestActiveSecret(t *testing.T) {
+	db, appStore, secretStore := openAuthTestDB(t)
+	seedApp(t, db, "app_dup", "dup", 1,
+		&gormmodel.OpenAppSecret{
+			StringIDModel: gormx.StringIDModel{Id: "000001"},
+			SecretHash:    security.HashSecret("sec_old_active"),
+			Status:        1,
+		},
+		&gormmodel.OpenAppSecret{
+			StringIDModel: gormx.StringIDModel{Id: "000002"},
+			SecretHash:    security.HashSecret("sec_new_active"),
+			Status:        1,
+		},
+	)
+
+	cache := NewCredentialCache(appStore, secretStore, time.Hour)
+	cache.MustRefresh(context.Background())
+
+	if rec, called, _ := doAuth(t, cache, "app_dup", "sec_new_active", true); rec.Code != http.StatusOK || !called {
+		t.Fatalf("latest active secret should pass, status=%d called=%v body=%s", rec.Code, called, rec.Body.String())
+	}
+	if rec, called, _ := doAuth(t, cache, "app_dup", "sec_old_active", true); called {
+		t.Fatalf("old duplicate active secret should be rejected, status=%d body=%s", rec.Code, rec.Body.String())
+	}
+}

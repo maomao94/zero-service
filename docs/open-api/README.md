@@ -302,7 +302,7 @@ POST /open-admin/v1/app/sign-key/reveal  查看当前 signKey（受 SignKeyRevea
 - 创建：`{"name":"示例应用","remark":"开放平台接入","signRequired":false}`，返回 `appId`、`secret`；`signRequired=true` 时还返回一次 `signKey`。
 - 列表：`GET /open-admin/v1/app/list?keyword=&status=&pageNum=1&pageSize=20`。
 - 停用：`{"appId":"app_xxx","status":2}`；可选 `signRequired` 同时切换是否要求签名。
-- 重置：`{"appId":"app_xxx"}`；旧密钥 `status=2` 且 `expire_at=now+24h`，新密钥立即生效；应用开启签名时同时返回新的 `signKey`。
+- 重置：`{"appId":"app_xxx"}`；旧密钥 `status=2` 且 `expire_at=now+24h`，新密钥立即生效；应用开启签名时同时返回新的 `signKey`。同一应用若异常出现多条 `status=1`，鉴权和查看均只取最新一条。
 - 查看签名密钥：`{"appId":"app_xxx"}`，返回当前 `status=1` 记录的明文 `signKey`；只对 `signRequired=true` 的应用生效，需要配置 `SignKeyEncryptionKey` 且 `SignKeyRevealEnabled=true`，成功时记录 `app_id` 与操作人审计日志。
 - `secret` 仍然只存 sha256 摘要，服务端无法找回，丢失只能重置；`signKey` 可通过上述管理接口查看（受开关控制），也可以通过本地 `cmd/keytool` 解密。
 - 管理面同样使用 `HTTP 200 + {code,msg,data,timestamp}`：JWT 缺失/过期/签名错误返回 `200 {"code":100110,"msg":"未认证","timestamp":1761120000000}`，不再使用 HTTP 401。
@@ -352,18 +352,32 @@ cd app/opengtw && go run . -f etc/opengtw.yaml
 
 | 表 | 说明 |
 | --- | --- |
-| `open_app` | 应用主表：`app_id`（varchar(40)）、`name`、`remark`、`status`、`sign_required`、`last_used_at` |
-| `open_app_secret` | 密钥表：`app_id`（varchar(40)）、`secret_hash`（sha256 hex）、`sign_key_cipher`（加密后的签名密钥）、`status`、`expire_at` |
+| `open_app` | 应用主表：`id`（varchar(36) 主键，UUID 自动生成）、`app_id`（varchar(40) 唯一）、`name`、`remark`、`status`、`sign_required`、`last_used_at` |
+| `open_app_secret` | 密钥表：`id`（varchar(36) 主键，UUID 自动生成）、`app_id`（varchar(40)，按版本保留多条密钥记录）、`secret_hash`（sha256 hex）、`sign_key_cipher`（加密后的签名密钥）、`status`、`expire_at` |
 
 `status`：应用 `1-启用 2-停用`；密钥 `1-生效 2-待失效 3-已失效`。没有 SQL 迁移文件，表结构由 GORM 模型提供，开发/测试环境启动时自动迁移。
 
-生产环境不会自动迁移，升级到本版本前需要手工执行（金仓 / PostgreSQL）：
+生产环境不会自动迁移。`open_app` / `open_app_secret` 已改为 `id`（varchar(36) UUID 主键）并给 `open_app.app_id` 增加唯一约束，属于不兼容表结构变更，升级前需要重建两张表或按以下步骤手工迁移（金仓 / PostgreSQL）：
 
 ```sql
 ALTER TABLE open_app ALTER COLUMN app_id TYPE varchar(40);
 ALTER TABLE open_app ADD COLUMN sign_required boolean NOT NULL DEFAULT false;
 ALTER TABLE open_app_secret ALTER COLUMN app_id TYPE varchar(40);
 ALTER TABLE open_app_secret ADD COLUMN sign_key_cipher text;
+
+-- 主键改造：为已有表补充 id 主键，并把 app_id 改为唯一约束
+ALTER TABLE open_app DROP CONSTRAINT open_app_pkey;
+ALTER TABLE open_app ADD COLUMN id varchar(36);
+UPDATE open_app SET id = replace(gen_random_uuid()::text, '-', '') WHERE id IS NULL;
+ALTER TABLE open_app ALTER COLUMN id SET NOT NULL;
+ALTER TABLE open_app ADD PRIMARY KEY (id);
+ALTER TABLE open_app ADD CONSTRAINT uq_open_app_app_id UNIQUE (app_id);
+
+ALTER TABLE open_app_secret DROP CONSTRAINT open_app_secret_pkey;
+ALTER TABLE open_app_secret ADD COLUMN id varchar(36);
+UPDATE open_app_secret SET id = replace(gen_random_uuid()::text, '-', '') WHERE id IS NULL;
+ALTER TABLE open_app_secret ALTER COLUMN id SET NOT NULL;
+ALTER TABLE open_app_secret ADD PRIMARY KEY (id);
 ```
 
 ## 风险与边界

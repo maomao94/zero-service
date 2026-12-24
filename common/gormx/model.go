@@ -3,6 +3,8 @@ package gormx
 import (
 	"time"
 
+	"zero-service/common/tool"
+
 	"gorm.io/gorm"
 	"gorm.io/plugin/optimisticlock"
 )
@@ -13,8 +15,24 @@ type IDModel struct {
 }
 
 // StringIDModel 提供适合 UUID 或外部 ID 的 string 主键。
+// 未显式赋值时，BeforeCreate 会自动生成不带 "-" 的 UUID。
 type StringIDModel struct {
 	Id string `gorm:"primarykey;size:36" json:"id"`
+}
+
+func (m *StringIDModel) BeforeCreateID() error {
+	if m.Id == "" {
+		id, err := tool.SimpleUUID()
+		if err != nil {
+			return err
+		}
+		m.Id = id
+	}
+	return nil
+}
+
+func (m *StringIDModel) BeforeCreate(*gorm.DB) error {
+	return m.BeforeCreateID()
 }
 
 // TimeMixin 提供 created_at 和 updated_at 字段。

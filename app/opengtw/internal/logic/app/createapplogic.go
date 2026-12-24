@@ -51,7 +51,7 @@ func (l *CreateAppLogic) CreateApp(req *types.CreateAppRequest) (*types.CreateAp
 	}
 
 	// appId 由 UUID v4 生成（122 位随机），碰撞概率可忽略，不再做重试；
-	// open_app.app_id 的主键约束仍是最终兜底。
+	// open_app.app_id 的唯一约束仍是最终兜底。
 	appID, err := security.NewAppID()
 	if err != nil {
 		l.Errorf("generate app_id failed: %v", err)

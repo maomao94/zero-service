@@ -40,10 +40,6 @@ export function ConnectScreen({ settings, onSave }: Props) {
       setError('请输入应用凭据')
       return
     }
-    if (!signKey.trim()) {
-      setError('请输入签名密钥')
-      return
-    }
 
     // 验证连接
     setConnecting(true)
@@ -151,7 +147,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
                 }
               />
             </Field>
-            <Field label="签名密钥" hint="网关开启签名校验时使用，用于生成请求签名">
+            <Field label="签名密钥（可选）" hint="网关开启签名校验时填写，用于生成请求签名">
               <Input
                 type={showSignKey ? 'text' : 'password'}
                 placeholder="sk_xxx"
