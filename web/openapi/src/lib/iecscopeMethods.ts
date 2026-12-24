@@ -35,7 +35,7 @@ function method(
   }
 }
 
-const POINT_TYPE_NOTE = 'PointType 枚举：UNSPECIFIED(0) 未指定（必填，省略或传 0 会被拒绝）、SINGLE_POINT(1) 单点遥信、DOUBLE_POINT(2) 双点遥信、MEASURED_SCALED(3) 标度化遥测、MEASURED_NORMAL(4) 归一化遥测、STEP_POSITION(5) 步位置、BIT_STRING32(6) 32 位状态、MEASURED_FLOAT(7) 短浮点遥测、COUNTER(8) 累计量、PROTECTION_EVENT(9) 保护事件、PACKED_START_EVENT(10) 成组启动事件、PACKED_OUTPUT_CIRCUIT(11) 成组输出电路、PACKED_SINGLE_POINT(12) 带变位的成组单点、UNKNOWN(21)'
+const POINT_TYPE_NOTE = '点位类型编号（int32）：0 未指定（必填，省略或传 0 会被拒绝）、1 单点遥信、2 双点遥信、3 标度化遥测、4 归一化遥测、5 步位置、6 32 位状态、7 短浮点遥测、8 累计量、9 保护事件、10 成组启动事件、11 成组输出电路、12 带变位的成组单点、21 未知'
 
 const SCOPE_FIELDS: MethodField[] = [
   field('scope', 'Scope', '业务过滤范围；省略表示不按范围过滤'),
@@ -57,7 +57,7 @@ const WINDOW_FIELDS: MethodField[] = [
   field('interval', 'string', '统计粒度，Go duration 文本，1m–24h；24h 按本地零点对齐'),
 ]
 
-const GROUP_BY_NOTE = 'EnergyGroup 枚举：ENERGY_GROUP_NONE(1) 不分组、ENERGY_GROUP_STATION(2) 按站点、ENERGY_GROUP_LINK(3) 按链路、ENERGY_GROUP_DEVICE(5) 按设备；聚合接口不支持 ENERGY_GROUP_POINT(4)'
+const GROUP_BY_NOTE = '分组维度编号（int32）：0 未指定（按 1 处理）、1 不分组、2 按站点、3 按链路、4 按点位、5 按设备；聚合接口不支持 4（按点位）'
 
 /**
  * IECScope 动环查询方法，与 app/openapi/internal/dispatch/iecscope.go 同步。
@@ -189,7 +189,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('pointIds', 'string[]', '点位 ID 多选，最多 200 个；优先级高于 keyword'),
       field('deviceId', 'string', '单个业务设备过滤，优先级低于 deviceIds'),
       field('businessType', 'string', '业务类型编码过滤'),
-      field('pointTypes', 'PointType[]', '点位类型多选过滤，调用方传数字编号或枚举名，最多 20 个；' + POINT_TYPE_NOTE),
+      field('pointTypes', 'int32[]', '点位类型编号多选过滤，最多 20 个；' + POINT_TYPE_NOTE),
       field('keyword', 'string', '点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，优先级低于 pointIds'),
       field('pageSize', 'int64', '每页条数，默认 50，最大 200'),
       field('pageNum', 'int64', '页码，从 1 开始'),
@@ -210,8 +210,8 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'QueryLatest',
     '实时快照',
     '按点位集合或站点 / 链路 / 设备范围查询某一类型点位的最新记录。',
-    { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_SINGLE_POINT', pageSize: 200 },
-    [field('pointType', 'PointType', POINT_TYPE_NOTE, true), ...SCOPE_FIELDS, ...PAGE_TOKEN_FIELDS],
+    { scope: { stationId: '330KV' }, pointType: 1, pageSize: 200 },
+    [field('pointType', 'int32', POINT_TYPE_NOTE, true), ...SCOPE_FIELDS, ...PAGE_TOKEN_FIELDS],
     [
       field('items', 'LatestItem[]', '当前页点位快照'),
       field('items[].point', 'PointItem', '点位元数据'),
@@ -225,9 +225,9 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'QuerySeries',
     '单点位曲线',
     '按点位类型与单个点位查询原始曲线，或按窗口降采样后返回聚合曲线；类型直接定位超表与主值列，不再反查点位所属超表。',
-    { pointType: 'POINT_TYPE_SINGLE_POINT', pointId: 'h1_1_9001', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 12:00:00', pageSize: 2000 },
+    { pointType: 1, pointId: 'h1_1_9001', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 12:00:00', pageSize: 2000 },
     [
-      field('pointType', 'PointType', POINT_TYPE_NOTE, true),
+      field('pointType', 'int32', POINT_TYPE_NOTE, true),
       field('pointId', 'string', '点位全局唯一标识', true),
       field('startTime', 'string', '起始时间，yyyy-MM-dd HH:mm:ss；空表示不限'),
       field('endTime', 'string', '结束时间，yyyy-MM-dd HH:mm:ss；空表示到当前时间'),
@@ -236,14 +236,14 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('desc', 'bool', '是否按时间倒序'),
       field('downsample', 'Downsample', '窗口降采样参数；不传返回原始点'),
       field('downsample.interval', 'string', '窗口宽度，Go duration 文本，如 "5m"、"1h"；最小 1s，窗口数上限 10000'),
-      field('downsample.func', 'AggregateFunc', 'AGG_FUNC_AVG / AGG_FUNC_MAX / AGG_FUNC_MIN / AGG_FUNC_FIRST / AGG_FUNC_LAST / AGG_FUNC_SUM / AGG_FUNC_COUNT'),
+      field('downsample.func', 'int32', '聚合函数编号：0 未指定（按 AVG）、1 AVG、2 MAX、3 MIN、4 FIRST、5 LAST、6 SUM、7 COUNT'),
     ],
     [
       field('pointId', 'string', '点位 ID 回显'),
       field('points', 'SeriesPoint[]', '当前页数据点'),
       field('points[].ts', 'string', '时间，微秒精度；降采样时为窗口起点'),
       field('points[].value', 'double', '主值'),
-      field('points[].valueType', 'PointValueType', 'POINT_VALUE_TYPE_BOOL / INT / FLOAT'),
+      field('points[].valueType', 'int32', '主值类型编号：0 未指定、1 布尔、2 整型、3 浮点'),
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
     ['pointType 必填（0 为 UNSPECIFIED 未指定会被拒绝）；UNKNOWN 类型显式拒绝，点位未落库或类型不匹配按空结果返回。', '降采样只影响展示精度，不改变原始数据。'],
@@ -254,7 +254,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     '原始记录',
     '按点位类型查询原始 ASDU 记录，可指定单/多点位或整类点位，支持传送原因与主值三态/开闭区间过滤。',
     {
-      pointType: 'POINT_TYPE_SINGLE_POINT',
+      pointType: 1,
       pointIds: ['h1_1_9001'],
       startTime: '2026-12-14 00:00:00',
       endTime: '2026-12-14 01:00:00',
@@ -264,7 +264,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       valueFilter: { boolValue: true },
     },
     [
-      field('pointType', 'PointType', POINT_TYPE_NOTE, true),
+      field('pointType', 'int32', POINT_TYPE_NOTE, true),
       field('pointIds', 'string[]', '点位集合，最多 200 个；为空表示该类型下全部点位，此时必须同时指定 startTime 与 endTime'),
       field('startTime', 'string', '起始时间，yyyy-MM-dd HH:mm:ss；空表示不限；pointIds 为空时必填'),
       field('endTime', 'string', '结束时间，yyyy-MM-dd HH:mm:ss；空表示到当前时间；pointIds 为空时必填'),
@@ -299,14 +299,14 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'QueryCountStats',
     '计数统计',
     '按时间粒度统计窗口内记录条数，用于告警、事件、报文数量等场景。',
-    { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_PROTECTION_EVENT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', granularity: 'TIME_GRANULARITY_HOUR' },
+    { scope: { stationId: '330KV' }, pointType: 9, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', granularity: 1 },
     [
-      field('pointType', 'PointType', POINT_TYPE_NOTE, true),
+      field('pointType', 'int32', POINT_TYPE_NOTE, true),
       ...SCOPE_FIELDS,
       field('startTime', 'string', '统计窗口起点，yyyy-MM-dd HH:mm:ss', true),
       field('endTime', 'string', '统计窗口终点，yyyy-MM-dd HH:mm:ss', true),
-      field('granularity', 'TimeGranularity', 'TIME_GRANULARITY_HOUR / DAY / MONTH / YEAR，按 Asia/Shanghai 对齐'),
-      field('groupBy', 'EnergyGroup', GROUP_BY_NOTE),
+      field('granularity', 'int32', '时间粒度编号：1 小时、2 天、3 月、4 年，按 Asia/Shanghai 对齐'),
+      field('groupBy', 'int32', GROUP_BY_NOTE),
     ],
     [
       field('samples', 'CountSample[]', '时间桶结果，无数据桶 count=0，按时间升序'),
@@ -322,17 +322,17 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'QueryTypeStats',
     '类型统计',
     '按点位类型统计点位数、活跃点位数、数据量与首末时间，可跨类型查看类型分布。',
-    { scope: { stationId: '330KV' }, pointTypes: ['POINT_TYPE_SINGLE_POINT'], activeWindow: '5m' },
+    { scope: { stationId: '330KV' }, pointTypes: [1], activeWindow: '5m' },
     [
       ...SCOPE_FIELDS,
-      field('pointTypes', 'PointType[]', '点位类型过滤；为空表示全部类型'),
+      field('pointTypes', 'int32[]', '点位类型编号过滤；为空表示全部类型'),
       field('startTime', 'string', '数据量统计窗口起点，yyyy-MM-dd HH:mm:ss；空表示不限'),
       field('endTime', 'string', '数据量统计窗口终点，yyyy-MM-dd HH:mm:ss；空表示到当前时间'),
       field('activeWindow', 'string', '活跃判定窗口，Go duration 文本，默认 5m'),
     ],
     [
       field('items', 'TypeStat[]', '各类型统计结果'),
-      field('items[].pointType', 'PointType', '点位类型'),
+      field('items[].pointType', 'int32', '点位类型编号'),
       field('items[].pointCount', 'int64', '点位数'),
       field('items[].activePointCount', 'int64', '活跃点位数'),
     ],
@@ -342,14 +342,14 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'QueryPointStats',
     '点位统计',
     '按点位统计窗口内数据量、首末时间、最新值与断流情况，使用游标分页。',
-    { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', pageSize: 200 },
+    { scope: { stationId: '330KV' }, pointType: 7, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', pageSize: 200 },
     [
-      field('pointType', 'PointType', POINT_TYPE_NOTE, true),
+      field('pointType', 'int32', POINT_TYPE_NOTE, true),
       ...SCOPE_FIELDS,
       field('startTime', 'string', '数据量统计窗口起点，yyyy-MM-dd HH:mm:ss；空表示不限'),
       field('endTime', 'string', '数据量统计窗口终点，yyyy-MM-dd HH:mm:ss；空表示到当前时间'),
       field('lastTsBefore', 'string', '断流过滤：最后上报早于该时间；空表示不过滤'),
-      field('order', 'PointStatsOrder', 'POINT_STATS_ORDER_DATA_COUNT_DESC / LAST_TS_ASC / LAST_TS_DESC；游标与排序绑定'),
+      field('order', 'int32', '排序编号：0 未指定（按 pointId 升序）、1 数据量倒序、2 最后上报时间升序、3 最后上报时间倒序；游标与排序绑定'),
       ...PAGE_TOKEN_FIELDS,
     ],
     [
@@ -363,11 +363,11 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'QueryConsumption',
     '累计量统计',
     '按站点 / 链路 / 设备聚合窗口内累计量差值（用电量等）；不支持按点位分组。',
-    { scope: { stationId: '330KV' }, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h', groupBy: 'ENERGY_GROUP_STATION' },
+    { scope: { stationId: '330KV' }, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h', groupBy: 2 },
     [
       ...SCOPE_FIELDS,
       ...WINDOW_FIELDS,
-      field('groupBy', 'EnergyGroup', GROUP_BY_NOTE),
+      field('groupBy', 'int32', GROUP_BY_NOTE),
       ...PAGE_TOKEN_FIELDS,
     ],
     [
@@ -397,12 +397,12 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'QueryAnalogStats',
     '模拟量统计',
     '按站点 / 链路 / 设备聚合窗口内模拟量均值、极值与条数；不支持按点位分组。',
-    { scope: { stationId: '330KV' }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h', groupBy: 'ENERGY_GROUP_DEVICE' },
+    { scope: { stationId: '330KV' }, pointType: 7, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h', groupBy: 5 },
     [
-      field('pointType', 'PointType', '必填；仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT', true),
+      field('pointType', 'int32', '必填；仅允许 3 标度化遥测 / 4 归一化遥测 / 7 短浮点遥测', true),
       ...SCOPE_FIELDS,
       ...WINDOW_FIELDS,
-      field('groupBy', 'EnergyGroup', GROUP_BY_NOTE),
+      field('groupBy', 'int32', GROUP_BY_NOTE),
       ...PAGE_TOKEN_FIELDS,
     ],
     [
@@ -416,9 +416,9 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'QueryPointAnalogStats',
     '点位模拟量统计',
     '按指定点位集合统计窗口内模拟量均值、极值与条数，每个点位每个窗口一行。',
-    { scope: { pointIds: ['h1_1_9001'] }, pointType: 'POINT_TYPE_MEASURED_FLOAT', startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h' },
+    { scope: { pointIds: ['h1_1_9001'] }, pointType: 7, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h' },
     [
-      field('pointType', 'PointType', '必填；仅允许 POINT_TYPE_MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT', true),
+      field('pointType', 'int32', '必填；仅允许 3 标度化遥测 / 4 归一化遥测 / 7 短浮点遥测', true),
       ...SCOPE_FIELDS,
       ...WINDOW_FIELDS,
       ...PAGE_TOKEN_FIELDS,
@@ -741,23 +741,23 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-import',
     'CreateImportTask',
     '创建台账导入任务',
-    '创建设备表台账或点表台账异步导入任务。url 需为 http/https 绝对下载地址；后台统一流式下载到共享卷后再解析，不区分网关地址与外部地址。任务仅在当前实例内异步入库。',
+    '创建设备表台账或点表台账异步导入任务。url 需为 http/https 绝对下载地址；后台统一流式下载到共享卷后再解析，不区分网关地址与外部地址。任务在接收请求的实例内以独立协程并行执行，不限制并发任务数量。',
     {
       url: 'https://gateway.example.com/v1/file/download?path=app_xxx/ledger/20261218/a.xlsx&ticket=...',
       fileName: '设备表台账.xlsx',
-      ledgerType: 'LEDGER_TYPE_DEVICE',
+      ledgerType: 'device',
     },
     [
       field('url', 'string', '台账文件 http/https 绝对下载地址（网关上传返回的相对地址需由前端按当前网关访问地址拼全）', true),
       field('fileName', 'string', '原始文件名，用于展示及识别 .csv/.xlsx 格式；为空时尝试从 url 解析文件名'),
-      field('ledgerType', 'LedgerType', 'LEDGER_TYPE_DEVICE 设备表台账 / LEDGER_TYPE_POINT 点表台账，必填', true),
+      field('ledgerType', 'string', '台账类型：device 设备表台账 / point 点表台账，必填', true),
     ],
     [
       field('task', 'ImportTaskItem', '创建的导入任务，初始状态为待处理'),
       field('task.id', 'string', '任务 ID'),
-      field('task.ledgerType', 'LedgerType', '台账类型'),
+      field('task.ledgerType', 'string', '台账类型：device / point'),
       field('task.fileName', 'string', '文件名'),
-      field('task.status', 'ImportTaskStatus', 'IMPORT_TASK_STATUS_PENDING / RUNNING / SUCCEEDED / FAILED'),
+      field('task.status', 'string', '任务状态：pending / running / succeeded / failed / stopped'),
       field('task.total', 'int64', '已处理数据总行数（含重复跳过与校验忽略行）'),
       field('task.created', 'int64', '新增记录数'),
       field('task.updated', 'int64', '更新记录数'),
@@ -774,9 +774,10 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [
       '流程：先调用 opengtw /v1/file/upload 上传台账文件（传入 ticketTTL 申请长有效期票据），将返回的 url 按当前网关访问地址拼成绝对地址后传入本方法；也支持 OSS 等任意 http/https 绝对地址。',
       '所有地址均由后台统一流式下载归档到共享卷 iecscope/tmp/imports/<yyyymmdd>/<taskId>-source.<ext> 后回写 sourceFilePath，再解析归档文件。',
-      '任务只在接收请求的实例内执行，不依赖节点标识；服务周期扫描超过 StaleAfter（默认 24 小时）未闭环的待处理/运行中任务并置为失败。',
+      '任务在接收请求的实例内以独立协程并行执行，不限制并发任务数量；服务周期扫描超过 StaleAfter（默认 24 小时）未闭环的待处理/运行中任务并置为失败。',
       '导入成功后保留归档源文件与任务表 fileUrl/sourceFilePath 供审计；前端凭 sourceFilePath 调用 /v1/file/download-url 下载原文件。',
       '单行解析或跨行校验失败的记录会被忽略并计入 ignored，问题行导出为 errorFilePath，前端向 opengtw /v1/file/download-url 申请临时下载地址；文件结构或数据库错误会导致任务失败并整体回滚。',
+      '运行中任务可调用 StopImportTask 停止；跨实例停止通过 MQTT 广播按任务 ID 路由到所属实例并等待 ack。',
     ],
     true,
     '写操作：会异步刷新关系库设备表或点位映射表，请确认台账文件内容后再提交。',
@@ -790,8 +791,8 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [
       field('pageSize', 'int64', '每页条数，默认 20，最大 100'),
       field('pageNum', 'int64', '页码，从 1 开始'),
-      field('ledgerType', 'LedgerType', '可选台账类型过滤'),
-      field('status', 'ImportTaskStatus', '可选任务状态过滤'),
+      field('ledgerType', 'string', '可选台账类型过滤：device / point'),
+      field('statuses', 'string[]', '可选任务状态筛选，支持 pending / running / succeeded / failed / stopped；空数组表示全部'),
     ],
     [
       field('items', 'ImportTaskItem[]', '当前页任务列表'),
@@ -804,14 +805,33 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     ['前端可在存在待处理/导入中任务时轮询本接口刷新状态。'],
   ),
   method(
+    'iecscope-import',
+    'StopImportTask',
+    '停止导入任务',
+    '停止正在执行的导入任务：优先停止本实例任务，否则通过 MQTT 广播按任务 ID 路由到任务所属实例并等待 ack。',
+    { id: 'task-id' },
+    [field('id', 'string', '导入任务主键', true)],
+    [
+      field('task', 'ImportTaskItem', '停止后的任务详情；状态为 stopped，若停止前已完成则为 succeeded'),
+      field('task.status', 'string', '任务状态：pending / running / succeeded / failed / stopped'),
+    ],
+    [
+      '停止后任务状态置为 stopped、errorMessage 为「任务已停止」，已提交批次和统计保留。',
+      '未落盘的下载临时文件与问题明细文件立即清理，已归档源文件继续按 Import.FileRetention 到期清理。',
+      '仅 pending / running 状态可停止。',
+    ],
+    true,
+    '写操作：会终止正在执行的导入任务，已提交批次保留。',
+  ),
+  method(
     'iecscope-export',
     'CreateExportTask',
     '创建台账导出任务',
-    '创建设备表台账或点表台账异步导出任务。后台单 worker 分批查询关系库并流式写入共享卷文件，接口立即返回待处理任务；设备表台账导出列与导入模板一致，点表台账导出在导入列基础上额外包含设备名称、设备类型展示列，导出文件可直接回填后重新导入（点表展示列导入时忽略）。',
-    { ledgerType: 'LEDGER_TYPE_DEVICE', format: 'LEDGER_EXPORT_FORMAT_CSV', filter: { stationId: 'S1', keyword: '主变' } },
+    '创建设备表台账或点表台账异步导出任务。后台由独立协程并行执行，不限制并发任务数量，分批查询关系库并流式写入共享卷文件，接口立即返回待处理任务；设备表台账导出列与导入模板一致，点表台账导出在导入列基础上额外包含设备名称、设备类型展示列，导出文件可直接回填后重新导入（点表展示列导入时忽略）。',
+    { ledgerType: 'device', format: 'csv', filter: { stationId: 'S1', keyword: '主变' } },
     [
-      field('ledgerType', 'LedgerType', 'LEDGER_TYPE_DEVICE 设备表台账 / LEDGER_TYPE_POINT 点表台账，必填', true),
-      field('format', 'LedgerExportFormat', 'LEDGER_EXPORT_FORMAT_XLSX / LEDGER_EXPORT_FORMAT_CSV；未指定默认 CSV'),
+      field('ledgerType', 'string', '台账类型：device 设备表台账 / point 点表台账，必填', true),
+      field('format', 'string', '导出格式：csv（UTF-8 BOM）/ xlsx；未指定或为空按 csv 处理'),
       field('filter', 'ExportFilter', '导出数据筛选条件，可选；省略时导出全部数据'),
       field('filter.stationId', 'string', '业务站点过滤'),
       field('filter.linkIds', 'string[]', '链路技术标识多选，最多 200 个'),
@@ -819,7 +839,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('filter.pointIds', 'string[]', '点位 ID 多选，最多 200 个；点表导出优先于 keyword'),
       field('filter.deviceId', 'string', '设备标识单值过滤，优先级低于 deviceIds'),
       field('filter.businessType', 'string', '业务类型编码过滤（点表导出）'),
-      field('filter.pointTypes', 'PointType[]', '点位类型多选，最多 20 个（点表导出）'),
+      field('filter.pointTypes', 'int32[]', '点位类型编号多选，最多 20 个（点表导出）'),
       field('filter.keyword', 'string', '关键字：设备导出匹配设备ID/名称，点表导出匹配点位ID/名称/设备ID/设备名称'),
       field('filter.deptCode', 'string', '机构编码过滤'),
       field('filter.deviceType', 'string', '设备类型过滤（设备表导出），按 device_type 精确匹配'),
@@ -827,10 +847,10 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [
       field('task', 'ExportTaskItem', '创建的导出任务，初始状态为待处理'),
       field('task.id', 'string', '任务 ID'),
-      field('task.ledgerType', 'LedgerType', '台账类型'),
-      field('task.format', 'LedgerExportFormat', '导出格式'),
+      field('task.ledgerType', 'string', '台账类型：device / point'),
+      field('task.format', 'string', '导出格式：csv / xlsx'),
       field('task.fileName', 'string', '导出文件名'),
-      field('task.status', 'ExportTaskStatus', 'EXPORT_TASK_STATUS_PENDING / RUNNING / SUCCEEDED / FAILED / EXPIRED'),
+      field('task.status', 'string', '导出任务状态：pending / running / succeeded / failed / expired / stopped'),
       field('task.total', 'int64', '待导出总行数'),
       field('task.exported', 'int64', '已导出行数'),
       field('task.fileSize', 'int64', '导出文件大小（字节）'),
@@ -843,7 +863,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('task.durationMs', 'int64', '任务处理耗时（毫秒），按开始处理到完成时间计算；未完成时为 0'),
     ],
     [
-      '任务仅在接收请求的实例内串行执行；前端可在存在待处理/导出中任务时轮询 ListExportTasks 刷新进度。',
+      '任务在接收请求的实例内以独立协程并行执行，不限制并发任务数量；前端可在存在待处理/导出中任务时轮询 ListExportTasks 刷新进度，运行中任务可调用 StopExportTask 停止。',
       '导出文件写入 iecscope/tmp/exports/<yyyymmdd>/<fileName>（公共临时目录，不绑定 appId），与 opengtw 共用映射卷 File.RootPath；下载前调用 opengtw POST /v1/file/download-url 申请带临时票据的地址，opengtw 默认放行 iecscope/tmp/exports 公共前缀。',
       'CSV 导出速度更快；几十万行导出建议选择 CSV。文件超过 Export.FileRetention（默认 7 天）后由后台清理并置为 EXPIRED。',
     ],
@@ -859,8 +879,8 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [
       field('pageSize', 'int64', '每页条数，默认 20，最大 100'),
       field('pageNum', 'int64', '页码，从 1 开始'),
-      field('ledgerType', 'LedgerType', '可选台账类型过滤'),
-      field('status', 'ExportTaskStatus', '可选任务状态过滤'),
+      field('ledgerType', 'string', '可选台账类型过滤：device / point'),
+      field('statuses', 'string[]', '可选任务状态筛选，支持 pending / running / succeeded / failed / expired / stopped；空数组表示全部'),
     ],
     [
       field('items', 'ExportTaskItem[]', '当前页任务列表'),
@@ -870,6 +890,24 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('pageSize', 'int64', '每页条数'),
     ],
     ['前端可在存在待处理/导出中任务时轮询本接口刷新状态与进度。'],
+  ),
+  method(
+    'iecscope-export',
+    'StopExportTask',
+    '停止导出任务',
+    '停止正在执行的导出任务：优先停止本实例任务，否则通过 MQTT 广播按任务 ID 路由到任务所属实例并等待 ack。',
+    { id: 'task-id' },
+    [field('id', 'string', '导出任务主键', true)],
+    [
+      field('task', 'ExportTaskItem', '停止后的任务详情；状态为 stopped，若停止前已完成则为 succeeded'),
+      field('task.status', 'string', '导出任务状态：pending / running / succeeded / failed / expired / stopped'),
+    ],
+    [
+      '停止后任务状态置为 stopped、errorMessage 为「任务已停止」，立即删除临时导出文件，不生成可下载文件，filePath / fileSize / expiresAt 置空。',
+      '仅 pending / running 状态可停止。',
+    ],
+    true,
+    '写操作：会终止正在执行的导出任务并清理临时文件。',
   ),
   method(
     'iecscope-ops',

@@ -18,7 +18,6 @@ import (
 	"zero-service/model"
 
 	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/proc"
 	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/zrpc"
 )
@@ -83,17 +82,11 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	logx.Must(err)
 	exportManager, err := exporter.NewManager(c.Export, c.EffectiveRootPath(), exportTaskStore, iecDeviceStore, devicePointMappingStore)
 	logx.Must(err)
-	// 与 mqttx 一致注册停服 wrap-up 回调：进程收到退出信号时先取消并收尾运行中的导入/导出任务。
-	proc.AddWrapUpListener(func() {
-		importManager.Stop()
-		exportManager.Stop()
-	})
 	uid, err := tool.SimpleUUID()
 	logx.Must(err)
 	instanceID := "iecscope-" + uid
 	mqttCfg := c.MqttConfig
 	mqttCfg.ClientID = instanceID
-	mqttCfg.Qos = 1
 	mqttClient := mqttx.MustNewClient(mqttCfg)
 	broadcaster := broadcast.NewBroadcaster(mqttClient, instanceID,
 		broadcast.WithPrefix(broadcast.Prefix("iecscope")))

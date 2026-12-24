@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/proc"
 )
 
 // Manager 进程内异步任务生命周期管理器：按 taskID 登记独立协程并行执行，
@@ -29,13 +30,18 @@ type taskHandle struct {
 	done   chan struct{}
 }
 
-// New 创建任务生命周期管理器。
+// New 创建任务生命周期管理器，并与 mqttx.MustNewClient 一致自动注册进程停服 wrap-up 回调：
+// 进程收到退出信号时取消并收尾全部任务与后台协程。
 func New() *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Manager{
+	m := &Manager{
 		ctx:    ctx,
 		cancel: cancel,
 	}
+	proc.AddWrapUpListener(func() {
+		m.Stop()
+	})
+	return m
 }
 
 // Context 返回管理器根上下文，停服或 Stop 时取消。

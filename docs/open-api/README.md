@@ -27,7 +27,7 @@
 `web/openapi` 是配套的浏览器调试台：
 
 - 开发端口 `5181`，生产挂在 `/openapi/`。
-- 接口测试目录收录 138 个方法（Podman 15、Modbus 23、GIS 24、IECScope 45、IECCaller 31），支持跨服务搜索、JSON 编辑、写操作确认及响应详情；内部运维方法带独立风险提示。实际可调用的方法以转发服务注册结果为准。
+- 接口测试目录收录 140 个方法（Podman 15、Modbus 23、GIS 24、IECScope 47、IECCaller 31），支持跨服务搜索、JSON 编辑、写操作确认及响应详情；内部运维方法带独立风险提示。实际可调用的方法以转发服务注册结果为准。
 - 应用管理：JWT 鉴权，创建、启停、重置密钥，secret 只展示一次。
 - 请求历史：最近 50 条，支持过滤与回填；不保存 secret。
 - 错误码速查：BC=30 与常用 extproto 错误码。
@@ -223,14 +223,14 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 用于把设备表台账、点表台账异步解析并刷新关系库，`iecscope` 提供任务持久化、异步执行与状态查询：
 
 1. 调用 `POST /v1/file/upload` 上传台账文件，取得返回的 `url`；若 `url` 为相对路径，前端按当前网关访问地址拼成 `http/https` 绝对地址（也支持 OSS 等任意外部绝对地址）。
-2. 调用 `POST /v1/gateway`，`method=iecscope.createImportTask`，`data` 传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）。任务在接收请求的 `iecscope` 实例内直接异步执行，不依赖节点标识；`url` 必须为 `http/https` 绝对下载地址，`iecscope` 不区分地址来源，统一流式下载到共享卷后再解析，无需配置网关下载地址。
-3. 通过 `iecscope.listImportTasks` 分页查询任务状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `STOPPED`）、`total`（已处理行数）、`created`、`updated`、`skipped`（重复跳过）、`ignored`（校验忽略）、`durationMs`（处理耗时毫秒）、`errorFilePath`、`sourceFilePath` 与 `errorMessage`；导入全程单遍流式处理不预统计总行数，`RUNNING` 任务每完成一批处理即刷新已处理统计。
+2. 调用 `POST /v1/gateway`，`method=iecscope.createImportTask`，`data` 传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`device` / `point`）。任务在接收请求的 `iecscope` 实例内直接异步执行，不依赖节点标识；`url` 必须为 `http/https` 绝对下载地址，`iecscope` 不区分地址来源，统一流式下载到共享卷后再解析，无需配置网关下载地址。
+3. 通过 `iecscope.listImportTasks` 分页查询任务状态（`pending` / `running` / `succeeded` / `failed` / `stopped`）、`total`（已处理行数）、`created`、`updated`、`skipped`（重复跳过）、`ignored`（校验忽略）、`durationMs`（处理耗时毫秒）、`errorFilePath`、`sourceFilePath` 与 `errorMessage`；导入全程单遍流式处理不预统计总行数，`running` 任务每完成一批处理即刷新已处理统计。
 
 - 写入按 500 行批量 upsert、每批独立事务提交；单行格式错误或点表设备/业务类型校验失败的记录会被忽略并计入 `ignored`，问题行写入问题明细 `.xlsx`，任务返回相对路径 `errorFilePath`，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请临时下载地址，不影响同文件其他有效行；数据库错误或文件结构/解析错误只回滚当前失败批次并终止任务，此前已提交批次的数据与统计保留并可通过重新导入同一文件幂等补齐；问题文件写入失败会使任务失败，但不会回滚已提交批次。设备按 `(station, device_id)`、点位按 `(link_id, coa, ioa)` 刷新，软删除记录会自动恢复；点表 `COA` 取值 `1~65535`，`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属场站一致（点表台账不包含从站 IP / 端口列），业务类型编码必须已配置且启用，设备ID 必须存在于同场站设备台账。
 - 管理器不限制并发导入任务数量，每个任务独立协程并行执行，不提供队列满拒绝逻辑；建议前端提示用户不要并行导入超大文件、按场站拆分文件后分批导入以降低失败影响。
-- 停止导入调用 `iecscope.stopImportTask`（`data.id` 为任务主键）：优先停止本实例运行中的任务，否则通过 MQTT 广播按 `id` 路由到任务所属实例并等待 ack；停止后状态为 `STOPPED`，已提交批次保留，下载临时文件与问题明细立即清理。`iecscope` 的 `MqttConfig.Broker` 为必填启动配置。
+- 停止导入调用 `iecscope.stopImportTask`（`data.id` 为任务主键）：优先停止本实例运行中的任务，否则通过 MQTT 广播按 `id` 路由到任务所属实例并等待 ack；停止后状态为 `stopped`，已提交批次保留，下载临时文件与问题明细立即清理。`iecscope` 的 `MqttConfig.Broker` 为必填启动配置。
 - 导入成功后，后台异步按变更设备/点位分批调用 ieccaller `ClearPointMappingCache` 清理内存缓存并广播集群（异步执行、不阻塞任务完成，单分片独立超时，失败仅记录日志）；`iecscope` 需配置 `IecCallerConf`。
-- `iecscope` 周期扫描任务表（默认每 10 分钟），把超过 `Import.StaleAfter`（默认 24 小时）仍未闭环的 `PENDING` / `RUNNING` 任务标记为失败，避免实例异常退出后任务长期悬挂；不依赖实例/节点标识，适合分布式部署。
+- `iecscope` 周期扫描任务表（默认每 10 分钟），把超过 `Import.StaleAfter`（默认 24 小时）仍未闭环的 `pending` / `running` 任务标记为失败，避免实例异常退出后任务长期悬挂；不依赖实例/节点标识，适合分布式部署。
 - 导入成功后不删除归档源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；所有台账地址统一由后台流式下载归档到共享卷 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-source.<ext>`（顶层 `RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/imports`）后解析该归档文件，前端凭 `source_file_path` 调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 的流式下载接口（`Download` 返回 `io.ReadCloser`），边下载边写目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；仅允许 `http/https` 绝对地址，保留大小限制、超时与禁止重定向。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由 `Import.SweepInterval` 周期任务清理并清空任务路径。
 - 问题明细 `.xlsx` 写入与 `opengtw` 相同的映射卷（`iecscope/tmp/imports/<yyyymmdd>/<taskId>-error.xlsx`），`iecscope` 与 `opengtw` 需挂载同一宿主机目录；`iecscope` 只保存并返回相对路径，前端使用应用凭据（应用开启签名时按 v1 协议携带 `timestamp`、`nonce` 与 `X-Sign`）调用 `POST /v1/file/download-url` 申请带临时票据的下载地址。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除文件并清空任务路径。
 - 模板文件直接放在前端静态目录 `web/iecscope/public/templates/`：`device-ledger-template.xlsx`、`point-ledger-template.xlsx`，页面「导入中心」可直接下载。
@@ -239,14 +239,14 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 
 用于把关系库中的设备表台账、点表台账异步导出为可直接回填的 XLSX/CSV 文件：
 
-1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`LEDGER_TYPE_DEVICE` / `LEDGER_TYPE_POINT`）、可选的 `format`（支持 `LEDGER_EXPORT_FORMAT_XLSX` / `LEDGER_EXPORT_FORMAT_CSV`，未指定时默认 CSV）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`、`deviceType`；`deviceType` 仅用于设备表台账导出，按 `iec_device.device_type` 精确匹配）。接口立即返回 `PENDING` 任务，后台由当前 `iecscope` 实例并行协程执行（不限制并发任务数量）。
-2. 通过 `iecscope.listExportTasks` 分页查询任务状态（`PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `EXPIRED` / `STOPPED`）、`total`、`exported`、`fileSize`、`filePath`、`expiresAt`、`durationMs`（处理耗时毫秒）与 `errorMessage`；`RUNNING` 时按批刷新 `exported`，前端轮询获取进度。
+1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`device` / `point`）、可选的 `format`（支持 `xlsx` / `csv`，未指定时默认 `csv`）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`、`deviceType`；`deviceType` 仅用于设备表台账导出，按 `iec_device.device_type` 精确匹配）。接口立即返回 `pending` 任务，后台由当前 `iecscope` 实例并行协程执行（不限制并发任务数量）。
+2. 通过 `iecscope.listExportTasks` 分页查询任务状态（`pending` / `running` / `succeeded` / `failed` / `expired` / `stopped`）、`total`、`exported`、`fileSize`、`filePath`、`expiresAt`、`durationMs`（处理耗时毫秒）与 `errorMessage`；`running` 时按批刷新 `exported`，前端轮询获取进度。
 3. 导出完成后，前端使用应用凭据（应用开启签名时按 v1 协议携带 `timestamp`、`nonce` 与 `X-Sign`）调用 `POST /v1/file/download-url`，传入 `filePath`（相对路径 `iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），再访问返回的临时下载地址；opengtw 通过 `File.SharedDownloadPrefixes`（默认包含 `iecscope/tmp/exports`、`iecscope/tmp/imports`）允许公共目录申请下载。
 
 - 设备表台账导出列与导入模板一致；点表台账导出在导入列基础上额外包含设备名称、设备类型展示列。导出文件可直接回填后重新导入（点表展示列导入时忽略）；CSV 带 UTF-8 BOM，前端不传 `format` 时默认导出 CSV；XLSX 与 CSV 均使用流式写入。
 - 后台按主键游标分批查询（默认每批 1000 行）并流式落盘，内存占用与总行数无关；默认上限 100 万行，XLSX 受单表 1048575 数据行限制。
-- 停止导出调用 `iecscope.stopExportTask`（`data.id` 为任务主键），跨实例路由与导入一致；停止后状态为 `STOPPED`，立即删除临时导出文件且不返回文件路径。
-- 导出文件默认保留 7 天（`Export.FileRetention`），到期由周期任务删除文件并把任务置为 `EXPIRED`；超时未完成的任务按 `Export.StaleAfter`（默认 24 小时）置为失败。
+- 停止导出调用 `iecscope.stopExportTask`（`data.id` 为任务主键），跨实例路由与导入一致；停止后状态为 `stopped`，立即删除临时导出文件且不返回文件路径。
+- 导出文件默认保留 7 天（`Export.FileRetention`），到期由周期任务删除文件并把任务置为 `expired`；超时未完成的任务按 `Export.StaleAfter`（默认 24 小时）置为失败。
 - 关系库新增 `iec_export_task` 表，开发/测试模式自动建表；生产部署前需按模型创建。
 
 ### 存活探针
@@ -261,7 +261,7 @@ GET /v1/health
 
 - 字段以各下游 proto 的 JSON 名称为准，例如 `hostPort`、`modbusCode`、`h3Index`。
 - `int64` / `uint64` 在输出中固定为字符串；输入时也接受数字。
-- 枚举使用名称，例如 `POD_PHASE_RUNNING`。
+- 枚举使用名称，例如 `POD_PHASE_RUNNING`；`iecscope` 点位类型、统计分组/粒度/排序、台账类型/格式/状态等字段为普通标量，分别使用数字编号或小写字符串原值（如 `pointType: 1`、`ledgerType: "device"`、`status: "running"`）。
 - `bytes` 字段输出为 base64 字符串，例如 Modbus 的 `results`。
 - 未知字段会被忽略（与 go-zero 网关 `AllowUnknownFields` 行为一致），不会透传给下游。字段名拼错不会报错，联调时请对照各 proto 的 JSON 名称；类型错误、非法 JSON 与非法枚举仍返回 `100020`。
 - 整型字段也接受数字字符串，例如 `{"pageSize":"100"}`。响应对齐 grpc-gateway 默认行为（`EmitUnpopulated`）：零值字段与空数组一律输出，业务上 0 有意义的字段（如计数 `count`）不会被省略，客户端按实际值判断即可。

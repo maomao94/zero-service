@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/zeromicro/go-zero/core/proc"
 )
 
 func TestManagerStartRunsTasksInParallelAndRejectsDuplicate(t *testing.T) {
@@ -134,6 +136,29 @@ func TestManagerStopCancelsAllAndRejectsNewWork(t *testing.T) {
 	}
 	if manager.Go(func(context.Context) {}) {
 		t.Fatal("Go after Stop should fail")
+	}
+}
+
+func TestManagerStopsOnProcWrapUp(t *testing.T) {
+	manager := New()
+	started := make(chan struct{})
+	done := make(chan struct{})
+	if !manager.Start("wrap-up-task", func(ctx context.Context) {
+		close(started)
+		<-ctx.Done()
+		close(done)
+	}) {
+		t.Fatal("start failed")
+	}
+	<-started
+	proc.WrapUp()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("task did not stop on proc wrap-up")
+	}
+	if manager.Start("after-wrap-up", func(context.Context) {}) {
+		t.Fatal("Start after wrap-up should fail")
 	}
 }
 

@@ -66,7 +66,7 @@ message QueryAnalogStatsReq {
 | `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；点位级接口最多 200 个且必填 | `["h..._1001_2001"]` |
 | `device_ids` | 否 | 空 = 不按业务设备过滤；数组，最多 100 个 | `["d-001"]` |
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
-| `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `POINT_TYPE_MEASURED_FLOAT` |
+| `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `7`（短浮点遥测） |
 
 字段之间是 **AND**。例如同时给 `station_id` 和 `business_types`，表示“这个站点下指定业务类型的点位”；累计量接口固定只查累计量，不需要也不能传 `point_type`。
 
@@ -99,14 +99,14 @@ message QueryAnalogStatsReq {
 
 | 值 | 含义 | 返回粒度 |
 | --- | --- | --- |
-| `ENERGY_GROUP_NONE` | 整个 scope 汇总 | 每个窗口 1 条 |
-| `ENERGY_GROUP_STATION` | 按站点分组 | 每窗口 × 每站点 1 条 |
-| `ENERGY_GROUP_LINK` | 按链路分组 | 每窗口 × 每链路 1 条 |
-| `ENERGY_GROUP_DEVICE` | 按业务设备分组 | 每窗口 × 每设备 1 条 |
+| `1`（NONE） | 整个 scope 汇总 | 每个窗口 1 条 |
+| `2`（STATION） | 按站点分组 | 每窗口 × 每站点 1 条 |
+| `3`（LINK） | 按链路分组 | 每窗口 × 每链路 1 条 |
+| `5`（DEVICE） | 按业务设备分组 | 每窗口 × 每设备 1 条 |
 
-空值等价于 `NONE`。`QueryConsumption` / `QueryAnalogStats` 不支持 `ENERGY_GROUP_POINT`；
+空值或 0 等价于 `1`（NONE）。`QueryConsumption` / `QueryAnalogStats` 不支持 `4`（POINT）；
 点位粒度请使用 `QueryPointConsumption` / `QueryPointAnalogStats`，固定每点位每窗口一行。
-`ENERGY_GROUP_POINT` 仅在 `QueryCountStats` 中有效。
+`4`（POINT）仅在 `QueryCountStats` 中有效。
 
 ### 3.6 page_size / page_token
 
@@ -181,7 +181,7 @@ message AnalogSample {
 
 ### 第 1 步：确定点位集合
 
-根据 `scope` 过滤出参与统计的点位。只有 `POINT_TYPE_COUNTER` 参与 `consumption`，只有模拟量类型参与 `avg/max/min`。
+根据 `scope` 过滤出参与统计的点位。只有累计量（`8`）参与 `consumption`，只有模拟量类型参与 `avg/max/min`。
 
 ### 第 2 步：按窗口取数
 
@@ -316,7 +316,7 @@ min = MIN(value)
   "startTime": "2026-12-01 00:00:00",
   "endTime": "2026-12-04 00:00:00",
   "interval": "24h",
-  "groupBy": "ENERGY_GROUP_STATION",
+  "groupBy": 2,
   "pageSize": 100
 }
 ```
@@ -331,7 +331,7 @@ min = MIN(value)
   "startTime": "2026-12-03 00:00:00",
   "endTime": "2026-12-04 00:00:00",
   "interval": "1h",
-  "groupBy": "ENERGY_GROUP_LINK"
+  "groupBy": 3
 }
 ```
 
@@ -340,7 +340,7 @@ min = MIN(value)
 ```json
 {
   "scope": {"pointIds": ["h22msa3mecrphqy0nhjmcms_1001_2001"]},
-  "pointType": "POINT_TYPE_MEASURED_FLOAT",
+  "pointType": 7,
   "startTime": "2026-12-03 00:00:00",
   "endTime": "2026-12-04 00:00:00",
   "interval": "1h"
