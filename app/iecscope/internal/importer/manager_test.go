@@ -24,7 +24,7 @@ import (
 
 func newImporterTestDB(t *testing.T) *gormx.DB {
 	t.Helper()
-	dsn := "file:" + t.TempDir() + "/importer.db?_loc=auto&parseTime=true"
+	dsn := "file:" + t.TempDir() + "/importer.db?_loc=auto&parseTime=true&_busy_timeout=5000&_journal_mode=WAL"
 	db := gormx.MustOpenWithConf(gormx.Config{DataSource: dsn})
 	db.MustAutoMigrate(&model.IecDevice{}, &model.IecDevicePointMapping{}, &model.IecBusinessType{}, &model.IecImportTask{}, &model.IecLink{})
 	t.Cleanup(func() {

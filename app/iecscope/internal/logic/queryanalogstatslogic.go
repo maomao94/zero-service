@@ -74,7 +74,7 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 		return nil, err
 	}
 	// 聚合级接口拒绝 POINT 分组，引导调用方使用点位级接口 QueryPointAnalogStats。
-	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT {
+	if group == EnergyGroup_ENERGY_GROUP_POINT {
 		return nil, paramInvalid("group_by=POINT 不支持，请改用 QueryPointAnalogStats 接口")
 	}
 	if err := validateStatsWindows(start, end, interval, group, 0); err != nil {
@@ -161,7 +161,7 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 // PARTITION BY tag；整个聚合、排序与分页在数据库侧完成（TDengine 3.3.8.8
 // 实测窗口聚合带 ORDER BY 时 LIMIT/OFFSET 全局生效），返回行数 = 当前页大小
 // +1，Go 侧只做探测行裁剪，不做内存排序与切片。
-func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
+func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group EnergyGroup, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
 	col := info.valueColumn
 	// 通用聚合列：AVG/MAX/MIN 跳过 NULL，COUNT(值列) 保持口径一致。
 	aggCols := []any{
@@ -175,16 +175,16 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 	var selects []any
 	var partitionCols []string
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+	case EnergyGroup_ENERGY_GROUP_STATION:
 		selects = append([]any{goqu.C("tag_station").As("station_id")}, aggCols...)
 		partitionCols = []string{"tag_station"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+	case EnergyGroup_ENERGY_GROUP_LINK:
 		selects = append([]any{
 			goqu.C("tag_station").As("station_id"),
 			goqu.C("tag_link_id").As("link_id"),
 		}, aggCols...)
 		partitionCols = []string{"tag_station", "tag_link_id"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+	case EnergyGroup_ENERGY_GROUP_DEVICE:
 		selects = append([]any{
 			goqu.C("tag_station").As("station_id"),
 			goqu.C("tag_device_id").As("device_id"),
@@ -216,14 +216,14 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 // query），这里附加 COUNT(*)，其值不参与 point_count 计算。
 // 内层中间行不出库，外层结果为 分组数 × 窗口数 行，行数受 validateStatsWindows
 // 上限约束，整表拉回仅用于 PointCount 填充。
-func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration) (map[string]int64, error) {
+func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter scopeFilter, group EnergyGroup, start, end time.Time, interval time.Duration) (map[string]int64, error) {
 	innerCols := []any{goqu.C("tag_point_id")}
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+	case EnergyGroup_ENERGY_GROUP_STATION:
 		innerCols = append(innerCols, goqu.C("tag_station"))
-	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+	case EnergyGroup_ENERGY_GROUP_LINK:
 		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_link_id"))
-	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+	case EnergyGroup_ENERGY_GROUP_DEVICE:
 		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_device_id"))
 	}
 	innerCols = append(innerCols, tsdbx.WStart().As("ts"), goqu.L("COUNT(*)").As("cnt"))
@@ -242,13 +242,13 @@ func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter sc
 	var outerCols []any
 	var groupCols []any
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+	case EnergyGroup_ENERGY_GROUP_STATION:
 		outerCols = append(outerCols, goqu.C("tag_station").As("station_id"))
 		groupCols = []any{goqu.C("tag_station")}
-	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+	case EnergyGroup_ENERGY_GROUP_LINK:
 		outerCols = append(outerCols, goqu.C("tag_station").As("station_id"), goqu.C("tag_link_id").As("link_id"))
 		groupCols = []any{goqu.C("tag_station"), goqu.C("tag_link_id")}
-	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+	case EnergyGroup_ENERGY_GROUP_DEVICE:
 		outerCols = append(outerCols, goqu.C("tag_station").As("station_id"), goqu.C("tag_device_id").As("device_id"))
 		groupCols = []any{goqu.C("tag_station"), goqu.C("tag_device_id")}
 	}
@@ -272,11 +272,11 @@ func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter sc
 }
 
 // parseAnalogPointType 解析模拟量统计的点位类型，仅允许三种模拟量。
-func parseAnalogPointType(pointType iecscope.PointType) (pointTypeInfo, error) {
+func parseAnalogPointType(pointType PointType) (pointTypeInfo, error) {
 	switch pointType {
-	case iecscope.PointType_POINT_TYPE_MEASURED_SCALED,
-		iecscope.PointType_POINT_TYPE_MEASURED_NORMAL,
-		iecscope.PointType_POINT_TYPE_MEASURED_FLOAT:
+	case PointType_POINT_TYPE_MEASURED_SCALED,
+		PointType_POINT_TYPE_MEASURED_NORMAL,
+		PointType_POINT_TYPE_MEASURED_FLOAT:
 		return parsePointType(pointType)
 	default:
 		return pointTypeInfo{}, paramInvalid("pointType 仅支持 MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT")

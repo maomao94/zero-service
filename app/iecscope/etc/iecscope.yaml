@@ -74,6 +74,20 @@ Export:
   SweepInterval: 10m
   # 导出文件保留时长，超过后后台删除并将任务置为 expired。
   FileRetention: 168h
+# MQTT 配置（必填）：导入/导出任务跨实例停止使用 MQTT 广播 + ack 路由到任务所属实例。
+MqttConfig:
+  Broker:
+    - "tcp://127.0.0.1:1883"
+  Username: "mqtt"
+  Password: "password"
+  Qos: 1
+  Timeout: 2000
+  # Broker 使用 ssl:// 等加密协议时启用；自签 CA 需与部署文件一起放到服务运行目录
+  # TLS:
+  #   CAFile: etc/cacert.pem
+  #   # 双向认证时同时配置客户端证书与私钥
+  #   # CertFile: etc/client.pem
+  #   # KeyFile: etc/client.key
 # 下游 ieccaller：点位映射变更代理（编辑/绑定/解绑后同步标签）与导入后清理内存缓存并集群广播。
 IecCallerConf:
   # Target: nacos://127.0.0.1:8848/iec-caller?namespaceid=public

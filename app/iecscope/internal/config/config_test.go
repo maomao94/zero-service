@@ -14,6 +14,9 @@ Name: iecscope.rpc
 ListenOn: 0.0.0.0:21019
 Mode: dev
 Import: {}
+MqttConfig:
+  Broker:
+    - tcp://127.0.0.1:1883
 Export: {}
 `), &c)
 	if err != nil {
@@ -39,6 +42,9 @@ Name: iecscope.rpc
 ListenOn: 0.0.0.0:21019
 Mode: dev
 Import: {}
+MqttConfig:
+  Broker:
+    - tcp://127.0.0.1:1883
 `), &c)
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +63,9 @@ Name: iecscope.rpc
 ListenOn: 0.0.0.0:21019
 Mode: dev
 Export: {}
+MqttConfig:
+  Broker:
+    - tcp://127.0.0.1:1883
 `), &c)
 	if err != nil {
 		t.Fatal(err)
@@ -65,5 +74,19 @@ Export: {}
 		c.Export.MaxRows != 1000000 || c.Export.BatchSize != 1000 ||
 		c.Export.FileRetention != 7*24*time.Hour || c.Export.SweepInterval != 10*time.Minute {
 		t.Fatalf("export defaults = %+v", c.Export)
+	}
+}
+
+func TestMqttConfigRequiredFromYaml(t *testing.T) {
+	var c Config
+	err := conf.LoadFromYamlBytes([]byte(`
+Name: iecscope.rpc
+ListenOn: 0.0.0.0:21019
+Mode: dev
+Import: {}
+Export: {}
+`), &c)
+	if err == nil {
+		t.Fatal("missing MqttConfig should fail config loading")
 	}
 }

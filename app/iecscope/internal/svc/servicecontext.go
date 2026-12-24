@@ -8,12 +8,17 @@ import (
 	"zero-service/app/iecscope/internal/exporter"
 	"zero-service/app/iecscope/internal/importer"
 	"zero-service/app/iecscope/internal/tagsync"
+	iecmqtt "zero-service/app/iecscope/mqtt"
 	"zero-service/common/gormx"
 	"zero-service/common/grpcx"
+	"zero-service/common/mqttx"
+	"zero-service/common/mqttx/broadcast"
+	"zero-service/common/tool"
 	"zero-service/common/tsdbx"
 	"zero-service/model"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/proc"
 	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/zrpc"
 )
@@ -46,6 +51,9 @@ type ServiceContext struct {
 	ImportManager           *importer.Manager
 	ExportTaskStore         *model.IecExportTaskStore
 	ExportManager           *exporter.Manager
+	MqttClient              mqttx.Client
+	Broadcaster             broadcast.Broadcaster
+	BroadcastInstanceID     string
 }
 
 // NewServiceContext 创建服务上下文。
@@ -75,6 +83,24 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	logx.Must(err)
 	exportManager, err := exporter.NewManager(c.Export, c.EffectiveRootPath(), exportTaskStore, iecDeviceStore, devicePointMappingStore)
 	logx.Must(err)
+	// 与 mqttx 一致注册停服 wrap-up 回调：进程收到退出信号时先取消并收尾运行中的导入/导出任务。
+	proc.AddWrapUpListener(func() {
+		importManager.Stop()
+		exportManager.Stop()
+	})
+	uid, err := tool.SimpleUUID()
+	logx.Must(err)
+	instanceID := "iecscope-" + uid
+	mqttCfg := c.MqttConfig
+	mqttCfg.ClientID = instanceID
+	mqttCfg.Qos = 1
+	mqttClient := mqttx.MustNewClient(mqttCfg)
+	broadcaster := broadcast.NewBroadcaster(mqttClient, instanceID,
+		broadcast.WithPrefix(broadcast.Prefix("iecscope")))
+	iecmqtt.NewBroadcast(importManager, exportManager).RegisterExecutors(broadcaster)
+	if err := broadcaster.AddBroadcastHandler(); err != nil {
+		logx.Must(err)
+	}
 	return &ServiceContext{
 		Config:                  c,
 		DB:                      db,
@@ -89,6 +115,9 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		ImportManager:           importManager,
 		ExportTaskStore:         exportTaskStore,
 		ExportManager:           exportManager,
+		MqttClient:              mqttClient,
+		Broadcaster:             broadcaster,
+		BroadcastInstanceID:     instanceID,
 	}
 }
 
@@ -99,6 +128,9 @@ func (s *ServiceContext) Close() {
 	}
 	if s.ExportManager != nil {
 		s.ExportManager.Stop()
+	}
+	if s.MqttClient != nil {
+		s.MqttClient.Close()
 	}
 	if s.DB != nil {
 		_ = s.DB.Close()

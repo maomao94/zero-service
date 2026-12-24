@@ -47,7 +47,7 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 		return nil, err
 	}
 	// 接口只统计累计量点位，类型固定，调用方无需传 point_type。
-	info, err := parsePointType(iecscope.PointType_POINT_TYPE_COUNTER)
+	info, err := parsePointType(PointType_POINT_TYPE_COUNTER)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 		return nil, err
 	}
 	// 聚合级接口拒绝 POINT 分组，引导调用方使用点位级接口 QueryPointConsumption。
-	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT {
+	if group == EnergyGroup_ENERGY_GROUP_POINT {
 		return nil, paramInvalid("group_by=POINT 不支持，请改用 QueryPointConsumption 接口")
 	}
 	if err := validateStatsWindows(start, end, interval, group, 0); err != nil {
@@ -155,16 +155,16 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 // OFFSET 下推，Go 侧只拿当前页数据。
 // 时间等条件由 goqu 默认渲染内联转义（无占位符），内层 SQL 可安全拼接
 // TDengine 专有子句后作为外层子查询来源。
-func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
+func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, group EnergyGroup, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
 	resetCase := "CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0 " +
 		"OR MAX(CAST(has_carry AS INT)) > 0 OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END"
 	innerCols := []any{goqu.C("tag_point_id")}
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+	case EnergyGroup_ENERGY_GROUP_STATION:
 		innerCols = append(innerCols, goqu.C("tag_station"))
-	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+	case EnergyGroup_ENERGY_GROUP_LINK:
 		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_link_id"))
-	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+	case EnergyGroup_ENERGY_GROUP_DEVICE:
 		innerCols = append(innerCols, goqu.C("tag_station"), goqu.C("tag_device_id"), goqu.C("tag_business_type"))
 	}
 	innerCols = append(innerCols,
@@ -185,11 +185,11 @@ func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, 
 
 	var dimNames []string
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+	case EnergyGroup_ENERGY_GROUP_STATION:
 		dimNames = []string{"tag_station"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+	case EnergyGroup_ENERGY_GROUP_LINK:
 		dimNames = []string{"tag_station", "tag_link_id"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+	case EnergyGroup_ENERGY_GROUP_DEVICE:
 		dimNames = []string{"tag_station", "tag_device_id"}
 	}
 	outerCols := make([]any, 0, len(dimNames)+7)
@@ -203,7 +203,7 @@ func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, 
 		goqu.L("SUM(cnt)").As("sample_count"),
 		goqu.L("COUNT(*)").As("point_count"),
 	)
-	if group == iecscope.EnergyGroup_ENERGY_GROUP_DEVICE {
+	if group == EnergyGroup_ENERGY_GROUP_DEVICE {
 		outerCols = append(outerCols, goqu.L("MAX(tag_business_type)").As("business_type"))
 	}
 	groupCols := make([]any, 0, len(dimNames)+1)

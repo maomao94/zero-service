@@ -69,13 +69,13 @@ func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 	res, err := NewCreateImportTaskLogic(ctx, svcCtx).CreateImportTask(&iecscope.CreateImportTaskReq{
 		Url:        fileURL,
 		FileName:   `..\..\设备台账.csv`,
-		LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE,
+		LedgerType: LedgerType_LEDGER_TYPE_DEVICE,
 	})
 	if err != nil {
 		t.Fatalf("CreateImportTask: %v", err)
 	}
 	task := res.GetTask()
-	if task.GetId() == "" || task.GetFileName() != "设备台账.csv" || task.GetLedgerType() != iecscope.LedgerType_LEDGER_TYPE_DEVICE {
+	if task.GetId() == "" || task.GetFileName() != "设备台账.csv" || task.GetLedgerType() != LedgerType_LEDGER_TYPE_DEVICE {
 		t.Fatalf("created task = %+v", task)
 	}
 	if task.GetCreateUser() != "app_123" {
@@ -127,7 +127,7 @@ func TestCreateImportTaskWithUserOperator(t *testing.T) {
 	res, err := NewCreateImportTaskLogic(ctx, svcCtx).CreateImportTask(&iecscope.CreateImportTaskReq{
 		Url:        server.URL + "/users/ledger.csv?ticket=secret",
 		FileName:   "用户台账.csv",
-		LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE,
+		LedgerType: LedgerType_LEDGER_TYPE_DEVICE,
 	})
 	if err != nil {
 		t.Fatalf("CreateImportTask: %v", err)
@@ -246,7 +246,7 @@ func TestCreateImportTaskValidation(t *testing.T) {
 	}{
 		{
 			name: "missing url",
-			req:  &iecscope.CreateImportTaskReq{LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			req:  &iecscope.CreateImportTaskReq{LedgerType: LedgerType_LEDGER_TYPE_DEVICE},
 			code: extproto.Code__1_00_PARAM_MISSING,
 		},
 		{
@@ -256,22 +256,22 @@ func TestCreateImportTaskValidation(t *testing.T) {
 		},
 		{
 			name: "missing file name and url has no filename",
-			req:  &iecscope.CreateImportTaskReq{Url: "https://example.com/", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			req:  &iecscope.CreateImportTaskReq{Url: "https://example.com/", LedgerType: LedgerType_LEDGER_TYPE_DEVICE},
 			code: extproto.Code__1_00_PARAM_MISSING,
 		},
 		{
 			name: "blank file name and url has no filename",
-			req:  &iecscope.CreateImportTaskReq{Url: "https://example.com/", FileName: "  ", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			req:  &iecscope.CreateImportTaskReq{Url: "https://example.com/", FileName: "  ", LedgerType: LedgerType_LEDGER_TYPE_DEVICE},
 			code: extproto.Code__1_00_PARAM_MISSING,
 		},
 		{
 			name: "invalid url scheme",
-			req:  &iecscope.CreateImportTaskReq{Url: "file:///tmp/a.csv", FileName: "a.csv", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			req:  &iecscope.CreateImportTaskReq{Url: "file:///tmp/a.csv", FileName: "a.csv", LedgerType: LedgerType_LEDGER_TYPE_DEVICE},
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},
 		{
 			name: "relative url",
-			req:  &iecscope.CreateImportTaskReq{Url: "/v1/file/download?ticket=1", FileName: "a.csv", LedgerType: iecscope.LedgerType_LEDGER_TYPE_DEVICE},
+			req:  &iecscope.CreateImportTaskReq{Url: "/v1/file/download?ticket=1", FileName: "a.csv", LedgerType: LedgerType_LEDGER_TYPE_DEVICE},
 			code: extproto.Code__1_00_PARAM_INVALID,
 		},
 	}
@@ -300,7 +300,7 @@ func TestListImportTasksFilterAndPagination(t *testing.T) {
 	res, err := NewListImportTasksLogic(ctx, svcCtx).ListImportTasks(&iecscope.ListImportTasksReq{
 		PageSize:   2,
 		PageNum:    1,
-		LedgerType: iecscope.LedgerType_LEDGER_TYPE_POINT,
+		LedgerType: LedgerType_LEDGER_TYPE_POINT,
 	})
 	if err != nil {
 		t.Fatalf("ListImportTasks: %v", err)
@@ -309,18 +309,33 @@ func TestListImportTasksFilterAndPagination(t *testing.T) {
 		t.Fatalf("res = %+v", res)
 	}
 	for _, item := range res.GetItems() {
-		if item.GetLedgerType() != iecscope.LedgerType_LEDGER_TYPE_POINT {
+		if item.GetLedgerType() != LedgerType_LEDGER_TYPE_POINT {
 			t.Fatalf("unexpected ledger type: %v", item.GetLedgerType())
 		}
 	}
 	failed, err := NewListImportTasksLogic(ctx, svcCtx).ListImportTasks(&iecscope.ListImportTasksReq{
-		Status: iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_FAILED,
+		Statuses: []string{model.ImportTaskStatusFailed},
 	})
 	if err != nil {
 		t.Fatalf("ListImportTasks failed: %v", err)
 	}
 	if failed.GetTotal() != 1 || failed.GetItems()[0].GetFileName() != "b.csv" || !strings.Contains(failed.GetItems()[0].GetErrorMessage(), "解析失败") {
 		t.Fatalf("failed list = %+v", failed)
+	}
+	multi, err := NewListImportTasksLogic(ctx, svcCtx).ListImportTasks(&iecscope.ListImportTasksReq{
+		Statuses: []string{model.ImportTaskStatusFailed, model.ImportTaskStatusPending},
+	})
+	if err != nil {
+		t.Fatalf("ListImportTasks statuses: %v", err)
+	}
+	if multi.GetTotal() != 2 {
+		t.Fatalf("statuses total = %d, want 2", multi.GetTotal())
+	}
+	for _, item := range multi.GetItems() {
+		status := item.GetStatus()
+		if status != model.ImportTaskStatusFailed && status != model.ImportTaskStatusPending {
+			t.Fatalf("unexpected status in multi filter: %v", status)
+		}
 	}
 	// 默认分页 20，pageNum<=0 回落到 1。
 	all, err := NewListImportTasksLogic(ctx, svcCtx).ListImportTasks(&iecscope.ListImportTasksReq{})
@@ -333,7 +348,12 @@ func TestListImportTasksFilterAndPagination(t *testing.T) {
 	if _, err := NewListImportTasksLogic(ctx, svcCtx).ListImportTasks(&iecscope.ListImportTasksReq{PageSize: 101}); err == nil {
 		t.Fatal("pageSize > 100 error = nil")
 	}
-	if _, err := NewListImportTasksLogic(ctx, svcCtx).ListImportTasks(&iecscope.ListImportTasksReq{LedgerType: iecscope.LedgerType(99)}); err == nil {
+	if _, err := NewListImportTasksLogic(ctx, svcCtx).ListImportTasks(&iecscope.ListImportTasksReq{LedgerType: "invalid"}); err == nil {
 		t.Fatal("unknown ledgerType error = nil")
+	}
+	if _, err := NewListImportTasksLogic(ctx, svcCtx).ListImportTasks(&iecscope.ListImportTasksReq{
+		Statuses: []string{"unknown"},
+	}); err == nil {
+		t.Fatal("unknown statuses error = nil")
 	}
 }

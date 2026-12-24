@@ -31,7 +31,7 @@ func NewCreateExportTaskLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 	}
 }
 
-// CreateExportTask 校验台账类型与导出格式，落地待处理任务并唤醒后台 worker。
+// CreateExportTask 校验台账类型与导出格式，落地待处理任务并启动后台并行执行协程。
 func (l *CreateExportTaskLogic) CreateExportTask(in *iecscope.CreateExportTaskReq) (*iecscope.CreateExportTaskRes, error) {
 	ledgerType, ok := ledgerTypeFromPb(in.GetLedgerType())
 	if !ok {
@@ -86,13 +86,13 @@ func (l *CreateExportTaskLogic) CreateExportTask(in *iecscope.CreateExportTaskRe
 		finishErr := l.svcCtx.ExportTaskStore.Finish(l.ctx, task.Id, model.ExportTaskResult{
 			Status:       model.ExportTaskStatusFailed,
 			UpdateUser:   operator,
-			ErrorMessage: "当前导出任务队列已满，请稍后重试",
+			ErrorMessage: "导出任务启动失败，请稍后重试",
 		})
 		if finishErr != nil {
-			logx.WithContext(taskLogCtx).Errorf("mark queue-full export task failed: %v", finishErr)
+			logx.WithContext(taskLogCtx).Errorf("mark enqueue-failed export task failed: %v", finishErr)
 		}
-		logx.WithContext(taskLogCtx).Errorf("enqueue export task failed, queue full")
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "当前导出任务队列已满，请稍后重试")
+		logx.WithContext(taskLogCtx).Errorf("enqueue export task failed, manager stopped or duplicate task")
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "导出任务启动失败，请稍后重试")
 	}
 	logx.WithContext(taskLogCtx).Infof("export task created operator=%q", operator)
 	return &iecscope.CreateExportTaskRes{Task: toPbExportTask(task)}, nil

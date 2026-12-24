@@ -6,6 +6,7 @@ import (
 
 	"zero-service/common/filex"
 	"zero-service/common/gormx"
+	"zero-service/common/mqttx"
 	"zero-service/common/nacosx"
 	"zero-service/common/tsdbx"
 
@@ -30,6 +31,8 @@ type Config struct {
 	Import ImportConfig `json:",optional"`
 	// Export 下载中心配置：异步行分批查询并流式写出台账文件。
 	Export ExportConfig `json:",optional"`
+	// MqttConfig MQTT 配置，必填：用于导入/导出任务跨实例广播停止（MQTT 广播 + ack）。
+	MqttConfig mqttx.MqttConfig
 	// IecCallerConf IEC 104 下游 ieccaller 连接配置，用于点位映射变更代理与导入后清理内存缓存。
 	// 省略时跳过远程缓存清理并记录错误日志。
 	IecCallerConf *zrpc.RpcClientConf `json:",optional"`

@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"zero-service/app/iecscope/iecscope"
-
 	"github.com/doug-martin/goqu/v9"
 )
 
@@ -17,25 +15,25 @@ func TestBuildPointStatsKeysetHavingUsesAggregateExpressions(t *testing.T) {
 	lastTs := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local)
 	cases := []struct {
 		name    string
-		order   iecscope.PointStatsOrder
+		order   PointStatsOrder
 		want    []string
 		notWant []string
 	}{
 		{
 			name:    "数据量倒序",
-			order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+			order:   PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
 			want:    []string{"COUNT(*) < 157", "COUNT(*) = 157", "tag_point_id"},
 			notWant: []string{"data_count"},
 		},
 		{
 			name:    "最近上报升序",
-			order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+			order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
 			want:    []string{"LAST(ts) >", "LAST(ts) =", "tag_point_id"},
 			notWant: []string{"last_ts", "data_count"},
 		},
 		{
 			name:    "最近上报倒序",
-			order:   iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
+			order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
 			want:    []string{"LAST(ts) <", "LAST(ts) =", "tag_point_id"},
 			notWant: []string{"last_ts", "data_count"},
 		},
@@ -85,7 +83,7 @@ func TestBuildPointStatsKeysetHavingUsesAggregateExpressions(t *testing.T) {
 // 且 SQL 子句顺序符合 WHERE → GROUP BY → HAVING → ORDER BY → LIMIT。
 func TestBuildPointStatsHavingWithLastTsBefore(t *testing.T) {
 	cursor := pointStatsCursor{
-		Order:     iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+		Order:     PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
 		DataCount: 119,
 		PointID:   "tenant_1_2002",
 	}
@@ -137,17 +135,17 @@ func TestBuildPointStatsDefaultOrderKeyset(t *testing.T) {
 
 // TestParsePointStatsOrder 验证非法排序枚举被显式拒绝。
 func TestParsePointStatsOrder(t *testing.T) {
-	for _, order := range []iecscope.PointStatsOrder{
-		iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
-		iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
-		iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
-		iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
+	for _, order := range []PointStatsOrder{
+		PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+		PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+		PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+		PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
 	} {
 		if _, err := parsePointStatsOrder(order); err != nil {
 			t.Errorf("合法排序 %v 被拒绝: %v", order, err)
 		}
 	}
-	for _, order := range []iecscope.PointStatsOrder{4, 99} {
+	for _, order := range []PointStatsOrder{4, 99} {
 		if _, err := parsePointStatsOrder(order); err == nil {
 			t.Errorf("非法排序 %v 应被拒绝", order)
 		}
@@ -159,10 +157,10 @@ func TestParsePointStatsOrder(t *testing.T) {
 func TestDecodePointStatsCursorValidation(t *testing.T) {
 	lastTs := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local).UnixMicro()
 	valid := []pointStatsCursor{
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED, PointID: "h1_1_2002"},
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 119, PointID: "h1_1_2002"},
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, LastTs: lastTs, PointID: "h1_1_2002"},
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC, LastTs: lastTs, PointID: "h1_1_2002"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED, PointID: "h1_1_2002"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 119, PointID: "h1_1_2002"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, LastTs: lastTs, PointID: "h1_1_2002"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC, LastTs: lastTs, PointID: "h1_1_2002"},
 	}
 	for _, cursor := range valid {
 		token, err := encodePointStatsCursor(cursor)
@@ -175,12 +173,12 @@ func TestDecodePointStatsCursorValidation(t *testing.T) {
 	}
 
 	invalid := []pointStatsCursor{
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED}, // 缺 point_id
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, PointID: "h1_1_2002"},
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, PointID: "h1_1_2002"},
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC, LastTs: 0, PointID: "h1_1_2002"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED}, // 缺 point_id
+		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, PointID: "h1_1_2002"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, PointID: "h1_1_2002"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC, LastTs: 0, PointID: "h1_1_2002"},
 		{Order: 9, PointID: "h1_1_2002"},
-		{Order: iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 1, PointID: "bad point id!"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 1, PointID: "bad point id!"},
 	}
 	for _, cursor := range invalid {
 		token, err := encodePointStatsCursor(cursor)

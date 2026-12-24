@@ -29,7 +29,7 @@ func NewCreateImportTaskLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 	}
 }
 
-// CreateImportTask 校验下载地址与台账类型，落地待处理任务并唤醒后台 worker。
+// CreateImportTask 校验下载地址与台账类型，落地待处理任务并启动后台并行执行协程。
 func (l *CreateImportTaskLogic) CreateImportTask(in *iecscope.CreateImportTaskReq) (*iecscope.CreateImportTaskRes, error) {
 	rawURL := strings.TrimSpace(in.GetUrl())
 	if rawURL == "" {
@@ -79,13 +79,13 @@ func (l *CreateImportTaskLogic) CreateImportTask(in *iecscope.CreateImportTaskRe
 		finishErr := l.svcCtx.ImportTaskStore.Finish(l.ctx, task.Id, model.ImportTaskResult{
 			Status:       model.ImportTaskStatusFailed,
 			UpdateUser:   operator,
-			ErrorMessage: "当前导入任务队列已满，请稍后重试",
+			ErrorMessage: "导入任务启动失败，请稍后重试",
 		})
 		if finishErr != nil {
-			logx.WithContext(taskLogCtx).Errorf("mark queue-full import task failed: %v", finishErr)
+			logx.WithContext(taskLogCtx).Errorf("mark enqueue-failed import task failed: %v", finishErr)
 		}
-		logx.WithContext(taskLogCtx).Errorf("enqueue import task failed, queue full")
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "当前导入任务队列已满，请稍后重试")
+		logx.WithContext(taskLogCtx).Errorf("enqueue import task failed, manager stopped or duplicate task")
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "导入任务启动失败，请稍后重试")
 	}
 	logx.WithContext(taskLogCtx).Infof("import task created operator=%q", operator)
 	return &iecscope.CreateImportTaskRes{Task: toPbImportTask(task)}, nil

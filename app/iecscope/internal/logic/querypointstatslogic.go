@@ -107,7 +107,7 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	query = applyTimeRange(query, start, end)
 
 	// 应用 keyset WHERE 条件（仅默认 point_id 排序）
-	if order == iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED {
+	if order == PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED {
 		if whereExpr := buildPointStatsKeysetWhere(cursor); whereExpr != nil {
 			query = query.Where(whereExpr)
 		}
@@ -129,11 +129,11 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	}
 
 	switch order {
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
+	case PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
 		query = query.Order(goqu.C("data_count").Desc(), goqu.C("tag_point_id").Asc())
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
+	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
 		query = query.Order(goqu.C("last_ts").Asc(), goqu.C("tag_point_id").Asc())
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
+	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
 		query = query.Order(goqu.C("last_ts").Desc(), goqu.C("tag_point_id").Asc())
 	default:
 		query = query.Order(goqu.C("tag_point_id").Asc())

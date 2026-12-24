@@ -164,7 +164,7 @@ func TestIntegrationStorageStats(t *testing.T) {
 		t.Fatalf("数据指标 items = %d, want 1", len(metrics.GetItems()))
 	}
 	item := metrics.GetItems()[0]
-	if item.GetMetricsStatus() != iecscope.DataMetricsStatus_DATA_METRICS_STATUS_OK {
+	if item.GetMetricsStatus() != DataMetricsStatus_DATA_METRICS_STATUS_OK {
 		t.Fatalf("数据指标状态 = %v, error=%q", item.GetMetricsStatus(), item.GetMetricsError())
 	}
 	// 子表存在但从未写入数据时 row_count 合法为 0，此时不校验首末时间。
