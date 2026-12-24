@@ -139,6 +139,43 @@ func TestManagerStopCancelsAllAndRejectsNewWork(t *testing.T) {
 	}
 }
 
+func TestManagerCancelCauseDistinguishesStopReason(t *testing.T) {
+	manager := New()
+	manualStarted := make(chan struct{})
+	manualCause := make(chan error, 1)
+	if !manager.Start("manual", func(ctx context.Context) {
+		close(manualStarted)
+		<-ctx.Done()
+		manualCause <- context.Cause(ctx)
+	}) {
+		t.Fatal("start manual task failed")
+	}
+	<-manualStarted
+	stopCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if handled, err := manager.StopTask(stopCtx, "manual"); !handled || err != nil {
+		t.Fatalf("StopTask = (%v,%v)", handled, err)
+	}
+	if cause := <-manualCause; !errors.Is(cause, ErrTaskStopped) {
+		t.Fatalf("manual task cause = %v, want ErrTaskStopped", cause)
+	}
+
+	shutdownStarted := make(chan struct{})
+	shutdownCause := make(chan error, 1)
+	if !manager.Go(func(ctx context.Context) {
+		close(shutdownStarted)
+		<-ctx.Done()
+		shutdownCause <- context.Cause(ctx)
+	}) {
+		t.Fatal("start shutdown background task failed")
+	}
+	<-shutdownStarted
+	manager.Stop()
+	if cause := <-shutdownCause; !errors.Is(cause, ErrManagerStopped) {
+		t.Fatalf("shutdown task cause = %v, want ErrManagerStopped", cause)
+	}
+}
+
 func TestManagerStopsOnProcWrapUp(t *testing.T) {
 	manager := New()
 	started := make(chan struct{})

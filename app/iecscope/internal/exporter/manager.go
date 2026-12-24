@@ -22,6 +22,10 @@ import (
 const (
 	// defaultExportBatchSize 单批查询行数兜底值。
 	defaultExportBatchSize = 1000
+	// stopMessageUser 用户调用停止接口主动停止任务时的错误信息。
+	stopMessageUser = "用户手动停止任务"
+	// stopMessageShutdown 进程优雅停服收尾任务时的错误信息，用于与用户手动停止区分。
+	stopMessageShutdown = "服务停服，任务已中断"
 )
 
 var (
@@ -231,12 +235,13 @@ func (m *Manager) processTask(taskCtx context.Context, taskID string) {
 		logx.Field("format", task.Format),
 	)
 	if taskCtx.Err() != nil {
+		reason := m.stopMessage(taskCtx)
 		m.finishTask(logCtx, taskID, model.ExportTaskResult{
 			Status:       model.ExportTaskStatusStopped,
 			UpdateUser:   task.CreateUser,
-			ErrorMessage: "任务已停止",
+			ErrorMessage: reason,
 		})
-		logx.WithContext(logCtx).Infof("export task stopped before run")
+		logx.WithContext(logCtx).Infof("export task stopped before run reason=%s", reason)
 		return
 	}
 
@@ -246,7 +251,7 @@ func (m *Manager) processTask(taskCtx context.Context, taskID string) {
 	}
 	if taskCtx.Err() != nil && result.Status != model.ExportTaskStatusSucceeded && result.Status != model.ExportTaskStatusStopped {
 		result.Status = model.ExportTaskStatusStopped
-		result.ErrorMessage = "任务已停止"
+		result.ErrorMessage = m.stopMessage(taskCtx)
 		result.FilePath = ""
 		result.FileSize = 0
 		result.ExpiresAt = time.Time{}
@@ -260,6 +265,14 @@ func (m *Manager) processTask(taskCtx context.Context, taskID string) {
 	default:
 		logx.WithContext(logCtx).Infof("export task succeeded rows=%d size=%d", result.Exported, result.FileSize)
 	}
+}
+
+// stopMessage 根据任务 context 的取消 cause 区分进程停服与用户手动停止，写入错误信息便于排查原因。
+func (m *Manager) stopMessage(ctx context.Context) string {
+	if errors.Is(context.Cause(ctx), taskx.ErrManagerStopped) {
+		return stopMessageShutdown
+	}
+	return stopMessageUser
 }
 
 func (m *Manager) finishTask(logCtx context.Context, taskID string, result model.ExportTaskResult) {
@@ -286,7 +299,7 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecExportTask) model.
 	stoppedResult := func(total, exported int64) model.ExportTaskResult {
 		result := base
 		result.Status = model.ExportTaskStatusStopped
-		result.ErrorMessage = "任务已停止"
+		result.ErrorMessage = m.stopMessage(ctx)
 		result.Total = total
 		result.Exported = exported
 		return result

@@ -2,11 +2,19 @@ package taskx
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/proc"
+)
+
+var (
+	// ErrManagerStopped 管理器停服（或 Close）取消任务时写入的 context cause。
+	ErrManagerStopped = errors.New("taskx: manager stopped")
+	// ErrTaskStopped 用户按 taskID 主动停止任务时写入的 context cause。
+	ErrTaskStopped = errors.New("taskx: task stopped")
 )
 
 // Manager 进程内异步任务生命周期管理器：按 taskID 登记独立协程并行执行，
@@ -16,7 +24,7 @@ import (
 // 保证 WaitGroup 的 Add 不会与 Wait 并发。
 type Manager struct {
 	ctx    context.Context
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 	once   sync.Once
 
 	startMu sync.Mutex
@@ -26,14 +34,14 @@ type Manager struct {
 }
 
 type taskHandle struct {
-	cancel context.CancelFunc
+	cancel context.CancelCauseFunc
 	done   chan struct{}
 }
 
 // New 创建任务生命周期管理器，并与 mqttx.MustNewClient 一致自动注册进程停服 wrap-up 回调：
 // 进程收到退出信号时取消并收尾全部任务与后台协程。
 func New() *Manager {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancelCause(context.Background())
 	m := &Manager{
 		ctx:    ctx,
 		cancel: cancel,
@@ -87,7 +95,7 @@ func (m *Manager) Start(taskID string, fn func(ctx context.Context)) bool {
 		m.startMu.Unlock()
 		return false
 	}
-	taskCtx, cancel := context.WithCancel(m.ctx)
+	taskCtx, cancel := context.WithCancelCause(m.ctx)
 	taskCtx = logx.ContextWithFields(taskCtx, logx.Field("task_id", taskID))
 	handle := &taskHandle{cancel: cancel, done: make(chan struct{})}
 	m.tasks.Store(taskID, handle)
@@ -119,7 +127,7 @@ func (m *Manager) StopTask(ctx context.Context, taskID string) (bool, error) {
 	if !ok || handle == nil {
 		return false, nil
 	}
-	handle.cancel()
+	handle.cancel(ErrTaskStopped)
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -139,7 +147,7 @@ func (m *Manager) Stop() {
 	m.once.Do(func() {
 		m.startMu.Lock()
 		m.stopped = true
-		m.cancel()
+		m.cancel(ErrManagerStopped)
 		m.startMu.Unlock()
 		m.wg.Wait()
 	})

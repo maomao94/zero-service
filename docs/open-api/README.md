@@ -228,7 +228,7 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 
 - 写入按 500 行批量 upsert、每批独立事务提交；单行格式错误或点表设备/业务类型校验失败的记录会被忽略并计入 `ignored`，问题行写入问题明细 `.xlsx`，任务返回相对路径 `errorFilePath`，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请临时下载地址，不影响同文件其他有效行；数据库错误或文件结构/解析错误只回滚当前失败批次并终止任务，此前已提交批次的数据与统计保留并可通过重新导入同一文件幂等补齐；问题文件写入失败会使任务失败，但不会回滚已提交批次。设备按 `(station, device_id)`、点位按 `(link_id, coa, ioa)` 刷新，软删除记录会自动恢复；点表 `COA` 取值 `1~65535`，`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属场站一致（点表台账不包含从站 IP / 端口列），业务类型编码必须已配置且启用，设备ID 必须存在于同场站设备台账。
 - 管理器不限制并发导入任务数量，每个任务独立协程并行执行，不提供队列满拒绝逻辑；建议前端提示用户不要并行导入超大文件、按场站拆分文件后分批导入以降低失败影响。
-- 停止导入调用 `iecscope.stopImportTask`（`data.id` 为任务主键）：优先停止本实例运行中的任务，否则通过 MQTT 广播按 `id` 路由到任务所属实例并等待 ack；停止后状态为 `stopped`，已提交批次保留，下载临时文件与问题明细立即清理。`iecscope` 的 `MqttConfig.Broker` 为必填启动配置。
+- 停止导入调用 `iecscope.stopImportTask`（`data.id` 为任务主键）：优先停止本实例运行中的任务，否则通过 MQTT 广播按 `id` 路由到任务所属实例并等待 ack；停止后状态为 `stopped`（用户手动停止 `errorMessage` 为 `用户手动停止任务`，服务停服收尾为 `服务停服，任务已中断`），已提交批次保留，下载临时文件与问题明细立即清理。`iecscope` 的 `MqttConfig.Broker` 为必填启动配置。
 - 导入成功后，后台异步按变更设备/点位分批调用 ieccaller `ClearPointMappingCache` 清理内存缓存并广播集群（异步执行、不阻塞任务完成，单分片独立超时，失败仅记录日志）；`iecscope` 需配置 `IecCallerConf`。
 - `iecscope` 周期扫描任务表（默认每 10 分钟），把超过 `Import.StaleAfter`（默认 24 小时）仍未闭环的 `pending` / `running` 任务标记为失败，避免实例异常退出后任务长期悬挂；不依赖实例/节点标识，适合分布式部署。
 - 导入成功后不删除归档源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；所有台账地址统一由后台流式下载归档到共享卷 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-source.<ext>`（顶层 `RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/imports`）后解析该归档文件，前端凭 `source_file_path` 调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址。下载器统一使用 `common/netx.Client` 的流式下载接口（`Download` 返回 `io.ReadCloser`），边下载边写目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；仅允许 `http/https` 绝对地址，保留大小限制、超时与禁止重定向。导入问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由 `Import.SweepInterval` 周期任务清理并清空任务路径。
@@ -245,7 +245,7 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 
 - 设备表台账导出列与导入模板一致；点表台账导出在导入列基础上额外包含设备名称、设备类型展示列。导出文件可直接回填后重新导入（点表展示列导入时忽略）；CSV 带 UTF-8 BOM，前端不传 `format` 时默认导出 CSV；XLSX 与 CSV 均使用流式写入。
 - 后台按主键游标分批查询（默认每批 1000 行）并流式落盘，内存占用与总行数无关；默认上限 100 万行，XLSX 受单表 1048575 数据行限制。
-- 停止导出调用 `iecscope.stopExportTask`（`data.id` 为任务主键），跨实例路由与导入一致；停止后状态为 `stopped`，立即删除临时导出文件且不返回文件路径。
+- 停止导出调用 `iecscope.stopExportTask`（`data.id` 为任务主键），跨实例路由与导入一致；停止后状态为 `stopped`（用户手动停止 `errorMessage` 为 `用户手动停止任务`，服务停服收尾为 `服务停服，任务已中断`），立即删除临时导出文件且不返回文件路径。
 - 导出文件默认保留 7 天（`Export.FileRetention`），到期由周期任务删除文件并把任务置为 `expired`；超时未完成的任务按 `Export.StaleAfter`（默认 24 小时）置为失败。
 - 关系库新增 `iec_export_task` 表，开发/测试模式自动建表；生产部署前需按模型创建。
 

@@ -127,7 +127,7 @@ func TestManagerStopImportTaskCancelsDownloadAndCleansTemp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("find stopped task: %v", err)
 	}
-	if finished.Status != model.ImportTaskStatusStopped || finished.ErrorMessage.String != "任务已停止" || !finished.FinishedAt.Valid {
+	if finished.Status != model.ImportTaskStatusStopped || finished.ErrorMessage.String != "用户手动停止任务" || !finished.FinishedAt.Valid {
 		t.Fatalf("stopped task = %+v", finished)
 	}
 	if finished.SourceFilePath.Valid {
@@ -147,5 +147,56 @@ func TestManagerStopImportTaskCancelsDownloadAndCleansTemp(t *testing.T) {
 	}
 	if len(files) != 0 {
 		t.Fatalf("stopped import left files behind: %v", files)
+	}
+}
+
+func TestManagerShutdownMarksImportTaskInterrupted(t *testing.T) {
+	db := newImporterTestDB(t)
+	ctx := context.Background()
+	taskStore := model.NewIecImportTaskStore(db)
+	requestStarted := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		flusher, _ := w.(http.Flusher)
+		_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\n"))
+		if flusher != nil {
+			flusher.Flush()
+		}
+		requestStarted <- struct{}{}
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	manager, err := NewManager(config.ImportConfig{
+		PathPrefix:      "iecscope/test/import",
+		MaxFileBytes:    1 << 20,
+		DownloadTimeout: 10 * time.Second,
+		MaxRows:         1000,
+	}, t.TempDir(), taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	task := &model.IecImportTask{
+		CreateUser: "app_import",
+		LedgerType: model.ImportLedgerTypeDevice,
+		FileName:   "slow.csv",
+		FileUrl:    server.URL + "/slow.csv",
+	}
+	if err := taskStore.Create(ctx, task); err != nil {
+		t.Fatalf("create task: %v", err)
+	}
+	if !manager.Enqueue(task.Id) {
+		t.Fatal("enqueue task failed")
+	}
+	select {
+	case <-requestStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("import download did not start")
+	}
+	manager.Stop()
+	finished, err := taskStore.FindOne(ctx, task.Id)
+	if err != nil {
+		t.Fatalf("find shut down task: %v", err)
+	}
+	if finished.Status != model.ImportTaskStatusStopped || finished.ErrorMessage.String != "服务停服，任务已中断" || !finished.FinishedAt.Valid {
+		t.Fatalf("shutdown task = %+v", finished)
 	}
 }

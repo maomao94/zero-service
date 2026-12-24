@@ -816,7 +816,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('task.status', 'string', '任务状态：pending / running / succeeded / failed / stopped'),
     ],
     [
-      '停止后任务状态置为 stopped、errorMessage 为「任务已停止」，已提交批次和统计保留。',
+      '停止后任务状态置为 stopped，errorMessage 区分原因：用户手动停止为「用户手动停止任务」，服务停服收尾为「服务停服，任务已中断」；已提交批次和统计保留。',
       '未落盘的下载临时文件与问题明细文件立即清理，已归档源文件继续按 Import.FileRetention 到期清理。',
       '仅 pending / running 状态可停止。',
     ],
@@ -903,7 +903,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('task.status', 'string', '导出任务状态：pending / running / succeeded / failed / expired / stopped'),
     ],
     [
-      '停止后任务状态置为 stopped、errorMessage 为「任务已停止」，立即删除临时导出文件，不生成可下载文件，filePath / fileSize / expiresAt 置空。',
+      '停止后任务状态置为 stopped，errorMessage 区分原因：用户手动停止为「用户手动停止任务」，服务停服收尾为「服务停服，任务已中断」；立即删除临时导出文件，不生成可下载文件，filePath / fileSize / expiresAt 置空。',
       '仅 pending / running 状态可停止。',
     ],
     true,

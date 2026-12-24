@@ -23,6 +23,10 @@ const (
 	cacheClearChunk = 5000
 	// cacheClearCallTimeout 单个缓存清理 RPC 的超时时间，各分片独立计时，避免前慢拖累后续分片。
 	cacheClearCallTimeout = 2 * time.Minute
+	// stopMessageUser 用户调用停止接口主动停止任务时的错误信息。
+	stopMessageUser = "用户手动停止任务"
+	// stopMessageShutdown 进程优雅停服收尾任务时的错误信息，用于与用户手动停止区分。
+	stopMessageShutdown = "服务停服，任务已中断"
 )
 
 // PointMappingCacheClearer 清理 ieccaller 点位映射内存缓存（并负责集群广播）。
@@ -183,12 +187,13 @@ func (m *Manager) processTask(taskCtx context.Context, taskID string) {
 		logx.Field("file_name", task.FileName),
 	)
 	if taskCtx.Err() != nil {
+		reason := m.stopMessage(taskCtx)
 		m.finishTask(logCtx, taskID, model.ImportTaskResult{
 			Status:       model.ImportTaskStatusStopped,
 			UpdateUser:   task.CreateUser,
-			ErrorMessage: "任务已停止",
+			ErrorMessage: reason,
 		})
-		logx.WithContext(logCtx).Infof("import task stopped before run")
+		logx.WithContext(logCtx).Infof("import task stopped before run reason=%s", reason)
 		return
 	}
 
@@ -198,7 +203,7 @@ func (m *Manager) processTask(taskCtx context.Context, taskID string) {
 	}
 	if taskCtx.Err() != nil && result.Status != model.ImportTaskStatusSucceeded && result.Status != model.ImportTaskStatusStopped {
 		result.Status = model.ImportTaskStatusStopped
-		result.ErrorMessage = "任务已停止"
+		result.ErrorMessage = m.stopMessage(taskCtx)
 	}
 	m.finishTask(logCtx, taskID, result)
 	switch result.Status {
@@ -211,6 +216,14 @@ func (m *Manager) processTask(taskCtx context.Context, taskID string) {
 		logx.WithContext(logCtx).Infof("import task succeeded total=%d created=%d updated=%d skipped=%d ignored=%d",
 			result.Total, result.Created, result.Updated, result.Skipped, result.Ignored)
 	}
+}
+
+// stopMessage 根据任务 context 的取消 cause 区分进程停服与用户手动停止，写入错误信息便于排查原因。
+func (m *Manager) stopMessage(ctx context.Context) string {
+	if errors.Is(context.Cause(ctx), taskx.ErrManagerStopped) {
+		return stopMessageShutdown
+	}
+	return stopMessageUser
 }
 
 func (m *Manager) finishTask(logCtx context.Context, taskID string, result model.ImportTaskResult) {
@@ -263,7 +276,7 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 	stoppedResult := func(stats model.ImportProgress) model.ImportTaskResult {
 		result := base
 		result.Status = model.ImportTaskStatusStopped
-		result.ErrorMessage = "任务已停止"
+		result.ErrorMessage = m.stopMessage(ctx)
 		result.Total = stats.Total
 		result.Created = stats.Created
 		result.Updated = stats.Updated

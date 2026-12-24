@@ -108,7 +108,7 @@ func TestStopImportTaskLocalCancelsAndCleansTemp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StopImportTask: %v", err)
 	}
-	if res.GetTask().GetStatus() != model.ImportTaskStatusStopped || res.GetTask().GetErrorMessage() != "任务已停止" {
+	if res.GetTask().GetStatus() != model.ImportTaskStatusStopped || res.GetTask().GetErrorMessage() != "用户手动停止任务" {
 		t.Fatalf("stop import res = %+v", res.GetTask())
 	}
 	files, err := listFiles(root)
@@ -223,7 +223,7 @@ func TestStopExportTaskBroadcastsToOwnerInstance(t *testing.T) {
 	if len(bc.calls) != 1 {
 		t.Fatalf("broadcast calls = %v", bc.calls)
 	}
-	if res.GetTask().GetStatus() != model.ExportTaskStatusStopped || res.GetTask().GetErrorMessage() != "任务已停止" {
+	if res.GetTask().GetStatus() != model.ExportTaskStatusStopped || res.GetTask().GetErrorMessage() != "用户手动停止任务" {
 		t.Fatalf("stop export res = %+v", res.GetTask())
 	}
 	files, err := listFiles(root)

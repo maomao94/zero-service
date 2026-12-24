@@ -1165,7 +1165,7 @@ INTERVAL(1n);
 - 导入/导出任务列表返回 `duration_ms`（开始处理到完成时间，毫秒；未完成为 0），前端任务列表展示「耗时」列；运行中任务的秒数不计入该字段，待任务完成或失败后固定。
 - 导入成功后不删除归档源文件，任务表保留 `file_url` 与 `source_file_path` 用于审计；所有 `http/https` 台账地址均由后台统一流式下载归档到共享卷 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-source.<ext>`（`Import.PathPrefix` 默认 `iecscope/tmp/imports`、顶层 `RootPath` 默认 `/opt/nfs`）后回写 `source_file_path` 并解析该归档文件，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请源文件下载地址（应用开启签名时携带 `timestamp`、`nonce` 与 `X-Sign`）。下载器统一使用 `common/netx.Client` 流式下载（`Download` 返回 `io.ReadCloser`），边下载边写入目标文件（先写临时文件再原子重命名），不将整份文件读入内存；CSV 通过文件流读取并按 UTF-8/GB18030 流式转码，XLSX 通过 `excelize.OpenFile` 流式解析；仅允许 `http/https` 绝对地址，保留大小限制、超时与禁止重定向。问题明细与源文件默认保留 7 天（`Import.FileRetention`），到期由周期扫描删除并清空任务路径。
 - 导入成功后，后台异步按更新设备清理 `ieccaller` 设备关联点位缓存、按更新点位清理点位缓存（单分片独立超时，失败仅记录日志，不阻塞任务完成）；`ieccaller` 在集群模式下会继续广播各实例，清理能力依赖 `IecCallerConf` 配置。
-- 停止导入：调用 `StopImportTask`（`id` 为任务主键），优先停止本实例运行中的任务；任务不在本实例（从未命中本地任务表）时通过 MQTT 广播 `iecscope.StopImportTask` 按 `id` 路由到任务所属实例并等待 ack。停止后任务状态置为 `stopped`、`error_message` 为 `任务已停止`，已提交批次和统计保留；未落盘的下载临时文件与问题明细文件立即清理，已归档源文件继续按 `Import.FileRetention` 到期清理。`MqttConfig`（至少配置 `Broker`）为必填启动配置，缺失时服务拒绝启动。
+- 停止导入：调用 `StopImportTask`（`id` 为任务主键），优先停止本实例运行中的任务；任务不在本实例（从未命中本地任务表）时通过 MQTT 广播 `iecscope.StopImportTask` 按 `id` 路由到任务所属实例并等待 ack。停止后任务状态置为 `stopped`，用户手动停止时 `error_message` 为 `用户手动停止任务`，服务停服收尾时为 `服务停服，任务已中断`；已提交批次和统计保留；未落盘的下载临时文件与问题明细文件立即清理，已归档源文件继续按 `Import.FileRetention` 到期清理。`MqttConfig`（至少配置 `Broker`）为必填启动配置，缺失时服务拒绝启动。
 - 导入建议：同一实例不拦截并行导入，前端导入超大文件时应提示用户谨慎并行导入，建议按场站拆分文件后分批导入，降低失败影响。
 - `Import.StaleAfter` 默认 24 小时、`Import.SweepInterval` 默认 10 分钟：后台只扫描任务表，把超过阈值仍未闭环的 `pending`/`running` 任务标记失败，不依赖节点标识；`file_url` 与 `source_file_path` 保留用于审计下载。`Import.FileRetention` 默认 7 天，超过保留期的问题明细文件与导入源文件由同一周期扫描任务删除，并清空任务表的 `error_file_path`、`source_file_path`。
 - 关系库表 `iec_import_task` 在开发/测试模式启动时由 GORM 自动建表；生产部署前需先按模型创建该表。
@@ -1218,6 +1218,6 @@ INTERVAL(1n);
 
 - 设备表台账导出列与导入模板一致：5 列（场站、设备ID、设备名称、设备类型、机构编码）；点表台账导出列 18 列（在导入列基础上增加设备名称、设备类型展示列，二者仅在设备ID已分配且设备存在时回填，未分配或设备缺失留空；点位类型导出为可识别的中文名称，允许推送导出为 `是`/`否`）。设备表台账与设备列表分页统一按 `station ASC, device_id ASC` 排序，导出按 `(station, device_id)` 复合游标分批查询。设备点位映射只导出未软删除数据；支持按当前页面筛选条件导出（含 `filter.deviceType`），筛选条件持久化到任务表 `filter_json`，由后台分批查询时应用。
 - 导出采用主键游标分批查询（`Export.BatchSize` 默认 1000）并流式写文件，内存占用与总行数无关；CSV 带 UTF-8 BOM，XLSX 使用 excelize StreamWriter。行数上限 `Export.MaxRows` 默认 1000000，XLSX 另受单表 1048575 数据行限制（超出请改用 CSV）。
-- 停止导出：调用 `StopExportTask`（`id` 为任务主键），优先停止本实例任务；任务不在本实例时通过 MQTT 广播 `iecscope.StopExportTask` 按 `id` 路由到所属实例并等待 ack。停止后任务状态置为 `stopped`、`error_message` 为 `任务已停止`，立即删除正在写入的临时导出文件，不生成可下载文件，`file_path`/`file_size`/`expires_at` 置空。
+- 停止导出：调用 `StopExportTask`（`id` 为任务主键），优先停止本实例任务；任务不在本实例时通过 MQTT 广播 `iecscope.StopExportTask` 按 `id` 路由到所属实例并等待 ack。停止后任务状态置为 `stopped`，用户手动停止时 `error_message` 为 `用户手动停止任务`，服务停服收尾时为 `服务停服，任务已中断`；立即删除正在写入的临时导出文件，不生成可下载文件，`file_path`/`file_size`/`expires_at` 置空。
 - `Export.StaleAfter` 默认 24 小时、`Export.SweepInterval` 默认 10 分钟：周期扫描把超时未闭环任务置为失败，并清理超过 `Export.FileRetention`（默认 7 天）的导出文件，将任务置为 `expired`。
 - 关系库表 `iec_export_task` 在开发/测试模式启动时由 GORM 自动建表；生产部署前需先按模型创建该表。
