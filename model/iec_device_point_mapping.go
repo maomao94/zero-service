@@ -1266,6 +1266,7 @@ func (s *DevicePointMappingStore) StreamExport(ctx context.Context, filter Expor
 	for {
 		var rows []IecDevicePointMapping
 		query := s.pointMappingExportQuery(ctx, filter).
+			Preload("Device").
 			Order("station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC").
 			Limit(batchSize)
 		if cursor != nil {

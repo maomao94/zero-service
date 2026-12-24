@@ -252,9 +252,48 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		a.Description != "备注" || a.Ext1 != "alarm" || a.DeptCode != "dept-1" || a.EnablePush == nil || *a.EnablePush != 0 {
 		t.Fatalf("exported point A = %+v", a)
 	}
+	if len(a.RawValues) != 17 || a.RawValues[4] != "温度" || a.RawValues[5] != "D1" || a.RawValues[6] != "设备1" {
+		t.Fatalf("exported point A raw values = %+v", a.RawValues)
+	}
 	b := byIoa[102]
 	if b.DeviceID != util.Unassigned || b.BusinessType != util.Unassigned || b.PointType != 1 || b.EnablePush == nil || *b.EnablePush != 1 {
 		t.Fatalf("exported point B = %+v", b)
+	}
+	if len(b.RawValues) != 17 || b.RawValues[4] != "" || b.RawValues[5] != util.Unassigned || b.RawValues[6] != "" {
+		t.Fatalf("exported point B raw values = %+v", b.RawValues)
+	}
+}
+
+func TestPointExportDeviceName(t *testing.T) {
+	cases := []struct {
+		name    string
+		mapping model.IecDevicePointMapping
+		want    string
+	}{
+		{
+			name:    "assigned device returns name",
+			mapping: model.IecDevicePointMapping{DeviceId: "D1", Device: &model.IecDevice{DeviceName: " 1号主变 "}},
+			want:    "1号主变",
+		},
+		{
+			name:    "unassigned device ignores preload",
+			mapping: model.IecDevicePointMapping{DeviceId: util.Unassigned, Device: &model.IecDevice{DeviceName: "不应展示"}},
+			want:    "",
+		},
+		{
+			name:    "assigned device missing returns empty",
+			mapping: model.IecDevicePointMapping{DeviceId: "D404"},
+			want:    "",
+		},
+	}
+	for _, tc := range cases {
+		if got := deviceNameForExport(tc.mapping); got != tc.want {
+			t.Fatalf("%s: deviceNameForExport = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	headers := importer.PointLedgerHeaders()
+	if len(headers) != 17 || headers[4] != "点位名称" || headers[5] != "设备ID" || headers[6] != "设备名称" {
+		t.Fatalf("point ledger headers = %v", headers)
 	}
 }
 
