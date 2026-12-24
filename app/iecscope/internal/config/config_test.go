@@ -51,6 +51,7 @@ MqttConfig:
 	}
 	if c.Import.PathPrefix != "iecscope/tmp/imports" ||
 		c.Import.FileRetention != 7*24*time.Hour || c.Import.MaxRows != 200000 ||
+		c.Import.MaxConcurrent != 5 || c.Import.EffectiveMaxConcurrent() != 5 ||
 		c.Import.MaxFileBytes != 104857600 || c.Import.DownloadTimeout != 5*time.Minute {
 		t.Fatalf("import defaults = %+v", c.Import)
 	}
@@ -72,6 +73,7 @@ MqttConfig:
 	}
 	if c.Export.PathPrefix != "iecscope/tmp/exports" ||
 		c.Export.MaxRows != 1000000 || c.Export.BatchSize != 1000 ||
+		c.Export.MaxConcurrent != 5 || c.Export.EffectiveMaxConcurrent() != 5 ||
 		c.Export.FileRetention != 7*24*time.Hour || c.Export.SweepInterval != 10*time.Minute {
 		t.Fatalf("export defaults = %+v", c.Export)
 	}

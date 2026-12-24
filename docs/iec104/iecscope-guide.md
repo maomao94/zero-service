@@ -1153,7 +1153,7 @@ INTERVAL(1n);
 用于把设备表台账（`iec_device`）与点表台账（`iec_device_point_mapping`）异步导入关系库：
 
 1. 先通过 `opengtw` 的 `POST /v1/file/upload` 上传台账文件（前端按临时文件保留期传入 `ticketTTL=604800` 申请 7 天有效期的下载票据），拿到带临时票据的 `url`；若为相对路径，前端按当前网关访问地址拼成 `http/https` 绝对地址（也支持 OSS 等任意外部绝对地址）。
-2. 调用 `CreateImportTask`，传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`device` / `point`）。`url` 必须为 `http/https` 绝对下载地址；接口立即返回 `ImportTaskItem`（初始 `pending`），任务在接收请求的 `iecscope` 实例内后台并行执行，统一流式下载到共享卷后再解析；管理器不限制并发任务数量，每个导入任务独立协程并行执行，不提供队列满拒绝逻辑。
+2. 调用 `CreateImportTask`，传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`device` / `point`）。`url` 必须为 `http/https` 绝对下载地址；接口立即返回 `ImportTaskItem`（初始 `pending`），任务在接收请求的 `iecscope` 实例内后台执行，统一流式下载到共享卷后再解析；单实例并发上限由 `Import.MaxConcurrent` 控制（默认 5），达到上限时创建接口直接返回业务错误并保留失败任务及原因，不排队等待，可稍后再创建任务。
 3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`pending` / `running` / `succeeded` / `failed` / `stopped`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `running` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
 
 - 设备台账必填列：`场站`、`设备ID`、`设备名称`、`设备类型`；`机构编码` 选填。`设备类型` 为业务自定义自由文本（如一次设备、二次装置、采集网关、传感器等，最长 64 字符），不限制具体枚举值。按 `(station, device_id)` upsert，软删除设备自动恢复。
@@ -1212,7 +1212,7 @@ INTERVAL(1n);
 
 用于把关系库中的设备表台账（`iec_device`）与点表台账（`iec_device_point_mapping`）异步导出为可直接回填的台账文件：
 
-1. 调用 `CreateExportTask`，传 `ledgerType`（`device` / `point`）、可选的 `format`（支持 `xlsx` / `csv`，未指定默认 `csv`）与可选的 `filter`（筛选字段与 `ListPoints` / `ListDevices` 一致，省略时导出全部数据）。接口立即返回 `ExportTaskItem`（初始 `pending`），任务在接收请求的 `iecscope` 实例内后台执行；管理器不限制并发任务数量，每个导出任务独立协程并行执行，不提供队列满拒绝逻辑。
+1. 调用 `CreateExportTask`，传 `ledgerType`（`device` / `point`）、可选的 `format`（支持 `xlsx` / `csv`，未指定默认 `csv`）与可选的 `filter`（筛选字段与 `ListPoints` / `ListDevices` 一致，省略时导出全部数据）。接口立即返回 `ExportTaskItem`（初始 `pending`），任务在接收请求的 `iecscope` 实例内后台执行；单实例并发上限由 `Export.MaxConcurrent` 控制（默认 5），达到上限时创建接口直接返回业务错误并保留失败任务及原因，不排队等待，可稍后再创建任务。
 2. 调用 `ListExportTasks` 按 `page_size` / `page_num` 分页查询状态（`pending` / `running` / `succeeded` / `failed` / `expired` / `stopped`）、`total`、`exported`、`file_size`、`file_path`、`expires_at`、`duration_ms`（处理耗时毫秒）与 `error_message`。`running` 时按批刷新 `exported`，轮询即可获取实时进度。
 3. 导出完成后 `file_path` 为相对路径（`iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），前端使用应用凭据调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址再下载（应用开启签名时按 v1 协议携带 `timestamp`、`nonce` 与 `X-Sign`）；opengtw `File.SharedDownloadPrefixes` 默认放行公共前缀 `iecscope/tmp/exports`、`iecscope/tmp/imports`。顶层 `RootPath` 与 `File.RootPath` 默认均为 `/opt/nfs`，需挂载同一宿主机卷。
 

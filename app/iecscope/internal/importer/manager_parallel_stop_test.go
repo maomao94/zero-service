@@ -51,8 +51,8 @@ func TestManagerRunsImportTasksInParallel(t *testing.T) {
 		tasks = append(tasks, task)
 	}
 	for _, task := range tasks {
-		if !manager.Enqueue(task.Id) {
-			t.Fatalf("enqueue task %s failed", task.Id)
+		if err := manager.Enqueue(task.Id); err != nil {
+			t.Fatalf("enqueue task %s failed: %v", task.Id, err)
 		}
 	}
 	seen := make(map[string]struct{}, 2)
@@ -109,8 +109,8 @@ func TestManagerStopImportTaskCancelsDownloadAndCleansTemp(t *testing.T) {
 	if err := taskStore.Create(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatal("enqueue task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue task failed: %v", err)
 	}
 	select {
 	case <-requestStarted:
@@ -183,8 +183,8 @@ func TestManagerShutdownMarksImportTaskInterrupted(t *testing.T) {
 	if err := taskStore.Create(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatal("enqueue task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue task failed: %v", err)
 	}
 	select {
 	case <-requestStarted:

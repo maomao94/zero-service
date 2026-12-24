@@ -16,15 +16,15 @@ func TestManagerStartRunsTasksInParallelAndRejectsDuplicate(t *testing.T) {
 	started := make(chan string, 2)
 	release := make(chan struct{})
 	for _, id := range []string{"a", "b"} {
-		if !manager.Start(id, func(context.Context) {
+		if err := manager.Start(id, func(context.Context) {
 			started <- id
 			<-release
-		}) {
-			t.Fatalf("start %s failed", id)
+		}); err != nil {
+			t.Fatalf("start %s failed: %v", id, err)
 		}
 	}
-	if manager.Start("a", func(context.Context) {}) {
-		t.Fatal("duplicate taskID should be rejected")
+	if err := manager.Start("a", func(context.Context) {}); !errors.Is(err, ErrTaskExists) {
+		t.Fatalf("duplicate taskID err = %v, want ErrTaskExists", err)
 	}
 	seen := make(map[string]struct{}, 2)
 	deadline := time.After(3 * time.Second)
@@ -52,18 +52,71 @@ func TestManagerStartRunsTasksInParallelAndRejectsDuplicate(t *testing.T) {
 	}
 }
 
+func TestManagerMaxConcurrentRejectsWhenPoolFull(t *testing.T) {
+	manager := New(WithMaxConcurrent(1))
+	defer manager.Stop()
+	started := make(chan struct{})
+	release := make(chan struct{})
+	if err := manager.Start("first", func(context.Context) {
+		close(started)
+		<-release
+	}); err != nil {
+		t.Fatalf("start first failed: %v", err)
+	}
+	<-started
+
+	begin := time.Now()
+	if err := manager.Start("second", func(context.Context) {}); !errors.Is(err, ErrPoolFull) {
+		t.Fatalf("start second err = %v, want ErrPoolFull", err)
+	}
+	if elapsed := time.Since(begin); elapsed > time.Second {
+		t.Fatalf("pool-full rejection blocked for %s", elapsed)
+	}
+	close(release)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		err := manager.Start("second", func(context.Context) {})
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, ErrPoolFull) {
+			t.Fatalf("start second after capacity freed failed: %v", err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("capacity not freed before timeout: %v", err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestManagerDefaultConcurrencyLimitIsFive(t *testing.T) {
+	manager := New()
+	defer manager.Stop()
+	for _, id := range []string{"first", "second", "third", "fourth", "fifth"} {
+		id := id
+		if err := manager.Start(id, func(ctx context.Context) {
+			<-ctx.Done()
+		}); err != nil {
+			t.Fatalf("start %s failed: %v", id, err)
+		}
+	}
+	if err := manager.Start("sixth", func(context.Context) {}); !errors.Is(err, ErrPoolFull) {
+		t.Fatalf("default pool overflow err = %v, want ErrPoolFull", err)
+	}
+}
+
 func TestManagerStopTaskWaitsForCancelAndHonorsContext(t *testing.T) {
 	manager := New()
 	defer manager.Stop()
 	started := make(chan struct{})
 	done := make(chan struct{})
-	if !manager.Start("task-1", func(ctx context.Context) {
+	if err := manager.Start("task-1", func(ctx context.Context) {
 		close(started)
 		<-ctx.Done()
 		time.Sleep(30 * time.Millisecond)
 		close(done)
-	}) {
-		t.Fatal("start failed")
+	}); err != nil {
+		t.Fatalf("start failed: %v", err)
 	}
 	<-started
 	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -82,12 +135,12 @@ func TestManagerStopTaskWaitsForCancelAndHonorsContext(t *testing.T) {
 	}
 
 	started = make(chan struct{})
-	if !manager.Start("task-2", func(ctx context.Context) {
+	if err := manager.Start("task-2", func(ctx context.Context) {
 		close(started)
 		<-ctx.Done()
 		time.Sleep(200 * time.Millisecond)
-	}) {
-		t.Fatal("start task-2 failed")
+	}); err != nil {
+		t.Fatalf("start task-2 failed: %v", err)
 	}
 	<-started
 	shortCtx, shortCancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
@@ -103,11 +156,11 @@ func TestManagerStopCancelsAllAndRejectsNewWork(t *testing.T) {
 	var cancelled atomic.Int32
 	for _, id := range []string{"a", "b"} {
 		id := id
-		if !manager.Start(id, func(ctx context.Context) {
+		if err := manager.Start(id, func(ctx context.Context) {
 			<-ctx.Done()
 			cancelled.Add(1)
-		}) {
-			t.Fatalf("start %s failed", id)
+		}); err != nil {
+			t.Fatalf("start %s failed: %v", id, err)
 		}
 	}
 	if !manager.Go(func(ctx context.Context) {
@@ -131,8 +184,8 @@ func TestManagerStopCancelsAllAndRejectsNewWork(t *testing.T) {
 	if cancelled.Load() != 3 {
 		t.Fatalf("cancelled count = %d, want 3", cancelled.Load())
 	}
-	if manager.Start("after-stop", func(context.Context) {}) {
-		t.Fatal("Start after Stop should fail")
+	if err := manager.Start("after-stop", func(context.Context) {}); !errors.Is(err, ErrManagerStopped) {
+		t.Fatalf("Start after Stop err = %v, want ErrManagerStopped", err)
 	}
 	if manager.Go(func(context.Context) {}) {
 		t.Fatal("Go after Stop should fail")
@@ -143,12 +196,12 @@ func TestManagerCancelCauseDistinguishesStopReason(t *testing.T) {
 	manager := New()
 	manualStarted := make(chan struct{})
 	manualCause := make(chan error, 1)
-	if !manager.Start("manual", func(ctx context.Context) {
+	if err := manager.Start("manual", func(ctx context.Context) {
 		close(manualStarted)
 		<-ctx.Done()
 		manualCause <- context.Cause(ctx)
-	}) {
-		t.Fatal("start manual task failed")
+	}); err != nil {
+		t.Fatalf("start manual task failed: %v", err)
 	}
 	<-manualStarted
 	stopCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -156,8 +209,8 @@ func TestManagerCancelCauseDistinguishesStopReason(t *testing.T) {
 	if handled, err := manager.StopTask(stopCtx, "manual"); !handled || err != nil {
 		t.Fatalf("StopTask = (%v,%v)", handled, err)
 	}
-	if cause := <-manualCause; !errors.Is(cause, ErrTaskStopped) {
-		t.Fatalf("manual task cause = %v, want ErrTaskStopped", cause)
+	if cause := <-manualCause; !errors.Is(cause, context.Canceled) {
+		t.Fatalf("manual task cause = %v, want context.Canceled", cause)
 	}
 
 	shutdownStarted := make(chan struct{})
@@ -180,12 +233,12 @@ func TestManagerStopsOnProcWrapUp(t *testing.T) {
 	manager := New()
 	started := make(chan struct{})
 	done := make(chan struct{})
-	if !manager.Start("wrap-up-task", func(ctx context.Context) {
+	if err := manager.Start("wrap-up-task", func(ctx context.Context) {
 		close(started)
 		<-ctx.Done()
 		close(done)
-	}) {
-		t.Fatal("start failed")
+	}); err != nil {
+		t.Fatalf("start failed: %v", err)
 	}
 	<-started
 	proc.WrapUp()
@@ -194,8 +247,8 @@ func TestManagerStopsOnProcWrapUp(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("task did not stop on proc wrap-up")
 	}
-	if manager.Start("after-wrap-up", func(context.Context) {}) {
-		t.Fatal("Start after wrap-up should fail")
+	if err := manager.Start("after-wrap-up", func(context.Context) {}); !errors.Is(err, ErrManagerStopped) {
+		t.Fatalf("Start after wrap-up err = %v, want ErrManagerStopped", err)
 	}
 }
 
@@ -203,13 +256,13 @@ func TestManagerStartInjectsTaskIDIntoTraceableContext(t *testing.T) {
 	manager := New()
 	defer manager.Stop()
 	done := make(chan struct{})
-	if !manager.Start("task-log", func(ctx context.Context) {
+	if err := manager.Start("task-log", func(ctx context.Context) {
 		if ctx.Err() != nil {
 			t.Errorf("unexpected context err: %v", ctx.Err())
 		}
 		close(done)
-	}) {
-		t.Fatal("start failed")
+	}); err != nil {
+		t.Fatalf("start failed: %v", err)
 	}
 	select {
 	case <-done:

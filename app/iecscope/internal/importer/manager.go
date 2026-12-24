@@ -34,7 +34,7 @@ type PointMappingCacheClearer interface {
 	ClearPointMappingCache(ctx context.Context, req *ieccaller.ClearPointMappingCacheReq) error
 }
 
-// Manager 导入中心后台任务管理器：任务持久化在关系库，创建任务的实例为每个任务启动独立协程并行执行。
+// Manager 导入中心后台任务管理器：任务持久化在关系库，创建任务的实例按并发上限执行任务。
 // 任务运行上下文按 taskID 登记，停止请求可在本实例直接取消，也可通过 MQTT 广播按 taskID 路由到所属实例取消。
 type Manager struct {
 	*taskx.Manager
@@ -73,7 +73,7 @@ func NewManager(
 		return nil, err
 	}
 	m := &Manager{
-		Manager:      taskx.New(),
+		Manager:      taskx.New(taskx.WithMaxConcurrent(cfg.EffectiveMaxConcurrent())),
 		cfg:          cfg,
 		rootPath:     rootPath,
 		store:        store,
@@ -100,10 +100,11 @@ func (m *Manager) ResolveDownloadURL(raw string) (string, error) {
 	return target.String(), nil
 }
 
-// Enqueue 为任务启动独立执行协程；不限制并发导入任务数量，管理器已停止或同一任务重复入队时返回 false。
-func (m *Manager) Enqueue(taskID string) bool {
-	if m == nil || strings.TrimSpace(taskID) == "" {
-		return false
+// Enqueue 将任务提交到当前实例执行；并发已达上限返回 taskx.ErrPoolFull，
+// 管理器已停止或同一任务重复入队返回对应错误，不阻塞调用方。
+func (m *Manager) Enqueue(taskID string) error {
+	if m == nil || m.Manager == nil || strings.TrimSpace(taskID) == "" {
+		return taskx.ErrInvalidTask
 	}
 	return m.Start(taskID, func(ctx context.Context) {
 		m.processTask(ctx, taskID)

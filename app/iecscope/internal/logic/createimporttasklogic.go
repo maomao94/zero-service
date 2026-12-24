@@ -2,12 +2,16 @@ package logic
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/errx"
+	"zero-service/common/taskx"
 	"zero-service/model"
 	"zero-service/third_party/extproto"
 
@@ -29,7 +33,7 @@ func NewCreateImportTaskLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 	}
 }
 
-// CreateImportTask 校验下载地址与台账类型，落地待处理任务并启动后台并行执行协程。
+// CreateImportTask 校验下载地址与台账类型，落地待处理任务并提交后台并发池执行。
 func (l *CreateImportTaskLogic) CreateImportTask(in *iecscope.CreateImportTaskReq) (*iecscope.CreateImportTaskRes, error) {
 	rawURL := strings.TrimSpace(in.GetUrl())
 	if rawURL == "" {
@@ -75,17 +79,23 @@ func (l *CreateImportTaskLogic) CreateImportTask(in *iecscope.CreateImportTaskRe
 		logx.Field("ledger_type", ledgerType),
 		logx.Field("file_name", fileName),
 	)
-	if !l.svcCtx.ImportManager.Enqueue(task.Id) {
-		finishErr := l.svcCtx.ImportTaskStore.Finish(l.ctx, task.Id, model.ImportTaskResult{
+	if err := l.svcCtx.ImportManager.Enqueue(task.Id); err != nil {
+		message := "导入任务启动失败，请稍后重试"
+		if errors.Is(err, taskx.ErrPoolFull) {
+			message = fmt.Sprintf("当前导入任务并发数已达上限（%d 个），任务已记录为失败，请稍后再创建导入任务", l.svcCtx.Config.Import.EffectiveMaxConcurrent())
+		}
+		finishCtx, finishCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		finishErr := l.svcCtx.ImportTaskStore.Finish(finishCtx, task.Id, model.ImportTaskResult{
 			Status:       model.ImportTaskStatusFailed,
 			UpdateUser:   operator,
-			ErrorMessage: "导入任务启动失败，请稍后重试",
+			ErrorMessage: message,
 		})
+		finishCancel()
 		if finishErr != nil {
 			logx.WithContext(taskLogCtx).Errorf("mark enqueue-failed import task failed: %v", finishErr)
 		}
-		logx.WithContext(taskLogCtx).Errorf("enqueue import task failed, manager stopped or duplicate task")
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "导入任务启动失败，请稍后重试")
+		logx.WithContext(taskLogCtx).Errorf("enqueue import task failed: %v", err)
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "%s", message)
 	}
 	logx.WithContext(taskLogCtx).Infof("import task created operator=%q", operator)
 	return &iecscope.CreateImportTaskRes{Task: toPbImportTask(task)}, nil

@@ -117,6 +117,32 @@ func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 	t.Fatal("task not finished before timeout")
 }
 
+func TestCreateImportTaskRejectsWhenPoolFull(t *testing.T) {
+	svcCtx, store, _ := newImportLogicTestContext(t)
+	for _, id := range []string{"hold-1", "hold-2", "hold-3", "hold-4", "hold-5"} {
+		if err := svcCtx.ImportManager.Start(id, func(ctx context.Context) {
+			<-ctx.Done()
+		}); err != nil {
+			t.Fatalf("occupy import pool %s: %v", id, err)
+		}
+	}
+	_, err := NewCreateImportTaskLogic(context.Background(), svcCtx).CreateImportTask(&iecscope.CreateImportTaskReq{
+		Url:        "https://example.com/third.csv",
+		FileName:   "third.csv",
+		LedgerType: LedgerType_LEDGER_TYPE_DEVICE,
+	})
+	if !errx.IsErrorByPbCode(err, extproto.Code__1_00_BIZ) || !strings.Contains(err.Error(), "并发数已达上限（5 个）") {
+		t.Fatalf("pool full err = %v", err)
+	}
+	tasks, total, listErr := store.List(context.Background(), model.ImportTaskFilter{}, 1, 10)
+	if listErr != nil || total != 1 || len(tasks) != 1 {
+		t.Fatalf("failed task list = (%+v,%d,%v)", tasks, total, listErr)
+	}
+	if tasks[0].Status != model.ImportTaskStatusFailed || !strings.Contains(tasks[0].ErrorMessage.String, "并发数已达上限（5 个）") {
+		t.Fatalf("pool full task = %+v", tasks[0])
+	}
+}
+
 func TestCreateImportTaskWithUserOperator(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nU1,D1,用户设备,一次设备,dept-1\n"))

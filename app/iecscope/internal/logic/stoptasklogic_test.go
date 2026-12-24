@@ -93,8 +93,8 @@ func TestStopImportTaskLocalCancelsAndCleansTemp(t *testing.T) {
 	if err := taskStore.Create(context.Background(), task); err != nil {
 		t.Fatalf("create import task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatal("enqueue import task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue import task failed: %v", err)
 	}
 	select {
 	case <-started:
@@ -171,8 +171,8 @@ func TestStopExportTaskBroadcastsToOwnerInstance(t *testing.T) {
 	if err := store.Create(context.Background(), task); err != nil {
 		t.Fatalf("create export task: %v", err)
 	}
-	if !ownerManager.Enqueue(task.Id) {
-		t.Fatal("enqueue export task failed")
+	if err := ownerManager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue export task failed: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {

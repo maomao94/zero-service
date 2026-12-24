@@ -59,6 +59,8 @@ Import:
   # 单个台账文件下载总超时，覆盖建连、响应头与响应体读取。
   DownloadTimeout: 5m
   MaxRows: 200000
+  # 单实例允许同时执行的导入任务数，达到上限时创建接口直接报错。
+  MaxConcurrent: 5
   # 超过该时长未闭环的待处理/运行中任务会被周期扫描置为失败。
   StaleAfter: 24h
   SweepInterval: 10m
@@ -70,6 +72,8 @@ Export:
   PathPrefix: iecscope/tmp/exports
   MaxRows: 1000000
   BatchSize: 1000
+  # 单实例允许同时执行的导出任务数，达到上限时创建接口直接报错。
+  MaxConcurrent: 5
   StaleAfter: 24h
   SweepInterval: 10m
   # 导出文件保留时长，超过后后台删除并将任务置为 expired。

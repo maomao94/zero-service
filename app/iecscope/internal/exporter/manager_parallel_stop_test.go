@@ -47,8 +47,8 @@ func TestManagerStopExportTaskCleansTempFile(t *testing.T) {
 	if err := store.Create(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatal("enqueue task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue task failed: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -135,8 +135,8 @@ func TestManagerShutdownMarksExportTaskInterrupted(t *testing.T) {
 	if err := store.Create(ctx, task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatal("enqueue task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue task failed: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {

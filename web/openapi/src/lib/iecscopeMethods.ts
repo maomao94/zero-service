@@ -741,7 +741,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-import',
     'CreateImportTask',
     '创建台账导入任务',
-    '创建设备表台账或点表台账异步导入任务。url 需为 http/https 绝对下载地址；后台统一流式下载到共享卷后再解析，不区分网关地址与外部地址。任务在接收请求的实例内以独立协程并行执行，不限制并发任务数量。',
+    '创建设备表台账或点表台账异步导入任务。url 需为 http/https 绝对下载地址；后台统一流式下载到共享卷后再解析，不区分网关地址与外部地址。任务在接收请求的实例内执行，单实例并发上限由 Import.MaxConcurrent 控制（默认 5），达到上限时创建接口直接返回并发已满错误并保留失败任务记录及原因。',
     {
       url: 'https://gateway.example.com/v1/file/download?path=app_xxx/ledger/20261218/a.xlsx&ticket=...',
       fileName: '设备表台账.xlsx',
@@ -774,7 +774,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [
       '流程：先调用 opengtw /v1/file/upload 上传台账文件（传入 ticketTTL 申请长有效期票据），将返回的 url 按当前网关访问地址拼成绝对地址后传入本方法；也支持 OSS 等任意 http/https 绝对地址。',
       '所有地址均由后台统一流式下载归档到共享卷 iecscope/tmp/imports/<yyyymmdd>/<taskId>-source.<ext> 后回写 sourceFilePath，再解析归档文件。',
-      '任务在接收请求的实例内以独立协程并行执行，不限制并发任务数量；服务周期扫描超过 StaleAfter（默认 24 小时）未闭环的待处理/运行中任务并置为失败。',
+      '任务在接收请求的实例内执行，单实例并发上限由 Import.MaxConcurrent 控制（默认 5），并发已满时创建任务直接返回错误并保留失败任务记录及原因；服务周期扫描超过 StaleAfter（默认 24 小时）未闭环的待处理/运行中任务并置为失败。',
       '导入成功后保留归档源文件与任务表 fileUrl/sourceFilePath 供审计；前端凭 sourceFilePath 调用 /v1/file/download-url 下载原文件。',
       '单行解析或跨行校验失败的记录会被忽略并计入 ignored，问题行导出为 errorFilePath，前端向 opengtw /v1/file/download-url 申请临时下载地址；文件结构或数据库错误会导致任务失败并整体回滚。',
       '运行中任务可调用 StopImportTask 停止；跨实例停止通过 MQTT 广播按任务 ID 路由到所属实例并等待 ack。',
@@ -827,7 +827,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-export',
     'CreateExportTask',
     '创建台账导出任务',
-    '创建设备表台账或点表台账异步导出任务。后台由独立协程并行执行，不限制并发任务数量，分批查询关系库并流式写入共享卷文件，接口立即返回待处理任务；设备表台账导出列与导入模板一致，点表台账导出在导入列基础上额外包含设备名称、设备类型展示列，导出文件可直接回填后重新导入（点表展示列导入时忽略）。',
+    '创建设备表台账或点表台账异步导出任务。后台按 Export.MaxConcurrent 并发上限（默认 5）执行，分批查询关系库并流式写入共享卷文件，接口立即返回待处理任务；达到并发上限时创建接口直接返回并发已满错误并保留失败任务记录及原因。设备表台账导出列与导入模板一致，点表台账导出在导入列基础上额外包含设备名称、设备类型展示列，导出文件可直接回填后重新导入（点表展示列导入时忽略）。',
     { ledgerType: 'device', format: 'csv', filter: { stationId: 'S1', keyword: '主变' } },
     [
       field('ledgerType', 'string', '台账类型：device 设备表台账 / point 点表台账，必填', true),
@@ -863,7 +863,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('task.durationMs', 'int64', '任务处理耗时（毫秒），按开始处理到完成时间计算；未完成时为 0'),
     ],
     [
-      '任务在接收请求的实例内以独立协程并行执行，不限制并发任务数量；前端可在存在待处理/导出中任务时轮询 ListExportTasks 刷新进度，运行中任务可调用 StopExportTask 停止。',
+      '任务在接收请求的实例内按 Export.MaxConcurrent 并发上限执行（默认 5），达到上限时创建任务直接返回错误并保留失败任务记录及原因；前端可在存在待处理/导出中任务时轮询 ListExportTasks 刷新进度，运行中任务可调用 StopExportTask 停止。',
       '导出文件写入 iecscope/tmp/exports/<yyyymmdd>/<fileName>（公共临时目录，不绑定 appId），与 opengtw 共用映射卷 File.RootPath；下载前调用 opengtw POST /v1/file/download-url 申请带临时票据的地址，opengtw 默认放行 iecscope/tmp/exports 公共前缀。',
       'CSV 导出速度更快；几十万行导出建议选择 CSV。文件超过 Export.FileRetention（默认 7 天）后由后台清理并置为 EXPIRED。',
     ],

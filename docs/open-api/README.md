@@ -227,7 +227,7 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 3. 通过 `iecscope.listImportTasks` 分页查询任务状态（`pending` / `running` / `succeeded` / `failed` / `stopped`）、`total`（已处理行数）、`created`、`updated`、`skipped`（重复跳过）、`ignored`（校验忽略）、`durationMs`（处理耗时毫秒）、`errorFilePath`、`sourceFilePath` 与 `errorMessage`；导入全程单遍流式处理不预统计总行数，`running` 任务每完成一批处理即刷新已处理统计。
 
 - 写入按 500 行批量 upsert、每批独立事务提交；单行格式错误或点表设备/业务类型校验失败的记录会被忽略并计入 `ignored`，问题行写入问题明细 `.xlsx`，任务返回相对路径 `errorFilePath`，前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请临时下载地址，不影响同文件其他有效行；数据库错误或文件结构/解析错误只回滚当前失败批次并终止任务，此前已提交批次的数据与统计保留并可通过重新导入同一文件幂等补齐；问题文件写入失败会使任务失败，但不会回滚已提交批次。设备按 `(station, device_id)`、点位按 `(link_id, coa, ioa)` 刷新，软删除记录会自动恢复；点表 `COA` 取值 `1~65535`，`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属场站一致（点表台账不包含从站 IP / 端口列），业务类型编码必须已配置且启用，设备ID 必须存在于同场站设备台账。
-- 管理器不限制并发导入任务数量，每个任务独立协程并行执行，不提供队列满拒绝逻辑；建议前端提示用户不要并行导入超大文件、按场站拆分文件后分批导入以降低失败影响。
+- 单实例导入并发上限由 `Import.MaxConcurrent` 控制（默认 5），达到上限时 `createImportTask` 直接返回并发已满业务错误并保留失败任务记录及原因，不排队等待；建议前端提示用户不要并行导入超大文件、按场站拆分文件后分批导入以降低失败影响。
 - 停止导入调用 `iecscope.stopImportTask`（`data.id` 为任务主键）：优先停止本实例运行中的任务，否则通过 MQTT 广播按 `id` 路由到任务所属实例并等待 ack；停止后状态为 `stopped`（用户手动停止 `errorMessage` 为 `用户手动停止任务`，服务停服收尾为 `服务停服，任务已中断`），已提交批次保留，下载临时文件与问题明细立即清理。`iecscope` 的 `MqttConfig.Broker` 为必填启动配置。
 - 导入成功后，后台异步按变更设备/点位分批调用 ieccaller `ClearPointMappingCache` 清理内存缓存并广播集群（异步执行、不阻塞任务完成，单分片独立超时，失败仅记录日志）；`iecscope` 需配置 `IecCallerConf`。
 - `iecscope` 周期扫描任务表（默认每 10 分钟），把超过 `Import.StaleAfter`（默认 24 小时）仍未闭环的 `pending` / `running` 任务标记为失败，避免实例异常退出后任务长期悬挂；不依赖实例/节点标识，适合分布式部署。
@@ -239,7 +239,7 @@ GET /v1/file/download?path=<path>&ticket=<ticket>
 
 用于把关系库中的设备表台账、点表台账异步导出为可直接回填的 XLSX/CSV 文件：
 
-1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`device` / `point`）、可选的 `format`（支持 `xlsx` / `csv`，未指定时默认 `csv`）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`、`deviceType`；`deviceType` 仅用于设备表台账导出，按 `iec_device.device_type` 精确匹配）。接口立即返回 `pending` 任务，后台由当前 `iecscope` 实例并行协程执行（不限制并发任务数量）。
+1. 调用 `POST /v1/gateway`，`method=iecscope.createExportTask`，`data` 传 `ledgerType`（`device` / `point`）、可选的 `format`（支持 `xlsx` / `csv`，未指定时默认 `csv`）与可选的 `filter`（筛选字段与 `listPoints` / `listDevices` 一致：`stationId`、`linkIds`、`deviceIds`、`pointIds`、`deviceId`、`businessType`、`pointTypes`、`keyword`、`deptCode`、`deviceType`；`deviceType` 仅用于设备表台账导出，按 `iec_device.device_type` 精确匹配）。接口立即返回 `pending` 任务，后台由当前 `iecscope` 实例按 `Export.MaxConcurrent`（默认 5）并发上限执行；达到并发上限时创建接口直接返回业务错误并保留失败任务记录及原因。
 2. 通过 `iecscope.listExportTasks` 分页查询任务状态（`pending` / `running` / `succeeded` / `failed` / `expired` / `stopped`）、`total`、`exported`、`fileSize`、`filePath`、`expiresAt`、`durationMs`（处理耗时毫秒）与 `errorMessage`；`running` 时按批刷新 `exported`，前端轮询获取进度。
 3. 导出完成后，前端使用应用凭据（应用开启签名时按 v1 协议携带 `timestamp`、`nonce` 与 `X-Sign`）调用 `POST /v1/file/download-url`，传入 `filePath`（相对路径 `iecscope/tmp/exports/<yyyymmdd>/<fileName>`，不绑定 `app_id`），再访问返回的临时下载地址；opengtw 通过 `File.SharedDownloadPrefixes`（默认包含 `iecscope/tmp/exports`、`iecscope/tmp/imports`）允许公共目录申请下载。
 
