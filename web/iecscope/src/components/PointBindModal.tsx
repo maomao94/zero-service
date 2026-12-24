@@ -281,11 +281,11 @@ export function PointBindModal(props: Props) {
         ),
     },
     {
-      title: '装置业务键',
+      title: '链路业务键',
       dataIndex: 'linkKey',
       key: 'linkKey',
       width: 130,
-      render: (text?: string) => (text ? <EllipsisText text={text} label="装置业务键" /> : '-'),
+      render: (text?: string) => (text ? <EllipsisText text={text} label="链路业务键" /> : '-'),
     },
     {
       title: '点位类型',
@@ -305,7 +305,7 @@ export function PointBindModal(props: Props) {
   const targetTitle = !target
     ? '绑定点位'
     : target.type === 'device'
-      ? `绑定点位 — ${target.deviceName || target.deviceId}（${target.deviceId}）`
+      ? `绑定点位 — ${target.deviceName || target.deviceId}${target.deviceType ? ` · ${target.deviceType}` : ''}（${target.deviceId}）`
       : `绑定点位 — ${target.name || target.code}（${target.code}）`
 
   return (
@@ -527,7 +527,7 @@ function LinkMultiPicker(props: {
       value={props.value}
       onChange={(value) => props.onChange(Array.isArray(value) ? value.map(String) : value ? [String(value)] : [])}
       mode="multiple"
-      placeholder="装置（可多选）"
+      placeholder="链路（可多选）"
       style={{ width: 200 }}
       allowClear
     />

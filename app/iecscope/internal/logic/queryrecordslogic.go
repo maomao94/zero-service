@@ -254,7 +254,7 @@ func normalizeRecordCOTs(cots []int32) ([]int32, error) {
 	return out, nil
 }
 
-// normalizeRecordLinkIDs 校验并去重装置（链路）过滤集合，校验口径与 Scope 一致。
+// normalizeRecordLinkIDs 校验并去重链路过滤集合，校验口径与 Scope 一致。
 func normalizeRecordLinkIDs(linkIDs []string) ([]string, error) {
 	if len(linkIDs) == 0 {
 		return nil, nil

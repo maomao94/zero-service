@@ -17,11 +17,11 @@ import (
 )
 
 func TestParseDeviceLedgerCSV(t *testing.T) {
-	csvText := "\ufeff场站,设备编号,设备名称,机构编码\n" +
-		"S1,D1,设备1,dept-1\n" +
+	csvText := "\ufeff场站,设备编号,设备名称,设备类型,机构编码\n" +
+		"S1,D1,设备1,一次设备,dept-1\n" +
 		"\n" +
-		"S1,D1,设备1-新,dept-2\n" +
-		"S2,D1,跨站设备,dept-3\n"
+		"S1,D1,设备1-新,一次设备,dept-2\n" +
+		"S2,D1,跨站设备,一次设备,dept-3\n"
 	rows, skipped, err := ParseDeviceLedger("设备台账.csv", []byte(csvText), 100)
 	if err != nil {
 		t.Fatalf("ParseDeviceLedger: %v", err)
@@ -38,7 +38,7 @@ func TestParseDeviceLedgerCSV(t *testing.T) {
 }
 
 func TestParseDeviceLedgerValidation(t *testing.T) {
-	csvText := "场站,设备ID,设备名称,机构编码\nS1,D1,ok,dept-1\nS1,D 2,bad,dept-1\n"
+	csvText := "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,ok,一次设备,dept-1\nS1,D 2,bad,一次设备,dept-1\n"
 	_, _, err := ParseDeviceLedger("device.csv", []byte(csvText), 100)
 	if err == nil || !strings.Contains(err.Error(), "第 3 行") {
 		t.Fatalf("err = %v, want row 3 error", err)
@@ -50,7 +50,7 @@ func TestParseDeviceLedgerValidation(t *testing.T) {
 }
 
 func TestParseDeviceLedgerAllowsEmptyDeptCode(t *testing.T) {
-	csvText := "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,\n"
+	csvText := "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,\n"
 	rows, skipped, err := ParseDeviceLedger("device.csv", []byte(csvText), 100)
 	if err != nil {
 		t.Fatalf("ParseDeviceLedger: %v", err)
@@ -64,7 +64,7 @@ func TestParseDeviceLedgerAllowsEmptyDeptCode(t *testing.T) {
 }
 
 func TestParsePointLedgerCSV(t *testing.T) {
-	header := []string{"场站", "装置业务键", "COA", "IOA", "设备ID", "点位名称", "业务类型编码", "点位类型", "允许推送", "备注", "扩展1", "扩展2", "扩展3", "扩展4", "扩展5", "机构编码"}
+	header := []string{"场站", "链路业务键", "COA", "IOA", "设备ID", "点位名称", "业务类型编码", "点位类型", "允许推送", "备注", "扩展1", "扩展2", "扩展3", "扩展4", "扩展5", "机构编码"}
 	rowA := []string{"S1", "link-1", "1", "101", "dev-1", "温度", "telemetry", "短浮点遥测", "0", "备注", "alarm", "", "", "", "", "dept-1"}
 	rowB := []string{"S1", "link-1", "1", "101", "dev-2", "温度-覆盖", "telemetry", "TYPE_INVALID", "0", "备注", "normal", "", "", "", "", "dept-2"}
 	rowC := []string{"S1", "link-1", "2", "102", "", "未分配", "", "", "1", "备注", "", "", "", "", "", "dept-3"}
@@ -115,7 +115,7 @@ func TestParsePointLedgerCSV(t *testing.T) {
 }
 
 func TestParsePointLedgerRejectsZeroCOA(t *testing.T) {
-	header := "场站,装置业务键,COA,IOA\n"
+	header := "场站,链路业务键,COA,IOA\n"
 	csvText := header + "S1,link-1,0,101\n"
 	var (
 		valid  []model.PointImportRow
@@ -140,7 +140,7 @@ func TestParsePointLedgerRejectsZeroCOA(t *testing.T) {
 }
 
 func TestScanDeviceLedgerRejectsInvalidRowAndContinues(t *testing.T) {
-	csvText := "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D 2,坏设备,dept-1\nS1,D3,设备3,dept-3\n"
+	csvText := "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\nS1,D 2,坏设备,一次设备,dept-1\nS1,D3,设备3,一次设备,dept-3\n"
 	var (
 		valid  []model.DeviceImportRow
 		issues []model.ImportIssue
@@ -161,7 +161,7 @@ func TestScanDeviceLedgerRejectsInvalidRowAndContinues(t *testing.T) {
 	if len(issues) != 1 || issues[0].RowNumber != 3 || !strings.Contains(issues[0].Reason, "设备ID") {
 		t.Fatalf("issues = %+v", issues)
 	}
-	if len(issues[0].Values) != 4 || issues[0].Values[0] != "S1" || issues[0].Values[1] != "D 2" || issues[0].Values[2] != "坏设备" {
+	if len(issues[0].Values) != 5 || issues[0].Values[0] != "S1" || issues[0].Values[1] != "D 2" || issues[0].Values[2] != "坏设备" || issues[0].Values[3] != "一次设备" {
 		t.Fatalf("issue values = %+v", issues[0].Values)
 	}
 }
@@ -170,13 +170,13 @@ func TestParseLedgerXLSXPreservesExcelRowNumber(t *testing.T) {
 	file := excelize.NewFile()
 	sheet := file.GetSheetName(0)
 	rows := [][]string{
-		{"场站", "设备ID", "设备名称", "机构编码"},
-		{"S1", "D1", "设备1", "dept-1"},
+		{"场站", "设备ID", "设备名称", "设备类型", "机构编码"},
+		{"S1", "D1", "设备1", "一次设备", "dept-1"},
 	}
 	// 第 2 行合法，第 5 行非法，中间空行应保持 Excel 实际行号。
 	_ = file.SetSheetRow(sheet, "A1", &rows[0])
 	_ = file.SetSheetRow(sheet, "A2", &rows[1])
-	_ = file.SetSheetRow(sheet, "A5", &[]any{"S1", "D 5", "坏设备", "dept-1"})
+	_ = file.SetSheetRow(sheet, "A5", &[]any{"S1", "D 5", "坏设备", "一次设备", "dept-1"})
 	var buf bytes.Buffer
 	if err := file.Write(&buf); err != nil {
 		t.Fatalf("Write xlsx: %v", err)
@@ -190,8 +190,8 @@ func TestParseLedgerXLSXPreservesExcelRowNumber(t *testing.T) {
 func TestParseLedgerXLSX(t *testing.T) {
 	data := buildTestXLSX(t, []string{
 		"设备表台账",
-		"场站\t设备ID\t设备名称\t机构编码\t允许推送",
-		"S1\tD1\t设备1\tdept-1\t是",
+		"场站\t设备ID\t设备名称\t设备类型\t机构编码\t允许推送",
+		"S1\tD1\t设备1\t一次设备\tdept-1\t是",
 	})
 	// 设备台账不包含允许推送列，仅验证标题行跳过、共享字符串与 inlineStr 混合解析。
 	rows, skipped, err := ParseDeviceLedger("设备台账.xlsx", data, 100)
@@ -217,16 +217,16 @@ func TestScanDeviceLedgerFileCSVAndXLSX(t *testing.T) {
 		return rows
 	}
 
-	utf8CSV := "\ufeff场站,设备ID,设备名称,机构编码\nS1,D1,\"设备\n多行\",\n"
+	utf8CSV := "\ufeff场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,\"设备\n多行\",一次设备,\n"
 	if err := os.WriteFile(filepath.Join(dir, "ledger"), []byte(utf8CSV), 0o644); err != nil {
 		t.Fatalf("write utf8 csv: %v", err)
 	}
 	rows := scanFile("设备台账.csv")
-	if len(rows) != 1 || rows[0].DeviceID != "D1" || rows[0].DeviceName != "设备\n多行" || rows[0].DeptCode != "" {
+	if len(rows) != 1 || rows[0].DeviceID != "D1" || rows[0].DeviceName != "设备\n多行" || rows[0].DeviceType != "一次设备" || rows[0].DeptCode != "" {
 		t.Fatalf("utf8 csv rows = %+v", rows)
 	}
 
-	gbCSV, err := simplifiedchinese.GB18030.NewEncoder().Bytes([]byte("场站,设备ID,设备名称,机构编码\nS1,D2,设备2,\n"))
+	gbCSV, err := simplifiedchinese.GB18030.NewEncoder().Bytes([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D2,设备2,一次设备,\n"))
 	if err != nil {
 		t.Fatalf("encode GB18030: %v", err)
 	}
@@ -240,8 +240,8 @@ func TestScanDeviceLedgerFileCSVAndXLSX(t *testing.T) {
 
 	xlsxData := buildTestXLSX(t, []string{
 		"设备表台账",
-		"场站\t设备ID\t设备名称\t机构编码",
-		"S1\tD3\t设备3\tdept-3",
+		"场站\t设备ID\t设备名称\t设备类型\t机构编码",
+		"S1\tD3\t设备3\t一次设备\tdept-3",
 	})
 	if err := os.WriteFile(filepath.Join(dir, "ledger"), xlsxData, 0o644); err != nil {
 		t.Fatalf("write xlsx: %v", err)
@@ -318,8 +318,8 @@ func TestFrontendLedgerTemplatesParse(t *testing.T) {
 		cols   []ledgerColumnSpec
 		fields []string
 	}{
-		{"device-ledger-template.xlsx", deviceLedgerColumns, []string{"station", "deviceId", "deviceName", "deptCode"}},
-		{"point-ledger-template.xlsx", pointLedgerColumns, []string{"station", "linkKey", "coa", "ioa", "pointName", "deviceId", "deviceName", "businessType", "pointType", "enablePush", "description", "ext1", "ext2", "ext3", "ext4", "ext5", "deptCode"}},
+		{"device-ledger-template.xlsx", deviceLedgerColumns, []string{"station", "deviceId", "deviceName", "deviceType", "deptCode"}},
+		{"point-ledger-template.xlsx", pointLedgerColumns, []string{"station", "linkKey", "coa", "ioa", "pointName", "deviceId", "businessType", "pointType", "enablePush", "description", "ext1", "ext2", "ext3", "ext4", "ext5", "deptCode"}},
 	}
 	for _, tc := range cases {
 		path := filepath.Join("..", "..", "..", "..", "web", "iecscope", "public", "templates", tc.file)
@@ -388,7 +388,7 @@ func assertTemplateRequiredMarks(t *testing.T, fileName string, data []byte, spe
 }
 
 func TestParseLedgerHeadersIgnoreRequiredMarker(t *testing.T) {
-	deviceCSV := "场站*,设备ID*,设备名称*,机构编码*\nS1,D1,设备1,dept-1\n"
+	deviceCSV := "场站*,设备ID*,设备名称*,设备类型*,机构编码*\nS1,D1,设备1,一次设备,dept-1\n"
 	deviceRows, skipped, err := ParseDeviceLedger("device.csv", []byte(deviceCSV), 100)
 	if err != nil {
 		t.Fatalf("ParseDeviceLedger with required marks: %v", err)
@@ -396,7 +396,7 @@ func TestParseLedgerHeadersIgnoreRequiredMarker(t *testing.T) {
 	if skipped != 0 || len(deviceRows) != 1 || deviceRows[0].DeviceName != "设备1" {
 		t.Fatalf("device rows=%+v skipped=%d", deviceRows, skipped)
 	}
-	pointCSV := "场站*,装置业务键*,COA*,IOA*,设备ID\nS1,link-1,1,101,dev-1\n"
+	pointCSV := "场站*,链路业务键*,COA*,IOA*,设备ID\nS1,link-1,1,101,dev-1\n"
 	pointRows, skipped, err := ParsePointLedger("point.csv", []byte(pointCSV), 100)
 	if err != nil {
 		t.Fatalf("ParsePointLedger with required marks: %v", err)
@@ -444,15 +444,15 @@ func assertPointTemplateValidations(t *testing.T, data []byte) {
 	for _, dv := range validations {
 		bySqref[dv.Sqref] = dv
 	}
-	if _, ok := bySqref["H2:H1048576"]; ok {
+	if _, ok := bySqref["G2:G1048576"]; ok {
 		t.Fatal("business type column should not have a fixed dropdown validation")
 	}
 	cases := []struct {
 		sqref string
 		want  []string
 	}{
-		{"I2:I1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}},
-		{"J2:J1048576", []string{"是", "否"}},
+		{"H2:H1048576", []string{"单点遥信", "双点遥信", "标度化遥测", "归一化遥测", "步位置", "32位状态", "短浮点遥测", "累计量", "继电保护事件", "继电保护成组启动事件", "继电保护成组输出电路", "带变位检出的成组单点"}},
+		{"I2:I1048576", []string{"是", "否"}},
 	}
 	for _, tc := range cases {
 		dv, ok := bySqref[tc.sqref]
@@ -468,11 +468,11 @@ func assertPointTemplateValidations(t *testing.T, data []byte) {
 		}
 		for _, option := range got {
 			switch tc.sqref[0] {
-			case 'I':
+			case 'H':
 				if _, err := parsePointTypeCell(option); err != nil {
 					t.Fatalf("point type option %q rejected by parser: %v", option, err)
 				}
-			case 'J':
+			case 'I':
 				if _, err := parseEnablePushCell(option); err != nil {
 					t.Fatalf("enable push option %q rejected by parser: %v", option, err)
 				}
@@ -489,4 +489,30 @@ func parseDropListFormula(formula string) []string {
 		return nil
 	}
 	return strings.Split(formula, ",")
+}
+
+func TestParsePointLedgerAcceptsLegacyLinkKeyHeader(t *testing.T) {
+	csvText := "场站,装置业务键,COA,IOA\nS1,link-1,1,101\n"
+	rows, skipped, err := ParsePointLedger("历史模板.csv", []byte(csvText), 100)
+	if err != nil {
+		t.Fatalf("ParsePointLedger legacy header: %v", err)
+	}
+	if skipped != 0 || len(rows) != 1 || rows[0].LinkKey != "link-1" {
+		t.Fatalf("rows=%d skipped=%d rows=%+v", len(rows), skipped, rows)
+	}
+}
+
+func TestParseDeviceLedgerDeviceTypeFreeText(t *testing.T) {
+	csvText := "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,保护装置-A,dept-1\n"
+	rows, skipped, err := ParseDeviceLedger("device.csv", []byte(csvText), 100)
+	if err != nil {
+		t.Fatalf("ParseDeviceLedger: %v", err)
+	}
+	if skipped != 0 || len(rows) != 1 || rows[0].DeviceType != "保护装置-A" {
+		t.Fatalf("rows=%+v skipped=%d", rows, skipped)
+	}
+	blankTypeCSV := "场站,设备ID,设备名称,设备类型,机构编码\nS1,D2,设备2,,dept-1\n"
+	if _, _, err := ParseDeviceLedger("device.csv", []byte(blankTypeCSV), 100); err == nil || !strings.Contains(err.Error(), "设备类型不能为空") {
+		t.Fatalf("blank device type err = %v, want required error", err)
+	}
 }

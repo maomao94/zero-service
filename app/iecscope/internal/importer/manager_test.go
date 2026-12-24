@@ -162,7 +162,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}
 	defer manager.Stop()
 
-	deviceSource := putFile("/device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n")
+	deviceSource := putFile("/device.csv", "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\nS1,D2,设备2,一次设备,dept-2\n")
 	deviceTask := &model.IecImportTask{
 		CreateUser:     "app_import",
 		UpdateUser:     "app_import",
@@ -194,7 +194,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}
 
 	// 更新已有设备 + 新增设备 + 重复覆盖跳过。
-	updateSource := putFile("/device-update.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1-旧,dept-1\nS1,D1,设备1-最终,dept-9\nS1,D3,设备3,dept-3\n")
+	updateSource := putFile("/device-update.csv", "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1-旧,一次设备,dept-1\nS1,D1,设备1-最终,一次设备,dept-9\nS1,D3,设备3,一次设备,dept-3\n")
 	updateTask := &model.IecImportTask{
 		CreateUser:     "app_import",
 		UpdateUser:     "app_import",
@@ -217,7 +217,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}
 
 	// 点表台账：引用已存在设备，验证 enable_push=0 与点位类型落库。
-	pointHeader := "场站,装置业务键,COA,IOA,设备ID,点位名称,业务类型编码,点位类型,允许推送,备注,扩展1,扩展2,扩展3,扩展4,扩展5,机构编码\n"
+	pointHeader := "场站,链路业务键,COA,IOA,设备ID,点位名称,业务类型编码,点位类型,允许推送,备注,扩展1,扩展2,扩展3,扩展4,扩展5,机构编码\n"
 	pointRows := "S1,link-1,1,101,D1,点位1,telemetry,7,0,备注,alarm,,,,,dept-1\n" +
 		"S1,link-1,2,102,,点位2,,,1,,,,,,,\n"
 	pointSource := putFile("/point.csv", pointHeader+pointRows)
@@ -314,7 +314,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}
 
 	// 设备表格式非法行跳过，合法行正常写入。
-	mixedSource := putFile("/device-mixed.csv", "场站,设备ID,设备名称,机构编码\nS1,D 4,坏设备,dept-1\nS1,D5,好设备,dept-1\n")
+	mixedSource := putFile("/device-mixed.csv", "场站,设备ID,设备名称,设备类型,机构编码\nS1,D 4,坏设备,一次设备,dept-1\nS1,D5,好设备,一次设备,dept-1\n")
 	mixedTask := &model.IecImportTask{
 		CreateUser:     "app_import",
 		LedgerType:     model.ImportLedgerTypeDevice,
@@ -384,9 +384,9 @@ func TestManagerArchivesSourceToMountedVolume(t *testing.T) {
 		requests.Add(1)
 		switch r.URL.Path {
 		case "/ledger/device.csv":
-			_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n"))
+			_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\n"))
 		case "/ledger/external.csv":
-			_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nEXT,D1,外部设备,dept-ext\n"))
+			_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nEXT,D1,外部设备,一次设备,dept-ext\n"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -432,7 +432,7 @@ func TestManagerArchivesSourceToMountedVolume(t *testing.T) {
 		t.Fatalf("resolve archived source: %v", err)
 	}
 	archived, err := os.ReadFile(archivedFull)
-	if err != nil || !strings.Contains(string(archived), "S1,D1,设备1,dept-1") {
+	if err != nil || !strings.Contains(string(archived), "S1,D1,设备1,一次设备,dept-1") {
 		t.Fatalf("archived content = (%q,%v)", string(archived), err)
 	}
 
@@ -486,17 +486,17 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/device.csv":
-			_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n"))
+			_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\nS1,D2,设备2,一次设备,dept-2\n"))
 		case "/point.csv":
-			_, _ = w.Write([]byte("场站,装置业务键,COA,IOA\nS1,link-1,1,101\n"))
+			_, _ = w.Write([]byte("场站,链路业务键,COA,IOA\nS1,link-1,1,101\n"))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer server.Close()
 	root := t.TempDir()
-	deviceSource := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D2,设备2,dept-2\n")
-	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,装置业务键,COA,IOA\nS1,link-1,1,101\n")
+	deviceSource := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\nS1,D2,设备2,一次设备,dept-2\n")
+	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,链路业务键,COA,IOA\nS1,link-1,1,101\n")
 	manager, err := NewManager(config.ImportConfig{
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
@@ -598,7 +598,7 @@ func TestManagerClearsCacheAsyncWithoutBlockingTaskFinish(t *testing.T) {
 	ctx := context.Background()
 	taskStore := model.NewIecImportTaskStore(db)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n"))
+		_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\n"))
 	}))
 	defer server.Close()
 	clearer := &blockingCacheClearer{
@@ -607,7 +607,7 @@ func TestManagerClearsCacheAsyncWithoutBlockingTaskFinish(t *testing.T) {
 		done:    make(chan struct{}),
 	}
 	root := t.TempDir()
-	sourcePath := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n")
+	sourcePath := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\n")
 	manager, err := NewManager(config.ImportConfig{
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
@@ -658,7 +658,7 @@ func TestManagerKeepsCommittedRowsWhenErrorFileSaveFails(t *testing.T) {
 	ctx := context.Background()
 	taskStore := model.NewIecImportTaskStore(db)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\nS1,D 2,坏设备,dept-1\n"))
+		_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\nS1,D 2,坏设备,一次设备,dept-1\n"))
 	}))
 	defer server.Close()
 	root := t.TempDir()

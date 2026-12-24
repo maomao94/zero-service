@@ -30,7 +30,7 @@ func NewListStationsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *List
 	}
 }
 
-// ListStations 从关系库装置表分页获取站点目录，点位数实时聚合点位映射表。
+// ListStations 从关系库链路表分页获取站点目录，点位数实时聚合点位映射表。
 //
 // 目录是元数据口径，不再查询时序库，也不返回活跃点位/数据量/首末时间：
 // 这些指标依赖 TDengine 全表扫描，在大量子表场景下开销不可控，已从目录接口移除。

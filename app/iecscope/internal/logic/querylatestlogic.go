@@ -29,7 +29,7 @@ func NewQueryLatestLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Query
 	}
 }
 
-// QueryLatest 在单一点位类型下按点位集合或站点/装置范围返回最新记录。
+// QueryLatest 在单一点位类型下按点位集合或站点/链路范围返回最新记录。
 func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.QueryLatestRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {

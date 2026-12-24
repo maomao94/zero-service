@@ -70,7 +70,7 @@ service IecCaller {
   rpc CreateBusinessType(CreateBusinessTypeReq) returns (CreateBusinessTypeRes);
   // 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
   rpc UpdateBusinessTypeStatus(UpdateBusinessTypeStatusReq) returns (UpdateBusinessTypeStatusRes);
-  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
+  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
   // 设备维护：创建（station + device_id 站点内唯一）
   rpc CreateDevice(CreateDeviceReq) returns (CreateDeviceRes);
@@ -427,7 +427,7 @@ message ListDevicesReq {
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
+  // 链路过滤，可选，支持多选；按点位映射表关联过滤。
   repeated string link_ids = 3 [json_name = "linkIds"];
   // 设备 ID / 设备名称模糊匹配关键字，可选。
   string keyword = 4 [json_name = "keyword"];
@@ -439,6 +439,8 @@ message ListDevicesReq {
   repeated string point_ids = 7 [json_name = "pointIds"];
   // 业务设备标识过滤，可选，支持多选，最多 100 个。
   repeated string device_ids = 8 [json_name = "deviceIds"];
+  // 设备类型过滤，可选；按 device_type 精确匹配。
+  string device_type = 9 [json_name = "deviceType"];
 }
 
 message DeviceItem {
@@ -450,6 +452,8 @@ message DeviceItem {
   string device_id = 6 [json_name = "deviceId"];
   string device_name = 7 [json_name = "deviceName"];
   int64 point_count = 8 [json_name = "pointCount"];
+  // 设备类型，业务自定义自由文本；空串表示未分类。
+  string device_type = 9 [json_name = "deviceType"];
 }
 
 // ListDevicesRes 设备下拉与设备管理分页响应。
@@ -477,6 +481,8 @@ message PbDevice {
   string device_name = 9 [json_name = "deviceName"];
   // 关联点位数，列表/详情返回时填充。
   int64 point_count = 10 [json_name = "pointCount"];
+  // 设备类型，业务自定义自由文本（如一次设备、二次装置、采集网关等）。
+  string device_type = 11 [json_name = "deviceType"];
 }
 
 message CreateDeviceReq {
@@ -484,6 +490,8 @@ message CreateDeviceReq {
   string station = 2 [json_name = "station"];
   string device_id = 3 [json_name = "deviceId"];
   string device_name = 4 [json_name = "deviceName"];
+  // 设备类型，必填；业务自定义自由文本（如一次设备、二次装置、采集网关、传感器等），最多 64 个字符。
+  string device_type = 5 [json_name = "deviceType"];
 }
 
 message CreateDeviceRes {
@@ -494,6 +502,8 @@ message UpdateDeviceReq {
   string id = 1 [json_name = "id"];
   string dept_code = 2 [json_name = "deptCode"];
   string device_name = 3 [json_name = "deviceName"];
+  // 设备类型，必填；业务自定义自由文本，最多 64 个字符。
+  string device_type = 4 [json_name = "deviceType"];
 }
 
 message UpdateDeviceRes {
@@ -523,7 +533,7 @@ message QueryDeviceByIdRes {
 message CreatePointMappingReq {
   // 业务站点标识，必填。
   string station = 1 [json_name = "station"];
-  // 装置业务键（link_key），必填；link_id 由系统自动推导，且装置需已配置。
+  // 链路业务键（link_key），必填；link_id 由系统自动推导，且链路需已配置。
   string link_key = 2 [json_name = "linkKey"];
   // 104 公共地址（COA），必填。
   int64 coa = 3 [json_name = "coa"];

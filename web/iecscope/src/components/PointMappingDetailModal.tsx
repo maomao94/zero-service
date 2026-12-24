@@ -35,9 +35,10 @@ export function PointMappingDetailModal(props: Props) {
             { key: 'pointId', label: '点位ID', children: <code>{record.pointId || '-'}</code>, span: 2 },
             { key: 'pointName', label: '点位名称', children: record.pointName || '-', span: 2 },
             { key: 'stationId', label: '场站', children: record.stationId || '-' },
-            { key: 'linkKey', label: '装置业务键', children: <code>{record.linkKey || '-'}</code> },
+            { key: 'linkKey', label: '链路业务键', children: <code>{record.linkKey || '-'}</code> },
             { key: 'deviceId', label: '设备ID', children: displayUnassigned(record.deviceId) },
             { key: 'deviceName', label: '设备名称', children: displayUnassigned(record.deviceName) },
+            { key: 'deviceType', label: '设备类型', children: record.deviceType || '-' },
             { key: 'businessType', label: '业务类型', children: bizLabel(record.businessType) },
             { key: 'pointType', label: '点位类型', children: record.pointType ? pointTypeLabel(record.pointType) : '-' },
             {

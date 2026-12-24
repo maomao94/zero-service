@@ -13,14 +13,14 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
-// GetLinkDetailLogic 装置详情查询。
+// GetLinkDetailLogic 链路详情查询。
 type GetLinkDetailLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
-// NewGetLinkDetailLogic 创建装置详情查询。
+// NewGetLinkDetailLogic 创建链路详情查询。
 func NewGetLinkDetailLogic(ctx context.Context, svcCtx *svc.ServiceContext) *GetLinkDetailLogic {
 	return &GetLinkDetailLogic{
 		ctx:    ctx,
@@ -29,8 +29,8 @@ func NewGetLinkDetailLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Get
 	}
 }
 
-// GetLinkDetail 返回单站点内指定装置的点位、设备、业务类型绑定计数（关系库元数据口径）。
-// station_id 必填且 link_key / link_id 至少传一个，查询范围始终收敛在单个装置内。
+// GetLinkDetail 返回单站点内指定链路的点位、设备、业务类型绑定计数（关系库元数据口径）。
+// station_id 必填且 link_key / link_id 至少传一个，查询范围始终收敛在单个链路内。
 func (l *GetLinkDetailLogic) GetLinkDetail(in *iecscope.GetLinkDetailReq) (*iecscope.GetLinkDetailRes, error) {
 	station := strings.TrimSpace(in.GetStationId())
 	if station == "" {
@@ -53,7 +53,7 @@ func (l *GetLinkDetailLogic) GetLinkDetail(in *iecscope.GetLinkDetailReq) (*iecs
 
 	stat, err := l.svcCtx.DevicePointMappingStore.GetLinkBindingStat(l.ctx, station, linkKey, linkID)
 	if err != nil {
-		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询装置绑定统计失败")
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询链路绑定统计失败")
 	}
 	if stat.LinkKey == "" {
 		stat.LinkKey = linkKey

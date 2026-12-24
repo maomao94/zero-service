@@ -110,7 +110,7 @@ export const modules: ModuleDefinition[] = [
   {
     id: 'iecscope',
     name: 'IEC 104 监控平台',
-    description: 'IEC 60870-5-104 站点装置点位查询、实时快照与统计分析。',
+    description: 'IEC 60870-5-104 站点链路点位查询、实时快照与统计分析。',
     source: 'web/iecscope',
     endpoint: ':8092',
     accent: '#0d9488',
@@ -185,6 +185,6 @@ export const endpoints: EndpointDefinition[] = [
     path: '/iecscope/',
     title: 'IEC 104 监控平台',
     upstream: '静态站点',
-    note: '站点装置监控与时序统计',
+    note: '站点链路监控与时序统计',
   },
 ]

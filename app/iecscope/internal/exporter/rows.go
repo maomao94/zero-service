@@ -18,9 +18,33 @@ func exportHeaders(ledgerType string) ([]string, bool) {
 	case model.ImportLedgerTypeDevice:
 		return importer.DeviceLedgerHeaders(), true
 	case model.ImportLedgerTypePoint:
-		return importer.PointLedgerHeaders(), true
+		return pointExportHeaders(), true
 	default:
 		return nil, false
+	}
+}
+
+// pointExportHeaders 点表台账导出列：在导入列基础上增加设备名称、设备类型展示列。
+func pointExportHeaders() []string {
+	return []string{
+		"场站",
+		"链路业务键",
+		"COA",
+		"IOA",
+		"点位名称",
+		"设备ID",
+		"设备名称",
+		"设备类型",
+		"业务类型编码",
+		"点位类型",
+		"允许推送",
+		"备注",
+		"扩展1",
+		"扩展2",
+		"扩展3",
+		"扩展4",
+		"扩展5",
+		"机构编码",
 	}
 }
 
@@ -29,6 +53,7 @@ func deviceExportRow(device model.IecDevice) []string {
 		device.Station,
 		device.DeviceId,
 		device.DeviceName,
+		device.DeviceType,
 		device.DeptCode,
 	}
 }
@@ -42,6 +67,7 @@ func pointExportRow(mapping model.IecDevicePointMapping) []string {
 		mapping.PointName.String,
 		mapping.DeviceId,
 		deviceNameForExport(mapping),
+		deviceTypeForExport(mapping),
 		mapping.BusinessType,
 		pointTypeExportText(mapping.PointType),
 		enablePushExportText(mapping.EnablePush),
@@ -60,6 +86,13 @@ func deviceNameForExport(mapping model.IecDevicePointMapping) string {
 		return ""
 	}
 	return strings.TrimSpace(mapping.Device.DeviceName)
+}
+
+func deviceTypeForExport(mapping model.IecDevicePointMapping) string {
+	if !mapping.HasDeviceConfigured() || mapping.Device == nil {
+		return ""
+	}
+	return strings.TrimSpace(mapping.Device.DeviceType)
 }
 
 func nullableText(value sql.NullString) string {

@@ -85,7 +85,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
             <Database size={36} strokeWidth={1.5} />
           </div>
           <h1 className="brand-title">IEC 104 监控平台</h1>
-          <p className="brand-subtitle">站点、装置、点位查询与实时监控</p>
+          <p className="brand-subtitle">站点、链路、点位查询与实时监控</p>
         </div>
 
         <Card styles={{ body: { padding: 24 } }}>

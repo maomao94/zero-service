@@ -25,7 +25,7 @@ func TestManagerArchivesImportSourceToSharedVolume(t *testing.T) {
 		}
 	})
 
-	csvContent := []byte("场站,设备ID,设备名称,机构编码\nEXT_STATION,EXT_D1,外部设备,dept-ext\n")
+	csvContent := []byte("场站,设备ID,设备名称,设备类型,机构编码\nEXT_STATION,EXT_D1,外部设备,一次设备,dept-ext\n")
 	external := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/bucket/ext-device.csv" || r.URL.Query().Get("signature") != "oss-secret" {
 			http.Error(w, "forbidden", http.StatusForbidden)

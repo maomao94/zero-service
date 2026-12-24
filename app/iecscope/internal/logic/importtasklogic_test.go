@@ -59,7 +59,7 @@ func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 			http.Error(w, "bad ticket", http.StatusForbidden)
 			return
 		}
-		_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,dept-1\n"))
+		_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\n"))
 	}))
 	defer server.Close()
 	svcCtx, store, root := newImportLogicTestContext(t)
@@ -119,7 +119,7 @@ func TestCreateImportTaskRunsAsyncWithOperator(t *testing.T) {
 
 func TestCreateImportTaskWithUserOperator(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte("场站,设备ID,设备名称,机构编码\nU1,D1,用户设备,dept-1\n"))
+		_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nU1,D1,用户设备,一次设备,dept-1\n"))
 	}))
 	defer server.Close()
 	svcCtx, store, _ := newImportLogicTestContext(t)

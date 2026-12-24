@@ -12,7 +12,7 @@ interface LinkSelectProps {
   stationId?: string
   value?: string | string[]
   onChange?: (value: string | string[]) => void
-  /** 选中装置后回传完整对象，便于展示/填充该链路的当前 IP、端口 */
+  /** 选中链路后回传完整对象，便于展示/填充该链路的当前 IP、端口 */
   onChangeLink?: (link: LinkItem | undefined) => void
   mode?: 'multiple' | 'tags'
   disabled?: boolean
@@ -25,7 +25,7 @@ interface LinkSelectProps {
 type LinkOption = DefaultOptionType & { link: LinkItem }
 
 function linkLabel(link: LinkItem) {
-  // 装置业务键是用户能看懂的稳定身份，link_id 只是由业务键派生的技术编码，仅用于接口传值。
+  // 链路业务键是用户能看懂的稳定身份，link_id 只是由业务键派生的技术编码，仅用于接口传值。
   return link.linkKey || link.linkId
 }
 
@@ -83,7 +83,7 @@ export function LinkSelect(props: LinkSelectProps) {
         pageRef.current = page
         setLinks((prev) => (reset ? loaded : [...prev, ...loaded]))
       } catch {
-        if (seq === requestSeq.current) message.error('加载装置失败')
+        if (seq === requestSeq.current) message.error('加载链路失败')
       } finally {
         if (seq === requestSeq.current) {
           loadingRef.current = false
@@ -124,7 +124,7 @@ export function LinkSelect(props: LinkSelectProps) {
     <>
       <Select
         mode={props.mode}
-        placeholder={props.placeholder || '选择装置'}
+        placeholder={props.placeholder || '选择链路'}
         value={props.value || undefined}
         onChange={handleChange}
         style={props.style || { width: 300 }}
@@ -154,11 +154,11 @@ export function LinkSelect(props: LinkSelectProps) {
           return (
             <DetailPopover
               copyText={linkLabel(link)}
-              copyLabel="装置业务键"
+              copyLabel="链路业务键"
               content={
                 <div>
-                  <div><strong>装置业务键：</strong>{link.linkKey}</div>
-                  <div><strong>装置技术标识：</strong>{link.linkId}</div>
+                  <div><strong>链路业务键：</strong>{link.linkKey}</div>
+                  <div><strong>链路技术标识：</strong>{link.linkId}</div>
                   <div><strong>所属场站：</strong>{link.stationId}</div>
                   <div><strong>从站地址：</strong>{endpoint || '暂无'}</div>
                   <div><strong>点位数：</strong>{link.pointCount}</div>

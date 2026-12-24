@@ -1,13 +1,13 @@
 import React, { useState } from 'react'
 import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, TagsOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -39,8 +39,9 @@ export function PointsPage(props: Props) {
   const [editMode, setEditMode] = useState(false)
   const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
   const [detailRecord, setDetailRecord] = useState<PointMappingItem | null>(null)
+  const [subtableRecord, setSubtableRecord] = useState<PointMappingItem | null>(null)
   const [form] = Form.useForm()
-  // 弹窗内场站是动态字段，getFieldValue 不会触发重渲染；用 useWatch 保证切换场站后设备/装置下拉同步刷新。
+  // 弹窗内场站是动态字段，getFieldValue 不会触发重渲染；用 useWatch 保证切换场站后设备/链路下拉同步刷新。
   const watchedStation = Form.useWatch('station', form)
 
   // 删除点位子表状态
@@ -74,7 +75,7 @@ export function PointsPage(props: Props) {
     if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
 
-  // 场站/装置筛选变化时只重置子筛选和页码，必须由用户点击「查询点位」再请求数据。
+  // 场站/链路筛选变化时只重置子筛选和页码，必须由用户点击「查询点位」再请求数据。
   React.useEffect(() => {
     setDeviceIds([])
     setPointIds([])
@@ -166,7 +167,7 @@ export function PointsPage(props: Props) {
   // 新增点位
   async function createPointMapping(values: any) {
     try {
-      await invoke(props.settings, 'ieccaller.createPointMapping', {
+      await invoke(props.settings, 'iecscope.createPointMapping', {
         station: values.station,
         linkKey: values.linkKey,
         coa: values.coa,
@@ -197,7 +198,7 @@ export function PointsPage(props: Props) {
   async function updatePointMapping(values: any) {
     if (!currentRecord?.id) return
     try {
-      await invoke(props.settings, 'ieccaller.updatePointMapping', {
+      await invoke(props.settings, 'iecscope.updatePointMapping', {
         id: String(currentRecord.id),
         // 整条表单提交：编辑区字段全部显式传值，留空传空串清空/恢复未分配。
         pointName: values.pointName || '',
@@ -420,7 +421,7 @@ export function PointsPage(props: Props) {
       render: (text) => text || '-',
     },
     {
-      title: '装置业务键',
+      title: '链路业务键',
       dataIndex: 'linkKey',
       key: 'linkKey',
       width: 200,
@@ -507,10 +508,19 @@ export function PointsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 190,
+      width: 220,
       fixed: 'right',
       render: (_, record) => (
         <Space size={4}>
+          <Tooltip title="子表结构与标签">
+            <Button
+              type="text"
+              aria-label="子表结构与标签"
+              size="small"
+              icon={<TagsOutlined />}
+              onClick={() => setSubtableRecord(record)}
+            />
+          </Tooltip>
           <Tooltip title="编辑">
             <Button
               type="text"
@@ -596,7 +606,7 @@ export function PointsPage(props: Props) {
               stationId={props.stationId}
               value={props.linkId}
               onChange={(val: string | string[]) => props.onLinkChange(Array.isArray(val) ? val[0] || '' : val || '')}
-              placeholder="选择装置"
+              placeholder="选择链路"
               style={{ width: 300 }}
               allowClear
             />
@@ -757,14 +767,14 @@ export function PointsPage(props: Props) {
                 <Input />
               </Form.Item>
               <Form.Item
-                label="选择装置"
+                label="选择链路"
                 name="linkId"
-                rules={[{ required: true, message: '请选择装置' }]}
+                rules={[{ required: true, message: '请选择链路' }]}
               >
                 <LinkSelect
                   settings={props.settings}
                   stationId={watchedStation}
-                  placeholder="选择装置"
+                  placeholder="选择链路"
                   allowClear
                   onChangeLink={(link) => form.setFieldValue('linkKey', link?.linkKey || '')}
                 />
@@ -793,7 +803,7 @@ export function PointsPage(props: Props) {
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px', marginBottom: 16 }}>
               <div><strong>点位ID:</strong> {currentRecord?.pointId}</div>
               <div><strong>场站:</strong> {currentRecord?.stationId}</div>
-              <div><strong>装置业务键:</strong> {currentRecord?.linkKey}</div>
+              <div><strong>链路业务键:</strong> {currentRecord?.linkKey}</div>
               <div><strong>COA:</strong> {currentRecord?.coa} / <strong>IOA:</strong> {currentRecord?.ioa}</div>
             </div>
           )}
@@ -896,6 +906,13 @@ export function PointsPage(props: Props) {
         }}
       />
 
+      {/* 点位子表结构与标签对话框 */}
+      <PointSubtableModal
+        settings={props.settings}
+        record={subtableRecord}
+        onClose={() => setSubtableRecord(null)}
+      />
+
       {/* 删除点位子表确认对话框 */}
       <DangerConfirmModal
         open={!!deleteRecord}
@@ -921,7 +938,7 @@ export function PointsPage(props: Props) {
               <div><strong>点位类型:</strong> {pointTypeLabel(deleteRecord.pointType)}</div>
               <div><strong>所属超表:</strong> {deleteStable ? <code>{deleteStable}</code> : '无法确定（点位类型未指定）'}</div>
               <div><strong>场站:</strong> {deleteRecord.stationId}</div>
-              <div><strong>装置业务键:</strong> {deleteRecord.linkKey}</div>
+              <div><strong>链路业务键:</strong> {deleteRecord.linkKey}</div>
               <div><strong>COA:</strong> {deleteRecord.coa} / <strong>IOA:</strong> {deleteRecord.ioa}</div>
             </div>
             <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
@@ -964,7 +981,7 @@ export function PointsPage(props: Props) {
               <div><strong>点位类型:</strong> {pointTypeLabel(clearRecord.pointType)}</div>
               <div><strong>所属超表:</strong> {clearStable ? <code>{clearStable}</code> : '无法确定（点位类型未指定）'}</div>
               <div><strong>场站:</strong> {clearRecord.stationId}</div>
-              <div><strong>装置业务键:</strong> {clearRecord.linkKey}</div>
+              <div><strong>链路业务键:</strong> {clearRecord.linkKey}</div>
               <div><strong>COA:</strong> {clearRecord.coa} / <strong>IOA:</strong> {clearRecord.ioa}</div>
             </div>
             <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
@@ -1005,7 +1022,7 @@ export function PointsPage(props: Props) {
               <div><strong>点位ID:</strong> {mappingDeleteRecord.pointId || '-'}</div>
               <div><strong>点位名称:</strong> {mappingDeleteRecord.pointName || '-'}</div>
               <div><strong>场站:</strong> {mappingDeleteRecord.stationId}</div>
-              <div><strong>装置业务键:</strong> {mappingDeleteRecord.linkKey}</div>
+              <div><strong>链路业务键:</strong> {mappingDeleteRecord.linkKey}</div>
               <div><strong>COA:</strong> {mappingDeleteRecord.coa} / <strong>IOA:</strong> {mappingDeleteRecord.ioa}</div>
             </div>
             <Alert

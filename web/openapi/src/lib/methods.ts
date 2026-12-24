@@ -746,6 +746,7 @@ export const METHOD_GROUPS: Record<MethodDefinition['category'], { service: stri
   'iecscope-import': { service: 'IECScope', label: '导入中心' },
   'iecscope-export': { service: 'IECScope', label: '下载中心' },
   'iecscope-ops': { service: 'IECScope', label: '存储运维（内部）' },
+  'iecscope-binding': { service: 'IECScope', label: '点位绑定与标签同步' },
   'ieccaller-control': { service: 'IECCaller', label: '104 控制指令' },
   'ieccaller-mapping': { service: 'IECCaller', label: '点位映射' },
   'ieccaller-device': { service: 'IECCaller', label: '设备维护' },

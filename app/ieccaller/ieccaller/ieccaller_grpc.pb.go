@@ -122,7 +122,7 @@ type IecCallerClient interface {
 	CreateBusinessType(ctx context.Context, in *CreateBusinessTypeReq, opts ...grpc.CallOption) (*CreateBusinessTypeRes, error)
 	// 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
 	UpdateBusinessTypeStatus(ctx context.Context, in *UpdateBusinessTypeStatusReq, opts ...grpc.CallOption) (*UpdateBusinessTypeStatusRes, error)
-	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位与关键字筛选。
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
 	// 设备维护：创建（station + device_id 站点内唯一）
 	CreateDevice(ctx context.Context, in *CreateDeviceReq, opts ...grpc.CallOption) (*CreateDeviceRes, error)
@@ -558,7 +558,7 @@ type IecCallerServer interface {
 	CreateBusinessType(context.Context, *CreateBusinessTypeReq) (*CreateBusinessTypeRes, error)
 	// 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
 	UpdateBusinessTypeStatus(context.Context, *UpdateBusinessTypeStatusReq) (*UpdateBusinessTypeStatusRes, error)
-	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位与关键字筛选。
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
 	// 设备维护：创建（station + device_id 站点内唯一）
 	CreateDevice(context.Context, *CreateDeviceReq) (*CreateDeviceRes, error)

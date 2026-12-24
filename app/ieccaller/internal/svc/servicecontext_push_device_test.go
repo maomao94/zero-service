@@ -32,12 +32,13 @@ func newDevicePushServiceContext(t *testing.T) (ServiceContext, *fakeMqttClient,
 func createTestMapping(t *testing.T, db *gormx.DB, deviceID string) {
 	t.Helper()
 	mapping := &model.IecDevicePointMapping{
-		Station:   testStationID,
-		LinkKey:   "link-1",
-		Coa:       1,
-		Ioa:       int(testIoa),
-		DeviceId:  deviceID,
-		PointType: 1,
+		Station:    testStationID,
+		LinkKey:    "link-1",
+		Coa:        1,
+		Ioa:        int(testIoa),
+		DeviceId:   deviceID,
+		PointType:  1,
+		EnablePush: 1,
 	}
 	if err := db.WithContext(context.Background()).Create(mapping).Error; err != nil {
 		t.Fatalf("create mapping: %v", err)
@@ -69,7 +70,7 @@ func TestPushASDUUnassignedDevicePushes(t *testing.T) {
 	}
 }
 
-// 装置地址变化后仍按当前 ASDU 的真实 host/port 推送，不再回写或清理点位映射缓存。
+// 链路地址变化后仍按当前 ASDU 的真实 host/port 推送，不再回写或清理点位映射缓存。
 func TestPushASDSUsesActualAddressWithoutUpdatingMapping(t *testing.T) {
 	svcCtx, fake, db := newDevicePushServiceContext(t)
 	createTestMapping(t, db, util.Unassigned)
@@ -88,7 +89,7 @@ func TestPushASDSUsesActualAddressWithoutUpdatingMapping(t *testing.T) {
 	}
 }
 
-// 点位映射的站点/装置身份与当前链路不一致：跳过推送且不输出任何通道。
+// 点位映射的站点/链路身份与当前链路不一致：跳过推送且不输出任何通道。
 func TestPushASDUSkipsWhenMappingIdentityMismatch(t *testing.T) {
 	svcCtx, fake, db := newDevicePushServiceContext(t)
 	createTestMapping(t, db, util.Unassigned)
@@ -127,7 +128,7 @@ func TestPushASDUSkipsWhenConfiguredDeviceMissing(t *testing.T) {
 	}
 }
 
-// 首次收到 ASDU 自动初始化映射时留存当前点位类型。
+// 首次收到 ASDU 自动初始化映射时留存当前点位类型，并按默认 allow push 推送。
 func TestPushASDUAutoInitMappingStoresPointType(t *testing.T) {
 	svcCtx, fake, _ := newDevicePushServiceContext(t)
 
@@ -143,8 +144,32 @@ func TestPushASDUAutoInitMappingStoresPointType(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("FindCacheOneByPointID = (%v, %v)", ok, err)
 	}
-	if query.PointType != 7 {
-		t.Fatalf("mapping PointType = %d, want 7", query.PointType)
+	if topics := fake.topics(); len(topics) == 0 {
+		t.Fatal("auto-created point should be pushed")
+	}
+	if _, ok := svcCtx.DevicePointMappingStore.GetCache(context.Background(), data.PointId); !ok {
+		t.Fatal("auto-created point should warm cache in service layer")
+	}
+	if query.PointType != 7 || query.EnablePush != 1 {
+		t.Fatalf("mapping = %+v, want PointType=7 EnablePush=1", query)
+	}
+}
+
+func TestPushASDUSkipsWhenAutoCreatePointDisabled(t *testing.T) {
+	svcCtx, fake, _ := newDevicePushServiceContext(t)
+	svcCtx.Config.AutoCreatePoint = false
+
+	data := newDeviceTestMsgBody()
+	if err := svcCtx.PushASDU(context.Background(), data, testIoa); err != nil {
+		t.Fatalf("PushASDU failed: %v", err)
+	}
+	flushMqttAsdu(svcCtx)
+
+	if topics := fake.topics(); len(topics) != 0 {
+		t.Fatalf("topics = %v, want none", topics)
+	}
+	if _, ok, err := svcCtx.DevicePointMappingStore.FindCacheOneByPointID(context.Background(), data.PointId); err != nil || ok {
+		t.Fatalf("mapping lookup = (%v, %v), want not found", ok, err)
 	}
 }
 

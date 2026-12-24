@@ -16,7 +16,7 @@ type pointRow struct {
 	PointID string `db:"point_id"`
 	// 业务站点标识。
 	StationID string `db:"station_id"`
-	// 装置（采集链路）标识。
+	// 采集链路标识。
 	LinkID string `db:"link_id"`
 	// 104 公共地址。
 	Coa any `db:"coa"`
@@ -62,7 +62,7 @@ type pointRecordRow struct {
 	PointID string `db:"point_id"`
 	// StationID 业务站点标识。
 	StationID string `db:"station_id"`
-	// LinkID 装置（采集链路）标识。
+	// LinkID 采集链路标识。
 	LinkID string `db:"link_id"`
 	// Coa 104 公共地址。
 	Coa any `db:"coa"`
@@ -196,7 +196,7 @@ type statRow struct {
 	TableName string `db:"table_name"`
 	// StationID 业务站点标识。
 	StationID string `db:"station_id"`
-	// LinkID 装置（采集链路）标识。
+	// LinkID 采集链路标识。
 	LinkID string `db:"link_id"`
 	// PointID 点位全局唯一标识。
 	PointID string `db:"point_id"`

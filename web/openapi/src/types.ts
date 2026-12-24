@@ -13,7 +13,7 @@ export interface Settings {
 
 export type MethodCategory = 'podman' | 'modbus-read' | 'modbus-write' | 'modbus-config' | 'modbus-convert'
   | 'gis-grid' | 'gis-analysis' | 'gis-fence'
-  | 'iecscope-directory' | 'iecscope-data' | 'iecscope-stats' | 'iecscope-meta' | 'iecscope-import' | 'iecscope-export' | 'iecscope-ops'
+  | 'iecscope-directory' | 'iecscope-data' | 'iecscope-stats' | 'iecscope-meta' | 'iecscope-import' | 'iecscope-export' | 'iecscope-ops' | 'iecscope-binding'
   | 'ieccaller-control' | 'ieccaller-mapping' | 'ieccaller-device' | 'ieccaller-dict'
 
 

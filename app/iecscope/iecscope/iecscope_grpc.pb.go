@@ -19,50 +19,58 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IecScope_ListStations_FullMethodName          = "/iecscope.IecScope/ListStations"
-	IecScope_GetDashboardOverview_FullMethodName  = "/iecscope.IecScope/GetDashboardOverview"
-	IecScope_ListLinks_FullMethodName             = "/iecscope.IecScope/ListLinks"
-	IecScope_GetStationDetail_FullMethodName      = "/iecscope.IecScope/GetStationDetail"
-	IecScope_GetLinkDetail_FullMethodName         = "/iecscope.IecScope/GetLinkDetail"
-	IecScope_ListPoints_FullMethodName            = "/iecscope.IecScope/ListPoints"
-	IecScope_QueryLatest_FullMethodName           = "/iecscope.IecScope/QueryLatest"
-	IecScope_QuerySeries_FullMethodName           = "/iecscope.IecScope/QuerySeries"
-	IecScope_QueryRecords_FullMethodName          = "/iecscope.IecScope/QueryRecords"
-	IecScope_QueryTypeStats_FullMethodName        = "/iecscope.IecScope/QueryTypeStats"
-	IecScope_QueryPointStats_FullMethodName       = "/iecscope.IecScope/QueryPointStats"
-	IecScope_QueryConsumption_FullMethodName      = "/iecscope.IecScope/QueryConsumption"
-	IecScope_QueryPointConsumption_FullMethodName = "/iecscope.IecScope/QueryPointConsumption"
-	IecScope_QueryAnalogStats_FullMethodName      = "/iecscope.IecScope/QueryAnalogStats"
-	IecScope_QueryPointAnalogStats_FullMethodName = "/iecscope.IecScope/QueryPointAnalogStats"
-	IecScope_QueryCountStats_FullMethodName       = "/iecscope.IecScope/QueryCountStats"
-	IecScope_QueryRaw_FullMethodName              = "/iecscope.IecScope/QueryRaw"
-	IecScope_GetDataDictionary_FullMethodName     = "/iecscope.IecScope/GetDataDictionary"
-	IecScope_ListBusinessTypes_FullMethodName     = "/iecscope.IecScope/ListBusinessTypes"
-	IecScope_ListDevices_FullMethodName           = "/iecscope.IecScope/ListDevices"
-	IecScope_CreateImportTask_FullMethodName      = "/iecscope.IecScope/CreateImportTask"
-	IecScope_ListImportTasks_FullMethodName       = "/iecscope.IecScope/ListImportTasks"
-	IecScope_CreateExportTask_FullMethodName      = "/iecscope.IecScope/CreateExportTask"
-	IecScope_ListExportTasks_FullMethodName       = "/iecscope.IecScope/ListExportTasks"
-	IecScope_ListTables_FullMethodName            = "/iecscope.IecScope/ListTables"
-	IecScope_DescribeTable_FullMethodName         = "/iecscope.IecScope/DescribeTable"
-	IecScope_GetStorageStats_FullMethodName       = "/iecscope.IecScope/GetStorageStats"
-	IecScope_ListStableStats_FullMethodName       = "/iecscope.IecScope/ListStableStats"
-	IecScope_GetStableDataMetrics_FullMethodName  = "/iecscope.IecScope/GetStableDataMetrics"
-	IecScope_GetClusterStats_FullMethodName       = "/iecscope.IecScope/GetClusterStats"
-	IecScope_GetWriteStats_FullMethodName         = "/iecscope.IecScope/GetWriteStats"
-	IecScope_GetQueryStats_FullMethodName         = "/iecscope.IecScope/GetQueryStats"
-	IecScope_ListRunningQueries_FullMethodName    = "/iecscope.IecScope/ListRunningQueries"
-	IecScope_ListStorageApps_FullMethodName       = "/iecscope.IecScope/ListStorageApps"
-	IecScope_DeletePointSubtable_FullMethodName   = "/iecscope.IecScope/DeletePointSubtable"
-	IecScope_ClearPointSubtable_FullMethodName    = "/iecscope.IecScope/ClearPointSubtable"
-	IecScope_ClearStableData_FullMethodName       = "/iecscope.IecScope/ClearStableData"
+	IecScope_ListStations_FullMethodName             = "/iecscope.IecScope/ListStations"
+	IecScope_GetDashboardOverview_FullMethodName     = "/iecscope.IecScope/GetDashboardOverview"
+	IecScope_ListLinks_FullMethodName                = "/iecscope.IecScope/ListLinks"
+	IecScope_GetStationDetail_FullMethodName         = "/iecscope.IecScope/GetStationDetail"
+	IecScope_GetLinkDetail_FullMethodName            = "/iecscope.IecScope/GetLinkDetail"
+	IecScope_ListPoints_FullMethodName               = "/iecscope.IecScope/ListPoints"
+	IecScope_CreatePointMapping_FullMethodName       = "/iecscope.IecScope/CreatePointMapping"
+	IecScope_UpdatePointMapping_FullMethodName       = "/iecscope.IecScope/UpdatePointMapping"
+	IecScope_BindDevicePoints_FullMethodName         = "/iecscope.IecScope/BindDevicePoints"
+	IecScope_UnbindDevicePoints_FullMethodName       = "/iecscope.IecScope/UnbindDevicePoints"
+	IecScope_BindBusinessTypePoints_FullMethodName   = "/iecscope.IecScope/BindBusinessTypePoints"
+	IecScope_UnbindBusinessTypePoints_FullMethodName = "/iecscope.IecScope/UnbindBusinessTypePoints"
+	IecScope_QueryLatest_FullMethodName              = "/iecscope.IecScope/QueryLatest"
+	IecScope_QuerySeries_FullMethodName              = "/iecscope.IecScope/QuerySeries"
+	IecScope_QueryRecords_FullMethodName             = "/iecscope.IecScope/QueryRecords"
+	IecScope_QueryTypeStats_FullMethodName           = "/iecscope.IecScope/QueryTypeStats"
+	IecScope_QueryPointStats_FullMethodName          = "/iecscope.IecScope/QueryPointStats"
+	IecScope_QueryConsumption_FullMethodName         = "/iecscope.IecScope/QueryConsumption"
+	IecScope_QueryPointConsumption_FullMethodName    = "/iecscope.IecScope/QueryPointConsumption"
+	IecScope_QueryAnalogStats_FullMethodName         = "/iecscope.IecScope/QueryAnalogStats"
+	IecScope_QueryPointAnalogStats_FullMethodName    = "/iecscope.IecScope/QueryPointAnalogStats"
+	IecScope_QueryCountStats_FullMethodName          = "/iecscope.IecScope/QueryCountStats"
+	IecScope_QueryRaw_FullMethodName                 = "/iecscope.IecScope/QueryRaw"
+	IecScope_GetDataDictionary_FullMethodName        = "/iecscope.IecScope/GetDataDictionary"
+	IecScope_ListBusinessTypes_FullMethodName        = "/iecscope.IecScope/ListBusinessTypes"
+	IecScope_ListDevices_FullMethodName              = "/iecscope.IecScope/ListDevices"
+	IecScope_CreateImportTask_FullMethodName         = "/iecscope.IecScope/CreateImportTask"
+	IecScope_ListImportTasks_FullMethodName          = "/iecscope.IecScope/ListImportTasks"
+	IecScope_CreateExportTask_FullMethodName         = "/iecscope.IecScope/CreateExportTask"
+	IecScope_ListExportTasks_FullMethodName          = "/iecscope.IecScope/ListExportTasks"
+	IecScope_ListTables_FullMethodName               = "/iecscope.IecScope/ListTables"
+	IecScope_DescribeTable_FullMethodName            = "/iecscope.IecScope/DescribeTable"
+	IecScope_GetStorageStats_FullMethodName          = "/iecscope.IecScope/GetStorageStats"
+	IecScope_ListStableStats_FullMethodName          = "/iecscope.IecScope/ListStableStats"
+	IecScope_GetStableDataMetrics_FullMethodName     = "/iecscope.IecScope/GetStableDataMetrics"
+	IecScope_GetClusterStats_FullMethodName          = "/iecscope.IecScope/GetClusterStats"
+	IecScope_GetWriteStats_FullMethodName            = "/iecscope.IecScope/GetWriteStats"
+	IecScope_GetQueryStats_FullMethodName            = "/iecscope.IecScope/GetQueryStats"
+	IecScope_ListRunningQueries_FullMethodName       = "/iecscope.IecScope/ListRunningQueries"
+	IecScope_ListStorageApps_FullMethodName          = "/iecscope.IecScope/ListStorageApps"
+	IecScope_DeletePointSubtable_FullMethodName      = "/iecscope.IecScope/DeletePointSubtable"
+	IecScope_ClearPointSubtable_FullMethodName       = "/iecscope.IecScope/ClearPointSubtable"
+	IecScope_ClearStableData_FullMethodName          = "/iecscope.IecScope/ClearStableData"
+	IecScope_SyncPointMappingTags_FullMethodName     = "/iecscope.IecScope/SyncPointMappingTags"
+	IecScope_DescribePointSubtable_FullMethodName    = "/iecscope.IecScope/DescribePointSubtable"
 )
 
 // IecScopeClient is the client API for IecScope service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// IecScope 面向电力动环装置系统，提供站点 / 装置（链路）/ 点位的只读查询
+// IecScope 面向电力动环装置系统，提供站点 / 链路/ 点位的只读查询
 // 与运维、能效统计能力。
 //
 // 对外通过开放网关转发：RPC 名即 method 名，按 protojson 编解码。
@@ -77,38 +85,50 @@ const (
 //   - 时长（active_window、downsample.interval、energy.interval）：
 //     Go duration 文本，如 "5m"、"1h"、"24h"。
 type IecScopeClient interface {
-	// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
+	// 站点目录：站点下的链路数与点位数（关系库元数据口径）。
 	ListStations(ctx context.Context, in *ListStationsReq, opts ...grpc.CallOption) (*ListStationsRes, error)
-	// 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+	// 大屏概览：一次返回场站/链路/点位/设备总数，以及按点位数排序的 Top N 场站。
 	GetDashboardOverview(ctx context.Context, in *GetDashboardOverviewReq, opts ...grpc.CallOption) (*GetDashboardOverviewRes, error)
-	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
+	// 链路目录：按站点列出链路及其点位数（关系库元数据口径）。
 	ListLinks(ctx context.Context, in *ListLinksReq, opts ...grpc.CallOption) (*ListLinksRes, error)
 	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
 	GetStationDetail(ctx context.Context, in *GetStationDetailReq, opts ...grpc.CallOption) (*GetStationDetailRes, error)
-	// 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	// 链路详情：链路内点位/设备/业务类型的绑定计数（关系库元数据口径）。
 	GetLinkDetail(ctx context.Context, in *GetLinkDetailReq, opts ...grpc.CallOption) (*GetLinkDetailRes, error)
 	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(ctx context.Context, in *ListPointsReq, opts ...grpc.CallOption) (*ListPointsRes, error)
-	// 实时快照：按点位集合或站点/装置范围取最新记录。
+	// 点位维护：创建点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	CreatePointMapping(ctx context.Context, in *CreatePointMappingReq, opts ...grpc.CallOption) (*CreatePointMappingRes, error)
+	// 点位维护：编辑点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	UpdatePointMapping(ctx context.Context, in *UpdatePointMappingReq, opts ...grpc.CallOption) (*UpdatePointMappingRes, error)
+	// 点位维护：批量绑定设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	BindDevicePoints(ctx context.Context, in *BindDevicePointsReq, opts ...grpc.CallOption) (*BindDevicePointsRes, error)
+	// 点位维护：批量解绑设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	UnbindDevicePoints(ctx context.Context, in *UnbindDevicePointsReq, opts ...grpc.CallOption) (*UnbindDevicePointsRes, error)
+	// 点位维护：批量绑定业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	BindBusinessTypePoints(ctx context.Context, in *BindBusinessTypePointsReq, opts ...grpc.CallOption) (*BindBusinessTypePointsRes, error)
+	// 点位维护：批量解绑业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	UnbindBusinessTypePoints(ctx context.Context, in *UnbindBusinessTypePointsReq, opts ...grpc.CallOption) (*UnbindBusinessTypePointsRes, error)
+	// 实时快照：按点位集合或站点/链路范围取最新记录。
 	QueryLatest(ctx context.Context, in *QueryLatestReq, opts ...grpc.CallOption) (*QueryLatestRes, error)
 	// 单点位曲线：原始点或窗口降采样。
 	QuerySeries(ctx context.Context, in *QuerySeriesReq, opts ...grpc.CallOption) (*QuerySeriesRes, error)
 	// 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
 	QueryRecords(ctx context.Context, in *QueryRecordsReq, opts ...grpc.CallOption) (*QueryRecordsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
-	// 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
+	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(ctx context.Context, in *QueryTypeStatsReq, opts ...grpc.CallOption) (*QueryTypeStatsRes, error)
 	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
-	// 支持按站点/装置/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
+	// 支持按站点/链路/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryPointStats(ctx context.Context, in *QueryPointStatsReq, opts ...grpc.CallOption) (*QueryPointStatsRes, error)
-	// 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
+	// 累计量统计：按站点/链路/业务设备聚合窗口内累计量差值（用电量等）；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 	QueryConsumption(ctx context.Context, in *QueryConsumptionReq, opts ...grpc.CallOption) (*QueryConsumptionRes, error)
 	// 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
 	// scope.point_ids 必填（最多 200 个），每点位每窗口一行。
 	QueryPointConsumption(ctx context.Context, in *QueryPointConsumptionReq, opts ...grpc.CallOption) (*QueryPointConsumptionRes, error)
-	// 模拟量统计：按站点/装置/业务设备聚合窗口内模拟量均值/极值/条数；
+	// 模拟量统计：按站点/链路/业务设备聚合窗口内模拟量均值/极值/条数；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 	QueryAnalogStats(ctx context.Context, in *QueryAnalogStatsReq, opts ...grpc.CallOption) (*QueryAnalogStatsRes, error)
 	// 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，
@@ -122,7 +142,7 @@ type IecScopeClient interface {
 	GetDataDictionary(ctx context.Context, in *GetDataDictionaryReq, opts ...grpc.CallOption) (*GetDataDictionaryRes, error)
 	// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
 	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
-	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位、设备 ID 与关键字筛选。
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
 	// 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
 	CreateImportTask(ctx context.Context, in *CreateImportTaskReq, opts ...grpc.CallOption) (*CreateImportTaskRes, error)
@@ -172,6 +192,13 @@ type IecScopeClient interface {
 	// 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
 	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
 	ClearStableData(ctx context.Context, in *ClearStableDataReq, opts ...grpc.CallOption) (*ClearStableDataRes, error)
+	// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
+	// tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
+	// 供前端在点位映射手工变更成功后按用户确认调用。
+	SyncPointMappingTags(ctx context.Context, in *SyncPointMappingTagsReq, opts ...grpc.CallOption) (*SyncPointMappingTagsRes, error)
+	// 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
+	// 供前端查看 TDengine 子表标签是否已同步。
+	DescribePointSubtable(ctx context.Context, in *DescribePointSubtableReq, opts ...grpc.CallOption) (*DescribePointSubtableRes, error)
 }
 
 type iecScopeClient struct {
@@ -236,6 +263,66 @@ func (c *iecScopeClient) ListPoints(ctx context.Context, in *ListPointsReq, opts
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListPointsRes)
 	err := c.cc.Invoke(ctx, IecScope_ListPoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) CreatePointMapping(ctx context.Context, in *CreatePointMappingReq, opts ...grpc.CallOption) (*CreatePointMappingRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreatePointMappingRes)
+	err := c.cc.Invoke(ctx, IecScope_CreatePointMapping_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) UpdatePointMapping(ctx context.Context, in *UpdatePointMappingReq, opts ...grpc.CallOption) (*UpdatePointMappingRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdatePointMappingRes)
+	err := c.cc.Invoke(ctx, IecScope_UpdatePointMapping_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) BindDevicePoints(ctx context.Context, in *BindDevicePointsReq, opts ...grpc.CallOption) (*BindDevicePointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BindDevicePointsRes)
+	err := c.cc.Invoke(ctx, IecScope_BindDevicePoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) UnbindDevicePoints(ctx context.Context, in *UnbindDevicePointsReq, opts ...grpc.CallOption) (*UnbindDevicePointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnbindDevicePointsRes)
+	err := c.cc.Invoke(ctx, IecScope_UnbindDevicePoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) BindBusinessTypePoints(ctx context.Context, in *BindBusinessTypePointsReq, opts ...grpc.CallOption) (*BindBusinessTypePointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BindBusinessTypePointsRes)
+	err := c.cc.Invoke(ctx, IecScope_BindBusinessTypePoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) UnbindBusinessTypePoints(ctx context.Context, in *UnbindBusinessTypePointsReq, opts ...grpc.CallOption) (*UnbindBusinessTypePointsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UnbindBusinessTypePointsRes)
+	err := c.cc.Invoke(ctx, IecScope_UnbindBusinessTypePoints_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -552,11 +639,31 @@ func (c *iecScopeClient) ClearStableData(ctx context.Context, in *ClearStableDat
 	return out, nil
 }
 
+func (c *iecScopeClient) SyncPointMappingTags(ctx context.Context, in *SyncPointMappingTagsReq, opts ...grpc.CallOption) (*SyncPointMappingTagsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SyncPointMappingTagsRes)
+	err := c.cc.Invoke(ctx, IecScope_SyncPointMappingTags_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) DescribePointSubtable(ctx context.Context, in *DescribePointSubtableReq, opts ...grpc.CallOption) (*DescribePointSubtableRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DescribePointSubtableRes)
+	err := c.cc.Invoke(ctx, IecScope_DescribePointSubtable_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // IecScopeServer is the server API for IecScope service.
 // All implementations must embed UnimplementedIecScopeServer
 // for forward compatibility.
 //
-// IecScope 面向电力动环装置系统，提供站点 / 装置（链路）/ 点位的只读查询
+// IecScope 面向电力动环装置系统，提供站点 / 链路/ 点位的只读查询
 // 与运维、能效统计能力。
 //
 // 对外通过开放网关转发：RPC 名即 method 名，按 protojson 编解码。
@@ -571,38 +678,50 @@ func (c *iecScopeClient) ClearStableData(ctx context.Context, in *ClearStableDat
 //   - 时长（active_window、downsample.interval、energy.interval）：
 //     Go duration 文本，如 "5m"、"1h"、"24h"。
 type IecScopeServer interface {
-	// 站点目录：站点下的装置数与点位数（关系库元数据口径）。
+	// 站点目录：站点下的链路数与点位数（关系库元数据口径）。
 	ListStations(context.Context, *ListStationsReq) (*ListStationsRes, error)
-	// 大屏概览：一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+	// 大屏概览：一次返回场站/链路/点位/设备总数，以及按点位数排序的 Top N 场站。
 	GetDashboardOverview(context.Context, *GetDashboardOverviewReq) (*GetDashboardOverviewRes, error)
-	// 装置目录：按站点列出链路（装置）及其点位数（关系库元数据口径）。
+	// 链路目录：按站点列出链路及其点位数（关系库元数据口径）。
 	ListLinks(context.Context, *ListLinksReq) (*ListLinksRes, error)
 	// 站点详情：站点内点位/设备/业务类型的绑定计数（关系库元数据口径）。
 	GetStationDetail(context.Context, *GetStationDetailReq) (*GetStationDetailRes, error)
-	// 装置详情：装置内点位/设备/业务类型的绑定计数（关系库元数据口径）。
+	// 链路详情：链路内点位/设备/业务类型的绑定计数（关系库元数据口径）。
 	GetLinkDetail(context.Context, *GetLinkDetailReq) (*GetLinkDetailRes, error)
 	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error)
-	// 实时快照：按点位集合或站点/装置范围取最新记录。
+	// 点位维护：创建点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	CreatePointMapping(context.Context, *CreatePointMappingReq) (*CreatePointMappingRes, error)
+	// 点位维护：编辑点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	UpdatePointMapping(context.Context, *UpdatePointMappingReq) (*UpdatePointMappingRes, error)
+	// 点位维护：批量绑定设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	BindDevicePoints(context.Context, *BindDevicePointsReq) (*BindDevicePointsRes, error)
+	// 点位维护：批量解绑设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	UnbindDevicePoints(context.Context, *UnbindDevicePointsReq) (*UnbindDevicePointsRes, error)
+	// 点位维护：批量绑定业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	BindBusinessTypePoints(context.Context, *BindBusinessTypePointsReq) (*BindBusinessTypePointsRes, error)
+	// 点位维护：批量解绑业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+	UnbindBusinessTypePoints(context.Context, *UnbindBusinessTypePointsReq) (*UnbindBusinessTypePointsRes, error)
+	// 实时快照：按点位集合或站点/链路范围取最新记录。
 	QueryLatest(context.Context, *QueryLatestReq) (*QueryLatestRes, error)
 	// 单点位曲线：原始点或窗口降采样。
 	QuerySeries(context.Context, *QuerySeriesReq) (*QuerySeriesRes, error)
 	// 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
 	QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
-	// 支持按站点/装置/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
+	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error)
 	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
-	// 支持按站点/装置/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
+	// 支持按站点/链路/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryPointStats(context.Context, *QueryPointStatsReq) (*QueryPointStatsRes, error)
-	// 累计量统计：按站点/装置/业务设备聚合窗口内累计量差值（用电量等）；
+	// 累计量统计：按站点/链路/业务设备聚合窗口内累计量差值（用电量等）；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 	QueryConsumption(context.Context, *QueryConsumptionReq) (*QueryConsumptionRes, error)
 	// 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
 	// scope.point_ids 必填（最多 200 个），每点位每窗口一行。
 	QueryPointConsumption(context.Context, *QueryPointConsumptionReq) (*QueryPointConsumptionRes, error)
-	// 模拟量统计：按站点/装置/业务设备聚合窗口内模拟量均值/极值/条数；
+	// 模拟量统计：按站点/链路/业务设备聚合窗口内模拟量均值/极值/条数；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 	QueryAnalogStats(context.Context, *QueryAnalogStatsReq) (*QueryAnalogStatsRes, error)
 	// 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，
@@ -616,7 +735,7 @@ type IecScopeServer interface {
 	GetDataDictionary(context.Context, *GetDataDictionaryReq) (*GetDataDictionaryRes, error)
 	// 业务类型字典：供前端下拉，数据来自关系库 iec_business_type。
 	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
-	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位、设备 ID 与关键字筛选。
+	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位、设备 ID 与关键字筛选。
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
 	// 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
 	CreateImportTask(context.Context, *CreateImportTaskReq) (*CreateImportTaskRes, error)
@@ -666,6 +785,13 @@ type IecScopeServer interface {
 	// 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
 	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
 	ClearStableData(context.Context, *ClearStableDataReq) (*ClearStableDataRes, error)
+	// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
+	// tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
+	// 供前端在点位映射手工变更成功后按用户确认调用。
+	SyncPointMappingTags(context.Context, *SyncPointMappingTagsReq) (*SyncPointMappingTagsRes, error)
+	// 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
+	// 供前端查看 TDengine 子表标签是否已同步。
+	DescribePointSubtable(context.Context, *DescribePointSubtableReq) (*DescribePointSubtableRes, error)
 	mustEmbedUnimplementedIecScopeServer()
 }
 
@@ -693,6 +819,24 @@ func (UnimplementedIecScopeServer) GetLinkDetail(context.Context, *GetLinkDetail
 }
 func (UnimplementedIecScopeServer) ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPoints not implemented")
+}
+func (UnimplementedIecScopeServer) CreatePointMapping(context.Context, *CreatePointMappingReq) (*CreatePointMappingRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreatePointMapping not implemented")
+}
+func (UnimplementedIecScopeServer) UpdatePointMapping(context.Context, *UpdatePointMappingReq) (*UpdatePointMappingRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdatePointMapping not implemented")
+}
+func (UnimplementedIecScopeServer) BindDevicePoints(context.Context, *BindDevicePointsReq) (*BindDevicePointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method BindDevicePoints not implemented")
+}
+func (UnimplementedIecScopeServer) UnbindDevicePoints(context.Context, *UnbindDevicePointsReq) (*UnbindDevicePointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnbindDevicePoints not implemented")
+}
+func (UnimplementedIecScopeServer) BindBusinessTypePoints(context.Context, *BindBusinessTypePointsReq) (*BindBusinessTypePointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method BindBusinessTypePoints not implemented")
+}
+func (UnimplementedIecScopeServer) UnbindBusinessTypePoints(context.Context, *UnbindBusinessTypePointsReq) (*UnbindBusinessTypePointsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method UnbindBusinessTypePoints not implemented")
 }
 func (UnimplementedIecScopeServer) QueryLatest(context.Context, *QueryLatestReq) (*QueryLatestRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryLatest not implemented")
@@ -786,6 +930,12 @@ func (UnimplementedIecScopeServer) ClearPointSubtable(context.Context, *ClearPoi
 }
 func (UnimplementedIecScopeServer) ClearStableData(context.Context, *ClearStableDataReq) (*ClearStableDataRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClearStableData not implemented")
+}
+func (UnimplementedIecScopeServer) SyncPointMappingTags(context.Context, *SyncPointMappingTagsReq) (*SyncPointMappingTagsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method SyncPointMappingTags not implemented")
+}
+func (UnimplementedIecScopeServer) DescribePointSubtable(context.Context, *DescribePointSubtableReq) (*DescribePointSubtableRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method DescribePointSubtable not implemented")
 }
 func (UnimplementedIecScopeServer) mustEmbedUnimplementedIecScopeServer() {}
 func (UnimplementedIecScopeServer) testEmbeddedByValue()                  {}
@@ -912,6 +1062,114 @@ func _IecScope_ListPoints_Handler(srv interface{}, ctx context.Context, dec func
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).ListPoints(ctx, req.(*ListPointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_CreatePointMapping_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreatePointMappingReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).CreatePointMapping(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_CreatePointMapping_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).CreatePointMapping(ctx, req.(*CreatePointMappingReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_UpdatePointMapping_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdatePointMappingReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).UpdatePointMapping(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_UpdatePointMapping_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).UpdatePointMapping(ctx, req.(*UpdatePointMappingReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_BindDevicePoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BindDevicePointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).BindDevicePoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_BindDevicePoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).BindDevicePoints(ctx, req.(*BindDevicePointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_UnbindDevicePoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnbindDevicePointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).UnbindDevicePoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_UnbindDevicePoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).UnbindDevicePoints(ctx, req.(*UnbindDevicePointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_BindBusinessTypePoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BindBusinessTypePointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).BindBusinessTypePoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_BindBusinessTypePoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).BindBusinessTypePoints(ctx, req.(*BindBusinessTypePointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_UnbindBusinessTypePoints_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UnbindBusinessTypePointsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).UnbindBusinessTypePoints(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_UnbindBusinessTypePoints_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).UnbindBusinessTypePoints(ctx, req.(*UnbindBusinessTypePointsReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1474,6 +1732,42 @@ func _IecScope_ClearStableData_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_SyncPointMappingTags_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SyncPointMappingTagsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).SyncPointMappingTags(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_SyncPointMappingTags_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).SyncPointMappingTags(ctx, req.(*SyncPointMappingTagsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_DescribePointSubtable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DescribePointSubtableReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).DescribePointSubtable(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_DescribePointSubtable_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).DescribePointSubtable(ctx, req.(*DescribePointSubtableReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // IecScope_ServiceDesc is the grpc.ServiceDesc for IecScope service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1504,6 +1798,30 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListPoints",
 			Handler:    _IecScope_ListPoints_Handler,
+		},
+		{
+			MethodName: "CreatePointMapping",
+			Handler:    _IecScope_CreatePointMapping_Handler,
+		},
+		{
+			MethodName: "UpdatePointMapping",
+			Handler:    _IecScope_UpdatePointMapping_Handler,
+		},
+		{
+			MethodName: "BindDevicePoints",
+			Handler:    _IecScope_BindDevicePoints_Handler,
+		},
+		{
+			MethodName: "UnbindDevicePoints",
+			Handler:    _IecScope_UnbindDevicePoints_Handler,
+		},
+		{
+			MethodName: "BindBusinessTypePoints",
+			Handler:    _IecScope_BindBusinessTypePoints_Handler,
+		},
+		{
+			MethodName: "UnbindBusinessTypePoints",
+			Handler:    _IecScope_UnbindBusinessTypePoints_Handler,
 		},
 		{
 			MethodName: "QueryLatest",
@@ -1628,6 +1946,14 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ClearStableData",
 			Handler:    _IecScope_ClearStableData_Handler,
+		},
+		{
+			MethodName: "SyncPointMappingTags",
+			Handler:    _IecScope_SyncPointMappingTags_Handler,
+		},
+		{
+			MethodName: "DescribePointSubtable",
+			Handler:    _IecScope_DescribePointSubtable_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

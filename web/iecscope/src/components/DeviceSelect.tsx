@@ -125,6 +125,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
                 <div>
                   <div><strong>设备ID：</strong>{d.deviceId}</div>
                   <div><strong>设备名称：</strong>{d.deviceName || '-'}</div>
+                  <div><strong>设备类型：</strong>{d.deviceType || '-'}</div>
                   <div><strong>所属站点：</strong>{d.stationId}</div>
                   <div><strong>关联点位：</strong>{d.pointCount}个</div>
                 </div>
@@ -132,7 +133,12 @@ export function DeviceSelect(props: DeviceSelectProps) {
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <div>{d.deviceId} {d.deviceName && `(${d.deviceName})`}</div>
-                <div style={{ display: 'flex', gap: '4px' }}>
+                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {d.deviceType && (
+                    <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                      {d.deviceType}
+                    </Tag>
+                  )}
                   <Tag color="green" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
                     {d.pointCount}个点位
                   </Tag>

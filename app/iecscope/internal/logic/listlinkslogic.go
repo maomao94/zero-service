@@ -13,14 +13,14 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
-// ListLinksLogic 装置目录查询。
+// ListLinksLogic 链路目录查询。
 type ListLinksLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
-// NewListLinksLogic 创建装置目录查询。
+// NewListLinksLogic 创建链路目录查询。
 func NewListLinksLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListLinksLogic {
 	return &ListLinksLogic{
 		ctx:    ctx,
@@ -29,7 +29,7 @@ func NewListLinksLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListLin
 	}
 }
 
-// ListLinks 从关系库装置表分页获取装置目录，点位数实时聚合点位映射表。
+// ListLinks 从关系库链路表分页获取链路目录，点位数实时聚合点位映射表。
 //
 // 目录是元数据口径，不再查询时序库，也不返回活跃点位/数据量/首末时间：
 // 这些指标依赖 TDengine 全表扫描，在大量子表场景下开销不可控，已从目录接口移除。
@@ -48,7 +48,7 @@ func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLin
 	}
 	links, total, err := l.svcCtx.IecLinkStore.List(l.ctx, station, linkKey, pageNum, pageSize)
 	if err != nil {
-		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询装置目录失败")
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询链路目录失败")
 	}
 	pointCountByLink := make(map[string]int64, len(links))
 	if len(links) > 0 {
@@ -58,7 +58,7 @@ func (l *ListLinksLogic) ListLinks(in *iecscope.ListLinksReq) (*iecscope.ListLin
 		}
 		pointCountRows, err := l.svcCtx.DevicePointMappingStore.ListLinkPointCounts(l.ctx, linkIDs)
 		if err != nil {
-			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询装置点位数失败")
+			return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询链路点位数失败")
 		}
 		for _, count := range pointCountRows {
 			pointCountByLink[count.LinkId] = count.PointCount

@@ -211,11 +211,11 @@ export function PointBindingDrawer(props: Props) {
         ]
       : []),
     {
-      title: '装置业务键',
+      title: '链路业务键',
       dataIndex: 'linkKey',
       key: 'linkKey',
       width: 140,
-      render: (text?: string) => (text ? <EllipsisText text={text} label="装置业务键" /> : '-'),
+      render: (text?: string) => (text ? <EllipsisText text={text} label="链路业务键" /> : '-'),
     },
     {
       title: 'COA',
@@ -318,6 +318,7 @@ export function PointBindingDrawer(props: Props) {
               >
                 <Space size={8} wrap>
                   <strong>{target.deviceName || target.deviceId}</strong>
+                  {target.deviceType ? ` · ${target.deviceType}` : ''}
                   <Tag color="blue" style={{ marginInlineEnd: 0 }}>
                     设备ID：{target.deviceId}
                   </Tag>
@@ -374,7 +375,7 @@ export function PointBindingDrawer(props: Props) {
                     setPageNum(1)
                   }}
                   mode="multiple"
-                  placeholder={resolvedStationId ? '装置（可多选）' : '装置（先选场站）'}
+                  placeholder={resolvedStationId ? '链路（可多选）' : '链路（先选场站）'}
                   style={{ width: 230 }}
                   allowClear
                 />

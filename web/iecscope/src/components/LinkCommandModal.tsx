@@ -56,9 +56,9 @@ interface Props {
   open: boolean
   settings: Settings
   def: LinkCommandDef
-  /** 装置目录入口：目标装置固定，不再选择 */
+  /** 链路目录入口：目标链路固定，不再选择 */
   link?: LinkItem
-  /** 场站入口：按场站加载装置供选择 */
+  /** 场站入口：按场站加载链路供选择 */
   stationId?: string
   onClose: () => void
   onError: (message: string) => void
@@ -71,7 +71,7 @@ const LINK_COMMAND_PAGE_SIZE = 20
 /**
  * 链路命令弹窗：测试命令 / 总召唤。
  *
- * 装置目录直接传入 link；场站概览只传 stationId，弹窗内必须先选择装置。
+ * 链路目录直接传入 link；场站概览只传 stationId，弹窗内必须先选择链路。
  * 总召唤在同一次弹窗内进入第二步确认，避免叠加两层 Modal。
  */
 export function LinkCommandModal(props: Props) {
@@ -106,13 +106,13 @@ export function LinkCommandModal(props: Props) {
       linksPageRef.current = page
       setLinksTotal(total)
       setLinks((prev) => (reset ? loaded : [...prev, ...loaded]))
-      // 单装置场站直接带出目标，省掉一次无意义的选择
+      // 单链路场站直接带出目标，省掉一次无意义的选择
       if (reset && total === 1 && loaded.length === 1) setLinkId(loaded[0].linkId)
     } catch (error) {
       if (seq !== linksRequestSeq.current) return
       const msg = error instanceof Error ? error.message : String(error)
       props.onError(msg)
-      message.error(`加载装置失败：${msg}`)
+      message.error(`加载链路失败：${msg}`)
     } finally {
       if (seq === linksRequestSeq.current) {
         linksLoadingRef.current = false
@@ -128,7 +128,7 @@ export function LinkCommandModal(props: Props) {
     setLinksTotal(0)
     linksPageRef.current = 1
     void loadLinksPage(1, true)
-    // 只在场站入口初始化一次；场站与装置入口互斥
+    // 只在场站入口初始化一次；场站与链路入口互斥
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.stationId, props.link, props.settings])
 
@@ -142,11 +142,11 @@ export function LinkCommandModal(props: Props) {
 
   function validate(): number | null {
     if (!selectedLink) {
-      message.warning('请选择要下发命令的装置')
+      message.warning('请选择要下发命令的链路')
       return null
     }
     if (!selectedLink.host) {
-      message.warning('该装置暂无可用从站地址，无法下发命令')
+      message.warning('该链路暂无可用从站地址，无法下发命令')
       return null
     }
     if (coa === null || coa < 1 || coa > 65535) {
@@ -190,7 +190,7 @@ export function LinkCommandModal(props: Props) {
   const confirmRows = selectedLink
     ? [
         { label: '场站', value: selectedLink.stationId },
-        { label: '装置', value: selectedLink.linkKey },
+        { label: '链路', value: selectedLink.linkKey },
         { label: '从站', value: `${endpointText(selectedLink)} · COA ${coa}` },
         { label: '报文', value: `${props.def.asdu} · TypeId ${props.def.typeId}` },
         { label: '限定词', value: props.def.qualifier },
@@ -233,7 +233,7 @@ export function LinkCommandModal(props: Props) {
           <div style={{ display: 'flex', gap: 12, marginBottom: 16 }}>
             <ExclamationCircleFilled style={{ color: 'var(--warn)', fontSize: 20, marginTop: 2 }} />
             <div>
-              <div style={{ fontSize: 15, fontWeight: 600 }}>确认向该装置下发总召唤？</div>
+              <div style={{ fontSize: 15, fontWeight: 600 }}>确认向该链路下发总召唤？</div>
               <div style={{ marginTop: 2, color: 'var(--text-3)', fontSize: 13 }}>{props.def.detail}</div>
             </div>
           </div>
@@ -271,14 +271,14 @@ export function LinkCommandModal(props: Props) {
             items={[
               { key: 'station', label: '场站', children: selectedLink?.stationId ?? props.stationId ?? '-' },
               props.link
-                ? { key: 'link', label: '装置', children: props.link.linkKey }
+                ? { key: 'link', label: '链路', children: props.link.linkKey }
                 : {
                     key: 'link',
-                    label: '装置',
+                    label: '链路',
                     children: (
                       <Select
                         style={{ width: '100%' }}
-                        placeholder="选择要下发命令的装置"
+                        placeholder="选择要下发命令的链路"
                         value={linkId || undefined}
                         loading={linksLoading}
                         showSearch={{
@@ -289,7 +289,7 @@ export function LinkCommandModal(props: Props) {
                         }}
                         onChange={(value: string) => setLinkId(value)}
                         onPopupScroll={handlePopupScroll}
-                        notFoundContent={linksLoading ? '加载中…' : '该场站暂无装置'}
+                        notFoundContent={linksLoading ? '加载中…' : '该场站暂无链路'}
                         options={links.map((link) => ({
                           value: link.linkId,
                           label: `${link.linkKey} · ${endpointText(link)}`,
@@ -300,7 +300,7 @@ export function LinkCommandModal(props: Props) {
               {
                 key: 'target',
                 label: '目标从站',
-                children: selectedLink ? endpointText(selectedLink) : '请先选择装置',
+                children: selectedLink ? endpointText(selectedLink) : '请先选择链路',
               },
               {
                 key: 'coa',

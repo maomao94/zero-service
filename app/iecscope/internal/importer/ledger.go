@@ -24,17 +24,17 @@ var deviceLedgerColumns = []ledgerColumnSpec{
 	{field: "station", display: "场站", required: true, aliases: []string{"场站", "站点", "station", "stationId", "station_id"}},
 	{field: "deviceId", display: "设备ID", required: true, aliases: []string{"设备ID", "设备编号", "deviceId", "device_id"}},
 	{field: "deviceName", display: "设备名称", required: true, aliases: []string{"设备名称", "设备名", "deviceName", "device_name"}},
+	{field: "deviceType", display: "设备类型", required: true, aliases: []string{"设备类型", "设备类别", "设备分类", "deviceType", "device_type"}},
 	{field: "deptCode", display: "机构编码", aliases: []string{"机构编码", "机构代码", "deptCode", "dept_code"}},
 }
 
 var pointLedgerColumns = []ledgerColumnSpec{
 	{field: "station", display: "场站", required: true, aliases: []string{"场站", "站点", "station", "stationId", "station_id"}},
-	{field: "linkKey", display: "装置业务键", required: true, aliases: []string{"装置业务键", "链路业务键", "装置键", "linkKey", "link_key"}},
+	{field: "linkKey", display: "链路业务键", required: true, aliases: []string{"链路业务键", "装置业务键", "链路键", "装置键", "linkKey", "link_key"}},
 	{field: "coa", display: "COA", required: true, aliases: []string{"COA", "公共地址", "coa"}},
 	{field: "ioa", display: "IOA", required: true, aliases: []string{"IOA", "信息对象地址", "ioa"}},
 	{field: "pointName", display: "点位名称", aliases: []string{"点位名称", "点位名", "pointName", "point_name"}},
 	{field: "deviceId", display: "设备ID", aliases: []string{"设备ID", "设备编号", "deviceId", "device_id"}},
-	{field: "deviceName", display: "设备名称", aliases: []string{"设备名称", "设备名", "deviceName", "device_name"}},
 	{field: "businessType", display: "业务类型编码", aliases: []string{"业务类型编码", "业务类型", "businessType", "business_type"}},
 	{field: "pointType", display: "点位类型", aliases: []string{"点位类型", "pointType", "point_type"}},
 	{field: "enablePush", display: "允许推送", aliases: []string{"允许推送", "enablePush", "enable_push"}},
@@ -202,6 +202,14 @@ func parseDeviceLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (mode
 	station := strings.TrimSpace(cellValue(sheetRow, headers, "station"))
 	deviceID := strings.TrimSpace(cellValue(sheetRow, headers, "deviceId"))
 	deviceName := strings.TrimSpace(cellValue(sheetRow, headers, "deviceName"))
+	deviceTypeRaw := strings.TrimSpace(cellValue(sheetRow, headers, "deviceType"))
+	if deviceTypeRaw == "" {
+		return model.DeviceImportRow{}, rowError(rowNumber, "设备类型不能为空")
+	}
+	deviceType, err := util.NormalizeDeviceType(deviceTypeRaw)
+	if err != nil {
+		return model.DeviceImportRow{}, rowError(rowNumber, "%v", err)
+	}
 	deptCode := strings.TrimSpace(cellValue(sheetRow, headers, "deptCode"))
 
 	if err := validateTopicCell(rowNumber, "场站", station, util.StationMaxBytes); err != nil {
@@ -231,6 +239,7 @@ func parseDeviceLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (mode
 		Station:    station,
 		DeviceID:   deviceID,
 		DeviceName: deviceName,
+		DeviceType: deviceType,
 		DeptCode:   deptCode,
 	}, nil
 }
@@ -256,14 +265,14 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 		return model.PointImportRow{}, err
 	}
 	if linkKey == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "装置业务键不能为空")
+		return model.PointImportRow{}, rowError(rowNumber, "链路业务键不能为空")
 	}
 	if !util.ValidLinkKey(linkKey) {
-		return model.PointImportRow{}, rowError(rowNumber, "装置业务键仅允许 1~%d 位字母、数字、下划线或连字符", util.LinkKeyMaxBytes)
+		return model.PointImportRow{}, rowError(rowNumber, "链路业务键仅允许 1~%d 位字母、数字、下划线或连字符", util.LinkKeyMaxBytes)
 	}
 	linkID := util.LinkIDFromKey(linkKey)
 	if linkID == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "装置业务键不合法")
+		return model.PointImportRow{}, rowError(rowNumber, "链路业务键不合法")
 	}
 	coa, err := parseRequiredInt(cellValue(sheetRow, headers, "coa"), "COA")
 	if err != nil {
@@ -281,7 +290,7 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 	}
 	pointID := util.PointID(linkID, uint32(coa), int64(ioa))
 	if pointID == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "无法生成 pointId，请检查装置业务键、COA 与 IOA")
+		return model.PointImportRow{}, rowError(rowNumber, "无法生成 pointId，请检查链路业务键、COA 与 IOA")
 	}
 
 	if deviceID == "" {
@@ -366,7 +375,7 @@ func DeviceLedgerHeaders() []string {
 	return ledgerColumnDisplays(deviceLedgerColumns)
 }
 
-// PointLedgerHeaders 返回点表台账模板列头（导入/导出共用）。
+// PointLedgerHeaders 返回点表台账导入模板列头（导出列单独由导出模块定义）。
 func PointLedgerHeaders() []string {
 	return ledgerColumnDisplays(pointLedgerColumns)
 }

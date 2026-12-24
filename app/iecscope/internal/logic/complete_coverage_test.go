@@ -58,7 +58,7 @@ func TestCompleteCoverage(t *testing.T) {
 		t.Logf("✓ 站点过滤: %s", targetStation)
 	})
 
-	// 3. ListLinks - 装置目录
+	// 3. ListLinks - 链路目录
 	t.Run("ListLinks", func(t *testing.T) {
 		stations, _ := NewListStationsLogic(ctx, svcCtx).ListStations(&iecscope.ListStationsReq{})
 		if len(stations.GetItems()) == 0 {
@@ -73,24 +73,24 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Fatalf("ListLinks failed: %v", err)
 		}
 		if len(links.GetItems()) == 0 {
-			t.Skip("站点下没有装置")
+			t.Skip("站点下没有链路")
 		}
 		for _, link := range links.GetItems() {
 			if link.GetLinkKey() == "" || link.GetLinkId() == "" {
-				t.Fatal("装置 key/id 为空")
+				t.Fatal("链路 key/id 为空")
 			}
 			if link.GetStationId() != stationID {
-				t.Fatalf("装置站点 ID 不匹配: want %s, got %s", stationID, link.GetStationId())
+				t.Fatalf("链路站点 ID 不匹配: want %s, got %s", stationID, link.GetStationId())
 			}
 		}
-		t.Logf("✓ 装置数: %d", len(links.GetItems()))
+		t.Logf("✓ 链路数: %d", len(links.GetItems()))
 	})
 
 	// 4. ListLinks - 按 link_key 精确过滤
 	t.Run("ListLinks_Filter", func(t *testing.T) {
 		allLinks, _ := NewListLinksLogic(ctx, svcCtx).ListLinks(&iecscope.ListLinksReq{})
 		if len(allLinks.GetItems()) == 0 {
-			t.Skip("无装置数据")
+			t.Skip("无链路数据")
 		}
 		targetLinkKey := allLinks.GetItems()[0].GetLinkKey()
 
@@ -101,12 +101,12 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Fatalf("ListLinks(filter) failed: %v", err)
 		}
 		if len(filtered.GetItems()) != 1 {
-			t.Fatalf("过滤后应只有 1 个装置，实际 %d", len(filtered.GetItems()))
+			t.Fatalf("过滤后应只有 1 个链路，实际 %d", len(filtered.GetItems()))
 		}
 		if filtered.GetItems()[0].GetLinkKey() != targetLinkKey {
 			t.Fatal("过滤结果不匹配")
 		}
-		t.Logf("✓ 装置过滤: %s", targetLinkKey)
+		t.Logf("✓ 链路过滤: %s", targetLinkKey)
 	})
 
 	// 5. ListPoints - 点位管理（关键字搜索、设备过滤、业务类型过滤）
@@ -170,7 +170,7 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Logf("✓ 设备过滤 '%s': %d 条", deviceID, filtered.GetTotal())
 		}
 
-		// 装置（链路）多选过滤
+		// 链路多选过滤
 		if len(points.GetItems()) > 0 && points.GetItems()[0].GetLinkId() != "" {
 			linkID := points.GetItems()[0].GetLinkId()
 
@@ -183,14 +183,14 @@ func TestCompleteCoverage(t *testing.T) {
 				t.Fatalf("ListPoints(link_ids) failed: %v", err)
 			}
 			if len(filtered.GetItems()) == 0 {
-				t.Fatal("装置过滤后无结果")
+				t.Fatal("链路过滤后无结果")
 			}
 			for _, point := range filtered.GetItems() {
 				if point.GetLinkId() != linkID {
-					t.Fatalf("装置过滤失败: want %s, got %s", linkID, point.GetLinkId())
+					t.Fatalf("链路过滤失败: want %s, got %s", linkID, point.GetLinkId())
 				}
 			}
-			t.Logf("✓ 装置过滤 '%s': %d 条", linkID, filtered.GetTotal())
+			t.Logf("✓ 链路过滤 '%s': %d 条", linkID, filtered.GetTotal())
 		}
 
 		// 业务类型过滤
@@ -323,7 +323,7 @@ func TestCompleteCoverage(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ListDevices(link_ids) failed: %v", err)
 			}
-			t.Logf("✓ 按装置过滤设备: %d 条", filtered.GetTotal())
+			t.Logf("✓ 按链路过滤设备: %d 条", filtered.GetTotal())
 		}
 
 		// 按 point_ids 过滤（只返回包含这些点位的设备）
