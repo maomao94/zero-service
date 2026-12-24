@@ -147,6 +147,26 @@ import { PointType } from '@/types'
 
 ---
 
+---
+
+### 7. PointSubtableModal - 点位子表结构与标签
+```tsx
+import { PointSubtableModal } from '@/components'
+
+<PointSubtableModal
+  settings={settings}
+  record={subtableRecord}
+  onClose={() => setSubtableRecord(null)}
+/>
+```
+
+**特性：**
+- 调用 `iecscope.describePointSubtable`，按点位类型推导所属超表并读取 TDengine 子表存在性、标签当前值与 CREATE TABLE DDL
+- 将 `tag_device_id` / `tag_business_type` 与关系库当前映射值对比，区分「已同步 / 未同步」
+- 子表尚未落库时提示首次写入会自动建表
+
+---
+
 ## 统一特性
 
 所有组件均支持：
