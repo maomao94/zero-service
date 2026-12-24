@@ -291,6 +291,7 @@ export interface PointMappingItem {
   ioa: number
   deviceId: string
   deviceName: string
+  deviceType?: string
   pointName: string
   businessType: string
   pointType: PointType

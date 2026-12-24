@@ -24,11 +24,17 @@ func TestListPointsReturnsExtFields(t *testing.T) {
 	svcCtx := &svc.ServiceContext{DevicePointMappingStore: store}
 	ctx := context.Background()
 
+	if _, err := model.NewIecDeviceStore(db).Create(ctx, &model.IecDevice{
+		Station: "S1", DeviceId: "dev-1", DeviceName: "设备1", DeviceType: "一次设备",
+	}); err != nil {
+		t.Fatalf("create device: %v", err)
+	}
 	if _, err := store.Create(ctx, &model.IecDevicePointMapping{
 		Station:     "S1",
 		LinkKey:     "link-1",
 		Coa:         1,
 		Ioa:         1,
+		DeviceId:    "dev-1",
 		PointName:   model.NullableString("点位1"),
 		Description: sql.NullString{String: "备注", Valid: true},
 		Ext1:        sql.NullString{String: "1", Valid: true},
@@ -52,6 +58,9 @@ func TestListPointsReturnsExtFields(t *testing.T) {
 		t.Fatalf("items len = %d, want 1", len(res.GetItems()))
 	}
 	item := res.GetItems()[0]
+	if item.GetDeviceType() != "一次设备" {
+		t.Fatalf("device_type = %q, want 一次设备", item.GetDeviceType())
+	}
 	if item.GetExt1() != "1" || item.GetExt2() != "2" || item.GetExt3() != "3" ||
 		item.GetExt4() != "4" || item.GetExt5() != "5" {
 		t.Fatalf("ext fields = (%q,%q,%q,%q,%q), want (1,2,3,4,5)",

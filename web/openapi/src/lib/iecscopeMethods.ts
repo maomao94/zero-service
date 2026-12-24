@@ -195,7 +195,8 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('pageNum', 'int64', '页码，从 1 开始'),
     ],
     [
-      field('items', 'PointMappingItem[]', '当前页映射行；每行包含 pointType 点位类型'),
+      field('items', 'PointMappingItem[]', '当前页映射行；每行包含 pointType 点位类型与 deviceType 所属设备类型'),
+      field('items[].deviceType', 'string', '所属设备类型，来自 iec_device.device_type'),
       field('total', 'int64', '满足条件的总条数'),
       field('pageNum', 'int64', '当前页码'),
       field('pageSize', 'int64', '每页条数'),

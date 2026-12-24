@@ -372,7 +372,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段；从站 `host` / `port` 属于链路表 `iec_link`，不在点位映射响应中返回。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段；`device_type` 来自 `iec_device.device_type`，设备未配置或未分类时为空；从站 `host` / `port` 属于链路表 `iec_link`，不在点位映射响应中返回。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
 - `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；

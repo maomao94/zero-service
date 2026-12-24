@@ -1927,6 +1927,8 @@ message PointMappingItem {
   string ext4 = 23 [json_name = "ext4"];
   // 扩展字段5，来自点位映射表 ext_5。
   string ext5 = 24 [json_name = "ext5"];
+  // 所属业务设备类型，来自 iec_device.device_type；设备未配置或未分类时为空。
+  string device_type = 25 [json_name = "deviceType"];
 }
 
 // ListTablesReq 超表目录请求。

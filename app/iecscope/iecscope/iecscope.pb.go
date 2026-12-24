@@ -9181,7 +9181,9 @@ type PointMappingItem struct {
 	// 扩展字段4，来自点位映射表 ext_4。
 	Ext4 string `protobuf:"bytes,23,opt,name=ext4,proto3" json:"ext4,omitempty"`
 	// 扩展字段5，来自点位映射表 ext_5。
-	Ext5          string `protobuf:"bytes,24,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	Ext5 string `protobuf:"bytes,24,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	// 所属业务设备类型，来自 iec_device.device_type；设备未配置或未分类时为空。
+	DeviceType    string `protobuf:"bytes,25,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9380,6 +9382,13 @@ func (x *PointMappingItem) GetExt4() string {
 func (x *PointMappingItem) GetExt5() string {
 	if x != nil {
 		return x.Ext5
+	}
+	return ""
+}
+
+func (x *PointMappingItem) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
 	}
 	return ""
 }
@@ -13473,7 +13482,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x05items\x18\x01 \x03(\v2\x18.iecscope.ExportTaskItemR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x19\n" +
 	"\bpage_num\x18\x03 \x01(\x03R\apageNum\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xb2\x05\n" +
+	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xd3\x05\n" +
 	"\x10PointMappingItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcreate_time\x18\x02 \x01(\tR\n" +
@@ -13508,7 +13517,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04ext2\x18\x15 \x01(\tR\x04ext2\x12\x12\n" +
 	"\x04ext3\x18\x16 \x01(\tR\x04ext3\x12\x12\n" +
 	"\x04ext4\x18\x17 \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\x18 \x01(\tR\x04ext5\")\n" +
+	"\x04ext5\x18\x18 \x01(\tR\x04ext5\x12\x1f\n" +
+	"\vdevice_type\x18\x19 \x01(\tR\n" +
+	"deviceType\")\n" +
 	"\rListTablesReq\x12\x18\n" +
 	"\akeyword\x18\x01 \x01(\tR\akeyword\"[\n" +
 	"\rListTablesRes\x12\x1a\n" +
