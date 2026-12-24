@@ -17,7 +17,7 @@
 | 概念 | 字段 | 是否必有 | 说明 |
 | --- | --- | --- | --- |
 | 站点 | `station_id` | 是 | 业务站点，例如 `330KV` |
-| 链路 | `link_id` | 是 | 采集链路，一条链路对应一台动环装置/规约设备 |
+| 链路 | `link_id` | 是 | 采集链路，一条链路对应一台从站/规约设备 |
 | 点位 | `point_id` | 是 | 全局唯一，格式 `<linkId>_<coa>_<ioa>`（明文十进制） |
 | 业务设备 | `device_id` | 是（TAG） | 点位映射维护；未配置时为 `__unassigned__` |
 | 业务类型 | `business_type` | 是（TAG） | 业务类型编码；未配置时为 `__unassigned__` |
@@ -149,6 +149,10 @@
 | `GetStationDetail` | 单站点点位/设备/业务类型绑定计数 | 站点详情 |
 | `GetLinkDetail` | 单链路点位/设备/业务类型绑定计数 | 链路详情 |
 | `ListPoints` | 某个站/链路/设备下的点位映射（关系库口径） | 点位选择、组态、点位管理 |
+| `CreatePointMapping` / `UpdatePointMapping` | 创建 / 编辑点位映射（代理 ieccaller 并同步已落库子表标签） | 点位管理、点位新增/编辑 |
+| `BindDevicePoints` / `UnbindDevicePoints` | 批量绑定 / 解绑点位所属设备（并同步标签） | 设备管理、批量绑定 |
+| `BindBusinessTypePoints` / `UnbindBusinessTypePoints` | 批量绑定 / 解绑点位所属业务类型（并同步标签） | 业务类型管理、批量绑定 |
+| `SyncPointMappingTags` / `DescribePointSubtable` | 手动同步点位映射标签 / 查看子表结构与标签当前值 | 点位管理、标签排查 |
 | `QueryLatest` | 一批点位或一个链路当前最新值 | 实时监视、链路快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
 | `QueryRecords` | 按点位类型查询单/多点位原始记录明细 | 排查、审计、回放 |
@@ -409,6 +413,26 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 ```
 
 分页总数使用同一组 `WHERE` 条件执行 `COUNT(*)`。`id` 为 UUID v7，倒序等价于按创建时间倒序。
+
+### 4.4 点位映射维护接口
+
+点位新增/编辑、批量绑定/解绑设备、批量绑定/解绑业务类型统一由 `iecscope` 代理 `ieccaller` 落关系库；写库成功后自动调用本地 `PointTagSyncer` 刷新该点位已落库 TDengine 子表的 `tag_device_id` / `tag_business_type`，响应返回 `synced`（成功刷新标签的已存在子表数）与 `skipped`（未落库、映射不存在或类型未知而跳过的点位数）。标签同步失败只记录 error 日志，不回滚已提交的关系库映射；前端无需在写入后再触发一次同步。未落库或类型未知的点位跳过；台账批量导入不自动触发标签同步，必要时使用 §10.3 的 `SyncPointMappingTags` 手动重试/批量同步。
+
+| 接口 | 请求要点 | 说明 |
+| --- | --- | --- |
+| `CreatePointMapping` | `station`、`linkKey`、`coa`（1~65535）、`ioa`（0~16777215）必填；`deviceId`、`pointName`、`businessType`、`enablePush`（前端必传 0/1）、`description`、`deptCode`、`ext1`~`ext5` 可选 | 按 `(link_id, coa, ioa)` 创建映射，`link_id` / `point_id` 自动推导；`linkKey` 必须在链路表 `iec_link` 中存在且归属同场站；`deviceId` 非 `__unassigned__` 时必须在同场站设备表中存在，`businessType` 非 `__unassigned__` 时必须已配置且启用 |
+| `UpdatePointMapping` | `id` 必填；整条表单提交 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5`；`enablePush` 不传保持原值 | 留空字段清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`；`deviceId` / `businessType` 非未分配时分别校验同场站设备存在、业务类型已配置且启用；停推用 `enablePush=0` |
+| `BindDevicePoints` | `station`、`deviceId`、`pointIds`（最多 200 个） | 仅未绑定设备的点位可绑定，点位与设备必须属于同一场站；更新 `device_id` 并同步标签 |
+| `UnbindDevicePoints` | `station`、`deviceId`、`pointIds`（最多 200 个） | 需全部当前绑定到该设备；解绑后 `device_id` 恢复 `__unassigned__` |
+| `BindBusinessTypePoints` | `station`、`businessType`、`pointIds`（最多 200 个） | 仅未绑定业务类型的点位可绑定；业务类型必须已配置且启用 |
+| `UnbindBusinessTypePoints` | `station`、`businessType`、`pointIds`（最多 200 个） | 需全部当前绑定到该业务类型；解绑后 `business_type` 恢复 `__unassigned__` |
+
+```json
+// CreatePointMapping / UpdatePointMapping 响应
+{"pointId": "h1jaznsxoz9hrdxfpc8h_1_2000", "synced": 1, "skipped": 0}
+```
+
+批量绑定/解绑返回 `synced` / `skipped`；未落库、类型未知或子表不存在时计入 `skipped`。
 
 ## 5. 实时数据
 
@@ -1139,14 +1163,7 @@ INTERVAL(1n);
 - 点位未落库过数据时不会出现在时序查询与统计中，但会出现在 `ListPoints` 点位映射目录；未配置 `device_id` 的点位仍然正常返回；
 - 控制方向（`C_*`）不落库，接口不提供控制数据查询。
 
-## 13. 与其他文档的关系
-
-- 协议字段与消息体：见 [消息对接](./iec104-message.md)；
-- 品质描述、状态值、地址规则：见 [附录与数据消费](./iec104-reference.md)；
-- 能效字段与边界：见 [能效统计详解](./iecscope-queryenergy.md)；
-- 服务部署与端口：见 [数采平台](./iec104.md)。
-
-## 导入中心接口
+## 13. 导入中心接口
 
 ### CreateImportTask / ListImportTasks / StopImportTask
 
@@ -1206,7 +1223,7 @@ INTERVAL(1n);
 - 同文件内重复业务键（设备表 `场站 + 设备ID`、点表 `link_id + COA + IOA`）保留最后一行，其余行计入 `skipped`，不写入问题明细。
 - 文件结构错误（非 `.xlsx`/`.csv`、XLSX 损坏、前 10 个非空行内找不到有效表头或缺少必填列、没有有效数据行、超过 `Import.MaxRows`、CSV 格式或编码无法识别）、问题明细文件写入/保存失败或数据库写入失败会使任务失败，不生成问题明细文件；无论数据库错误还是文件结构/解析错误，都只回滚当前失败批次，此前已提交批次的数据与统计保留，可通过重新导入同一文件幂等补齐。
 
-## 下载中心接口
+## 14. 下载中心接口
 
 ### CreateExportTask / ListExportTasks / StopExportTask
 
@@ -1221,3 +1238,10 @@ INTERVAL(1n);
 - 停止导出：调用 `StopExportTask`（`id` 为任务主键），优先停止本实例任务；任务不在本实例时通过 MQTT 广播 `iecscope.StopExportTask` 按 `id` 路由到所属实例并等待 ack。停止后任务状态置为 `stopped`，用户手动停止时 `error_message` 为 `用户手动停止任务`，服务停服收尾时为 `服务停服，任务已中断`；立即删除正在写入的临时导出文件，不生成可下载文件，`file_path`/`file_size`/`expires_at` 置空。
 - `Export.StaleAfter` 默认 24 小时、`Export.SweepInterval` 默认 10 分钟：周期扫描把超时未闭环任务置为失败，并清理超过 `Export.FileRetention`（默认 7 天）的导出文件，将任务置为 `expired`。
 - 关系库表 `iec_export_task` 在开发/测试模式启动时由 GORM 自动建表；生产部署前需先按模型创建该表。
+
+## 15. 与其他文档的关系
+
+- 协议字段与消息体：见 [消息对接](./iec104-message.md)；
+- 品质描述、状态值、地址规则：见 [附录与数据消费](./iec104-reference.md)；
+- 能效字段与边界：见 [能效统计详解](./iecscope-queryenergy.md)；
+- 服务部署与端口：见 [数采平台](./iec104.md)。
