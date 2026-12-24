@@ -2352,18 +2352,20 @@ message CreatePointMappingReq {
   string point_name = 6 [json_name = "pointName"];
   // 业务类型编码，可选（为空时自动设置为 __unassigned__）。
   string business_type = 7 [json_name = "businessType"];
+  // 点位类型；必填，必须为监视方向点位类型（1~12）。
+  int32 point_type = 8 [json_name = "pointType"];
   // 是否允许推送：0=不允许，1=允许（前端必传）。
-  int32 enable_push = 8 [json_name = "enablePush"];
+  int32 enable_push = 9 [json_name = "enablePush"];
   // 备注，可选。
-  string description = 9 [json_name = "description"];
+  string description = 10 [json_name = "description"];
   // 机构代码，可选。
-  string dept_code = 10 [json_name = "deptCode"];
+  string dept_code = 11 [json_name = "deptCode"];
   // 扩展字段 1-5，可选。
-  string ext1 = 11 [json_name = "ext1"];
-  string ext2 = 12 [json_name = "ext2"];
-  string ext3 = 13 [json_name = "ext3"];
-  string ext4 = 14 [json_name = "ext4"];
-  string ext5 = 15 [json_name = "ext5"];
+  string ext1 = 12 [json_name = "ext1"];
+  string ext2 = 13 [json_name = "ext2"];
+  string ext3 = 14 [json_name = "ext3"];
+  string ext4 = 15 [json_name = "ext4"];
+  string ext5 = 16 [json_name = "ext5"];
 }
 
 // CreatePointMappingRes 创建点位映射响应。
@@ -2386,16 +2388,18 @@ message UpdatePointMappingReq {
   string point_name = 3 [json_name = "pointName"];
   // 业务类型编码；整条表单提交，为空时恢复 __unassigned__。
   string business_type = 4 [json_name = "businessType"];
+  // 点位类型；整条表单提交，必填，必须为监视方向点位类型（1~12）。
+  int32 point_type = 5 [json_name = "pointType"];
   // 是否允许推送：0=不允许，1=允许（为空时保持原值）。
-  optional int32 enable_push = 5 [json_name = "enablePush"];
+  optional int32 enable_push = 6 [json_name = "enablePush"];
   // 备注；整条表单提交，为空时清空。
-  string description = 6 [json_name = "description"];
+  string description = 7 [json_name = "description"];
   // 扩展字段 1-5；整条表单提交，为空时清空。
-  string ext1 = 7 [json_name = "ext1"];
-  string ext2 = 8 [json_name = "ext2"];
-  string ext3 = 9 [json_name = "ext3"];
-  string ext4 = 10 [json_name = "ext4"];
-  string ext5 = 11 [json_name = "ext5"];
+  string ext1 = 8 [json_name = "ext1"];
+  string ext2 = 9 [json_name = "ext2"];
+  string ext3 = 10 [json_name = "ext3"];
+  string ext4 = 11 [json_name = "ext4"];
+  string ext5 = 12 [json_name = "ext5"];
 }
 
 // UpdatePointMappingRes 更新点位映射响应。

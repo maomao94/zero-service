@@ -36,7 +36,7 @@ var pointLedgerColumns = []ledgerColumnSpec{
 	{field: "pointName", display: "点位名称", aliases: []string{"点位名称", "点位名", "pointName", "point_name"}},
 	{field: "deviceId", display: "设备ID", aliases: []string{"设备ID", "设备编号", "deviceId", "device_id"}},
 	{field: "businessType", display: "业务类型编码", aliases: []string{"业务类型编码", "业务类型", "businessType", "business_type"}},
-	{field: "pointType", display: "点位类型", aliases: []string{"点位类型", "pointType", "point_type"}},
+	{field: "pointType", display: "点位类型", required: true, aliases: []string{"点位类型", "pointType", "point_type"}},
 	{field: "enablePush", display: "允许推送", aliases: []string{"允许推送", "enablePush", "enable_push"}},
 	{field: "description", display: "备注", aliases: []string{"备注", "description"}},
 	{field: "ext1", display: "扩展1", aliases: []string{"扩展1", "ext1", "ext_1"}},
@@ -511,7 +511,7 @@ func parseRequiredInt(raw, field string) (int, error) {
 func parsePointTypeCell(raw string) (int, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
-		return 0, nil
+		return 0, fmt.Errorf("点位类型不能为空")
 	}
 	if value, err := strconv.Atoi(raw); err == nil {
 		if value >= 1 && value <= 12 {

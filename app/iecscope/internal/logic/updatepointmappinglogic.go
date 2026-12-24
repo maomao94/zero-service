@@ -44,6 +44,7 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *iecscope.UpdatePointMap
 		Ext3:         in.GetExt3(),
 		Ext4:         in.GetExt4(),
 		Ext5:         in.GetExt5(),
+		PointType:    in.GetPointType(),
 	})
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_RPC, err, "更新点位映射失败")

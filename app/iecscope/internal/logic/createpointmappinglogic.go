@@ -40,6 +40,7 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *iecscope.CreatePointMap
 		DeviceId:     in.GetDeviceId(),
 		PointName:    in.GetPointName(),
 		BusinessType: in.GetBusinessType(),
+		PointType:    in.GetPointType(),
 		EnablePush:   in.GetEnablePush(),
 		Description:  in.GetDescription(),
 		DeptCode:     in.GetDeptCode(),

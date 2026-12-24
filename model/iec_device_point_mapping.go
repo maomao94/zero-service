@@ -848,7 +848,7 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 
 	// 只允许更新指定字段
 	allowedFields := map[string]bool{
-		"device_id": true, "business_type": true, "point_name": true, "enable_push": true, "description": true,
+		"device_id": true, "business_type": true, "point_type": true, "point_name": true, "enable_push": true, "description": true,
 		"ext_1": true, "ext_2": true, "ext_3": true, "ext_4": true, "ext_5": true, "update_user": true,
 	}
 	filtered := make(map[string]any)

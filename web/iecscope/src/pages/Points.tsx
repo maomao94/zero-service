@@ -7,7 +7,7 @@ import type { Settings } from '../lib/api'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -175,6 +175,7 @@ export function PointsPage(props: Props) {
         pointName: values.pointName?.trim() || undefined,
         deviceId: values.deviceId || undefined,
         businessType: values.businessType || undefined,
+        pointType: values.pointType,
         enablePush: values.enablePush,
         description: values.description || undefined,
         deptCode: values.deptCode || undefined,
@@ -204,6 +205,7 @@ export function PointsPage(props: Props) {
         pointName: values.pointName || '',
         deviceId: values.deviceId || '',
         businessType: values.businessType || '',
+        pointType: values.pointType,
         enablePush: values.enablePush,
         description: values.description || '',
         ext1: values.ext1 || '',
@@ -372,6 +374,7 @@ export function PointsPage(props: Props) {
       pointName: record.pointName || '',
       deviceId: record.deviceId === UNASSIGNED_CODE ? '' : record.deviceId,
       businessType: record.businessType === UNASSIGNED_CODE ? '' : record.businessType,
+      pointType: record.pointType || undefined,
       enablePush: record.enablePush,
       description: record.description,
       ext1: record.ext1 || '',
@@ -835,6 +838,14 @@ export function PointsPage(props: Props) {
               placeholder="选择业务类型或留空"
               allowClear
             />
+          </Form.Item>
+          <Form.Item
+            label="点位类型"
+            name="pointType"
+            rules={[{ required: true, message: '请选择点位类型' }]}
+            tooltip="用于定位时序库超表与推送类型校验；填写错误时采集侧会跳过推送并打印错误日志"
+          >
+            <PointTypeSelect style={{ width: '100%' }} placeholder="选择点位类型" />
           </Form.Item>
           <Form.Item
             label="是否允许推送"

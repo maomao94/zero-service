@@ -60,11 +60,13 @@ func TestUpdatePointMappingProxiesIecCallerAndSyncsTags(t *testing.T) {
 		Id:           "id-1",
 		DeviceId:     "D1",
 		BusinessType: "telemetry",
+		PointType:    2,
 	})
 	if err != nil {
 		t.Fatalf("UpdatePointMapping: %v", err)
 	}
-	if caller.updateReq.GetId() != "id-1" || caller.updateReq.GetDeviceId() != "D1" || caller.updateReq.GetBusinessType() != "telemetry" {
+	if caller.updateReq.GetId() != "id-1" || caller.updateReq.GetDeviceId() != "D1" ||
+		caller.updateReq.GetBusinessType() != "telemetry" || caller.updateReq.GetPointType() != 2 {
 		t.Fatalf("forwarded request = %+v", caller.updateReq)
 	}
 	if res.GetPointId() != pointID || res.GetSynced() != 1 || res.GetSkipped() != 0 {

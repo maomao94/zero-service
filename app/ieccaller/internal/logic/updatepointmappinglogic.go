@@ -7,6 +7,7 @@ import (
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/errx"
+	"zero-service/common/iec104/asdutype"
 	"zero-service/common/iec104/util"
 	"zero-service/third_party/extproto"
 
@@ -88,6 +89,12 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 	updates["ext_3"] = strings.TrimSpace(in.GetExt3())
 	updates["ext_4"] = strings.TrimSpace(in.GetExt4())
 	updates["ext_5"] = strings.TrimSpace(in.GetExt5())
+	// 点位类型为必填项，仅接受监视方向类型，人工填写错误时采集侧会跳过推送并打印错误日志。
+	pointType := int(in.GetPointType())
+	if !asdutype.IsMonitoring(asdutype.DataType(pointType)) {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "pointType 必须为监视方向点位类型（1~12）")
+	}
+	updates["point_type"] = pointType
 	// 更新人取自调用上下文（用户或开放平台应用），不接受客户端入参。
 	if updateUser := currentOperator(l.ctx); updateUser != "" {
 		updates["update_user"] = updateUser

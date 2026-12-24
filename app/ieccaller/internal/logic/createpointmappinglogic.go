@@ -8,6 +8,7 @@ import (
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/errx"
+	"zero-service/common/iec104/asdutype"
 	"zero-service/common/iec104/util"
 	"zero-service/model"
 	"zero-service/third_party/extproto"
@@ -74,6 +75,12 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		return nil, err
 	}
 
+	// 点位类型为必填项，仅接受监视方向类型。
+	pointType := int(in.GetPointType())
+	if !asdutype.IsMonitoring(asdutype.DataType(pointType)) {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "pointType 必须为监视方向点位类型（1~12）")
+	}
+
 	// 验证设备是否属于对应场站（禁止跨站绑定）
 	if deviceID != util.Unassigned {
 		devices, err := l.svcCtx.IecDeviceStore.FindByStationDeviceIDs(l.ctx, station, []string{deviceID})
@@ -111,6 +118,7 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		Ioa:          int(ioa),
 		DeviceId:     deviceID,
 		BusinessType: businessType,
+		PointType:    pointType,
 		PointName:    model.NullableString(strings.TrimSpace(in.GetPointName())),
 		EnablePush:   int(in.GetEnablePush()), // 直接使用用户传入的值，前端必传
 		Description:  sql.NullString{String: strings.TrimSpace(in.GetDescription()), Valid: in.GetDescription() != ""},
