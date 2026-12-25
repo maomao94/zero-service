@@ -34,6 +34,9 @@ func Open(dsn string, opts ...Option) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	if gl, ok := gormDB.Logger.(*gormLogger); ok {
+		gormDB.Logger = gl.withDriver(string(GetDatabaseTypeFromDialector(gormDB)))
+	}
 
 	if options.rawDB == nil {
 		sqlDB, err := gormDB.DB()
