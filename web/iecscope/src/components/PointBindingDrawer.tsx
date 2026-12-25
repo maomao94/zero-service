@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Drawer, Input, Modal, Popconfirm, Space, Tag, Tooltip, message } from 'antd'
-import { DeleteOutlined, EyeOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DeleteOutlined, EyeOutlined, PlusOutlined, ReloadOutlined, SyncOutlined, TagsOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import { formatDisplayTime } from '../lib/format'
@@ -11,6 +11,7 @@ import {
   unbindPointsFromTarget,
 } from '../lib/pointBinding'
 import type { PointBindTarget } from '../lib/pointBinding'
+import { syncPointMappingTags } from '../lib/pointTagSync'
 import type { PointMappingItem } from '../types'
 import { pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -20,6 +21,7 @@ import { StationSelect } from './StationSelect'
 import { LinkSelect } from './LinkSelect'
 import { PointBindModal } from './PointBindModal'
 import { PointMappingDetailModal } from './PointMappingDetailModal'
+import { PointSubtableModal } from './PointSubtableModal'
 
 interface Props {
   settings: Settings
@@ -47,9 +49,11 @@ export function PointBindingDrawer(props: Props) {
   const [loading, setLoading] = useState(false)
   const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([])
   const [unbinding, setUnbinding] = useState(false)
+  const [syncingTags, setSyncingTags] = useState(false)
   const [bindModalOpen, setBindModalOpen] = useState(false)
   const [refreshTick, setRefreshTick] = useState(0)
   const [pointDetailRecord, setPointDetailRecord] = useState<PointMappingItem | null>(null)
+  const [subtableRecord, setSubtableRecord] = useState<PointMappingItem | null>(null)
   const requestSeq = useRef(0)
 
   const linkIdsKey = linkIds.join(',')
@@ -65,6 +69,7 @@ export function PointBindingDrawer(props: Props) {
     setPageSize(20)
     setSelectedRowKeys([])
     setPointDetailRecord(null)
+    setSubtableRecord(null)
   }, [open, targetKey])
 
   useEffect(() => {
@@ -165,6 +170,34 @@ export function PointBindingDrawer(props: Props) {
     })
   }
 
+  // 批量同步勾选点位已落库 TDengine 子表的设备与业务类型标签；未落库或类型未知的点位跳过。
+  function batchSyncTags() {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请先选择要同步标签的点位')
+      return
+    }
+    const pointIds = selectedRowKeys.map(String)
+    Modal.confirm({
+      title: '确认同步时序标签',
+      content: `将按关系库当前映射刷新所选 ${pointIds.length} 个点位已落库 TDengine 子表的设备与业务类型标签；未落库或点位类型未知的点位会自动跳过。`,
+      okText: '同步标签',
+      cancelText: '取消',
+      onOk: async () => {
+        setSyncingTags(true)
+        try {
+          const res = await syncPointMappingTags(settings, pointIds)
+          message.success(`时序标签同步完成：更新 ${res.synced} 个，跳过 ${res.skipped} 个`)
+          setSelectedRowKeys([])
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          message.error(`时序标签同步失败: ${msg}`)
+        } finally {
+          setSyncingTags(false)
+        }
+      },
+    })
+  }
+
   function handleSearch(value: string) {
     setSearchInput(value)
     setKeyword(value.trim())
@@ -259,10 +292,19 @@ export function PointBindingDrawer(props: Props) {
     {
       title: '操作',
       key: 'actions',
-      width: 110,
+      width: 150,
       fixed: 'right',
       render: (_, record) => (
         <Space size={2}>
+          <Tooltip title="子表结构与标签">
+            <Button
+              type="text"
+              size="small"
+              aria-label="子表结构与标签"
+              icon={<TagsOutlined />}
+              onClick={() => setSubtableRecord(record)}
+            />
+          </Tooltip>
           <Tooltip title="点位详情">
             <Button
               type="text"
@@ -412,6 +454,16 @@ export function PointBindingDrawer(props: Props) {
                 >
                   批量解绑 ({selectedRowKeys.length})
                 </Button>
+                <Tooltip title="按关系库当前映射刷新勾选点位已落库 TDengine 子表的设备与业务类型标签">
+                  <Button
+                    icon={<SyncOutlined />}
+                    disabled={selectedRowKeys.length === 0}
+                    loading={syncingTags}
+                    onClick={batchSyncTags}
+                  >
+                    批量同步标签 ({selectedRowKeys.length})
+                  </Button>
+                </Tooltip>
                 <Tooltip title={isBusinessType && !stationFilter ? '请先选择场站，只支持在当前场站内绑定点位' : undefined}>
                   <Button
                     type="primary"
@@ -486,6 +538,12 @@ export function PointBindingDrawer(props: Props) {
         record={pointDetailRecord}
         onClose={() => setPointDetailRecord(null)}
         businessTypeLabel={businessTypeLabel}
+      />
+
+      <PointSubtableModal
+        settings={settings}
+        record={subtableRecord}
+        onClose={() => setSubtableRecord(null)}
       />
     </>
   )
