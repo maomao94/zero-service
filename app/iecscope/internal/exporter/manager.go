@@ -12,6 +12,7 @@ import (
 
 	"zero-service/app/iecscope/internal/config"
 	"zero-service/common/carbonx"
+	"zero-service/common/exportx"
 	"zero-service/common/filex"
 	"zero-service/common/taskx"
 	"zero-service/model"
@@ -306,7 +307,7 @@ type exportRun struct {
 	relPath  string
 	fullPath string
 	tmpPath  string
-	writer   ledgerFileWriter
+	writer   exportx.Writer
 	progress *progressUpdater
 }
 
@@ -327,6 +328,10 @@ func (r *exportRun) execute() model.ExportTaskResult {
 	}
 	if result, ok := r.prepareFile(); !ok {
 		return result
+	}
+	defer r.writer.Close()
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(r.total, 0)
 	}
 	r.progress = newProgressUpdater(r.m.store, r.task.Id)
 	defer r.progress.Close()
@@ -410,7 +415,7 @@ func (r *exportRun) prepareFile() (model.ExportTaskResult, bool) {
 	}
 	// 临时文件保留目标扩展名，excelize SaveAs 会按扩展名校验格式。
 	tmpPath := filepath.Join(filepath.Dir(fullPath), "."+r.task.Id+".tmp."+r.format)
-	writer, err := newLedgerFileWriter(r.format, tmpPath, r.headers)
+	writer, err := exportx.NewWriter(r.format, tmpPath, r.headers)
 	if err != nil {
 		logx.WithContext(r.ctx).Errorf("init export writer failed: %v", err)
 		return r.failedResult("初始化导出文件失败"), false
@@ -419,10 +424,6 @@ func (r *exportRun) prepareFile() (model.ExportTaskResult, bool) {
 	r.fullPath = fullPath
 	r.tmpPath = tmpPath
 	r.writer = writer
-	if r.ctx.Err() != nil {
-		writer.Abort()
-		return r.stoppedResult(r.total, 0), false
-	}
 	return model.ExportTaskResult{}, true
 }
 
@@ -435,7 +436,6 @@ func (r *exportRun) writeRows() (model.ExportTaskResult, bool) {
 		streamErr = r.m.mappingStore.StreamExport(r.ctx, r.filter, r.m.batchSize(), r.writePointBatch)
 	}
 	if streamErr != nil {
-		r.writer.Abort()
 		if r.ctx.Err() != nil {
 			return r.stoppedResult(r.total, r.exported), false
 		}
@@ -451,7 +451,6 @@ func (r *exportRun) writeRows() (model.ExportTaskResult, bool) {
 		}
 	}
 	if r.ctx.Err() != nil {
-		r.writer.Abort()
 		return r.stoppedResult(r.total, r.exported), false
 	}
 	return model.ExportTaskResult{}, true
@@ -462,7 +461,7 @@ func (r *exportRun) writeDeviceBatch(rows []model.IecDevice) error {
 		if err := r.ctx.Err(); err != nil {
 			return err
 		}
-		if err := r.writer.WriteRow(deviceExportRow(row)); err != nil {
+		if err := r.writer.Write(deviceExportRow(row)); err != nil {
 			return fmt.Errorf("%w: %v", errExportWriteRow, err)
 		}
 	}
@@ -474,7 +473,7 @@ func (r *exportRun) writePointBatch(rows []model.IecDevicePointMapping) error {
 		if err := r.ctx.Err(); err != nil {
 			return err
 		}
-		if err := r.writer.WriteRow(pointExportRow(row)); err != nil {
+		if err := r.writer.Write(pointExportRow(row)); err != nil {
 			return fmt.Errorf("%w: %v", errExportWriteRow, err)
 		}
 	}
@@ -493,18 +492,15 @@ func (r *exportRun) recordExported(count int64) error {
 func (r *exportRun) completeFile() model.ExportTaskResult {
 	if err := r.writer.Complete(); err != nil {
 		if r.ctx.Err() != nil {
-			r.writer.Abort()
 			return r.stoppedResult(r.total, r.exported)
 		}
 		logx.WithContext(r.ctx).Errorf("complete export file failed: %v", err)
 		return r.failedResult("写入导出文件失败，请稍后重试或联系管理员")
 	}
 	if r.ctx.Err() != nil {
-		r.writer.Abort()
 		return r.stoppedResult(r.total, r.exported)
 	}
 	if err := os.Rename(r.tmpPath, r.fullPath); err != nil {
-		_ = os.Remove(r.tmpPath)
 		if r.ctx.Err() != nil {
 			return r.stoppedResult(r.total, r.exported)
 		}
@@ -564,12 +560,14 @@ func (m *Manager) batchSize() int {
 }
 
 // progressUpdater 异步合并并持久化任务进度，避免进度写入阻塞导出主流程。
+// 后台协程由 done 通道控制生命周期，Close 负责通知退出并等待最终进度落库。
 type progressUpdater struct {
 	store  *model.IecExportTaskStore
 	taskID string
 
 	mu     sync.Mutex
 	latest *model.ExportProgress
+	closed bool
 	wake   chan struct{}
 	done   chan struct{}
 	wg     sync.WaitGroup
@@ -589,6 +587,10 @@ func newProgressUpdater(store *model.IecExportTaskStore, taskID string) *progres
 
 func (u *progressUpdater) Report(progress model.ExportProgress) {
 	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
 	u.latest = &progress
 	u.mu.Unlock()
 	select {
@@ -598,6 +600,13 @@ func (u *progressUpdater) Report(progress model.ExportProgress) {
 }
 
 func (u *progressUpdater) Close() {
+	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
+	u.closed = true
+	u.mu.Unlock()
 	close(u.done)
 	u.wg.Wait()
 }
@@ -605,6 +614,12 @@ func (u *progressUpdater) Close() {
 func (u *progressUpdater) loop() {
 	defer u.wg.Done()
 	for {
+		select {
+		case <-u.done:
+			u.flushLatest()
+			return
+		default:
+		}
 		select {
 		case <-u.done:
 			u.flushLatest()

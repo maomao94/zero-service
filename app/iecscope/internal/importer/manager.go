@@ -9,7 +9,9 @@ import (
 
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/iecscope/internal/config"
+	"zero-service/common/gormx"
 	"zero-service/common/iec104/util"
+	"zero-service/common/importx"
 	"zero-service/common/taskx"
 	"zero-service/model"
 
@@ -41,8 +43,7 @@ type Manager struct {
 	cfg          config.ImportConfig
 	rootPath     string
 	store        *model.IecImportTaskStore
-	deviceStore  *model.IecDeviceStore
-	mappingStore *model.DevicePointMappingStore
+	importStore  *importStore
 	downloader   *Downloader
 	cacheClearer PointMappingCacheClearer
 
@@ -61,11 +62,10 @@ func NewManager(
 	cfg config.ImportConfig,
 	rootPath string,
 	store *model.IecImportTaskStore,
-	deviceStore *model.IecDeviceStore,
-	mappingStore *model.DevicePointMappingStore,
+	db *gormx.DB,
 	cacheClearer PointMappingCacheClearer,
 ) (*Manager, error) {
-	if store == nil || deviceStore == nil || mappingStore == nil {
+	if store == nil || db == nil {
 		return nil, errors.New("导入中心依赖未初始化")
 	}
 	downloader, err := NewDownloader(cfg)
@@ -77,8 +77,7 @@ func NewManager(
 		cfg:          cfg,
 		rootPath:     rootPath,
 		store:        store,
-		deviceStore:  deviceStore,
-		mappingStore: mappingStore,
+		importStore:  newImportStore(db),
 		downloader:   downloader,
 		cacheClearer: cacheClearer,
 		cacheQueue:   make(chan cacheClearJob, cacheClearQueueSize),
@@ -293,11 +292,11 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 
 func (r *importRun) execute() model.ImportTaskResult {
 	if r.ctx.Err() != nil {
-		return r.stoppedResult(model.ImportProgress{})
+		return r.stoppedResult(importx.Progress{})
 	}
 	sourceFilePath, sourceErrMessage := r.m.prepareLedgerSourceFile(r.ctx, r.task)
 	if r.ctx.Err() != nil {
-		return r.stoppedResult(model.ImportProgress{})
+		return r.stoppedResult(importx.Progress{})
 	}
 	if sourceErrMessage != "" {
 		return r.failedResult(sourceErrMessage)
@@ -310,13 +309,13 @@ func (r *importRun) execute() model.ImportTaskResult {
 	if err != nil {
 		logx.WithContext(r.ctx).Errorf("init import error file failed: %v", err)
 		if r.ctx.Err() != nil {
-			return r.stoppedResult(model.ImportProgress{})
+			return r.stoppedResult(importx.Progress{})
 		}
 		return r.failedResult("初始化问题明细文件失败")
 	}
 	r.errorFile = errorFile
 
-	callbacks := model.ImportCallbacks{
+	callbacks := importx.Callbacks{
 		OnIssue:        r.writeIssue,
 		OnProgress:     r.progress.Report,
 		OnBeforeCommit: r.completeErrorFile,
@@ -332,12 +331,12 @@ func (r *importRun) execute() model.ImportTaskResult {
 	}
 }
 
-func (r *importRun) importDevices(callbacks model.ImportCallbacks) model.ImportTaskResult {
+func (r *importRun) importDevices(callbacks importx.Callbacks) model.ImportTaskResult {
 	deviceCache := make(map[string]*ieccaller.DeviceInfo)
-	stats, importErr := r.m.deviceStore.ImportDevicesStream(r.ctx, r.operator,
-		func(emit func(model.DeviceImportRow) error, reject func(model.ImportIssue) error) error {
+	stats, importErr := r.m.importStore.importDevicesStream(r.ctx, r.operator,
+		func(emit func(DeviceImportRow) error, reject func(importx.Issue) error) error {
 			return ScanDeviceLedgerFile(r.task.FileName, r.sourceFilePath, r.maxRows,
-				func(row model.DeviceImportRow) error {
+				func(row DeviceImportRow) error {
 					if err := r.ctx.Err(); err != nil {
 						return err
 					}
@@ -347,7 +346,7 @@ func (r *importRun) importDevices(callbacks model.ImportCallbacks) model.ImportT
 					}
 					return emit(row)
 				},
-				func(issue model.ImportIssue) error {
+				func(issue importx.Issue) error {
 					if err := r.ctx.Err(); err != nil {
 						return err
 					}
@@ -369,12 +368,12 @@ func (r *importRun) importDevices(callbacks model.ImportCallbacks) model.ImportT
 	return r.successResult(stats, nil, deviceInfos)
 }
 
-func (r *importRun) importPointMappings(callbacks model.ImportCallbacks) model.ImportTaskResult {
+func (r *importRun) importPointMappings(callbacks importx.Callbacks) model.ImportTaskResult {
 	pointCache := make(map[string]struct{})
-	stats, importErr := r.m.mappingStore.ImportPointMappingsStream(r.ctx, r.operator,
-		func(emit func(model.PointImportRow) error, reject func(model.ImportIssue) error) error {
+	stats, importErr := r.m.importStore.importPointMappingsStream(r.ctx, r.operator,
+		func(emit func(PointImportRow) error, reject func(importx.Issue) error) error {
 			return ScanPointLedgerFile(r.task.FileName, r.sourceFilePath, r.maxRows,
-				func(row model.PointImportRow) error {
+				func(row PointImportRow) error {
 					if err := r.ctx.Err(); err != nil {
 						return err
 					}
@@ -387,7 +386,7 @@ func (r *importRun) importPointMappings(callbacks model.ImportCallbacks) model.I
 					}
 					return emit(row)
 				},
-				func(issue model.ImportIssue) error {
+				func(issue importx.Issue) error {
 					if err := r.ctx.Err(); err != nil {
 						return err
 					}
@@ -409,7 +408,7 @@ func (r *importRun) importPointMappings(callbacks model.ImportCallbacks) model.I
 	return r.successResult(stats, pointKeys, nil)
 }
 
-func (r *importRun) writeIssue(issue model.ImportIssue) error {
+func (r *importRun) writeIssue(issue importx.Issue) error {
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
@@ -440,10 +439,10 @@ func (r *importRun) baseResult() model.ImportTaskResult {
 }
 
 func (r *importRun) failedResult(message string) model.ImportTaskResult {
-	return r.failedResultWithStats(model.ImportProgress{}, message)
+	return r.failedResultWithStats(importx.Progress{}, message)
 }
 
-func (r *importRun) failedResultWithStats(stats model.ImportProgress, message string) model.ImportTaskResult {
+func (r *importRun) failedResultWithStats(stats importx.Progress, message string) model.ImportTaskResult {
 	result := r.baseResult()
 	result.Status = model.ImportTaskStatusFailed
 	result.ErrorMessage = truncateErrorMessage(message)
@@ -451,7 +450,7 @@ func (r *importRun) failedResultWithStats(stats model.ImportProgress, message st
 	return result
 }
 
-func (r *importRun) stoppedResult(stats model.ImportProgress) model.ImportTaskResult {
+func (r *importRun) stoppedResult(stats importx.Progress) model.ImportTaskResult {
 	result := r.baseResult()
 	result.Status = model.ImportTaskStatusStopped
 	result.ErrorMessage = r.m.stopMessage(r.ctx)
@@ -459,7 +458,7 @@ func (r *importRun) stoppedResult(stats model.ImportProgress) model.ImportTaskRe
 	return result
 }
 
-func (r *importRun) successResult(stats model.ImportProgress, pointKeys []string, deviceInfos []*ieccaller.DeviceInfo) model.ImportTaskResult {
+func (r *importRun) successResult(stats importx.Progress, pointKeys []string, deviceInfos []*ieccaller.DeviceInfo) model.ImportTaskResult {
 	r.m.enqueueCacheClear(r.task.Id, pointKeys, deviceInfos)
 	result := r.baseResult()
 	result.Status = model.ImportTaskStatusSucceeded
@@ -468,7 +467,7 @@ func (r *importRun) successResult(stats model.ImportProgress, pointKeys []string
 	return result
 }
 
-func applyImportStats(result *model.ImportTaskResult, stats model.ImportProgress) {
+func applyImportStats(result *model.ImportTaskResult, stats importx.Progress) {
 	result.Total = stats.Total
 	result.Created = stats.Created
 	result.Updated = stats.Updated
@@ -476,7 +475,7 @@ func applyImportStats(result *model.ImportTaskResult, stats model.ImportProgress
 	result.Ignored = stats.Ignored
 }
 
-func (r *importRun) importErrorResult(ledgerName string, stats model.ImportProgress, importErr error) model.ImportTaskResult {
+func (r *importRun) importErrorResult(ledgerName string, stats importx.Progress, importErr error) model.ImportTaskResult {
 	r.errorFile.Discard()
 	if r.ctx.Err() != nil {
 		return r.stoppedResult(stats)
@@ -485,7 +484,7 @@ func (r *importRun) importErrorResult(ledgerName string, stats model.ImportProgr
 		logx.WithContext(r.ctx).Errorf("save import error file failed: %v", r.errorFileErr)
 		return r.failedResultWithStats(stats, "保存问题明细文件失败，请稍后重试或联系管理员")
 	}
-	var validationErr *model.ImportValidationError
+	var validationErr *importx.ValidationError
 	if errors.As(importErr, &validationErr) {
 		return r.failedResultWithStats(stats, validationErr.Error())
 	}
@@ -592,12 +591,14 @@ func deviceInfoValues(set map[string]*ieccaller.DeviceInfo) []*ieccaller.DeviceI
 }
 
 // progressUpdater 异步合并并持久化任务进度，避免进度写入阻塞导入事务。
+// 后台协程由 done 通道控制生命周期，Close 负责通知退出并等待最终进度落库。
 type progressUpdater struct {
 	store  *model.IecImportTaskStore
 	taskID string
 
 	mu     sync.Mutex
-	latest *model.ImportProgress
+	latest *importx.Progress
+	closed bool
 	wake   chan struct{}
 	done   chan struct{}
 	wg     sync.WaitGroup
@@ -615,8 +616,12 @@ func newProgressUpdater(store *model.IecImportTaskStore, taskID string) *progres
 	return updater
 }
 
-func (u *progressUpdater) Report(progress model.ImportProgress) {
+func (u *progressUpdater) Report(progress importx.Progress) {
 	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
 	u.latest = &progress
 	u.mu.Unlock()
 	select {
@@ -626,6 +631,13 @@ func (u *progressUpdater) Report(progress model.ImportProgress) {
 }
 
 func (u *progressUpdater) Close() {
+	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
+	u.closed = true
+	u.mu.Unlock()
 	close(u.done)
 	u.wg.Wait()
 }
@@ -633,6 +645,12 @@ func (u *progressUpdater) Close() {
 func (u *progressUpdater) loop() {
 	defer u.wg.Done()
 	for {
+		select {
+		case <-u.done:
+			u.flushLatest()
+			return
+		default:
+		}
 		select {
 		case <-u.done:
 			u.flushLatest()

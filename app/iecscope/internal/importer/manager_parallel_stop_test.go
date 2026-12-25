@@ -31,7 +31,7 @@ func TestManagerRunsImportTasksInParallel(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, t.TempDir(), taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, t.TempDir(), taskStore, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestManagerStopImportTaskCancelsDownloadAndCleansTemp(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 10 * time.Second,
 		MaxRows:         1000,
-	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, taskStore, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestManagerShutdownMarksImportTaskInterrupted(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 10 * time.Second,
 		MaxRows:         1000,
-	}, t.TempDir(), taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, t.TempDir(), taskStore, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}

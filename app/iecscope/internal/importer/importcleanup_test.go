@@ -30,7 +30,7 @@ func TestManagerSweepCleansExpiredImportFiles(t *testing.T) {
 		FileRetention: time.Hour,
 		SweepInterval: 20 * time.Millisecond,
 		StaleAfter:    time.Hour,
-	}, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, store, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestConcurrentManagersCleanupExpiredImportSourceSafely(t *testing.T) {
 		StaleAfter:    time.Hour,
 	}
 	for i := 0; i < 2; i++ {
-		manager, err := NewManager(cfg, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+		manager, err := NewManager(cfg, root, store, db, nil)
 		if err != nil {
 			t.Fatalf("NewManager %d: %v", i, err)
 		}

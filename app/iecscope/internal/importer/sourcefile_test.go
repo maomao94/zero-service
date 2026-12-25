@@ -42,7 +42,7 @@ func TestManagerArchivesImportSourceToSharedVolume(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, store, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}

@@ -125,35 +125,6 @@ func upsertIecLinkTx(tx *gorm.DB, seed IecLinkSeed, operator string) (*IecLink, 
 	return &link, nil
 }
 
-// loadIecLinksForImport 批量预查已存在的链路表记录，用于导入前链路存在性与归属校验。
-func loadIecLinksForImport(tx *gorm.DB, rows []PointImportRow) (map[string]IecLink, error) {
-	ids := make([]string, 0, len(rows))
-	seen := make(map[string]struct{}, len(rows))
-	for _, row := range rows {
-		linkID := strings.TrimSpace(row.LinkID)
-		if linkID == "" {
-			continue
-		}
-		if _, ok := seen[linkID]; ok {
-			continue
-		}
-		seen[linkID] = struct{}{}
-		ids = append(ids, linkID)
-	}
-	out := make(map[string]IecLink, len(ids))
-	for start := 0; start < len(ids); start += importQueryChunk {
-		end := min(start+importQueryChunk, len(ids))
-		var links []IecLink
-		if err := tx.Where("link_id IN ?", ids[start:end]).Find(&links).Error; err != nil {
-			return nil, err
-		}
-		for i := range links {
-			out[links[i].LinkId] = links[i]
-		}
-	}
-	return out, nil
-}
-
 // IecLinkStore 链路元数据存储。
 type IecLinkStore struct {
 	db *gormx.DB

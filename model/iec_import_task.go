@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"zero-service/common/gormx"
+	"zero-service/common/importx"
 )
 
 const (
@@ -126,7 +127,7 @@ func (s *IecImportTaskStore) Claim(ctx context.Context, id string) (bool, error)
 }
 
 // UpdateProgress 刷新运行中任务按批累计的导入统计，使任务列表能实时展示进度。
-func (s *IecImportTaskStore) UpdateProgress(ctx context.Context, id string, progress ImportProgress) error {
+func (s *IecImportTaskStore) UpdateProgress(ctx context.Context, id string, progress importx.Progress) error {
 	return s.db.WithContext(ctx).Model(&IecImportTask{}).
 		Where("id = ? AND status = ?", id, ImportTaskStatusRunning).
 		Updates(map[string]any{

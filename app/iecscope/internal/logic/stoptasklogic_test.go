@@ -79,7 +79,7 @@ func TestStopImportTaskLocalCancelsAndCleansTemp(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 10 * time.Second,
 		MaxRows:         1000,
-	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, taskStore, db, nil)
 	if err != nil {
 		t.Fatalf("importer.NewManager: %v", err)
 	}

@@ -74,7 +74,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn()
 	iecCallerClient := ieccaller.NewIecCallerClient(conn)
 	cacheClearer := &iecCallerCacheClearer{client: iecCallerClient}
-	importManager, err := importer.NewManager(c.Import, c.EffectiveRootPath(), importTaskStore, iecDeviceStore, devicePointMappingStore, cacheClearer)
+	importManager, err := importer.NewManager(c.Import, c.EffectiveRootPath(), importTaskStore, relationDB, cacheClearer)
 	logx.Must(err)
 	exportManager, err := exporter.NewManager(c.Export, c.EffectiveRootPath(), exportTaskStore, iecDeviceStore, devicePointMappingStore)
 	logx.Must(err)

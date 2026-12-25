@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"zero-service/common/iec104/util"
-	"zero-service/model"
+	"zero-service/common/importx"
 )
 
 type ledgerColumnSpec struct {
@@ -48,35 +48,35 @@ var pointLedgerColumns = []ledgerColumnSpec{
 }
 
 // ScanDeviceLedger 流式解析设备表台账（内存字节辅助入口）；单行校验失败交给 reject 跳过，文件结构错误返回 error。
-func ScanDeviceLedger(fileName string, data []byte, maxRows int, emit func(model.DeviceImportRow) error, reject func(model.ImportIssue) error) error {
+func ScanDeviceLedger(fileName string, data []byte, maxRows int, emit func(DeviceImportRow) error, reject func(importx.Issue) error) error {
 	return scanLedgerRows(fileName, data, maxRows, deviceLedgerColumns, parseDeviceLedgerRow, emit, reject)
 }
 
 // ScanDeviceLedgerFile 以文件流方式解析设备表台账，不将整个文件读入内存。
-func ScanDeviceLedgerFile(fileName, filePath string, maxRows int, emit func(model.DeviceImportRow) error, reject func(model.ImportIssue) error) error {
+func ScanDeviceLedgerFile(fileName, filePath string, maxRows int, emit func(DeviceImportRow) error, reject func(importx.Issue) error) error {
 	return scanLedgerRowsWithSource(func(emitRow func(ledgerSheetRow) error) error {
 		return iterateLedgerSheetFile(filePath, fileName, emitRow)
 	}, maxRows, deviceLedgerColumns, parseDeviceLedgerRow, emit, reject)
 }
 
 // ScanPointLedger 流式解析点表台账（内存字节辅助入口）；单行校验失败交给 reject 跳过，文件结构错误返回 error。
-func ScanPointLedger(fileName string, data []byte, maxRows int, emit func(model.PointImportRow) error, reject func(model.ImportIssue) error) error {
+func ScanPointLedger(fileName string, data []byte, maxRows int, emit func(PointImportRow) error, reject func(importx.Issue) error) error {
 	return scanLedgerRows(fileName, data, maxRows, pointLedgerColumns, parsePointLedgerRow, emit, reject)
 }
 
 // ScanPointLedgerFile 以文件流方式解析点表台账，不将整个文件读入内存。
-func ScanPointLedgerFile(fileName, filePath string, maxRows int, emit func(model.PointImportRow) error, reject func(model.ImportIssue) error) error {
+func ScanPointLedgerFile(fileName, filePath string, maxRows int, emit func(PointImportRow) error, reject func(importx.Issue) error) error {
 	return scanLedgerRowsWithSource(func(emitRow func(ledgerSheetRow) error) error {
 		return iterateLedgerSheetFile(filePath, fileName, emitRow)
 	}, maxRows, pointLedgerColumns, parsePointLedgerRow, emit, reject)
 }
 
 // ParseDeviceLedger 解析设备表台账为去重后的切片（测试/辅助路径）；重复业务键最后一行生效并计入 skipped。
-func ParseDeviceLedger(fileName string, data []byte, maxRows int) ([]model.DeviceImportRow, int64, error) {
-	rows := make([]model.DeviceImportRow, 0)
+func ParseDeviceLedger(fileName string, data []byte, maxRows int) ([]DeviceImportRow, int64, error) {
+	rows := make([]DeviceImportRow, 0)
 	indexByKey := make(map[string]int)
 	var skipped int64
-	if err := ScanDeviceLedger(fileName, data, maxRows, func(row model.DeviceImportRow) error {
+	if err := ScanDeviceLedger(fileName, data, maxRows, func(row DeviceImportRow) error {
 		key := row.Station + "\x00" + row.DeviceID
 		if idx, ok := indexByKey[key]; ok {
 			rows[idx] = row
@@ -86,7 +86,7 @@ func ParseDeviceLedger(fileName string, data []byte, maxRows int) ([]model.Devic
 		indexByKey[key] = len(rows)
 		rows = append(rows, row)
 		return nil
-	}, func(issue model.ImportIssue) error {
+	}, func(issue importx.Issue) error {
 		return errors.New(issue.Reason)
 	}); err != nil {
 		return nil, 0, err
@@ -95,11 +95,11 @@ func ParseDeviceLedger(fileName string, data []byte, maxRows int) ([]model.Devic
 }
 
 // ParsePointLedger 解析点表台账为去重后的切片（测试/辅助路径）；重复业务键最后一行生效并计入 skipped。
-func ParsePointLedger(fileName string, data []byte, maxRows int) ([]model.PointImportRow, int64, error) {
-	rows := make([]model.PointImportRow, 0)
+func ParsePointLedger(fileName string, data []byte, maxRows int) ([]PointImportRow, int64, error) {
+	rows := make([]PointImportRow, 0)
 	indexByKey := make(map[string]int)
 	var skipped int64
-	if err := ScanPointLedger(fileName, data, maxRows, func(row model.PointImportRow) error {
+	if err := ScanPointLedger(fileName, data, maxRows, func(row PointImportRow) error {
 		key := fmt.Sprintf("%s\x00%d\x00%d", row.LinkID, row.Coa, row.Ioa)
 		if idx, ok := indexByKey[key]; ok {
 			rows[idx] = row
@@ -109,7 +109,7 @@ func ParsePointLedger(fileName string, data []byte, maxRows int) ([]model.PointI
 		indexByKey[key] = len(rows)
 		rows = append(rows, row)
 		return nil
-	}, func(issue model.ImportIssue) error {
+	}, func(issue importx.Issue) error {
 		return errors.New(issue.Reason)
 	}); err != nil {
 		return nil, 0, err
@@ -124,7 +124,7 @@ func scanLedgerRows[T any](
 	specs []ledgerColumnSpec,
 	parse func(ledgerSheetRow, map[string]int) (T, error),
 	emit func(T) error,
-	reject func(model.ImportIssue) error,
+	reject func(importx.Issue) error,
 ) error {
 	return scanLedgerRowsWithSource(func(emitRow func(ledgerSheetRow) error) error {
 		return iterateLedgerSheet(data, fileName, emitRow)
@@ -137,7 +137,7 @@ func scanLedgerRowsWithSource[T any](
 	specs []ledgerColumnSpec,
 	parse func(ledgerSheetRow, map[string]int) (T, error),
 	emit func(T) error,
-	reject func(model.ImportIssue) error,
+	reject func(importx.Issue) error,
 ) error {
 	aliasToField := buildHeaderAliasMap(specs)
 	var (
@@ -174,7 +174,7 @@ func scanLedgerRowsWithSource[T any](
 			if reject == nil {
 				return parseErr
 			}
-			return reject(model.ImportIssue{
+			return reject(importx.Issue{
 				RowNumber: row.Number,
 				Values:    canonicalLedgerValues(row, headers, specs),
 				Reason:    parseErr.Error(),
@@ -197,43 +197,43 @@ func scanLedgerRowsWithSource[T any](
 	return nil
 }
 
-func parseDeviceLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model.DeviceImportRow, error) {
+func parseDeviceLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (DeviceImportRow, error) {
 	rowNumber := sheetRow.Number
 	station := strings.TrimSpace(cellValue(sheetRow, headers, "station"))
 	deviceID := strings.TrimSpace(cellValue(sheetRow, headers, "deviceId"))
 	deviceName := strings.TrimSpace(cellValue(sheetRow, headers, "deviceName"))
 	deviceTypeRaw := strings.TrimSpace(cellValue(sheetRow, headers, "deviceType"))
 	if deviceTypeRaw == "" {
-		return model.DeviceImportRow{}, rowError(rowNumber, "设备类型不能为空")
+		return DeviceImportRow{}, rowError(rowNumber, "设备类型不能为空")
 	}
 	deviceType, err := util.NormalizeDeviceType(deviceTypeRaw)
 	if err != nil {
-		return model.DeviceImportRow{}, rowError(rowNumber, "%v", err)
+		return DeviceImportRow{}, rowError(rowNumber, "%v", err)
 	}
 	deptCode := strings.TrimSpace(cellValue(sheetRow, headers, "deptCode"))
 
 	if err := validateTopicCell(rowNumber, "场站", station, util.StationMaxBytes); err != nil {
-		return model.DeviceImportRow{}, err
+		return DeviceImportRow{}, err
 	}
 	if deviceID == "" {
-		return model.DeviceImportRow{}, rowError(rowNumber, "设备ID 不能为空")
+		return DeviceImportRow{}, rowError(rowNumber, "设备ID 不能为空")
 	}
 	if deviceID == util.Unassigned {
-		return model.DeviceImportRow{}, rowError(rowNumber, "设备ID 不能使用保留值 %s", util.Unassigned)
+		return DeviceImportRow{}, rowError(rowNumber, "设备ID 不能使用保留值 %s", util.Unassigned)
 	}
 	if err := validateTopicCell(rowNumber, "设备ID", deviceID, util.DeviceIDMaxBytes); err != nil {
-		return model.DeviceImportRow{}, err
+		return DeviceImportRow{}, err
 	}
 	if deviceName == "" {
-		return model.DeviceImportRow{}, rowError(rowNumber, "设备名称不能为空")
+		return DeviceImportRow{}, rowError(rowNumber, "设备名称不能为空")
 	}
 	if err := validateTextCell(rowNumber, "设备名称", deviceName, 128); err != nil {
-		return model.DeviceImportRow{}, err
+		return DeviceImportRow{}, err
 	}
 	if err := validateTextCell(rowNumber, "机构编码", deptCode, 64); err != nil {
-		return model.DeviceImportRow{}, err
+		return DeviceImportRow{}, err
 	}
-	return model.DeviceImportRow{
+	return DeviceImportRow{
 		RowNumber:  rowNumber,
 		RawValues:  canonicalLedgerValues(sheetRow, headers, deviceLedgerColumns),
 		Station:    station,
@@ -244,7 +244,7 @@ func parseDeviceLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (mode
 	}, nil
 }
 
-func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model.PointImportRow, error) {
+func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (PointImportRow, error) {
 	rowNumber := sheetRow.Number
 	station := strings.TrimSpace(cellValue(sheetRow, headers, "station"))
 	linkKey := strings.TrimSpace(cellValue(sheetRow, headers, "linkKey"))
@@ -262,35 +262,35 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 	}
 
 	if err := validateTopicCell(rowNumber, "场站", station, util.StationMaxBytes); err != nil {
-		return model.PointImportRow{}, err
+		return PointImportRow{}, err
 	}
 	if linkKey == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "链路业务键不能为空")
+		return PointImportRow{}, rowError(rowNumber, "链路业务键不能为空")
 	}
 	if !util.ValidLinkKey(linkKey) {
-		return model.PointImportRow{}, rowError(rowNumber, "链路业务键仅允许 1~%d 位字母、数字、下划线或连字符", util.LinkKeyMaxBytes)
+		return PointImportRow{}, rowError(rowNumber, "链路业务键仅允许 1~%d 位字母、数字、下划线或连字符", util.LinkKeyMaxBytes)
 	}
 	linkID := util.LinkIDFromKey(linkKey)
 	if linkID == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "链路业务键不合法")
+		return PointImportRow{}, rowError(rowNumber, "链路业务键不合法")
 	}
 	coa, err := parseRequiredInt(cellValue(sheetRow, headers, "coa"), "COA")
 	if err != nil {
-		return model.PointImportRow{}, rowError(rowNumber, "%v", err)
+		return PointImportRow{}, rowError(rowNumber, "%v", err)
 	}
 	if coa < 1 || coa > 65535 {
-		return model.PointImportRow{}, rowError(rowNumber, "COA 超出范围 [1, 65535]: %d", coa)
+		return PointImportRow{}, rowError(rowNumber, "COA 超出范围 [1, 65535]: %d", coa)
 	}
 	ioa, err := parseRequiredInt(cellValue(sheetRow, headers, "ioa"), "IOA")
 	if err != nil {
-		return model.PointImportRow{}, rowError(rowNumber, "%v", err)
+		return PointImportRow{}, rowError(rowNumber, "%v", err)
 	}
 	if ioa < 0 || ioa > 0xFFFFFF {
-		return model.PointImportRow{}, rowError(rowNumber, "IOA 超出范围 [0, 16777215]: %d", ioa)
+		return PointImportRow{}, rowError(rowNumber, "IOA 超出范围 [0, 16777215]: %d", ioa)
 	}
 	pointID := util.PointID(linkID, uint32(coa), int64(ioa))
 	if pointID == "" {
-		return model.PointImportRow{}, rowError(rowNumber, "无法生成 pointId，请检查链路业务键、COA 与 IOA")
+		return PointImportRow{}, rowError(rowNumber, "无法生成 pointId，请检查链路业务键、COA 与 IOA")
 	}
 
 	if deviceID == "" {
@@ -298,39 +298,39 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (model
 	}
 	if deviceID != util.Unassigned {
 		if err := validateTopicCell(rowNumber, "设备ID", deviceID, util.DeviceIDMaxBytes); err != nil {
-			return model.PointImportRow{}, err
+			return PointImportRow{}, err
 		}
 	}
 	if businessType == "" {
 		businessType = util.Unassigned
 	}
 	if err := validateTextCell(rowNumber, "业务类型编码", businessType, util.BusinessTypeMaxBytes); err != nil {
-		return model.PointImportRow{}, err
+		return PointImportRow{}, err
 	}
 	if err := validateTextCell(rowNumber, "点位名称", pointName, 128); err != nil {
-		return model.PointImportRow{}, err
+		return PointImportRow{}, err
 	}
 	if err := validateTextCell(rowNumber, "备注", description, 256); err != nil {
-		return model.PointImportRow{}, err
+		return PointImportRow{}, err
 	}
 	if err := validateTextCell(rowNumber, "机构编码", deptCode, 64); err != nil {
-		return model.PointImportRow{}, err
+		return PointImportRow{}, err
 	}
 	for i, ext := range exts {
 		if err := validateTextCell(rowNumber, fmt.Sprintf("扩展%d", i+1), ext, 64); err != nil {
-			return model.PointImportRow{}, err
+			return PointImportRow{}, err
 		}
 	}
 
 	pointType, err := parsePointTypeCell(cellValue(sheetRow, headers, "pointType"))
 	if err != nil {
-		return model.PointImportRow{}, rowError(rowNumber, "%v", err)
+		return PointImportRow{}, rowError(rowNumber, "%v", err)
 	}
 	enablePush, err := parseEnablePushCell(cellValue(sheetRow, headers, "enablePush"))
 	if err != nil {
-		return model.PointImportRow{}, rowError(rowNumber, "%v", err)
+		return PointImportRow{}, rowError(rowNumber, "%v", err)
 	}
-	return model.PointImportRow{
+	return PointImportRow{
 		RowNumber:    rowNumber,
 		RawValues:    canonicalLedgerValues(sheetRow, headers, pointLedgerColumns),
 		Station:      station,
