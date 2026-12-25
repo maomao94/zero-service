@@ -454,9 +454,27 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 {"scope": {"stationId": "330KV", "linkIds": ["h22msa3mecrphqy0nhjmcms"]}, "pointType": 7}
 ```
 
-**SQL**
+**取数流程与 SQL**
 
-按点位集合或站点/链路范围，取每个点位最新一行：
+`QueryLatest` 分两段执行：
+
+1. 先从关系库 `iec_device_point_mapping` 按 `point_id` 游标分页定位当页点位（过滤条件与 `ListPoints` 同口径，额外限定 `point_type`），避免在 TDengine 超表上按子表 tag 枚举全量点位；
+2. 再用当页点位 ID 一次批量查询 TDengine 最新记录。
+
+关系库目录分页 SQL：
+
+```sql
+SELECT point_id, station, link_id, coa, ioa, device_id, business_type
+FROM iec_device_point_mapping
+WHERE is_deleted = 0
+  AND point_type = 7
+  AND station = '330KV'
+  AND point_id > '<上一页最后的 point_id>'
+ORDER BY point_id ASC
+LIMIT 51;                       -- page_size + 1，用于判断是否有下一页
+```
+
+时序库按点位集合取每个点位最新一行：
 
 ```sql
 SELECT TBNAME            AS table_name,
@@ -487,6 +505,8 @@ PARTITION BY TBNAME;
 
 `body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`qdpDesc`/`nva` 等展示型派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
 `LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。位串解析列（`bsi`、`st`/`cd`、`gs/sl1/sl2/sl3/sie/srd/res1/res2`、`gc/cl1/cl2/cl3/res1/res2/res3/res4`）也随普通列一并返回，列值为空时查询层回退 `body_raw`。
+
+> 点位目录以关系库映射表为准：关系库有映射但时序库尚无数据/子表的点位会被跳过，不阻塞本页返回；只在时序库存在 tag 但关系库没有映射的点位不再出现在结果中。`point_type` 按映射表字段过滤，导入台账与首个 ASDU 初始化映射时写入，`0` 表示未指定。
 
 响应中 `items[].point` 与 `items[].record` 都带 `point_name`，由服务按 `point_id` 从关系库映射表回填。
 
@@ -1154,6 +1174,7 @@ INTERVAL(1n);
 ## 12. 性能与限制
 
 - `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 12 张表，整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；`ListStations` / `ListLinks` 已改为关系库元数据口径，不再查询时序库；
+- `QueryLatest` 点位目录已改为关系库 `iec_device_point_mapping` 按 `point_id` 游标分页，再按当页 `point_id IN (...) + LAST_ROW + PARTITION BY TBNAME` 批量查时序库；不再对超表做全量 tag 投影扫描，单页耗时不再随 TDengine 子表数量线性增长；
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
 - **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/链路过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；

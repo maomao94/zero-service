@@ -184,6 +184,8 @@ type DevicePointMappingFilter struct {
 	LinkIds []string
 	// DeviceIds 设备 ID 多选，优先级高于 DeviceId。
 	DeviceIds []string
+	// BusinessTypes 业务类型编码多选，优先级高于 BusinessType。
+	BusinessTypes []string
 	// PointIds 点位 ID 多选，优先级高于 Keyword。
 	PointIds []string
 	// PointTypes 点位类型多选，空表示不过滤。
@@ -326,8 +328,9 @@ func (s *DevicePointMappingStore) FindOneByAddr(ctx context.Context, linkID stri
 	return &mapping, nil
 }
 
-func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePointMappingFilter, page, pageSize int64) ([]IecDevicePointMapping, int64, error) {
-	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{})
+// applyPointMappingFilter 把点位映射列表筛选条件追加到 GORM 查询。
+// 列表页码分页与点位游标分页共用同一套过滤口径，避免两侧语义漂移。
+func applyPointMappingFilter(db *gorm.DB, filter DevicePointMappingFilter) *gorm.DB {
 	if filter.Station != "" {
 		db = db.Where("station = ?", filter.Station)
 	}
@@ -351,7 +354,10 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	} else if filter.DeviceId != "" {
 		db = db.Where("device_id = ?", filter.DeviceId)
 	}
-	if filter.BusinessType != "" {
+	// BusinessTypes 优先级高于 BusinessType
+	if len(filter.BusinessTypes) > 0 {
+		db = db.Where("business_type IN ?", filter.BusinessTypes)
+	} else if filter.BusinessType != "" {
 		db = db.Where("business_type = ?", filter.BusinessType)
 	}
 	if len(filter.PointTypes) > 0 {
@@ -369,6 +375,11 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 			"SELECT 1 FROM iec_device AS d WHERE d.station = iec_device_point_mapping.station "+
 			"AND d.device_id = iec_device_point_mapping.device_id AND d.device_name LIKE ?)", like, like, like, like)
 	}
+	return db
+}
+
+func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePointMappingFilter, page, pageSize int64) ([]IecDevicePointMapping, int64, error) {
+	db := applyPointMappingFilter(s.db.WithContext(ctx).Model(&IecDevicePointMapping{}), filter)
 
 	var mappings []IecDevicePointMapping
 	result, err := gormx.QueryPage(
@@ -379,6 +390,34 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 		return nil, 0, err
 	}
 	return mappings, result.Total, nil
+}
+
+// FindPointPageByCursor 按 point_id 升序游标分页查询点位映射。
+//
+// 供 QueryLatest 等实时快照接口先定位当页点位，再用 point_id 批量回查时序库；
+// 相比扫描 TDengine 超表全部子表 tag，该查询只按关系库索引分页，不随子表规模线性变慢。
+func (s *DevicePointMappingStore) FindPointPageByCursor(
+	ctx context.Context,
+	filter DevicePointMappingFilter,
+	cursor string,
+	limit int,
+) ([]IecDevicePointMapping, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("iec_device_point_mapping: limit 必须大于 0")
+	}
+	db := applyPointMappingFilter(s.db.WithContext(ctx).Model(&IecDevicePointMapping{}), filter)
+	if cursor != "" {
+		db = db.Where("point_id > ?", cursor)
+	}
+	var mappings []IecDevicePointMapping
+	if err := db.
+		Select("point_id", "station", "link_id", "coa", "ioa", "device_id", "business_type", "point_type").
+		Order("point_id ASC").
+		Limit(limit).
+		Find(&mappings).Error; err != nil {
+		return nil, err
+	}
+	return mappings, nil
 }
 
 // FindByPointIDs 按点位 ID 批量查询映射；单次上限由调用方控制（<=200）。
