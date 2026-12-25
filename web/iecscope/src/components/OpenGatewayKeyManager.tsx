@@ -83,6 +83,11 @@ const EXPIRE_OPTIONS = [
   { label: '24 小时', value: 24 },
 ]
 
+function getConfirmContainer(): HTMLElement {
+  // 密钥管理抽屉打开时，把确认弹窗挂到抽屉内容区，使弹窗在卡片/抽屉内居中。
+  return document.querySelector<HTMLElement>('.ant-drawer-open .ant-drawer-content-wrapper') ?? document.body
+}
+
 // 默认预填与仓库内 opengtw/gateway 测试配置一致的 AccessSecret；部署环境可用 VITE_OPENAPI_ADMIN_SECRET 覆盖。
 const DEFAULT_ADMIN_SECRET = (import.meta.env.VITE_OPENAPI_ADMIN_SECRET || '629c6233-1a76-471b-bd25-b87208762219').trim()
 
@@ -379,6 +384,8 @@ export function OpenGatewayKeyManager(props: OpenGatewayKeyManagerProps) {
   function confirmToggleStatus(app: AppRecord) {
     const disabling = app.status === 1
     Modal.confirm({
+      centered: true,
+      getContainer: getConfirmContainer,
       title: disabling ? '停用应用' : '启用应用',
       okText: disabling ? '确认停用' : '确认启用',
       okType: disabling ? 'danger' : 'primary',
@@ -406,6 +413,8 @@ export function OpenGatewayKeyManager(props: OpenGatewayKeyManagerProps) {
 
   function confirmResetSecret(app: AppRecord) {
     Modal.confirm({
+      centered: true,
+      getContainer: getConfirmContainer,
       title: '重置应用密钥',
       okText: '生成新密钥',
       okType: 'danger',
@@ -440,6 +449,8 @@ export function OpenGatewayKeyManager(props: OpenGatewayKeyManagerProps) {
   function confirmToggleSign(app: AppRecord) {
     if (!app.signRequired) {
       Modal.confirm({
+        centered: true,
+        getContainer: getConfirmContainer,
         title: '开启请求签名',
         okText: '开启并生成签名密钥',
         cancelText: '取消',
@@ -479,6 +490,8 @@ export function OpenGatewayKeyManager(props: OpenGatewayKeyManagerProps) {
       return
     }
     Modal.confirm({
+      centered: true,
+      getContainer: getConfirmContainer,
       title: '关闭请求签名',
       okText: '关闭签名',
       okType: 'danger',
@@ -504,10 +517,12 @@ export function OpenGatewayKeyManager(props: OpenGatewayKeyManagerProps) {
 
   function confirmRevealSignKey(app: AppRecord) {
     Modal.confirm({
-      title: '查看当前签名密钥',
-      okText: '确认查看',
+      centered: true,
+      getContainer: getConfirmContainer,
+      title: '查看签名密钥',
+      okText: '查看密钥',
       cancelText: '取消',
-      content: `将查看「${app.name}」当前生效的 Sign Key。该操作会记录审计日志，需要服务端开启 SignKeyRevealEnabled，请勿转发到公开渠道。`,
+      content: `将查看「${app.name}」当前生效的 Sign Key，并记录本次操作审计日志。请妥善保管，不要转发到公开渠道。`,
       onOk: async () => {
         const result = await adminRequest<RevealSignKeyData>({
           baseUrl: adminBaseUrl.trim(),

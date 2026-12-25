@@ -47,6 +47,20 @@
 
 首次部署尚无应用凭据时，可点击连接页的「管理开放网关密钥」在内网直接签发（或重置）当前 opengtw 的应用凭据与签名密钥，无需手动 curl 或部署 `web/openapi`。该抽屉与侧边栏「密钥管理」页共用同一套管理能力：支持粘贴管理 JWT 或使用 `JwtAuth.AccessSecret` 本地签发 HS256 Token，管理应用创建/启停、请求签名开关、密钥重置与 signKey 查看，并可将返回的凭据一键填入连接表单。模块直连 opengtw `/open-admin/v1`，仅限可信内网运维使用，不得暴露到公网。
 
+<div align="center">
+  <img src="../images/iecscope/open-gateway-key-drawer.png" alt="连接页「开放网关密钥管理」抽屉：内网签发或粘贴管理 Token，查看并管理开放网关应用与密钥" style="max-width: 92%; height: auto;" />
+</div>
+
+登录后也可从侧边栏「密钥管理」进入独立页面执行日常管理：
+
+<div align="center">
+  <img src="../images/iecscope/open-gateway-keys.png" alt="密钥管理页：开放网关应用列表、启停与签名状态、最近调用时间及重置密钥/查看签名密钥操作" style="max-width: 92%; height: auto;" />
+</div>
+
+- App Secret 仅保存摘要，无法查看；需要新密钥时使用「重置密钥」（旧密钥保留 24 小时），当前生效密钥不会自动过期；Sign Key 可通过「查看签名密钥」读取，该操作会记录审计日志；
+- 创建或重置操作返回的 App ID、App Secret 与 Sign Key 仅在页面展示和复制，不写入浏览器存储，并可一键填入连接设置；
+- 密钥相关二次确认弹窗在抽屉内居中显示于卡片区域，避免遮挡连接表单与列表操作区域。
+
 ## 3. 页面地图
 
 | 菜单 | 用途 | 主要接口 |
