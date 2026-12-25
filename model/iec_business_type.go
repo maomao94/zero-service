@@ -33,25 +33,15 @@ func NewBusinessTypeStore(db *gormx.DB) *BusinessTypeStore {
 }
 
 func (s *BusinessTypeStore) List(ctx context.Context, includeDisabled bool) ([]IecBusinessType, error) {
-	logx.Infof("[BusinessTypeStore.List] 收到请求: includeDisabled=%v", includeDisabled)
-
 	db := s.db.WithContext(ctx).Model(&IecBusinessType{})
 	if !includeDisabled {
 		db = db.Where("enabled = ?", 1)
-		logx.Info("[BusinessTypeStore.List] 添加过滤条件: enabled = 1")
-	} else {
-		logx.Info("[BusinessTypeStore.List] 不添加过滤条件，返回全部记录（包括停用项）")
 	}
 
 	var items []IecBusinessType
 	if err := db.Order("sort ASC, code ASC").Find(&items).Error; err != nil {
 		logx.Errorf("[BusinessTypeStore.List] 查询失败: %v", err)
 		return nil, err
-	}
-
-	logx.Infof("[BusinessTypeStore.List] 查询成功，返回 %d 条记录", len(items))
-	for i := range items {
-		logx.Debugf("  - [%d] code=%s, name=%s, enabled=%d", i, items[i].Code, items[i].Name, items[i].Enabled)
 	}
 
 	return items, nil
