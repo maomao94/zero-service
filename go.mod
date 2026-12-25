@@ -11,7 +11,7 @@ require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/aliyun/aliyun-oss-go-sdk v3.0.2+incompatible
 	github.com/benbjohnson/clock v1.3.5
-	github.com/brianvoe/gofakeit/v7 v7.20.0
+	github.com/brianvoe/gofakeit/v7 v7.20.3
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
@@ -28,7 +28,7 @@ require (
 	github.com/docker/go-connections v0.8.2
 	github.com/doquangtan/socketio/v4 v4.1.9
 	github.com/doug-martin/goqu/v9 v9.27.1
-	github.com/dromara/carbon/v2 v2.7.2
+	github.com/dromara/carbon/v2 v2.7.3
 	github.com/dsoprea/go-exif/v3 v3.0.1
 	github.com/dsoprea/go-logging v0.0.0-20200710184922-b02d349568dd
 	github.com/duke-git/lancet/v2 v2.4.0
@@ -37,9 +37,10 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/glebarez/go-sqlite v1.23.0
 	github.com/glebarez/sqlite v1.11.0
+	github.com/go-openapi/swag/pools v0.31.0
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/go-sql-driver/mysql v1.11.0
-	github.com/godoes/gorm-dameng v0.7.2
+	github.com/godoes/gorm-dameng v0.8.0
 	github.com/godoes/gorm-kingbase v1.11.1
 	github.com/golang-jwt/jwt/v4 v4.5.2
 	github.com/google/uuid v1.6.0
@@ -213,7 +214,6 @@ require (
 	github.com/go-openapi/swag/loading v0.29.2 // indirect
 	github.com/go-openapi/swag/mangling v0.29.2 // indirect
 	github.com/go-openapi/swag/netutils v0.29.2 // indirect
-	github.com/go-openapi/swag/pools v0.29.2 // indirect
 	github.com/go-openapi/swag/stringutils v0.29.2 // indirect
 	github.com/go-openapi/swag/typeutils v0.29.2 // indirect
 	github.com/go-openapi/swag/yamlutils v0.29.2 // indirect

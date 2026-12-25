@@ -34,7 +34,7 @@ func TestFillRecordBodySinglePoint(t *testing.T) {
 	row.Iv = true
 	row.BodyRaw = `{"ioa":2001,"value":true,"qds":160,"qdsDesc":"QDS(10100000)[Substituted|Invalid]"}`
 
-	record := toPointRecord(row, pointTypeInfoByType[iecscope.PointType_POINT_TYPE_SINGLE_POINT])
+	record := toPointRecord(row, pointTypeInfoByType[PointType_POINT_TYPE_SINGLE_POINT])
 	body, ok := record.GetBody().(*iecscope.PointRecord_SinglePoint)
 	if !ok {
 		t.Fatalf("body type = %T, want SinglePoint", record.GetBody())
@@ -62,7 +62,7 @@ func TestFillRecordBodyCounter(t *testing.T) {
 	row.IsAdjusted = true
 	row.IsInvalid = false
 
-	record := toPointRecord(row, pointTypeInfoByType[iecscope.PointType_POINT_TYPE_COUNTER])
+	record := toPointRecord(row, pointTypeInfoByType[PointType_POINT_TYPE_COUNTER])
 	body, ok := record.GetBody().(*iecscope.PointRecord_Counter)
 	if !ok {
 		t.Fatalf("body type = %T, want Counter", record.GetBody())
@@ -87,7 +87,7 @@ func TestFillRecordBodyProtectionEvent(t *testing.T) {
 	row.Msec = int64(500)
 	row.BodyRaw = `{"event":2,"qdp":145,"qdpDesc":"QDP(10010001)[Blocked|Invalid]","ei":false}`
 
-	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_PROTECTION_EVENT]
+	info := pointTypeInfoByType[PointType_POINT_TYPE_PROTECTION_EVENT]
 	record := toPointRecord(row, info)
 	body, ok := record.GetBody().(*iecscope.PointRecord_ProtectionEvent)
 	if !ok {
@@ -119,7 +119,7 @@ func TestFillRecordBodyPackedOutputCircuit(t *testing.T) {
 	row.Res4 = true
 	row.BodyRaw = `{"oci":10,"gc":false,"cl1":true,"cl2":false,"cl3":true,"res1":false,"res2":true,"res3":false,"res4":true,"qdp":0,"qdpDesc":"QDP(00000000)[]"}`
 
-	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT]
+	info := pointTypeInfoByType[PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT]
 	record := toPointRecord(row, info)
 	body, ok := record.GetBody().(*iecscope.PointRecord_PackedOutputCircuit)
 	if !ok {
@@ -154,7 +154,7 @@ func TestFillRecordBodyPackedStartEvent(t *testing.T) {
 	row.Res2 = true
 	row.BodyRaw = `{"event":5,"gs":true,"sl1":false,"sl2":true,"sl3":false,"sie":false,"srd":false,"res1":false,"res2":true,"qdp":0,"qdpDesc":"QDP(00000000)[]"}`
 
-	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_PACKED_START_EVENT]
+	info := pointTypeInfoByType[PointType_POINT_TYPE_PACKED_START_EVENT]
 	record := toPointRecord(row, info)
 	body, ok := record.GetBody().(*iecscope.PointRecord_PackedStartEvent)
 	if !ok {
@@ -177,7 +177,7 @@ func TestFillRecordBodyPackedSinglePoint(t *testing.T) {
 	row.Scd = int64(0x00FF00F0)
 	row.BodyRaw = `{"scd":16711920,"st":"0000000011110000","cd":"0000000011111111","qds":0,"qdsDesc":"QDS(00000000)[QDSGood]"}`
 
-	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_PACKED_SINGLE_POINT]
+	info := pointTypeInfoByType[PointType_POINT_TYPE_PACKED_SINGLE_POINT]
 	record := toPointRecord(row, info)
 	body, ok := record.GetBody().(*iecscope.PointRecord_PackedSinglePoint)
 	if !ok {
@@ -197,7 +197,7 @@ func TestFillRecordBodyMeasuredNormal(t *testing.T) {
 	row.IoaValue = int64(16384)
 	row.BodyRaw = `{"ioa":4001,"value":16384,"nva":0.5,"qds":0,"qdsDesc":"QDS(00000000)[QDSGood]"}`
 
-	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_MEASURED_NORMAL]
+	info := pointTypeInfoByType[PointType_POINT_TYPE_MEASURED_NORMAL]
 	record := toPointRecord(row, info)
 	body, ok := record.GetBody().(*iecscope.PointRecord_MeasuredNormal)
 	if !ok {
@@ -214,7 +214,7 @@ func TestFillRecordBodyStepPosition(t *testing.T) {
 	row.IoaValue = int64(-64)
 	row.HasTransient = true
 
-	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_STEP_POSITION]
+	info := pointTypeInfoByType[PointType_POINT_TYPE_STEP_POSITION]
 	record := toPointRecord(row, info)
 	body, ok := record.GetBody().(*iecscope.PointRecord_StepPosition)
 	if !ok {
@@ -227,11 +227,11 @@ func TestFillRecordBodyStepPosition(t *testing.T) {
 
 // TestFillRecordBodyUnknown 校验未识别类型不装配 body。
 func TestFillRecordBodyUnknown(t *testing.T) {
-	record := toPointRecord(newRecordRow("h1h52i5nxbw9yhfa3m90_1_9001"), pointTypeInfoByType[iecscope.PointType_POINT_TYPE_UNKNOWN])
+	record := toPointRecord(newRecordRow("h1h52i5nxbw9yhfa3m90_1_9001"), pointTypeInfoByType[PointType_POINT_TYPE_UNKNOWN])
 	if record.GetBody() != nil {
 		t.Fatalf("body = %T, want nil", record.GetBody())
 	}
-	if record.GetPointType() != iecscope.PointType_POINT_TYPE_UNKNOWN {
+	if record.GetPointType() != PointType_POINT_TYPE_UNKNOWN {
 		t.Fatalf("pointType = %v", record.GetPointType())
 	}
 }

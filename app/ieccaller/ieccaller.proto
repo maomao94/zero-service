@@ -70,7 +70,7 @@ service IecCaller {
   rpc CreateBusinessType(CreateBusinessTypeReq) returns (CreateBusinessTypeRes);
   // 业务类型维护：更新启用状态（仅允许修改 enabled 字段）
   rpc UpdateBusinessTypeStatus(UpdateBusinessTypeStatusReq) returns (UpdateBusinessTypeStatusRes);
-  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、装置、点位与关键字筛选。
+  // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
   // 设备维护：创建（station + device_id 站点内唯一）
   rpc CreateDevice(CreateDeviceReq) returns (CreateDeviceRes);
@@ -427,7 +427,7 @@ message ListDevicesReq {
   string dept_code = 1 [json_name = "deptCode"];
   // 业务站点过滤，可选。
   string station_id = 2 [json_name = "stationId"];
-  // 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
+  // 链路过滤，可选，支持多选；按点位映射表关联过滤。
   repeated string link_ids = 3 [json_name = "linkIds"];
   // 设备 ID / 设备名称模糊匹配关键字，可选。
   string keyword = 4 [json_name = "keyword"];
@@ -439,6 +439,8 @@ message ListDevicesReq {
   repeated string point_ids = 7 [json_name = "pointIds"];
   // 业务设备标识过滤，可选，支持多选，最多 100 个。
   repeated string device_ids = 8 [json_name = "deviceIds"];
+  // 设备类型过滤，可选；按 device_type 精确匹配。
+  string device_type = 9 [json_name = "deviceType"];
 }
 
 message DeviceItem {
@@ -450,6 +452,8 @@ message DeviceItem {
   string device_id = 6 [json_name = "deviceId"];
   string device_name = 7 [json_name = "deviceName"];
   int64 point_count = 8 [json_name = "pointCount"];
+  // 设备类型，业务自定义自由文本；空串表示未分类。
+  string device_type = 9 [json_name = "deviceType"];
 }
 
 // ListDevicesRes 设备下拉与设备管理分页响应。
@@ -477,6 +481,8 @@ message PbDevice {
   string device_name = 9 [json_name = "deviceName"];
   // 关联点位数，列表/详情返回时填充。
   int64 point_count = 10 [json_name = "pointCount"];
+  // 设备类型，业务自定义自由文本（如一次设备、二次装置、采集网关等）。
+  string device_type = 11 [json_name = "deviceType"];
 }
 
 message CreateDeviceReq {
@@ -484,6 +490,8 @@ message CreateDeviceReq {
   string station = 2 [json_name = "station"];
   string device_id = 3 [json_name = "deviceId"];
   string device_name = 4 [json_name = "deviceName"];
+  // 设备类型，必填；业务自定义自由文本（如一次设备、二次装置、采集网关、传感器等），最多 64 个字符。
+  string device_type = 5 [json_name = "deviceType"];
 }
 
 message CreateDeviceRes {
@@ -494,6 +502,8 @@ message UpdateDeviceReq {
   string id = 1 [json_name = "id"];
   string dept_code = 2 [json_name = "deptCode"];
   string device_name = 3 [json_name = "deviceName"];
+  // 设备类型，必填；业务自定义自由文本，最多 64 个字符。
+  string device_type = 4 [json_name = "deviceType"];
 }
 
 message UpdateDeviceRes {
@@ -523,7 +533,7 @@ message QueryDeviceByIdRes {
 message CreatePointMappingReq {
   // 业务站点标识，必填。
   string station = 1 [json_name = "station"];
-  // 装置业务键（link_key），必填；link_id 由系统自动推导，且装置需已配置。
+  // 链路业务键（link_key），必填；link_id 由系统自动推导，且链路需已配置。
   string link_key = 2 [json_name = "linkKey"];
   // 104 公共地址（COA），必填。
   int64 coa = 3 [json_name = "coa"];
@@ -535,18 +545,20 @@ message CreatePointMappingReq {
   string point_name = 6 [json_name = "pointName"];
   // 业务类型编码，可选（为空时自动设置为 __unassigned__）。
   string business_type = 7 [json_name = "businessType"];
+  // 点位类型；必填，必须为监视方向点位类型（1~12）。
+  int32 point_type = 8 [json_name = "pointType"];
   // 是否允许推送：0=不允许，1=允许（前端必传）。
-  int32 enable_push = 8 [json_name = "enablePush"];
+  int32 enable_push = 9 [json_name = "enablePush"];
   // 备注，可选。
-  string description = 9 [json_name = "description"];
+  string description = 10 [json_name = "description"];
   // 机构代码，可选。
-  string dept_code = 10 [json_name = "deptCode"];
+  string dept_code = 11 [json_name = "deptCode"];
   // 扩展字段 1-5，可选。
-  string ext1 = 11 [json_name = "ext1"];
-  string ext2 = 12 [json_name = "ext2"];
-  string ext3 = 13 [json_name = "ext3"];
-  string ext4 = 14 [json_name = "ext4"];
-  string ext5 = 15 [json_name = "ext5"];
+  string ext1 = 12 [json_name = "ext1"];
+  string ext2 = 13 [json_name = "ext2"];
+  string ext3 = 14 [json_name = "ext3"];
+  string ext4 = 15 [json_name = "ext4"];
+  string ext5 = 16 [json_name = "ext5"];
 }
 
 message CreatePointMappingRes {
@@ -562,16 +574,18 @@ message UpdatePointMappingReq {
   string point_name = 3 [json_name = "pointName"];
   // 业务类型编码；整条表单提交，为空或未传时恢复 __unassigned__（清空业务类型）。
   string business_type = 4 [json_name = "businessType"];
+  // 点位类型；整条表单提交，必填，必须为监视方向点位类型（1~12）。
+  int32 point_type = 5 [json_name = "pointType"];
   // 是否允许推送：0=不允许，1=允许（为空时保持原值）。
-  optional int32 enable_push = 5 [json_name = "enablePush"];
+  optional int32 enable_push = 6 [json_name = "enablePush"];
   // 备注；整条表单提交，为空或未传时清空。
-  string description = 6 [json_name = "description"];
+  string description = 7 [json_name = "description"];
   // 扩展字段 1-5；整条表单提交，为空或未传时清空。
-  string ext1 = 7 [json_name = "ext1"];
-  string ext2 = 8 [json_name = "ext2"];
-  string ext3 = 9 [json_name = "ext3"];
-  string ext4 = 10 [json_name = "ext4"];
-  string ext5 = 11 [json_name = "ext5"];
+  string ext1 = 8 [json_name = "ext1"];
+  string ext2 = 9 [json_name = "ext2"];
+  string ext3 = 10 [json_name = "ext3"];
+  string ext4 = 11 [json_name = "ext4"];
+  string ext5 = 12 [json_name = "ext5"];
 }
 
 message UpdatePointMappingRes {

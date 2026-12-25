@@ -75,7 +75,7 @@ func (l *GetStableDataMetricsLogic) GetStableDataMetrics(in *iecscope.GetStableD
 		}
 		items = append(items, &iecscope.StableDataMetrics{
 			Stable:        name,
-			MetricsStatus: iecscope.DataMetricsStatus_DATA_METRICS_STATUS_SKIPPED,
+			MetricsStatus: DataMetricsStatus_DATA_METRICS_STATUS_SKIPPED,
 		})
 	}
 	res := &iecscope.GetStableDataMetricsRes{Items: items}
@@ -103,7 +103,7 @@ func (l *GetStableDataMetricsLogic) fillDataMetrics(items []*iecscope.StableData
 		i, item := i, item
 		g.Go(func() error {
 			if !stableNamePattern.MatchString(item.GetStable()) {
-				item.MetricsStatus = iecscope.DataMetricsStatus_DATA_METRICS_STATUS_ERROR
+				item.MetricsStatus = DataMetricsStatus_DATA_METRICS_STATUS_ERROR
 				item.MetricsError = "超表名不合法"
 				failed[i] = true
 				return nil
@@ -114,10 +114,10 @@ func (l *GetStableDataMetricsLogic) fillDataMetrics(items []*iecscope.StableData
 			metrics, err := l.svcCtx.DB.StableDataMetrics(ctx, item.GetStable())
 			if err != nil {
 				if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
-					item.MetricsStatus = iecscope.DataMetricsStatus_DATA_METRICS_STATUS_TIMEOUT
+					item.MetricsStatus = DataMetricsStatus_DATA_METRICS_STATUS_TIMEOUT
 					item.MetricsError = "数据指标统计超时"
 				} else {
-					item.MetricsStatus = iecscope.DataMetricsStatus_DATA_METRICS_STATUS_ERROR
+					item.MetricsStatus = DataMetricsStatus_DATA_METRICS_STATUS_ERROR
 					item.MetricsError = err.Error()
 				}
 				failed[i] = true
@@ -126,7 +126,7 @@ func (l *GetStableDataMetricsLogic) fillDataMetrics(items []*iecscope.StableData
 			item.RowCount = metrics.RowCount
 			item.FirstTs = formatSecondTime(metrics.FirstTs)
 			item.LastTs = formatSecondTime(metrics.LastTs)
-			item.MetricsStatus = iecscope.DataMetricsStatus_DATA_METRICS_STATUS_OK
+			item.MetricsStatus = DataMetricsStatus_DATA_METRICS_STATUS_OK
 			return nil
 		})
 	}

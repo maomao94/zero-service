@@ -153,6 +153,7 @@ func newTestServiceContextWithConcurrency(t *testing.T, topics []string, isPush 
 	cfg.MqttConfig.Topic = topics
 	cfg.MqttConfig.IsPush = isPush
 	cfg.MqttConfig.Timeout = 2000
+	cfg.AutoCreatePoint = true
 	cfg.MqttAsduChunkBytes = 32 * 1024
 	cfg.MqttAsduFlushInterval = 100 * time.Millisecond
 	cfg.MqttPublishConcurrency = concurrency

@@ -59,7 +59,7 @@ export function LivePage(props: Props) {
   const [activeKey, setActiveKey] = useState<string>('')
   const [tabData, setTabData] = useState<Map<string, TabData>>(new Map())
   const [selected, setSelected] = useState<LatestItem | null>(null)
-  // 装置支持多选：一个场站通常对接多个从站，联动筛选点位与时序查询范围。
+  // 链路支持多选：一个场站通常对接多个从站，联动筛选点位与时序查询范围。
   const [linkIds, setLinkIds] = useState<string[]>(() => (props.linkId ? [props.linkId] : []))
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
@@ -190,7 +190,7 @@ export function LivePage(props: Props) {
     patchFilter(tabId, { pageSize: size })
   }
 
-  // 场站变化后装置、点位、设备均已失效：只清空筛选与游标，不自动查询。
+  // 场站变化后链路、点位、设备均已失效：只清空筛选与游标，不自动查询。
   const changeStation = (value: string) => {
     props.onStationChange(value)
     setLinkIds([])
@@ -202,7 +202,7 @@ export function LivePage(props: Props) {
     setTabData(nextMap)
   }
 
-  // 装置变化后点位失效：只清空各 Tab 点位与游标，不自动查询。
+  // 链路变化后点位失效：只清空各 Tab 点位与游标，不自动查询。
   const changeLinks = (value: string[]) => {
     setLinkIds(value)
     activeTabs.forEach((tab) => pagers.reset(tab.id))
@@ -331,7 +331,7 @@ export function LivePage(props: Props) {
       },
     })
 
-    // 公共头字段：点位类型、场站、装置、设备、COA
+    // 公共头字段：点位类型、场站、链路、设备、COA
     columns.push({
       title: '点位类型',
       key: 'pointType',
@@ -346,11 +346,11 @@ export function LivePage(props: Props) {
       render: (value) => (value ? <EllipsisText text={value} label="场站" /> : '-'),
     })
     columns.push({
-      title: '装置',
+      title: '链路',
       dataIndex: ['record', 'linkId'],
       key: 'linkId',
       width: 200,
-      render: (value) => (value ? <EllipsisText text={value} label="装置" /> : '-'),
+      render: (value) => (value ? <EllipsisText text={value} label="链路" /> : '-'),
     })
     columns.push({
       title: '设备名称',
@@ -539,7 +539,7 @@ export function LivePage(props: Props) {
             stationId={props.stationId}
             value={linkIds}
             mode="multiple"
-            placeholder="选择装置（可多选）"
+            placeholder="选择链路（可多选）"
             onChange={(val) => {
               changeLinks(Array.isArray(val) ? val : val ? [val] : [])
             }}

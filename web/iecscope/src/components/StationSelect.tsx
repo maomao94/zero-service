@@ -77,7 +77,7 @@ export function StationSelect(props: StationSelectProps) {
       disabled={props.disabled}
       onPopupScroll={handlePopupScroll}
       options={stations.map((s) => ({
-        label: `${s.stationId}（${s.linkCount} 装置 / ${s.pointCount} 点位 / ${s.deviceCount ?? 0} 设备）`,
+        label: `${s.stationId}（${s.linkCount} 链路 / ${s.pointCount} 点位 / ${s.deviceCount ?? 0} 设备）`,
         value: s.stationId,
       }))}
       filterOption={(input, option) =>

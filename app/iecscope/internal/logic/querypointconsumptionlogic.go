@@ -49,7 +49,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 		return nil, paramRange("scope.point_ids 最多 %d 个", maxPointIDs)
 	}
 	// 接口只统计累计量点位，类型固定。
-	info, err := parsePointType(iecscope.PointType_POINT_TYPE_COUNTER)
+	info, err := parsePointType(PointType_POINT_TYPE_COUNTER)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 		return nil, err
 	}
 	// 点位级接口固定 POINT 分组，校验窗口数量上限。
-	if err := validateStatsWindows(start, end, interval, iecscope.EnergyGroup_ENERGY_GROUP_POINT, len(filter.pointIDs)); err != nil {
+	if err := validateStatsWindows(start, end, interval, EnergyGroup_ENERGY_GROUP_POINT, len(filter.pointIDs)); err != nil {
 		return nil, err
 	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)

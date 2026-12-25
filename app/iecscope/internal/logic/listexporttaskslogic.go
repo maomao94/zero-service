@@ -41,19 +41,23 @@ func (l *ListExportTasksLogic) ListExportTasks(in *iecscope.ListExportTasksReq) 
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_INTERNAL, "下载中心未初始化")
 	}
 	filter := model.ExportTaskFilter{}
-	if in.GetLedgerType() != iecscope.LedgerType_LEDGER_TYPE_UNSPECIFIED {
+	if in.GetLedgerType() != LedgerType_LEDGER_TYPE_UNSPECIFIED {
 		value, ok := ledgerTypeFromPb(in.GetLedgerType())
 		if !ok {
 			return nil, paramInvalid("ledgerType 不合法")
 		}
 		filter.LedgerType = value
 	}
-	if in.GetStatus() != iecscope.ExportTaskStatus_EXPORT_TASK_STATUS_UNSPECIFIED {
-		value, ok := exportStatusFromPb(in.GetStatus())
-		if !ok {
-			return nil, paramInvalid("status 不合法")
+	if statuses := in.GetStatuses(); len(statuses) > 0 {
+		values := make([]string, 0, len(statuses))
+		for _, status := range statuses {
+			value, ok := exportStatusFromFilterValue(status)
+			if !ok {
+				return nil, paramInvalid("statuses 不合法")
+			}
+			values = append(values, value)
 		}
-		filter.Status = value
+		filter.Statuses = values
 	}
 	tasks, total, err := l.svcCtx.ExportTaskStore.List(l.ctx, filter, pageNum, int64(pageSize))
 	if err != nil {

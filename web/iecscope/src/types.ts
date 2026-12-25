@@ -85,37 +85,39 @@ export enum RawColumnType {
   DECIMAL = 19,
 }
 
-// 导入中心台账类型，与 proto LedgerType 同一套编号。
+// 导入中心台账类型，与后端数据库原值一致。
 export enum LedgerType {
-  UNSPECIFIED = 0,
-  DEVICE = 1,
-  POINT = 2,
+  UNSPECIFIED = '',
+  DEVICE = 'device',
+  POINT = 'point',
 }
 
-// 导入中心任务状态，与 proto ImportTaskStatus 同一套编号。
+// 导入中心任务状态，与后端数据库状态原值一致。
 export enum ImportTaskStatus {
-  UNSPECIFIED = 0,
-  PENDING = 1,
-  RUNNING = 2,
-  SUCCEEDED = 3,
-  FAILED = 4,
+  UNSPECIFIED = '',
+  PENDING = 'pending',
+  RUNNING = 'running',
+  SUCCEEDED = 'succeeded',
+  FAILED = 'failed',
+  STOPPED = 'stopped',
 }
 
-// 下载中心导出格式，与 proto LedgerExportFormat 同一套编号。
+// 下载中心导出格式，与后端数据库原值一致。
 export enum LedgerExportFormat {
-  UNSPECIFIED = 0,
-  XLSX = 1,
-  CSV = 2,
+  UNSPECIFIED = '',
+  XLSX = 'xlsx',
+  CSV = 'csv',
 }
 
-// 下载中心任务状态，与 proto ExportTaskStatus 同一套编号。
+// 下载中心任务状态，与后端数据库状态原值一致。
 export enum ExportTaskStatus {
-  UNSPECIFIED = 0,
-  PENDING = 1,
-  RUNNING = 2,
-  SUCCEEDED = 3,
-  FAILED = 4,
-  EXPIRED = 5,
+  UNSPECIFIED = '',
+  PENDING = 'pending',
+  RUNNING = 'running',
+  SUCCEEDED = 'succeeded',
+  FAILED = 'failed',
+  EXPIRED = 'expired',
+  STOPPED = 'stopped',
 }
 
 export interface ImportTaskItem {
@@ -150,6 +152,14 @@ export interface ListImportTasksRes {
   pageSize: number | string
 }
 
+export interface StopImportTaskReq {
+  id: string
+}
+
+export interface StopImportTaskRes {
+  task: ImportTaskItem
+}
+
 export interface ExportTaskItem {
   id: string
   createTime: string
@@ -181,13 +191,21 @@ export interface ListExportTasksRes {
   pageSize: number | string
 }
 
+export interface StopExportTaskReq {
+  id: string
+}
+
+export interface StopExportTaskRes {
+  task: ExportTaskItem
+}
+
 // ========================================
 // 通用过滤与参数
 // ========================================
 
 export interface Scope {
   stationId?: string
-  /** 装置（链路）技术标识多选；单装置时传长度为 1 的数组。 */
+  /** 链路技术标识多选；单链路时传长度为 1 的数组。 */
   linkIds?: string[]
   pointIds?: string[]
   deviceIds?: string[]
@@ -200,7 +218,7 @@ export interface Downsample {
 }
 
 // ========================================
-// 站点与装置
+// 站点与链路
 // ========================================
 
 export interface StationItem {
@@ -239,7 +257,7 @@ export interface LinkDetail {
   pointCount: number
   boundPointCount: number
   unboundPointCount: number
-  /** 已绑定设备数：装置下点位关联的去重设备数 */
+  /** 已绑定设备数：链路下点位关联的去重设备数 */
   deviceCount: number
   businessTypeBoundPointCount: number
   /** 未绑定业务类型的点位数 */
@@ -291,6 +309,7 @@ export interface PointMappingItem {
   ioa: number
   deviceId: string
   deviceName: string
+  deviceType?: string
   pointName: string
   businessType: string
   pointType: PointType
@@ -696,6 +715,8 @@ export interface DeviceItem {
   stationId: string
   deviceId: string
   deviceName: string
+  /** 设备类型：业务自定义自由文本，空串表示未分类。 */
+  deviceType: string
   pointCount: number
 }
 
@@ -748,15 +769,15 @@ export interface GetStationDetailReq {
 export interface GetLinkDetailReq {
   /** 业务站点标识，必填 */
   stationId: string
-  /** 装置业务键，与 linkId 至少传一个 */
+  /** 链路业务键，与 linkId 至少传一个 */
   linkKey?: string
-  /** 装置技术标识，与 linkKey 至少传一个 */
+  /** 链路技术标识，与 linkKey 至少传一个 */
   linkId?: string
 }
 
 export interface ListPointsReq {
   stationId?: string
-  /** 装置（链路）技术标识多选过滤；单装置时传长度为 1 的数组。 */
+  /** 链路技术标识多选过滤；单链路时传长度为 1 的数组。 */
   linkIds?: string[]
   deviceIds?: string[]
   pointIds?: string[]
@@ -818,7 +839,7 @@ export interface QueryRecordsReq {
   stationId?: string
   /** 传送原因多选过滤，取值 0~47，空表示全部。 */
   cots?: number[]
-  /** 装置（链路）技术标识多选过滤，最多 100 个。 */
+  /** 链路技术标识多选过滤，最多 100 个。 */
   linkIds?: string[]
   /** 业务类型编码多选过滤，最多 50 个。 */
   businessTypes?: string[]
@@ -942,6 +963,10 @@ export interface ClearStableDataReq {
   stable: string
 }
 
+export interface SyncPointMappingTagsReq {
+  pointIds: string[]
+}
+
 
 // ========================================
 // 响应类型
@@ -1048,6 +1073,11 @@ export interface ClearStableDataRes {
   deletedRows: number
 }
 
+export interface SyncPointMappingTagsRes {
+  synced: number
+  skipped: number
+}
+
 
 // ========================================
 // UI 辅助类型
@@ -1103,7 +1133,7 @@ export const ENERGY_GROUP_LABELS: Record<EnergyGroup, string> = {
   [EnergyGroup.UNSPECIFIED]: '未指定',
   [EnergyGroup.NONE]: '整体汇总',
   [EnergyGroup.STATION]: '按站点',
-  [EnergyGroup.LINK]: '按装置',
+  [EnergyGroup.LINK]: '按链路',
   [EnergyGroup.POINT]: '按点位',
   [EnergyGroup.DEVICE]: '按设备',
 }
@@ -1135,49 +1165,55 @@ const POINT_TYPE_FROM_STRING: Record<string, PointType> = {
 
 export function resolveLedgerType(value: LedgerType | string | number | undefined): LedgerType | undefined {
   if (value === undefined || value === null) return undefined
-  if (typeof value === 'number') return value === 0 ? undefined : (value as LedgerType)
-  if (value === 'LEDGER_TYPE_DEVICE') return LedgerType.DEVICE
-  if (value === 'LEDGER_TYPE_POINT') return LedgerType.POINT
-  const numeric = Number(value)
-  return Number.isNaN(numeric) || numeric === 0 ? undefined : (numeric as LedgerType)
+  const raw = String(value).trim().toLowerCase()
+  if (raw === '' || raw === '0' || raw === 'unspecified' || raw === 'ledger_type_unspecified') return undefined
+  if (raw === 'device' || raw === '1' || raw === 'ledger_type_device') return LedgerType.DEVICE
+  if (raw === 'point' || raw === '2' || raw === 'ledger_type_point') return LedgerType.POINT
+  return undefined
 }
 
 export function resolveImportTaskStatus(value: ImportTaskStatus | string | number | undefined): ImportTaskStatus | undefined {
   if (value === undefined || value === null) return undefined
-  if (typeof value === 'number') return value === 0 ? undefined : (value as ImportTaskStatus)
-  const mapped: Record<string, ImportTaskStatus> = {
-    IMPORT_TASK_STATUS_PENDING: ImportTaskStatus.PENDING,
-    IMPORT_TASK_STATUS_RUNNING: ImportTaskStatus.RUNNING,
-    IMPORT_TASK_STATUS_SUCCEEDED: ImportTaskStatus.SUCCEEDED,
-    IMPORT_TASK_STATUS_FAILED: ImportTaskStatus.FAILED,
+  switch (String(value).trim().toLowerCase()) {
+    case ImportTaskStatus.PENDING:
+      return ImportTaskStatus.PENDING
+    case ImportTaskStatus.RUNNING:
+      return ImportTaskStatus.RUNNING
+    case ImportTaskStatus.SUCCEEDED:
+      return ImportTaskStatus.SUCCEEDED
+    case ImportTaskStatus.FAILED:
+      return ImportTaskStatus.FAILED
+    case ImportTaskStatus.STOPPED:
+      return ImportTaskStatus.STOPPED
+    default:
+      return undefined
   }
-  if (mapped[value] !== undefined) return mapped[value]
-  const numeric = Number(value)
-  return Number.isNaN(numeric) || numeric === 0 ? undefined : (numeric as ImportTaskStatus)
 }
 
 export function resolveExportTaskStatus(value: ExportTaskStatus | string | number | undefined): ExportTaskStatus | undefined {
   if (value === undefined || value === null) return undefined
-  if (typeof value === 'number') return value === 0 ? undefined : (value as ExportTaskStatus)
-  const mapped: Record<string, ExportTaskStatus> = {
-    EXPORT_TASK_STATUS_PENDING: ExportTaskStatus.PENDING,
-    EXPORT_TASK_STATUS_RUNNING: ExportTaskStatus.RUNNING,
-    EXPORT_TASK_STATUS_SUCCEEDED: ExportTaskStatus.SUCCEEDED,
-    EXPORT_TASK_STATUS_FAILED: ExportTaskStatus.FAILED,
-    EXPORT_TASK_STATUS_EXPIRED: ExportTaskStatus.EXPIRED,
+  switch (String(value).trim().toLowerCase()) {
+    case ExportTaskStatus.PENDING:
+      return ExportTaskStatus.PENDING
+    case ExportTaskStatus.RUNNING:
+      return ExportTaskStatus.RUNNING
+    case ExportTaskStatus.SUCCEEDED:
+      return ExportTaskStatus.SUCCEEDED
+    case ExportTaskStatus.FAILED:
+      return ExportTaskStatus.FAILED
+    case ExportTaskStatus.EXPIRED:
+      return ExportTaskStatus.EXPIRED
+    case ExportTaskStatus.STOPPED:
+      return ExportTaskStatus.STOPPED
+    default:
+      return undefined
   }
-  if (mapped[value] !== undefined) return mapped[value]
-  const numeric = Number(value)
-  return Number.isNaN(numeric) || numeric === 0 ? undefined : (numeric as ExportTaskStatus)
 }
 
 export function resolveExportFormat(value: LedgerExportFormat | string | number | undefined): LedgerExportFormat {
-  if (value === undefined || value === null) return LedgerExportFormat.CSV
-  if (typeof value === 'number') return value === LedgerExportFormat.CSV ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX
-  if (value === 'LEDGER_EXPORT_FORMAT_CSV' || value === 'LEDGER_EXPORT_FORMAT_UNSPECIFIED') return LedgerExportFormat.CSV
-  if (value === 'LEDGER_EXPORT_FORMAT_XLSX') return LedgerExportFormat.XLSX
-  const numeric = Number(value)
-  return numeric === LedgerExportFormat.CSV ? LedgerExportFormat.CSV : LedgerExportFormat.XLSX
+  const raw = value === undefined || value === null ? '' : String(value).trim().toLowerCase()
+  if (raw === 'xlsx' || raw === '1' || raw === 'ledger_export_format_xlsx') return LedgerExportFormat.XLSX
+  return LedgerExportFormat.CSV
 }
 
 export function resolvePointType(value: PointType | string | number | undefined): PointType | undefined {

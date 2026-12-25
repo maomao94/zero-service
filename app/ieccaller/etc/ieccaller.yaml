@@ -97,6 +97,10 @@ DB:
   IgnoreRecordNotFoundError: false
   # 是否按字段名显式查询，默认 false。
   QueryFields: false
+# 是否允许首次收到监视方向 ASDU 时自动创建点位映射；自动创建的点位 enable_push=1，可直接推送。
+# 默认 true；生产环境如需严格按已审核点表运行可改为 false，未配置点位将被跳过。
+# 如需选择性过滤未分配点位落库，使用 iecstash/streamevent 的 SkipUnassigned 配置。
+AutoCreatePoint: true
 # 指令推送间隔˚
 # 总召唤 默认 @every 60s
 #InterrogationCmdCron: "*/10 * * * * *"

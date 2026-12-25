@@ -25,7 +25,7 @@ func TestManagerArchivesImportSourceToSharedVolume(t *testing.T) {
 		}
 	})
 
-	csvContent := []byte("场站,设备ID,设备名称,机构编码\nEXT_STATION,EXT_D1,外部设备,dept-ext\n")
+	csvContent := []byte("场站,设备ID,设备名称,设备类型,机构编码\nEXT_STATION,EXT_D1,外部设备,一次设备,dept-ext\n")
 	external := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/bucket/ext-device.csv" || r.URL.Query().Get("signature") != "oss-secret" {
 			http.Error(w, "forbidden", http.StatusForbidden)
@@ -42,7 +42,7 @@ func TestManagerArchivesImportSourceToSharedVolume(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, root, store, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, store, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -58,8 +58,8 @@ func TestManagerArchivesImportSourceToSharedVolume(t *testing.T) {
 	if err := store.Create(context.Background(), task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatal("enqueue task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue task failed: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	var finished *model.IecImportTask

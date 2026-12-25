@@ -21,6 +21,8 @@ const (
 	ExportTaskStatusFailed = "failed"
 	// ExportTaskStatusExpired 导出文件超过保留期已被清理。
 	ExportTaskStatusExpired = "expired"
+	// ExportTaskStatusStopped 导出任务已被停止，临时文件已清理。
+	ExportTaskStatusStopped = "stopped"
 
 	// ExportFormatXLSX Excel 工作簿。
 	ExportFormatXLSX = "xlsx"
@@ -41,7 +43,7 @@ type IecExportTask struct {
 	Format     string `gorm:"column:format;size:16;comment:导出格式 xlsx/csv" json:"format"`
 	FileName   string `gorm:"column:file_name;size:255;comment:导出文件名" json:"file_name"`
 	FilterJSON string `gorm:"column:filter_json;type:text;comment:导出筛选条件JSON" json:"-"`
-	Status     string `gorm:"column:status;size:16;not null;default:'pending';index:idx_iec_export_task_status;comment:任务状态 pending/running/succeeded/failed/expired" json:"status"`
+	Status     string `gorm:"column:status;size:16;not null;default:'pending';index:idx_iec_export_task_status;comment:任务状态 pending/running/succeeded/failed/expired/stopped" json:"status"`
 
 	Total    int64 `gorm:"column:total;not null;default:0;comment:待导出总行数" json:"total"`
 	Exported int64 `gorm:"column:exported;not null;default:0;comment:已导出行数" json:"exported"`
@@ -60,11 +62,13 @@ func (IecExportTask) TableName() string { return "iec_export_task" }
 type ExportTaskFilter struct {
 	LedgerType string
 	Status     string
+	Statuses   []string
 }
 
 // ExportFilter 台账导出的数据筛选条件，与点位管理/设备管理列表筛选口径一致。
 type ExportFilter struct {
 	Station      string
+	DeviceType   string
 	LinkIDs      []string
 	DeviceIDs    []string
 	PointIDs     []string
@@ -251,7 +255,9 @@ func (s *IecExportTaskStore) List(ctx context.Context, filter ExportTaskFilter, 
 	if filter.LedgerType != "" {
 		db = db.Where("ledger_type = ?", filter.LedgerType)
 	}
-	if filter.Status != "" {
+	if len(filter.Statuses) > 0 {
+		db = db.Where("status IN ?", filter.Statuses)
+	} else if filter.Status != "" {
 		db = db.Where("status = ?", filter.Status)
 	}
 	var tasks []IecExportTask

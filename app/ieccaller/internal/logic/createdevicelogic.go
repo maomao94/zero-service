@@ -48,6 +48,13 @@ func (l *CreateDeviceLogic) CreateDevice(in *ieccaller.CreateDeviceReq) (*ieccal
 	if err := util.ValidateTopicSegment("deviceId", deviceID, util.DeviceIDMaxBytes); err != nil {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
 	}
+	if strings.TrimSpace(in.GetDeviceType()) == "" {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "deviceType 不能为空")
+	}
+	deviceType, err := util.NormalizeDeviceType(in.GetDeviceType())
+	if err != nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
+	}
 
 	// 创建人/更新人取自调用上下文（用户或开放平台应用）。
 	operator := currentOperator(l.ctx)
@@ -57,6 +64,7 @@ func (l *CreateDeviceLogic) CreateDevice(in *ieccaller.CreateDeviceReq) (*ieccal
 		Station:    station,
 		DeviceId:   deviceID,
 		DeviceName: strings.TrimSpace(in.GetDeviceName()),
+		DeviceType: deviceType,
 		DeptCode:   strings.TrimSpace(in.GetDeptCode()),
 	})
 	if err != nil {

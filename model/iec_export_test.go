@@ -29,14 +29,15 @@ func TestStreamExportUsesBusinessOrderCursorBatches(t *testing.T) {
 	db := newImportTestDB(t)
 	ctx := context.Background()
 	deviceStore := NewIecDeviceStore(db)
-
-	if _, _, err := deviceStore.ImportDevices(ctx, []DeviceImportRow{
-		{Station: "S2", DeviceID: "D1", DeviceName: "设备1", DeptCode: "dept-1"},
-		{Station: "S1", DeviceID: "D9", DeviceName: "设备9", DeptCode: "dept-1"},
-		{Station: "S1", DeviceID: "D2", DeviceName: "设备2", DeptCode: "dept-1"},
-		{Station: "S2", DeviceID: "D0", DeviceName: "设备0", DeptCode: "dept-1"},
-		{Station: "S1", DeviceID: "D5", DeviceName: "已删除设备", DeptCode: "dept-1"},
-	}, "seed", nil); err != nil {
+	now := time.Now()
+	devices := []IecDevice{
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D1", DeviceName: "设备1", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D9", DeviceName: "设备9", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "设备2", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D0", DeviceName: "设备0", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D5", DeviceName: "已删除设备", DeviceType: "一次设备", DeptCode: "dept-1"},
+	}
+	if err := db.Create(&devices).Error; err != nil {
 		t.Fatalf("seed devices: %v", err)
 	}
 	var deleted IecDevice
@@ -75,27 +76,39 @@ func TestStreamExportUsesBusinessOrderCursorBatches(t *testing.T) {
 		IecLink{Station: "S2", LinkKey: linkC, LinkId: util.LinkIDFromKey(linkC), Host: "10.0.0.3", Port: 2404},
 	)
 	pointStore := NewDevicePointMappingStore(db)
-	seedPoints := []PointImportRow{
-		{Station: "S2", LinkKey: linkC, LinkID: util.LinkIDFromKey(linkC), Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
-		{Station: "S1", LinkKey: linkB, LinkID: util.LinkIDFromKey(linkB), Coa: 1, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
-		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 2, Ioa: 1, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
-		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 10, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
-		{Station: "S1", LinkKey: linkA, LinkID: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 2, DeviceID: "__unassigned__", BusinessType: "__unassigned__"},
+	seedPoints := []IecDevicePointMapping{
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", LinkKey: linkC, LinkId: util.LinkIDFromKey(linkC), Coa: 1, Ioa: 1, DeviceId: "__unassigned__", BusinessType: "__unassigned__"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", LinkKey: linkB, LinkId: util.LinkIDFromKey(linkB), Coa: 1, Ioa: 1, DeviceId: "__unassigned__", BusinessType: "__unassigned__"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", LinkKey: linkA, LinkId: util.LinkIDFromKey(linkA), Coa: 2, Ioa: 1, DeviceId: "__unassigned__", BusinessType: "__unassigned__"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", LinkKey: linkA, LinkId: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 10, DeviceId: "__unassigned__", BusinessType: "__unassigned__"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", LinkKey: linkA, LinkId: util.LinkIDFromKey(linkA), Coa: 1, Ioa: 2, DeviceId: "D2", BusinessType: "__unassigned__"},
 	}
-	if _, _, err := pointStore.ImportPointMappings(ctx, seedPoints, "seed", nil); err != nil {
+	if err := db.Create(&seedPoints).Error; err != nil {
 		t.Fatalf("seed points: %v", err)
 	}
 
 	var pointKeys []string
+	var pointDeviceNames []string
 	var pointBatches []int
 	if err := pointStore.StreamExport(ctx, ExportFilter{}, 2, func(rows []IecDevicePointMapping) error {
 		pointBatches = append(pointBatches, len(rows))
 		for _, row := range rows {
 			pointKeys = append(pointKeys, fmt.Sprintf("%s/%s/%d/%d/%s", row.Station, row.LinkKey, row.Coa, row.Ioa, row.BusinessType))
+			name := ""
+			if row.Device != nil {
+				name = row.Device.DeviceName
+			}
+			pointDeviceNames = append(pointDeviceNames, name)
 		}
 		return nil
 	}); err != nil {
 		t.Fatalf("StreamExport points: %v", err)
+	}
+	wantPointNames := []string{
+		"设备2", "", "", "", "",
+	}
+	if got, want := strings.Join(pointDeviceNames, ","), strings.Join(wantPointNames, ","); got != want {
+		t.Fatalf("point export device names = %q, want %q", got, want)
 	}
 	wantPointKeys := []string{
 		"S1/link-a/1/2/__unassigned__",
@@ -117,9 +130,15 @@ func TestExportQuerySubqueriesRespectSoftDelete(t *testing.T) {
 	db := newImportTestDB(t)
 	ctx := context.Background()
 	deviceStore := NewIecDeviceStore(db)
-	if _, _, err := deviceStore.ImportDevices(ctx, []DeviceImportRow{
-		{Station: "S1", DeviceID: "D1", DeviceName: "变压器A", DeptCode: "dept-1"},
-	}, "seed", nil); err != nil {
+	now := time.Now()
+	if err := db.Create(&IecDevice{
+		LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}},
+		Station:               "S1",
+		DeviceId:              "D1",
+		DeviceName:            "变压器A",
+		DeviceType:            "一次设备",
+		DeptCode:              "dept-1",
+	}).Error; err != nil {
 		t.Fatalf("seed device: %v", err)
 	}
 	linkA, linkB := "link-a", "link-b"
@@ -129,10 +148,11 @@ func TestExportQuerySubqueriesRespectSoftDelete(t *testing.T) {
 		IecLink{Station: "S1", LinkKey: linkB, LinkId: linkIDB, Host: "10.0.0.2", Port: 2404},
 	)
 	mappingStore := NewDevicePointMappingStore(db)
-	if _, _, err := mappingStore.ImportPointMappings(ctx, []PointImportRow{
-		{Station: "S1", LinkKey: linkA, LinkID: linkIDA, Coa: 1, Ioa: 1, DeviceID: "D1", BusinessType: "__unassigned__", PointName: "温度"},
-		{Station: "S1", LinkKey: linkB, LinkID: linkIDB, Coa: 2, Ioa: 2, DeviceID: "D1", BusinessType: "__unassigned__", PointName: "开关"},
-	}, "seed", nil); err != nil {
+	seedMappings := []IecDevicePointMapping{
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", LinkKey: linkA, LinkId: linkIDA, Coa: 1, Ioa: 1, DeviceId: "D1", BusinessType: "__unassigned__", PointName: NullableString("温度")},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", LinkKey: linkB, LinkId: linkIDB, Coa: 2, Ioa: 2, DeviceId: "D1", BusinessType: "__unassigned__", PointName: NullableString("开关")},
+	}
+	if err := db.Create(&seedMappings).Error; err != nil {
 		t.Fatalf("seed mappings: %v", err)
 	}
 

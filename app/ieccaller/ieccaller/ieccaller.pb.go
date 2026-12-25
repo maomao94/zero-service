@@ -3236,7 +3236,7 @@ type ListDevicesReq struct {
 	DeptCode string `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
 	// 业务站点过滤，可选。
 	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 装置（链路）过滤，可选，支持多选；按点位映射表关联过滤。
+	// 链路过滤，可选，支持多选；按点位映射表关联过滤。
 	LinkIds []string `protobuf:"bytes,3,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 设备 ID / 设备名称模糊匹配关键字，可选。
 	Keyword string `protobuf:"bytes,4,opt,name=keyword,proto3" json:"keyword,omitempty"`
@@ -3247,7 +3247,9 @@ type ListDevicesReq struct {
 	// 点位过滤，可选，支持多选：只返回包含这些点位的设备。
 	PointIds []string `protobuf:"bytes,7,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
 	// 业务设备标识过滤，可选，支持多选，最多 100 个。
-	DeviceIds     []string `protobuf:"bytes,8,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
+	DeviceIds []string `protobuf:"bytes,8,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
+	// 设备类型过滤，可选；按 device_type 精确匹配。
+	DeviceType    string `protobuf:"bytes,9,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3338,16 +3340,25 @@ func (x *ListDevicesReq) GetDeviceIds() []string {
 	return nil
 }
 
+func (x *ListDevicesReq) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 type DeviceItem struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	CreateTime    string                 `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
-	UpdateTime    string                 `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	DeptCode      string                 `protobuf:"bytes,4,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
-	StationId     string                 `protobuf:"bytes,5,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	PointCount    int64                  `protobuf:"varint,8,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	CreateTime string                 `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	UpdateTime string                 `protobuf:"bytes,3,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
+	DeptCode   string                 `protobuf:"bytes,4,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	StationId  string                 `protobuf:"bytes,5,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	DeviceId   string                 `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName string                 `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	PointCount int64                  `protobuf:"varint,8,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	// 设备类型，业务自定义自由文本；空串表示未分类。
+	DeviceType    string `protobuf:"bytes,9,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3438,6 +3449,13 @@ func (x *DeviceItem) GetPointCount() int64 {
 	return 0
 }
 
+func (x *DeviceItem) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 // ListDevicesRes 设备下拉与设备管理分页响应。
 type ListDevicesRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3524,7 +3542,9 @@ type PbDevice struct {
 	DeviceId   string                 `protobuf:"bytes,8,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	DeviceName string                 `protobuf:"bytes,9,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 关联点位数，列表/详情返回时填充。
-	PointCount    int64 `protobuf:"varint,10,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	PointCount int64 `protobuf:"varint,10,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	// 设备类型，业务自定义自由文本（如一次设备、二次装置、采集网关等）。
+	DeviceType    string `protobuf:"bytes,11,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3629,12 +3649,21 @@ func (x *PbDevice) GetPointCount() int64 {
 	return 0
 }
 
+func (x *PbDevice) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 type CreateDeviceReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeptCode      string                 `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
-	Station       string                 `protobuf:"bytes,2,opt,name=station,proto3" json:"station,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,4,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	DeptCode   string                 `protobuf:"bytes,1,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	Station    string                 `protobuf:"bytes,2,opt,name=station,proto3" json:"station,omitempty"`
+	DeviceId   string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName string                 `protobuf:"bytes,4,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 设备类型，必填；业务自定义自由文本（如一次设备、二次装置、采集网关、传感器等），最多 64 个字符。
+	DeviceType    string `protobuf:"bytes,5,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3697,6 +3726,13 @@ func (x *CreateDeviceReq) GetDeviceName() string {
 	return ""
 }
 
+func (x *CreateDeviceReq) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
+	}
+	return ""
+}
+
 type CreateDeviceRes struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Device        *PbDevice              `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
@@ -3742,10 +3778,12 @@ func (x *CreateDeviceRes) GetDevice() *PbDevice {
 }
 
 type UpdateDeviceReq struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	DeptCode      string                 `protobuf:"bytes,2,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
-	DeviceName    string                 `protobuf:"bytes,3,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Id         string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DeptCode   string                 `protobuf:"bytes,2,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	DeviceName string                 `protobuf:"bytes,3,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 设备类型，必填；业务自定义自由文本，最多 64 个字符。
+	DeviceType    string `protobuf:"bytes,4,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3797,6 +3835,13 @@ func (x *UpdateDeviceReq) GetDeptCode() string {
 func (x *UpdateDeviceReq) GetDeviceName() string {
 	if x != nil {
 		return x.DeviceName
+	}
+	return ""
+}
+
+func (x *UpdateDeviceReq) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
 	}
 	return ""
 }
@@ -4025,7 +4070,7 @@ type CreatePointMappingReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务站点标识，必填。
 	Station string `protobuf:"bytes,1,opt,name=station,proto3" json:"station,omitempty"`
-	// 装置业务键（link_key），必填；link_id 由系统自动推导，且装置需已配置。
+	// 链路业务键（link_key），必填；link_id 由系统自动推导，且链路需已配置。
 	LinkKey string `protobuf:"bytes,2,opt,name=link_key,json=linkKey,proto3" json:"link_key,omitempty"`
 	// 104 公共地址（COA），必填。
 	Coa int64 `protobuf:"varint,3,opt,name=coa,proto3" json:"coa,omitempty"`
@@ -4037,18 +4082,20 @@ type CreatePointMappingReq struct {
 	PointName string `protobuf:"bytes,6,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务类型编码，可选（为空时自动设置为 __unassigned__）。
 	BusinessType string `protobuf:"bytes,7,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	// 点位类型；必填，必须为监视方向点位类型（1~12）。
+	PointType int32 `protobuf:"varint,8,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	// 是否允许推送：0=不允许，1=允许（前端必传）。
-	EnablePush int32 `protobuf:"varint,8,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
+	EnablePush int32 `protobuf:"varint,9,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
 	// 备注，可选。
-	Description string `protobuf:"bytes,9,opt,name=description,proto3" json:"description,omitempty"`
+	Description string `protobuf:"bytes,10,opt,name=description,proto3" json:"description,omitempty"`
 	// 机构代码，可选。
-	DeptCode string `protobuf:"bytes,10,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
+	DeptCode string `protobuf:"bytes,11,opt,name=dept_code,json=deptCode,proto3" json:"dept_code,omitempty"`
 	// 扩展字段 1-5，可选。
-	Ext1          string `protobuf:"bytes,11,opt,name=ext1,proto3" json:"ext1,omitempty"`
-	Ext2          string `protobuf:"bytes,12,opt,name=ext2,proto3" json:"ext2,omitempty"`
-	Ext3          string `protobuf:"bytes,13,opt,name=ext3,proto3" json:"ext3,omitempty"`
-	Ext4          string `protobuf:"bytes,14,opt,name=ext4,proto3" json:"ext4,omitempty"`
-	Ext5          string `protobuf:"bytes,15,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	Ext1          string `protobuf:"bytes,12,opt,name=ext1,proto3" json:"ext1,omitempty"`
+	Ext2          string `protobuf:"bytes,13,opt,name=ext2,proto3" json:"ext2,omitempty"`
+	Ext3          string `protobuf:"bytes,14,opt,name=ext3,proto3" json:"ext3,omitempty"`
+	Ext4          string `protobuf:"bytes,15,opt,name=ext4,proto3" json:"ext4,omitempty"`
+	Ext5          string `protobuf:"bytes,16,opt,name=ext5,proto3" json:"ext5,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4130,6 +4177,13 @@ func (x *CreatePointMappingReq) GetBusinessType() string {
 		return x.BusinessType
 	}
 	return ""
+}
+
+func (x *CreatePointMappingReq) GetPointType() int32 {
+	if x != nil {
+		return x.PointType
+	}
+	return 0
 }
 
 func (x *CreatePointMappingReq) GetEnablePush() int32 {
@@ -4242,16 +4296,18 @@ type UpdatePointMappingReq struct {
 	PointName string `protobuf:"bytes,3,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务类型编码；整条表单提交，为空或未传时恢复 __unassigned__（清空业务类型）。
 	BusinessType string `protobuf:"bytes,4,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	// 点位类型；整条表单提交，必填，必须为监视方向点位类型（1~12）。
+	PointType int32 `protobuf:"varint,5,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	// 是否允许推送：0=不允许，1=允许（为空时保持原值）。
-	EnablePush *int32 `protobuf:"varint,5,opt,name=enable_push,json=enablePush,proto3,oneof" json:"enable_push,omitempty"`
+	EnablePush *int32 `protobuf:"varint,6,opt,name=enable_push,json=enablePush,proto3,oneof" json:"enable_push,omitempty"`
 	// 备注；整条表单提交，为空或未传时清空。
-	Description string `protobuf:"bytes,6,opt,name=description,proto3" json:"description,omitempty"`
+	Description string `protobuf:"bytes,7,opt,name=description,proto3" json:"description,omitempty"`
 	// 扩展字段 1-5；整条表单提交，为空或未传时清空。
-	Ext1          string `protobuf:"bytes,7,opt,name=ext1,proto3" json:"ext1,omitempty"`
-	Ext2          string `protobuf:"bytes,8,opt,name=ext2,proto3" json:"ext2,omitempty"`
-	Ext3          string `protobuf:"bytes,9,opt,name=ext3,proto3" json:"ext3,omitempty"`
-	Ext4          string `protobuf:"bytes,10,opt,name=ext4,proto3" json:"ext4,omitempty"`
-	Ext5          string `protobuf:"bytes,11,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	Ext1          string `protobuf:"bytes,8,opt,name=ext1,proto3" json:"ext1,omitempty"`
+	Ext2          string `protobuf:"bytes,9,opt,name=ext2,proto3" json:"ext2,omitempty"`
+	Ext3          string `protobuf:"bytes,10,opt,name=ext3,proto3" json:"ext3,omitempty"`
+	Ext4          string `protobuf:"bytes,11,opt,name=ext4,proto3" json:"ext4,omitempty"`
+	Ext5          string `protobuf:"bytes,12,opt,name=ext5,proto3" json:"ext5,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4312,6 +4368,13 @@ func (x *UpdatePointMappingReq) GetBusinessType() string {
 		return x.BusinessType
 	}
 	return ""
+}
+
+func (x *UpdatePointMappingReq) GetPointType() int32 {
+	if x != nil {
+		return x.PointType
+	}
+	return 0
 }
 
 func (x *UpdatePointMappingReq) GetEnablePush() int32 {
@@ -5121,7 +5184,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x04code\x18\x01 \x01(\tR\x04code\x12\x18\n" +
 	"\aenabled\x18\x02 \x01(\bR\aenabled\"N\n" +
 	"\x1bUpdateBusinessTypeStatusRes\x12/\n" +
-	"\x04item\x18\x01 \x01(\v2\x1b.ieccaller.BusinessTypeItemR\x04item\"\xf5\x01\n" +
+	"\x04item\x18\x01 \x01(\v2\x1b.ieccaller.BusinessTypeItemR\x04item\"\x96\x02\n" +
 	"\x0eListDevicesReq\x12\x1b\n" +
 	"\tdept_code\x18\x01 \x01(\tR\bdeptCode\x12\x1d\n" +
 	"\n" +
@@ -5132,7 +5195,9 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\bpage_num\x18\x06 \x01(\x03R\apageNum\x12\x1b\n" +
 	"\tpoint_ids\x18\a \x03(\tR\bpointIds\x12\x1d\n" +
 	"\n" +
-	"device_ids\x18\b \x03(\tR\tdeviceIds\"\xf9\x01\n" +
+	"device_ids\x18\b \x03(\tR\tdeviceIds\x12\x1f\n" +
+	"\vdevice_type\x18\t \x01(\tR\n" +
+	"deviceType\"\x9a\x02\n" +
 	"\n" +
 	"DeviceItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
@@ -5147,12 +5212,14 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\vdevice_name\x18\a \x01(\tR\n" +
 	"deviceName\x12\x1f\n" +
 	"\vpoint_count\x18\b \x01(\x03R\n" +
-	"pointCount\"\x8b\x01\n" +
+	"pointCount\x12\x1f\n" +
+	"\vdevice_type\x18\t \x01(\tR\n" +
+	"deviceType\"\x8b\x01\n" +
 	"\x0eListDevicesRes\x12+\n" +
 	"\x05items\x18\x01 \x03(\v2\x15.ieccaller.DeviceItemR\x05items\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x03R\x05total\x12\x19\n" +
 	"\bpage_num\x18\x03 \x01(\x03R\apageNum\x12\x1b\n" +
-	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xb4\x02\n" +
+	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\"\xd5\x02\n" +
 	"\bPbDevice\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcreate_time\x18\x02 \x01(\tR\n" +
@@ -5170,20 +5237,26 @@ const file_ieccaller_proto_rawDesc = "" +
 	"deviceName\x12\x1f\n" +
 	"\vpoint_count\x18\n" +
 	" \x01(\x03R\n" +
-	"pointCount\"\x86\x01\n" +
+	"pointCount\x12\x1f\n" +
+	"\vdevice_type\x18\v \x01(\tR\n" +
+	"deviceType\"\xa7\x01\n" +
 	"\x0fCreateDeviceReq\x12\x1b\n" +
 	"\tdept_code\x18\x01 \x01(\tR\bdeptCode\x12\x18\n" +
 	"\astation\x18\x02 \x01(\tR\astation\x12\x1b\n" +
 	"\tdevice_id\x18\x03 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x04 \x01(\tR\n" +
-	"deviceName\">\n" +
+	"deviceName\x12\x1f\n" +
+	"\vdevice_type\x18\x05 \x01(\tR\n" +
+	"deviceType\">\n" +
 	"\x0fCreateDeviceRes\x12+\n" +
-	"\x06device\x18\x01 \x01(\v2\x13.ieccaller.PbDeviceR\x06device\"_\n" +
+	"\x06device\x18\x01 \x01(\v2\x13.ieccaller.PbDeviceR\x06device\"\x80\x01\n" +
 	"\x0fUpdateDeviceReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tdept_code\x18\x02 \x01(\tR\bdeptCode\x12\x1f\n" +
 	"\vdevice_name\x18\x03 \x01(\tR\n" +
-	"deviceName\">\n" +
+	"deviceName\x12\x1f\n" +
+	"\vdevice_type\x18\x04 \x01(\tR\n" +
+	"deviceType\">\n" +
 	"\x0fUpdateDeviceRes\x12+\n" +
 	"\x06device\x18\x01 \x01(\v2\x13.ieccaller.PbDeviceR\x06device\"!\n" +
 	"\x0fDeleteDeviceReq\x12\x0e\n" +
@@ -5193,7 +5266,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x12QueryDeviceByIdReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"A\n" +
 	"\x12QueryDeviceByIdRes\x12+\n" +
-	"\x06device\x18\x01 \x01(\v2\x13.ieccaller.PbDeviceR\x06device\"\x95\x03\n" +
+	"\x06device\x18\x01 \x01(\v2\x13.ieccaller.PbDeviceR\x06device\"\xb4\x03\n" +
 	"\x15CreatePointMappingReq\x12\x18\n" +
 	"\astation\x18\x01 \x01(\tR\astation\x12\x19\n" +
 	"\blink_key\x18\x02 \x01(\tR\alinkKey\x12\x10\n" +
@@ -5202,34 +5275,38 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\tdevice_id\x18\x05 \x01(\tR\bdeviceId\x12\x1d\n" +
 	"\n" +
 	"point_name\x18\x06 \x01(\tR\tpointName\x12#\n" +
-	"\rbusiness_type\x18\a \x01(\tR\fbusinessType\x12\x1f\n" +
-	"\venable_push\x18\b \x01(\x05R\n" +
+	"\rbusiness_type\x18\a \x01(\tR\fbusinessType\x12\x1d\n" +
+	"\n" +
+	"point_type\x18\b \x01(\x05R\tpointType\x12\x1f\n" +
+	"\venable_push\x18\t \x01(\x05R\n" +
 	"enablePush\x12 \n" +
-	"\vdescription\x18\t \x01(\tR\vdescription\x12\x1b\n" +
-	"\tdept_code\x18\n" +
-	" \x01(\tR\bdeptCode\x12\x12\n" +
-	"\x04ext1\x18\v \x01(\tR\x04ext1\x12\x12\n" +
-	"\x04ext2\x18\f \x01(\tR\x04ext2\x12\x12\n" +
-	"\x04ext3\x18\r \x01(\tR\x04ext3\x12\x12\n" +
-	"\x04ext4\x18\x0e \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\x0f \x01(\tR\x04ext5\"R\n" +
+	"\vdescription\x18\n" +
+	" \x01(\tR\vdescription\x12\x1b\n" +
+	"\tdept_code\x18\v \x01(\tR\bdeptCode\x12\x12\n" +
+	"\x04ext1\x18\f \x01(\tR\x04ext1\x12\x12\n" +
+	"\x04ext2\x18\r \x01(\tR\x04ext2\x12\x12\n" +
+	"\x04ext3\x18\x0e \x01(\tR\x04ext3\x12\x12\n" +
+	"\x04ext4\x18\x0f \x01(\tR\x04ext4\x12\x12\n" +
+	"\x04ext5\x18\x10 \x01(\tR\x04ext5\"R\n" +
 	"\x15CreatePointMappingRes\x129\n" +
-	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xc4\x02\n" +
+	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"\xe3\x02\n" +
 	"\x15UpdatePointMappingReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1d\n" +
 	"\n" +
 	"point_name\x18\x03 \x01(\tR\tpointName\x12#\n" +
-	"\rbusiness_type\x18\x04 \x01(\tR\fbusinessType\x12$\n" +
-	"\venable_push\x18\x05 \x01(\x05H\x00R\n" +
+	"\rbusiness_type\x18\x04 \x01(\tR\fbusinessType\x12\x1d\n" +
+	"\n" +
+	"point_type\x18\x05 \x01(\x05R\tpointType\x12$\n" +
+	"\venable_push\x18\x06 \x01(\x05H\x00R\n" +
 	"enablePush\x88\x01\x01\x12 \n" +
-	"\vdescription\x18\x06 \x01(\tR\vdescription\x12\x12\n" +
-	"\x04ext1\x18\a \x01(\tR\x04ext1\x12\x12\n" +
-	"\x04ext2\x18\b \x01(\tR\x04ext2\x12\x12\n" +
-	"\x04ext3\x18\t \x01(\tR\x04ext3\x12\x12\n" +
-	"\x04ext4\x18\n" +
-	" \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\v \x01(\tR\x04ext5B\x0e\n" +
+	"\vdescription\x18\a \x01(\tR\vdescription\x12\x12\n" +
+	"\x04ext1\x18\b \x01(\tR\x04ext1\x12\x12\n" +
+	"\x04ext2\x18\t \x01(\tR\x04ext2\x12\x12\n" +
+	"\x04ext3\x18\n" +
+	" \x01(\tR\x04ext3\x12\x12\n" +
+	"\x04ext4\x18\v \x01(\tR\x04ext4\x12\x12\n" +
+	"\x04ext5\x18\f \x01(\tR\x04ext5B\x0e\n" +
 	"\f_enable_push\"R\n" +
 	"\x15UpdatePointMappingRes\x129\n" +
 	"\amapping\x18\x01 \x01(\v2\x1f.ieccaller.PbDevicePointMappingR\amapping\"'\n" +

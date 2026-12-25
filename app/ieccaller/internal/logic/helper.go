@@ -9,11 +9,39 @@ import (
 	"zero-service/app/ieccaller/internal/svc"
 	"zero-service/common/authctx"
 	"zero-service/common/carbonx"
+	"zero-service/common/errx"
 	"zero-service/common/iec104/util"
 	"zero-service/model"
+	"zero-service/third_party/extproto"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"gorm.io/gorm"
 )
+
+// validateBusinessTypeForPointMapping 校验点位映射使用的业务类型编码。
+// 留空或 __unassigned__ 表示未分配，允许直接通过；其余编码必须格式合法、
+// 已在业务类型字典中配置且处于启用状态。
+func validateBusinessTypeForPointMapping(ctx context.Context, svcCtx *svc.ServiceContext, businessType string) error {
+	businessType = strings.TrimSpace(businessType)
+	if businessType == "" || businessType == util.Unassigned {
+		return nil
+	}
+	if err := util.ValidateTopicSegment("businessType", businessType, util.BusinessTypeMaxBytes); err != nil {
+		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
+	}
+	bt, err := svcCtx.BusinessTypeStore.GetByCode(ctx, businessType)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "业务类型 %s 不存在", businessType)
+		}
+		return errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询业务类型失败")
+	}
+	if bt.Enabled != 1 {
+		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID,
+			"业务类型 %s 已停用，请先启用后再绑定", businessType)
+	}
+	return nil
+}
 
 // currentOperator 返回关系库写操作（增/改/删）审计使用的操作者标识。
 //
@@ -100,6 +128,7 @@ func toPbDevice(d *model.IecDevice, pointCount int64) *ieccaller.PbDevice {
 		Station:    d.Station,
 		DeviceId:   d.DeviceId,
 		DeviceName: d.DeviceName,
+		DeviceType: d.DeviceType,
 		PointCount: pointCount,
 	}
 }

@@ -81,7 +81,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	ctx := context.Background()
 
 	devices := []IecDevice{
-		{Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeptCode: "dept-1"},
+		{Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeviceType: "一次设备", DeptCode: "dept-1"},
 		{Station: "S1", DeviceId: "D2", DeviceName: "设备2", DeptCode: "dept-2"},
 	}
 	if err := db.WithContext(ctx).Create(&devices).Error; err != nil {
@@ -100,7 +100,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	}
 
 	store := NewIecDeviceStore(db)
-	options, _, err := store.ListDevices(ctx, "", "S1", nil, nil, nil, "", 1, 10)
+	options, _, err := store.ListDevices(ctx, "", "S1", "", nil, nil, nil, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices: %v", err)
 	}
@@ -119,7 +119,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	}
 
 	// 设备过滤：按设备 ID 多选。
-	options, _, err = store.ListDevices(ctx, "", "S1", []string{"D1"}, nil, nil, "", 1, 10)
+	options, _, err = store.ListDevices(ctx, "", "S1", "", []string{"D1"}, nil, nil, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices by device: %v", err)
 	}
@@ -128,7 +128,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	}
 
 	// 点位过滤：只返回包含该点位的设备。
-	options, _, err = store.ListDevices(ctx, "", "S1", nil, nil, []string{pointID1}, "", 1, 10)
+	options, _, err = store.ListDevices(ctx, "", "S1", "", nil, nil, []string{pointID1}, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices by point: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestIecDeviceListDevices(t *testing.T) {
 	}
 
 	// 链路过滤：多选链路。
-	options, _, err = store.ListDevices(ctx, "", "S1", nil, []string{linkID2}, nil, "", 1, 10)
+	options, _, err = store.ListDevices(ctx, "", "S1", "", nil, []string{linkID2}, nil, "", 1, 10)
 	if err != nil {
 		t.Fatalf("ListDevices by link: %v", err)
 	}
@@ -161,11 +161,11 @@ func TestIecDeviceMaintenance(t *testing.T) {
 		t.Fatal("duplicate create should fail")
 	}
 
-	updated, err := store.Update(ctx, device.Id, "设备1-改", "dept-2", "op-1")
+	updated, err := store.Update(ctx, device.Id, "设备1-改", "一次设备", "dept-2", "op-1")
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.DeviceName != "设备1-改" || updated.DeptCode != "dept-2" || updated.UpdateUser != "op-1" {
+	if updated.DeviceName != "设备1-改" || updated.DeviceType != "一次设备" || updated.DeptCode != "dept-2" || updated.UpdateUser != "op-1" {
 		t.Fatalf("updated = %+v", updated)
 	}
 
@@ -255,5 +255,25 @@ func TestFindByKeysAcrossStations(t *testing.T) {
 		if got[key].DeviceName != device.DeviceName {
 			t.Fatalf("%v = %+v, want %s", key, got[key], device.DeviceName)
 		}
+	}
+}
+
+func TestIecDeviceTypeFilterAndValidation(t *testing.T) {
+	db := newIecDeviceTestDB(t)
+	ctx := context.Background()
+	store := NewIecDeviceStore(db)
+	devices := []IecDevice{
+		{Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeviceType: "一次设备"},
+		{Station: "S1", DeviceId: "D2", DeviceName: "设备2", DeviceType: "传感器"},
+	}
+	if err := db.WithContext(ctx).Create(&devices).Error; err != nil {
+		t.Fatalf("create devices: %v", err)
+	}
+	options, total, err := store.ListDevices(ctx, "", "S1", "一次设备", nil, nil, nil, "", 1, 10)
+	if err != nil || total != 1 || len(options) != 1 || options[0].DeviceId != "D1" || options[0].DeviceType != "一次设备" {
+		t.Fatalf("ListDevices by device_type = (%+v, %d, %v), want D1", options, total, err)
+	}
+	if _, err := store.Create(ctx, &IecDevice{Station: "S1", DeviceId: "D3", DeviceName: "坏类型", DeviceType: "bad\x01type"}); err == nil {
+		t.Fatal("create with control char device_type should fail")
 	}
 }

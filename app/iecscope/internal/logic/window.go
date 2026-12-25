@@ -3,18 +3,19 @@ package logic
 import (
 	"time"
 
-	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/carbonx"
-) // energyGroupKey 按分组维度生成分组键与返回字段。
-func energyGroupKey(group iecscope.EnergyGroup, stationID, linkID, pointID, deviceID string) (key, groupedStation, groupedLink, groupedPoint, groupedDevice string) {
+)
+
+// energyGroupKey 按分组维度生成分组键与返回字段。
+func energyGroupKey(group EnergyGroup, stationID, linkID, pointID, deviceID string) (key, groupedStation, groupedLink, groupedPoint, groupedDevice string) {
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+	case EnergyGroup_ENERGY_GROUP_STATION:
 		return "s:" + stationID, stationID, "", "", ""
-	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+	case EnergyGroup_ENERGY_GROUP_LINK:
 		return "l:" + stationID + "\x00" + linkID, stationID, linkID, "", ""
-	case iecscope.EnergyGroup_ENERGY_GROUP_POINT:
+	case EnergyGroup_ENERGY_GROUP_POINT:
 		return "p:" + pointID, stationID, linkID, pointID, ""
-	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+	case EnergyGroup_ENERGY_GROUP_DEVICE:
 		// 设备在站点内唯一，跨站同名设备必须分开分组。
 		return "d:" + stationID + "\x00" + deviceID, stationID, linkID, "", deviceID
 	default:
@@ -47,19 +48,19 @@ var shanghaiLoc = func() *time.Location {
 //
 // 小时/天/月/年均由 TDengine INTERVAL 直接产出连接时区（Asia/Shanghai）下的
 // 正确桶起点。本函数用于归一 SQL 返回的桶起点，也用于生成补零所需的完整桶序列。
-func countBucketStart(ts time.Time, granularity iecscope.TimeGranularity) time.Time {
+func countBucketStart(ts time.Time, granularity TimeGranularity) time.Time {
 	if ts.IsZero() {
 		return ts
 	}
 	lt := ts.In(shanghaiLoc)
 	switch granularity {
-	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR:
+	case TimeGranularity_TIME_GRANULARITY_HOUR:
 		return time.Date(lt.Year(), lt.Month(), lt.Day(), lt.Hour(), 0, 0, 0, shanghaiLoc)
-	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY:
+	case TimeGranularity_TIME_GRANULARITY_DAY:
 		return time.Date(lt.Year(), lt.Month(), lt.Day(), 0, 0, 0, 0, shanghaiLoc)
-	case iecscope.TimeGranularity_TIME_GRANULARITY_MONTH:
+	case TimeGranularity_TIME_GRANULARITY_MONTH:
 		return time.Date(lt.Year(), lt.Month(), 1, 0, 0, 0, 0, shanghaiLoc)
-	case iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+	case TimeGranularity_TIME_GRANULARITY_YEAR:
 		return time.Date(lt.Year(), 1, 1, 0, 0, 0, 0, shanghaiLoc)
 	default:
 		return ts
@@ -67,16 +68,16 @@ func countBucketStart(ts time.Time, granularity iecscope.TimeGranularity) time.T
 }
 
 // countBucketNext 返回 ts 所属时间桶的下一个桶起点。
-func countBucketNext(ts time.Time, granularity iecscope.TimeGranularity) time.Time {
+func countBucketNext(ts time.Time, granularity TimeGranularity) time.Time {
 	lt := ts.In(shanghaiLoc)
 	switch granularity {
-	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR:
+	case TimeGranularity_TIME_GRANULARITY_HOUR:
 		return time.Date(lt.Year(), lt.Month(), lt.Day(), lt.Hour()+1, 0, 0, 0, shanghaiLoc)
-	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY:
+	case TimeGranularity_TIME_GRANULARITY_DAY:
 		return time.Date(lt.Year(), lt.Month(), lt.Day()+1, 0, 0, 0, 0, shanghaiLoc)
-	case iecscope.TimeGranularity_TIME_GRANULARITY_MONTH:
+	case TimeGranularity_TIME_GRANULARITY_MONTH:
 		return time.Date(lt.Year(), lt.Month()+1, 1, 0, 0, 0, 0, shanghaiLoc)
-	case iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+	case TimeGranularity_TIME_GRANULARITY_YEAR:
 		return time.Date(lt.Year()+1, 1, 1, 0, 0, 0, 0, shanghaiLoc)
 	default:
 		return ts
@@ -85,7 +86,7 @@ func countBucketNext(ts time.Time, granularity iecscope.TimeGranularity) time.Ti
 
 // countBuckets 生成 [start, end] 内按粒度对齐的完整时间桶起点序列（含首尾桶）。
 // 用于补零：即使某桶无数据也返回 count=0 的样本，让前端能画连续折线。
-func countBuckets(start, end time.Time, granularity iecscope.TimeGranularity) []time.Time {
+func countBuckets(start, end time.Time, granularity TimeGranularity) []time.Time {
 	if start.IsZero() || end.IsZero() || !end.After(start) {
 		return nil
 	}
@@ -105,17 +106,17 @@ func countBuckets(start, end time.Time, granularity iecscope.TimeGranularity) []
 
 // formatBucketLabel 按粒度生成时间桶标签。
 // YEAR→"2021"、MONTH→"2021-01"、DAY→"2021-01-01"、HOUR→"2021-01-01 14:00:00"。
-func formatBucketLabel(ts time.Time, granularity iecscope.TimeGranularity) string {
+func formatBucketLabel(ts time.Time, granularity TimeGranularity) string {
 	if ts.IsZero() {
 		return ""
 	}
 	lt := ts.In(shanghaiLoc)
 	switch granularity {
-	case iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+	case TimeGranularity_TIME_GRANULARITY_YEAR:
 		return lt.Format("2006")
-	case iecscope.TimeGranularity_TIME_GRANULARITY_MONTH:
+	case TimeGranularity_TIME_GRANULARITY_MONTH:
 		return lt.Format("2006-01")
-	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY:
+	case TimeGranularity_TIME_GRANULARITY_DAY:
 		return lt.Format("2006-01-02")
 	default: // HOUR 与未知粒度按秒级完整时间戳。
 		return lt.Format("2006-01-02 15:04:05")

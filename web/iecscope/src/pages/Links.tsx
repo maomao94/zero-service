@@ -24,7 +24,7 @@ export function LinksPage(props: Props) {
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
-  // 装置目录每行就是目标装置，命令弹窗无需再选择装置
+  // 链路目录每行就是目标链路，命令弹窗无需再选择链路
   const [pending, setPending] = useState<{ def: LinkCommandDef; link: LinkItem } | null>(null)
   const [detailLink, setDetailLink] = useState<LinkItem | null>(null)
 
@@ -40,7 +40,7 @@ export function LinksPage(props: Props) {
       setTotal(res.total ?? res.items?.length ?? 0)
       setPageNum(page)
       setPageSize(size)
-      message.success(`加载了 ${res.items?.length ?? 0} 个装置`)
+      message.success(`加载了 ${res.items?.length ?? 0} 个链路`)
       props.onError('')
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -55,7 +55,7 @@ export function LinksPage(props: Props) {
 
   const columns: ColumnsType<LinkItem> = [
     {
-      title: '装置业务键',
+      title: '链路业务键',
       dataIndex: 'linkKey',
       key: 'linkKey',
       width: 200,
@@ -96,10 +96,10 @@ export function LinksPage(props: Props) {
       fixed: 'right',
       render: (_, record) => (
         <Space size={4}>
-          <Tooltip title="装置详情">
+          <Tooltip title="链路详情">
             <Button
               type="text"
-              aria-label="装置详情"
+              aria-label="链路详情"
               size="small"
               icon={<EyeOutlined />}
               onClick={() => setDetailLink(record)}
@@ -142,9 +142,9 @@ export function LinksPage(props: Props) {
   return (
     <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>装置目录</h1>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>链路目录</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          按场站查询装置（采集链路）及其点位统计
+          按场站查询采集链路及其点位统计
         </p>
       </div>
 
@@ -157,7 +157,7 @@ export function LinksPage(props: Props) {
             style={{ width: 300 }}
           />
           <Button type="primary" icon={<SearchOutlined />} onClick={() => void query(1)} loading={loading}>
-            查询装置
+            查询链路
           </Button>
         </Space>
       </Card>
@@ -166,7 +166,7 @@ export function LinksPage(props: Props) {
         <Row gutter={16} style={{ marginBottom: 16 }}>
           <Col xs={24} sm={12}>
             <Card>
-              <Statistic title="装置数" value={items.length} suffix="个" />
+              <Statistic title="链路数" value={items.length} suffix="个" />
             </Card>
           </Col>
           <Col xs={24} sm={12}>
@@ -177,7 +177,7 @@ export function LinksPage(props: Props) {
         </Row>
       )}
 
-      <Card title={`装置目录（${total}）`}>
+      <Card title={`链路目录（${total}）`}>
         <ResizableTable
           columns={columns}
           dataSource={items}
@@ -195,7 +195,7 @@ export function LinksPage(props: Props) {
               void query(page, size || pageSize)
             },
           }}
-          locale={{ emptyText: '点击「查询装置」加载目录' }}
+          locale={{ emptyText: '点击「查询链路」加载目录' }}
           scroll={{ x: 1000 }}
         />
       </Card>

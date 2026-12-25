@@ -23,7 +23,7 @@ import { StationSelect } from '@/components'
 
 ---
 
-### 2. LinkSelect - 装置选择器
+### 2. LinkSelect - 链路选择器
 ```tsx
 import { LinkSelect } from '@/components'
 
@@ -33,15 +33,15 @@ import { LinkSelect } from '@/components'
   value={linkId}
   onChange={setLinkId}
   mode="multiple"  // 可选：单选/多选
-  placeholder="选择装置"
+  placeholder="选择链路"
   style={{ width: 250 }}
 />
 ```
 
 **特性：**
-- 依赖场站（stationId）自动加载装置列表
+- 依赖场站（stationId）自动加载链路列表
 - 显示紫色站点Tag + 蓝色点位Tag
-- Tooltip显示详细信息（装置业务键、ID、站点、点位数）
+- Tooltip显示详细信息（链路业务键、ID、站点、点位数）
 - 支持模糊搜索（调用后端接口）
 - 支持滚动加载更多数据
 
@@ -54,7 +54,7 @@ import { DeviceSelect } from '@/components'
 <DeviceSelect
   settings={settings}
   stationId={stationId}
-  linkIds={linkIds}  // 可选：按装置过滤
+  linkIds={linkIds}  // 可选：按链路过滤
   value={deviceIds}
   onChange={setDeviceIds}
   mode="multiple"
@@ -79,7 +79,7 @@ import { PointSelect } from '@/components'
 <PointSelect
   settings={settings}
   stationId={stationId}
-  linkIds={linkIds}  // 可选：按装置过滤（技术标识数组，支持多选）
+  linkIds={linkIds}  // 可选：按链路过滤（技术标识数组，支持多选）
   deviceIds={deviceIds}  // 可选：按设备过滤
   value={pointIds}
   onChange={setPointIds}
@@ -92,13 +92,13 @@ import { PointSelect } from '@/components'
 
 **特性：**
 - 依赖场站（stationId）自动加载点位列表
-- 显示紫色站点Tag + 蓝色装置Tag
-- Tooltip显示详细信息（点位ID、点位名称、站点、装置、设备ID、设备名称、业务类型、点位类型）
+- 显示紫色站点Tag + 蓝色链路Tag
+- Tooltip显示详细信息（点位ID、点位名称、站点、链路、设备ID、设备名称、业务类型、点位类型）
 - 支持模糊搜索
 - 支持滚动加载
 - 支持maxCount限制最大选择数量
 
-**注意：** PointSelect 直接按 `linkIds`（装置技术标识数组）过滤，无需再传入装置列表反查业务键。
+**注意：** PointSelect 直接按 `linkIds`（链路技术标识数组）过滤，无需再传入链路列表反查业务键。
 
 ---
 
@@ -144,6 +144,26 @@ import { PointType } from '@/types'
 - 中文名 + 英文分类名双列：英文取后端 `dictionary.PointTypeName`（如 `SinglePoint`、`MeasuredValueFloat`，与落库超表 `iec_*` 一一对应）
 - 搜索同时匹配中文名、英文名、短名（YX/YCF）与类型编号
 - `types` 可限定可选类型范围（如模拟量只保留标度化/归一化/短浮点）
+
+---
+
+---
+
+### 7. PointSubtableModal - 点位子表结构与标签
+```tsx
+import { PointSubtableModal } from '@/components'
+
+<PointSubtableModal
+  settings={settings}
+  record={subtableRecord}
+  onClose={() => setSubtableRecord(null)}
+/>
+```
+
+**特性：**
+- 调用 `iecscope.describePointSubtable`，按点位类型推导所属超表并读取 TDengine 子表存在性、标签当前值与 CREATE TABLE DDL
+- 将 `tag_device_id` / `tag_business_type` 与关系库当前映射值对比，区分「已同步 / 未同步」
+- 子表尚未落库时提示首次写入会自动建表
 
 ---
 
@@ -236,11 +256,11 @@ export function MyPage(props: { settings: Settings }) {
 />
 ```
 
-### 替换原有的装置选择器
+### 替换原有的链路选择器
 ```tsx
 // 旧代码
 <Select
-  placeholder="选择装置"
+  placeholder="选择链路"
   value={linkId || undefined}
   onChange={setLinkId}
   disabled={!stationId}
@@ -268,7 +288,7 @@ export function MyPage(props: { settings: Settings }) {
 
 ## 注意事项
 
-1. **PointSelect的linkIds参数**：listPoints 接口已支持 `linkIds`（装置技术标识数组）过滤，前端直接把装置下拉选中的 linkId 数组传入即可，无需再加载装置列表反查 linkKey。
+1. **PointSelect的linkIds参数**：listPoints 接口已支持 `linkIds`（链路技术标识数组）过滤，前端直接把链路下拉选中的 linkId 数组传入即可，无需再加载链路列表反查 linkKey。
 
 2. **自动数据加载**：所有依赖组件（Link/Device/Point）会在依赖参数变化时自动重新加载数据，无需手动调用加载函数。
 

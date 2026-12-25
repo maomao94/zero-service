@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/internal/config"
 	"zero-service/common/carbonx"
 	"zero-service/common/filex"
+	"zero-service/common/importx"
 	"zero-service/model"
 
 	"github.com/xuri/excelize/v2"
@@ -88,7 +89,7 @@ func (w *importErrorWriter) init() error {
 	return nil
 }
 
-func (w *importErrorWriter) WriteIssue(issue model.ImportIssue) error {
+func (w *importErrorWriter) WriteIssue(issue importx.Issue) error {
 	if w == nil {
 		return nil
 	}

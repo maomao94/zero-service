@@ -84,7 +84,7 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	if err != nil {
 		return nil, err
 	}
-	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT && len(filter.pointIDs) == 0 {
+	if group == EnergyGroup_ENERGY_GROUP_POINT && len(filter.pointIDs) == 0 {
 		return nil, paramMissing("group_by=POINT 时 scope.point_ids 必填")
 	}
 	if err := validateCountWindows(start, end, granularity, group, len(filter.pointIDs)); err != nil {
@@ -193,11 +193,11 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 }
 
 // fillCountGroups 确定补零要遍历的分组集合。
-func fillCountGroups(group iecscope.EnergyGroup, pointIDs []string, groups map[string]countGroup) []countGroup {
+func fillCountGroups(group EnergyGroup, pointIDs []string, groups map[string]countGroup) []countGroup {
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_NONE:
+	case EnergyGroup_ENERGY_GROUP_NONE:
 		return []countGroup{{}}
-	case iecscope.EnergyGroup_ENERGY_GROUP_POINT:
+	case EnergyGroup_ENERGY_GROUP_POINT:
 		out := make([]countGroup, 0, len(pointIDs))
 		for _, pointID := range pointIDs {
 			if g, ok := groups["p:"+pointID]; ok {
@@ -220,7 +220,7 @@ func fillCountGroups(group iecscope.EnergyGroup, pointIDs []string, groups map[s
 //
 // 小时使用固定窗口；天/月/年使用 TDengine 自然时间单位窗口，按连接时区
 // （DSN 固定 Asia/Shanghai）直接对齐本地自然日/月/年边界。
-func (l *QueryCountStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group iecscope.EnergyGroup, granularity iecscope.TimeGranularity, start, end time.Time) ([]statRow, error) {
+func (l *QueryCountStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group EnergyGroup, granularity TimeGranularity, start, end time.Time) ([]statRow, error) {
 	spec := buildCountStatsQuerySpec(group)
 	query := l.svcCtx.DB.From(info.stable).Select(spec.selects...)
 	query = filter.apply(query)
@@ -242,7 +242,7 @@ type countStatsQuerySpec struct {
 }
 
 // buildCountStatsQuerySpec 按分组维度生成计数统计查询规格。
-func buildCountStatsQuerySpec(group iecscope.EnergyGroup) countStatsQuerySpec {
+func buildCountStatsQuerySpec(group EnergyGroup) countStatsQuerySpec {
 	spec := countStatsQuerySpec{
 		selects: []any{
 			tsdbx.WStart().As("ts"),
@@ -250,23 +250,23 @@ func buildCountStatsQuerySpec(group iecscope.EnergyGroup) countStatsQuerySpec {
 		},
 	}
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION:
+	case EnergyGroup_ENERGY_GROUP_STATION:
 		spec.selects = append([]any{goqu.C("tag_station").As("station_id")}, spec.selects...)
 		spec.partitionCols = []string{"tag_station"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_LINK:
+	case EnergyGroup_ENERGY_GROUP_LINK:
 		spec.selects = append([]any{
 			goqu.C("tag_station").As("station_id"),
 			goqu.C("tag_link_id").As("link_id"),
 		}, spec.selects...)
 		spec.partitionCols = []string{"tag_station", "tag_link_id"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_POINT:
+	case EnergyGroup_ENERGY_GROUP_POINT:
 		spec.selects = append([]any{
 			goqu.C("tag_point_id").As("point_id"),
 			goqu.C("tag_station").As("station_id"),
 			goqu.C("tag_link_id").As("link_id"),
 		}, spec.selects...)
 		spec.partitionCols = []string{"tag_point_id", "tag_station", "tag_link_id"}
-	case iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+	case EnergyGroup_ENERGY_GROUP_DEVICE:
 		spec.selects = append([]any{
 			goqu.C("tag_station").As("station_id"),
 			goqu.C("tag_device_id").As("device_id"),

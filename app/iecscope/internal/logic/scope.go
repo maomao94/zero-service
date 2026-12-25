@@ -29,7 +29,7 @@ const (
 	maxPointIDs = 200
 	// maxDeviceIDs 单次请求允许指定的设备上限。
 	maxDeviceIDs = 100
-	// maxLinkIDs 单次请求允许指定的装置（链路）上限。
+	// maxLinkIDs 单次请求允许指定的链路上限。
 	maxLinkIDs = 100
 	// maxBusinessTypes 单次请求允许指定的业务类型上限。
 	maxBusinessTypes = 50
@@ -77,7 +77,7 @@ const (
 // pointTypeInfo 一种点位类型与底层稳定表的映射。
 type pointTypeInfo struct {
 	// pointType 契约中的点位类型。
-	pointType iecscope.PointType
+	pointType PointType
 	// dataType 协议业务分类。
 	dataType asdutype.DataType
 	// stable 稳定表名。
@@ -85,27 +85,27 @@ type pointTypeInfo struct {
 	// valueColumn 主值列名；未知类型为空。
 	valueColumn string
 	// valueType 主值类型。
-	valueType iecscope.PointValueType
+	valueType PointValueType
 }
 
 var (
 	// pointTypeInfos 全部点位类型；顺序与 PointType 枚举一致。
 	pointTypeInfos = []pointTypeInfo{
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_SINGLE_POINT, asdutype.SinglePoint),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_DOUBLE_POINT, asdutype.DoublePoint),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_MEASURED_SCALED, asdutype.MeasuredValueScaled),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_MEASURED_NORMAL, asdutype.MeasuredValueNormal),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_STEP_POSITION, asdutype.StepPosition),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_BIT_STRING32, asdutype.BitString32),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_MEASURED_FLOAT, asdutype.MeasuredValueFloat),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_COUNTER, asdutype.IntegratedTotals),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PROTECTION_EVENT, asdutype.EventOfProtectionEquipment),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_START_EVENT, asdutype.PackedStartEventsOfProtectionEquipment),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT, asdutype.PackedOutputCircuitInfo),
-		newPointTypeInfo(iecscope.PointType_POINT_TYPE_PACKED_SINGLE_POINT, asdutype.PackedSinglePointWithSCD),
+		newPointTypeInfo(PointType_POINT_TYPE_SINGLE_POINT, asdutype.SinglePoint),
+		newPointTypeInfo(PointType_POINT_TYPE_DOUBLE_POINT, asdutype.DoublePoint),
+		newPointTypeInfo(PointType_POINT_TYPE_MEASURED_SCALED, asdutype.MeasuredValueScaled),
+		newPointTypeInfo(PointType_POINT_TYPE_MEASURED_NORMAL, asdutype.MeasuredValueNormal),
+		newPointTypeInfo(PointType_POINT_TYPE_STEP_POSITION, asdutype.StepPosition),
+		newPointTypeInfo(PointType_POINT_TYPE_BIT_STRING32, asdutype.BitString32),
+		newPointTypeInfo(PointType_POINT_TYPE_MEASURED_FLOAT, asdutype.MeasuredValueFloat),
+		newPointTypeInfo(PointType_POINT_TYPE_COUNTER, asdutype.IntegratedTotals),
+		newPointTypeInfo(PointType_POINT_TYPE_PROTECTION_EVENT, asdutype.EventOfProtectionEquipment),
+		newPointTypeInfo(PointType_POINT_TYPE_PACKED_START_EVENT, asdutype.PackedStartEventsOfProtectionEquipment),
+		newPointTypeInfo(PointType_POINT_TYPE_PACKED_OUTPUT_CIRCUIT, asdutype.PackedOutputCircuitInfo),
+		newPointTypeInfo(PointType_POINT_TYPE_PACKED_SINGLE_POINT, asdutype.PackedSinglePointWithSCD),
 	}
 	// pointTypeInfoByType 点位类型到映射的索引。
-	pointTypeInfoByType = map[iecscope.PointType]pointTypeInfo{}
+	pointTypeInfoByType = map[PointType]pointTypeInfo{}
 	// pointTypeInfoByStable 稳定表名到映射的索引。
 	pointTypeInfoByStable = map[string]pointTypeInfo{}
 	// schemaByStable 稳定表到列结构的索引。
@@ -118,8 +118,8 @@ func init() {
 		pointTypeInfoByStable[info.stable] = info
 	}
 	// UNKNOWN 仅用于历史记录解析时保留 pointType 枚举展示，没有对应超表，不作为可查询类型。
-	pointTypeInfoByType[iecscope.PointType_POINT_TYPE_UNKNOWN] = pointTypeInfo{
-		pointType: iecscope.PointType_POINT_TYPE_UNKNOWN,
+	pointTypeInfoByType[PointType_POINT_TYPE_UNKNOWN] = pointTypeInfo{
+		pointType: PointType_POINT_TYPE_UNKNOWN,
 		dataType:  asdutype.UNKNOWN,
 	}
 	for _, schema := range rawpoint.Schemas() {
@@ -128,7 +128,7 @@ func init() {
 }
 
 // newPointTypeInfo 构造类型映射，失败时直接 panic，属于启动期配置错误。
-func newPointTypeInfo(pointType iecscope.PointType, dataType asdutype.DataType) pointTypeInfo {
+func newPointTypeInfo(pointType PointType, dataType asdutype.DataType) pointTypeInfo {
 	stable, valueColumn, ok := rawpoint.Stable(dataType)
 	if !ok {
 		panic(fmt.Sprintf("iecscope: unsupported point type %v", pointType))
@@ -143,14 +143,14 @@ func newPointTypeInfo(pointType iecscope.PointType, dataType asdutype.DataType) 
 }
 
 // valueTypeOf 返回点位主值的协议类型。
-func valueTypeOf(pointType iecscope.PointType) iecscope.PointValueType {
+func valueTypeOf(pointType PointType) PointValueType {
 	switch pointType {
-	case iecscope.PointType_POINT_TYPE_SINGLE_POINT:
-		return iecscope.PointValueType_POINT_VALUE_TYPE_BOOL
-	case iecscope.PointType_POINT_TYPE_MEASURED_FLOAT:
-		return iecscope.PointValueType_POINT_VALUE_TYPE_FLOAT
+	case PointType_POINT_TYPE_SINGLE_POINT:
+		return PointValueType_POINT_VALUE_TYPE_BOOL
+	case PointType_POINT_TYPE_MEASURED_FLOAT:
+		return PointValueType_POINT_VALUE_TYPE_FLOAT
 	default:
-		return iecscope.PointValueType_POINT_VALUE_TYPE_INT
+		return PointValueType_POINT_VALUE_TYPE_INT
 	}
 }
 
@@ -172,7 +172,7 @@ func (info pointTypeInfo) hasColumn(name string) bool {
 type scopeFilter struct {
 	// stationID 业务站点标识。
 	stationID string
-	// linkIDs 装置（链路）标识集合。
+	// linkIDs 链路标识集合。
 	linkIDs []string
 	// pointIDs 点位集合。
 	pointIDs []string
@@ -289,7 +289,7 @@ func rejectPointIDs(filter scopeFilter, pointLevelAPI string) error {
 
 // parsePointType 解析点位类型，数据类查询一次只允许一种业务模型。
 // 是否漏传由调用方用请求字段的显式 presence（proto3 optional）判断，这里只校验取值。
-func parsePointType(pointType iecscope.PointType) (pointTypeInfo, error) {
+func parsePointType(pointType PointType) (pointTypeInfo, error) {
 	info, ok := pointTypeInfoByType[pointType]
 	if !ok || info.valueColumn == "" {
 		return pointTypeInfo{}, paramInvalid("pointType 不合法")
@@ -298,12 +298,12 @@ func parsePointType(pointType iecscope.PointType) (pointTypeInfo, error) {
 }
 
 // typesFromList 校验点位类型列表，空列表表示全部类型。
-func typesFromList(list []iecscope.PointType) ([]pointTypeInfo, error) {
+func typesFromList(list []PointType) ([]pointTypeInfo, error) {
 	if len(list) == 0 {
 		return pointTypeInfos, nil
 	}
 	types := make([]pointTypeInfo, 0, len(list))
-	seen := make(map[iecscope.PointType]struct{}, len(list))
+	seen := make(map[PointType]struct{}, len(list))
 	for _, pointType := range list {
 		if _, ok := seen[pointType]; ok {
 			continue
@@ -529,10 +529,10 @@ func decodeRecordCursor(token string) (recordCursor, error) {
 //   - last_ts ASC         → 游标 = (last_ts, point_id)
 //   - last_ts DESC        → 游标 = (last_ts, point_id)
 type pointStatsCursor struct {
-	Order     iecscope.PointStatsOrder `json:"order"`
-	DataCount int64                    `json:"dc,omitempty"`
-	LastTs    int64                    `json:"lt,omitempty"` // Unix 微秒
-	PointID   string                   `json:"pid"`
+	Order     PointStatsOrder `json:"order"`
+	DataCount int64           `json:"dc,omitempty"`
+	LastTs    int64           `json:"lt,omitempty"` // Unix 微秒
+	PointID   string          `json:"pid"`
 }
 
 // encodePointStatsCursor 编码点位统计游标。
@@ -567,14 +567,14 @@ func decodePointStatsCursor(token string) (pointStatsCursor, error) {
 	}
 	// 校验游标字段与排序方式匹配，避免构造出的残缺游标导致重复/漏页。
 	switch cursor.Order {
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED:
+	case PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED:
 		// 默认排序只依赖 point_id。
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
+	case PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
 		if cursor.DataCount <= 0 {
 			return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 		}
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
-		iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
+	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+		PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
 		if cursor.LastTs <= 0 {
 			return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 		}
@@ -600,13 +600,13 @@ func buildPointStatsKeysetWhere(cursor pointStatsCursor) goqu.Expression {
 // 由于 data_count 和 last_ts 是 SELECT 别名，TDengine 的 HAVING 不支持引用
 // SELECT 别名（会报 Invalid column name），必须直接写聚合表达式 COUNT(*) / LAST(ts)。
 // tag_point_id 虽然是 tag 列，但在 GROUP BY 后每个分组唯一，可以在 HAVING 中引用。
-func buildPointStatsKeysetHaving(cursor pointStatsCursor, order iecscope.PointStatsOrder) goqu.Expression {
+func buildPointStatsKeysetHaving(cursor pointStatsCursor, order PointStatsOrder) goqu.Expression {
 	if cursor.PointID == "" {
 		return nil // 首页，无游标
 	}
 
 	switch order {
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
+	case PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
 		// 按数据量降序：HAVING (COUNT(*) < cursor) OR (COUNT(*) = cursor AND tag_point_id > cursor)
 		return goqu.Or(
 			goqu.L("COUNT(*) < ?", cursor.DataCount),
@@ -615,7 +615,7 @@ func buildPointStatsKeysetHaving(cursor pointStatsCursor, order iecscope.PointSt
 				goqu.C("tag_point_id").Gt(cursor.PointID),
 			),
 		)
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
+	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
 		// 按最后时间升序：HAVING (LAST(ts) > cursor) OR (LAST(ts) = cursor AND tag_point_id > cursor)
 		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
@@ -625,7 +625,7 @@ func buildPointStatsKeysetHaving(cursor pointStatsCursor, order iecscope.PointSt
 				goqu.C("tag_point_id").Gt(cursor.PointID),
 			),
 		)
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
+	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
 		// 按最后时间降序：HAVING (LAST(ts) < cursor) OR (LAST(ts) = cursor AND tag_point_id > cursor)
 		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
@@ -641,21 +641,21 @@ func buildPointStatsKeysetHaving(cursor pointStatsCursor, order iecscope.PointSt
 }
 
 // aggFuncSQL 把契约聚合枚举映射为 SQL 聚合函数。
-func aggFuncSQL(fn iecscope.AggregateFunc) (string, error) {
+func aggFuncSQL(fn AggregateFunc) (string, error) {
 	switch fn {
-	case iecscope.AggregateFunc_AGG_FUNC_UNSPECIFIED, iecscope.AggregateFunc_AGG_FUNC_AVG:
+	case AggregateFunc_AGG_FUNC_UNSPECIFIED, AggregateFunc_AGG_FUNC_AVG:
 		return "AVG", nil
-	case iecscope.AggregateFunc_AGG_FUNC_MAX:
+	case AggregateFunc_AGG_FUNC_MAX:
 		return "MAX", nil
-	case iecscope.AggregateFunc_AGG_FUNC_MIN:
+	case AggregateFunc_AGG_FUNC_MIN:
 		return "MIN", nil
-	case iecscope.AggregateFunc_AGG_FUNC_FIRST:
+	case AggregateFunc_AGG_FUNC_FIRST:
 		return "FIRST", nil
-	case iecscope.AggregateFunc_AGG_FUNC_LAST:
+	case AggregateFunc_AGG_FUNC_LAST:
 		return "LAST", nil
-	case iecscope.AggregateFunc_AGG_FUNC_SUM:
+	case AggregateFunc_AGG_FUNC_SUM:
 		return "SUM", nil
-	case iecscope.AggregateFunc_AGG_FUNC_COUNT:
+	case AggregateFunc_AGG_FUNC_COUNT:
 		return "COUNT", nil
 	default:
 		return "", paramInvalid("downsample.func 不合法")
@@ -687,15 +687,15 @@ func partitionClause(partitionCols []string, windowClause string) string {
 // countIntervalClause 生成计数统计各粒度的窗口子句。
 // 小时为固定窗口；天/月/年为自然时间单位窗口，按连接时区（Asia/Shanghai）
 // 对齐本地自然边界，无需手工 offset 或外层二次归并。
-func countIntervalClause(granularity iecscope.TimeGranularity) string {
+func countIntervalClause(granularity TimeGranularity) string {
 	switch granularity {
-	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR:
+	case TimeGranularity_TIME_GRANULARITY_HOUR:
 		return "INTERVAL(1h)"
-	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY:
+	case TimeGranularity_TIME_GRANULARITY_DAY:
 		return tsdbx.DayIntervalClause()
-	case iecscope.TimeGranularity_TIME_GRANULARITY_MONTH:
+	case TimeGranularity_TIME_GRANULARITY_MONTH:
 		return "INTERVAL(1n)"
-	case iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+	case TimeGranularity_TIME_GRANULARITY_YEAR:
 		return "INTERVAL(1y)"
 	default:
 		return ""
@@ -703,14 +703,14 @@ func countIntervalClause(granularity iecscope.TimeGranularity) string {
 }
 
 // parseEnergyGroup 归一化统计分组维度，未指定按 NONE 处理。
-func parseEnergyGroup(group iecscope.EnergyGroup) (iecscope.EnergyGroup, error) {
+func parseEnergyGroup(group EnergyGroup) (EnergyGroup, error) {
 	switch group {
-	case iecscope.EnergyGroup_ENERGY_GROUP_UNSPECIFIED, iecscope.EnergyGroup_ENERGY_GROUP_NONE:
-		return iecscope.EnergyGroup_ENERGY_GROUP_NONE, nil
-	case iecscope.EnergyGroup_ENERGY_GROUP_STATION,
-		iecscope.EnergyGroup_ENERGY_GROUP_LINK,
-		iecscope.EnergyGroup_ENERGY_GROUP_POINT,
-		iecscope.EnergyGroup_ENERGY_GROUP_DEVICE:
+	case EnergyGroup_ENERGY_GROUP_UNSPECIFIED, EnergyGroup_ENERGY_GROUP_NONE:
+		return EnergyGroup_ENERGY_GROUP_NONE, nil
+	case EnergyGroup_ENERGY_GROUP_STATION,
+		EnergyGroup_ENERGY_GROUP_LINK,
+		EnergyGroup_ENERGY_GROUP_POINT,
+		EnergyGroup_ENERGY_GROUP_DEVICE:
 		return group, nil
 	default:
 		return 0, paramInvalid("groupBy 不合法")
@@ -719,25 +719,25 @@ func parseEnergyGroup(group iecscope.EnergyGroup) (iecscope.EnergyGroup, error) 
 
 // parsePointStatsOrder 校验点位统计排序方式。
 // 非法枚举值必须显式拒绝，不能静默退化为默认排序，否则游标语义会错乱。
-func parsePointStatsOrder(order iecscope.PointStatsOrder) (iecscope.PointStatsOrder, error) {
+func parsePointStatsOrder(order PointStatsOrder) (PointStatsOrder, error) {
 	switch order {
-	case iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
-		iecscope.PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
-		iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
-		iecscope.PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
+	case PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+		PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+		PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+		PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
 		return order, nil
 	default:
-		return iecscope.PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED, paramInvalid("order 不合法")
+		return PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED, paramInvalid("order 不合法")
 	}
 }
 
 // parseTimeGranularity 归一化计数统计时间粒度，未指定视为非法。
-func parseTimeGranularity(granularity iecscope.TimeGranularity) (iecscope.TimeGranularity, error) {
+func parseTimeGranularity(granularity TimeGranularity) (TimeGranularity, error) {
 	switch granularity {
-	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR,
-		iecscope.TimeGranularity_TIME_GRANULARITY_DAY,
-		iecscope.TimeGranularity_TIME_GRANULARITY_MONTH,
-		iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+	case TimeGranularity_TIME_GRANULARITY_HOUR,
+		TimeGranularity_TIME_GRANULARITY_DAY,
+		TimeGranularity_TIME_GRANULARITY_MONTH,
+		TimeGranularity_TIME_GRANULARITY_YEAR:
 		return granularity, nil
 	default:
 		return 0, paramInvalid("granularity 仅支持 HOUR / DAY / MONTH / YEAR")
@@ -753,12 +753,12 @@ func validateStatsInterval(interval time.Duration) error {
 }
 
 // validateStatsWindows 校验统计窗口数量与 POINT 分组的样本总量上限。
-func validateStatsWindows(start, end time.Time, interval time.Duration, group iecscope.EnergyGroup, pointCount int) error {
+func validateStatsWindows(start, end time.Time, interval time.Duration, group EnergyGroup, pointCount int) error {
 	windows := countWindows(start, end, interval)
 	if windows > maxEnergyWindows {
 		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大 interval", maxEnergyWindows)
 	}
-	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
+	if group == EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
 		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大 interval", maxEnergySamples)
 	}
 	return nil
@@ -779,7 +779,7 @@ func countWindows(start, end time.Time, interval time.Duration) int {
 }
 
 // validateCountWindows 校验计数统计窗口数量与 POINT 分组样本总量上限。
-func validateCountWindows(start, end time.Time, granularity iecscope.TimeGranularity, group iecscope.EnergyGroup, pointCount int) error {
+func validateCountWindows(start, end time.Time, granularity TimeGranularity, group EnergyGroup, pointCount int) error {
 	if isCalendarGranularity(granularity) && end.After(start) {
 		days := int(end.Sub(start)/(24*time.Hour)) + 1
 		if days > maxCountRangeDays {
@@ -790,34 +790,34 @@ func validateCountWindows(start, end time.Time, granularity iecscope.TimeGranula
 	if windows > maxEnergyWindows {
 		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大粒度", maxEnergyWindows)
 	}
-	if group == iecscope.EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
+	if group == EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
 		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大粒度", maxEnergySamples)
 	}
 	return nil
 }
 
 // isCalendarGranularity 判断是否为按本地日历切分的计数统计粒度。
-func isCalendarGranularity(granularity iecscope.TimeGranularity) bool {
-	return granularity == iecscope.TimeGranularity_TIME_GRANULARITY_MONTH ||
-		granularity == iecscope.TimeGranularity_TIME_GRANULARITY_YEAR
+func isCalendarGranularity(granularity TimeGranularity) bool {
+	return granularity == TimeGranularity_TIME_GRANULARITY_MONTH ||
+		granularity == TimeGranularity_TIME_GRANULARITY_YEAR
 }
 
 // countWindowsForGranularity 计算时间范围内的实际窗口数。
 // 小时/天按时长折算；月/年按 Asia/Shanghai 日历桶数计算。
-func countWindowsForGranularity(start, end time.Time, granularity iecscope.TimeGranularity) int {
+func countWindowsForGranularity(start, end time.Time, granularity TimeGranularity) int {
 	if !end.After(start) {
 		return 0
 	}
 	switch granularity {
-	case iecscope.TimeGranularity_TIME_GRANULARITY_HOUR:
+	case TimeGranularity_TIME_GRANULARITY_HOUR:
 		return int(end.Sub(start)/time.Hour) + 1
-	case iecscope.TimeGranularity_TIME_GRANULARITY_DAY:
+	case TimeGranularity_TIME_GRANULARITY_DAY:
 		return int(end.Sub(start)/(24*time.Hour)) + 1
-	case iecscope.TimeGranularity_TIME_GRANULARITY_MONTH:
+	case TimeGranularity_TIME_GRANULARITY_MONTH:
 		first := countBucketStart(start, granularity)
 		last := countBucketStart(end, granularity)
 		return (last.Year()-first.Year())*12 + int(last.Month()-first.Month()) + 1
-	case iecscope.TimeGranularity_TIME_GRANULARITY_YEAR:
+	case TimeGranularity_TIME_GRANULARITY_YEAR:
 		first := countBucketStart(start, granularity)
 		last := countBucketStart(end, granularity)
 		return last.Year() - first.Year() + 1

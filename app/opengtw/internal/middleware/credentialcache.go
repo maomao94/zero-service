@@ -104,9 +104,18 @@ func (c *CredentialCache) Refresh(ctx context.Context) error {
 	}
 
 	grouped := make(map[string][]credentialSecret, len(secrets))
+	activeSeen := make(map[string]bool, len(secrets))
 	for _, secret := range secrets {
+		// 查询按 app_id ASC, id DESC 排序，同一应用出现多条 status=1 时只保留最新一条。
+		if secret.Status == 1 {
+			if activeSeen[secret.AppId] {
+				logx.Errorf("duplicate active secret skipped, app_id=%s id=%s", secret.AppId, secret.Id)
+				continue
+			}
+			activeSeen[secret.AppId] = true
+		}
 		if _, err := hex.DecodeString(secret.SecretHash); err != nil {
-			logx.Errorf("invalid secret hash, app_id=%s id=%d", secret.AppId, secret.Id)
+			logx.Errorf("invalid secret hash, app_id=%s id=%s", secret.AppId, secret.Id)
 			continue
 		}
 		grouped[secret.AppId] = append(grouped[secret.AppId], credentialSecret{

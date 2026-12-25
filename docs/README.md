@@ -94,7 +94,7 @@
 | Live 会议 | [Live 前端](../web/live/README.md) | 会议大厅、会议室、录制、邀请与本地 Token |
 | SocketIO 测试 | [SocketIO 前端](../web/socketio/README.md) | 连接、消息、房间、事件与底部控制台 |
 | 开放平台控制台 | [OpenAPI 前端](../web/openapi/README.md) | 开放 API 调试、应用管理与错误码速查 |
-| 动环数据台 | [IECScope 前端](../web/iecscope/README.md) | Ant Design 6 + React Query 重构的 IEC 104 控制台：目录、实时快照、曲线、原始记录、统计、点位运维、导入导出中心与服务管理，支持签名网关与深浅主题，操作说明见[监控平台使用指南](./iec104/iecscope-web.md) |
+| 动环数据台 | [IECScope 前端](../web/iecscope/README.md) | Ant Design 6 + React Query 重构的 IEC 104 控制台：链路目录、实时快照、曲线、原始记录、统计、点位与设备运维（含子表结构与标签同步）、导入导出中心（并发上限与任务停止）与服务管理，支持签名网关与深浅主题，操作说明见[监控平台使用指南](./iec104/iecscope-web.md) |
 
 五个项目的组成、构建与验证状态见 [`web/COMPLETION.md`](../web/COMPLETION.md)；各子项目 README 说明本地开发和部署入口。
 LiveKit 界面截图资产位于 [`docs/images/live/`](./images/live/)；截图只用于解释界面，不替代 API 契约。

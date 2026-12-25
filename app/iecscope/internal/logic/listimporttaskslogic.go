@@ -41,19 +41,23 @@ func (l *ListImportTasksLogic) ListImportTasks(in *iecscope.ListImportTasksReq) 
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_INTERNAL, "导入中心未初始化")
 	}
 	filter := model.ImportTaskFilter{}
-	if in.GetLedgerType() != iecscope.LedgerType_LEDGER_TYPE_UNSPECIFIED {
+	if in.GetLedgerType() != LedgerType_LEDGER_TYPE_UNSPECIFIED {
 		value, ok := ledgerTypeFromPb(in.GetLedgerType())
 		if !ok {
 			return nil, paramInvalid("ledgerType 不合法")
 		}
 		filter.LedgerType = value
 	}
-	if in.GetStatus() != iecscope.ImportTaskStatus_IMPORT_TASK_STATUS_UNSPECIFIED {
-		value, ok := importStatusFromPb(in.GetStatus())
-		if !ok {
-			return nil, paramInvalid("status 不合法")
+	if statuses := in.GetStatuses(); len(statuses) > 0 {
+		values := make([]string, 0, len(statuses))
+		for _, status := range statuses {
+			value, ok := importStatusFromFilterValue(status)
+			if !ok {
+				return nil, paramInvalid("statuses 不合法")
+			}
+			values = append(values, value)
 		}
-		filter.Status = value
+		filter.Statuses = values
 	}
 	tasks, total, err := l.svcCtx.ImportTaskStore.List(l.ctx, filter, pageNum, int64(pageSize))
 	if err != nil {

@@ -24,11 +24,17 @@ func TestListPointsReturnsExtFields(t *testing.T) {
 	svcCtx := &svc.ServiceContext{DevicePointMappingStore: store}
 	ctx := context.Background()
 
+	if _, err := model.NewIecDeviceStore(db).Create(ctx, &model.IecDevice{
+		Station: "S1", DeviceId: "dev-1", DeviceName: "设备1", DeviceType: "一次设备",
+	}); err != nil {
+		t.Fatalf("create device: %v", err)
+	}
 	if _, err := store.Create(ctx, &model.IecDevicePointMapping{
 		Station:     "S1",
 		LinkKey:     "link-1",
 		Coa:         1,
 		Ioa:         1,
+		DeviceId:    "dev-1",
 		PointName:   model.NullableString("点位1"),
 		Description: sql.NullString{String: "备注", Valid: true},
 		Ext1:        sql.NullString{String: "1", Valid: true},
@@ -52,6 +58,9 @@ func TestListPointsReturnsExtFields(t *testing.T) {
 		t.Fatalf("items len = %d, want 1", len(res.GetItems()))
 	}
 	item := res.GetItems()[0]
+	if item.GetDeviceType() != "一次设备" {
+		t.Fatalf("device_type = %q, want 一次设备", item.GetDeviceType())
+	}
 	if item.GetExt1() != "1" || item.GetExt2() != "2" || item.GetExt3() != "3" ||
 		item.GetExt4() != "4" || item.GetExt5() != "5" {
 		t.Fatalf("ext fields = (%q,%q,%q,%q,%q), want (1,2,3,4,5)",
@@ -86,7 +95,7 @@ func TestListPointsFiltersPointTypes(t *testing.T) {
 
 	res, err := NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
 		StationId:  "S1",
-		PointTypes: []iecscope.PointType{iecscope.PointType_POINT_TYPE_SINGLE_POINT, iecscope.PointType_POINT_TYPE_MEASURED_FLOAT},
+		PointTypes: []PointType{PointType_POINT_TYPE_SINGLE_POINT, PointType_POINT_TYPE_MEASURED_FLOAT},
 		PageSize:   10,
 		PageNum:    1,
 	})
@@ -97,15 +106,15 @@ func TestListPointsFiltersPointTypes(t *testing.T) {
 		t.Fatalf("ListPoints total=%d len=%d, want 2/2", res.GetTotal(), len(res.GetItems()))
 	}
 	for _, item := range res.GetItems() {
-		if item.GetPointType() != iecscope.PointType_POINT_TYPE_SINGLE_POINT &&
-			item.GetPointType() != iecscope.PointType_POINT_TYPE_MEASURED_FLOAT {
+		if item.GetPointType() != PointType_POINT_TYPE_SINGLE_POINT &&
+			item.GetPointType() != PointType_POINT_TYPE_MEASURED_FLOAT {
 			t.Fatalf("unexpected pointType in result: %v", item.GetPointType())
 		}
 	}
 
 	_, err = NewListPointsLogic(ctx, svcCtx).ListPoints(&iecscope.ListPointsReq{
 		StationId:  "S1",
-		PointTypes: []iecscope.PointType{iecscope.PointType_POINT_TYPE_UNSPECIFIED},
+		PointTypes: []PointType{PointType_POINT_TYPE_UNSPECIFIED},
 		PageSize:   10,
 		PageNum:    1,
 	})

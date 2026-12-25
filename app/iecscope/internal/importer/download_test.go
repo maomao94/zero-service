@@ -95,7 +95,7 @@ func TestDownloaderErrorsDoNotLeakTicket(t *testing.T) {
 }
 
 func TestDownloaderDownloadToFileStreamsAndCleansTemp(t *testing.T) {
-	content := []byte("场站,设备ID,设备名称,机构编码\nS1,D1,设备1,\n")
+	content := []byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,\n")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/ok":

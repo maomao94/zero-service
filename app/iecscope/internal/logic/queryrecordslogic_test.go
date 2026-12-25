@@ -19,10 +19,10 @@ func newTestRecordsLogic() *QueryRecordsLogic {
 // TestQueryRecordsRejectsInvalidPointType 校验类型必填且 UNSPECIFIED/UNKNOWN 被拒绝：
 // UNSPECIFIED 表示未指定，UNKNOWN 没有主值列，均无法定位查询口径。
 func TestQueryRecordsRejectsInvalidPointType(t *testing.T) {
-	cases := []iecscope.PointType{
-		iecscope.PointType_POINT_TYPE_UNSPECIFIED,
-		iecscope.PointType_POINT_TYPE_UNKNOWN,
-		iecscope.PointType(99),
+	cases := []PointType{
+		PointType_POINT_TYPE_UNSPECIFIED,
+		PointType_POINT_TYPE_UNKNOWN,
+		PointType(99),
 	}
 	for _, pointType := range cases {
 		_, err := newTestRecordsLogic().QueryRecords(&iecscope.QueryRecordsReq{
@@ -47,7 +47,7 @@ func TestQueryRecordsRequiresTimeRangeWithoutPoints(t *testing.T) {
 	}
 	for _, tc := range cases {
 		_, err := newTestRecordsLogic().QueryRecords(&iecscope.QueryRecordsReq{
-			PointType: iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
+			PointType: PointType_POINT_TYPE_MEASURED_FLOAT,
 			StartTime: tc[0],
 			EndTime:   tc[1],
 		})
@@ -81,9 +81,9 @@ func TestQueryRecordsRejectsBadPointIDs(t *testing.T) {
 
 // TestBuildRecordValueFilterRejectsUnsupported 校验主值过滤的类型限制与参数冲突。
 func TestBuildRecordValueFilterRejectsUnsupported(t *testing.T) {
-	floatInfo := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_MEASURED_FLOAT]
-	singleInfo := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_SINGLE_POINT]
-	bitStringInfo := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_BIT_STRING32]
+	floatInfo := pointTypeInfoByType[PointType_POINT_TYPE_MEASURED_FLOAT]
+	singleInfo := pointTypeInfoByType[PointType_POINT_TYPE_SINGLE_POINT]
+	bitStringInfo := pointTypeInfoByType[PointType_POINT_TYPE_BIT_STRING32]
 
 	yes := true
 	zero := 0.0
@@ -109,7 +109,7 @@ func TestBuildRecordValueFilterRejectsUnsupported(t *testing.T) {
 
 // TestBuildRecordValueFilterBuildsSQL 校验开闭区间落到 SQL 的运算符。
 func TestBuildRecordValueFilterBuildsSQL(t *testing.T) {
-	info := pointTypeInfoByType[iecscope.PointType_POINT_TYPE_MEASURED_SCALED]
+	info := pointTypeInfoByType[PointType_POINT_TYPE_MEASURED_SCALED]
 	zero := 0.0
 	ten := 10.0
 
@@ -218,7 +218,7 @@ func TestRecordCOTInSQL(t *testing.T) {
 	}
 }
 
-// TestNormalizeRecordLinkIDsAndBusinessTypes 校验装置/业务类型过滤的格式与去重。
+// TestNormalizeRecordLinkIDsAndBusinessTypes 校验链路/业务类型过滤的格式与去重。
 func TestNormalizeRecordLinkIDsAndBusinessTypes(t *testing.T) {
 	links, err := normalizeRecordLinkIDs([]string{" h1jaznsxoz9hrdxfpc8i ", "h1jaznsxoz9hrdxfpc8i", ""})
 	if err != nil {

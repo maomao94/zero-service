@@ -72,8 +72,8 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
   const appId = settings.appId.trim()
   const secret = settings.secret.trim()
   const signKey = settings.signKey?.trim() ?? ''
-  if (!appId || !secret || !signKey) {
-    throw new ApiError(100110, '请先在「连接设置」中填写 App ID、Secret 与签名密钥')
+  if (!appId || !secret) {
+    throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
   }
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), 120_000)
@@ -92,13 +92,16 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
       timestamp: Date.now(),
       nonce: createNonce(),
     })
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: basicAuth(appId, secret),
+    }
+    if (signKey) {
+      headers['X-Sign'] = buildSignHeader(appId, signKey, '/v1/gateway', bodyText)
+    }
     const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}/v1/gateway`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: basicAuth(appId, secret),
-        'X-Sign': buildSignHeader(appId, signKey, '/v1/gateway', bodyText),
-      },
+      headers,
       body: bodyText,
       signal: controller.signal,
     })
@@ -115,26 +118,29 @@ export async function invoke<T>(settings: Settings, method: string, data: unknow
   }
 }
 
-// JSON 文件接口统一走签名请求：body 只序列化一次，路径参与 canonical string。
+// JSON 文件接口复用网关签名协议：配置了 signKey 时生成 X-Sign，未配置时仅走 Basic。
 async function postSignedJson<T>(settings: Settings, path: string, payload: Record<string, unknown>): Promise<T> {
   const appId = settings.appId.trim()
   const secret = settings.secret.trim()
   const signKey = settings.signKey?.trim() ?? ''
-  if (!appId || !secret || !signKey) {
-    throw new ApiError(100110, '请先在「连接设置」中填写 App ID、Secret 与签名密钥')
+  if (!appId || !secret) {
+    throw new ApiError(100110, '请先在「连接设置」中填写 App ID 与 Secret')
   }
   const bodyText = JSON.stringify({
     ...payload,
     timestamp: Date.now(),
     nonce: createNonce(),
   })
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: basicAuth(appId, secret),
+  }
+  if (signKey) {
+    headers['X-Sign'] = buildSignHeader(appId, signKey, path, bodyText)
+  }
   const response = await fetch(`${settings.baseUrl.replace(/\/$/, '')}${path}`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: basicAuth(appId, secret),
-      'X-Sign': buildSignHeader(appId, signKey, path, bodyText),
-    },
+    headers,
     body: bodyText,
   })
   const text = await response.text()

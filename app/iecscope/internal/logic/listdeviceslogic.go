@@ -30,7 +30,7 @@ func NewListDevicesLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListD
 	}
 }
 
-// ListDevices 分页返回设备项，供设备下拉与设备管理列表共用；支持按设备、装置、点位、站点与关键字筛选。
+// ListDevices 分页返回设备项，供设备下拉与设备管理列表共用；支持按设备、链路、点位、站点与关键字筛选。
 func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.ListDevicesRes, error) {
 	pageNum, pageSize, err := normalizePage(in.GetPageNum(), in.GetPageSize(), 50, 200)
 	if err != nil {
@@ -48,9 +48,14 @@ func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.L
 	if err != nil {
 		return nil, err
 	}
+	deviceType, err := util.NormalizeDeviceType(in.GetDeviceType())
+	if err != nil {
+		return nil, paramInvalid("deviceType 不合法: %s", err.Error())
+	}
 	items, total, err := l.svcCtx.IecDeviceStore.ListDevices(l.ctx,
 		strings.TrimSpace(in.GetDeptCode()),
 		strings.TrimSpace(in.GetStationId()),
+		deviceType,
 		deviceIDs,
 		linkIDs,
 		pointIDs,
@@ -70,6 +75,7 @@ func (l *ListDevicesLogic) ListDevices(in *iecscope.ListDevicesReq) (*iecscope.L
 			StationId:  items[i].Station,
 			DeviceId:   items[i].DeviceId,
 			DeviceName: items[i].DeviceName,
+			DeviceType: items[i].DeviceType,
 			PointCount: items[i].PointCount,
 		})
 	}

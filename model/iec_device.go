@@ -41,9 +41,11 @@ type IecDevice struct {
 	// DeptCode 与点位映射表保持一致，放在头部字段区。
 	DeptCode string `gorm:"column:dept_code;size:64;not null;default:'';index:idx_iec_device_dept;comment:机构编码" json:"dept_code"`
 
-	Station    string `gorm:"column:station;size:64;not null;default:'';uniqueIndex:uk_iec_device_station_device,priority:1;comment:业务站点标识" json:"station"`
+	Station    string `gorm:"column:station;size:64;not null;default:'';uniqueIndex:uk_iec_device_station_device,priority:1;index:idx_iec_device_station_device_type,priority:1;comment:业务站点标识" json:"station"`
 	DeviceId   string `gorm:"column:device_id;size:64;not null;default:'';uniqueIndex:uk_iec_device_station_device,priority:2;comment:设备编号，站点内唯一" json:"device_id"`
 	DeviceName string `gorm:"column:device_name;size:128;not null;default:'';comment:设备名称" json:"device_name"`
+	// DeviceType 设备类型，业务自定义自由文本（如一次设备、二次装置、采集网关、传感器等），空串表示未分类。
+	DeviceType string `gorm:"column:device_type;size:64;not null;default:'';index:idx_iec_device_station_device_type,priority:2;comment:设备类型" json:"device_type"`
 
 	// Points 设备下的点位映射；(station, device_id) 联合关联。
 	Points []IecDevicePointMapping `gorm:"foreignKey:Station,DeviceId;references:Station,DeviceId" json:"-"`
@@ -63,6 +65,11 @@ func (m *IecDevice) BeforeSave(tx *gorm.DB) error {
 	if err := util.ValidateTopicSegment("device_id", m.DeviceId, util.DeviceIDMaxBytes); err != nil {
 		return fmt.Errorf("iec_device: %w", err)
 	}
+	deviceType, err := util.NormalizeDeviceType(m.DeviceType)
+	if err != nil {
+		return fmt.Errorf("iec_device: %w", err)
+	}
+	m.DeviceType = deviceType
 	return nil
 }
 
@@ -71,6 +78,7 @@ func (m *IecDevice) normalize() {
 	m.Station = strings.TrimSpace(m.Station)
 	m.DeviceId = strings.TrimSpace(m.DeviceId)
 	m.DeviceName = strings.TrimSpace(m.DeviceName)
+	m.DeviceType = strings.TrimSpace(m.DeviceType)
 	m.DeptCode = strings.TrimSpace(m.DeptCode)
 }
 
@@ -285,6 +293,8 @@ type DeviceOption struct {
 	DeviceId string `gorm:"column:device_id" json:"device_id"`
 	// DeviceName 设备名称。
 	DeviceName string `gorm:"column:device_name" json:"device_name"`
+	// DeviceType 设备类型自由文本。
+	DeviceType string `gorm:"column:device_type" json:"device_type"`
 	// PointCount 关联点位数。
 	PointCount int64 `gorm:"column:point_count" json:"point_count"`
 }
@@ -292,13 +302,16 @@ type DeviceOption struct {
 // ListDevices 分页查询设备项，直接读取 iec_device；deviceIDs 按设备 ID 多选过滤，
 // linkIDs / pointIDs 通过关联点位映射表过滤。
 // 点位数单独按当前页设备聚合一次，避免 join + group by 的复杂 SQL。
-func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station string, deviceIDs, linkIDs, pointIDs []string, keyword string, pageNum, pageSize int64) ([]DeviceOption, int64, error) {
+func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station, deviceType string, deviceIDs, linkIDs, pointIDs []string, keyword string, pageNum, pageSize int64) ([]DeviceOption, int64, error) {
 	db := s.db.WithContext(ctx).Model(&IecDevice{})
 	if deptCode != "" {
 		db = db.Where("dept_code = ?", deptCode)
 	}
 	if station != "" {
 		db = db.Where("station = ?", station)
+	}
+	if deviceType != "" {
+		db = db.Where("device_type = ?", deviceType)
 	}
 	if len(deviceIDs) > 0 {
 		db = db.Where("device_id IN ?", deviceIDs)
@@ -340,6 +353,7 @@ func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station stri
 			Station:    device.Station,
 			DeviceId:   device.DeviceId,
 			DeviceName: device.DeviceName,
+			DeviceType: device.DeviceType,
 			PointCount: counts[DeviceKey{Station: device.Station, DeviceId: device.DeviceId}],
 		})
 	}
@@ -348,10 +362,11 @@ func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station stri
 
 // DeviceListFilter 设备维护分页筛选条件。
 type DeviceListFilter struct {
-	Station  string
-	DeptCode string
-	DeviceId string
-	Keyword  string
+	Station    string
+	DeptCode   string
+	DeviceId   string
+	DeviceType string
+	Keyword    string
 }
 
 // DeviceRecord 设备维护列表行，附带关联点位数。
@@ -380,14 +395,19 @@ func (s *IecDeviceStore) FindOneByID(ctx context.Context, id string) (*IecDevice
 	return &device, nil
 }
 
-// Update 更新设备名称与机构；station、device_id 是业务键，不允许修改。
+// Update 更新设备名称、设备类型与机构；station、device_id 是业务键，不允许修改。
 // updateUser 为空时保留原更新人，避免无身份调用把审计字段清空。
-func (s *IecDeviceStore) Update(ctx context.Context, id, deviceName, deptCode, updateUser string) (*IecDevice, error) {
+func (s *IecDeviceStore) Update(ctx context.Context, id, deviceName, deviceType, deptCode, updateUser string) (*IecDevice, error) {
 	device, err := s.FindOneByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	normalizedType, err := util.NormalizeDeviceType(deviceType)
+	if err != nil {
+		return nil, err
+	}
 	device.DeviceName = strings.TrimSpace(deviceName)
+	device.DeviceType = normalizedType
 	device.DeptCode = strings.TrimSpace(deptCode)
 	if user := strings.TrimSpace(updateUser); user != "" {
 		device.UpdateUser = user
@@ -446,6 +466,9 @@ func (s *IecDeviceStore) PageList(ctx context.Context, filter DeviceListFilter, 
 	if deviceID := strings.TrimSpace(filter.DeviceId); deviceID != "" {
 		db = db.Where("device_id = ?", deviceID)
 	}
+	if deviceType := strings.TrimSpace(filter.DeviceType); deviceType != "" {
+		db = db.Where("device_type = ?", deviceType)
+	}
 	if keyword := strings.TrimSpace(filter.Keyword); keyword != "" {
 		like := "%" + keyword + "%"
 		db = db.Where("device_id LIKE ? OR device_name LIKE ?", like, like)
@@ -500,139 +523,6 @@ func (s *IecDeviceStore) countPointsByKeys(ctx context.Context, devices []IecDev
 	return out, nil
 }
 
-type importingDeviceKey struct {
-	station  string
-	deviceID string
-}
-
-func deviceImportKey(row DeviceImportRow) importingDeviceKey {
-	return importingDeviceKey{station: row.Station, deviceID: row.DeviceID}
-}
-
-// ImportDevices 批量刷新设备表（切片入口）。
-func (s *IecDeviceStore) ImportDevices(ctx context.Context, rows []DeviceImportRow, operator string, progress func(ImportProgress)) (created, updated int64, err error) {
-	stats, err := s.ImportDevicesStream(ctx, operator, sliceImportSource(rows), ImportCallbacks{OnProgress: progress})
-	return stats.Created, stats.Updated, err
-}
-
-// ImportDevicesStream 流式批量刷新设备表：边解析边按 500 行分批 upsert，内存占用与文件行数无关。
-// 单行格式错误由解析层回调跳过；每批独立事务提交，数据库写入失败只回滚当前批并保留已提交批次数与统计。
-func (s *IecDeviceStore) ImportDevicesStream(ctx context.Context, operator string, source func(emit func(DeviceImportRow) error, reject func(ImportIssue) error) error, callbacks ImportCallbacks) (ImportProgress, error) {
-	operator = strings.TrimSpace(operator)
-	return importStream(ctx, s.db, source, importStreamOptions[DeviceImportRow, importingDeviceKey]{
-		keyOf: deviceImportKey,
-		prepare: func(tx *gorm.DB, rows []DeviceImportRow) (map[importingDeviceKey]struct{}, error) {
-			return prepareDeviceImportBatch(tx, rows, operator)
-		},
-	}, callbacks)
-}
-
-func prepareDeviceImportBatch(tx *gorm.DB, rows []DeviceImportRow, operator string) (map[importingDeviceKey]struct{}, error) {
-	existing, err := loadExistingDevicesForImport(tx, rows)
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now()
-	existingKeys := make(map[importingDeviceKey]struct{}, len(rows))
-	newDevices := make([]*IecDevice, 0, len(rows))
-	updates := make([]deviceImportUpdate, 0, len(rows))
-	for _, row := range rows {
-		key := deviceImportKey(row)
-		if existingDevice, exists := existing[key]; exists {
-			existingKeys[key] = struct{}{}
-			updates = append(updates, deviceImportUpdate{ID: existingDevice.Id, Row: row})
-			continue
-		}
-		newDevices = append(newDevices, &IecDevice{
-			LegacyStringBaseModel: newImportBaseModel(now),
-			CreateUser:            operator,
-			UpdateUser:            operator,
-			DeviceName:            row.DeviceName,
-			DeptCode:              row.DeptCode,
-			Station:               row.Station,
-			DeviceId:              row.DeviceID,
-		})
-	}
-	if len(newDevices) > 0 {
-		if err := tx.Create(&newDevices).Error; err != nil {
-			return nil, err
-		}
-	}
-	if err := updateExistingDevices(tx, updates, operator, now); err != nil {
-		return nil, err
-	}
-	return existingKeys, nil
-}
-
-// loadExistingDevicesForImport 按场站分组后使用 (station, device_id) 索引精确预查已有设备。
-// 避免组合 OR 条件导致数据库只按 station 前导列扫描整站数据，使大批量导入退化为 O(N²)。
-func loadExistingDevicesForImport(tx *gorm.DB, rows []DeviceImportRow) (map[importingDeviceKey]IecDevice, error) {
-	grouped := make(map[string][]string, len(rows))
-	for _, row := range rows {
-		grouped[row.Station] = append(grouped[row.Station], row.DeviceID)
-	}
-	out := make(map[importingDeviceKey]IecDevice, len(rows))
-	for station, deviceIDs := range grouped {
-		for start := 0; start < len(deviceIDs); start += importQueryChunk {
-			end := min(start+importQueryChunk, len(deviceIDs))
-			var found []IecDevice
-			if err := tx.Unscoped().
-				Where("station = ? AND device_id IN ?", station, deviceIDs[start:end]).
-				Find(&found).Error; err != nil {
-				return nil, err
-			}
-			for _, device := range found {
-				out[importingDeviceKey{station: device.Station, deviceID: device.DeviceId}] = device
-			}
-		}
-	}
-	return out, nil
-}
-
-// loadExistingDeviceKeysForImport 按场站分组预查已存在设备业务键，供点表导入校验设备引用。
-func loadExistingDeviceKeysForImport(tx *gorm.DB, keys []importingDeviceKey) (map[importingDeviceKey]struct{}, error) {
-	grouped := make(map[string][]string, len(keys))
-	for _, key := range keys {
-		if key.station == "" || key.deviceID == "" {
-			continue
-		}
-		grouped[key.station] = append(grouped[key.station], key.deviceID)
-	}
-	found := make(map[importingDeviceKey]struct{}, len(keys))
-	for station, deviceIDs := range grouped {
-		for start := 0; start < len(deviceIDs); start += importQueryChunk {
-			end := min(start+importQueryChunk, len(deviceIDs))
-			var devices []IecDevice
-			if err := tx.Model(&IecDevice{}).
-				Select("station", "device_id").
-				Where("station = ? AND device_id IN ?", station, deviceIDs[start:end]).
-				Find(&devices).Error; err != nil {
-				return nil, err
-			}
-			for _, device := range devices {
-				found[importingDeviceKey{station: device.Station, deviceID: device.DeviceId}] = struct{}{}
-			}
-		}
-	}
-	return found, nil
-}
-
-type deviceImportUpdate struct {
-	ID  string
-	Row DeviceImportRow
-}
-
-var deviceImportUpdateColumns = []batchUpdateColumn[deviceImportUpdate]{
-	{name: "device_name", value: func(update deviceImportUpdate) any { return update.Row.DeviceName }},
-	{name: "dept_code", value: func(update deviceImportUpdate) any { return update.Row.DeptCode }},
-}
-
-func updateExistingDevices(tx *gorm.DB, updates []deviceImportUpdate, operator string, now time.Time) error {
-	return batchUpdateByID(tx, &IecDevice{}, updates,
-		func(update deviceImportUpdate) string { return update.ID },
-		deviceImportUpdateColumns, operator, now)
-}
-
 // deviceExportQuery 构造设备台账导出查询，筛选口径与 ListDevices 保持一致。
 func (s *IecDeviceStore) deviceExportQuery(ctx context.Context, filter ExportFilter) *gorm.DB {
 	db := s.db.WithContext(ctx).Model(&IecDevice{})
@@ -641,6 +531,9 @@ func (s *IecDeviceStore) deviceExportQuery(ctx context.Context, filter ExportFil
 	}
 	if station := strings.TrimSpace(filter.Station); station != "" {
 		db = db.Where("station = ?", station)
+	}
+	if deviceType := strings.TrimSpace(filter.DeviceType); deviceType != "" {
+		db = db.Where("device_type = ?", deviceType)
 	}
 	if len(filter.DeviceIDs) > 0 {
 		db = db.Where("device_id IN ?", filter.DeviceIDs)

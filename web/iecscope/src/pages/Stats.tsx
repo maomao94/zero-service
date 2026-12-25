@@ -79,14 +79,14 @@ const TABS: Array<{ label: string; value: TabKey }> = [
 const GROUP_AGG = [
   { label: '汇总', value: 1 },
   { label: '按场站', value: 2 },
-  { label: '按装置', value: 3 },
+  { label: '按链路', value: 3 },
   { label: '按设备', value: 5 },
 ]
 
 const GROUP_COUNT = [
   { label: '汇总', value: 1 },
   { label: '按场站', value: 2 },
-  { label: '按装置', value: 3 },
+  { label: '按链路', value: 3 },
   { label: '按点位', value: 4 },
   { label: '按设备', value: 5 },
 ]
@@ -915,7 +915,7 @@ export function StatsPage(props: Props) {
     { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') },
     { title: '类型', dataIndex: 'pointType', width: 130, render: (value: number) => pointTypeLabel(value) },
     { title: '场站', dataIndex: 'stationId', width: 110 },
-    { title: '装置', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
+    { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
     { title: '设备', key: 'device', width: 200, render: (_, row) => deviceLabel(row) },
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '数据量', dataIndex: 'dataCount', width: 120, align: 'right', render: fmtInt },
@@ -928,7 +928,7 @@ export function StatsPage(props: Props) {
   const consumptionColumns: ColumnsType<ConsumptionSample> = [
     { title: '时间窗口', dataIndex: 'ts', width: 180 },
     { title: '场站', dataIndex: 'stationId', width: 110 },
-    { title: '装置', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
+    { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
     { title: '设备', key: 'device', width: 200, render: (_, row) => deviceLabel(row) },
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
@@ -947,7 +947,7 @@ export function StatsPage(props: Props) {
   const analogColumns: ColumnsType<AnalogSample> = [
     { title: '时间窗口', dataIndex: 'ts', width: 180 },
     { title: '场站', dataIndex: 'stationId', width: 110 },
-    { title: '装置', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
+    { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
     { title: '设备', key: 'device', width: 200, render: (_, row) => deviceLabel(row) },
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
@@ -963,7 +963,7 @@ export function StatsPage(props: Props) {
     { title: '时间桶', dataIndex: 'bucket', width: 170 },
     { title: '时间戳', dataIndex: 'ts', width: 180 },
     { title: '场站', dataIndex: 'stationId', width: 110 },
-    { title: '装置', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
+    { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
     { title: '设备', key: 'device', width: 200, render: (_, row) => deviceLabel(row) },
     { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
     { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') },
@@ -978,22 +978,22 @@ export function StatsPage(props: Props) {
         downloadCsv(`type-stats-${stamp}.csv`, ['点位类型', '点位总数', '活跃点位', '数据量', '首次上报', '最近上报'], typeStats.map((row) => [pointTypeLabel(row.pointType), num(row.pointCount), num(row.activePointCount), num(row.dataCount), row.firstTs, row.lastTs]))
         break
       case 'point':
-        downloadCsv(`point-stats-${stamp}.csv`, ['点位ID', '类型', '场站', '装置', '设备', '业务类型', '数据量', '无效记录', '窗口最新值', '窗口最近上报', '窗口首次上报'], pointStats.map((row) => [row.pointId, pointTypeLabel(row.pointType), row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), num(row.dataCount), num(row.invalidCount), formatPointValue(num(row.lastValue), row.lastValueType), row.lastTs, row.firstTs]))
+        downloadCsv(`point-stats-${stamp}.csv`, ['点位ID', '类型', '场站', '链路', '设备', '业务类型', '数据量', '无效记录', '窗口最新值', '窗口最近上报', '窗口首次上报'], pointStats.map((row) => [row.pointId, pointTypeLabel(row.pointType), row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), num(row.dataCount), num(row.invalidCount), formatPointValue(num(row.lastValue), row.lastValueType), row.lastTs, row.firstTs]))
         break
       case 'consumption':
       case 'pointConsumption': {
         const rows = tab === 'consumption' ? consumption : consumptionPoint
-        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '装置', '设备', '业务类型', '点位ID', '累计量差值', '样本数', '点位数', '复位'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, num(row.consumption), num(row.sampleCount), num(row.pointCount), row.counterReset ? '是' : '否']))
+        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '链路', '设备', '业务类型', '点位ID', '累计量差值', '样本数', '点位数', '复位'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, num(row.consumption), num(row.sampleCount), num(row.pointCount), row.counterReset ? '是' : '否']))
         break
       }
       case 'analog':
       case 'pointAnalog': {
         const rows = tab === 'analog' ? analog : analogPoint
-        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '装置', '设备', '业务类型', '点位ID', '均值', '最大值', '最小值', '样本数', '点位数'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, num(row.avg), num(row.max), num(row.min), num(row.sampleCount), num(row.pointCount)]))
+        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '链路', '设备', '业务类型', '点位ID', '均值', '最大值', '最小值', '样本数', '点位数'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, num(row.avg), num(row.max), num(row.min), num(row.sampleCount), num(row.pointCount)]))
         break
       }
       case 'count':
-        downloadCsv(`count-stats-${stamp}.csv`, ['时间桶', '时间戳', '场站', '装置', '设备', '点位ID', '记录条数'], countStats.map((row) => [row.bucket, row.ts, row.stationId, row.linkId, deviceLabel(row), row.pointId, num(row.count)]))
+        downloadCsv(`count-stats-${stamp}.csv`, ['时间桶', '时间戳', '场站', '链路', '设备', '点位ID', '记录条数'], countStats.map((row) => [row.bucket, row.ts, row.stationId, row.linkId, deviceLabel(row), row.pointId, num(row.count)]))
         break
     }
   }
@@ -1107,7 +1107,7 @@ export function StatsPage(props: Props) {
               </FilterField>
             </Col>
             <Col {...FILTER_COL}>
-              <FilterField label="装置">
+              <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
                   stationId={props.stationId}
@@ -1160,7 +1160,7 @@ export function StatsPage(props: Props) {
                   </Col>
                 )}
                 <Col {...FILTER_COL_WIDE}>
-                  <FilterField label="点位范围" hint="可选，最多 200 个；留空按场站/装置统计">
+                  <FilterField label="点位范围" hint="可选，最多 200 个；留空按场站/链路统计">
                     <PointSelect
                       settings={props.settings}
                       stationId={props.stationId}

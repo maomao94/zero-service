@@ -176,48 +176,48 @@ func newRawQueryID() string {
 }
 
 // rawColumnTypeOf 把数据库类型名映射为契约枚举。
-func rawColumnTypeOf(name string) iecscope.RawColumnType {
+func rawColumnTypeOf(name string) RawColumnType {
 	switch strings.ToUpper(strings.TrimSpace(name)) {
 	case "BOOL", "BOOLEAN":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_BOOL
+		return RawColumnType_RAW_COLUMN_TYPE_BOOL
 	case "TINYINT":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_TINYINT
+		return RawColumnType_RAW_COLUMN_TYPE_TINYINT
 	case "SMALLINT":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_SMALLINT
+		return RawColumnType_RAW_COLUMN_TYPE_SMALLINT
 	case "INT", "INTEGER":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_INT
+		return RawColumnType_RAW_COLUMN_TYPE_INT
 	case "BIGINT":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_BIGINT
+		return RawColumnType_RAW_COLUMN_TYPE_BIGINT
 	case "UTINYINT", "TINYINT UNSIGNED":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_UTINYINT
+		return RawColumnType_RAW_COLUMN_TYPE_UTINYINT
 	case "USMALLINT", "SMALLINT UNSIGNED":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_USMALLINT
+		return RawColumnType_RAW_COLUMN_TYPE_USMALLINT
 	case "UINT", "INT UNSIGNED":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_UINT
+		return RawColumnType_RAW_COLUMN_TYPE_UINT
 	case "UBIGINT", "BIGINT UNSIGNED":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_UBIGINT
+		return RawColumnType_RAW_COLUMN_TYPE_UBIGINT
 	case "FLOAT":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_FLOAT
+		return RawColumnType_RAW_COLUMN_TYPE_FLOAT
 	case "DOUBLE":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_DOUBLE
+		return RawColumnType_RAW_COLUMN_TYPE_DOUBLE
 	case "BINARY":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_BINARY
+		return RawColumnType_RAW_COLUMN_TYPE_BINARY
 	case "VARBINARY":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_VARBINARY
+		return RawColumnType_RAW_COLUMN_TYPE_VARBINARY
 	case "VARCHAR":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_VARCHAR
+		return RawColumnType_RAW_COLUMN_TYPE_VARCHAR
 	case "NCHAR":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_NCHAR
+		return RawColumnType_RAW_COLUMN_TYPE_NCHAR
 	case "JSON":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_JSON
+		return RawColumnType_RAW_COLUMN_TYPE_JSON
 	case "TIMESTAMP":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_TIMESTAMP
+		return RawColumnType_RAW_COLUMN_TYPE_TIMESTAMP
 	case "GEOMETRY":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_GEOMETRY
+		return RawColumnType_RAW_COLUMN_TYPE_GEOMETRY
 	case "DECIMAL":
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_DECIMAL
+		return RawColumnType_RAW_COLUMN_TYPE_DECIMAL
 	default:
-		return iecscope.RawColumnType_RAW_COLUMN_TYPE_UNSPECIFIED
+		return RawColumnType_RAW_COLUMN_TYPE_UNSPECIFIED
 	}
 }
 

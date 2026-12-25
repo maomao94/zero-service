@@ -35,7 +35,7 @@ func NewGetDashboardOverviewLogic(ctx context.Context, svcCtx *svc.ServiceContex
 	}
 }
 
-// GetDashboardOverview 一次返回场站/装置/点位/设备总数，以及按点位数排序的 Top N 场站。
+// GetDashboardOverview 一次返回场站/链路/点位/设备总数，以及按点位数排序的 Top N 场站。
 func (l *GetDashboardOverviewLogic) GetDashboardOverview(in *iecscope.GetDashboardOverviewReq) (*iecscope.GetDashboardOverviewRes, error) {
 	topN := in.GetTopN()
 	if topN < 0 {

@@ -110,8 +110,8 @@ func createAndRunExportTaskWithFilter(t *testing.T, manager *Manager, store *mod
 	if err := store.Create(context.Background(), task); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if !manager.Enqueue(task.Id) {
-		t.Fatalf("enqueue task failed")
+	if err := manager.Enqueue(task.Id); err != nil {
+		t.Fatalf("enqueue task failed: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -133,14 +133,14 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 	db := newExporterTestDB(t)
 	now := time.Now()
 	devices := []model.IecDevice{
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeptCode: "dept-1"},
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "设备2", DeptCode: "dept-2"},
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D1", DeviceName: "跨站设备", DeptCode: "dept-3"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D1", DeviceName: "设备1", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "设备2", DeviceType: "一次设备", DeptCode: "dept-2"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D1", DeviceName: "跨站设备", DeviceType: "一次设备", DeptCode: "dept-3"},
 	}
 	if err := db.Create(&devices).Error; err != nil {
 		t.Fatalf("create devices: %v", err)
 	}
-	deletedDevice := &model.IecDevice{Station: "S2", DeviceId: "DELETED", DeviceName: "已删除", DeptCode: "dept-x"}
+	deletedDevice := &model.IecDevice{Station: "S2", DeviceId: "DELETED", DeviceName: "已删除", DeviceType: "一次设备", DeptCode: "dept-x"}
 	if err := db.Create(deletedDevice).Error; err != nil {
 		t.Fatalf("create deleted device: %v", err)
 	}
@@ -168,8 +168,8 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		t.Fatalf("csv missing utf-8 bom")
 	}
 	csvRows, skipped, err := importer.ParseDeviceLedger(csvTask.FileName, data, 100)
-	if err != nil || skipped != 0 || len(csvRows) != 3 {
-		t.Fatalf("parse csv rows=%d skipped=%d err=%v", len(csvRows), skipped, err)
+	if err != nil || skipped != 0 || len(csvRows) != 3 || csvRows[0].DeviceType != "一次设备" {
+		t.Fatalf("parse csv rows=%d skipped=%d err=%v rows=%+v", len(csvRows), skipped, err, csvRows)
 	}
 
 	xlsxTask := createAndRunExportTask(t, manager, store, model.ImportLedgerTypeDevice, model.ExportFormatXLSX)
@@ -243,7 +243,7 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 	if err != nil || skipped != 0 || len(pointRows) != 2 {
 		t.Fatalf("parse point xlsx rows=%d skipped=%d err=%v", len(pointRows), skipped, err)
 	}
-	byIoa := map[int]model.PointImportRow{}
+	byIoa := map[int]importer.PointImportRow{}
 	for _, row := range pointRows {
 		byIoa[row.Ioa] = row
 	}
@@ -252,9 +252,70 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		a.Description != "备注" || a.Ext1 != "alarm" || a.DeptCode != "dept-1" || a.EnablePush == nil || *a.EnablePush != 0 {
 		t.Fatalf("exported point A = %+v", a)
 	}
+	if len(a.RawValues) != 16 || a.RawValues[4] != "温度" || a.RawValues[5] != "D1" {
+		t.Fatalf("exported point A raw values = %+v", a.RawValues)
+	}
 	b := byIoa[102]
 	if b.DeviceID != util.Unassigned || b.BusinessType != util.Unassigned || b.PointType != 1 || b.EnablePush == nil || *b.EnablePush != 1 {
 		t.Fatalf("exported point B = %+v", b)
+	}
+	if len(b.RawValues) != 16 || b.RawValues[4] != "" || b.RawValues[5] != util.Unassigned {
+		t.Fatalf("exported point B raw values = %+v", b.RawValues)
+	}
+}
+
+func TestPointExportDeviceNameAndType(t *testing.T) {
+	cases := []struct {
+		name     string
+		mapping  model.IecDevicePointMapping
+		wantName string
+		wantType string
+	}{
+		{
+			name:     "assigned device returns name and type",
+			mapping:  model.IecDevicePointMapping{DeviceId: "D1", Device: &model.IecDevice{DeviceName: " 1号主变 ", DeviceType: " 一次设备 "}},
+			wantName: "1号主变",
+			wantType: "一次设备",
+		},
+		{
+			name:     "unassigned device ignores preload",
+			mapping:  model.IecDevicePointMapping{DeviceId: util.Unassigned, Device: &model.IecDevice{DeviceName: "不应展示", DeviceType: "不应展示"}},
+			wantName: "",
+			wantType: "",
+		},
+		{
+			name:     "assigned device missing returns empty",
+			mapping:  model.IecDevicePointMapping{DeviceId: "D404"},
+			wantName: "",
+			wantType: "",
+		},
+	}
+	for _, tc := range cases {
+		if got := deviceNameForExport(tc.mapping); got != tc.wantName {
+			t.Fatalf("%s: deviceNameForExport = %q, want %q", tc.name, got, tc.wantName)
+		}
+		if got := deviceTypeForExport(tc.mapping); got != tc.wantType {
+			t.Fatalf("%s: deviceTypeForExport = %q, want %q", tc.name, got, tc.wantType)
+		}
+	}
+	headers := pointExportHeaders()
+	if len(headers) != 18 || headers[4] != "点位名称" || headers[5] != "设备ID" || headers[6] != "设备名称" || headers[7] != "设备类型" || headers[8] != "业务类型编码" {
+		t.Fatalf("point export headers = %v", headers)
+	}
+	// 导入模板列不包含只用于导出展示的设备名称、设备类型。
+	importHeaders := importer.PointLedgerHeaders()
+	if len(importHeaders) != 16 {
+		t.Fatalf("point import template headers = %v", importHeaders)
+	}
+	for _, h := range importHeaders {
+		if h == "设备名称" || h == "设备类型" {
+			t.Fatalf("point import template should not contain export-only column %q: %v", h, importHeaders)
+		}
+	}
+	mapping := model.IecDevicePointMapping{DeviceId: "D1", Device: &model.IecDevice{DeviceName: "1号主变", DeviceType: "一次设备"}}
+	row := pointExportRow(mapping)
+	if len(row) != 18 || row[5] != "D1" || row[6] != "1号主变" || row[7] != "一次设备" {
+		t.Fatalf("point export row = %v", row)
 	}
 }
 
@@ -262,9 +323,9 @@ func TestManagerExportsFilteredDeviceAndPointLedgers(t *testing.T) {
 	db := newExporterTestDB(t)
 	now := time.Now()
 	devices := []model.IecDevice{
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D1", DeviceName: "变压器A", DeptCode: "dept-1"},
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "开关B", DeptCode: "dept-1"},
-		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D3", DeviceName: "设备C", DeptCode: "dept-2"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D1", DeviceName: "变压器A", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S1", DeviceId: "D2", DeviceName: "开关B", DeviceType: "一次设备", DeptCode: "dept-1"},
+		{LegacyStringBaseModel: gormx.LegacyStringBaseModel{LegacyTimeMixin: gormx.LegacyTimeMixin{CreateTime: now, UpdateTime: now}}, Station: "S2", DeviceId: "D3", DeviceName: "设备C", DeviceType: "一次设备", DeptCode: "dept-2"},
 	}
 	if err := db.Create(&devices).Error; err != nil {
 		t.Fatalf("create devices: %v", err)
@@ -312,7 +373,7 @@ func TestManagerExportsFilteredDeviceAndPointLedgers(t *testing.T) {
 		t.Fatalf("filtered device rows=%+v err=%v", deviceRows, err)
 	}
 
-	// 设备按装置关联筛选。
+	// 设备按链路关联筛选。
 	deviceByLinkTask := createAndRunExportTaskWithFilter(t, manager, store, model.ImportLedgerTypeDevice, model.ExportFormatCSV, model.ExportFilter{
 		Station: "S1",
 		LinkIDs: []string{linkIDA},
@@ -367,7 +428,7 @@ func TestManagerExportRowLimitAndFormatFallback(t *testing.T) {
 	db := newExporterTestDB(t)
 	now := time.Now()
 	for _, deviceID := range []string{"D1", "D2"} {
-		device := &model.IecDevice{Station: "S1", DeviceId: deviceID, DeviceName: deviceID, DeptCode: "dept"}
+		device := &model.IecDevice{Station: "S1", DeviceId: deviceID, DeviceName: deviceID, DeviceType: "一次设备", DeptCode: "dept"}
 		device.CreateTime, device.UpdateTime = now, now
 		if err := db.Create(device).Error; err != nil {
 			t.Fatalf("create device: %v", err)

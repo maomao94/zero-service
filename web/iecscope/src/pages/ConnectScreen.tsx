@@ -40,10 +40,6 @@ export function ConnectScreen({ settings, onSave }: Props) {
       setError('请输入应用凭据')
       return
     }
-    if (!signKey.trim()) {
-      setError('请输入签名密钥')
-      return
-    }
 
     // 验证连接
     setConnecting(true)
@@ -89,7 +85,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
             <Database size={36} strokeWidth={1.5} />
           </div>
           <h1 className="brand-title">IEC 104 监控平台</h1>
-          <p className="brand-subtitle">站点、装置、点位查询与实时监控</p>
+          <p className="brand-subtitle">站点、链路、点位查询与实时监控</p>
         </div>
 
         <Card styles={{ body: { padding: 24 } }}>
@@ -151,7 +147,7 @@ export function ConnectScreen({ settings, onSave }: Props) {
                 }
               />
             </Field>
-            <Field label="签名密钥" hint="网关开启签名校验时使用，用于生成请求签名">
+            <Field label="签名密钥（可选）" hint="网关开启签名校验时填写，用于生成请求签名">
               <Input
                 type={showSignKey ? 'text' : 'password'}
                 placeholder="sk_xxx"

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Form, Input, Modal, Select, Space, Tag, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { DownloadOutlined, FileExcelOutlined, FileTextOutlined, ReloadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, FileExcelOutlined, FileTextOutlined, ReloadOutlined, StopOutlined } from '@ant-design/icons'
 import { invoke, requestFileDownloadUrl, triggerFileDownload } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { computeProgressPercent, formatDisplayTime, formatDurationMs, formatProgressPercent } from '../lib/format'
 import { syncServerClock } from '../lib/serverClock'
-import { BusinessTypeSelect, CopyableText, DeviceSelect, EllipsisText, LinkSelect, PointTypeMultiSelect, ResizableTable, StationSelect, StatusTag, TaskProgress } from '../components'
+import { BusinessTypeSelect, CopyableText, DeviceSelect, EllipsisText, LinkSelect, PointSelect, PointTypeMultiSelect, ResizableTable, StationSelect, StatusTag, TaskProgress } from '../components'
 import type { StatusTone } from '../components'
 import {
   ExportTaskStatus,
@@ -16,7 +16,7 @@ import {
   resolveExportTaskStatus,
   resolveLedgerType,
 } from '../types'
-import type { CreateExportTaskRes, ExportTaskItem, ListExportTasksRes } from '../types'
+import type { CreateExportTaskRes, ExportTaskItem, ListExportTasksRes, StopExportTaskRes } from '../types'
 
 interface Props {
   settings: Settings
@@ -31,6 +31,16 @@ function ledgerTypeLabel(value: LedgerType | string): string {
   return '未知类型'
 }
 
+const EXPORT_TASK_STATUS_OPTIONS = [
+  { label: '全部状态', value: ExportTaskStatus.UNSPECIFIED },
+  { label: '待处理', value: ExportTaskStatus.PENDING },
+  { label: '导出中', value: ExportTaskStatus.RUNNING },
+  { label: '成功', value: ExportTaskStatus.SUCCEEDED },
+  { label: '失败', value: ExportTaskStatus.FAILED },
+  { label: '已过期', value: ExportTaskStatus.EXPIRED },
+  { label: '已停止', value: ExportTaskStatus.STOPPED },
+]
+
 function exportStatusMeta(value: ExportTaskStatus | string): { label: string; tone: StatusTone; running?: boolean } {
   const resolved = resolveExportTaskStatus(value)
   switch (resolved) {
@@ -44,6 +54,8 @@ function exportStatusMeta(value: ExportTaskStatus | string): { label: string; to
       return { label: '失败', tone: 'danger' }
     case ExportTaskStatus.EXPIRED:
       return { label: '已过期', tone: 'warning' }
+    case ExportTaskStatus.STOPPED:
+      return { label: '已停止', tone: 'warning' }
     default:
       return { label: '未知', tone: 'neutral' }
   }
@@ -79,6 +91,7 @@ export function DownloadCenterPage(props: Props) {
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
   const [pointTypes, setPointTypes] = useState<number[]>([])
+  const [pointIds, setPointIds] = useState<string[]>([])
   const [keyword, setKeyword] = useState('')
 
   const [taskLedgerTypeFilter, setTaskLedgerTypeFilter] = useState<LedgerType>(LedgerType.UNSPECIFIED)
@@ -108,7 +121,7 @@ export function DownloadCenterPage(props: Props) {
         request.ledgerType = nextLedgerType
       }
       if (nextStatus !== ExportTaskStatus.UNSPECIFIED) {
-        request.status = nextStatus
+        request.statuses = [nextStatus]
       }
       const res = await invoke<ListExportTasksRes>(props.settings, 'iecscope.listExportTasks', request)
       const nextItems = res.items ?? []
@@ -137,12 +150,12 @@ export function DownloadCenterPage(props: Props) {
         invoke<ListExportTasksRes>(props.settings, 'iecscope.listExportTasks', {
           pageNum: 1,
           pageSize: 1,
-          status: ExportTaskStatus.PENDING,
+          statuses: [ExportTaskStatus.PENDING],
         }),
         invoke<ListExportTasksRes>(props.settings, 'iecscope.listExportTasks', {
           pageNum: 1,
           pageSize: 1,
-          status: ExportTaskStatus.RUNNING,
+          statuses: [ExportTaskStatus.RUNNING],
         }),
       ])
       const pendingTotal = Number(pending.total ?? 0)
@@ -200,6 +213,7 @@ export function DownloadCenterPage(props: Props) {
     setDeviceIds([])
     setBusinessType('')
     setPointTypes([])
+    setPointIds([])
     setKeyword('')
     setExportModalOpen(true)
   }
@@ -211,12 +225,13 @@ export function DownloadCenterPage(props: Props) {
     }
     const filter: Record<string, unknown> = {}
     if (stationId) filter.stationId = stationId
-    if (linkId) filter.linkIds = [linkId]
     if (deviceIds.length > 0) filter.deviceIds = deviceIds
     if (keyword.trim()) filter.keyword = keyword.trim()
     if (ledgerType === LedgerType.POINT) {
+      if (linkId) filter.linkIds = [linkId]
       if (businessType) filter.businessType = businessType
       if (pointTypes.length > 0) filter.pointTypes = pointTypes
+      if (pointIds.length > 0) filter.pointIds = pointIds
     }
     setSubmitting(true)
     try {
@@ -250,6 +265,38 @@ export function DownloadCenterPage(props: Props) {
       props.onError(msg)
       message.error(`申请导出文件下载失败：${msg}`)
     }
+  }
+
+  function confirmStopTask(task: ExportTaskItem) {
+    Modal.confirm({
+      title: '确认停止导出任务',
+      content: `确定要停止导出任务 ${task.id} 吗？停止后临时导出文件会被清理，不生成可下载文件。`,
+      okText: '停止',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          const res = await invoke<StopExportTaskRes>(props.settings, 'iecscope.stopExportTask', { id: task.id })
+          const status = resolveExportTaskStatus(res.task?.status)
+          if (status === ExportTaskStatus.STOPPED) {
+            message.success('导出任务已停止')
+          } else if (status === ExportTaskStatus.SUCCEEDED) {
+            message.info('任务在停止前已完成')
+          } else if (status === ExportTaskStatus.PENDING || status === ExportTaskStatus.RUNNING) {
+            message.success('停止请求已发送')
+          } else {
+            message.info('任务在停止前已结束')
+          }
+          props.onError('')
+          await loadTasks(pageNum, pageSize, true)
+          await refreshGlobalActiveTask()
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          props.onError(msg)
+          message.error(`停止导出任务失败：${msg}`)
+        }
+      },
+    })
   }
 
   const columns: ColumnsType<ExportTaskItem> = [
@@ -325,9 +372,12 @@ export function DownloadCenterPage(props: Props) {
         if (status === ExportTaskStatus.RUNNING) {
           const percent = computeProgressPercent(exported, totalRows)
           const generatingFile = totalRows > 0 && exported >= totalRows
+          const preparingData = !generatingFile && exported <= 0
           const meta = generatingFile
             ? '正在生成文件，请稍候...'
-            : `导出中 · ${countText(exported)}${totalRows > 0 ? ` / ${countText(totalRows)}` : ''} 行`
+            : preparingData
+              ? '数据处理中，请稍候...'
+              : `导出中 · ${countText(exported)}${totalRows > 0 ? ` / ${countText(totalRows)}` : ''} 行`
           if (percent === null) {
             return (
               <TaskProgress
@@ -377,6 +427,17 @@ export function DownloadCenterPage(props: Props) {
               label="100%"
               status="warning"
               meta="文件已过期"
+            />
+          )
+        }
+        if (status === ExportTaskStatus.STOPPED) {
+          const percent = computeProgressPercent(exported, totalRows) ?? 0
+          return (
+            <TaskProgress
+              percent={percent}
+              label={formatProgressPercent(percent)}
+              status="warning"
+              meta={`已停止 · 已导出 ${countText(exported)} 行`}
             />
           )
         }
@@ -432,6 +493,19 @@ export function DownloadCenterPage(props: Props) {
       fixed: 'right',
       render: (_, task) => {
         const status = resolveExportTaskStatus(task.status)
+        if (status === ExportTaskStatus.PENDING || status === ExportTaskStatus.RUNNING) {
+          return (
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<StopOutlined />}
+              onClick={() => confirmStopTask(task)}
+            >
+              停止
+            </Button>
+          )
+        }
         if (status !== ExportTaskStatus.SUCCEEDED || !task.filePath) return '-'
         return (
           <Button
@@ -482,7 +556,7 @@ export function DownloadCenterPage(props: Props) {
             type="info"
             showIcon
             message="导出说明"
-            description="导出任务由后台单 worker 串行执行，分批查询关系库并流式写入 CSV 文件（UTF-8 BOM），不阻塞当前页面，也避免大文件导出占用网关请求线程；点击创建导出任务后按台账类型补充筛选条件，点表台账必须选择场站按站导出。创建任务后可离开本页，列表自动刷新进度。导出列与导入模板一致，可直接回填后重新导入；导出文件超过保留期会自动清理。"
+            description="导出任务由后台按单实例并发上限执行（默认 5 个），达到上限时创建会提示并发已满并记录失败原因，可待并发空闲后再创建任务，无需反复提交；每个任务分批查询关系库并流式写入 CSV 文件（UTF-8 BOM），不阻塞当前页面，也避免大文件导出占用网关请求线程；运行中任务可点击「停止」中止并清理临时文件，停止后不生成可下载文件。点击创建导出任务后按台账类型补充筛选条件，点表台账必须选择场站按站导出。创建任务后可离开本页，列表自动刷新进度。设备表台账导出列与导入模板一致；点表台账导出在导入列基础上额外包含设备名称、设备类型展示列。导出文件可直接回填重新导入（点表展示列导入时忽略）；导出文件超过保留期会自动清理。"
           />
         </Space>
       </Card>
@@ -509,14 +583,7 @@ export function DownloadCenterPage(props: Props) {
               onChange={(value) => handleTaskStatusFilterChange(value)}
               style={{ width: 130 }}
               aria-label="导出状态筛选"
-              options={[
-                { label: '全部状态', value: ExportTaskStatus.UNSPECIFIED },
-                { label: '待处理', value: ExportTaskStatus.PENDING },
-                { label: '导出中', value: ExportTaskStatus.RUNNING },
-                { label: '成功', value: ExportTaskStatus.SUCCEEDED },
-                { label: '失败', value: ExportTaskStatus.FAILED },
-                { label: '已过期', value: ExportTaskStatus.EXPIRED },
-              ]}
+              options={EXPORT_TASK_STATUS_OPTIONS}
             />
             <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadTasks(pageNum, pageSize, false)}>
               刷新
@@ -565,8 +632,8 @@ export function DownloadCenterPage(props: Props) {
           showIcon
           style={{ marginBottom: 16 }}
           message={ledgerType === LedgerType.POINT
-            ? '点表台账必须选择场站，可继续补充装置、设备、业务类型、点位类型或关键词缩小导出范围。'
-            : '设备表台账可按需补充场站、装置、设备或关键词条件，不填写则导出全部设备。'}
+            ? '点表台账必须选择场站，可继续补充链路、设备、业务类型、点位类型、点位或关键词缩小导出范围。'
+            : '设备表台账可按需补充场站、设备或关键词条件，不填写则导出全部设备。'}
         />
         <Form layout="vertical">
           <Form.Item
@@ -581,32 +648,39 @@ export function DownloadCenterPage(props: Props) {
                 setStationId(value || '')
                 setLinkId('')
                 setDeviceIds([])
+                setPointIds([])
               }}
               style={{ width: '100%' }}
               placeholder={ledgerType === LedgerType.POINT ? '选择场站（必选）' : '选择场站（可选）'}
             />
           </Form.Item>
-          <Form.Item label="装置">
-            <LinkSelect
-              settings={props.settings}
-              stationId={stationId}
-              value={linkId}
-              onChange={(value) => {
-                setLinkId(Array.isArray(value) ? value[0] || '' : value || '')
-                setDeviceIds([])
-              }}
-              style={{ width: '100%' }}
-              placeholder={stationId ? '选择装置（可选）' : '请先选择场站'}
-              allowClear
-            />
-          </Form.Item>
+          {ledgerType === LedgerType.POINT && (
+            <Form.Item label="链路">
+              <LinkSelect
+                settings={props.settings}
+                stationId={stationId}
+                value={linkId}
+                onChange={(value) => {
+                  setLinkId(Array.isArray(value) ? value[0] || '' : value || '')
+                  setDeviceIds([])
+                  setPointIds([])
+                }}
+                style={{ width: '100%' }}
+                placeholder={stationId ? '选择链路（可选）' : '请先选择场站'}
+                allowClear
+              />
+            </Form.Item>
+          )}
           <Form.Item label="设备ID">
             <DeviceSelect
               settings={props.settings}
               stationId={stationId}
-              linkIds={linkId ? [linkId] : undefined}
+              linkIds={ledgerType === LedgerType.POINT && linkId ? [linkId] : undefined}
               value={deviceIds}
-              onChange={(value) => setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])}
+              onChange={(value) => {
+                setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
+                setPointIds([])
+              }}
               mode="tags"
               style={{ width: '100%' }}
               placeholder={stationId ? '设备ID（可多选或输入，可选）' : '请先选择场站'}
@@ -619,7 +693,10 @@ export function DownloadCenterPage(props: Props) {
                 <BusinessTypeSelect
                   settings={props.settings}
                   value={businessType}
-                  onChange={(value) => setBusinessType(Array.isArray(value) ? value[0] || '' : value || '')}
+                  onChange={(value) => {
+                    setBusinessType(Array.isArray(value) ? value[0] || '' : value || '')
+                    setPointIds([])
+                  }}
                   style={{ width: '100%' }}
                   placeholder="选择业务类型（可选）"
                   allowClear
@@ -628,11 +705,31 @@ export function DownloadCenterPage(props: Props) {
               <Form.Item label="点位类型">
                 <PointTypeMultiSelect
                   value={pointTypes}
-                  onChange={setPointTypes}
+                  onChange={(value) => {
+                    setPointTypes(value)
+                    setPointIds([])
+                  }}
                   style={{ width: '100%' }}
                   placeholder="点位类型（可多选，可选）"
                   allowClear
                   maxCount={20}
+                />
+              </Form.Item>
+              <Form.Item label="点位">
+                <PointSelect
+                  settings={props.settings}
+                  stationId={stationId}
+                  linkIds={linkId ? [linkId] : undefined}
+                  deviceIds={deviceIds}
+                  businessType={businessType || undefined}
+                  pointTypes={pointTypes.length > 0 ? pointTypes : undefined}
+                  value={pointIds}
+                  onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                  mode="tags"
+                  style={{ width: '100%' }}
+                  placeholder={stationId ? '点位ID（可多选或输入，最多200个，可选）' : '请先选择场站'}
+                  allowClear
+                  maxCount={200}
                 />
               </Form.Item>
             </>

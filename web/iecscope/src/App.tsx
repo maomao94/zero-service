@@ -29,7 +29,7 @@ type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
   { key: 'stations' as const, label: '场站概览', icon: Building2 },
-  { key: 'links' as const, label: '装置目录', icon: Link2 },
+  { key: 'links' as const, label: '链路目录', icon: Link2 },
   { key: 'points' as const, label: '点位管理', icon: MapPin },
   { key: 'devices' as const, label: '设备管理', icon: MonitorSmartphone },
   { key: 'imports' as const, label: '导入中心', icon: UploadIcon },
@@ -60,7 +60,7 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false)
   const [importPreset, setImportPreset] = useState<{ ledgerType: LedgerType; nonce: number } | undefined>()
 
-  const configured = settings.baseUrl.trim() && settings.appId.trim() && settings.secret.trim() && settings.signKey.trim()
+  const configured = settings.baseUrl.trim() && settings.appId.trim() && settings.secret.trim()
 
   // 打开页面：已打开则仅切换，未打开则追加标签
   function openPage(target: Page) {

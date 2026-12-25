@@ -68,7 +68,7 @@ Zero-Service 由一组可独立运行的服务组成，服务之间以 gRPC 为�
   <img src="./images/diagrams/flow-openapi.png" alt="开放 API 数据流：opengtw 鉴权后转发 app/openapi，再路由到 podengine 与 bridgemodbus" style="max-width: 88%; height: auto;" />
 </div>
 
-`opengtw` 负责 Basic 鉴权、应用签名、统一响应信封、错误码处理和请求日志。`app/openapi` 按 `method` 映射下游 RPC，用 protojson 转换 `data`。当前注册 130 个方法：Podman 15、Modbus 23、GIS 24、IECScope 37、IECCaller 31；其中 GIS、IECScope、IECCaller 下游为可选配置，未配置时不注册对应方法。上图以 Podman 和 Modbus 为例，完整说明见[开放 API 网关](./open-api/README.md)。
+`opengtw` 负责 Basic 鉴权、应用签名、统一响应信封、错误码处理和请求日志。`app/openapi` 按 `method` 映射下游 RPC，用 protojson 转换 `data`。当前注册 140 个方法：Podman 15、Modbus 23、GIS 24、IECScope 47、IECCaller 31；其中 GIS、IECScope、IECCaller 下游为可选配置，未配置时不注册对应方法。上图以 Podman 和 Modbus 为例，完整说明见[开放 API 网关](./open-api/README.md)。
 
 ## 技术选型
 

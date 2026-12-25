@@ -346,7 +346,7 @@ function explainError(code: number | undefined, raw: string): { title: string; a
       return {
         title: '找不到对应的 IEC 客户端',
         advice:
-          'host:port 必须与平台已配置的从站链路完全一致（否则 ClientManager 匹配不到）。建议使用「从装置选择」按装置号带出链路地址。',
+          'host:port 必须与平台已配置的从站链路完全一致（否则 ClientManager 匹配不到）。建议使用「从链路选择」按链路号带出链路地址。',
       }
     case 100183:
       return {
@@ -411,7 +411,7 @@ export function CommandsPage(props: Props) {
   const [ioa, setIoa] = useState<number | null>(null)
   const [withTime, setWithTime] = useState(false)
 
-  // 目标链路：装置身份以 linkId/linkKey 为准，host/port 只用于展示和下发
+  // 目标链路：链路身份以 linkId/linkKey 为准，host/port 只用于展示和下发
   const [pickMode, setPickMode] = useState<'manual' | 'link'>('link')
   const [stationId, setStationId] = useState('')
   const [linkId, setLinkId] = useState('')
@@ -509,7 +509,7 @@ export function CommandsPage(props: Props) {
     setSelectedLink(null)
   }
 
-  // 选中装置后只回填该链路当前展示的 IP/端口；COA/IOA 属于控制点表，必须由业务侧手动填写。
+  // 选中链路后只回填该链路当前展示的 IP/端口；COA/IOA 属于控制点表，必须由业务侧手动填写。
   function handleLinkChange(next?: string, link?: LinkItem) {
     setLinkId(next || '')
     setSelectedLink(link ?? null)
@@ -524,12 +524,12 @@ export function CommandsPage(props: Props) {
       setHost(link.host)
       setPort(link.port || 2404)
     } else {
-      message.warning('该装置暂无可用的从站地址，请切换到手动填写')
+      message.warning('该链路暂无可用的从站地址，请切换到手动填写')
     }
   }
 
   function validate(): string | null {
-    if (pickMode === 'link' && !linkId) return '请选择装置（链路）'
+    if (pickMode === 'link' && !linkId) return '请选择链路'
     if (!host.trim()) return '请输入从站地址（Host）'
     if (host.trim().includes(':')) return '从站地址只填 IP 或域名，端口请填在 Port 字段'
     if (!port || port < 1 || port > 65535) return '端口必须在 1～65535 之间'
@@ -843,7 +843,7 @@ export function CommandsPage(props: Props) {
         showIcon
         closable
         message="控制命令会直接操作现场设备"
-        description="装置号（linkKey）是链路身份，IP/端口取自装置表 iec_link（由 IecServerConfig 同步）。控制点 COA/IOA 与监视点地址不能复用，请按从站控制点表手动填写。"
+        description="链路号（linkKey）是链路身份，IP/端口取自链路表 iec_link（由 IecServerConfig 同步）。控制点 COA/IOA 与监视点地址不能复用，请按从站控制点表手动填写。"
         style={{ marginBottom: 16 }}
       />
 
@@ -879,7 +879,7 @@ export function CommandsPage(props: Props) {
                   value={pickMode}
                   onChange={(value) => setPickMode(value as 'manual' | 'link')}
                   options={[
-                    { label: '从装置选择', value: 'link' },
+                    { label: '从链路选择', value: 'link' },
                     { label: '手动填写', value: 'manual' },
                   ]}
                 />
@@ -898,7 +898,7 @@ export function CommandsPage(props: Props) {
                     </Form.Item>
                   </Col>
                   <Col xs={24} sm={14}>
-                    <Form.Item label="装置" style={{ marginBottom: 0 }}>
+                    <Form.Item label="链路" style={{ marginBottom: 0 }}>
                       <LinkSelect
                         settings={props.settings}
                         stationId={stationId}
@@ -944,7 +944,7 @@ export function CommandsPage(props: Props) {
                     label="从站地址"
                     required
                     style={{ marginBottom: 12 }}
-                    extra={pickMode === 'link' ? '取自装置表 iec_link' : '已配置链路的从站地址'}
+                    extra={pickMode === 'link' ? '取自链路表 iec_link' : '已配置链路的从站地址'}
                   >
                     <Input
                       value={host}

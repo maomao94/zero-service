@@ -254,7 +254,7 @@ func normalizeRecordCOTs(cots []int32) ([]int32, error) {
 	return out, nil
 }
 
-// normalizeRecordLinkIDs 校验并去重装置（链路）过滤集合，校验口径与 Scope 一致。
+// normalizeRecordLinkIDs 校验并去重链路过滤集合，校验口径与 Scope 一致。
 func normalizeRecordLinkIDs(linkIDs []string) ([]string, error) {
 	if len(linkIDs) == 0 {
 		return nil, nil
@@ -351,7 +351,7 @@ func buildRecordValueFilter(info pointTypeInfo, filter *iecscope.ValueFilter) (r
 		return out, paramInvalid("valueFilter 的 boolValue 与 range 不能同时使用")
 	}
 	if hasBool {
-		if info.pointType != iecscope.PointType_POINT_TYPE_SINGLE_POINT {
+		if info.pointType != PointType_POINT_TYPE_SINGLE_POINT {
 			return out, paramInvalid("boolValue 仅单点遥信支持")
 		}
 		out.eqBool = filter.BoolValue
@@ -362,7 +362,7 @@ func buildRecordValueFilter(info pointTypeInfo, filter *iecscope.ValueFilter) (r
 	}
 	if !supportsValueRange(info.pointType) {
 		return out, paramInvalid("点位类型 %s 的主值不支持区间过滤",
-			iecscope.PointType_name[int32(info.pointType)])
+			PointType_name[int32(info.pointType)])
 	}
 	if valueRange.MinValue == nil && valueRange.MaxValue == nil {
 		return out, paramInvalid("range 至少需要 minValue 或 maxValue")
@@ -393,13 +393,13 @@ func buildRecordValueFilter(info pointTypeInfo, filter *iecscope.ValueFilter) (r
 }
 
 // supportsValueRange 判断点位类型的主值能否做数值区间比较。
-func supportsValueRange(pointType iecscope.PointType) bool {
+func supportsValueRange(pointType PointType) bool {
 	switch pointType {
-	case iecscope.PointType_POINT_TYPE_MEASURED_SCALED,
-		iecscope.PointType_POINT_TYPE_MEASURED_NORMAL,
-		iecscope.PointType_POINT_TYPE_MEASURED_FLOAT,
-		iecscope.PointType_POINT_TYPE_COUNTER,
-		iecscope.PointType_POINT_TYPE_STEP_POSITION:
+	case PointType_POINT_TYPE_MEASURED_SCALED,
+		PointType_POINT_TYPE_MEASURED_NORMAL,
+		PointType_POINT_TYPE_MEASURED_FLOAT,
+		PointType_POINT_TYPE_COUNTER,
+		PointType_POINT_TYPE_STEP_POSITION:
 		return true
 	default:
 		return false

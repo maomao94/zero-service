@@ -528,7 +528,7 @@ export function SeriesPage(props: Props) {
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>曲线分析</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          先选择场站、装置和数据类型，再勾选该类型下的点位；多点位曲线对比，长区间默认降采样一次取完整曲线，原始数据按页查看明细。
+          先选择场站、链路和数据类型，再勾选该类型下的点位；多点位曲线对比，长区间默认降采样一次取完整曲线，原始数据按页查看明细。
         </p>
       </div>
 
@@ -551,13 +551,13 @@ export function SeriesPage(props: Props) {
               </FilterField>
             </Col>
             <Col {...FILTER_COL}>
-              <FilterField label="装置">
+              <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
                   stationId={stationId}
                   value={linkIds}
                   mode="multiple"
-                  placeholder="选择装置（可多选）"
+                  placeholder="选择链路（可多选）"
                   onChange={(val) => {
                     resetResults()
                     setLinkIds(Array.isArray(val) ? val : val ? [val] : [])

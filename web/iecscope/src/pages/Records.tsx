@@ -44,7 +44,7 @@ type BoolMatch = 'all' | 'yes' | 'no'
 interface TabData {
   pageSize: number
   // 查询条件（每个 Tab 独立）
-  // 站点/装置/业务类型只影响该 Tab 的点位下拉与整类查询范围。
+  // 站点/链路/业务类型只影响该 Tab 的点位下拉与整类查询范围。
   stationId: string
   linkIds: string[]
   businessType: string
@@ -427,7 +427,7 @@ export function RecordsPage(props: Props) {
       render: (value) => businessTypeLabel(value),
     })
 
-    // 公共头字段：点位类型、场站、装置、设备、COA
+    // 公共头字段：点位类型、场站、链路、设备、COA
     columns.push({
       title: '点位类型',
       dataIndex: 'pointType',
@@ -443,11 +443,11 @@ export function RecordsPage(props: Props) {
       render: (value) => (value ? <EllipsisText text={value} label="场站" /> : '-'),
     })
     columns.push({
-      title: '装置',
+      title: '链路',
       dataIndex: 'linkId',
       key: 'linkId',
       width: 200,
-      render: (value) => (value ? <EllipsisText text={value} label="装置" /> : '-'),
+      render: (value) => (value ? <EllipsisText text={value} label="链路" /> : '-'),
     })
     columns.push({
       title: '设备名称',
@@ -545,7 +545,7 @@ export function RecordsPage(props: Props) {
                     settings={props.settings}
                     value={data.stationId}
                     onChange={(val) => {
-                      // 场站变化后原装置不再有效，清空装置与点位。
+                      // 场站变化后原链路不再有效，清空链路与点位。
                       patchFilter(tabId, {
                         stationId: Array.isArray(val) ? val[0] || '' : val || '',
                         linkIds: [],
@@ -557,15 +557,15 @@ export function RecordsPage(props: Props) {
                 </FilterField>
               </Col>
               <Col {...FILTER_COL}>
-                <FilterField label="装置">
+                <FilterField label="链路">
                   <LinkSelect
                     settings={props.settings}
                     stationId={data.stationId}
                     value={data.linkIds}
                     mode="multiple"
-                    placeholder="选择装置（可多选）"
+                    placeholder="选择链路（可多选）"
                     onChange={(val) => {
-                      // 装置变化后已选点位可能不属于这些装置，清空点位。
+                      // 链路变化后已选点位可能不属于这些链路，清空点位。
                       patchFilter(tabId, {
                         linkIds: Array.isArray(val) ? val : val ? [val] : [],
                         pointIds: [],
@@ -712,7 +712,7 @@ export function RecordsPage(props: Props) {
             </Row>
             {data.pointType !== undefined && data.pointIds.length === 0 && (
               <span style={{ color: 'var(--warn)', fontSize: 13 }}>
-                未选择点位：将按当前场站/装置/业务类型过滤后查询该类型的全部点位，建议缩小时间范围。
+                未选择点位：将按当前场站/链路/业务类型过滤后查询该类型的全部点位，建议缩小时间范围。
               </span>
             )}
           </div>
@@ -776,7 +776,7 @@ export function RecordsPage(props: Props) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-            每个 Tab 是一组独立查询条件：先选场站/装置/业务类型和数据类型，可指定多个点位或查询该类型下全部点位；支持主值三态/开闭区间筛选与时间游标分页。
+            每个 Tab 是一组独立查询条件：先选场站/链路/业务类型和数据类型，可指定多个点位或查询该类型下全部点位；支持主值三态/开闭区间筛选与时间游标分页。
           </p>
         </div>
         <Button type="primary" ghost icon={<PlusOutlined />} onClick={addTab} style={{ flexShrink: 0 }}>
@@ -789,7 +789,7 @@ export function RecordsPage(props: Props) {
         <Card>
           <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-3)' }}>
             <p style={{ fontSize: 16, marginBottom: 8 }}>新增 Tab 开始查询</p>
-            <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件：场站 + 装置 + 业务类型 + 数据类型 + 点位集合 + 时间范围 + 主值过滤</p>
+            <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件：场站 + 链路 + 业务类型 + 数据类型 + 点位集合 + 时间范围 + 主值过滤</p>
           </div>
         </Card>
       ) : (

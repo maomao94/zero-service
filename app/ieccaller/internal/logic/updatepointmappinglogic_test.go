@@ -3,6 +3,7 @@ package logic
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"zero-service/app/ieccaller/ieccaller"
@@ -74,6 +75,7 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 	res, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
 		Id:         mapping.Id,
 		EnablePush: &zeros,
+		PointType:  7,
 	})
 	if err != nil {
 		t.Fatalf("UpdatePointMapping clear error = %v", err)
@@ -95,6 +97,9 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 	if got.GetEnablePush() != 0 {
 		t.Fatalf("EnablePush = %d, want 0", got.GetEnablePush())
 	}
+	if got.GetPointType() != 7 {
+		t.Fatalf("PointType = %d, want 7", got.GetPointType())
+	}
 
 	// 重新查库确认已持久化，再验证填写值（含 ext1）可以覆盖写入。
 	persisted, err := store.FindOne(ctx, mapping.Id)
@@ -107,7 +112,15 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 		persisted.Ext3.String != "" || persisted.Ext4.String != "" || persisted.Ext5.String != "" {
 		t.Fatalf("persisted fields not cleared: %+v", persisted)
 	}
+	if persisted.PointType != 7 {
+		t.Fatalf("persisted PointType = %d, want 7", persisted.PointType)
+	}
 
+	if _, err := svcCtx.BusinessTypeStore.Create(ctx, &model.IecBusinessType{
+		Code: "biz-1", Name: "业务类型1",
+	}); err != nil {
+		t.Fatalf("create business type: %v", err)
+	}
 	ones := int32(1)
 	filled, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
 		Id:           mapping.Id,
@@ -118,12 +131,112 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 		Ext1:         "normal",
 		Ext5:         "tail",
 		EnablePush:   &ones,
+		PointType:    3,
 	})
 	if err != nil {
 		t.Fatalf("UpdatePointMapping fill error = %v", err)
 	}
 	if filled.GetMapping().GetExt1() != "normal" || filled.GetMapping().GetExt5() != "tail" ||
-		filled.GetMapping().GetPointName() != "新名称" || filled.GetMapping().GetDescription() != "新备注" {
+		filled.GetMapping().GetPointName() != "新名称" || filled.GetMapping().GetDescription() != "新备注" ||
+		filled.GetMapping().GetPointType() != 3 {
 		t.Fatalf("filled mapping = %+v", filled.GetMapping())
+	}
+}
+
+func TestUpdatePointMappingValidatesBusinessType(t *testing.T) {
+	svcCtx, store := newPointMappingLogicSvcCtx(t)
+	ctx := context.Background()
+	mapping, err := store.Create(ctx, &model.IecDevicePointMapping{
+		Station:    "S1",
+		LinkKey:    "link-1",
+		Coa:        1,
+		Ioa:        1,
+		EnablePush: 1,
+	})
+	if err != nil {
+		t.Fatalf("create mapping: %v", err)
+	}
+	if _, err := svcCtx.BusinessTypeStore.Create(ctx, &model.IecBusinessType{Code: "biz-1", Name: "业务1"}); err != nil {
+		t.Fatalf("create biz-1: %v", err)
+	}
+	if _, err := svcCtx.BusinessTypeStore.Create(ctx, &model.IecBusinessType{Code: "biz-disabled", Name: "停用业务"}); err != nil {
+		t.Fatalf("create biz-disabled: %v", err)
+	}
+	if _, err := svcCtx.BusinessTypeStore.UpdateEnabled(ctx, "biz-disabled", false); err != nil {
+		t.Fatalf("disable biz-disabled: %v", err)
+	}
+
+	update := func(businessType string) (*ieccaller.UpdatePointMappingRes, error) {
+		return NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
+			Id:           mapping.Id,
+			BusinessType: businessType,
+			PointType:    1,
+		})
+	}
+
+	for name, tc := range map[string]struct {
+		code string
+		want string
+	}{
+		"missing":       {code: "not-exists", want: "不存在"},
+		"disabled":      {code: "biz-disabled", want: "已停用"},
+		"invalid token": {code: "biz#1", want: "businessType"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := update(tc.code); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("UpdatePointMapping(%q) error = %v, want %q", tc.code, err, tc.want)
+			}
+		})
+	}
+
+	res, err := update("biz-1")
+	if err != nil {
+		t.Fatalf("UpdatePointMapping valid business type error = %v", err)
+	}
+	if res.GetMapping().GetBusinessType() != "biz-1" {
+		t.Fatalf("business_type = %q, want biz-1", res.GetMapping().GetBusinessType())
+	}
+	cleared, err := update("")
+	if err != nil {
+		t.Fatalf("UpdatePointMapping blank business type error = %v", err)
+	}
+	if cleared.GetMapping().GetBusinessType() != util.Unassigned {
+		t.Fatalf("cleared business_type = %q, want %q", cleared.GetMapping().GetBusinessType(), util.Unassigned)
+	}
+}
+
+func TestUpdatePointMappingValidatesPointType(t *testing.T) {
+	svcCtx, store := newPointMappingLogicSvcCtx(t)
+	ctx := context.Background()
+	mapping, err := store.Create(ctx, &model.IecDevicePointMapping{
+		Station:    "S1",
+		LinkKey:    "link-1",
+		Coa:        1,
+		Ioa:        1,
+		PointType:  1,
+		EnablePush: 1,
+	})
+	if err != nil {
+		t.Fatalf("create mapping: %v", err)
+	}
+
+	for _, invalid := range []int32{0, 13, 21, -1} {
+		if _, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
+			Id:        mapping.Id,
+			PointType: invalid,
+		}); err == nil || !strings.Contains(err.Error(), "pointType") {
+			t.Fatalf("UpdatePointMapping(pointType=%d) error = %v, want pointType error", invalid, err)
+		}
+	}
+
+	res, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
+		Id:        mapping.Id,
+		PointType: 7,
+	})
+	if err != nil {
+		t.Fatalf("UpdatePointMapping(pointType=7): %v", err)
+	}
+	if res.GetMapping().GetPointType() != 7 {
+		t.Fatalf("PointType = %d, want 7", res.GetMapping().GetPointType())
 	}
 }

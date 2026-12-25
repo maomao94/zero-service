@@ -28,7 +28,7 @@ GET  /v1/file/download?path=...&ticket=...
 
 `/v1/file/download` 不校验 Basic，只校验 `ticket` 的签名、有效期及与 `path` 的绑定关系；票据过期或不匹配返回参数错误。下载成功直接返回文件流，失败仍返回统一信封；支持可选查询参数 `filename` 覆盖响应头 `Content-Disposition` 中的下载文件名（会清理路径与控制字符，为空或超过 255 字节时回退存储文件名）。
 
-`/v1/file/download-url` 使用 Basic 鉴权；应用开启 `signRequired=true` 时复用与 gateway 相同的签名校验，请求体为 `{"path":"<appId>/...","timestamp":...,"nonce":"..."}`，`X-Sign` 的 canonical path 为 `/v1/file/download-url`。只允许申请当前应用目录内的已存在文件，返回相对路径、带临时票据的下载地址及过期时间。`iecscope` 台账问题明细文件与 `opengtw` 共用 `File.RootPath` 映射卷，前端通过本接口换取临时下载地址。
+`/v1/file/download-url` 使用 Basic 鉴权；应用开启 `signRequired=true` 时复用与 gateway 相同的签名校验，请求体为 `{"path":"<appId>/...","timestamp":...,"nonce":"..."}`，`X-Sign` 的 canonical path 为 `/v1/file/download-url`。允许申请当前应用目录内的已存在文件，或 `File.SharedDownloadPrefixes`（默认 `iecscope/tmp/exports`、`iecscope/tmp/imports`）公共前缀下的已存在文件，返回相对路径、带临时票据的下载地址及过期时间。`iecscope` 台账问题明细/源文件与导出文件使用公共前缀，前端通过本接口换取临时下载地址。
 
 `/v1/file/download-url/batch` 使用同样的 Basic + 可选签名鉴权，请求体 `{"paths":["<appId>/...", ...],"timestamp":...,"nonce":"..."}`，`X-Sign` 的 canonical path 为 `/v1/file/download-url/batch`，单次最多 100 条。成功时外层 `code=0`，`items` 与入参顺序一一对应，每项包含原样回显的 `path`、成功时的 `url`/`expiresAt`，失败时的非 0 `code`/`msg`；单项失败不影响其它项，同一批次的 `expiresAt` 相同。
 

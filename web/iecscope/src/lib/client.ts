@@ -47,6 +47,8 @@ import type {
   ClearPointSubtableRes,
   ClearStableDataReq,
   ClearStableDataRes,
+  SyncPointMappingTagsReq,
+  SyncPointMappingTagsRes,
 } from '../types'
 
 /**
@@ -61,14 +63,14 @@ export class IecScopeClient {
   // ========================================
 
   /**
-   * 站点目录：点位/装置规模、活跃点位、数据量与首末上报时间
+   * 站点目录：点位/链路规模、活跃点位、数据量与首末上报时间
    */
   async listStations(req: ListStationsReq = {}): Promise<ListStationsRes> {
     return invoke<ListStationsRes>(this.settings, 'iecscope.listStations', req)
   }
 
   /**
-   * 装置目录：按站点列出链路（装置）及其点位规模、活跃点位与首末上报时间
+   * 链路目录：按站点列出链路及其点位规模、活跃点位与首末上报时间
    */
   async listLinks(req: ListLinksReq = {}): Promise<ListLinksRes> {
     return invoke<ListLinksRes>(this.settings, 'iecscope.listLinks', req)
@@ -82,14 +84,14 @@ export class IecScopeClient {
   }
 
   /**
-   * 装置详情：点位/设备/业务类型绑定计数
+   * 链路详情：点位/设备/业务类型绑定计数
    */
   async getLinkDetail(req: GetLinkDetailReq): Promise<GetLinkDetailRes> {
     return invoke<GetLinkDetailRes>(this.settings, 'iecscope.getLinkDetail', req)
   }
 
   /**
-   * 时序点位目录：按站点/装置/类型列出点位元数据
+   * 时序点位目录：按站点/链路/类型列出点位元数据
    */
   async listPoints(req: ListPointsReq): Promise<ListPointsRes> {
     return invoke<ListPointsRes>(this.settings, 'iecscope.listPoints', req)
@@ -100,7 +102,7 @@ export class IecScopeClient {
   // ========================================
 
   /**
-   * 实时快照：按点位集合或站点/装置范围取最新记录
+   * 实时快照：按点位集合或站点/链路范围取最新记录
    */
   async queryLatest(req: QueryLatestReq): Promise<QueryLatestRes> {
     return invoke<QueryLatestRes>(this.settings, 'iecscope.queryLatest', req)
@@ -139,7 +141,7 @@ export class IecScopeClient {
   }
 
   /**
-   * 累计量统计（聚合级）：按站点/装置/业务设备聚合窗口内累计量差值
+   * 累计量统计（聚合级）：按站点/链路/业务设备聚合窗口内累计量差值
    */
   async queryConsumption(req: QueryConsumptionReq): Promise<QueryConsumptionRes> {
     return invoke<QueryConsumptionRes>(this.settings, 'iecscope.queryConsumption', req)
@@ -153,7 +155,7 @@ export class IecScopeClient {
   }
 
   /**
-   * 模拟量统计（聚合级）：按站点/装置/业务设备聚合窗口内模拟量均值/极值/条数
+   * 模拟量统计（聚合级）：按站点/链路/业务设备聚合窗口内模拟量均值/极值/条数
    */
   async queryAnalogStats(req: QueryAnalogStatsReq): Promise<QueryAnalogStatsRes> {
     return invoke<QueryAnalogStatsRes>(this.settings, 'iecscope.queryAnalogStats', req)
@@ -247,6 +249,13 @@ export class IecScopeClient {
    */
   async clearStableData(req: ClearStableDataReq): Promise<ClearStableDataRes> {
     return invoke<ClearStableDataRes>(this.settings, 'iecscope.clearStableData', req)
+  }
+
+  /**
+   * 同步点位映射标签：按关系库当前映射刷新已落库 TDengine 子表的设备和业务类型标签。
+   */
+  async syncPointMappingTags(req: SyncPointMappingTagsReq): Promise<SyncPointMappingTagsRes> {
+    return invoke<SyncPointMappingTagsRes>(this.settings, 'iecscope.syncPointMappingTags', req)
   }
 }
 

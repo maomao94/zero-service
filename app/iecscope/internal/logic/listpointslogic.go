@@ -97,6 +97,10 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 	for i := range rows {
 		m := &rows[i]
 		pm := m.ToPointMapping()
+		deviceType := ""
+		if m.Device != nil {
+			deviceType = m.Device.DeviceType
+		}
 		items = append(items, &iecscope.PointMappingItem{
 			Id:           m.Id,
 			CreateTime:   carbonx.FormatDateTimeMicro(m.CreateTime),
@@ -114,7 +118,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 			DeviceName:   pm.DeviceName,
 			PointName:    pm.PointName,
 			BusinessType: pm.BusinessType,
-			PointType:    iecscope.PointType(m.PointType),
+			PointType:    PointType(m.PointType),
 			EnablePush:   int32(m.EnablePush),
 			Description:  m.Description.String,
 			Ext1:         pm.Ext1,
@@ -122,6 +126,7 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 			Ext3:         pm.Ext3,
 			Ext4:         pm.Ext4,
 			Ext5:         pm.Ext5,
+			DeviceType:   deviceType,
 		})
 	}
 	return &iecscope.ListPointsRes{

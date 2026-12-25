@@ -13,6 +13,7 @@ export type PointBindTarget =
       stationId: string
       deviceId: string
       deviceName?: string
+      deviceType?: string
       deptCode?: string
     }
   | {
@@ -56,13 +57,13 @@ export async function bindPointsToTarget(
   stationId?: string
 ): Promise<unknown> {
   if (target.type === 'device') {
-    return invoke(settings, 'ieccaller.bindDevicePoints', {
+    return invoke(settings, 'iecscope.bindDevicePoints', {
       station: target.stationId,
       deviceId: target.deviceId,
       pointIds,
     })
   }
-  return invoke(settings, 'ieccaller.bindBusinessTypePoints', {
+  return invoke(settings, 'iecscope.bindBusinessTypePoints', {
     station: stationId || '',
     businessType: target.code,
     pointIds,
@@ -76,13 +77,13 @@ export async function unbindPointsFromTarget(
   stationId?: string
 ): Promise<unknown> {
   if (target.type === 'device') {
-    return invoke(settings, 'ieccaller.unbindDevicePoints', {
+    return invoke(settings, 'iecscope.unbindDevicePoints', {
       station: target.stationId,
       deviceId: target.deviceId,
       pointIds,
     })
   }
-  return invoke(settings, 'ieccaller.unbindBusinessTypePoints', {
+  return invoke(settings, 'iecscope.unbindBusinessTypePoints', {
     station: stationId || '',
     businessType: target.code,
     pointIds,

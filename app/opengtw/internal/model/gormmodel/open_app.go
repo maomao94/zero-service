@@ -9,8 +9,9 @@ import (
 
 // OpenApp 开放平台应用。
 type OpenApp struct {
+	gormx.StringIDModel
 	gormx.TimeMixin
-	AppId        string    `gorm:"column:app_id;type:varchar(40);primaryKey;comment:应用ID"`
+	AppId        string    `gorm:"column:app_id;type:varchar(40);uniqueIndex:uq_open_app_app_id;comment:应用ID"`
 	Name         string    `gorm:"column:name;type:varchar(64);comment:应用名称"`
 	Remark       string    `gorm:"column:remark;type:varchar(255);default:'';comment:备注"`
 	Status       int       `gorm:"column:status;default:1;comment:状态 1-启用 2-停用"`
