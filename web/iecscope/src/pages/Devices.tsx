@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { AutoComplete, Card, Button, Input, Space, Modal, Form, Tag, message, Tooltip } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, SyncOutlined, TagsOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import { formatDisplayTime } from '../lib/format'
 import type { Settings } from '../lib/api'
 import type { CreateExportTaskRes, DeviceItem, PointMappingItem } from '../types'
 import { LedgerType, pointTypeLabel } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, PointBindingDrawer, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, PointSubtableModal, PointBindingDrawer, ResizableTable } from '../components'
 import type { PointBindTarget } from '../lib/pointBinding'
+import { syncPointMappingTags } from '../lib/pointTagSync'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -68,6 +69,9 @@ export function DevicesPage(props: Props) {
   const [devicePointsPageNum, setDevicePointsPageNum] = useState(1)
   const [devicePointsPageSize, setDevicePointsPageSize] = useState(20)
   const [pointDetailRecord, setPointDetailRecord] = useState<PointMappingItem | null>(null)
+  const [subtableRecord, setSubtableRecord] = useState<PointMappingItem | null>(null)
+  const [selectedDevicePointKeys, setSelectedDevicePointKeys] = useState<React.Key[]>([])
+  const [syncingDeviceTags, setSyncingDeviceTags] = useState(false)
 
   // 关联点位抽屉（绑定/解绑点位）
   const [bindTarget, setBindTarget] = useState<PointBindTarget | null>(null)
@@ -202,7 +206,37 @@ export function DevicesPage(props: Props) {
     setDetailModalVisible(true)
     setDevicePointsPageNum(1)
     setDevicePointsPageSize(20)
+    setSelectedDevicePointKeys([])
+    setSubtableRecord(null)
     void loadDevicePoints(device, 1, 20)
+  }
+
+  // 批量同步设备详情中勾选点位已落库 TDengine 子表的设备与业务类型标签。
+  function batchSyncDeviceTags() {
+    if (selectedDevicePointKeys.length === 0) {
+      message.warning('请先选择要同步标签的点位')
+      return
+    }
+    const pointIds = selectedDevicePointKeys.map(String)
+    Modal.confirm({
+      title: '确认同步时序标签',
+      content: `将按关系库当前映射刷新所选 ${pointIds.length} 个点位已落库 TDengine 子表的设备与业务类型标签；未落库或点位类型未知的点位会自动跳过。`,
+      okText: '同步标签',
+      cancelText: '取消',
+      onOk: async () => {
+        setSyncingDeviceTags(true)
+        try {
+          const res = await syncPointMappingTags(props.settings, pointIds)
+          message.success(`时序标签同步完成：更新 ${res.synced} 个，跳过 ${res.skipped} 个`)
+          setSelectedDevicePointKeys([])
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          message.error(`时序标签同步失败: ${msg}`)
+        } finally {
+          setSyncingDeviceTags(false)
+        }
+      },
+    })
   }
 
   // 创建设备
@@ -702,6 +736,8 @@ export function DevicesPage(props: Props) {
           setCurrentDevice(null)
           setDevicePoints([])
           setPointDetailRecord(null)
+          setSubtableRecord(null)
+          setSelectedDevicePointKeys([])
         }}
         footer={null}
         width={1000}
@@ -717,6 +753,19 @@ export function DevicesPage(props: Props) {
             </Space>
           </div>
         )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
+          <Tooltip title="按关系库当前映射刷新勾选点位已落库 TDengine 子表的设备与业务类型标签">
+            <Button
+              icon={<SyncOutlined />}
+              disabled={selectedDevicePointKeys.length === 0}
+              loading={syncingDeviceTags}
+              onClick={batchSyncDeviceTags}
+            >
+              批量同步标签 ({selectedDevicePointKeys.length})
+            </Button>
+          </Tooltip>
+        </div>
 
         <ResizableTable
           columns={[
@@ -758,24 +807,39 @@ export function DevicesPage(props: Props) {
             {
               title: '操作',
               key: 'actions',
-              width: 80,
+              width: 120,
               fixed: 'right',
               render: (_, record) => (
-                <Tooltip title="详情">
-                  <Button
-                    type="text"
-                    aria-label="详情"
-                    size="small"
-                    icon={<EyeOutlined />}
-                    onClick={() => setPointDetailRecord(record)}
-                  />
-                </Tooltip>
+                <Space size={2}>
+                  <Tooltip title="子表结构与标签">
+                    <Button
+                      type="text"
+                      aria-label="子表结构与标签"
+                      size="small"
+                      icon={<TagsOutlined />}
+                      onClick={() => setSubtableRecord(record)}
+                    />
+                  </Tooltip>
+                  <Tooltip title="详情">
+                    <Button
+                      type="text"
+                      aria-label="详情"
+                      size="small"
+                      icon={<EyeOutlined />}
+                      onClick={() => setPointDetailRecord(record)}
+                    />
+                  </Tooltip>
+                </Space>
               ),
             },
           ]}
           dataSource={devicePoints}
           rowKey={(row) => row.pointId}
           loading={devicePointsLoading}
+          rowSelection={{
+            selectedRowKeys: selectedDevicePointKeys,
+            onChange: setSelectedDevicePointKeys,
+          }}
           pagination={{
             current: devicePointsPageNum,
             pageSize: devicePointsPageSize,
@@ -783,6 +847,7 @@ export function DevicesPage(props: Props) {
             showSizeChanger: true,
             showTotal: (total) => `共 ${total} 条`,
             onChange: (page, size) => {
+              setSelectedDevicePointKeys([])
               if (currentDevice) {
                 void loadDevicePoints(currentDevice, page, size)
               }
@@ -798,6 +863,13 @@ export function DevicesPage(props: Props) {
         record={pointDetailRecord}
         onClose={() => setPointDetailRecord(null)}
         businessTypeLabel={businessTypeLabel}
+      />
+
+      {/* 点位子表结构与标签弹窗 */}
+      <PointSubtableModal
+        settings={props.settings}
+        record={subtableRecord}
+        onClose={() => setSubtableRecord(null)}
       />
 
       {/* 关联点位抽屉：查看/绑定/解绑设备下点位 */}
