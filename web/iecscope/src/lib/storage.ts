@@ -1,6 +1,7 @@
 import type { Settings } from './api'
 
 const SETTINGS_KEY = 'zero.iecscope.settings.v1'
+const OPEN_ADMIN_TOKEN_KEY = 'zero.iecscope.openadmin.v1'
 export const HISTORY_KEY = 'zero.iecscope.history.v1'
 
 export const defaultSettings: Settings = {
@@ -31,6 +32,28 @@ export function saveSettings(settings: Settings) {
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
   } catch {
     // localStorage 不可用时静默降级，不影响本次会话。
+  }
+}
+
+/** 管理面 JWT 仅保存在当前浏览器；AccessSecret 不落盘。 */
+export function loadAdminToken(): string {
+  try {
+    return (window.localStorage.getItem(OPEN_ADMIN_TOKEN_KEY) ?? '').trim()
+  } catch {
+    return ''
+  }
+}
+
+export function saveAdminToken(token: string) {
+  try {
+    const next = token.trim()
+    if (next) {
+      window.localStorage.setItem(OPEN_ADMIN_TOKEN_KEY, next)
+    } else {
+      window.localStorage.removeItem(OPEN_ADMIN_TOKEN_KEY)
+    }
+  } catch {
+    // localStorage 不可用时静默降级，仅本次会话生效。
   }
 }
 

@@ -43,7 +43,9 @@
 
 > 截图中的网关地址、App ID 与 Secret 均为占位示例，不要提交真实凭据。
 
-左下角「连接设置」可以重新打开该页面；认证返回 `100401` / `130101` 时页面会清空本地凭据并回到连接页；签名校验失败返回 `130006` 时连接页提示检查签名密钥。
+左下角「连接设置」可以重新打开该页面；认证或鉴权返回 `100110` / `100401` / `130001` / `130002` / `130006` / `130101` 时，页面会保留网关地址、清空本地应用凭据并回到连接页，其中 `130001` 表示应用不存在或已停用，`130002` 表示应用密钥无效，`130006` 表示签名校验失败。
+
+首次部署尚无应用凭据时，可点击连接页的「管理开放网关密钥」在内网直接签发（或重置）当前 opengtw 的应用凭据与签名密钥，无需手动 curl 或部署 `web/openapi`。该抽屉与侧边栏「密钥管理」页共用同一套管理能力：支持粘贴管理 JWT 或使用 `JwtAuth.AccessSecret` 本地签发 HS256 Token，管理应用创建/启停、请求签名开关、密钥重置与 signKey 查看，并可将返回的凭据一键填入连接表单。模块直连 opengtw `/open-admin/v1`，仅限可信内网运维使用，不得暴露到公网。
 
 ## 3. 页面地图
 
@@ -64,6 +66,7 @@
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
 | 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、正在执行的 SQL、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
+| 密钥管理 | 开放网关应用创建/启停、请求签名开关、密钥重置、signKey 查看与连接凭据回填（仅限内网运维） | opengtw `/open-admin/v1/app/*`（直连管理面） |
 | SQL 管理器 | 只读 SQL、对象树、表结构、执行历史 | `queryRaw`、`listTables`、`describeTable` |
 | 数据字典 | 点位类型、ASDU、品质、状态、命令枚举 | `getDataDictionary` |
 

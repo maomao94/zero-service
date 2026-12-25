@@ -25,6 +25,7 @@ IEC 104 动环数据的查询、监控与运维前端，对接 `app/iecscope` �
 - 统计分析：类型统计、点位统计、累计量、模拟量、计数统计
 - 存储运维：TDengine 容量、超表/子表统计、超表数据量对比图、按超表清空数据；运行态写入/查询吞吐（1s 自动刷新，速率按最近 1 分钟滑动窗口对累计值做差，最近 30 分钟速率曲线（支持时间轴拖拽/滚轮缩放））、集群节点/VGroup、正在执行的 SQL（`perf_queries` 含写入、查询、删除等操作）、接入应用明细；进入页面自动加载除统计数据量外的全部接口，统计数据量按需触发
 - 服务管理：Docker 运行节点、容器与镜像查看、容器启停/重启/日志/详情（含 CPU/内存实时曲线与 CSV 导出）/删除容器或镜像
+- 密钥管理：连接页与侧边栏均可打开开放网关密钥管理（仅限内网运维），支持粘贴管理 JWT 或基于 `JwtAuth.AccessSecret` 在浏览器本地签发 HS256 管理 Token，管理当前 opengtw 应用的创建、启停、请求签名开关、密钥重置与 signKey 查看，并可将凭据一键填入连接设置
 - 控制指令：11 类 IEC 104 控制命令下发与本次会话记录
 - SQL 管理器：只读 SQL、对象树（`ListTables` + `DescribeTable`）、执行历史
 - 数据字典：点位类型、ASDU、品质等固定枚举
@@ -41,6 +42,17 @@ IEC 104 动环数据的查询、监控与运维前端，对接 `app/iecscope` �
 - 签名密钥（Sign Key）：可选；网关应用启用 `signRequired` 时填写，用于对 `/v1/gateway` 及文件 JSON 接口（`/v1/file/download-url`、`/v1/file/download-url/batch`）请求做 HMAC-SHA256 签名；`timestamp`、`nonce` 随请求体一同签名并发送；留空时仅走 Basic 鉴权，文件上传接口始终仅走 Basic 鉴权
 
 也可在构建时通过 `VITE_GATEWAY_URL`、`VITE_APP_ID`、`VITE_APP_SECRET`、`VITE_APP_SIGN_KEY` 预置。
+
+### 开放网关密钥管理（仅限内网运维）
+
+首次部署尚无应用凭据时，点击连接页的「管理开放网关密钥」即可在不部署 `web/openapi` 的情况下签发应用凭据；登录后也可在侧边栏「密钥管理」中进行日常管理。该模块直接调用当前网关的 `/open-admin/v1` 管理接口：
+
+- 管理鉴权支持粘贴已有管理 JWT，或输入 `JwtAuth.AccessSecret` 在浏览器本地签发 HS256 短时 Token（本地签发模式默认预填与仓库 opengtw/gateway 测试配置一致的 AccessSecret，可通过 `VITE_OPENAPI_ADMIN_SECRET` 覆盖；AccessSecret 仅用于内存签名，不落盘；管理 JWT 保存在当前浏览器 localStorage）
+- 支持应用列表、创建应用（可同时签发 Sign Key）、启用/停用、开启/关闭请求签名、重置密钥（旧密钥保留 24 小时）与查看当前 signKey（需服务端开启 `SignKeyRevealEnabled`）
+- 创建/重置操作返回的 App ID、App Secret 与 Sign Key 仅在页面展示与复制，不写入浏览器存储；可一键填入连接设置。查看签名密钥结果只提供复制，不提供回填
+- App Secret 仅存 sha256 摘要，无法查看，只能通过重置生成新密钥；Sign Key 可通过查看接口读取
+- 当前生效的 App Secret 与 Sign Key 不自动过期；重置密钥后旧密钥保留 24 小时，期间新旧密钥同时可用，超时后旧密钥失效
+- 管理面与开放面同端口，nginx 默认不转发 `/open-admin/`，因此管理面地址需填写 opengtw 直连地址（如 `http://<opengtw-host>:11005`）；前端直连 opengtw 本身不合规，该模块只允许在可信内网使用，不得暴露到公网
 
 ## 本地开发
 
@@ -90,3 +102,4 @@ server {
 - `listTables` 只返回超表摘要，字段/标签与 DDL 通过 `describeTable` 按需获取。
 - 清空点位数据（`clearPointSubtable`）、删除点表（`deletePointSubtable`）、清空超表（`clearStableData`）不可恢复，页面要求逐字输入目标名称确认；生产环境应通过网关访问控制限制可调用应用。
 - 网关的 Basic 鉴权只校验应用有效性，不区分应用可调用的 method；SQL 查询的红线由 `RawQueryEnabled` 兜底。
+- 开放网关密钥管理模块直连 opengtw 管理面 `/open-admin/v1`，仅限内网运维使用；前端直接连接 opengtw 本身不合规，不得暴露到公网。若后续需要公网或生产使用，应改为后端代理并收紧访问控制。
