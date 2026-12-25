@@ -28,9 +28,6 @@ func NewUnbindDevicePointsLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 
 // 点位维护：批量解绑设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
 func (l *UnbindDevicePointsLogic) UnbindDevicePoints(in *iecscope.UnbindDevicePointsReq) (*iecscope.UnbindDevicePointsRes, error) {
-	if l.svcCtx == nil || l.svcCtx.IecCallerClient == nil {
-		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_INTERNAL, "iecscope 未配置 IecCallerConf，无法处理点位映射变更")
-	}
 	client := l.svcCtx.IecCallerClient
 	if _, err := client.UnbindDevicePoints(l.ctx, &ieccaller.UnbindDevicePointsReq{
 		Station:  in.GetStation(),

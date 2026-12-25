@@ -33,9 +33,8 @@ type Config struct {
 	Export ExportConfig `json:",optional"`
 	// MqttConfig MQTT 配置，必填：用于导入/导出任务跨实例广播停止（MQTT 广播 + ack）。
 	MqttConfig mqttx.MqttConfig
-	// IecCallerConf IEC 104 下游 ieccaller 连接配置，用于点位映射变更代理与导入后清理内存缓存。
-	// 省略时跳过远程缓存清理并记录错误日志。
-	IecCallerConf *zrpc.RpcClientConf `json:",optional"`
+	// IecCallerConf IEC 104 下游 ieccaller 连接配置，必填：用于点位映射变更代理与导入后清理内存缓存。
+	IecCallerConf zrpc.RpcClientConf
 	// GracePeriod 进程退出前的最大等待时间。
 	GracePeriod time.Duration `json:",default=10s"`
 }

@@ -122,9 +122,3 @@ func TestBindDevicePointsProxiesAndSkipsSyncOnUpstreamError(t *testing.T) {
 		t.Fatalf("clear cache keys on upstream error = %+v, want none", caller.clearKeys)
 	}
 }
-
-func TestPointMutationRequiresIecCallerClient(t *testing.T) {
-	if _, err := NewUpdatePointMappingLogic(context.Background(), &svc.ServiceContext{}).UpdatePointMapping(&iecscope.UpdatePointMappingReq{Id: "id-1"}); err == nil || !strings.Contains(err.Error(), "IecCallerConf") {
-		t.Fatalf("missing client error = %v, want IecCallerConf error", err)
-	}
-}

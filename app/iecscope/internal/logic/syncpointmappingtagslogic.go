@@ -50,9 +50,7 @@ func (l *SyncPointMappingTagsLogic) SyncPointMappingTags(in *iecscope.SyncPointM
 	}
 	pointIDs := in.GetPointIds()
 	result, syncErr := l.svcCtx.PointTagSyncer.Sync(l.ctx, pointIDs)
-	if l.svcCtx.IecCallerClient == nil {
-		l.Errorf("clear point mapping cache skipped after tag sync | 未配置 IecCallerConf，无法清除点位映射缓存, point_count=%d", len(pointIDs))
-	} else if _, err := l.svcCtx.IecCallerClient.ClearPointMappingCache(l.ctx, &ieccaller.ClearPointMappingCacheReq{
+	if _, err := l.svcCtx.IecCallerClient.ClearPointMappingCache(l.ctx, &ieccaller.ClearPointMappingCacheReq{
 		Keys: pointIDs,
 	}); err != nil {
 		l.Errorf("clear point mapping cache after tag sync failed | 标签同步后清除点位映射缓存失败, point_count=%d, error=%v", len(pointIDs), err)
