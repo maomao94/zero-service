@@ -13,7 +13,7 @@ import (
 	"golang.org/x/text/encoding/simplifiedchinese"
 
 	"zero-service/common/iec104/util"
-	"zero-service/model"
+	"zero-service/common/importx"
 )
 
 func TestParseDeviceLedgerCSV(t *testing.T) {
@@ -118,13 +118,13 @@ func TestParsePointLedgerRejectsBlankPointType(t *testing.T) {
 	header := "场站,链路业务键,COA,IOA,点位类型\n"
 	row := "S1,link-1,1,101,\n"
 	var (
-		valid  []model.PointImportRow
-		issues []model.ImportIssue
+		valid  []PointImportRow
+		issues []importx.Issue
 	)
-	err := ScanPointLedger("点表台账.csv", []byte(header+row), 100, func(row model.PointImportRow) error {
+	err := ScanPointLedger("点表台账.csv", []byte(header+row), 100, func(row PointImportRow) error {
 		valid = append(valid, row)
 		return nil
-	}, func(issue model.ImportIssue) error {
+	}, func(issue importx.Issue) error {
 		issues = append(issues, issue)
 		return nil
 	})
@@ -144,13 +144,13 @@ func TestParsePointLedgerRejectsZeroCOA(t *testing.T) {
 	header := "场站,链路业务键,COA,IOA,点位类型\n"
 	csvText := header + "S1,link-1,0,101,1\n"
 	var (
-		valid  []model.PointImportRow
-		issues []model.ImportIssue
+		valid  []PointImportRow
+		issues []importx.Issue
 	)
-	err := ScanPointLedger("点表台账.csv", []byte(csvText), 100, func(row model.PointImportRow) error {
+	err := ScanPointLedger("点表台账.csv", []byte(csvText), 100, func(row PointImportRow) error {
 		valid = append(valid, row)
 		return nil
-	}, func(issue model.ImportIssue) error {
+	}, func(issue importx.Issue) error {
 		issues = append(issues, issue)
 		return nil
 	})
@@ -168,13 +168,13 @@ func TestParsePointLedgerRejectsZeroCOA(t *testing.T) {
 func TestScanDeviceLedgerRejectsInvalidRowAndContinues(t *testing.T) {
 	csvText := "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\nS1,D 2,坏设备,一次设备,dept-1\nS1,D3,设备3,一次设备,dept-3\n"
 	var (
-		valid  []model.DeviceImportRow
-		issues []model.ImportIssue
+		valid  []DeviceImportRow
+		issues []importx.Issue
 	)
-	err := ScanDeviceLedger("device.csv", []byte(csvText), 100, func(row model.DeviceImportRow) error {
+	err := ScanDeviceLedger("device.csv", []byte(csvText), 100, func(row DeviceImportRow) error {
 		valid = append(valid, row)
 		return nil
-	}, func(issue model.ImportIssue) error {
+	}, func(issue importx.Issue) error {
 		issues = append(issues, issue)
 		return nil
 	})
@@ -231,10 +231,10 @@ func TestParseLedgerXLSX(t *testing.T) {
 
 func TestScanDeviceLedgerFileCSVAndXLSX(t *testing.T) {
 	dir := t.TempDir()
-	scanFile := func(fileName string) []model.DeviceImportRow {
+	scanFile := func(fileName string) []DeviceImportRow {
 		t.Helper()
-		var rows []model.DeviceImportRow
-		if err := ScanDeviceLedgerFile(fileName, filepath.Join(dir, "ledger"), 100, func(row model.DeviceImportRow) error {
+		var rows []DeviceImportRow
+		if err := ScanDeviceLedgerFile(fileName, filepath.Join(dir, "ledger"), 100, func(row DeviceImportRow) error {
 			rows = append(rows, row)
 			return nil
 		}, nil); err != nil {

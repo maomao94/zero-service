@@ -9,7 +9,9 @@ import (
 
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/iecscope/internal/config"
+	"zero-service/common/gormx"
 	"zero-service/common/iec104/util"
+	"zero-service/common/importx"
 	"zero-service/common/taskx"
 	"zero-service/model"
 
@@ -41,8 +43,7 @@ type Manager struct {
 	cfg          config.ImportConfig
 	rootPath     string
 	store        *model.IecImportTaskStore
-	deviceStore  *model.IecDeviceStore
-	mappingStore *model.DevicePointMappingStore
+	importStore  *importStore
 	downloader   *Downloader
 	cacheClearer PointMappingCacheClearer
 
@@ -61,11 +62,10 @@ func NewManager(
 	cfg config.ImportConfig,
 	rootPath string,
 	store *model.IecImportTaskStore,
-	deviceStore *model.IecDeviceStore,
-	mappingStore *model.DevicePointMappingStore,
+	db *gormx.DB,
 	cacheClearer PointMappingCacheClearer,
 ) (*Manager, error) {
-	if store == nil || deviceStore == nil || mappingStore == nil {
+	if store == nil || db == nil {
 		return nil, errors.New("导入中心依赖未初始化")
 	}
 	downloader, err := NewDownloader(cfg)
@@ -77,8 +77,7 @@ func NewManager(
 		cfg:          cfg,
 		rootPath:     rootPath,
 		store:        store,
-		deviceStore:  deviceStore,
-		mappingStore: mappingStore,
+		importStore:  newImportStore(db),
 		downloader:   downloader,
 		cacheClearer: cacheClearer,
 		cacheQueue:   make(chan cacheClearJob, cacheClearQueueSize),
@@ -266,125 +265,79 @@ func downloadFailureMessage(err error) string {
 	return message
 }
 
-func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.ImportTaskResult {
-	base := model.ImportTaskResult{UpdateUser: task.CreateUser}
-	failedResult := func(message string) model.ImportTaskResult {
-		result := base
-		result.Status = model.ImportTaskStatusFailed
-		result.ErrorMessage = truncateErrorMessage(message)
-		return result
-	}
-	stoppedResult := func(stats model.ImportProgress) model.ImportTaskResult {
-		result := base
-		result.Status = model.ImportTaskStatusStopped
-		result.ErrorMessage = m.stopMessage(ctx)
-		result.Total = stats.Total
-		result.Created = stats.Created
-		result.Updated = stats.Updated
-		result.Skipped = stats.Skipped
-		result.Ignored = stats.Ignored
-		return result
-	}
+// importRun 单次导入任务执行上下文，集中维护回调、问题明细与结果统计。
+type importRun struct {
+	m              *Manager
+	ctx            context.Context
+	task           *model.IecImportTask
+	operator       string
+	maxRows        int
+	sourceFilePath string
+	progress       *progressUpdater
+	errorFile      *importErrorWriter
+	errorFileErr   error
+	errorPath      string
+}
 
-	if ctx.Err() != nil {
-		return stoppedResult(model.ImportProgress{})
+func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.ImportTaskResult {
+	run := &importRun{
+		m:        m,
+		ctx:      ctx,
+		task:     task,
+		operator: strings.TrimSpace(task.CreateUser),
+		maxRows:  m.cfg.EffectiveMaxRows(),
 	}
-	sourceFilePath, sourceErrMessage := m.prepareLedgerSourceFile(ctx, task)
-	if ctx.Err() != nil {
-		return stoppedResult(model.ImportProgress{})
+	return run.execute()
+}
+
+func (r *importRun) execute() model.ImportTaskResult {
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(importx.Progress{})
+	}
+	sourceFilePath, sourceErrMessage := r.m.prepareLedgerSourceFile(r.ctx, r.task)
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(importx.Progress{})
 	}
 	if sourceErrMessage != "" {
-		return failedResult(sourceErrMessage)
+		return r.failedResult(sourceErrMessage)
 	}
+	r.sourceFilePath = sourceFilePath
 
-	operator := strings.TrimSpace(task.CreateUser)
-	maxRows := m.cfg.EffectiveMaxRows()
-	progress := newProgressUpdater(m.store, task.Id)
-	defer progress.Close()
-	errorFile, err := newImportErrorWriter(m.rootPath, m.cfg, task.LedgerType, task.Id)
+	r.progress = newProgressUpdater(r.m.store, r.task.Id)
+	defer r.progress.Close()
+	errorFile, err := newImportErrorWriter(r.m.rootPath, r.m.cfg, r.task.LedgerType, r.task.Id)
 	if err != nil {
-		logx.WithContext(ctx).Errorf("init import error file failed: %v", err)
-		if ctx.Err() != nil {
-			return stoppedResult(model.ImportProgress{})
+		logx.WithContext(r.ctx).Errorf("init import error file failed: %v", err)
+		if r.ctx.Err() != nil {
+			return r.stoppedResult(importx.Progress{})
 		}
-		return failedResult("初始化问题明细文件失败")
+		return r.failedResult("初始化问题明细文件失败")
 	}
-	var (
-		errorPath    string
-		errorFileErr error
-	)
-	callbacks := model.ImportCallbacks{
-		OnIssue: func(issue model.ImportIssue) error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			writeErr := errorFile.WriteIssue(issue)
-			if writeErr != nil && errorFileErr == nil {
-				errorFileErr = writeErr
-			}
-			return writeErr
-		},
-		OnProgress: progress.Report,
-		OnBeforeCommit: func() error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			path, completeErr := errorFile.Complete()
-			if completeErr != nil {
-				errorFileErr = completeErr
-				return completeErr
-			}
-			errorPath = path
-			return nil
-		},
-	}
-	success := func(stats model.ImportProgress, pointKeys []string, deviceInfos []*ieccaller.DeviceInfo) model.ImportTaskResult {
-		m.enqueueCacheClear(task.Id, pointKeys, deviceInfos)
-		result := base
-		result.Status = model.ImportTaskStatusSucceeded
-		result.Total = stats.Total
-		result.Created = stats.Created
-		result.Updated = stats.Updated
-		result.Skipped = stats.Skipped
-		result.Ignored = stats.Ignored
-		result.ErrorFilePath = errorPath
-		return result
-	}
-	handleImportErr := func(ledgerName string, stats model.ImportProgress, importErr error) model.ImportTaskResult {
-		errorFile.Discard()
-		if ctx.Err() != nil {
-			return stoppedResult(stats)
-		}
-		withStats := func(result model.ImportTaskResult) model.ImportTaskResult {
-			result.Total = stats.Total
-			result.Created = stats.Created
-			result.Updated = stats.Updated
-			result.Skipped = stats.Skipped
-			result.Ignored = stats.Ignored
-			return result
-		}
-		if errorFileErr != nil {
-			logx.WithContext(ctx).Errorf("save import error file failed: %v", errorFileErr)
-			return withStats(failedResult("保存问题明细文件失败，请稍后重试或联系管理员"))
-		}
-		var validationErr *model.ImportValidationError
-		if errors.As(importErr, &validationErr) {
-			return withStats(failedResult(validationErr.Error()))
-		}
-		logx.WithContext(ctx).Errorf("import %s failed: %v", ledgerName, importErr)
-		if ledgerName == "devices" {
-			return withStats(failedResult("写入设备关系库失败，请稍后重试或联系管理员"))
-		}
-		return withStats(failedResult("写入点位映射关系库失败，请稍后重试或联系管理员"))
-	}
+	r.errorFile = errorFile
 
-	switch task.LedgerType {
+	callbacks := importx.Callbacks{
+		OnIssue:        r.writeIssue,
+		OnProgress:     r.progress.Report,
+		OnBeforeCommit: r.completeErrorFile,
+	}
+	switch r.task.LedgerType {
 	case model.ImportLedgerTypeDevice:
-		deviceCache := make(map[string]*ieccaller.DeviceInfo)
-		stats, importErr := m.deviceStore.ImportDevicesStream(ctx, operator,
-			func(emit func(model.DeviceImportRow) error, reject func(model.ImportIssue) error) error {
-				return ScanDeviceLedgerFile(task.FileName, sourceFilePath, maxRows, func(row model.DeviceImportRow) error {
-					if err := ctx.Err(); err != nil {
+		return r.importDevices(callbacks)
+	case model.ImportLedgerTypePoint:
+		return r.importPointMappings(callbacks)
+	default:
+		r.errorFile.Discard()
+		return r.failedResult("不支持的台账类型")
+	}
+}
+
+func (r *importRun) importDevices(callbacks importx.Callbacks) model.ImportTaskResult {
+	deviceCache := make(map[string]*ieccaller.DeviceInfo)
+	stats, importErr := r.m.importStore.importDevicesStream(r.ctx, r.operator,
+		func(emit func(DeviceImportRow) error, reject func(importx.Issue) error) error {
+			return ScanDeviceLedgerFile(r.task.FileName, r.sourceFilePath, r.maxRows,
+				func(row DeviceImportRow) error {
+					if err := r.ctx.Err(); err != nil {
 						return err
 					}
 					key := row.Station + "\x00" + row.DeviceID
@@ -392,32 +345,36 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 						deviceCache[key] = &ieccaller.DeviceInfo{Station: row.Station, DeviceId: row.DeviceID}
 					}
 					return emit(row)
-				}, func(issue model.ImportIssue) error {
-					if err := ctx.Err(); err != nil {
+				},
+				func(issue importx.Issue) error {
+					if err := r.ctx.Err(); err != nil {
 						return err
 					}
 					return reject(issue)
 				})
-			}, callbacks)
-		if importErr != nil {
-			if stats.Created+stats.Updated > 0 {
-				m.enqueueCacheClear(task.Id, nil, deviceInfoValues(deviceCache))
-			}
-			return handleImportErr("devices", stats, importErr)
+		}, callbacks)
+	deviceInfos := deviceInfoValues(deviceCache)
+	if importErr != nil {
+		if stats.Created+stats.Updated > 0 {
+			r.m.enqueueCacheClear(r.task.Id, nil, deviceInfos)
 		}
-		if ctx.Err() != nil {
-			m.enqueueCacheClear(task.Id, nil, deviceInfoValues(deviceCache))
-			errorFile.Discard()
-			return stoppedResult(stats)
-		}
-		return success(stats, nil, deviceInfoValues(deviceCache))
+		return r.importErrorResult("devices", stats, importErr)
+	}
+	if r.ctx.Err() != nil {
+		r.m.enqueueCacheClear(r.task.Id, nil, deviceInfos)
+		r.errorFile.Discard()
+		return r.stoppedResult(stats)
+	}
+	return r.successResult(stats, nil, deviceInfos)
+}
 
-	case model.ImportLedgerTypePoint:
-		pointCache := make(map[string]struct{})
-		stats, importErr := m.mappingStore.ImportPointMappingsStream(ctx, operator,
-			func(emit func(model.PointImportRow) error, reject func(model.ImportIssue) error) error {
-				return ScanPointLedgerFile(task.FileName, sourceFilePath, maxRows, func(row model.PointImportRow) error {
-					if err := ctx.Err(); err != nil {
+func (r *importRun) importPointMappings(callbacks importx.Callbacks) model.ImportTaskResult {
+	pointCache := make(map[string]struct{})
+	stats, importErr := r.m.importStore.importPointMappingsStream(r.ctx, r.operator,
+		func(emit func(PointImportRow) error, reject func(importx.Issue) error) error {
+			return ScanPointLedgerFile(r.task.FileName, r.sourceFilePath, r.maxRows,
+				func(row PointImportRow) error {
+					if err := r.ctx.Err(); err != nil {
 						return err
 					}
 					pointID := row.PointID
@@ -428,30 +385,114 @@ func (m *Manager) runTask(ctx context.Context, task *model.IecImportTask) model.
 						pointCache[pointID] = struct{}{}
 					}
 					return emit(row)
-				}, func(issue model.ImportIssue) error {
-					if err := ctx.Err(); err != nil {
+				},
+				func(issue importx.Issue) error {
+					if err := r.ctx.Err(); err != nil {
 						return err
 					}
 					return reject(issue)
 				})
-			}, callbacks)
-		if importErr != nil {
-			if stats.Created+stats.Updated > 0 {
-				m.enqueueCacheClear(task.Id, stringSetValues(pointCache), nil)
-			}
-			return handleImportErr("point mappings", stats, importErr)
+		}, callbacks)
+	pointKeys := stringSetValues(pointCache)
+	if importErr != nil {
+		if stats.Created+stats.Updated > 0 {
+			r.m.enqueueCacheClear(r.task.Id, pointKeys, nil)
 		}
-		if ctx.Err() != nil {
-			m.enqueueCacheClear(task.Id, stringSetValues(pointCache), nil)
-			errorFile.Discard()
-			return stoppedResult(stats)
-		}
-		return success(stats, stringSetValues(pointCache), nil)
-
-	default:
-		errorFile.Discard()
-		return failedResult("不支持的台账类型")
+		return r.importErrorResult("point mappings", stats, importErr)
 	}
+	if r.ctx.Err() != nil {
+		r.m.enqueueCacheClear(r.task.Id, pointKeys, nil)
+		r.errorFile.Discard()
+		return r.stoppedResult(stats)
+	}
+	return r.successResult(stats, pointKeys, nil)
+}
+
+func (r *importRun) writeIssue(issue importx.Issue) error {
+	if err := r.ctx.Err(); err != nil {
+		return err
+	}
+	if err := r.errorFile.WriteIssue(issue); err != nil {
+		if r.errorFileErr == nil {
+			r.errorFileErr = err
+		}
+		return err
+	}
+	return nil
+}
+
+func (r *importRun) completeErrorFile() error {
+	if err := r.ctx.Err(); err != nil {
+		return err
+	}
+	path, err := r.errorFile.Complete()
+	if err != nil {
+		r.errorFileErr = err
+		return err
+	}
+	r.errorPath = path
+	return nil
+}
+
+func (r *importRun) baseResult() model.ImportTaskResult {
+	return model.ImportTaskResult{UpdateUser: r.task.CreateUser}
+}
+
+func (r *importRun) failedResult(message string) model.ImportTaskResult {
+	return r.failedResultWithStats(importx.Progress{}, message)
+}
+
+func (r *importRun) failedResultWithStats(stats importx.Progress, message string) model.ImportTaskResult {
+	result := r.baseResult()
+	result.Status = model.ImportTaskStatusFailed
+	result.ErrorMessage = truncateErrorMessage(message)
+	applyImportStats(&result, stats)
+	return result
+}
+
+func (r *importRun) stoppedResult(stats importx.Progress) model.ImportTaskResult {
+	result := r.baseResult()
+	result.Status = model.ImportTaskStatusStopped
+	result.ErrorMessage = r.m.stopMessage(r.ctx)
+	applyImportStats(&result, stats)
+	return result
+}
+
+func (r *importRun) successResult(stats importx.Progress, pointKeys []string, deviceInfos []*ieccaller.DeviceInfo) model.ImportTaskResult {
+	r.m.enqueueCacheClear(r.task.Id, pointKeys, deviceInfos)
+	result := r.baseResult()
+	result.Status = model.ImportTaskStatusSucceeded
+	result.ErrorFilePath = r.errorPath
+	applyImportStats(&result, stats)
+	return result
+}
+
+func applyImportStats(result *model.ImportTaskResult, stats importx.Progress) {
+	result.Total = stats.Total
+	result.Created = stats.Created
+	result.Updated = stats.Updated
+	result.Skipped = stats.Skipped
+	result.Ignored = stats.Ignored
+}
+
+func (r *importRun) importErrorResult(ledgerName string, stats importx.Progress, importErr error) model.ImportTaskResult {
+	r.errorFile.Discard()
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(stats)
+	}
+	if r.errorFileErr != nil {
+		logx.WithContext(r.ctx).Errorf("save import error file failed: %v", r.errorFileErr)
+		return r.failedResultWithStats(stats, "保存问题明细文件失败，请稍后重试或联系管理员")
+	}
+	var validationErr *importx.ValidationError
+	if errors.As(importErr, &validationErr) {
+		return r.failedResultWithStats(stats, validationErr.Error())
+	}
+	logx.WithContext(r.ctx).Errorf("import %s failed: %v", ledgerName, importErr)
+	if ledgerName == "devices" {
+		return r.failedResultWithStats(stats, "写入设备关系库失败，请稍后重试或联系管理员")
+	}
+	return r.failedResultWithStats(stats, "写入点位映射关系库失败，请稍后重试或联系管理员")
 }
 
 // enqueueCacheClear 将导入成功后的缓存清理投递到独立 worker 异步执行，不阻塞导入任务完成。
@@ -550,15 +591,18 @@ func deviceInfoValues(set map[string]*ieccaller.DeviceInfo) []*ieccaller.DeviceI
 }
 
 // progressUpdater 异步合并并持久化任务进度，避免进度写入阻塞导入事务。
+// 后台协程由 done 通道控制生命周期，Close 负责通知退出并等待最终进度落库。
 type progressUpdater struct {
 	store  *model.IecImportTaskStore
 	taskID string
 
-	mu     sync.Mutex
-	latest *model.ImportProgress
-	wake   chan struct{}
-	done   chan struct{}
-	wg     sync.WaitGroup
+	mu        sync.Mutex
+	latest    *importx.Progress
+	closed    bool
+	closeOnce sync.Once
+	wake      chan struct{}
+	done      chan struct{}
+	wg        sync.WaitGroup
 }
 
 func newProgressUpdater(store *model.IecImportTaskStore, taskID string) *progressUpdater {
@@ -573,8 +617,12 @@ func newProgressUpdater(store *model.IecImportTaskStore, taskID string) *progres
 	return updater
 }
 
-func (u *progressUpdater) Report(progress model.ImportProgress) {
+func (u *progressUpdater) Report(progress importx.Progress) {
 	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
 	u.latest = &progress
 	u.mu.Unlock()
 	select {
@@ -584,13 +632,24 @@ func (u *progressUpdater) Report(progress model.ImportProgress) {
 }
 
 func (u *progressUpdater) Close() {
-	close(u.done)
+	u.closeOnce.Do(func() {
+		u.mu.Lock()
+		u.closed = true
+		u.mu.Unlock()
+		close(u.done)
+	})
 	u.wg.Wait()
 }
 
 func (u *progressUpdater) loop() {
 	defer u.wg.Done()
 	for {
+		select {
+		case <-u.done:
+			u.flushLatest()
+			return
+		default:
+		}
 		select {
 		case <-u.done:
 			u.flushLatest()

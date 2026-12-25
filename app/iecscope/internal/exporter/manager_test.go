@@ -243,7 +243,7 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 	if err != nil || skipped != 0 || len(pointRows) != 2 {
 		t.Fatalf("parse point xlsx rows=%d skipped=%d err=%v", len(pointRows), skipped, err)
 	}
-	byIoa := map[int]model.PointImportRow{}
+	byIoa := map[int]importer.PointImportRow{}
 	for _, row := range pointRows {
 		byIoa[row.Ioa] = row
 	}

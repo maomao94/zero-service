@@ -12,6 +12,7 @@ import (
 
 	"zero-service/app/iecscope/internal/config"
 	"zero-service/common/carbonx"
+	"zero-service/common/exportx"
 	"zero-service/common/filex"
 	"zero-service/common/taskx"
 	"zero-service/model"
@@ -289,206 +290,265 @@ func (m *Manager) finishTask(logCtx context.Context, taskID string, result model
 	}
 }
 
-func (m *Manager) runTask(ctx context.Context, task *model.IecExportTask) model.ExportTaskResult {
-	base := model.ExportTaskResult{UpdateUser: task.CreateUser}
-	failedResult := func(message string) model.ExportTaskResult {
-		result := base
-		result.Status = model.ExportTaskStatusFailed
-		result.ErrorMessage = truncateErrorMessage(message)
-		return result
-	}
-	stoppedResult := func(total, exported int64) model.ExportTaskResult {
-		result := base
-		result.Status = model.ExportTaskStatusStopped
-		result.ErrorMessage = m.stopMessage(ctx)
-		result.Total = total
-		result.Exported = exported
-		return result
-	}
+// exportRun 单次导出任务执行上下文，封装进度、文件与结果组装状态。
+type exportRun struct {
+	m        *Manager
+	ctx      context.Context
+	task     *model.IecExportTask
+	headers  []string
+	format   string
+	fileName string
+	filter   model.ExportFilter
+	maxRows  int64
 
-	if ctx.Err() != nil {
-		return stoppedResult(0, 0)
+	total    int64
+	exported int64
+
+	relPath  string
+	fullPath string
+	tmpPath  string
+	writer   exportx.Writer
+	progress *progressUpdater
+}
+
+func (m *Manager) runTask(ctx context.Context, task *model.IecExportTask) model.ExportTaskResult {
+	run := &exportRun{m: m, ctx: ctx, task: task}
+	return run.execute()
+}
+
+func (r *exportRun) execute() model.ExportTaskResult {
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(0, 0)
 	}
-	headers, ok := exportHeaders(task.LedgerType)
+	if result, ok := r.prepare(); !ok {
+		return result
+	}
+	if result, ok := r.countRows(); !ok {
+		return result
+	}
+	if result, ok := r.prepareFile(); !ok {
+		return result
+	}
+	defer r.writer.Close()
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(r.total, 0)
+	}
+	r.progress = newProgressUpdater(r.m.store, r.task.Id)
+	defer r.progress.Close()
+	r.progress.Report(model.ExportProgress{Total: r.total, Exported: 0})
+	if result, ok := r.writeRows(); !ok {
+		return result
+	}
+	return r.completeFile()
+}
+
+func (r *exportRun) prepare() (model.ExportTaskResult, bool) {
+	headers, ok := exportHeaders(r.task.LedgerType)
 	if !ok {
-		return failedResult("不支持的台账类型")
+		return r.failedResult("不支持的台账类型"), false
 	}
-	filter, err := model.DecodeExportFilter(task.FilterJSON)
+	filter, err := model.DecodeExportFilter(r.task.FilterJSON)
 	if err != nil {
-		logx.WithContext(ctx).Errorf("decode export filter failed: %v", err)
-		return failedResult("导出筛选条件不合法")
+		logx.WithContext(r.ctx).Errorf("decode export filter failed: %v", err)
+		return r.failedResult("导出筛选条件不合法"), false
 	}
-	format := strings.TrimSpace(task.Format)
+	format := strings.TrimSpace(r.task.Format)
 	if format == "" {
 		format = model.ExportFormatCSV
 	}
 	if format != model.ExportFormatXLSX && format != model.ExportFormatCSV {
-		return failedResult("不支持的导出格式")
+		return r.failedResult("不支持的导出格式"), false
 	}
-	fileName := strings.TrimSpace(task.FileName)
+	fileName := strings.TrimSpace(r.task.FileName)
 	if fileName == "" {
-		return failedResult("导出文件名不能为空")
+		return r.failedResult("导出文件名不能为空"), false
 	}
+	r.headers = headers
+	r.filter = filter
+	r.format = format
+	r.fileName = fileName
+	return model.ExportTaskResult{}, true
+}
 
-	var (
-		total    int64
-		countErr error
-	)
-	switch task.LedgerType {
+func (r *exportRun) countRows() (model.ExportTaskResult, bool) {
+	var countErr error
+	switch r.task.LedgerType {
 	case model.ImportLedgerTypeDevice:
-		total, countErr = m.deviceStore.CountExport(ctx, filter)
+		r.total, countErr = r.m.deviceStore.CountExport(r.ctx, r.filter)
 	case model.ImportLedgerTypePoint:
-		total, countErr = m.mappingStore.CountExport(ctx, filter)
+		r.total, countErr = r.m.mappingStore.CountExport(r.ctx, r.filter)
 	}
-	if ctx.Err() != nil {
-		return stoppedResult(0, 0)
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(r.total, 0), false
 	}
 	if countErr != nil {
-		logx.WithContext(ctx).Errorf("count export rows failed: %v", countErr)
-		return failedResult("读取关系库失败，请稍后重试或联系管理员")
+		logx.WithContext(r.ctx).Errorf("count export rows failed: %v", countErr)
+		return r.failedResult("读取关系库失败，请稍后重试或联系管理员"), false
 	}
-	maxRows := int64(m.cfg.EffectiveMaxRows())
-	if total > maxRows {
-		return failedResult(fmt.Sprintf("导出行数超过上限（%d 行），请缩小筛选范围或按场站分批导出", maxRows))
+	r.maxRows = int64(r.m.cfg.EffectiveMaxRows())
+	if r.total > r.maxRows {
+		return r.failedResult(fmt.Sprintf("导出行数超过上限（%d 行），请缩小筛选范围或按场站分批导出", r.maxRows)), false
 	}
-	if format == model.ExportFormatXLSX && total > maxXLSXDataRows {
-		return failedResult(fmt.Sprintf("导出行数超过 Excel 单表上限（%d 行），请改用 CSV 格式导出", maxXLSXDataRows))
+	if r.format == model.ExportFormatXLSX && r.total > maxXLSXDataRows {
+		return r.failedResult(fmt.Sprintf("导出行数超过 Excel 单表上限（%d 行），请改用 CSV 格式导出", maxXLSXDataRows)), false
 	}
+	return model.ExportTaskResult{}, true
+}
 
-	relPath, err := filex.JoinStoredPath(m.cfg.EffectivePathPrefix(), carbonx.NowDateCompact(), fileName)
+func (r *exportRun) prepareFile() (model.ExportTaskResult, bool) {
+	relPath, err := filex.JoinStoredPath(r.m.cfg.EffectivePathPrefix(), carbonx.NowDateCompact(), r.fileName)
 	if err != nil {
-		logx.WithContext(ctx).Errorf("build export file path failed: %v", err)
-		return failedResult("生成导出文件路径失败")
+		logx.WithContext(r.ctx).Errorf("build export file path failed: %v", err)
+		return r.failedResult("生成导出文件路径失败"), false
 	}
-	_, fullPath, err := filex.ResolveStoredPath(m.rootPath, relPath)
+	_, fullPath, err := filex.ResolveStoredPath(r.m.rootPath, relPath)
 	if err != nil {
-		logx.WithContext(ctx).Errorf("resolve export file path failed: %v", err)
-		return failedResult("生成导出文件路径失败")
+		logx.WithContext(r.ctx).Errorf("resolve export file path failed: %v", err)
+		return r.failedResult("生成导出文件路径失败"), false
 	}
 	if err := os.MkdirAll(filepath.Dir(fullPath), 0o755); err != nil {
-		if ctx.Err() != nil {
-			return stoppedResult(total, 0)
+		if r.ctx.Err() != nil {
+			return r.stoppedResult(r.total, 0), false
 		}
-		logx.WithContext(ctx).Errorf("create export directory failed: %v", err)
-		return failedResult("创建导出目录失败")
+		logx.WithContext(r.ctx).Errorf("create export directory failed: %v", err)
+		return r.failedResult("创建导出目录失败"), false
 	}
 	// 临时文件保留目标扩展名，excelize SaveAs 会按扩展名校验格式。
-	tmpPath := filepath.Join(filepath.Dir(fullPath), "."+task.Id+".tmp."+format)
-	writer, err := newLedgerFileWriter(format, tmpPath, headers)
+	tmpPath := filepath.Join(filepath.Dir(fullPath), "."+r.task.Id+".tmp."+r.format)
+	writer, err := exportx.NewWriter(r.format, tmpPath, r.headers)
 	if err != nil {
-		logx.WithContext(ctx).Errorf("init export writer failed: %v", err)
-		return failedResult("初始化导出文件失败")
+		logx.WithContext(r.ctx).Errorf("init export writer failed: %v", err)
+		return r.failedResult("初始化导出文件失败"), false
 	}
-	if ctx.Err() != nil {
-		writer.Abort()
-		return stoppedResult(total, 0)
-	}
+	r.relPath = relPath
+	r.fullPath = fullPath
+	r.tmpPath = tmpPath
+	r.writer = writer
+	return model.ExportTaskResult{}, true
+}
 
-	progress := newProgressUpdater(m.store, task.Id)
-	defer progress.Close()
-	progress.Report(model.ExportProgress{Total: total, Exported: 0})
-
-	var (
-		exported  int64
-		streamErr error
-	)
-	switch task.LedgerType {
+func (r *exportRun) writeRows() (model.ExportTaskResult, bool) {
+	var streamErr error
+	switch r.task.LedgerType {
 	case model.ImportLedgerTypeDevice:
-		streamErr = m.deviceStore.StreamExport(ctx, filter, m.batchSize(), func(rows []model.IecDevice) error {
-			for _, row := range rows {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if err := writer.WriteRow(deviceExportRow(row)); err != nil {
-					return fmt.Errorf("%w: %v", errExportWriteRow, err)
-				}
-			}
-			exported += int64(len(rows))
-			if exported > maxRows {
-				return fmt.Errorf("%w（%d 行）", errExportRowLimit, maxRows)
-			}
-			progress.Report(model.ExportProgress{Total: total, Exported: exported})
-			return nil
-		})
+		streamErr = r.m.deviceStore.StreamExport(r.ctx, r.filter, r.m.batchSize(), r.writeDeviceBatch)
 	case model.ImportLedgerTypePoint:
-		streamErr = m.mappingStore.StreamExport(ctx, filter, m.batchSize(), func(rows []model.IecDevicePointMapping) error {
-			for _, row := range rows {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if err := writer.WriteRow(pointExportRow(row)); err != nil {
-					return fmt.Errorf("%w: %v", errExportWriteRow, err)
-				}
-			}
-			exported += int64(len(rows))
-			if exported > maxRows {
-				return fmt.Errorf("%w（%d 行）", errExportRowLimit, maxRows)
-			}
-			progress.Report(model.ExportProgress{Total: total, Exported: exported})
-			return nil
-		})
+		streamErr = r.m.mappingStore.StreamExport(r.ctx, r.filter, r.m.batchSize(), r.writePointBatch)
 	}
 	if streamErr != nil {
-		writer.Abort()
-		if ctx.Err() != nil {
-			return stoppedResult(total, exported)
+		if r.ctx.Err() != nil {
+			return r.stoppedResult(r.total, r.exported), false
 		}
 		switch {
 		case errors.Is(streamErr, errExportRowLimit):
-			return failedResult(streamErr.Error())
+			return r.failedResult(streamErr.Error()), false
 		case errors.Is(streamErr, errExportWriteRow):
-			logx.WithContext(ctx).Errorf("write export file failed: %v", streamErr)
-			return failedResult("写入导出文件失败，请稍后重试或联系管理员")
+			logx.WithContext(r.ctx).Errorf("write export file failed: %v", streamErr)
+			return r.failedResult("写入导出文件失败，请稍后重试或联系管理员"), false
 		default:
-			logx.WithContext(ctx).Errorf("stream export rows failed: %v", streamErr)
-			return failedResult("读取关系库失败，请稍后重试或联系管理员")
+			logx.WithContext(r.ctx).Errorf("stream export rows failed: %v", streamErr)
+			return r.failedResult("读取关系库失败，请稍后重试或联系管理员"), false
 		}
 	}
-	if ctx.Err() != nil {
-		writer.Abort()
-		return stoppedResult(total, exported)
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(r.total, r.exported), false
 	}
-	if err := writer.Complete(); err != nil {
-		if ctx.Err() != nil {
-			writer.Abort()
-			return stoppedResult(total, exported)
+	return model.ExportTaskResult{}, true
+}
+
+func (r *exportRun) writeDeviceBatch(rows []model.IecDevice) error {
+	for _, row := range rows {
+		if err := r.ctx.Err(); err != nil {
+			return err
 		}
-		logx.WithContext(ctx).Errorf("complete export file failed: %v", err)
-		return failedResult("写入导出文件失败，请稍后重试或联系管理员")
-	}
-	if ctx.Err() != nil {
-		writer.Abort()
-		return stoppedResult(total, exported)
-	}
-	if err := os.Rename(tmpPath, fullPath); err != nil {
-		_ = os.Remove(tmpPath)
-		if ctx.Err() != nil {
-			return stoppedResult(total, exported)
+		if err := r.writer.Write(deviceExportRow(row)); err != nil {
+			return fmt.Errorf("%w: %v", errExportWriteRow, err)
 		}
-		logx.WithContext(ctx).Errorf("save export file failed: %v", err)
-		return failedResult("保存导出文件失败，请稍后重试或联系管理员")
 	}
-	if ctx.Err() != nil {
-		_ = os.Remove(fullPath)
-		return stoppedResult(total, exported)
+	return r.recordExported(int64(len(rows)))
+}
+
+func (r *exportRun) writePointBatch(rows []model.IecDevicePointMapping) error {
+	for _, row := range rows {
+		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+		if err := r.writer.Write(pointExportRow(row)); err != nil {
+			return fmt.Errorf("%w: %v", errExportWriteRow, err)
+		}
 	}
-	_ = os.Chmod(fullPath, 0o644)
-	stat, err := os.Stat(fullPath)
+	return r.recordExported(int64(len(rows)))
+}
+
+func (r *exportRun) recordExported(count int64) error {
+	r.exported += count
+	if r.exported > r.maxRows {
+		return fmt.Errorf("%w（%d 行）", errExportRowLimit, r.maxRows)
+	}
+	r.progress.Report(model.ExportProgress{Total: r.total, Exported: r.exported})
+	return nil
+}
+
+func (r *exportRun) completeFile() model.ExportTaskResult {
+	if err := r.writer.Complete(); err != nil {
+		if r.ctx.Err() != nil {
+			return r.stoppedResult(r.total, r.exported)
+		}
+		logx.WithContext(r.ctx).Errorf("complete export file failed: %v", err)
+		return r.failedResult("写入导出文件失败，请稍后重试或联系管理员")
+	}
+	if r.ctx.Err() != nil {
+		return r.stoppedResult(r.total, r.exported)
+	}
+	if err := os.Rename(r.tmpPath, r.fullPath); err != nil {
+		if r.ctx.Err() != nil {
+			return r.stoppedResult(r.total, r.exported)
+		}
+		logx.WithContext(r.ctx).Errorf("save export file failed: %v", err)
+		return r.failedResult("保存导出文件失败，请稍后重试或联系管理员")
+	}
+	if r.ctx.Err() != nil {
+		_ = os.Remove(r.fullPath)
+		return r.stoppedResult(r.total, r.exported)
+	}
+	_ = os.Chmod(r.fullPath, 0o644)
+	stat, err := os.Stat(r.fullPath)
 	if err != nil {
-		_ = os.Remove(fullPath)
-		logx.WithContext(ctx).Errorf("stat export file failed: %v", err)
-		return failedResult("保存导出文件失败，请稍后重试或联系管理员")
+		_ = os.Remove(r.fullPath)
+		logx.WithContext(r.ctx).Errorf("stat export file failed: %v", err)
+		return r.failedResult("保存导出文件失败，请稍后重试或联系管理员")
 	}
-	if exported > total {
-		total = exported
+	total := r.total
+	if r.exported > total {
+		total = r.exported
 	}
-	result := base
+	result := r.baseResult()
 	result.Status = model.ExportTaskStatusSucceeded
 	result.Total = total
-	result.Exported = exported
+	result.Exported = r.exported
 	result.FileSize = stat.Size()
-	result.FilePath = relPath
-	result.ExpiresAt = time.Now().Add(m.cfg.EffectiveFileRetention())
+	result.FilePath = r.relPath
+	result.ExpiresAt = time.Now().Add(r.m.cfg.EffectiveFileRetention())
+	return result
+}
+
+func (r *exportRun) baseResult() model.ExportTaskResult {
+	return model.ExportTaskResult{UpdateUser: r.task.CreateUser}
+}
+
+func (r *exportRun) failedResult(message string) model.ExportTaskResult {
+	result := r.baseResult()
+	result.Status = model.ExportTaskStatusFailed
+	result.ErrorMessage = truncateErrorMessage(message)
+	return result
+}
+
+func (r *exportRun) stoppedResult(total, exported int64) model.ExportTaskResult {
+	result := r.baseResult()
+	result.Status = model.ExportTaskStatusStopped
+	result.ErrorMessage = r.m.stopMessage(r.ctx)
+	result.Total = total
+	result.Exported = exported
 	return result
 }
 
@@ -500,15 +560,18 @@ func (m *Manager) batchSize() int {
 }
 
 // progressUpdater 异步合并并持久化任务进度，避免进度写入阻塞导出主流程。
+// 后台协程由 done 通道控制生命周期，Close 负责通知退出并等待最终进度落库。
 type progressUpdater struct {
 	store  *model.IecExportTaskStore
 	taskID string
 
-	mu     sync.Mutex
-	latest *model.ExportProgress
-	wake   chan struct{}
-	done   chan struct{}
-	wg     sync.WaitGroup
+	mu        sync.Mutex
+	latest    *model.ExportProgress
+	closed    bool
+	closeOnce sync.Once
+	wake      chan struct{}
+	done      chan struct{}
+	wg        sync.WaitGroup
 }
 
 func newProgressUpdater(store *model.IecExportTaskStore, taskID string) *progressUpdater {
@@ -525,6 +588,10 @@ func newProgressUpdater(store *model.IecExportTaskStore, taskID string) *progres
 
 func (u *progressUpdater) Report(progress model.ExportProgress) {
 	u.mu.Lock()
+	if u.closed {
+		u.mu.Unlock()
+		return
+	}
 	u.latest = &progress
 	u.mu.Unlock()
 	select {
@@ -534,13 +601,24 @@ func (u *progressUpdater) Report(progress model.ExportProgress) {
 }
 
 func (u *progressUpdater) Close() {
-	close(u.done)
+	u.closeOnce.Do(func() {
+		u.mu.Lock()
+		u.closed = true
+		u.mu.Unlock()
+		close(u.done)
+	})
 	u.wg.Wait()
 }
 
 func (u *progressUpdater) loop() {
 	defer u.wg.Done()
 	for {
+		select {
+		case <-u.done:
+			u.flushLatest()
+			return
+		default:
+		}
 		select {
 		case <-u.done:
 			u.flushLatest()

@@ -88,7 +88,7 @@ func TestManagerSweepMarksStaleTasksFailed(t *testing.T) {
 	manager, err := NewManager(config.ImportConfig{
 		StaleAfter:    time.Hour,
 		SweepInterval: 20 * time.Millisecond,
-	}, t.TempDir(), taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, t.TempDir(), taskStore, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -114,7 +114,6 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	db := newImporterTestDB(t)
 	ctx := context.Background()
 	taskStore := model.NewIecImportTaskStore(db)
-	deviceStore := model.NewIecDeviceStore(db)
 	mappingStore := model.NewDevicePointMappingStore(db)
 	if err := db.Create(&model.IecBusinessType{Code: "telemetry", Name: "遥测", Enabled: 1}).Error; err != nil {
 		t.Fatalf("create business type: %v", err)
@@ -156,7 +155,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 		MaxRows:         1000,
 		StaleAfter:      time.Hour,
 	}
-	manager, err := NewManager(cfg, root, taskStore, deviceStore, mappingStore, nil)
+	manager, err := NewManager(cfg, root, taskStore, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -398,7 +397,7 @@ func TestManagerArchivesSourceToMountedVolume(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, taskStore, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -502,7 +501,7 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), clearer)
+	}, root, taskStore, db, clearer)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -613,7 +612,7 @@ func TestManagerClearsCacheAsyncWithoutBlockingTaskFinish(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), clearer)
+	}, root, taskStore, db, clearer)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -667,7 +666,7 @@ func TestManagerKeepsCommittedRowsWhenErrorFileSaveFails(t *testing.T) {
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
 		MaxRows:         1000,
-	}, root, taskStore, model.NewIecDeviceStore(db), model.NewDevicePointMappingStore(db), nil)
+	}, root, taskStore, db, nil)
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}

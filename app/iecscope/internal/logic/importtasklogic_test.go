@@ -40,7 +40,7 @@ func newImportLogicTestContext(t *testing.T) (*svc.ServiceContext, *model.IecImp
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,
 		DownloadTimeout: 5 * time.Second,
-	}, root, store, deviceStore, mappingStore, nil)
+	}, root, store, db, nil)
 	if err != nil {
 		t.Fatalf("importer.NewManager: %v", err)
 	}
