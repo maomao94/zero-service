@@ -40,11 +40,31 @@ type LoggerConfig struct {
 }
 
 type gormLogger struct {
-	cfg LoggerConfig
+	cfg    LoggerConfig
+	driver string
 }
 
 func NewGormLogger(cfg LoggerConfig) logger.Interface {
 	return &gormLogger{cfg: cfg}
+}
+
+// withDriver 返回附带驱动名字段的日志器副本，不修改共享原实例。
+func (c *gormLogger) withDriver(driver string) logger.Interface {
+	if c == nil {
+		return c
+	}
+	clone := *c
+	clone.driver = driver
+	return &clone
+}
+
+// logger 返回附带驱动名字段的日志器，便于在混合数据库日志中定位来源。
+func (c *gormLogger) logger(ctx context.Context) logx.Logger {
+	l := logx.WithContext(ctx)
+	if c.driver != "" {
+		return l.WithFields(logx.Field("driver", c.driver))
+	}
+	return l
 }
 
 func DefaultGormLogger() logger.Interface {
@@ -60,12 +80,15 @@ func QuietGormLogger() logger.Interface {
 }
 
 func (c *gormLogger) LogMode(level logger.LogLevel) logger.Interface {
-	return &gormLogger{cfg: LoggerConfig{
-		LogLevel:                  level,
-		SlowThreshold:             c.cfg.SlowThreshold,
-		ParameterizedQueries:      c.cfg.ParameterizedQueries,
-		IgnoreRecordNotFoundError: c.cfg.IgnoreRecordNotFoundError,
-	}}
+	return &gormLogger{
+		cfg: LoggerConfig{
+			LogLevel:                  level,
+			SlowThreshold:             c.cfg.SlowThreshold,
+			ParameterizedQueries:      c.cfg.ParameterizedQueries,
+			IgnoreRecordNotFoundError: c.cfg.IgnoreRecordNotFoundError,
+		},
+		driver: c.driver,
+	}
 }
 
 func (c *gormLogger) ParamsFilter(ctx context.Context, sql string, params ...any) (string, []any) {
@@ -81,19 +104,19 @@ func (c *gormLogger) ParamsFilter(ctx context.Context, sql string, params ...any
 
 func (c *gormLogger) Info(ctx context.Context, msg string, data ...any) {
 	if c.cfg.LogLevel >= logger.Info {
-		logx.WithContext(ctx).Infof("[gorm] "+msg, data...)
+		c.logger(ctx).Infof("[gorm] "+msg, data...)
 	}
 }
 
 func (c *gormLogger) Warn(ctx context.Context, msg string, data ...any) {
 	if c.cfg.LogLevel >= logger.Warn {
-		logx.WithContext(ctx).Slowf("[gorm] "+msg, data...)
+		c.logger(ctx).Slowf("[gorm] "+msg, data...)
 	}
 }
 
 func (c *gormLogger) Error(ctx context.Context, msg string, data ...any) {
 	if c.cfg.LogLevel >= logger.Error {
-		logx.WithContext(ctx).Errorf("[gorm] "+msg, data...)
+		c.logger(ctx).Errorf("[gorm] "+msg, data...)
 	}
 }
 
@@ -117,17 +140,18 @@ func (c *gormLogger) Trace(ctx context.Context, begin time.Time, fc func() (stri
 	}
 
 	sql, rows := fc()
+	logger := c.logger(ctx)
 	if shouldLogError {
-		logx.WithContext(ctx).WithDuration(elapsed).Errorf("[gorm] [rows:%s] %s error: %v", formatRows(rows), sql, err)
+		logger.WithDuration(elapsed).Errorf("[gorm] [rows:%s] %s error: %v", formatRows(rows), sql, err)
 	}
 	if shouldLogRecordNotFound {
-		logx.WithContext(ctx).WithDuration(elapsed).Infof("[gorm] [rows:%s] %s record not found", formatRows(rows), sql)
+		logger.WithDuration(elapsed).Infof("[gorm] [rows:%s] %s record not found", formatRows(rows), sql)
 	}
 	if shouldLogSlow {
-		logx.WithContext(ctx).WithDuration(elapsed).Slowf("[gorm] [rows:%s] [SLOW] %s", formatRows(rows), sql)
+		logger.WithDuration(elapsed).Slowf("[gorm] [rows:%s] [SLOW] %s", formatRows(rows), sql)
 	}
 	if shouldLogInfo {
-		logx.WithContext(ctx).WithDuration(elapsed).Infof("[gorm] [rows:%s] %s", formatRows(rows), sql)
+		logger.WithDuration(elapsed).Infof("[gorm] [rows:%s] %s", formatRows(rows), sql)
 	}
 }
 

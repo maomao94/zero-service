@@ -24,7 +24,8 @@ type GoquOption func(*goqu.Database)
 // goqu.Logger 的 Printf 没有 ctx，会丢 trace/span；这里改为包装 SQLDatabase，
 // 在 QueryContext/ExecContext 内使用 logx.WithContext(ctx) 输出 SQL，
 // 只创建一个实例，不按查询重复构造 goqu.Database。
-func WithGoquTraceSQL(enabled bool) GoquOption {
+// fields 为附加到每条 SQL 日志的固定字段，例如 driver=tdengine。
+func WithGoquTraceSQL(enabled bool, fields ...logx.LogField) GoquOption {
 	return func(database *goqu.Database) {
 		if !enabled {
 			return
@@ -33,7 +34,10 @@ func WithGoquTraceSQL(enabled bool) GoquOption {
 		if !ok {
 			return
 		}
-		database.Db = &traceSQLDatabase{db: raw}
+		database.Db = &traceSQLDatabase{
+			db:     raw,
+			fields: append([]logx.LogField(nil), fields...),
+		}
 	}
 }
 
@@ -98,7 +102,8 @@ type skipSQLTraceKey struct{}
 
 // traceSQLDatabase 在 SQLDatabase 层记录带 ctx 的 SQL 日志。
 type traceSQLDatabase struct {
-	db *sql.DB
+	db     *sql.DB
+	fields []logx.LogField
 }
 
 // Close 释放底层连接池。
@@ -153,13 +158,17 @@ func (d *traceSQLDatabase) QueryRowContext(ctx context.Context, query string, ar
 func (d *traceSQLDatabase) log(ctx context.Context, command, query string, args []any, started time.Time, err error) {
 	duration := time.Since(started)
 	stmt := formatSQL(query, args)
+	logger := logx.WithContext(ctx)
+	if len(d.fields) > 0 {
+		logger = logger.WithFields(d.fields...)
+	}
 	if duration > defaultSlowThreshold {
-		logx.WithContext(ctx).WithDuration(duration).Slowf("[SQL] %s: slowcall - %s", command, stmt)
+		logger.WithDuration(duration).Slowf("[SQL] %s: slowcall - %s", command, stmt)
 	} else if err == nil && !isSQLTraceDisabled(ctx) {
-		logx.WithContext(ctx).WithDuration(duration).Infof("sql %s: %s", command, stmt)
+		logger.WithDuration(duration).Infof("sql %s: %s", command, stmt)
 	}
 	if err != nil {
-		logx.WithContext(ctx).Errorf("stmt: %s, error: %s", stmt, err.Error())
+		logger.Errorf("stmt: %s, error: %s", stmt, err.Error())
 	}
 }
 

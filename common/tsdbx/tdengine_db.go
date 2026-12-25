@@ -11,6 +11,7 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/doug-martin/goqu/v9/exp"
+	"github.com/zeromicro/go-zero/core/logx"
 )
 
 // DB 是 TDengine 数据库入口。
@@ -50,8 +51,11 @@ func NewDB(cfg Config) (*DB, error) {
 	}
 
 	return &DB{
-		Database: dbx.NewGoqu(string(dbx.DatabaseTypeTAOS), raw, dbx.WithGoquTraceSQL(cfg.TraceSQL)),
-		dbName:   cfg.DBName,
+		Database: dbx.NewGoqu(string(dbx.DatabaseTypeTAOS), raw, dbx.WithGoquTraceSQL(
+			cfg.TraceSQL,
+			logx.Field("driver", string(TypeTDengine)),
+		)),
+		dbName: cfg.DBName,
 	}, nil
 }
 

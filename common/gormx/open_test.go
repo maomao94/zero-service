@@ -46,6 +46,9 @@ func TestOpenWithConfPassesThroughConfig(t *testing.T) {
 	if !gormLogger.cfg.ParameterizedQueries {
 		t.Fatalf("parameterized queries = false, want true")
 	}
+	if gormLogger.driver != string(DatabaseSQLite) {
+		t.Fatalf("driver = %q, want %q", gormLogger.driver, DatabaseSQLite)
+	}
 }
 
 func TestOpenWithConfPreservesExplicitFalseForGoZeroLoadedConfig(t *testing.T) {

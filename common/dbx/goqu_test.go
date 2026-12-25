@@ -1,11 +1,14 @@
 package dbx
 
 import (
+	"bytes"
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/doug-martin/goqu/v9"
+	"github.com/zeromicro/go-zero/core/logx"
 )
 
 func TestWithoutSQLTrace(t *testing.T) {
@@ -14,6 +17,23 @@ func TestWithoutSQLTrace(t *testing.T) {
 	}
 	if !isSQLTraceDisabled(WithoutSQLTrace(context.Background())) {
 		t.Fatal("WithoutSQLTrace should disable successful SQL log")
+	}
+}
+
+func TestTraceSQLDatabaseLogAddsDriverField(t *testing.T) {
+	var buf bytes.Buffer
+	logx.SetWriter(logx.NewWriter(&buf))
+	defer logx.Reset()
+
+	d := &traceSQLDatabase{fields: []logx.LogField{logx.Field("driver", "tdengine")}}
+	d.log(context.Background(), "query", "SELECT 1", nil, time.Now(), nil)
+
+	output := buf.String()
+	if !strings.Contains(output, `"driver":"tdengine"`) {
+		t.Fatalf("output missing driver field: %s", output)
+	}
+	if !strings.Contains(output, "sql query: SELECT 1") {
+		t.Fatalf("output missing sql text: %s", output)
 	}
 }
 
