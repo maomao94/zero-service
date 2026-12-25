@@ -40,16 +40,19 @@ func (s *logicTestTagStore) SetSubtableTags(_ context.Context, table string, tag
 
 func TestSyncPointMappingTags(t *testing.T) {
 	pointID := util.PointID("h1", 1, 9001)
+	skippedPointID := util.PointID("h1", 1, 9002)
 	tagStore := &logicTestTagStore{
 		existing: map[string]bool{"iec_measured_value_float\x00mf_" + pointID: true},
 	}
+	caller := &fakePointMappingCaller{}
 	svcCtx := &svc.ServiceContext{
+		IecCallerClient: caller,
 		PointTagSyncer: tagsync.NewSyncer(&logicTestMappingFinder{rows: []model.IecDevicePointMapping{
 			{PointId: pointID, PointType: 7, DeviceId: "D1", BusinessType: "telemetry"},
 		}}, tagStore),
 	}
 	res, err := NewSyncPointMappingTagsLogic(context.Background(), svcCtx).SyncPointMappingTags(&iecscope.SyncPointMappingTagsReq{
-		PointIds: []string{pointID, util.PointID("h1", 1, 9002)},
+		PointIds: []string{pointID, skippedPointID},
 	})
 	if err != nil {
 		t.Fatalf("SyncPointMappingTags: %v", err)
@@ -60,6 +63,9 @@ func TestSyncPointMappingTags(t *testing.T) {
 	tags := tagStore.altered["mf_"+pointID]
 	if len(tags) != 2 || tags[0].Value != "D1" || tags[1].Value != "telemetry" {
 		t.Fatalf("altered tags = %+v", tags)
+	}
+	if len(caller.clearKeys) != 1 || len(caller.clearKeys[0]) != 2 || caller.clearKeys[0][0] != pointID || caller.clearKeys[0][1] != skippedPointID {
+		t.Fatalf("clear cache keys = %+v, want [%s %s]", caller.clearKeys, pointID, skippedPointID)
 	}
 }
 

@@ -208,7 +208,7 @@ export function PointSubtableModal(props: Props) {
                   type="warning"
                   showIcon
                   message="子表标签与关系库映射不一致"
-                  description="可在点位更新/绑定成功后按提示点击「同步标签」，或重新保存点位触发同步提示。"
+                  description="可勾选该点位后点击「批量同步标签」重试，或重新保存点位触发自动同步。"
                 />
               ) : (
                 <Alert type="success" showIcon message="设备与业务类型标签已与关系库映射一致" />

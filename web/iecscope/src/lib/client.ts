@@ -47,6 +47,8 @@ import type {
   ClearPointSubtableRes,
   ClearStableDataReq,
   ClearStableDataRes,
+  SyncPointMappingTagsReq,
+  SyncPointMappingTagsRes,
 } from '../types'
 
 /**
@@ -247,6 +249,13 @@ export class IecScopeClient {
    */
   async clearStableData(req: ClearStableDataReq): Promise<ClearStableDataRes> {
     return invoke<ClearStableDataRes>(this.settings, 'iecscope.clearStableData', req)
+  }
+
+  /**
+   * 同步点位映射标签：按关系库当前映射刷新已落库 TDengine 子表的设备和业务类型标签。
+   */
+  async syncPointMappingTags(req: SyncPointMappingTagsReq): Promise<SyncPointMappingTagsRes> {
+    return invoke<SyncPointMappingTagsRes>(this.settings, 'iecscope.syncPointMappingTags', req)
   }
 }
 

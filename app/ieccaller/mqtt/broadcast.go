@@ -293,7 +293,9 @@ func (b *Broadcast) sendBitstringCommand(ctx context.Context, method string, pay
 	return resJson, nil
 }
 
-// clearPointMappingCache 清除点位映射缓存，并回传本节点实际清除的缓存数量。
+// clearPointMappingCache 清除本节点点位映射缓存。
+// 该广播是集群 fan-out 清理动作，由请求节点本地响应，不依赖任何执行节点回 ack；
+// 返回 ErrSkipAck 避免每个节点都向请求方 ack 主题回发无人消费的应答消息。
 func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, payload []byte) ([]byte, error) {
 	in := &ieccaller.ClearPointMappingCacheReq{}
 	if err := protojson.Unmarshal(payload, in); err != nil {
@@ -341,11 +343,7 @@ func (b *Broadcast) clearPointMappingCache(ctx context.Context, method string, p
 		logx.Field("channel", "mqtt"),
 		logx.Field("clearedCount", clearedCount),
 	).Infow("mqtt broadcast cache cleared | MQTT 广播缓存已清除")
-	resJson, err := protojson.Marshal(&ieccaller.ClearPointMappingCacheRes{ClearedCount: clearedCount})
-	if err != nil {
-		return nil, err
-	}
-	return resJson, nil
+	return nil, broadcast.ErrSkipAck
 }
 
 func logBroadcastClientError(ctx context.Context, method string, host string, port uint32, err error) {

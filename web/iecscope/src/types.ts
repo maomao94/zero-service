@@ -963,6 +963,10 @@ export interface ClearStableDataReq {
   stable: string
 }
 
+export interface SyncPointMappingTagsReq {
+  pointIds: string[]
+}
+
 
 // ========================================
 // 响应类型
@@ -1067,6 +1071,11 @@ export interface ClearPointSubtableRes {
 export interface ClearStableDataRes {
   stable: string
   deletedRows: number
+}
+
+export interface SyncPointMappingTagsRes {
+  synced: number
+  skipped: number
 }
 
 

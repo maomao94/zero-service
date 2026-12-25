@@ -416,7 +416,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 
 ### 4.4 点位映射维护接口
 
-点位新增/编辑、批量绑定/解绑设备、批量绑定/解绑业务类型统一由 `iecscope` 代理 `ieccaller` 落关系库；写库成功后自动调用本地 `PointTagSyncer` 刷新该点位已落库 TDengine 子表的 `tag_device_id` / `tag_business_type`，响应返回 `synced`（成功刷新标签的已存在子表数）与 `skipped`（未落库、映射不存在或类型未知而跳过的点位数）。标签同步失败只记录 error 日志，不回滚已提交的关系库映射；前端无需在写入后再触发一次同步。未落库或类型未知的点位跳过；台账批量导入不自动触发标签同步，必要时使用 §10.3 的 `SyncPointMappingTags` 手动重试/批量同步。
+点位新增/编辑、批量绑定/解绑设备、批量绑定/解绑业务类型统一由 `iecscope` 代理 `ieccaller` 落关系库；写库成功后自动调用本地 `PointTagSyncer` 刷新该点位已落库 TDengine 子表的 `tag_device_id` / `tag_business_type`，并在同步后调用 `ieccaller.ClearPointMappingCache` 清理对应点位映射缓存；响应返回 `synced`（成功刷新标签的已存在子表数）与 `skipped`（未落库、映射不存在或类型未知而跳过的点位数）。标签同步失败只记录 error 日志，不回滚已提交的关系库映射；前端无需在写入后再触发一次同步。未落库或类型未知的点位跳过；台账批量导入不自动触发标签同步，必要时使用 §10.3 的 `SyncPointMappingTags` 手动重试/批量同步。
 
 | 接口 | 请求要点 | 说明 |
 | --- | --- | --- |
@@ -1108,8 +1108,8 @@ INTERVAL(1n);
 {"synced": 1, "skipped": 1}
 ```
 
-- 点位新增/编辑、批量绑定/解绑设备、绑定/解绑业务类型统一通过 `iecscope.createPointMapping` / `iecscope.updatePointMapping` / `iecscope.bindDevicePoints` / `iecscope.unbindDevicePoints` / `iecscope.bindBusinessTypePoints` / `iecscope.unbindBusinessTypePoints` 发起：`iecscope` 先经 `IecCallerConf` 调用 `ieccaller` 更新关系库映射，成功后直接调用本地 `PointTagSyncer` 同步已落库子表的 `tag_device_id` / `tag_business_type` 并返回 `synced` / `skipped`；身份仍由 `ieccaller` 按关系库当前映射维护。标签同步失败只记录 error 日志，不回滚已提交的关系库映射变更；
-- `SyncPointMappingTags` 保留为手动重试/批量同步接口；台账批量导入不自动触发标签同步，大数据导入前应由业务维护好点表，或未维护完成前关闭 `SkipUnassigned=true` 对应写入通道，避免未配置点位持续落库。
+- 点位新增/编辑、批量绑定/解绑设备、绑定/解绑业务类型统一通过 `iecscope.createPointMapping` / `iecscope.updatePointMapping` / `iecscope.bindDevicePoints` / `iecscope.unbindDevicePoints` / `iecscope.bindBusinessTypePoints` / `iecscope.unbindBusinessTypePoints` 发起：`iecscope` 先经 `IecCallerConf` 调用 `ieccaller` 更新关系库映射，成功后直接调用本地 `PointTagSyncer` 同步已落库子表的 `tag_device_id` / `tag_business_type`，随后调用 `ieccaller.ClearPointMappingCache` 清理对应点位映射缓存，并返回 `synced` / `skipped`；身份仍由 `ieccaller` 按关系库当前映射维护。标签同步或缓存清理失败只记录 error 日志，不回滚已提交的关系库映射变更；
+- `SyncPointMappingTags` 保留为手动重试/批量同步接口，同步后调用 `ieccaller.ClearPointMappingCache` 清理对应点位映射缓存；前端点位管理可勾选多个点位点击「批量同步标签」触发；台账批量导入不自动触发标签同步，大数据导入前应由业务维护好点表，或未维护完成前关闭 `SkipUnassigned=true` 对应写入通道，避免未配置点位持续落库。
 
 - 执行单条 `DELETE FROM iec104.<stable>`，删除该超表下全部子表数据；
 - 保留超表、子表结构、标签和映射配置，采集侧无需重启即可继续写入；
