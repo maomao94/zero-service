@@ -565,12 +565,13 @@ type progressUpdater struct {
 	store  *model.IecExportTaskStore
 	taskID string
 
-	mu     sync.Mutex
-	latest *model.ExportProgress
-	closed bool
-	wake   chan struct{}
-	done   chan struct{}
-	wg     sync.WaitGroup
+	mu        sync.Mutex
+	latest    *model.ExportProgress
+	closed    bool
+	closeOnce sync.Once
+	wake      chan struct{}
+	done      chan struct{}
+	wg        sync.WaitGroup
 }
 
 func newProgressUpdater(store *model.IecExportTaskStore, taskID string) *progressUpdater {
@@ -600,14 +601,12 @@ func (u *progressUpdater) Report(progress model.ExportProgress) {
 }
 
 func (u *progressUpdater) Close() {
-	u.mu.Lock()
-	if u.closed {
+	u.closeOnce.Do(func() {
+		u.mu.Lock()
+		u.closed = true
 		u.mu.Unlock()
-		return
-	}
-	u.closed = true
-	u.mu.Unlock()
-	close(u.done)
+		close(u.done)
+	})
 	u.wg.Wait()
 }
 

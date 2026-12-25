@@ -143,6 +143,53 @@ func TestXLSXCellWriterSupportsTypedValuesAndStyle(t *testing.T) {
 	}
 }
 
+func TestXLSXWriterReusesPooledCellsWithVariableColumns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "variable.xlsx")
+	writer, err := NewWriter(FormatXLSX, path, []string{"a", "b", "c"})
+	if err != nil {
+		t.Fatalf("NewWriter: %v", err)
+	}
+	defer writer.Close()
+	rows := [][]string{
+		{"r1c1", "r1c2", "r1c3"},
+		{"r2c1"},
+		{"r3c1", "r3c2"},
+		{"r4c1", "r4c2", "r4c3"},
+	}
+	for i, row := range rows {
+		if err := writer.Write(row); err != nil {
+			t.Fatalf("Write row %d: %v", i, err)
+		}
+	}
+	if err := writer.Complete(); err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+
+	file, err := excelize.OpenFile(path)
+	if err != nil {
+		t.Fatalf("OpenFile: %v", err)
+	}
+	defer file.Close()
+	for rowIndex, row := range rows {
+		for colIndex, want := range row {
+			axis, err := excelize.CoordinatesToCellName(colIndex+1, rowIndex+2)
+			if err != nil {
+				t.Fatalf("CoordinatesToCellName: %v", err)
+			}
+			got, err := file.GetCellValue("台账", axis)
+			if err != nil {
+				t.Fatalf("GetCellValue(%s): %v", axis, err)
+			}
+			if got != want {
+				t.Fatalf("%s = %q, want %q", axis, got, want)
+			}
+		}
+	}
+	if got, err := file.GetCellValue("台账", "C3"); err != nil || got != "" {
+		t.Fatalf("C3 = %q, err=%v, want empty after shorter row", got, err)
+	}
+}
+
 func TestCloseRemovesTemporaryFileAndIsIdempotent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "aborted.csv")
 	writer, err := NewWriter(FormatCSV, path, []string{"name"})

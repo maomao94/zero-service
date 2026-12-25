@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-openapi/swag/pools"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -20,6 +21,35 @@ const (
 	FormatCSV  = "csv"
 	FormatXLSX = "xlsx"
 )
+
+var (
+	csvRowPool   = pools.New[rowCells[string]]()
+	xlsxCellPool = pools.New[rowCells[any]]()
+)
+
+// rowCells 实现 pools.Resettable，使泛型池在借出/归还时自动清零元素并截回长度 0。
+type rowCells[T any] []T
+
+func (c *rowCells[T]) Reset() {
+	if c == nil {
+		return
+	}
+	clear(*c)
+	*c = (*c)[:0]
+}
+
+// borrowRow 从泛型池借用指定长度的行切片；旧元素已由 rowCells.Reset 清零。
+func borrowRow[T any](pool *pools.Pool[rowCells[T]], size int) *rowCells[T] {
+	holder := pool.Borrow()
+	cells := *holder
+	if cap(cells) < size {
+		cells = make(rowCells[T], size)
+	} else {
+		cells = cells[:size]
+	}
+	*holder = cells
+	return holder
+}
 
 // Writer 流式写入导出文件；所有行写完调用 Complete 落盘，Close 幂等释放资源并清理临时文件。
 // 正常完成后调用方需在 Close 前将临时文件发布到最终路径。
@@ -144,19 +174,25 @@ func newCSVWriter(tmpPath string, headers []string, options Options) (*csvWriter
 }
 
 func (w *csvWriter) Write(values []string) error {
-	record := make([]string, len(values))
+	holder := borrowRow(csvRowPool, len(values))
+	record := *holder
 	for i, value := range values {
 		record[i] = w.neutralizeCSVValue(value)
 	}
-	return w.writer.Write(record)
+	err := w.writer.Write(record)
+	csvRowPool.Redeem(holder)
+	return err
 }
 
 func (w *csvWriter) WriteCells(values []Cell) error {
-	record := make([]string, len(values))
+	holder := borrowRow(csvRowPool, len(values))
+	record := *holder
 	for i, cell := range values {
 		record[i] = w.neutralizeCSVValue(cellText(cell.Value))
 	}
-	return w.writer.Write(record)
+	err := w.writer.Write(record)
+	csvRowPool.Redeem(holder)
+	return err
 }
 
 func (w *csvWriter) neutralizeCSVValue(value string) string {
@@ -279,15 +315,19 @@ func newXLSXWriter(tmpPath string, headers []string, options Options) (*xlsxWrit
 }
 
 func (w *xlsxWriter) Write(values []string) error {
-	cells := make([]any, len(values))
+	holder := borrowRow(xlsxCellPool, len(values))
+	cells := *holder
 	for i, value := range values {
 		cells[i] = value
 	}
-	return w.writeRow(cells)
+	err := w.writeRow(cells)
+	xlsxCellPool.Redeem(holder)
+	return err
 }
 
 func (w *xlsxWriter) WriteCells(values []Cell) error {
-	cells := make([]any, len(values))
+	holder := borrowRow(xlsxCellPool, len(values))
+	cells := *holder
 	for i, cell := range values {
 		if cell.StyleID != 0 || cell.Formula != "" {
 			cells[i] = &excelize.Cell{StyleID: cell.StyleID, Formula: cell.Formula, Value: cell.Value}
@@ -295,7 +335,9 @@ func (w *xlsxWriter) WriteCells(values []Cell) error {
 		}
 		cells[i] = cell.Value
 	}
-	return w.writeRow(cells)
+	err := w.writeRow(cells)
+	xlsxCellPool.Redeem(holder)
+	return err
 }
 
 func (w *xlsxWriter) writeRow(cells []any) error {
