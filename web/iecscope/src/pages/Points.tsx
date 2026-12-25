@@ -1,10 +1,11 @@
 import React, { useState } from 'react'
 import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, TagsOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, TagsOutlined, SyncOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
+import { syncPointMappingTags } from '../lib/pointTagSync'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
 import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, ResizableTable } from '../components'
@@ -53,6 +54,9 @@ export function PointsPage(props: Props) {
   const [clearRecord, setClearRecord] = useState<PointMappingItem | null>(null)
   const [clearSubmitting, setClearSubmitting] = useState(false)
   const clearStable = clearRecord ? pointTypeStable(clearRecord.pointType) : ''
+
+  // 批量同步 TDengine 子表标签状态
+  const [syncingTags, setSyncingTags] = useState(false)
 
   // 删除点位状态（关系库真删除，保留时序库子表结构与历史数据）
   const [mappingDeleteRecord, setMappingDeleteRecord] = useState<PointMappingItem | null>(null)
@@ -248,6 +252,34 @@ export function PointsPage(props: Props) {
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error)
           message.error(`清空缓存失败: ${msg}`)
+        }
+      },
+    })
+  }
+
+  // 批量同步勾选点位的 TDengine 子表标签：按关系库当前映射刷新，未落库或类型未知的点位跳过。
+  function batchSyncTags() {
+    if (selectedRowKeys.length === 0) {
+      message.warning('请先选择要同步标签的点位')
+      return
+    }
+    const pointIds = selectedRowKeys.map(String)
+    Modal.confirm({
+      title: '确认同步时序标签',
+      content: `将按关系库当前映射刷新所选 ${pointIds.length} 个点位已落库 TDengine 子表的设备与业务类型标签；未落库或点位类型未知的点位会自动跳过。`,
+      okText: '同步标签',
+      cancelText: '取消',
+      onOk: async () => {
+        setSyncingTags(true)
+        try {
+          const res = await syncPointMappingTags(props.settings, pointIds)
+          message.success(`时序标签同步完成：更新 ${res.synced} 个，跳过 ${res.skipped} 个`)
+          setSelectedRowKeys([])
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error)
+          message.error(`时序标签同步失败: ${msg}`)
+        } finally {
+          setSyncingTags(false)
         }
       },
     })
@@ -589,7 +621,7 @@ export function PointsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>点位管理</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          查询关系库点位配置信息（点位归属、业务类型），支持新增、编辑、删除点位、批量清空缓存与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
+          查询关系库点位配置信息（点位归属、业务类型），支持新增、编辑、删除点位、批量清空缓存、批量同步时序标签与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
         </p>
       </div>
 
@@ -681,6 +713,16 @@ export function PointsPage(props: Props) {
             >
               批量清空缓存 ({selectedRowKeys.length})
             </Button>
+            <Tooltip title="按关系库当前映射刷新勾选点位已落库 TDengine 子表的设备与业务类型标签">
+              <Button
+                icon={<SyncOutlined />}
+                onClick={batchSyncTags}
+                disabled={selectedRowKeys.length === 0}
+                loading={syncingTags}
+              >
+                批量同步标签 ({selectedRowKeys.length})
+              </Button>
+            </Tooltip>
             <Button
               icon={<UploadOutlined />}
               onClick={() => props.onOpenImport?.(LedgerType.POINT)}

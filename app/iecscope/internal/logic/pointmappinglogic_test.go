@@ -23,6 +23,13 @@ type fakePointMappingCaller struct {
 	updateErr error
 	bindReq   *ieccaller.BindDevicePointsReq
 	bindErr   error
+	clearKeys [][]string
+	clearErr  error
+}
+
+func (f *fakePointMappingCaller) ClearPointMappingCache(_ context.Context, in *ieccaller.ClearPointMappingCacheReq, _ ...grpc.CallOption) (*ieccaller.ClearPointMappingCacheRes, error) {
+	f.clearKeys = append(f.clearKeys, append([]string(nil), in.GetKeys()...))
+	return &ieccaller.ClearPointMappingCacheRes{}, f.clearErr
 }
 
 func (f *fakePointMappingCaller) UpdatePointMapping(_ context.Context, in *ieccaller.UpdatePointMappingReq, _ ...grpc.CallOption) (*ieccaller.UpdatePointMappingRes, error) {
@@ -76,6 +83,9 @@ func TestUpdatePointMappingProxiesIecCallerAndSyncsTags(t *testing.T) {
 	if len(tags) != 2 || tags[0].Value != "D1" || tags[1].Value != "telemetry" {
 		t.Fatalf("altered tags = %+v", tags)
 	}
+	if len(caller.clearKeys) != 1 || len(caller.clearKeys[0]) != 1 || caller.clearKeys[0][0] != pointID {
+		t.Fatalf("clear cache keys = %+v, want [%s]", caller.clearKeys, pointID)
+	}
 }
 
 func TestBindDevicePointsProxiesAndSkipsSyncOnUpstreamError(t *testing.T) {
@@ -95,8 +105,12 @@ func TestBindDevicePointsProxiesAndSkipsSyncOnUpstreamError(t *testing.T) {
 	if len(tagStore.altered["mf_"+pointID]) != 2 {
 		t.Fatalf("altered tags = %+v, want sync after bind", tagStore.altered)
 	}
+	if len(caller.clearKeys) != 1 || len(caller.clearKeys[0]) != 1 || caller.clearKeys[0][0] != pointID {
+		t.Fatalf("clear cache keys = %+v, want [%s]", caller.clearKeys, pointID)
+	}
 
 	caller.bindErr = context.DeadlineExceeded
+	caller.clearKeys = nil
 	if _, err := NewBindDevicePointsLogic(context.Background(), svcCtx).BindDevicePoints(&iecscope.BindDevicePointsReq{
 		Station:  "S1",
 		DeviceId: "D2",
@@ -104,10 +118,7 @@ func TestBindDevicePointsProxiesAndSkipsSyncOnUpstreamError(t *testing.T) {
 	}); err == nil || !strings.Contains(err.Error(), "批量绑定点位到设备失败") {
 		t.Fatalf("bind upstream error = %v", err)
 	}
-}
-
-func TestPointMutationRequiresIecCallerClient(t *testing.T) {
-	if _, err := NewUpdatePointMappingLogic(context.Background(), &svc.ServiceContext{}).UpdatePointMapping(&iecscope.UpdatePointMappingReq{Id: "id-1"}); err == nil || !strings.Contains(err.Error(), "IecCallerConf") {
-		t.Fatalf("missing client error = %v, want IecCallerConf error", err)
+	if len(caller.clearKeys) != 0 {
+		t.Fatalf("clear cache keys on upstream error = %+v, want none", caller.clearKeys)
 	}
 }

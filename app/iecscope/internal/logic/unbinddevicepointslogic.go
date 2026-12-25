@@ -28,10 +28,7 @@ func NewUnbindDevicePointsLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 
 // 点位维护：批量解绑设备，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
 func (l *UnbindDevicePointsLogic) UnbindDevicePoints(in *iecscope.UnbindDevicePointsReq) (*iecscope.UnbindDevicePointsRes, error) {
-	client, err := requireIecCallerClient(l.svcCtx)
-	if err != nil {
-		return nil, err
-	}
+	client := l.svcCtx.IecCallerClient
 	if _, err := client.UnbindDevicePoints(l.ctx, &ieccaller.UnbindDevicePointsReq{
 		Station:  in.GetStation(),
 		DeviceId: in.GetDeviceId(),
@@ -39,6 +36,23 @@ func (l *UnbindDevicePointsLogic) UnbindDevicePoints(in *iecscope.UnbindDevicePo
 	}); err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_RPC, err, "批量解绑设备点位失败")
 	}
-	synced, skipped := syncPointTagsAfterMutation(l.ctx, l.svcCtx, in.GetPointIds())
+	pointIDs := in.GetPointIds()
+	var synced, skipped int32
+	if len(pointIDs) > 0 && l.svcCtx.PointTagSyncer != nil {
+		result, syncErr := l.svcCtx.PointTagSyncer.Sync(l.ctx, pointIDs)
+		synced, skipped = result.Synced, result.Skipped
+		if syncErr != nil {
+			l.Errorf("sync point mapping tags after unbind device failed | 点位映射标签同步失败, point_count=%d, synced=%d, skipped=%d, error=%v",
+				len(pointIDs), result.Synced, result.Skipped, syncErr)
+		}
+	}
+	if len(pointIDs) > 0 {
+		if _, err := client.ClearPointMappingCache(l.ctx, &ieccaller.ClearPointMappingCacheReq{
+			Keys: pointIDs,
+		}); err != nil {
+			l.Errorf("clear point mapping cache after tag sync failed | 标签同步后清除点位映射缓存失败, point_count=%d, error=%v",
+				len(pointIDs), err)
+		}
+	}
 	return &iecscope.UnbindDevicePointsRes{Synced: synced, Skipped: skipped}, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/errx"
@@ -47,14 +48,20 @@ func (l *SyncPointMappingTagsLogic) SyncPointMappingTags(in *iecscope.SyncPointM
 	if l.svcCtx.PointTagSyncer == nil {
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_INTERNAL, "标签同步器未初始化")
 	}
-	result, err := l.svcCtx.PointTagSyncer.Sync(l.ctx, in.GetPointIds())
-	if err != nil {
+	pointIDs := in.GetPointIds()
+	result, syncErr := l.svcCtx.PointTagSyncer.Sync(l.ctx, pointIDs)
+	if _, err := l.svcCtx.IecCallerClient.ClearPointMappingCache(l.ctx, &ieccaller.ClearPointMappingCacheReq{
+		Keys: pointIDs,
+	}); err != nil {
+		l.Errorf("clear point mapping cache after tag sync failed | 标签同步后清除点位映射缓存失败, point_count=%d, error=%v", len(pointIDs), err)
+	}
+	if syncErr != nil {
 		l.Errorf("sync point mapping tags failed | 同步点位映射标签失败, point_count=%d, synced=%d, skipped=%d, error=%v",
-			len(in.GetPointIds()), result.Synced, result.Skipped, err)
-		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "同步点位映射标签失败")
+			len(pointIDs), result.Synced, result.Skipped, syncErr)
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, syncErr, "同步点位映射标签失败")
 	}
 	l.Infof("sync point mapping tags | 点位映射标签同步完成, point_count=%d, synced=%d, skipped=%d",
-		len(in.GetPointIds()), result.Synced, result.Skipped)
+		len(pointIDs), result.Synced, result.Skipped)
 	return &iecscope.SyncPointMappingTagsRes{
 		Synced:  result.Synced,
 		Skipped: result.Skipped,

@@ -70,14 +70,10 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	iecDeviceStore := model.NewIecDeviceStore(relationDB)
 	importTaskStore := model.NewIecImportTaskStore(relationDB)
 	exportTaskStore := model.NewIecExportTaskStore(relationDB)
-	var cacheClearer importer.PointMappingCacheClearer
-	var iecCallerClient ieccaller.IecCallerClient
-	if c.IecCallerConf != nil {
-		conn := zrpc.MustNewClient(*c.IecCallerConf,
-			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn()
-		iecCallerClient = ieccaller.NewIecCallerClient(conn)
-		cacheClearer = &iecCallerCacheClearer{client: iecCallerClient}
-	}
+	conn := zrpc.MustNewClient(c.IecCallerConf,
+		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn()
+	iecCallerClient := ieccaller.NewIecCallerClient(conn)
+	cacheClearer := &iecCallerCacheClearer{client: iecCallerClient}
 	importManager, err := importer.NewManager(c.Import, c.EffectiveRootPath(), importTaskStore, iecDeviceStore, devicePointMappingStore, cacheClearer)
 	logx.Must(err)
 	exportManager, err := exporter.NewManager(c.Export, c.EffectiveRootPath(), exportTaskStore, iecDeviceStore, devicePointMappingStore)
