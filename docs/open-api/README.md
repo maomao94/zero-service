@@ -306,7 +306,7 @@ POST /open-admin/v1/app/sign-key/reveal  查看当前 signKey（受 SignKeyRevea
 - 创建：`{"name":"示例应用","remark":"开放平台接入","signRequired":false}`，返回 `appId`、`secret`；`signRequired=true` 时还返回一次 `signKey`。
 - 列表：`GET /open-admin/v1/app/list?keyword=&status=&pageNum=1&pageSize=20`。
 - 停用：`{"appId":"app_xxx","status":2}`；可选 `signRequired` 同时切换是否要求签名。
-- 重置：`{"appId":"app_xxx"}`；旧密钥 `status=2` 且 `expire_at=now+24h`，新密钥立即生效；应用开启签名时同时返回新的 `signKey`。同一应用若异常出现多条 `status=1`，鉴权和查看均只取最新一条。
+- 重置：`{"appId":"app_xxx"}`；只轮换当前 `status=1` 记录，旧密钥 `status=2` 且 `expire_at=now+24h`，新密钥立即生效；当前生效记录 `expire_at` 为 `NULL`（不过期）；过期旧密钥由凭据刷新标记 `status=3`（已失效）。应用开启签名时同时返回新的 `signKey`。同一应用若异常出现多条 `status=1`，鉴权和查看均只取最新一条。
 - 查看签名密钥：`{"appId":"app_xxx"}`，返回当前 `status=1` 记录的明文 `signKey`；只对 `signRequired=true` 的应用生效，需要配置 `SignKeyEncryptionKey` 且 `SignKeyRevealEnabled=true`，成功时记录 `app_id` 与操作人审计日志。
 - `secret` 仍然只存 sha256 摘要，服务端无法找回，丢失只能重置；`signKey` 可通过上述管理接口查看（受开关控制），也可以通过本地 `cmd/keytool` 解密。
 - 管理面同样使用 `HTTP 200 + {code,msg,data,timestamp}`：JWT 缺失/过期/签名错误返回 `200 {"code":100110,"msg":"未认证","timestamp":1761120000000}`，不再使用 HTTP 401。

@@ -401,8 +401,9 @@ String sign = "v1:" + hmacSha256Hex(canonical, signKey);
 ### 4.7 `signKey` 轮换与查看
 
 - 重置 Basic 密钥时，如果应用开启了签名，会同时生成新的 `signKey`；
-- 旧密钥记录保留 24 小时（`status=2`），新旧 key 在这个窗口内都能验签；
-- 24 小时后旧 key 失效，客户端必须换成新 key；
+- 当前生效记录为 `status=1`、`expire_at=NULL`，不会自动过期；
+- 重置只把当前 `status=1` 记录标记为 `status=2`，保留 24 小时（`expire_at=now+24h`），新旧 key 在这个窗口内都能验签；
+- 24 小时后旧 key 失效（凭据刷新时标记 `status=3` 已失效），客户端必须换成新 key；连续重置不会延长更早旧记录的失效时间；
 - `signKey` 在创建/重置响应中返回一次；之后可以通过管理面 `POST /open-admin/v1/app/sign-key/reveal` 查看当前生效的 key（需要 `SignKeyRevealEnabled=true`，且会记录审计日志）；
 - 也可以在本机用 `app/opengtw/cmd/keytool reveal` 直接读库解密，适合排障和交付前核对；
 - `secret` 只存 sha256 摘要，任何时候都无法找回，丢失只能重置。

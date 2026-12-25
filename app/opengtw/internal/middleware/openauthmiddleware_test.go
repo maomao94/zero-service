@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -78,8 +79,8 @@ func TestOpenAuthMiddleware(t *testing.T) {
 
 	seedApp(t, db, "app_active", "active", 1,
 		&gormmodel.OpenAppSecret{SecretHash: security.HashSecret(activeSecret), Status: 1},
-		&gormmodel.OpenAppSecret{SecretHash: security.HashSecret(oldSecret), Status: 2, ExpireAt: now.Add(time.Hour)},
-		&gormmodel.OpenAppSecret{SecretHash: security.HashSecret(expiredSecret), Status: 2, ExpireAt: now.Add(-time.Hour)},
+		&gormmodel.OpenAppSecret{SecretHash: security.HashSecret(oldSecret), Status: 2, ExpireAt: sql.NullTime{Time: now.Add(time.Hour), Valid: true}},
+		&gormmodel.OpenAppSecret{SecretHash: security.HashSecret(expiredSecret), Status: 2, ExpireAt: sql.NullTime{Time: now.Add(-time.Hour), Valid: true}},
 	)
 	seedApp(t, db, "app_disabled", "disabled", 2,
 		&gormmodel.OpenAppSecret{SecretHash: security.HashSecret("sec_disabled"), Status: 1},

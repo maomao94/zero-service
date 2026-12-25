@@ -1,13 +1,15 @@
 import { useState } from 'react'
-import { Alert, Button, Card, Input } from 'antd'
-import { Database, Eye, EyeOff } from 'lucide-react'
+import { Alert, Button, Card, Drawer, Input } from 'antd'
+import { Database, Eye, EyeOff, KeyRound } from 'lucide-react'
 import type { Settings } from '../lib/api'
 import { invoke, ApiError, describeError } from '../lib/api'
 import { Field } from '../components/Field'
+import { OpenGatewayKeyManager } from '../components/OpenGatewayKeyManager'
 
 interface Props {
   settings: Settings
   onSave: (settings: Settings) => void
+  initialError?: string
 }
 
 // 网关地址默认跟随当前访问地址：
@@ -20,7 +22,7 @@ function defaultGateway(): string {
   return `${protocol}//${hostname}${port ? `:${port}` : ''}`
 }
 
-export function ConnectScreen({ settings, onSave }: Props) {
+export function ConnectScreen({ settings, onSave, initialError }: Props) {
   const [baseUrl, setBaseUrl] = useState(settings.baseUrl || defaultGateway())
   const [appId, setAppId] = useState(settings.appId)
   const [secret, setSecret] = useState(settings.secret)
@@ -28,7 +30,8 @@ export function ConnectScreen({ settings, onSave }: Props) {
   const [showSecret, setShowSecret] = useState(false)
   const [showSignKey, setShowSignKey] = useState(false)
   const [connecting, setConnecting] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(initialError ?? '')
+  const [keyManagerOpen, setKeyManagerOpen] = useState(false)
 
   async function handleSave() {
     // 基本校验
@@ -60,10 +63,14 @@ export function ConnectScreen({ settings, onSave }: Props) {
     } catch (err) {
       // 连接失败，显示错误并停留在登录页
       if (err instanceof ApiError) {
-        if (err.code === 100401 || err.code === 130101) {
+        if (err.code === 130001) {
+          setError('应用不存在或已停用\n请检查 App ID，或在「管理开放网关密钥」中确认该应用处于启用状态')
+        } else if (err.code === 130002) {
+          setError('应用密钥无效\n请检查 App Secret，或在「管理开放网关密钥」中重置密钥')
+        } else if (err.code === 100401 || err.code === 130101) {
           setError('应用凭据验证失败，请检查 App ID 和 Secret 是否正确')
         } else if (err.code === 130006) {
-          setError('签名校验失败，请检查签名密钥是否与当前应用一致')
+          setError('签名校验失败\n请检查签名密钥是否与当前应用一致，或使用「管理开放网关密钥」查看最新 Sign Key')
         } else if (err.code === -1 && err.message.includes('fetch')) {
           setError(`无法连接到网关：${baseUrl}\n请检查网关地址是否正确，以及网络是否可达`)
         } else {
@@ -181,6 +188,19 @@ export function ConnectScreen({ settings, onSave }: Props) {
               >
                 连接数据平台
               </Button>
+              <Button
+                size="large"
+                block
+                icon={<KeyRound size={16} />}
+                onClick={() => setKeyManagerOpen(true)}
+                disabled={connecting}
+                style={{ marginTop: 10 }}
+              >
+                管理开放网关密钥
+              </Button>
+              <div style={{ marginTop: 8, textAlign: 'center', color: 'var(--text-3)', fontSize: 12 }}>
+                首次部署可在此签发应用凭据与签名密钥，仅限内网使用
+              </div>
             </div>
           </div>
         </Card>
@@ -190,6 +210,26 @@ export function ConnectScreen({ settings, onSave }: Props) {
           <span className="connect-slogan">AI 面前人人平等</span>
         </footer>
       </div>
+
+      <Drawer
+        title="开放网关密钥管理"
+        width="min(1120px, 100vw)"
+        open={keyManagerOpen}
+        onClose={() => setKeyManagerOpen(false)}
+        destroyOnHidden
+        styles={{ body: { paddingTop: 16 } }}
+      >
+        <OpenGatewayKeyManager
+          baseUrl={baseUrl.trim()}
+          currentAppId={appId.trim()}
+          onApplyCredentials={(patch) => {
+            if (patch.appId !== undefined) setAppId(patch.appId)
+            if (patch.secret !== undefined) setSecret(patch.secret)
+            if (patch.signKey !== undefined) setSignKey(patch.signKey)
+            setKeyManagerOpen(false)
+          }}
+        />
+      </Drawer>
     </div>
   )
 }
