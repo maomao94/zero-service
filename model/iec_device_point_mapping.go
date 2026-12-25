@@ -3,12 +3,15 @@ package model
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"zero-service/common/dbx"
 	"zero-service/common/gormx"
 	"zero-service/common/iec104/types"
 	"zero-service/common/iec104/util"
@@ -184,6 +187,8 @@ type DevicePointMappingFilter struct {
 	LinkIds []string
 	// DeviceIds 设备 ID 多选，优先级高于 DeviceId。
 	DeviceIds []string
+	// BusinessTypes 业务类型编码多选，优先级高于 BusinessType。
+	BusinessTypes []string
 	// PointIds 点位 ID 多选，优先级高于 Keyword。
 	PointIds []string
 	// PointTypes 点位类型多选，空表示不过滤。
@@ -326,8 +331,9 @@ func (s *DevicePointMappingStore) FindOneByAddr(ctx context.Context, linkID stri
 	return &mapping, nil
 }
 
-func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePointMappingFilter, page, pageSize int64) ([]IecDevicePointMapping, int64, error) {
-	db := s.db.WithContext(ctx).Model(&IecDevicePointMapping{})
+// applyPointMappingFilter 把点位映射列表筛选条件追加到 GORM 查询。
+// 列表页码分页与点位游标分页共用同一套过滤口径，避免两侧语义漂移。
+func applyPointMappingFilter(db *gorm.DB, filter DevicePointMappingFilter) *gorm.DB {
 	if filter.Station != "" {
 		db = db.Where("station = ?", filter.Station)
 	}
@@ -351,7 +357,10 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	} else if filter.DeviceId != "" {
 		db = db.Where("device_id = ?", filter.DeviceId)
 	}
-	if filter.BusinessType != "" {
+	// BusinessTypes 优先级高于 BusinessType
+	if len(filter.BusinessTypes) > 0 {
+		db = db.Where("business_type IN ?", filter.BusinessTypes)
+	} else if filter.BusinessType != "" {
 		db = db.Where("business_type = ?", filter.BusinessType)
 	}
 	if len(filter.PointTypes) > 0 {
@@ -369,6 +378,11 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 			"SELECT 1 FROM iec_device AS d WHERE d.station = iec_device_point_mapping.station "+
 			"AND d.device_id = iec_device_point_mapping.device_id AND d.device_name LIKE ?)", like, like, like, like)
 	}
+	return db
+}
+
+func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePointMappingFilter, page, pageSize int64) ([]IecDevicePointMapping, int64, error) {
+	db := applyPointMappingFilter(s.db.WithContext(ctx).Model(&IecDevicePointMapping{}), filter)
 
 	var mappings []IecDevicePointMapping
 	result, err := gormx.QueryPage(
@@ -379,6 +393,111 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 		return nil, 0, err
 	}
 	return mappings, result.Total, nil
+}
+
+// PointPageCursor 关系库点位映射按 (station, link_key, coa, ioa, business_type, id) 升序的多列 keyset 游标。
+// ListPointsByCursor 与 QueryLatest 共用同一排序与游标结构，id 唯一兜底保证翻页不重复不遗漏。
+type PointPageCursor struct {
+	// Station 上一页最后一条记录的站点标识。
+	Station string `json:"station"`
+	// LinkKey 上一页最后一条记录的链路业务键。
+	LinkKey string `json:"linkKey"`
+	// Coa 上一页最后一条记录的公共地址。
+	Coa int `json:"coa"`
+	// Ioa 上一页最后一条记录的信息对象地址。
+	Ioa int `json:"ioa"`
+	// BusinessType 上一页最后一条记录的业务类型编码。
+	BusinessType string `json:"businessType"`
+	// Id 上一页最后一条记录的映射主键。
+	Id string `json:"id"`
+}
+
+// EncodePointPageCursor 使用接口专属前缀编码点位游标，避免不同接口 token 混用。
+func EncodePointPageCursor(prefix string, cursor PointPageCursor) (string, error) {
+	raw, err := json.Marshal(cursor)
+	if err != nil {
+		return "", err
+	}
+	return dbx.EncodePrefixedCursor(prefix, string(raw)), nil
+}
+
+// DecodePointPageCursor 解析点位游标；空 token 返回 nil 表示首页，前缀不匹配或字段非法均返回 ErrInvalidCursor。
+func DecodePointPageCursor(token, prefix string) (*PointPageCursor, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil, nil
+	}
+	invalid := func() error {
+		return fmt.Errorf("%w: point page token", dbx.ErrInvalidCursor)
+	}
+	raw, err := dbx.DecodePrefixedCursor(token, prefix)
+	if err != nil {
+		return nil, invalid()
+	}
+	var cursor PointPageCursor
+	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
+		return nil, invalid()
+	}
+	if cursor.Station == "" || len(cursor.Station) > util.StationMaxBytes ||
+		!util.ValidLinkKey(cursor.LinkKey) ||
+		cursor.Coa < 0 || cursor.Coa > 65535 ||
+		cursor.Ioa < 0 || cursor.Ioa > 0xFFFFFF ||
+		cursor.BusinessType == "" || utf8.RuneCountInString(cursor.BusinessType) > 64 ||
+		cursor.Id == "" || len(cursor.Id) > 64 {
+		return nil, invalid()
+	}
+	return &cursor, nil
+}
+
+// ListPointMappingsByCursor 按 (station, link_key, coa, ioa, business_type, id) 升序游标查询一页点位映射并生成 nextPageToken。
+// 与 FindPage 返回字段一致并预加载设备；游标条件直接走索引范围定位，避免深 OFFSET 扫描与全表 COUNT。
+// 额外多取 1 行判断是否还有下一页，cursor 为 nil 表示首页。
+func (s *DevicePointMappingStore) ListPointMappingsByCursor(
+	ctx context.Context,
+	filter DevicePointMappingFilter,
+	pageSize int,
+	cursor *PointPageCursor,
+	prefix string,
+) ([]IecDevicePointMapping, string, error) {
+	if pageSize <= 0 {
+		return nil, "", fmt.Errorf("iec_device_point_mapping: pageSize 必须大于 0")
+	}
+	db := applyPointMappingFilter(s.db.WithContext(ctx).Model(&IecDevicePointMapping{}), filter)
+	if cursor != nil {
+		db = db.Where(
+			"(station, link_key, coa, ioa, business_type, id) > (?, ?, ?, ?, ?, ?)",
+			cursor.Station, cursor.LinkKey, cursor.Coa, cursor.Ioa, cursor.BusinessType, cursor.Id,
+		)
+	}
+	var rows []IecDevicePointMapping
+	if err := db.
+		Preload("Device").
+		Order("station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC").
+		Limit(pageSize + 1).
+		Find(&rows).Error; err != nil {
+		return nil, "", err
+	}
+	hasMore := len(rows) > pageSize
+	if hasMore {
+		rows = rows[:pageSize]
+	}
+	nextPageToken := ""
+	if hasMore && len(rows) > 0 {
+		last := rows[len(rows)-1]
+		token, err := EncodePointPageCursor(prefix, PointPageCursor{
+			Station:      last.Station,
+			LinkKey:      last.LinkKey,
+			Coa:          last.Coa,
+			Ioa:          last.Ioa,
+			BusinessType: last.BusinessType,
+			Id:           last.Id,
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		nextPageToken = token
+	}
+	return rows, nextPageToken, nil
 }
 
 // FindByPointIDs 按点位 ID 批量查询映射；单次上限由调用方控制（<=200）。

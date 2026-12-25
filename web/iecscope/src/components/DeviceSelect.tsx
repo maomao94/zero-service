@@ -1,5 +1,5 @@
 import { Select, Tag, message } from 'antd'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem } from '../types'
@@ -23,67 +23,81 @@ export function DeviceSelect(props: DeviceSelectProps) {
   const [devices, setDevices] = useState<DeviceItem[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
-  const [pageNum, setPageNum] = useState(1)
+  const [nextPageToken, setNextPageToken] = useState('')
   const [hasMore, setHasMore] = useState(false)
+  const requestSeq = useRef(0)
+  const loadingRef = useRef(false)
 
-  async function loadDevices(station: string, keyword: string = '', page: number = 1, append: boolean = false) {
+  async function loadDevices(station: string, keyword: string = '', token: string = '', append: boolean = false) {
+    const seq = ++requestSeq.current
     if (!station) {
+      loadingRef.current = false
       setDevices([])
+      setHasMore(false)
+      setNextPageToken('')
+      setLoading(false)
       return
     }
+    loadingRef.current = true
     setLoading(true)
     try {
-      const res = await invoke<{ items: DeviceItem[]; total: number }>(
+      const res = await invoke<{ items?: DeviceItem[]; nextPageToken?: string }>(
         props.settings,
-        'iecscope.listDevices',
+        'iecscope.listDevicesByCursor',
         {
           stationId: station,
           linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           keyword: keyword || undefined,
           pageSize: 50,
-          pageNum: page,
+          pageToken: token || undefined,
         }
       )
-      if (append) {
-        setDevices([...devices, ...(res.items ?? [])])
-      } else {
-        setDevices(res.items ?? [])
-      }
-      const total = res.total ?? 0
-      setHasMore(page * 50 < total)
-      setPageNum(page)
+      if (seq !== requestSeq.current) return
+      const nextItems = res.items ?? []
+      const nextToken = res.nextPageToken ?? ''
+      setDevices((prev) => (append ? [...prev, ...nextItems] : nextItems))
+      setNextPageToken(nextToken)
+      setHasMore(Boolean(nextToken))
       setSearchKeyword(keyword)
     } catch (error) {
+      if (seq !== requestSeq.current) return
       message.error('加载设备失败')
     } finally {
-      setLoading(false)
+      if (seq === requestSeq.current) {
+        loadingRef.current = false
+        setLoading(false)
+      }
     }
   }
 
   function handleSearch(value: string) {
     if (props.stationId) {
-      void loadDevices(props.stationId, value, 1, false)
+      void loadDevices(props.stationId, value, '', false)
     }
   }
 
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.target as HTMLDivElement
     const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && props.stationId) {
-      void loadDevices(props.stationId, searchKeyword, pageNum + 1, true)
+    if (bottom && hasMore && !loading && !loadingRef.current && props.stationId) {
+      void loadDevices(props.stationId, searchKeyword, nextPageToken, true)
     }
   }
 
+  const linkIdsKey = (props.linkIds ?? []).join(',')
   useEffect(() => {
     if (props.stationId) {
-      void loadDevices(props.stationId, '', 1, false)
+      void loadDevices(props.stationId, '', '', false)
     } else {
+      requestSeq.current++
+      loadingRef.current = false
       setDevices([])
       setSearchKeyword('')
-      setPageNum(1)
+      setNextPageToken('')
       setHasMore(false)
+      setLoading(false)
     }
-  }, [props.stationId, props.linkIds])
+  }, [props.stationId, linkIdsKey])
 
   const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
   const deviceLabel = (value: string | number) => {

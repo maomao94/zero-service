@@ -13,6 +13,34 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+func TestGormLoggerTraceIncludesDriverField(t *testing.T) {
+	var buf bytes.Buffer
+	logx.SetWriter(logx.NewWriter(&buf))
+	defer logx.Reset()
+
+	l := NewGormLogger(LoggerConfig{LogLevel: logger.Info, SlowThreshold: time.Hour}).(*gormLogger).withDriver("postgres")
+	l.Trace(context.Background(), time.Now(), func() (string, int64) {
+		return "select 1", 1
+	}, nil)
+
+	output := buf.String()
+	if !strings.Contains(output, `"driver":"postgres"`) {
+		t.Fatalf("output missing driver field: %s", output)
+	}
+	if !strings.Contains(output, "select 1") {
+		t.Fatalf("output missing sql text: %s", output)
+	}
+
+	buf.Reset()
+	changed := l.LogMode(logger.Info)
+	changed.Trace(context.Background(), time.Now(), func() (string, int64) {
+		return "select 2", 1
+	}, nil)
+	if !strings.Contains(buf.String(), `"driver":"postgres"`) {
+		t.Fatalf("LogMode lost driver field: %s", buf.String())
+	}
+}
+
 func TestGormLoggerTraceSkipsSQLWhenErrorLevelHasNoError(t *testing.T) {
 	l := NewGormLogger(LoggerConfig{LogLevel: logger.Error, SlowThreshold: time.Millisecond})
 	called := false

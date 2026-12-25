@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert } from 'antd'
-import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, Upload as UploadIcon, Download as DownloadIcon, X } from 'lucide-react'
+import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, Upload as UploadIcon, Download as DownloadIcon, KeyRound, X } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
 import { ThemeToggle } from './components/ThemeToggle'
@@ -22,9 +22,11 @@ import { StoragePage } from './pages/Storage'
 import { ServiceManagementPage } from './pages/ServiceManagement'
 import { ImportCenterPage } from './pages/ImportCenter'
 import { DownloadCenterPage } from './pages/DownloadCenter'
+import { OpenGatewayKeysPage } from './pages/OpenGatewayKeys'
+import type { GatewayCredentialsPatch } from './components'
 import { LedgerType } from './types'
 
-type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports' | 'downloads' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'services' | 'sql' | 'dict' | 'commands' | 'businesstypes'
+type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports' | 'downloads' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'services' | 'keys' | 'sql' | 'dict' | 'commands' | 'businesstypes'
 
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
@@ -42,6 +44,7 @@ const NAV_ITEMS = [
   { key: 'stats' as const, label: '统计分析', icon: BarChart3 },
   { key: 'storage' as const, label: '存储运维', icon: Database },
   { key: 'services' as const, label: '服务管理', icon: Container },
+  { key: 'keys' as const, label: '密钥管理', icon: KeyRound },
   { key: 'sql' as const, label: 'SQL 管理器', icon: Terminal },
   { key: 'dict' as const, label: '数据字典', icon: BookOpen },
 ]
@@ -84,21 +87,41 @@ export function App() {
   function handleSaveSettings(newSettings: Settings) {
     saveSettings(newSettings)
     setSettings(newSettings)
+    setErrorMessage('')
     setShowSettings(false)
+  }
+
+  function handleApplyCredentials(patch: GatewayCredentialsPatch) {
+    const next: Settings = {
+      ...settings,
+      baseUrl: patch.baseUrl?.trim() || settings.baseUrl,
+      appId: patch.appId ?? settings.appId,
+      secret: patch.secret ?? settings.secret,
+      signKey: patch.signKey ?? settings.signKey,
+    }
+    saveSettings(next)
+    setSettings(next)
+    setErrorMessage('')
   }
 
   // 增强的错误处理：检测认证错误并自动跳转登录页
   function handleError(message: string) {
-    // 认证相关错误码：100401(未认证)、130101(应用已停用)
-    const authErrorCodes = [100401, 130101]
-    const hasAuthError = authErrorCodes.some(code => message.includes(`[${code}]`))
+    // 仅根据错误码判断，不依赖网关返回的 message 文案。
+    const authErrorCodes = [100110, 100401, 130001, 130002, 130006, 130101]
+    const codeMatch = message.match(/\[(\d+)\]/)
+    const code = codeMatch ? Number(codeMatch[1]) : null
+    const hasAuthError = code !== null && authErrorCodes.includes(code)
 
     if (hasAuthError) {
-      // 认证失败，清除设置并返回登录页
-      const emptySettings: Settings = { baseUrl: '', appId: '', secret: '', signKey: '' }
+      // 保留网关地址，便于在连接页重新填写或签入新凭据。
+      const emptySettings: Settings = { baseUrl: settings.baseUrl, appId: '', secret: '', signKey: '' }
       saveSettings(emptySettings)
       setSettings(emptySettings)
-      setErrorMessage('认证失败或凭据已失效，请重新登录')
+      let reason = '认证失败或凭据已失效，请重新登录'
+      if (code === 130001) reason = '应用不存在或已停用，请确认应用状态后重新登录'
+      else if (code === 130002) reason = '应用密钥无效，请检查或重置应用密钥后重新登录'
+      else if (code === 130006) reason = '签名校验失败，请检查或重新获取签名密钥后重新登录'
+      setErrorMessage(reason)
       setShowSettings(false) // 确保显示登录页而不是设置面板
     } else {
       // 其他业务错误，正常显示
@@ -107,7 +130,13 @@ export function App() {
   }
 
   if (!configured || showSettings) {
-    return <ConnectScreen settings={settings} onSave={handleSaveSettings} />
+    return (
+      <ConnectScreen
+        settings={settings}
+        onSave={handleSaveSettings}
+        initialError={!configured ? errorMessage : undefined}
+      />
+    )
   }
 
   // 页面只渲染一次并保持挂载，切换标签时仅隐藏非激活页面
@@ -242,6 +271,8 @@ export function App() {
         return <StoragePage settings={settings} onError={handleError} active={active} />
       case 'services':
         return <ServiceManagementPage settings={settings} onError={handleError} />
+      case 'keys':
+        return <OpenGatewayKeysPage settings={settings} onApplyCredentials={handleApplyCredentials} />
       case 'dict':
         return <DictionaryPage settings={settings} onError={handleError} />
       case 'commands':

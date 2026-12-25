@@ -2,46 +2,7 @@ package logic
 
 import (
 	"time"
-
-	"zero-service/app/iecscope/iecscope"
 )
-
-// pointRow ListPoints 查询结果。
-//
-// 标签列由落库侧保证非空；数值/设备名称使用 any 承接驱动返回类型与 NULL。
-type pointRow struct {
-	// 子表名，GROUP BY TBNAME 后的点位唯一表标识。
-	TableName string `db:"table_name"`
-	// 点位全局唯一标识。
-	PointID string `db:"point_id"`
-	// 业务站点标识。
-	StationID string `db:"station_id"`
-	// 采集链路标识。
-	LinkID string `db:"link_id"`
-	// 104 公共地址。
-	Coa any `db:"coa"`
-	// 104 信息对象地址。
-	Ioa any `db:"ioa"`
-	// 业务设备标识，未配置时落 __unassigned__。
-	DeviceID string `db:"device_id"`
-	// 业务类型编码，未配置时落 __unassigned__。
-	BusinessType string `db:"business_type"`
-}
-
-// toPointItem 把点位目录行转换为点位元数据。
-func (r pointRow) toPointItem(info pointTypeInfo) *iecscope.PointItem {
-	return &iecscope.PointItem{
-		PointId:      r.PointID,
-		StationId:    r.StationID,
-		LinkId:       r.LinkID,
-		PointType:    info.pointType,
-		ValueType:    info.valueType,
-		Coa:          valueUint32(r.Coa),
-		Ioa:          valueUint32(r.Ioa),
-		DeviceId:     r.DeviceID,
-		BusinessType: r.BusinessType,
-	}
-}
 
 // seriesRow QuerySeries 查询结果，原始点和降采样共用 point_value 别名。
 type seriesRow struct {

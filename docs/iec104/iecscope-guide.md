@@ -44,6 +44,7 @@
 - **目录与规模统计整体返回**：`ListStations`、`ListLinks`、`QueryTypeStats` 是整体聚合结果，一次性返回全部条目，不做分页——聚合维度规模由部署决定（几十到几百），每页重新全量聚合反而导致跨页数据不一致；
 - **计数统计整体返回**：`QueryCountStats` 返回按 `[start_time, end_time]` 补零铺满的完整时间轴，行集由服务端构造，不分页；
 - **关系库常规分页**：`ListPoints`、`ListDevices` 走关系库，使用 `page_num` / `page_size`，响应返回 `total` / `page_num` / `page_size`；`page_num` 从 1 开始；
+- **关系库游标分页**：`ListPointsByCursor`、`ListDevicesByCursor` 筛选口径分别与 `ListPoints`、`ListDevices` 一致，使用 `page_size + page_token + next_page_token`，无全表 COUNT 与深 OFFSET，避免百万级点位/设备表翻页抖动，适合下拉滚动加载；
 - **时序数据游标分页**：`QueryLatest`、`QuerySeries`、`QueryRecords` 使用 `page_size + page_token + next_page_token`，`page_token` 是不透明游标，调用方只负责原样回传，空表示没有更多数据；
 - **点位统计 keyset**：`QueryPointStats` 使用 `page_token`，游标与排序方式绑定，切换排序必须从首页开始；
 - **能效统计有限 offset**：`QueryConsumption` / `QueryAnalogStats` / `QueryPointConsumption` / `QueryPointAnalogStats` 使用有限 offset 游标，排序与分页均下推 TDengine（窗口聚合查询带 ORDER BY 时 LIMIT/OFFSET 全局生效，TDengine 3.3.8.8 实测），Go 侧不做内存排序与切片。
@@ -148,7 +149,8 @@
 | `ListLinks` | 某个站有哪些链路、每台链路点位数 | 链路列表 |
 | `GetStationDetail` | 单站点点位/设备/业务类型绑定计数 | 站点详情 |
 | `GetLinkDetail` | 单链路点位/设备/业务类型绑定计数 | 链路详情 |
-| `ListPoints` | 某个站/链路/设备下的点位映射（关系库口径） | 点位选择、组态、点位管理 |
+| `ListPoints` | 某个站/链路/设备下的点位映射（关系库口径，页码分页） | 点位管理、导出筛选 |
+| `ListPointsByCursor` | 同上筛选口径，按 `(station, link_key, coa, ioa, business_type, id)` 游标分页 | 点位下拉、滚动加载 |
 | `CreatePointMapping` / `UpdatePointMapping` | 创建 / 编辑点位映射（代理 ieccaller 并同步已落库子表标签） | 点位管理、点位新增/编辑 |
 | `BindDevicePoints` / `UnbindDevicePoints` | 批量绑定 / 解绑点位所属设备（并同步标签） | 设备管理、批量绑定 |
 | `BindBusinessTypePoints` / `UnbindBusinessTypePoints` | 批量绑定 / 解绑点位所属业务类型（并同步标签） | 业务类型管理、批量绑定 |
@@ -166,7 +168,8 @@
 | `QueryRaw` | 自定义只读 SQL（仅内部） | 运维排查、临时分析 |
 | `GetDataDictionary` | 点位类型/ASDU/品质/状态/命令等固定枚举 | 前端下拉、指令展示、枚举翻译 |
 | `ListBusinessTypes` | 业务类型字典（来自关系库） | 业务类型下拉 |
-| `ListDevices` | 设备下拉与设备管理分页，按设备表分页并回填关联点位数 | 设备筛选、分项计量 |
+| `ListDevices` | 设备下拉与设备管理分页（页码分页），按设备表分页并回填关联点位数 | 设备管理、导出筛选 |
+| `ListDevicesByCursor` | 同上筛选口径，按 `(station, device_id)` 游标分页 | 设备下拉、滚动加载 |
 | `CreateImportTask` | 创建设备表/点表台账异步导入任务（下载地址支持网关与 OSS） | 导入中心 |
 | `ListImportTasks` | 分页查询导入任务状态、统计与失败原因 | 导入中心 |
 | `StopImportTask` | 停止正在执行的导入任务（跨实例 MQTT 广播按 taskId 路由） | 导入中心 |
@@ -386,6 +389,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 - `point_id` 必填非空（NOT NULL），由 `link_id + coa + ioa` 推导，格式 `<linkId>_<coa>_<ioa>`；
 - 列表按 `station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC` 排序，与点表台账导出顺序保持一致；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
+- 点位下拉等需要连续加载的场景使用 `ListPointsByCursor`：筛选参数与 `ListPoints` 相同，去掉 `page_num`，改为 `page_token`，响应只返回 `items` 与 `next_page_token`（不返回 `total`）。排序与 `ListPoints` 一致，按 `(station, link_key, coa, ioa, business_type, id)` keyset 翻页；`QueryLatest` 复用同一套关系库点位游标与排序实现。
 
 **SQL（关系库）**
 
@@ -454,9 +458,29 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 {"scope": {"stationId": "330KV", "linkIds": ["h22msa3mecrphqy0nhjmcms"]}, "pointType": 7}
 ```
 
-**SQL**
+**取数流程与 SQL**
 
-按点位集合或站点/链路范围，取每个点位最新一行：
+`QueryLatest` 分两段执行：
+
+1. 先从关系库 `iec_device_point_mapping` 按 `(station, link_key, coa, ioa, business_type, id)` 自然顺序游标分页定位当页点位（过滤条件与 `ListPoints` 同口径，额外限定 `point_type`），避免在 TDengine 超表上按子表 tag 枚举全量点位；该排序与游标实现与 `ListPointsByCursor` 复用同一套代码；
+2. 再用当页点位 ID 一次批量查询 TDengine 最新记录，点位/设备名称直接取映射行与预加载设备，无需额外名称查询。
+
+关系库目录分页 SQL：
+
+```sql
+SELECT *
+FROM iec_device_point_mapping
+WHERE is_deleted = 0
+  AND point_type = 7
+  AND station = '330KV'
+  AND (station, link_key, coa, ioa, business_type, id) > (?, ?, ?, ?, ?, ?)
+ORDER BY station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC
+LIMIT 51;                       -- page_size + 1，用于判断是否有下一页
+```
+
+游标为上一页最后一条记录的 `(station, link_key, coa, ioa, business_type, id)` 六列元组；首页省略元组比较条件。`id` 为主键，作为最后兜底键保证多列排序翻页不重复、不遗漏。
+
+时序库按点位集合取每个点位最新一行：
 
 ```sql
 SELECT TBNAME            AS table_name,
@@ -487,6 +511,8 @@ PARTITION BY TBNAME;
 
 `body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`qdpDesc`/`nva` 等展示型派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
 `LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。位串解析列（`bsi`、`st`/`cd`、`gs/sl1/sl2/sl3/sie/srd/res1/res2`、`gc/cl1/cl2/cl3/res1/res2/res3/res4`）也随普通列一并返回，列值为空时查询层回退 `body_raw`。
+
+> 点位目录以关系库映射表为准：关系库有映射但时序库尚无数据/子表的点位会被跳过，不阻塞本页返回；只在时序库存在 tag 但关系库没有映射的点位不再出现在结果中。`point_type` 按映射表字段过滤，导入台账与首个 ASDU 初始化映射时写入，`0` 表示未指定。
 
 响应中 `items[].point` 与 `items[].record` 都带 `point_name`，由服务按 `point_id` 从关系库映射表回填。
 
@@ -1007,8 +1033,9 @@ INTERVAL(1n);
 ### 10.1 业务类型与设备下拉
 
 - `ListBusinessTypes`：默认返回 `iec_business_type` 启用项，`include_disabled=true` 时包含停用项（`code` / `name` / `sort` / `enabled`），数据量小，不分页。
-- `ListDevices`：设备下拉与设备管理列表共用，设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_num`（从 1 开始）常规分页，响应返回 `total`；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_ids` / `dept_code` / `point_ids` / `device_ids`（最多 100 个）可选过滤。
-- 设备数据来自独立设备表 `iec_device` 分页查询，不返回全量设备；`device_ids` 按设备 ID 多选过滤；`link_ids` / `point_ids` 通过 `EXISTS` 子查询关联点位映射表过滤，关联点位数再从映射表聚合回填。前端下拉应传 `keyword` 缩小范围，并按 `page_num` 继续加载；设备管理页使用同一接口做服务端分页与组合筛选。
+- `ListDevices`：设备管理与筛选下拉的常规页码分页，设备数量可能达到百万级，必须分页。使用 `page_size`（默认 50，最大 200）+ `page_num`（从 1 开始）常规分页，响应返回 `total`；`keyword` 支持按设备 ID / 名称模糊搜索，`station_id` / `link_ids` / `dept_code` / `point_ids` / `device_ids`（最多 100 个）可选过滤。
+- `ListDevicesByCursor`：筛选口径与 `ListDevices` 一致，按 `(station, device_id)` keyset 游标分页，使用 `page_size`（默认 50，最大 200）+ `page_token`（首页为空）+ `next_page_token`（为空表示没有更多）。执行时不跑全表 COUNT、不做深 OFFSET；设备下拉组件统一使用该游标接口滚动加载，`ListDevices` 保留给设备管理页常规分页。
+- 设备数据来自独立设备表 `iec_device` 分页查询，不返回全量设备；`device_ids` 按设备 ID 多选过滤；`link_ids` / `point_ids` 通过 `EXISTS` 子查询关联点位映射表过滤，关联点位数再从映射表聚合回填。
 
 ### 10.2 存储容量与运维指标接口
 
@@ -1154,6 +1181,7 @@ INTERVAL(1n);
 ## 12. 性能与限制
 
 - `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 12 张表，整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；`ListStations` / `ListLinks` 已改为关系库元数据口径，不再查询时序库；
+- `QueryLatest` 点位目录已改为关系库 `iec_device_point_mapping` 按 `(station, link_key, coa, ioa, point_id)` 多列游标分页（返回顺序与台账自然顺序一致），再按当页 `point_id IN (...) + LAST_ROW + PARTITION BY TBNAME` 批量查时序库；不再对超表做全量 tag 投影扫描，单页耗时不再随 TDengine 子表数量线性增长；
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
 - **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/链路过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；

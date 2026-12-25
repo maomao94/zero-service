@@ -2550,3 +2550,9 @@ html body .ant-table-wrapper .ant-table-cell {
   color: var(--danger);
   font-size: 12px;
 }
+
+
+/* 密钥管理确认弹窗挂载到抽屉内容区时，相对抽屉卡片居中而不是相对整个视口。 */
+.ant-drawer-content-wrapper .ant-modal-wrap {
+  position: absolute;
+}

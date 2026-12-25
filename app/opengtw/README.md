@@ -62,6 +62,10 @@ POST /open-admin/v1/app/sign-key/reveal  查看当前 signKey（受配置开关�
 
 管理面使用 JWT，默认密钥与 `gtw` / `livegtw` 一致。JWT 失败同样返回 `HTTP 200 + {"code":100110,"msg":"未认证"}`。nginx 默认不转发 `/open-admin/`。
 
+密钥状态：`status=1` 为当前生效记录（`expire_at=NULL`，不过期）；重置后旧记录变为 `status=2` 并保留 24 小时；超过 `expire_at` 的旧记录在凭据刷新时标记为 `status=3`（已失效）。
+
+`web/iecscope` 也提供仅限内网运维的密钥管理入口（连接页抽屉与侧边栏页面），在浏览器直连本管理面完成应用签发、启停、签名开关、密钥重置与 signKey 查看；不得将前端直连管理面暴露到公网。
+
 ## 鉴权
 
 ```http

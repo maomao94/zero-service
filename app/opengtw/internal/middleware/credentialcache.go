@@ -98,6 +98,9 @@ func (c *CredentialCache) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if _, err := c.secretStore.MarkExpired(ctx, c.now()); err != nil {
+		return err
+	}
 	secrets, err := c.secretStore.ListUsable(ctx, c.now())
 	if err != nil {
 		return err

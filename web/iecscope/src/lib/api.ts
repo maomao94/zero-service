@@ -10,7 +10,8 @@ export interface Settings {
 export class ApiError extends Error {
   code: number
   constructor(code: number, message: string) {
-    super(message)
+    // 错误分支统一按 [code] 识别，message 只作为展示文案，不参与逻辑判断。
+    super(message ? `[${code}] ${message}` : `[${code}]`)
     this.name = 'ApiError'
     this.code = code
   }
@@ -209,9 +210,6 @@ export function triggerFileDownload(url: string, fileName?: string) {
 }
 
 export function describeError(error: unknown): string {
-  if (error instanceof ApiError) {
-    return `[${error.code}] ${error.message}`
-  }
   if (error instanceof Error) {
     return error.message
   }

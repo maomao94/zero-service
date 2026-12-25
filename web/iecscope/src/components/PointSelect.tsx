@@ -1,5 +1,5 @@
 import { Select, Segmented, Tag, message } from 'antd'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { displayUnassigned } from '../lib/format'
@@ -44,28 +44,38 @@ export function PointSelect(props: PointSelectProps) {
   const [searchKeyword, setSearchKeyword] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [matchMode, setMatchMode] = useState<MatchMode>('fuzzy')
-  const [pageNum, setPageNum] = useState(1)
+  const [nextPageToken, setNextPageToken] = useState('')
   const [hasMore, setHasMore] = useState(false)
+  const requestSeq = useRef(0)
+  const loadingRef = useRef(false)
 
-  async function loadPoints(station: string, keyword: string = '', page: number = 1, append: boolean = false, mode: MatchMode = matchMode) {
+  async function loadPoints(station: string, keyword: string = '', token: string = '', append: boolean = false, mode: MatchMode = matchMode) {
+    const seq = ++requestSeq.current
     if (!station) {
+      loadingRef.current = false
       setPoints([])
+      setHasMore(false)
+      setNextPageToken('')
+      setLoading(false)
       return
     }
     const trimmed = keyword.trim()
     const exact = mode === 'exact'
     // 精确模式下只接受完整点位 ID，输入前缀时不请求后端（pointIds 会做格式校验）。
     if (exact && trimmed && !looksLikePointID(trimmed)) {
+      loadingRef.current = false
       setPoints([])
       setHasMore(false)
-      setPageNum(1)
+      setNextPageToken('')
+      setLoading(false)
       return
     }
+    loadingRef.current = true
     setLoading(true)
     try {
-      const res = await invoke<{ items: PointMappingItem[]; total: number }>(
+      const res = await invoke<{ items?: PointMappingItem[]; nextPageToken?: string }>(
         props.settings,
-        'iecscope.listPoints',
+        'iecscope.listPointsByCursor',
         {
           stationId: station,
           linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
@@ -75,61 +85,67 @@ export function PointSelect(props: PointSelectProps) {
           keyword: !exact && trimmed ? trimmed : undefined,
           pointIds: exact && trimmed ? [trimmed] : undefined,
           pageSize: 50,
-          pageNum: page,
+          pageToken: token || undefined,
         }
       )
-      if (append) {
-        setPoints([...points, ...(res.items ?? [])])
-      } else {
-        setPoints(res.items ?? [])
-      }
-      const total = res.total ?? 0
-      setHasMore(page * 50 < total)
-      setPageNum(page)
+      if (seq !== requestSeq.current) return
+      const nextItems = res.items ?? []
+      const nextToken = res.nextPageToken ?? ''
+      setPoints((prev) => (append ? [...prev, ...nextItems] : nextItems))
+      setNextPageToken(nextToken)
+      setHasMore(Boolean(nextToken))
       setSearchKeyword(trimmed)
     } catch (error) {
+      if (seq !== requestSeq.current) return
       message.error('加载点位失败')
     } finally {
-      setLoading(false)
+      if (seq === requestSeq.current) {
+        loadingRef.current = false
+        setLoading(false)
+      }
     }
   }
 
   function handleSearch(value: string) {
     setSearchInput(value)
     if (props.stationId) {
-      void loadPoints(props.stationId, value, 1, false)
+      void loadPoints(props.stationId, value, '', false)
     }
   }
 
   function switchMatchMode(mode: MatchMode) {
     setMatchMode(mode)
     if (props.stationId) {
-      void loadPoints(props.stationId, searchInput, 1, false, mode)
+      void loadPoints(props.stationId, searchInput, '', false, mode)
     }
   }
 
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.target as HTMLDivElement
     const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && props.stationId) {
-      void loadPoints(props.stationId, searchKeyword, pageNum + 1, true)
+    if (bottom && hasMore && !loading && !loadingRef.current && props.stationId) {
+      void loadPoints(props.stationId, searchKeyword, nextPageToken, true, matchMode)
     }
   }
 
   // 数组 props 放进依赖会因每次渲染的新引用导致重复请求，这里用拼接后的字符串做稳定依赖。
   const linkIdsKey = (props.linkIds ?? []).join(',')
   const pointTypesKey = (props.pointTypes ?? []).join(',')
+  const deviceIdsKey = (props.deviceIds ?? []).join(',')
   useEffect(() => {
     if (props.stationId) {
-      void loadPoints(props.stationId, '', 1, false)
+      void loadPoints(props.stationId, '', '', false)
     } else {
+      requestSeq.current++
+      loadingRef.current = false
       setPoints([])
       setSearchKeyword('')
       setSearchInput('')
-      setPageNum(1)
+      setNextPageToken('')
       setHasMore(false)
+      setLoading(false)
     }
-  }, [props.stationId, linkIdsKey, props.deviceIds, props.businessType, pointTypesKey])
+  }, [props.stationId, linkIdsKey, deviceIdsKey, props.businessType, pointTypesKey])
 
   // tags 模式允许手动输入完整点位 ID；搜索关键字不能作为点位值写入，
   // 否则筛选条件里会出现 "2001" 这类非法标签。

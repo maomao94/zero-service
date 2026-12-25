@@ -164,6 +164,183 @@ func TestFindPageOrdersByExportOrder(t *testing.T) {
 	}
 }
 
+func TestListPointMappingsByCursorOrdersAndFilters(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	inputs := []IecDevicePointMapping{
+		{Station: "S1", LinkKey: "link-a", Coa: 1, Ioa: 1, PointType: 7, DeviceId: "D1", BusinessType: "telemetry"},
+		{Station: "S1", LinkKey: "link-a", Coa: 1, Ioa: 2, PointType: 7, DeviceId: "D1", BusinessType: "telemetry"},
+		{Station: "S1", LinkKey: "link-a", Coa: 1, Ioa: 3, PointType: 7, DeviceId: "D1", BusinessType: "telemetry"},
+		{Station: "S1", LinkKey: "link-a", Coa: 1, Ioa: 4, PointType: 7, DeviceId: "D2", BusinessType: "telesignal"},
+		{Station: "S1", LinkKey: "link-b", Coa: 1, Ioa: 1, PointType: 1, DeviceId: "D1", BusinessType: "telemetry"},
+		{Station: "S2", LinkKey: "link-c", Coa: 1, Ioa: 1, PointType: 7, DeviceId: "D1", BusinessType: "telemetry"},
+	}
+	for i := range inputs {
+		if _, err := store.Create(ctx, &inputs[i]); err != nil {
+			t.Fatalf("create mapping %d: %v", i, err)
+		}
+	}
+
+	filter := DevicePointMappingFilter{
+		Station:       "S1",
+		PointTypes:    []int{7},
+		BusinessTypes: []string{"telemetry"},
+	}
+
+	first, token1, err := store.ListPointMappingsByCursor(ctx, filter, 2, nil, "t:")
+	if err != nil {
+		t.Fatalf("first page: %v", err)
+	}
+	if token1 == "" {
+		t.Fatal("first page nextPageToken empty, want more")
+	}
+	if len(first) != 2 {
+		t.Fatalf("first page len = %d, want 2", len(first))
+	}
+	if first[0].PointId >= first[1].PointId {
+		t.Fatalf("point ids not ascending: %s >= %s", first[0].PointId, first[1].PointId)
+	}
+	for i := range first {
+		if first[i].Station != "S1" || first[i].PointType != 7 || first[i].BusinessType != "telemetry" {
+			t.Fatalf("first page row[%d] = %+v, filter mismatch", i, first[i])
+		}
+	}
+
+	decodedCursor, err := DecodePointPageCursor(token1, "t:")
+	if err != nil {
+		t.Fatalf("decodePointPageCursor: %v", err)
+	}
+	second, token2, err := store.ListPointMappingsByCursor(ctx, filter, 2, decodedCursor, "t:")
+	if err != nil {
+		t.Fatalf("second page: %v", err)
+	}
+	if token2 != "" {
+		t.Fatalf("second page nextPageToken = %q, want empty", token2)
+	}
+	if len(second) != 1 {
+		t.Fatalf("second page len = %d, want 1", len(second))
+	}
+	if second[0].PointId <= first[1].PointId {
+		t.Fatalf("cursor not applied: %s <= %s", second[0].PointId, first[1].PointId)
+	}
+
+	third, _, err := store.ListPointMappingsByCursor(ctx, filter, 2, pointMappingCursorOf(second[0]), "t:")
+	if err != nil {
+		t.Fatalf("third page: %v", err)
+	}
+	if len(third) != 0 {
+		t.Fatalf("third page len = %d, want 0", len(third))
+	}
+
+	byLink, _, err := store.ListPointMappingsByCursor(ctx, DevicePointMappingFilter{
+		LinkIds:       []string{first[0].LinkId},
+		DeviceIds:     []string{"D1"},
+		BusinessTypes: []string{"telemetry"},
+		PointTypes:    []int{7},
+	}, 10, nil, "t:")
+	if err != nil {
+		t.Fatalf("filter by link/device: %v", err)
+	}
+	if len(byLink) != 3 {
+		t.Fatalf("filter by link/device len = %d, want 3", len(byLink))
+	}
+
+	byPoint, _, err := store.ListPointMappingsByCursor(ctx, DevicePointMappingFilter{
+		PointIds:   []string{second[0].PointId},
+		PointTypes: []int{7},
+	}, 10, nil, "t:")
+	if err != nil {
+		t.Fatalf("filter by point: %v", err)
+	}
+	if len(byPoint) != 1 || byPoint[0].PointId != second[0].PointId {
+		t.Fatalf("filter by point = %+v, want %s", byPoint, second[0].PointId)
+	}
+
+	if _, _, err := store.ListPointMappingsByCursor(ctx, filter, 0, nil, "t:"); err == nil {
+		t.Fatal("pageSize=0 should fail")
+	}
+	if _, err := DecodePointPageCursor(token1, "wrong:"); err == nil {
+		t.Fatal("wrong cursor prefix should fail")
+	}
+}
+
+func pointMappingCursorOf(row IecDevicePointMapping) *PointPageCursor {
+	return &PointPageCursor{
+		Station:      row.Station,
+		LinkKey:      row.LinkKey,
+		Coa:          row.Coa,
+		Ioa:          row.Ioa,
+		BusinessType: row.BusinessType,
+		Id:           row.Id,
+	}
+}
+
+func TestListPointMappingsByCursorNaturalOrder(t *testing.T) {
+	store := newPointMappingTestStore(t)
+	ctx := context.Background()
+
+	inputs := []IecDevicePointMapping{
+		{Station: "S2", LinkKey: "link-a", Coa: 1, Ioa: 1, PointType: 7},
+		{Station: "S1", LinkKey: "link-b", Coa: 1, Ioa: 1, PointType: 7},
+		{Station: "S1", LinkKey: "link-a", Coa: 2, Ioa: 9, PointType: 7},
+		{Station: "S1", LinkKey: "link-a", Coa: 1, Ioa: 8, PointType: 7},
+		{Station: "S1", LinkKey: "link-a", Coa: 1, Ioa: 2, PointType: 7},
+	}
+	for i := range inputs {
+		if _, err := store.Create(ctx, &inputs[i]); err != nil {
+			t.Fatalf("create mapping %d: %v", i, err)
+		}
+	}
+
+	type wantKey struct {
+		station string
+		linkKey string
+		coa     int
+		ioa     int
+	}
+	want := []wantKey{
+		{"S1", "link-a", 1, 2},
+		{"S1", "link-a", 1, 8},
+		{"S1", "link-a", 2, 9},
+		{"S1", "link-b", 1, 1},
+		{"S2", "link-a", 1, 1},
+	}
+
+	var got []IecDevicePointMapping
+	var cursor *PointPageCursor
+	for page := 0; page < 4; page++ {
+		rows, nextToken, err := store.ListPointMappingsByCursor(ctx, DevicePointMappingFilter{
+			PointTypes: []int{7},
+		}, 2, cursor, "t:")
+		if err != nil {
+			t.Fatalf("page %d: %v", page, err)
+		}
+		if len(rows) == 0 {
+			break
+		}
+		got = append(got, rows...)
+		if nextToken == "" {
+			break
+		}
+		cursor, err = DecodePointPageCursor(nextToken, "t:")
+		if err != nil {
+			t.Fatalf("page %d decode token: %v", page, err)
+		}
+	}
+	if len(got) != len(want) {
+		t.Fatalf("rows len = %d, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i].Station != want[i].station || got[i].LinkKey != want[i].linkKey ||
+			got[i].Coa != want[i].coa || got[i].Ioa != want[i].ioa {
+			t.Fatalf("row[%d] = (%s,%s,%d,%d), want (%s,%s,%d,%d)", i,
+				got[i].Station, got[i].LinkKey, got[i].Coa, got[i].Ioa,
+				want[i].station, want[i].linkKey, want[i].coa, want[i].ioa)
+		}
+	}
+}
+
 func TestFindPageFiltersPointTypes(t *testing.T) {
 	store := newPointMappingTestStore(t)
 	ctx := context.Background()

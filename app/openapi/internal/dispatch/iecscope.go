@@ -10,6 +10,7 @@ const (
 	MethodIecScopeGetStationDetail         = "iecscope.getStationDetail"
 	MethodIecScopeGetLinkDetail            = "iecscope.getLinkDetail"
 	MethodIecScopeListPoints               = "iecscope.listPoints"
+	MethodIecScopeListPointsByCursor       = "iecscope.listPointsByCursor"
 	MethodIecScopeCreatePointMapping       = "iecscope.createPointMapping"
 	MethodIecScopeUpdatePointMapping       = "iecscope.updatePointMapping"
 	MethodIecScopeBindDevicePoints         = "iecscope.bindDevicePoints"
@@ -30,6 +31,7 @@ const (
 	MethodIecScopeGetDataDictionary        = "iecscope.getDataDictionary"
 	MethodIecScopeListBusinessTypes        = "iecscope.listBusinessTypes"
 	MethodIecScopeListDevices              = "iecscope.listDevices"
+	MethodIecScopeListDevicesByCursor      = "iecscope.listDevicesByCursor"
 	MethodIecScopeCreateImportTask         = "iecscope.createImportTask"
 	MethodIecScopeListImportTasks          = "iecscope.listImportTasks"
 	MethodIecScopeStopImportTask           = "iecscope.stopImportTask"
@@ -61,6 +63,7 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeGetStationDetail:         relay(client.GetStationDetail),
 		MethodIecScopeGetLinkDetail:            relay(client.GetLinkDetail),
 		MethodIecScopeListPoints:               relay(client.ListPoints),
+		MethodIecScopeListPointsByCursor:       relay(client.ListPointsByCursor),
 		MethodIecScopeCreatePointMapping:       relay(client.CreatePointMapping),
 		MethodIecScopeUpdatePointMapping:       relay(client.UpdatePointMapping),
 		MethodIecScopeBindDevicePoints:         relay(client.BindDevicePoints),
@@ -81,6 +84,7 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeGetDataDictionary:        relay(client.GetDataDictionary),
 		MethodIecScopeListBusinessTypes:        relay(client.ListBusinessTypes),
 		MethodIecScopeListDevices:              relay(client.ListDevices),
+		MethodIecScopeListDevicesByCursor:      relay(client.ListDevicesByCursor),
 		MethodIecScopeCreateImportTask:         relay(client.CreateImportTask),
 		MethodIecScopeListImportTasks:          relay(client.ListImportTasks),
 		MethodIecScopeStopImportTask:           relay(client.StopImportTask),
