@@ -42,15 +42,6 @@ func TestNormalizePageSize(t *testing.T) {
 }
 
 func TestTokenRoundTrip(t *testing.T) {
-	token := encodeToken("abc")
-	value, err := decodeToken(token)
-	if err != nil || value != "abc" {
-		t.Fatalf("decodeToken() = %q, %v", value, err)
-	}
-	if _, err := decodeToken("not-base64!"); err == nil {
-		t.Fatal("decodeToken() error = nil for invalid token")
-	}
-
 	timeToken := encodeTimeToken(1700000000000000)
 	micro, err := decodeTimeToken(timeToken)
 	if err != nil || micro != 1700000000000000 {

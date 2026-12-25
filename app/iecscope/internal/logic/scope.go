@@ -425,20 +425,6 @@ func formatSecondTime(value time.Time) string {
 	return carbonx.FormatDateTimeOrEmpty(value)
 }
 
-// encodeToken 把内部游标编码为不透明 pageToken。
-func encodeToken(value string) string {
-	return dbx.EncodeCursor(value)
-}
-
-// decodeToken 解析 pageToken，空 token 返回空串。
-func decodeToken(token string) (string, error) {
-	raw, err := dbx.DecodeCursor(token)
-	if err != nil {
-		return "", errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
-	}
-	return raw, nil
-}
-
 // decodeOffset 解析偏移量 pageToken，空 token 返回 0。
 // 编解码走 dbx 整数游标通用件，解析错误统一映射为 PAGINATION_INVALID。
 // 超过 int32 的偏移量在 32 位平台上会截断成非法值，这里统一按非法游标拒绝。

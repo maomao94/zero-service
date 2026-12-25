@@ -43,12 +43,14 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := decodeToken(in.GetPageToken())
+	cursor, err := decodePointPageCursor(in.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
 
-	points, nextPageToken, err := listPointPage(l.ctx, l.svcCtx.DB, filter, info, pageSize, cursor)
+	// 点位目录来自关系库映射表：先按自然顺序元组游标分页定位当页点位，
+	// 再用 point_id IN 批量回查时序库最新记录，避免扫描超表全部子表 tag。
+	points, nextPageToken, err := listPointPage(l.ctx, l.svcCtx.DevicePointMappingStore, filter, info, pageSize, cursor)
 	if err != nil {
 		return nil, dbError(err)
 	}
@@ -109,9 +111,9 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 		if !found {
 			continue // 跳过时序库中无数据的点位
 		}
-		// 设备名称按记录 tag 中的 (station, device_id) 回填，保证与 DeviceId 同源；
+		// 点位元数据和设备名称统一按关系库点位映射口径回填，保证与 DeviceId 同源；
 		// 点位名称只存关系库，按 point_id 回填。
-		key := model.DeviceKey{Station: record.GetStationId(), DeviceId: record.GetDeviceId()}
+		key := model.DeviceKey{Station: point.GetStationId(), DeviceId: point.GetDeviceId()}
 		if device, ok := devices[key]; ok {
 			point.DeviceName = device.DeviceName
 			record.DeviceName = device.DeviceName
