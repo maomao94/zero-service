@@ -11,7 +11,7 @@ require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/aliyun/aliyun-oss-go-sdk v3.0.2+incompatible
 	github.com/benbjohnson/clock v1.3.5
-	github.com/brianvoe/gofakeit/v7 v7.20.1
+	github.com/brianvoe/gofakeit/v7 v7.20.3
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
@@ -37,10 +37,10 @@ require (
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/glebarez/go-sqlite v1.23.0
 	github.com/glebarez/sqlite v1.11.0
-	github.com/go-openapi/swag/pools v0.29.2
+	github.com/go-openapi/swag/pools v0.31.0
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/go-sql-driver/mysql v1.11.0
-	github.com/godoes/gorm-dameng v0.7.2
+	github.com/godoes/gorm-dameng v0.8.0
 	github.com/godoes/gorm-kingbase v1.11.1
 	github.com/golang-jwt/jwt/v4 v4.5.2
 	github.com/google/uuid v1.6.0
