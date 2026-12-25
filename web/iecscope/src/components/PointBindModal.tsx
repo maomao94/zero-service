@@ -13,7 +13,7 @@ import {
   Typography,
   message,
 } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import { ReloadOutlined, TagsOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -32,6 +32,7 @@ import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { EllipsisText } from './EllipsisText'
 import { ResizableTable } from './ResizableTable'
 import { LinkSelect } from './LinkSelect'
+import { PointSubtableModal } from './PointSubtableModal'
 import { PointTypeMultiSelect } from './PointTypeSelect'
 
 interface Props {
@@ -74,6 +75,7 @@ export function PointBindModal(props: Props) {
   const [selected, setSelected] = useState<Map<string, PointMappingItem>>(new Map())
   const [selectedOpen, setSelectedOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [subtableRecord, setSubtableRecord] = useState<PointMappingItem | null>(null)
   const requestSeq = useRef(0)
 
   // 设备绑定锁定设备所属场站；业务类型绑定锁定抽屉已选场站，均禁止跨场站。
@@ -93,6 +95,7 @@ export function PointBindModal(props: Props) {
     setPageSize(20)
     setSelected(new Map())
     setSelectedOpen(false)
+    setSubtableRecord(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, targetKey])
 
@@ -300,6 +303,23 @@ export function PointBindModal(props: Props) {
       width: 210,
       render: (_, record) => renderBindingStatus(record),
     },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 72,
+      align: 'center',
+      render: (_, record) => (
+        <Tooltip title="子表结构与标签">
+          <Button
+            type="text"
+            size="small"
+            aria-label="子表结构与标签"
+            icon={<TagsOutlined />}
+            onClick={() => setSubtableRecord(record)}
+          />
+        </Tooltip>
+      ),
+    },
   ]
 
   const targetTitle = !target
@@ -309,14 +329,15 @@ export function PointBindModal(props: Props) {
       : `绑定点位 — ${target.name || target.code}（${target.code}）`
 
   return (
-    <Modal
-      title={targetTitle}
-      open={open}
-      onCancel={props.onClose}
-      maskClosable={false}
-      width={1040}
-      style={{ top: 32 }}
-      footer={
+    <>
+      <Modal
+        title={targetTitle}
+        open={open}
+        onCancel={props.onClose}
+        maskClosable={false}
+        width={1040}
+        style={{ top: 32 }}
+        footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <Space size={4} wrap>
             <span>
@@ -509,7 +530,14 @@ export function PointBindModal(props: Props) {
           scroll={{ y: 320 }}
         />
       </Space>
-    </Modal>
+      </Modal>
+
+      <PointSubtableModal
+        settings={settings}
+        record={subtableRecord}
+        onClose={() => setSubtableRecord(null)}
+      />
+    </>
   )
 }
 
