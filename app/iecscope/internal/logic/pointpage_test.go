@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"zero-service/common/dbx"
 	"zero-service/common/gormx"
 	"zero-service/common/iec104/util"
 	"zero-service/model"
@@ -47,7 +48,7 @@ func TestListPointPageUsesRelationCursor(t *testing.T) {
 	}
 
 	filter := scopeFilter{stationID: "S1", businessTypes: []string{"telemetry"}}
-	first, nextToken, err := listPointPage(ctx, store, filter, info, 1, "")
+	first, nextToken, err := listPointPage(ctx, store, filter, info, 1, nil)
 	if err != nil {
 		t.Fatalf("listPointPage first: %v", err)
 	}
@@ -66,9 +67,13 @@ func TestListPointPageUsesRelationCursor(t *testing.T) {
 		t.Fatalf("first point = %+v, mapping = %+v", got, created[0])
 	}
 
-	cursor, err := decodeToken(nextToken)
+	cursor, err := decodePointPageCursor(nextToken)
 	if err != nil {
-		t.Fatalf("decodeToken: %v", err)
+		t.Fatalf("decodePointPageCursor: %v", err)
+	}
+	if cursor == nil || cursor.Station != "S1" || cursor.LinkKey != "link-1" ||
+		cursor.Coa != 1 || cursor.Ioa != 1 || cursor.PointID != created[0].PointId {
+		t.Fatalf("cursor = %+v, want mapping %+v", cursor, created[0])
 	}
 	second, nextToken2, err := listPointPage(ctx, store, filter, info, 1, cursor)
 	if err != nil {
@@ -89,7 +94,7 @@ func TestListPointPageUsesRelationCursor(t *testing.T) {
 		deviceIDs:     []string{"D1"},
 		businessTypes: []string{"telemetry"},
 	}
-	filtered, _, err := listPointPage(ctx, store, scopeFiltered, info, 10, "")
+	filtered, _, err := listPointPage(ctx, store, scopeFiltered, info, 10, nil)
 	if err != nil {
 		t.Fatalf("listPointPage filtered: %v", err)
 	}
@@ -100,9 +105,9 @@ func TestListPointPageUsesRelationCursor(t *testing.T) {
 	// 点位类型不匹配时直接返回空，不再扫描时序库。
 	otherInfo, err := parsePointType(PointType_POINT_TYPE_DOUBLE_POINT)
 	if err != nil {
-		t.Fatalf("parsePointType single: %v", err)
+		t.Fatalf("parsePointType double: %v", err)
 	}
-	noMatch, nextToken3, err := listPointPage(ctx, store, filter, otherInfo, 10, "")
+	noMatch, nextToken3, err := listPointPage(ctx, store, filter, otherInfo, 10, nil)
 	if err != nil {
 		t.Fatalf("listPointPage other type: %v", err)
 	}
@@ -110,8 +115,17 @@ func TestListPointPageUsesRelationCursor(t *testing.T) {
 		t.Fatalf("other type page = (%+v, %q), want empty", noMatch, nextToken3)
 	}
 
-	if _, _, err := listPointPage(ctx, store, filter, info, 10, "not-a-point-id"); err == nil {
+	if _, err := decodePointPageCursor("not-a-point-id"); err == nil {
 		t.Fatal("invalid cursor should fail")
+	}
+	// 旧版单 point_id 游标不再兼容，必须显式按非法游标拒绝。
+	if _, err := decodePointPageCursor(dbx.EncodeCursor(created[0].PointId)); err == nil {
+		t.Fatal("legacy single point_id token should be rejected")
+	}
+
+	// 空 token 表示首页。
+	if empty, err := decodePointPageCursor(""); err != nil || empty != nil {
+		t.Fatalf("empty token = (%+v, %v), want (nil, nil)", empty, err)
 	}
 }
 

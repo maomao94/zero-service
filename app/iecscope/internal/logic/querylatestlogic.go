@@ -43,12 +43,12 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := decodeToken(in.GetPageToken())
+	cursor, err := decodePointPageCursor(in.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
 
-	// 点位目录来自关系库映射表：先按 point_id 游标分页定位当页点位，
+	// 点位目录来自关系库映射表：先按自然顺序元组游标分页定位当页点位，
 	// 再用 point_id IN 批量回查时序库最新记录，避免扫描超表全部子表 tag。
 	points, nextPageToken, err := listPointPage(l.ctx, l.svcCtx.DevicePointMappingStore, filter, info, pageSize, cursor)
 	if err != nil {

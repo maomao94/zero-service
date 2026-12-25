@@ -392,27 +392,46 @@ func (s *DevicePointMappingStore) FindPage(ctx context.Context, filter DevicePoi
 	return mappings, result.Total, nil
 }
 
-// FindPointPageByCursor 按 point_id 升序游标分页查询点位映射。
+// PointMappingCursor 点位映射按 (station, link_key, coa, ioa, point_id) 升序的 keyset 游标。
+// 对应台账自然顺序，point_id 唯一兜底，保证多列排序翻页不重复不遗漏。
+type PointMappingCursor struct {
+	// Station 上一页最后一条记录的站点标识。
+	Station string
+	// LinkKey 上一页最后一条记录的链路业务键。
+	LinkKey string
+	// Coa 上一页最后一条记录的公共地址。
+	Coa int
+	// Ioa 上一页最后一条记录的信息对象地址。
+	Ioa int
+	// PointId 上一页最后一条记录的点位唯一标识。
+	PointId string
+}
+
+// FindPointPageByCursor 按 (station, link_key, coa, ioa, point_id) 升序游标分页查询点位映射。
 //
 // 供 QueryLatest 等实时快照接口先定位当页点位，再用 point_id 批量回查时序库；
 // 相比扫描 TDengine 超表全部子表 tag，该查询只按关系库索引分页，不随子表规模线性变慢。
+// 排序与台账导出一致，页面按站点、链路、COA、IOA 自然分组；cursor 为 nil 表示首页。
 func (s *DevicePointMappingStore) FindPointPageByCursor(
 	ctx context.Context,
 	filter DevicePointMappingFilter,
-	cursor string,
+	cursor *PointMappingCursor,
 	limit int,
 ) ([]IecDevicePointMapping, error) {
 	if limit <= 0 {
 		return nil, fmt.Errorf("iec_device_point_mapping: limit 必须大于 0")
 	}
 	db := applyPointMappingFilter(s.db.WithContext(ctx).Model(&IecDevicePointMapping{}), filter)
-	if cursor != "" {
-		db = db.Where("point_id > ?", cursor)
+	if cursor != nil {
+		db = db.Where(
+			"(station, link_key, coa, ioa, point_id) > (?, ?, ?, ?, ?)",
+			cursor.Station, cursor.LinkKey, cursor.Coa, cursor.Ioa, cursor.PointId,
+		)
 	}
 	var mappings []IecDevicePointMapping
 	if err := db.
-		Select("point_id", "station", "link_id", "coa", "ioa", "device_id", "business_type", "point_type").
-		Order("point_id ASC").
+		Select("point_id", "station", "link_key", "link_id", "coa", "ioa", "device_id", "business_type", "point_type").
+		Order("station ASC, link_key ASC, coa ASC, ioa ASC, point_id ASC").
 		Limit(limit).
 		Find(&mappings).Error; err != nil {
 		return nil, err
