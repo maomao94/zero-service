@@ -47,10 +47,12 @@ export function PointSelect(props: PointSelectProps) {
   const [nextPageToken, setNextPageToken] = useState('')
   const [hasMore, setHasMore] = useState(false)
   const requestSeq = useRef(0)
+  const loadingRef = useRef(false)
 
   async function loadPoints(station: string, keyword: string = '', token: string = '', append: boolean = false, mode: MatchMode = matchMode) {
     const seq = ++requestSeq.current
     if (!station) {
+      loadingRef.current = false
       setPoints([])
       setHasMore(false)
       setNextPageToken('')
@@ -61,12 +63,14 @@ export function PointSelect(props: PointSelectProps) {
     const exact = mode === 'exact'
     // 精确模式下只接受完整点位 ID，输入前缀时不请求后端（pointIds 会做格式校验）。
     if (exact && trimmed && !looksLikePointID(trimmed)) {
+      loadingRef.current = false
       setPoints([])
       setHasMore(false)
       setNextPageToken('')
       setLoading(false)
       return
     }
+    loadingRef.current = true
     setLoading(true)
     try {
       const res = await invoke<{ items?: PointMappingItem[]; nextPageToken?: string }>(
@@ -95,7 +99,10 @@ export function PointSelect(props: PointSelectProps) {
       if (seq !== requestSeq.current) return
       message.error('加载点位失败')
     } finally {
-      if (seq === requestSeq.current) setLoading(false)
+      if (seq === requestSeq.current) {
+        loadingRef.current = false
+        setLoading(false)
+      }
     }
   }
 
@@ -116,7 +123,7 @@ export function PointSelect(props: PointSelectProps) {
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.target as HTMLDivElement
     const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && props.stationId) {
+    if (bottom && hasMore && !loading && !loadingRef.current && props.stationId) {
       void loadPoints(props.stationId, searchKeyword, nextPageToken, true, matchMode)
     }
   }
@@ -130,6 +137,7 @@ export function PointSelect(props: PointSelectProps) {
       void loadPoints(props.stationId, '', '', false)
     } else {
       requestSeq.current++
+      loadingRef.current = false
       setPoints([])
       setSearchKeyword('')
       setSearchInput('')

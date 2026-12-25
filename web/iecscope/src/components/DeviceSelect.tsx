@@ -26,16 +26,19 @@ export function DeviceSelect(props: DeviceSelectProps) {
   const [nextPageToken, setNextPageToken] = useState('')
   const [hasMore, setHasMore] = useState(false)
   const requestSeq = useRef(0)
+  const loadingRef = useRef(false)
 
   async function loadDevices(station: string, keyword: string = '', token: string = '', append: boolean = false) {
     const seq = ++requestSeq.current
     if (!station) {
+      loadingRef.current = false
       setDevices([])
       setHasMore(false)
       setNextPageToken('')
       setLoading(false)
       return
     }
+    loadingRef.current = true
     setLoading(true)
     try {
       const res = await invoke<{ items?: DeviceItem[]; nextPageToken?: string }>(
@@ -60,7 +63,10 @@ export function DeviceSelect(props: DeviceSelectProps) {
       if (seq !== requestSeq.current) return
       message.error('加载设备失败')
     } finally {
-      if (seq === requestSeq.current) setLoading(false)
+      if (seq === requestSeq.current) {
+        loadingRef.current = false
+        setLoading(false)
+      }
     }
   }
 
@@ -73,7 +79,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.target as HTMLDivElement
     const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && props.stationId) {
+    if (bottom && hasMore && !loading && !loadingRef.current && props.stationId) {
       void loadDevices(props.stationId, searchKeyword, nextPageToken, true)
     }
   }
@@ -84,6 +90,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
       void loadDevices(props.stationId, '', '', false)
     } else {
       requestSeq.current++
+      loadingRef.current = false
       setDevices([])
       setSearchKeyword('')
       setNextPageToken('')
