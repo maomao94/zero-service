@@ -51,48 +51,90 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 	if err != nil {
 		return nil, err
 	}
-
-	// 设备 ID 数组验证（最多 100 个）
-	deviceIds := in.GetDeviceIds()
-	if len(deviceIds) > 100 {
-		return nil, paramInvalid("deviceIds 最多 100 个")
-	}
-	// 点位 ID 数组验证（最多 200 个）
-	pointIds := in.GetPointIds()
-	if len(pointIds) > 200 {
-		return nil, paramInvalid("pointIds 最多 200 个")
-	}
-	// 点位类型多选验证（最多 20 个）
-	if len(in.GetPointTypes()) > 20 {
-		return nil, paramInvalid("pointTypes 最多 20 个")
-	}
-	var pointTypes []int
-	if len(in.GetPointTypes()) > 0 {
-		infos, typeErr := typesFromList(in.GetPointTypes())
-		if typeErr != nil {
-			return nil, typeErr
-		}
-		pointTypes = make([]int, 0, len(infos))
-		for _, info := range infos {
-			pointTypes = append(pointTypes, int(info.pointType))
-		}
-	}
-
-	filter := model.DevicePointMappingFilter{
+	filter, err := parsePointMappingFilter(pointMappingFilterInput{
 		Station:      station,
 		LinkIds:      linkIDs,
-		DeviceId:     strings.TrimSpace(in.GetDeviceId()),
-		BusinessType: strings.TrimSpace(in.GetBusinessType()),
-		Keyword:      strings.TrimSpace(in.GetKeyword()),
-		DeviceIds:    deviceIds,
-		PointIds:     pointIds,
-		PointTypes:   pointTypes,
+		DeviceId:     in.GetDeviceId(),
+		BusinessType: in.GetBusinessType(),
+		Keyword:      in.GetKeyword(),
+		DeviceIds:    in.GetDeviceIds(),
+		PointIds:     in.GetPointIds(),
+		PointTypes:   in.GetPointTypes(),
+	})
+	if err != nil {
+		return nil, err
 	}
 	rows, total, err := l.svcCtx.DevicePointMappingStore.FindPage(l.ctx, filter, int64(pageNum), int64(pageSize))
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询点位映射失败")
 	}
 
+	return &iecscope.ListPointsRes{
+		Items:    buildPointMappingItems(rows),
+		Total:    total,
+		PageNum:  int64(pageNum),
+		PageSize: int64(pageSize),
+	}, nil
+}
+
+// pointMappingFilterInput ListPoints 与 ListPointsByCursor 共用的筛选参数。
+type pointMappingFilterInput struct {
+	Station      string
+	LinkIds      []string
+	DeviceIds    []string
+	PointIds     []string
+	DeviceId     string
+	BusinessType string
+	Keyword      string
+	PointTypes   []PointType
+}
+
+// parsePointMappingFilter 校验并构造点位映射查询筛选条件。
+func parsePointMappingFilter(in pointMappingFilterInput) (model.DevicePointMappingFilter, error) {
+	station := strings.TrimSpace(in.Station)
+	if station != "" && !validStation(station) {
+		return model.DevicePointMappingFilter{}, paramInvalid("stationId 不合法")
+	}
+	linkIDs, err := normalizeLinkIDs(in.LinkIds)
+	if err != nil {
+		return model.DevicePointMappingFilter{}, err
+	}
+	deviceIds := in.DeviceIds
+	if len(deviceIds) > 100 {
+		return model.DevicePointMappingFilter{}, paramInvalid("deviceIds 最多 100 个")
+	}
+	pointIds := in.PointIds
+	if len(pointIds) > 200 {
+		return model.DevicePointMappingFilter{}, paramInvalid("pointIds 最多 200 个")
+	}
+	if len(in.PointTypes) > 20 {
+		return model.DevicePointMappingFilter{}, paramInvalid("pointTypes 最多 20 个")
+	}
+	var pointTypes []int
+	if len(in.PointTypes) > 0 {
+		infos, typeErr := typesFromList(in.PointTypes)
+		if typeErr != nil {
+			return model.DevicePointMappingFilter{}, typeErr
+		}
+		pointTypes = make([]int, 0, len(infos))
+		for _, info := range infos {
+			pointTypes = append(pointTypes, int(info.pointType))
+		}
+	}
+	return model.DevicePointMappingFilter{
+		Station:      station,
+		LinkIds:      linkIDs,
+		DeviceId:     strings.TrimSpace(in.DeviceId),
+		BusinessType: strings.TrimSpace(in.BusinessType),
+		Keyword:      strings.TrimSpace(in.Keyword),
+		DeviceIds:    deviceIds,
+		PointIds:     pointIds,
+		PointTypes:   pointTypes,
+	}, nil
+}
+
+// buildPointMappingItems 把关系库点位映射转换为前端点位映射项。
+func buildPointMappingItems(rows []model.IecDevicePointMapping) []*iecscope.PointMappingItem {
 	items := make([]*iecscope.PointMappingItem, 0, len(rows))
 	for i := range rows {
 		m := &rows[i]
@@ -129,10 +171,62 @@ func (l *ListPointsLogic) ListPoints(in *iecscope.ListPointsReq) (*iecscope.List
 			DeviceType:   deviceType,
 		})
 	}
-	return &iecscope.ListPointsRes{
-		Items:    items,
-		Total:    total,
-		PageNum:  int64(pageNum),
-		PageSize: int64(pageSize),
+	return items
+}
+
+// listPointsByCursorPrefix ListPointsByCursor 点位列表游标前缀。
+const listPointsByCursorPrefix = "pl:"
+
+// ListPointsByCursorLogic 点位管理查询（关系库映射表，游标分页）。
+type ListPointsByCursorLogic struct {
+	ctx    context.Context
+	svcCtx *svc.ServiceContext
+	logx.Logger
+}
+
+// NewListPointsByCursorLogic 创建点位管理游标分页查询。
+func NewListPointsByCursorLogic(ctx context.Context, svcCtx *svc.ServiceContext) *ListPointsByCursorLogic {
+	return &ListPointsByCursorLogic{
+		ctx:    ctx,
+		svcCtx: svcCtx,
+		Logger: logx.WithContext(ctx),
+	}
+}
+
+// ListPointsByCursor 关系库点位映射表游标分页，筛选与排序口径同 ListPoints。
+//
+// 按 (station, link_key, coa, ioa, business_type, id) keyset 翻页，
+// 不执行全表 COUNT 与深 OFFSET，适合下拉滚动加载。
+func (l *ListPointsByCursorLogic) ListPointsByCursor(in *iecscope.ListPointsByCursorReq) (*iecscope.ListPointsByCursorRes, error) {
+	pageSize, err := normalizePageSize(in.GetPageSize(), 50, 200)
+	if err != nil {
+		return nil, err
+	}
+	filter, err := parsePointMappingFilter(pointMappingFilterInput{
+		Station:      in.GetStationId(),
+		LinkIds:      in.GetLinkIds(),
+		DeviceIds:    in.GetDeviceIds(),
+		PointIds:     in.GetPointIds(),
+		DeviceId:     in.GetDeviceId(),
+		BusinessType: in.GetBusinessType(),
+		Keyword:      in.GetKeyword(),
+		PointTypes:   in.GetPointTypes(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	cursor, err := model.DecodePointPageCursor(in.GetPageToken(), listPointsByCursorPrefix)
+	if err != nil {
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
+	}
+	rows, nextPageToken, err := l.svcCtx.DevicePointMappingStore.ListPointMappingsByCursor(
+		l.ctx, filter, pageSize, cursor, listPointsByCursorPrefix,
+	)
+	if err != nil {
+		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_DB, err, "查询点位映射失败")
+	}
+	return &iecscope.ListPointsByCursorRes{
+		Items:         buildPointMappingItems(rows),
+		NextPageToken: nextPageToken,
 	}, nil
 }

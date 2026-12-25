@@ -59,6 +59,12 @@ func (s *IecScopeServer) ListPoints(ctx context.Context, in *iecscope.ListPoints
 	return l.ListPoints(in)
 }
 
+// 点位映射目录（游标分页）：筛选口径与 ListPoints 一致，按 next_page_token 翻页，无深 OFFSET 与全表 COUNT。
+func (s *IecScopeServer) ListPointsByCursor(ctx context.Context, in *iecscope.ListPointsByCursorReq) (*iecscope.ListPointsByCursorRes, error) {
+	l := logic.NewListPointsByCursorLogic(ctx, s.svcCtx)
+	return l.ListPointsByCursor(in)
+}
+
 // 点位维护：创建点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
 func (s *IecScopeServer) CreatePointMapping(ctx context.Context, in *iecscope.CreatePointMappingReq) (*iecscope.CreatePointMappingRes, error) {
 	l := logic.NewCreatePointMappingLogic(ctx, s.svcCtx)
@@ -177,6 +183,12 @@ func (s *IecScopeServer) ListBusinessTypes(ctx context.Context, in *iecscope.Lis
 func (s *IecScopeServer) ListDevices(ctx context.Context, in *iecscope.ListDevicesReq) (*iecscope.ListDevicesRes, error) {
 	l := logic.NewListDevicesLogic(ctx, s.svcCtx)
 	return l.ListDevices(in)
+}
+
+// 设备下拉与设备管理（游标分页）：筛选口径与 ListDevices 一致，按 next_page_token 翻页，无深 OFFSET 与全表 COUNT。
+func (s *IecScopeServer) ListDevicesByCursor(ctx context.Context, in *iecscope.ListDevicesByCursorReq) (*iecscope.ListDevicesByCursorRes, error) {
+	l := logic.NewListDevicesByCursorLogic(ctx, s.svcCtx)
+	return l.ListDevicesByCursor(in)
 }
 
 // 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。

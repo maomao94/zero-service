@@ -135,15 +135,15 @@ Podman 的写操作（`pod.create`、`pod.start/stop/restart/pause/unpause/delet
 
 #### IECScope
 
-共 47 个方法，覆盖大屏概览、动环目录、站点/链路详情、点位映射维护与标签同步、时序查询、统计聚合、字典、存储运维、导入中心与下载中心。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
+共 49 个方法，覆盖大屏概览、动环目录、站点/链路详情、点位映射维护与标签同步、时序查询、统计聚合、字典、存储运维、导入中心与下载中心。字段语义、SQL 与分页规则见 [iecscope 查询与数据分析指南](../iec104/iecscope-guide.md)。
 
 | 分组 | method |
 | --- | --- |
 | 概览与详情 | `iecscope.getDashboardOverview`、`iecscope.getStationDetail`、`iecscope.getLinkDetail` |
-| 目录 | `iecscope.listStations`、`iecscope.listLinks`、`iecscope.listPoints` |
+| 目录 | `iecscope.listStations`、`iecscope.listLinks`、`iecscope.listPoints`、`iecscope.listPointsByCursor` |
 | 数据查询 | `iecscope.queryLatest`、`iecscope.querySeries`、`iecscope.queryRecords`、`iecscope.queryCountStats` |
 | 统计聚合 | `iecscope.queryTypeStats`、`iecscope.queryPointStats`、`iecscope.queryConsumption`、`iecscope.queryPointConsumption`、`iecscope.queryAnalogStats`、`iecscope.queryPointAnalogStats` |
-| 字典与下拉 | `iecscope.getDataDictionary`、`iecscope.listBusinessTypes`、`iecscope.listDevices` |
+| 字典与下拉 | `iecscope.getDataDictionary`、`iecscope.listBusinessTypes`、`iecscope.listDevices`、`iecscope.listDevicesByCursor` |
 | 存储运维 | `iecscope.listTables`、`iecscope.describeTable`、`iecscope.getStorageStats`、`iecscope.listStableStats`、`iecscope.getStableDataMetrics`、`iecscope.getClusterStats`、`iecscope.getWriteStats`、`iecscope.getQueryStats`、`iecscope.listRunningQueries`、`iecscope.listStorageApps`、`iecscope.deletePointSubtable`、`iecscope.clearPointSubtable`、`iecscope.clearStableData`、`iecscope.queryRaw` |
 | 点位标签同步 | `iecscope.syncPointMappingTags`、`iecscope.describePointSubtable` |
 | 点位映射维护 | `iecscope.createPointMapping`、`iecscope.updatePointMapping`、`iecscope.bindDevicePoints`、`iecscope.unbindDevicePoints`、`iecscope.bindBusinessTypePoints`、`iecscope.unbindBusinessTypePoints` |

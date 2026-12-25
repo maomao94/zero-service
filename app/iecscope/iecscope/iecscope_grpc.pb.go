@@ -25,6 +25,7 @@ const (
 	IecScope_GetStationDetail_FullMethodName         = "/iecscope.IecScope/GetStationDetail"
 	IecScope_GetLinkDetail_FullMethodName            = "/iecscope.IecScope/GetLinkDetail"
 	IecScope_ListPoints_FullMethodName               = "/iecscope.IecScope/ListPoints"
+	IecScope_ListPointsByCursor_FullMethodName       = "/iecscope.IecScope/ListPointsByCursor"
 	IecScope_CreatePointMapping_FullMethodName       = "/iecscope.IecScope/CreatePointMapping"
 	IecScope_UpdatePointMapping_FullMethodName       = "/iecscope.IecScope/UpdatePointMapping"
 	IecScope_BindDevicePoints_FullMethodName         = "/iecscope.IecScope/BindDevicePoints"
@@ -45,6 +46,7 @@ const (
 	IecScope_GetDataDictionary_FullMethodName        = "/iecscope.IecScope/GetDataDictionary"
 	IecScope_ListBusinessTypes_FullMethodName        = "/iecscope.IecScope/ListBusinessTypes"
 	IecScope_ListDevices_FullMethodName              = "/iecscope.IecScope/ListDevices"
+	IecScope_ListDevicesByCursor_FullMethodName      = "/iecscope.IecScope/ListDevicesByCursor"
 	IecScope_CreateImportTask_FullMethodName         = "/iecscope.IecScope/CreateImportTask"
 	IecScope_ListImportTasks_FullMethodName          = "/iecscope.IecScope/ListImportTasks"
 	IecScope_StopImportTask_FullMethodName           = "/iecscope.IecScope/StopImportTask"
@@ -100,6 +102,8 @@ type IecScopeClient interface {
 	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(ctx context.Context, in *ListPointsReq, opts ...grpc.CallOption) (*ListPointsRes, error)
+	// 点位映射目录（游标分页）：筛选口径与 ListPoints 一致，按 next_page_token 翻页，无深 OFFSET 与全表 COUNT。
+	ListPointsByCursor(ctx context.Context, in *ListPointsByCursorReq, opts ...grpc.CallOption) (*ListPointsByCursorRes, error)
 	// 点位维护：创建点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
 	CreatePointMapping(ctx context.Context, in *CreatePointMappingReq, opts ...grpc.CallOption) (*CreatePointMappingRes, error)
 	// 点位维护：编辑点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
@@ -146,6 +150,8 @@ type IecScopeClient interface {
 	ListBusinessTypes(ctx context.Context, in *ListBusinessTypesReq, opts ...grpc.CallOption) (*ListBusinessTypesRes, error)
 	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位、设备 ID 与关键字筛选。
 	ListDevices(ctx context.Context, in *ListDevicesReq, opts ...grpc.CallOption) (*ListDevicesRes, error)
+	// 设备下拉与设备管理（游标分页）：筛选口径与 ListDevices 一致，按 next_page_token 翻页，无深 OFFSET 与全表 COUNT。
+	ListDevicesByCursor(ctx context.Context, in *ListDevicesByCursorReq, opts ...grpc.CallOption) (*ListDevicesByCursorRes, error)
 	// 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
 	CreateImportTask(ctx context.Context, in *CreateImportTaskReq, opts ...grpc.CallOption) (*CreateImportTaskRes, error)
 	// 导入中心：分页查询台账导入任务状态与导入结果。
@@ -269,6 +275,16 @@ func (c *iecScopeClient) ListPoints(ctx context.Context, in *ListPointsReq, opts
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListPointsRes)
 	err := c.cc.Invoke(ctx, IecScope_ListPoints_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListPointsByCursor(ctx context.Context, in *ListPointsByCursorReq, opts ...grpc.CallOption) (*ListPointsByCursorRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListPointsByCursorRes)
+	err := c.cc.Invoke(ctx, IecScope_ListPointsByCursor_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -469,6 +485,16 @@ func (c *iecScopeClient) ListDevices(ctx context.Context, in *ListDevicesReq, op
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListDevicesRes)
 	err := c.cc.Invoke(ctx, IecScope_ListDevices_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListDevicesByCursor(ctx context.Context, in *ListDevicesByCursorReq, opts ...grpc.CallOption) (*ListDevicesByCursorRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListDevicesByCursorRes)
+	err := c.cc.Invoke(ctx, IecScope_ListDevicesByCursor_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -717,6 +743,8 @@ type IecScopeServer interface {
 	// 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
 	// 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
 	ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error)
+	// 点位映射目录（游标分页）：筛选口径与 ListPoints 一致，按 next_page_token 翻页，无深 OFFSET 与全表 COUNT。
+	ListPointsByCursor(context.Context, *ListPointsByCursorReq) (*ListPointsByCursorRes, error)
 	// 点位维护：创建点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
 	CreatePointMapping(context.Context, *CreatePointMappingReq) (*CreatePointMappingRes, error)
 	// 点位维护：编辑点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
@@ -763,6 +791,8 @@ type IecScopeServer interface {
 	ListBusinessTypes(context.Context, *ListBusinessTypesReq) (*ListBusinessTypesRes, error)
 	// 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位、设备 ID 与关键字筛选。
 	ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error)
+	// 设备下拉与设备管理（游标分页）：筛选口径与 ListDevices 一致，按 next_page_token 翻页，无深 OFFSET 与全表 COUNT。
+	ListDevicesByCursor(context.Context, *ListDevicesByCursorReq) (*ListDevicesByCursorRes, error)
 	// 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
 	CreateImportTask(context.Context, *CreateImportTaskReq) (*CreateImportTaskRes, error)
 	// 导入中心：分页查询台账导入任务状态与导入结果。
@@ -850,6 +880,9 @@ func (UnimplementedIecScopeServer) GetLinkDetail(context.Context, *GetLinkDetail
 func (UnimplementedIecScopeServer) ListPoints(context.Context, *ListPointsReq) (*ListPointsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListPoints not implemented")
 }
+func (UnimplementedIecScopeServer) ListPointsByCursor(context.Context, *ListPointsByCursorReq) (*ListPointsByCursorRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPointsByCursor not implemented")
+}
 func (UnimplementedIecScopeServer) CreatePointMapping(context.Context, *CreatePointMappingReq) (*CreatePointMappingRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreatePointMapping not implemented")
 }
@@ -909,6 +942,9 @@ func (UnimplementedIecScopeServer) ListBusinessTypes(context.Context, *ListBusin
 }
 func (UnimplementedIecScopeServer) ListDevices(context.Context, *ListDevicesReq) (*ListDevicesRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListDevices not implemented")
+}
+func (UnimplementedIecScopeServer) ListDevicesByCursor(context.Context, *ListDevicesByCursorReq) (*ListDevicesByCursorRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDevicesByCursor not implemented")
 }
 func (UnimplementedIecScopeServer) CreateImportTask(context.Context, *CreateImportTaskReq) (*CreateImportTaskRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method CreateImportTask not implemented")
@@ -1098,6 +1134,24 @@ func _IecScope_ListPoints_Handler(srv interface{}, ctx context.Context, dec func
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).ListPoints(ctx, req.(*ListPointsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListPointsByCursor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPointsByCursorReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListPointsByCursor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListPointsByCursor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListPointsByCursor(ctx, req.(*ListPointsByCursorReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1458,6 +1512,24 @@ func _IecScope_ListDevices_Handler(srv interface{}, ctx context.Context, dec fun
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).ListDevices(ctx, req.(*ListDevicesReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListDevicesByCursor_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDevicesByCursorReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListDevicesByCursor(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListDevicesByCursor_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListDevicesByCursor(ctx, req.(*ListDevicesByCursorReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1872,6 +1944,10 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IecScope_ListPoints_Handler,
 		},
 		{
+			MethodName: "ListPointsByCursor",
+			Handler:    _IecScope_ListPointsByCursor_Handler,
+		},
+		{
 			MethodName: "CreatePointMapping",
 			Handler:    _IecScope_CreatePointMapping_Handler,
 		},
@@ -1950,6 +2026,10 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListDevices",
 			Handler:    _IecScope_ListDevices_Handler,
+		},
+		{
+			MethodName: "ListDevicesByCursor",
+			Handler:    _IecScope_ListDevicesByCursor_Handler,
 		},
 		{
 			MethodName: "CreateImportTask",

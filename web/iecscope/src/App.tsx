@@ -94,6 +94,7 @@ export function App() {
   function handleApplyCredentials(patch: GatewayCredentialsPatch) {
     const next: Settings = {
       ...settings,
+      baseUrl: patch.baseUrl?.trim() || settings.baseUrl,
       appId: patch.appId ?? settings.appId,
       secret: patch.secret ?? settings.secret,
       signKey: patch.signKey ?? settings.signKey,

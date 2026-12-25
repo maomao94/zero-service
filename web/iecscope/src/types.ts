@@ -790,6 +790,21 @@ export interface ListPointsReq {
   pageNum?: number
 }
 
+export interface ListPointsByCursorReq {
+  stationId?: string
+  /** 链路技术标识多选过滤；单链路时传长度为 1 的数组。 */
+  linkIds?: string[]
+  deviceIds?: string[]
+  pointIds?: string[]
+  deviceId?: string
+  businessType?: string
+  /** 点位类型多选过滤；为空表示全部类型。 */
+  pointTypes?: PointType[]
+  keyword?: string
+  pageSize?: number
+  pageToken?: string
+}
+
 export interface QueryLatestReq {
   scope?: Scope
   pointType?: PointType
@@ -939,6 +954,19 @@ export interface ListDevicesReq {
   pageNum?: number
   deptCode?: string
   pointIds?: string[]
+  deviceType?: string
+}
+
+export interface ListDevicesByCursorReq {
+  stationId?: string
+  linkIds?: string[]
+  deviceIds?: string[]
+  keyword?: string
+  pageSize?: number
+  pageToken?: string
+  deptCode?: string
+  pointIds?: string[]
+  deviceType?: string
 }
 
 export interface ListTablesReq {
@@ -991,6 +1019,11 @@ export interface ListPointsRes {
   total: number
   pageNum: number
   pageSize: number
+}
+
+export interface ListPointsByCursorRes {
+  items: PointMappingItem[]
+  nextPageToken: string
 }
 
 export interface QueryLatestRes {
@@ -1046,6 +1079,11 @@ export interface ListDevicesRes {
   total: number
   pageNum: number
   pageSize: number
+}
+
+export interface ListDevicesByCursorRes {
+  items: DeviceItem[]
+  nextPageToken: string
 }
 
 export interface ListTablesRes {

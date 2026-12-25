@@ -223,6 +223,7 @@ export function ConnectScreen({ settings, onSave, initialError }: Props) {
           baseUrl={baseUrl.trim()}
           currentAppId={appId.trim()}
           onApplyCredentials={(patch) => {
+            if (patch.baseUrl?.trim()) setBaseUrl(patch.baseUrl.trim())
             if (patch.appId !== undefined) setAppId(patch.appId)
             if (patch.secret !== undefined) setSecret(patch.secret)
             if (patch.signKey !== undefined) setSignKey(patch.signKey)

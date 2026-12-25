@@ -35,6 +35,8 @@ service IecScope {
   // 点位映射：从关系库查询点位映射配置，常规分页（pageSize/pageNum），
   // 返回点位映射全量字段（映射关系、业务归属），不含时序元数据。
   rpc ListPoints(ListPointsReq) returns (ListPointsRes);
+  // 点位映射目录（游标分页）：筛选口径与 ListPoints 一致，按 next_page_token 翻页，无深 OFFSET 与全表 COUNT。
+  rpc ListPointsByCursor(ListPointsByCursorReq) returns (ListPointsByCursorRes);
   // 点位维护：创建点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
   rpc CreatePointMapping(CreatePointMappingReq) returns (CreatePointMappingRes);
   // 点位维护：编辑点位映射，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
@@ -81,6 +83,8 @@ service IecScope {
   rpc ListBusinessTypes(ListBusinessTypesReq) returns (ListBusinessTypesRes);
   // 设备下拉与设备管理分页：从设备表分页查询设备并回填关联点位数，支持站点、链路、点位、设备 ID 与关键字筛选。
   rpc ListDevices(ListDevicesReq) returns (ListDevicesRes);
+  // 设备下拉与设备管理（游标分页）：筛选口径与 ListDevices 一致，按 next_page_token 翻页，无深 OFFSET 与全表 COUNT。
+  rpc ListDevicesByCursor(ListDevicesByCursorReq) returns (ListDevicesByCursorRes);
   // 导入中心：创建台账导入任务（异步下载网关文件、解析并刷新关系库），支持设备表台账与点表台账。
   rpc CreateImportTask(CreateImportTaskReq) returns (CreateImportTaskRes);
   // 导入中心：分页查询台账导入任务状态与导入结果。
@@ -813,6 +817,68 @@ message ListPointsRes {
   int64 page_num = 3 [json_name = "pageNum"];
   // 每页条数。
   int64 page_size = 4 [json_name = "pageSize"];
+}
+
+// ListPointsByCursorReq 点位管理请求（关系库映射表，游标分页）。
+message ListPointsByCursorReq {
+  // 业务站点过滤，可选。
+  string station_id = 1 [json_name = "stationId"];
+  // 链路技术标识多选过滤，可选，最多 200 个。
+  repeated string link_ids = 2 [json_name = "linkIds"];
+  // 业务设备标识多选，最多 100 个；优先级高于 device_id。
+  repeated string device_ids = 3 [json_name = "deviceIds"];
+  // 点位 ID 多选，最多 200 个；优先级高于 keyword。
+  repeated string point_ids = 4 [json_name = "pointIds"];
+  // 业务设备标识过滤，可选（单个），优先级低于 device_ids。
+  string device_id = 5 [json_name = "deviceId"];
+  // 业务类型编码过滤，可选。
+  string business_type = 6 [json_name = "businessType"];
+  // 关键字：点位 ID / 点位名称 / 设备 ID / 设备名称模糊匹配，可选，优先级低于 point_ids。
+  string keyword = 7 [json_name = "keyword"];
+  // 点位类型多选过滤原始编号（取值同 PointItem.point_type，0 未指定，1~12、21），可选；为空表示全部类型，最多 20 个。
+  repeated int32 point_types = 8 [json_name = "pointTypes"];
+  // 每页条数，默认 50，最大 200。
+  int64 page_size = 100 [json_name = "pageSize"];
+  // 上一页返回的 next_page_token，首页为空。
+  string page_token = 101 [json_name = "pageToken"];
+}
+
+// ListPointsByCursorRes 点位管理游标分页响应。
+message ListPointsByCursorRes {
+  // 当前页映射行。
+  repeated PointMappingItem items = 1 [json_name = "items"];
+  // 下一页游标，为空表示没有更多。
+  string next_page_token = 2 [json_name = "nextPageToken"];
+}
+
+// ListDevicesByCursorReq 设备下拉与设备管理请求（游标分页）。
+message ListDevicesByCursorReq {
+  // 组织编码过滤，可选。
+  string dept_code = 1 [json_name = "deptCode"];
+  // 业务站点过滤，可选。
+  string station_id = 2 [json_name = "stationId"];
+  // 链路过滤，可选，支持多选；按点位映射表关联过滤。
+  repeated string link_ids = 3 [json_name = "linkIds"];
+  // 设备 ID / 设备名称模糊匹配关键字，可选。
+  string keyword = 4 [json_name = "keyword"];
+  // 每页条数，默认 50，最大 200。
+  int64 page_size = 5 [json_name = "pageSize"];
+  // 上一页返回的 next_page_token，首页为空。
+  string page_token = 6 [json_name = "pageToken"];
+  // 点位过滤，可选，支持多选：只返回包含这些点位的设备。
+  repeated string point_ids = 7 [json_name = "pointIds"];
+  // 业务设备标识过滤，可选，支持多选，最多 100 个。
+  repeated string device_ids = 8 [json_name = "deviceIds"];
+  // 设备类型过滤，可选；按 device_type 精确匹配。
+  string device_type = 9 [json_name = "deviceType"];
+}
+
+// ListDevicesByCursorRes 设备下拉与设备管理游标分页响应。
+message ListDevicesByCursorRes {
+  // 当前页设备项。
+  repeated DeviceItem items = 1 [json_name = "items"];
+  // 下一页游标，为空表示没有更多。
+  string next_page_token = 2 [json_name = "nextPageToken"];
 }
 
 // LatestItem 单点位最新快照。

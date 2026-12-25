@@ -53,6 +53,7 @@ import { ResizableTable } from './ResizableTable'
 import { StatusTag } from './StatusTag'
 
 export interface GatewayCredentialsPatch {
+  baseUrl?: string
   appId?: string
   secret?: string
   signKey?: string
@@ -73,6 +74,8 @@ interface CredentialNotice {
   title: string
   hint: string
   appId: string
+  /** 获取该凭据时已验证可用的管理面地址，填入连接设置时一并同步为网关地址。 */
+  baseUrl?: string
   secret?: string
   signKey?: string
 }
@@ -370,6 +373,7 @@ export function OpenGatewayKeyManager(props: OpenGatewayKeyManagerProps) {
         ? 'App Secret 与 Sign Key 仅返回一次，请立即保存或填入连接设置。'
         : 'App Secret 仅返回一次，请立即保存或填入连接设置。',
       appId: data.appId,
+      baseUrl: adminBaseUrl.trim(),
       secret: data.secret,
       signKey: data.signRequired ? data.signKey ?? '' : '',
     })
@@ -437,6 +441,7 @@ export function OpenGatewayKeyManager(props: OpenGatewayKeyManagerProps) {
           title: '密钥已重置',
           hint: `旧密钥${data.signKey ? '（App Secret 与 Sign Key）' : '（App Secret）'}将在 ${formatDisplayTime(data.oldSecretExpireAt)} 失效，期间新旧密钥同时可用；请在失效前更新调用方。`,
           appId: data.appId,
+          baseUrl: adminBaseUrl.trim(),
           secret: data.secret,
           signKey: data.signKey ?? '',
         })
@@ -550,6 +555,7 @@ export function OpenGatewayKeyManager(props: OpenGatewayKeyManagerProps) {
   function applyNotice(target: CredentialNotice) {
     if (!props.onApplyCredentials || !target.secret) return
     props.onApplyCredentials({
+      baseUrl: target.baseUrl || adminBaseUrl.trim(),
       appId: target.appId,
       secret: target.secret,
       signKey: target.signKey ?? '',

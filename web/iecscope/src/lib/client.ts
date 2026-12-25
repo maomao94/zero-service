@@ -11,6 +11,8 @@ import type {
   GetLinkDetailRes,
   ListPointsReq,
   ListPointsRes,
+  ListPointsByCursorReq,
+  ListPointsByCursorRes,
   QueryLatestReq,
   QueryLatestRes,
   QuerySeriesReq,
@@ -37,6 +39,8 @@ import type {
   ListBusinessTypesRes,
   ListDevicesReq,
   ListDevicesRes,
+  ListDevicesByCursorReq,
+  ListDevicesByCursorRes,
   ListTablesReq,
   ListTablesRes,
   DescribeTableReq,
@@ -95,6 +99,13 @@ export class IecScopeClient {
    */
   async listPoints(req: ListPointsReq): Promise<ListPointsRes> {
     return invoke<ListPointsRes>(this.settings, 'iecscope.listPoints', req)
+  }
+
+  /**
+   * 时序点位目录（游标分页）：下拉滚动加载，按 nextPageToken 继续翻页
+   */
+  async listPointsByCursor(req: ListPointsByCursorReq): Promise<ListPointsByCursorRes> {
+    return invoke<ListPointsByCursorRes>(this.settings, 'iecscope.listPointsByCursor', req)
   }
 
   // ========================================
@@ -209,6 +220,13 @@ export class IecScopeClient {
    */
   async listDevices(req: ListDevicesReq = {}): Promise<ListDevicesRes> {
     return invoke<ListDevicesRes>(this.settings, 'iecscope.listDevices', req)
+  }
+
+  /**
+   * 设备下拉（游标分页）：下拉滚动加载，按 nextPageToken 继续翻页
+   */
+  async listDevicesByCursor(req: ListDevicesByCursorReq = {}): Promise<ListDevicesByCursorRes> {
+    return invoke<ListDevicesByCursorRes>(this.settings, 'iecscope.listDevicesByCursor', req)
   }
 
   /**

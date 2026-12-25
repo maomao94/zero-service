@@ -144,6 +144,18 @@ func TestIecDeviceListDevices(t *testing.T) {
 	if len(options) != 1 || options[0].DeviceId != "D2" {
 		t.Fatalf("ListDevices by link = %+v, want D2", options)
 	}
+
+	// 关联点位已软删除时，EXISTS 子查询应自动带上 is_deleted = 0，过滤结果为空。
+	if err := db.WithContext(ctx).Delete(&mappings[2]).Error; err != nil {
+		t.Fatalf("soft delete mapping: %v", err)
+	}
+	options, _, err = store.ListDevices(ctx, "", "S1", "", nil, []string{linkID2}, nil, "", 1, 10)
+	if err != nil {
+		t.Fatalf("ListDevices after soft delete: %v", err)
+	}
+	if len(options) != 0 {
+		t.Fatalf("ListDevices after soft delete = %+v, want empty", options)
+	}
 }
 
 func TestIecDeviceMaintenance(t *testing.T) {
