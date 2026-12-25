@@ -2,16 +2,22 @@ package logic
 
 import (
 	"context"
+	"fmt"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/errx"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
 	"zero-service/model"
+	"zero-service/third_party/extproto"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/mr"
 )
+
+// queryLatestPointCursorPrefix QueryLatest 点位目录游标前缀。
+const queryLatestPointCursorPrefix = "ql:"
 
 // QueryLatestLogic 最新快照查询。
 type QueryLatestLogic struct {
@@ -43,62 +49,45 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	if err != nil {
 		return nil, err
 	}
-	cursor, err := decodePointPageCursor(in.GetPageToken())
+	cursor, err := model.DecodePointPageCursor(in.GetPageToken(), queryLatestPointCursorPrefix)
 	if err != nil {
-		return nil, err
+		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 
 	// 点位目录来自关系库映射表：先按自然顺序元组游标分页定位当页点位，
 	// 再用 point_id IN 批量回查时序库最新记录，避免扫描超表全部子表 tag。
-	points, nextPageToken, err := listPointPage(l.ctx, l.svcCtx.DevicePointMappingStore, filter, info, pageSize, cursor)
+	// 游标与列表排序复用 ListPointsByCursor 的同一套实现，映射行已带点位/设备名称。
+	mappingRows, nextPageToken, err := l.svcCtx.DevicePointMappingStore.ListPointMappingsByCursor(l.ctx, model.DevicePointMappingFilter{
+		Station:       filter.stationID,
+		LinkIds:       filter.linkIDs,
+		PointIds:      filter.pointIDs,
+		DeviceIds:     filter.deviceIDs,
+		BusinessTypes: filter.businessTypes,
+		PointTypes:    []int{int(info.pointType)},
+	}, pageSize, cursor, queryLatestPointCursorPrefix)
 	if err != nil {
 		return nil, dbError(err)
+	}
+	points := make([]*iecscope.PointItem, 0, len(mappingRows))
+	for i := range mappingRows {
+		points = append(points, pointItemFromMapping(&mappingRows[i], info))
 	}
 	if len(points) == 0 {
 		return &iecscope.QueryLatestRes{NextPageToken: nextPageToken}, nil
 	}
 
 	ids := make([]string, 0, len(points))
-	deviceKeys := make([]model.DeviceKey, 0, len(points))
 	for _, point := range points {
 		ids = append(ids, point.GetPointId())
-		deviceKeys = append(deviceKeys, model.DeviceKey{Station: point.GetStationId(), DeviceId: point.GetDeviceId()})
 	}
 	selects := append(pointTags(), pointColumnsForLatest(info)...)
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
 		Where(goqu.C("tag_point_id").In(ids))
 
-	// 时序最新记录与关系库名称互不依赖，并发拉取减少串行往返。
-	var (
-		rows         []pointRecordRow
-		scanErr      error
-		pointNames   map[string]string
-		pointNameErr error
-		devices      map[model.DeviceKey]model.IecDevice
-		deviceErr    error
-	)
-	mr.FinishVoid(
-		func() {
-			scanErr = l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows)
-		},
-		func() {
-			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, ids)
-			if pointNameErr != nil {
-				// 名称只是展示增强，查询失败不阻断主流程。
-				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
-			}
-		},
-		func() {
-			devices, deviceErr = l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
-			if deviceErr != nil {
-				// 名称只是展示增强，查询失败不阻断主流程。
-				logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
-			}
-		},
-	)
-	if scanErr != nil {
-		return nil, dbError(scanErr)
+	var rows []pointRecordRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows); err != nil {
+		return nil, dbError(err)
 	}
 	records := make(map[string]*iecscope.PointRecord, len(rows))
 	for _, row := range rows {
@@ -111,16 +100,9 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 		if !found {
 			continue // 跳过时序库中无数据的点位
 		}
-		// 点位元数据和设备名称统一按关系库点位映射口径回填，保证与 DeviceId 同源；
-		// 点位名称只存关系库，按 point_id 回填。
-		key := model.DeviceKey{Station: point.GetStationId(), DeviceId: point.GetDeviceId()}
-		if device, ok := devices[key]; ok {
-			point.DeviceName = device.DeviceName
-			record.DeviceName = device.DeviceName
-		}
-		pointName := pointNames[point.GetPointId()]
-		point.PointName = pointName
-		record.PointName = pointName
+		// 点位/设备名称随关系库映射行返回，与 PointItem 同源。
+		record.PointName = point.GetPointName()
+		record.DeviceName = point.GetDeviceName()
 		items = append(items, &iecscope.LatestItem{
 			Point:  point,
 			Record: record,
@@ -130,4 +112,62 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 		Items:         items,
 		NextPageToken: nextPageToken,
 	}, nil
+}
+
+// pointItemFromMapping 把关系库点位映射转换为点位元数据（含点位名称与设备名称）。
+func pointItemFromMapping(mapping *model.IecDevicePointMapping, info pointTypeInfo) *iecscope.PointItem {
+	deviceID := mapping.DeviceId
+	if deviceID == "" {
+		deviceID = util.Unassigned
+	}
+	businessType := mapping.BusinessType
+	if businessType == "" {
+		businessType = util.Unassigned
+	}
+	deviceName := ""
+	if mapping.Device != nil {
+		deviceName = mapping.Device.DeviceName
+	}
+	return &iecscope.PointItem{
+		PointId:      mapping.PointId,
+		PointName:    mapping.PointName.String,
+		StationId:    mapping.Station,
+		LinkId:       mapping.LinkId,
+		PointType:    info.pointType,
+		ValueType:    info.valueType,
+		Coa:          uint32(mapping.Coa),
+		Ioa:          uint32(mapping.Ioa),
+		DeviceId:     deviceID,
+		DeviceName:   deviceName,
+		BusinessType: businessType,
+	}
+}
+
+// resolvePointInfo 根据 point_id 反查所属点位类型。
+//
+// 点位元数据存在于落库标签中，通过 information_schema 定位一次，
+// 避免对 13 张稳定表逐个探测。未落库过的点位返回 ok=false。
+func resolvePointInfo(ctx context.Context, db *tsdbx.DB, pointID string) (pointTypeInfo, bool, error) {
+	query := db.SelectFrom("information_schema.ins_tags").
+		Select(goqu.C("stable_name")).
+		Where(
+			goqu.C("db_name").Eq(db.DBName()),
+			goqu.C("tag_name").Eq("tag_point_id"),
+			goqu.C("tag_value").Eq(pointID),
+		).
+		Limit(2)
+	var rows []stableRow
+	if err := db.ScanStructs(ctx, query, &rows); err != nil {
+		return pointTypeInfo{}, false, err
+	}
+	if len(rows) == 0 {
+		return pointTypeInfo{}, false, nil
+	}
+	if len(rows) > 1 {
+		// point_id 不含类型信息，同一 (linkId, coa, ioa) 变更业务类型会在多张超表出现同一
+		// tag_point_id；静默取首行会导致曲线在两张表间翻转，显式报错优于静默错数据。
+		return pointTypeInfo{}, false, fmt.Errorf("pointId %s 命中多张超表，点位类型存在歧义，请检查点位配置", pointID)
+	}
+	info, ok := pointTypeInfoByStable[rows[0].StableName]
+	return info, ok, nil
 }

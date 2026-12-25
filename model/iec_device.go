@@ -2,11 +2,13 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
 	"time"
 
+	"zero-service/common/dbx"
 	"zero-service/common/gormx"
 	"zero-service/common/iec104/util"
 
@@ -299,41 +301,165 @@ type DeviceOption struct {
 	PointCount int64 `gorm:"column:point_count" json:"point_count"`
 }
 
+// DeviceOptionFilter 设备下拉/设备管理查询筛选条件。
+type DeviceOptionFilter struct {
+	DeptCode   string
+	Station    string
+	DeviceType string
+	DeviceIds  []string
+	LinkIds    []string
+	PointIds   []string
+	Keyword    string
+}
+
+// DevicePageCursor 设备列表按 (station, device_id) 升序的 keyset 游标。
+// (station, device_id) 为设备表业务唯一键，保证翻页不重复不遗漏。
+type DevicePageCursor struct {
+	// Station 上一页最后一条记录的站点标识。
+	Station string `json:"station"`
+	// DeviceId 上一页最后一条记录的设备编号。
+	DeviceId string `json:"deviceId"`
+}
+
+// EncodeDevicePageCursor 使用接口专属前缀编码设备游标，避免不同接口 token 混用。
+func EncodeDevicePageCursor(prefix string, cursor DevicePageCursor) (string, error) {
+	raw, err := json.Marshal(cursor)
+	if err != nil {
+		return "", err
+	}
+	return dbx.EncodePrefixedCursor(prefix, string(raw)), nil
+}
+
+// DecodeDevicePageCursor 解析设备游标；空 token 返回 nil 表示首页，前缀不匹配或字段非法均返回 ErrInvalidCursor。
+func DecodeDevicePageCursor(token, prefix string) (*DevicePageCursor, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil, nil
+	}
+	invalid := func() error {
+		return fmt.Errorf("%w: device page token", dbx.ErrInvalidCursor)
+	}
+	raw, err := dbx.DecodePrefixedCursor(token, prefix)
+	if err != nil {
+		return nil, invalid()
+	}
+	var cursor DevicePageCursor
+	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
+		return nil, invalid()
+	}
+	if cursor.Station == "" || len(cursor.Station) > util.StationMaxBytes ||
+		util.ValidateTopicSegment("deviceId", cursor.DeviceId, util.DeviceIDMaxBytes) != nil {
+		return nil, invalid()
+	}
+	return &cursor, nil
+}
+
+// deviceOptionQuery 构造设备下拉/设备管理列表查询，ListDevices 与 ListDevicesByCursor 共用筛选口径。
+func (s *IecDeviceStore) deviceOptionQuery(ctx context.Context, filter DeviceOptionFilter) *gorm.DB {
+	db := s.db.WithContext(ctx).Model(&IecDevice{})
+	if filter.DeptCode != "" {
+		db = db.Where("dept_code = ?", filter.DeptCode)
+	}
+	if filter.Station != "" {
+		db = db.Where("station = ?", filter.Station)
+	}
+	if filter.DeviceType != "" {
+		db = db.Where("device_type = ?", filter.DeviceType)
+	}
+	if len(filter.DeviceIds) > 0 {
+		db = db.Where("device_id IN ?", filter.DeviceIds)
+	}
+	if len(filter.LinkIds) > 0 || len(filter.PointIds) > 0 {
+		// 通过 GORM 模型构造点位映射子查询，自动补齐软删除条件并统一绑定参数。
+		sub := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+			Select("station", "device_id")
+		if len(filter.LinkIds) > 0 {
+			sub = sub.Where("link_id IN ?", filter.LinkIds)
+		}
+		if len(filter.PointIds) > 0 {
+			sub = sub.Where("point_id IN ?", filter.PointIds)
+		}
+		db = db.Where("(station, device_id) IN (?)", sub)
+	}
+	if filter.Keyword != "" {
+		like := "%" + strings.TrimSpace(filter.Keyword) + "%"
+		db = db.Where("device_id LIKE ? OR device_name LIKE ?", like, like)
+	}
+	return db
+}
+
+// ListDevicesByCursor 按 (station, device_id) 升序游标查询一页设备并回填关联点位数、生成 nextPageToken。
+//
+// 与 ListDevices 筛选口径一致；游标条件走 uk_iec_device_station_device 唯一索引范围定位，
+// 额外多取 1 行判断是否还有下一页，避免深 OFFSET 扫描与全表 COUNT。cursor 为 nil 表示首页。
+func (s *IecDeviceStore) ListDevicesByCursor(
+	ctx context.Context,
+	filter DeviceOptionFilter,
+	pageSize int,
+	cursor *DevicePageCursor,
+	prefix string,
+) ([]DeviceOption, string, error) {
+	if pageSize <= 0 {
+		return nil, "", fmt.Errorf("iec_device: pageSize 必须大于 0")
+	}
+	db := s.deviceOptionQuery(ctx, filter)
+	if cursor != nil {
+		db = db.Where("(station, device_id) > (?, ?)", cursor.Station, cursor.DeviceId)
+	}
+	var devices []IecDevice
+	if err := db.Order("station ASC, device_id ASC").Limit(pageSize + 1).Find(&devices).Error; err != nil {
+		return nil, "", err
+	}
+	hasMore := len(devices) > pageSize
+	if hasMore {
+		devices = devices[:pageSize]
+	}
+	counts, err := s.countPointsByKeys(ctx, devices)
+	if err != nil {
+		return nil, "", err
+	}
+	options := make([]DeviceOption, 0, len(devices))
+	for _, device := range devices {
+		options = append(options, DeviceOption{
+			Id:         device.Id,
+			CreateTime: device.CreateTime,
+			UpdateTime: device.UpdateTime,
+			DeptCode:   device.DeptCode,
+			Station:    device.Station,
+			DeviceId:   device.DeviceId,
+			DeviceName: device.DeviceName,
+			DeviceType: device.DeviceType,
+			PointCount: counts[DeviceKey{Station: device.Station, DeviceId: device.DeviceId}],
+		})
+	}
+	nextPageToken := ""
+	if hasMore && len(devices) > 0 {
+		last := devices[len(devices)-1]
+		token, err := EncodeDevicePageCursor(prefix, DevicePageCursor{
+			Station:  last.Station,
+			DeviceId: last.DeviceId,
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		nextPageToken = token
+	}
+	return options, nextPageToken, nil
+}
+
 // ListDevices 分页查询设备项，直接读取 iec_device；deviceIDs 按设备 ID 多选过滤，
 // linkIDs / pointIDs 通过关联点位映射表过滤。
 // 点位数单独按当前页设备聚合一次，避免 join + group by 的复杂 SQL。
 func (s *IecDeviceStore) ListDevices(ctx context.Context, deptCode, station, deviceType string, deviceIDs, linkIDs, pointIDs []string, keyword string, pageNum, pageSize int64) ([]DeviceOption, int64, error) {
-	db := s.db.WithContext(ctx).Model(&IecDevice{})
-	if deptCode != "" {
-		db = db.Where("dept_code = ?", deptCode)
-	}
-	if station != "" {
-		db = db.Where("station = ?", station)
-	}
-	if deviceType != "" {
-		db = db.Where("device_type = ?", deviceType)
-	}
-	if len(deviceIDs) > 0 {
-		db = db.Where("device_id IN ?", deviceIDs)
-	}
-	if len(linkIDs) > 0 || len(pointIDs) > 0 {
-		sub := "SELECT 1 FROM iec_device_point_mapping AS x " +
-			"WHERE x.station = iec_device.station AND x.device_id = iec_device.device_id AND x.is_deleted = 0"
-		args := make([]any, 0, 2)
-		if len(linkIDs) > 0 {
-			sub += " AND x.link_id IN ?"
-			args = append(args, linkIDs)
-		}
-		if len(pointIDs) > 0 {
-			sub += " AND x.point_id IN ?"
-			args = append(args, pointIDs)
-		}
-		db = db.Where("EXISTS ("+sub+")", args...)
-	}
-	if keyword != "" {
-		like := "%" + strings.TrimSpace(keyword) + "%"
-		db = db.Where("device_id LIKE ? OR device_name LIKE ?", like, like)
-	}
+	db := s.deviceOptionQuery(ctx, DeviceOptionFilter{
+		DeptCode:   deptCode,
+		Station:    station,
+		DeviceType: deviceType,
+		DeviceIds:  deviceIDs,
+		LinkIds:    linkIDs,
+		PointIds:   pointIDs,
+		Keyword:    keyword,
+	})
 	var devices []IecDevice
 	result, err := gormx.QueryPage(db.Order("station ASC, device_id ASC"), pageNum, pageSize, &devices)
 	if err != nil {
