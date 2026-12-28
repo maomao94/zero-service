@@ -43,7 +43,6 @@ func TestParseStableStorageStats(t *testing.T) {
 		"stt_rows":          int64(3),
 		"total_filesets":    int64(4),
 		"total_vgroups":     int32(2),
-		"row_size":          int64(120),
 	})
 	if stats.DataSizeBytes != 1048576 ||
 		stats.CompressionRatio != 2.5 ||
@@ -54,8 +53,7 @@ func TestParseStableStorageStats(t *testing.T) {
 		stats.InMemRows != 7 ||
 		stats.SttRows != 3 ||
 		stats.TotalFilesets != 4 ||
-		stats.TotalVgroups != 2 ||
-		stats.RowSizeBytes != 120 {
+		stats.TotalVgroups != 2 {
 		t.Fatalf("unexpected stable storage stats: %+v", stats)
 	}
 	if empty := parseStableStorageStats(nil); empty != (StableStorageStats{}) {

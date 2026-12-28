@@ -340,7 +340,7 @@ type stableTableCountRow struct {
 type StableStorageStats struct {
 	// DataSizeBytes 压缩后数据块占用字节数（total_size）。
 	DataSizeBytes int64
-	// CompressionRatio 压缩后大小占未压缩估算值的百分比（compression_ratio，0 表示无数据）。
+	// CompressionRatio 压缩后数据块大小占未压缩估算值的比例（0~1，0 表示无数据）。
 	CompressionRatio float64
 	// TotalBlocks 数据块总数（total_blocks）。
 	TotalBlocks int64
@@ -358,8 +358,6 @@ type StableStorageStats struct {
 	TotalFilesets int64
 	// TotalVgroups 涉及的数据 VGroup 数量（total_vgroups）。
 	TotalVgroups int32
-	// RowSizeBytes 单行估算宽度，字节（row_size，TDengine 3.4.x 返回）。
-	RowSizeBytes int32
 }
 
 // parseStableStorageStats 从 ins_table_fixed_distributed 结果行解析超表磁盘统计。
@@ -378,7 +376,6 @@ func parseStableStorageStats(row Row) StableStorageStats {
 		SttRows:               anyInt64(row["stt_rows"]),
 		TotalFilesets:         anyInt64(row["total_filesets"]),
 		TotalVgroups:          anyInt32(row["total_vgroups"]),
-		RowSizeBytes:          anyInt32(row["row_size"]),
 	}
 }
 

@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"math"
 	"regexp"
 	"strings"
 
@@ -16,6 +17,27 @@ import (
 // stableNamePattern 校验超表名，只允许字母、数字与下划线，且不能以数字开头。
 // 超表名来自 information_schema，仍做一次校验，避免异常名称进入 SQL 构造。
 var stableNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// normalizeStableNames 去空白、去重并校验超表名集合。
+func normalizeStableNames(values []string) ([]string, error) {
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if !stableNamePattern.MatchString(value) {
+			return nil, paramInvalid("stables 包含非法超表名")
+		}
+		if _, ok := seen[value]; ok {
+			continue
+		}
+		seen[value] = struct{}{}
+		out = append(out, value)
+	}
+	return out, nil
+}
 
 // ListStableStatsLogic 超表元数据明细。
 //
@@ -37,11 +59,15 @@ func NewListStableStatsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *L
 	}
 }
 
-// ListStableStats 返回超表列/标签数、子表数量与结构更新时间，支持 stable 精确过滤。
+// ListStableStats 返回超表列/标签数、子表数量与结构更新时间，支持 stables 精确过滤。
 func (l *ListStableStatsLogic) ListStableStats(in *iecscope.ListStableStatsReq) (*iecscope.ListStableStatsRes, error) {
-	stable := strings.TrimSpace(in.GetStable())
-	if stable != "" && !stableNamePattern.MatchString(stable) {
-		return nil, paramInvalid("stable 不合法")
+	stableNames, err := normalizeStableNames(in.GetStables())
+	if err != nil {
+		return nil, err
+	}
+	stableFilter := make(map[string]struct{}, len(stableNames))
+	for _, name := range stableNames {
+		stableFilter[name] = struct{}{}
 	}
 
 	metas, err := l.svcCtx.DB.ListStableMetadata(l.ctx)
@@ -49,12 +75,14 @@ func (l *ListStableStatsLogic) ListStableStats(in *iecscope.ListStableStatsReq) 
 		return nil, dbError(err)
 	}
 
-	// stable_count 始终是数据库真实超表总数，不随 stable 过滤变化；
+	// stable_count 始终是数据库真实超表总数，不随 stables 过滤变化；
 	// 过滤只影响 items 列表。
 	items := make([]*iecscope.StableStats, 0, len(metas))
 	for _, meta := range metas {
-		if stable != "" && meta.StableName != stable {
-			continue
+		if len(stableFilter) > 0 {
+			if _, ok := stableFilter[meta.StableName]; !ok {
+				continue
+			}
 		}
 		// 业务说明与超表目录共用 rawpoint 定义，避免两处注释漂移；
 		// 未在 rawpoint 注册的库表（例如历史遗留表）只返回空说明。
@@ -85,6 +113,9 @@ func (l *ListStableStatsLogic) ListStableStats(in *iecscope.ListStableStatsReq) 
 			}
 			item.DataSizeBytes = stats.DataSizeBytes
 			item.CompressionRatio = stats.CompressionRatio
+			if stats.CompressionRatio > 0 {
+				item.RawDataSizeBytes = int64(math.Round(float64(stats.DataSizeBytes) / stats.CompressionRatio))
+			}
 			item.TotalBlocks = stats.TotalBlocks
 			item.AverageBlockSizeBytes = stats.AverageBlockSizeBytes
 			item.BlockRows = stats.BlockRows
@@ -93,7 +124,6 @@ func (l *ListStableStatsLogic) ListStableStats(in *iecscope.ListStableStatsReq) 
 			item.SttRows = stats.SttRows
 			item.TotalFilesets = stats.TotalFilesets
 			item.TotalVgroups = stats.TotalVgroups
-			item.RowSizeBytes = stats.RowSizeBytes
 			return nil
 		})
 	}

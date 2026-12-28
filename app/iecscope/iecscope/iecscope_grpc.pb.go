@@ -172,7 +172,7 @@ type IecScopeClient interface {
 	DescribeTable(ctx context.Context, in *DescribeTableReq, opts ...grpc.CallOption) (*DescribeTableRes, error)
 	// 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
 	GetStorageStats(ctx context.Context, in *GetStorageStatsReq, opts ...grpc.CallOption) (*GetStorageStatsRes, error)
-	// 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名精确过滤。
+	// 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名集合精确过滤。
 	// 元数据来自 ins_stables/ins_tables，数据块占用来自 ins_table_fixed_distributed；包含未在代码注册的遗留表（comment 为空）；
 	// 列/标签数取自数据库实际定义，可用于与 ListTables 的代码定义做漂移对照。
 	ListStableStats(ctx context.Context, in *ListStableStatsReq, opts ...grpc.CallOption) (*ListStableStatsRes, error)
@@ -813,7 +813,7 @@ type IecScopeServer interface {
 	DescribeTable(context.Context, *DescribeTableReq) (*DescribeTableRes, error)
 	// 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
 	GetStorageStats(context.Context, *GetStorageStatsReq) (*GetStorageStatsRes, error)
-	// 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名精确过滤。
+	// 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名集合精确过滤。
 	// 元数据来自 ins_stables/ins_tables，数据块占用来自 ins_table_fixed_distributed；包含未在代码注册的遗留表（comment 为空）；
 	// 列/标签数取自数据库实际定义，可用于与 ListTables 的代码定义做漂移对照。
 	ListStableStats(context.Context, *ListStableStatsReq) (*ListStableStatsRes, error)

@@ -9594,8 +9594,8 @@ func (x *GetStorageStatsRes) GetDatabase() *StorageDatabase {
 // ListStableStatsReq 超表明细请求。
 type ListStableStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
-	Stable        string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	// 可选超表名集合，按超表名精确匹配；空表示全部超表。
+	Stables       []string `protobuf:"bytes,1,rep,name=stables,proto3" json:"stables,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9630,11 +9630,11 @@ func (*ListStableStatsReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{104}
 }
 
-func (x *ListStableStatsReq) GetStable() string {
+func (x *ListStableStatsReq) GetStables() []string {
 	if x != nil {
-		return x.Stable
+		return x.Stables
 	}
-	return ""
+	return nil
 }
 
 // ListStableStatsRes 超表明细响应。
@@ -9643,12 +9643,12 @@ func (x *ListStableStatsReq) GetStable() string {
 // 数据块占用与压缩统计来自 ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询）；
 // 超表清单以数据库为准，包含未在代码内置超表定义中注册的遗留表（comment 为空）；
 // 与 ListTables（静态代码定义目录）业务不同，不应互相替代。
-// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stable 过滤后的结果。
+// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stables 过滤后的结果。
 type ListStableStatsRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 超表明细，按超表名升序；stable 过滤只影响 items，不影响 stable_count。
+	// 超表明细，按超表名升序；stables 过滤只影响 items，不影响 stable_count。
 	Items []*StableStats `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	// 当前数据库真实超表总数（不随 stable 过滤变化）。
+	// 当前数据库真实超表总数（不随 stables 过滤变化）。
 	StableCount   int64 `protobuf:"varint,2,opt,name=stable_count,json=stableCount,proto3" json:"stable_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9701,18 +9701,11 @@ func (x *ListStableStatsRes) GetStableCount() int64 {
 // GetStableDataMetricsReq 超表数据指标请求。
 type GetStableDataMetricsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 可选精确超表过滤，例如 iec_measured_value_float；空表示统计全部超表。
-	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
-	// 单张超表数据指标的超时，毫秒，默认 25000，最大 25000。
-	// 需小于服务端总体 Timeout（当前配置 30s）；超时的超表返回
-	// DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
-	//
-	// COUNT(*) / FIRST(ts) / LAST(ts) 需要逐个子表扫描数据块，耗时与子表数量、
-	// 留存数据量正相关：实测 1 万子表、1400 万行约 4 秒，且会随数据增长继续变慢。
-	// 前端建议在用户点击「统计数据量」或行内「统计」时调用，或只对单张超表开启。
-	MetricsTimeoutMs int32 `protobuf:"varint,2,opt,name=metrics_timeout_ms,json=metricsTimeoutMs,proto3" json:"metrics_timeout_ms,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// 可选超表名集合，按超表名精确匹配；空表示统计全部超表。
+	// 前端按当前页超表集合传入，避免一次扫描全部超表数据块。
+	Stables       []string `protobuf:"bytes,1,rep,name=stables,proto3" json:"stables,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetStableDataMetricsReq) Reset() {
@@ -9745,18 +9738,11 @@ func (*GetStableDataMetricsReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{106}
 }
 
-func (x *GetStableDataMetricsReq) GetStable() string {
+func (x *GetStableDataMetricsReq) GetStables() []string {
 	if x != nil {
-		return x.Stable
+		return x.Stables
 	}
-	return ""
-}
-
-func (x *GetStableDataMetricsReq) GetMetricsTimeoutMs() int32 {
-	if x != nil {
-		return x.MetricsTimeoutMs
-	}
-	return 0
+	return nil
 }
 
 // GetStableDataMetricsRes 超表数据指标响应。
@@ -10060,26 +10046,28 @@ type StableStats struct {
 	Comment string `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
 	// 压缩后数据块占用字节数（ins_table_fixed_distributed.total_size；不含 WAL、元数据、缓存与 STT）。
 	DataSizeBytes int64 `protobuf:"varint,7,opt,name=data_size_bytes,json=dataSizeBytes,proto3" json:"data_size_bytes,omitempty"`
-	// 压缩后数据块大小占未压缩估算值的百分比（ins_table_fixed_distributed.compression_ratio，0 表示无数据）。
-	CompressionRatio float64 `protobuf:"fixed64,8,opt,name=compression_ratio,json=compressionRatio,proto3" json:"compression_ratio,omitempty"`
+	// 未压缩数据估算字节数（按 data 文件压缩后数据块大小 ÷ compression_ratio 反推；
+	// 无数据或压缩率为 0 时为 0）。
+	RawDataSizeBytes int64 `protobuf:"varint,8,opt,name=raw_data_size_bytes,json=rawDataSizeBytes,proto3" json:"raw_data_size_bytes,omitempty"`
+	// 压缩后数据块大小占未压缩估算值的比例（0~1，TDengine ins_table_fixed_distributed.compression_ratio，
+	// 例如 0.4915 表示 49.15%；0 表示无数据）。
+	CompressionRatio float64 `protobuf:"fixed64,9,opt,name=compression_ratio,json=compressionRatio,proto3" json:"compression_ratio,omitempty"`
 	// 数据块总数（total_blocks）。
-	TotalBlocks int64 `protobuf:"varint,9,opt,name=total_blocks,json=totalBlocks,proto3" json:"total_blocks,omitempty"`
+	TotalBlocks int64 `protobuf:"varint,10,opt,name=total_blocks,json=totalBlocks,proto3" json:"total_blocks,omitempty"`
 	// 平均每个数据块字节数（average_size）。
-	AverageBlockSizeBytes int64 `protobuf:"varint,10,opt,name=average_block_size_bytes,json=averageBlockSizeBytes,proto3" json:"average_block_size_bytes,omitempty"`
+	AverageBlockSizeBytes int64 `protobuf:"varint,11,opt,name=average_block_size_bytes,json=averageBlockSizeBytes,proto3" json:"average_block_size_bytes,omitempty"`
 	// data 文件中数据块的总行数估算（block_rows，非精确 COUNT(*)）。
-	BlockRows int64 `protobuf:"varint,11,opt,name=block_rows,json=blockRows,proto3" json:"block_rows,omitempty"`
+	BlockRows int64 `protobuf:"varint,12,opt,name=block_rows,json=blockRows,proto3" json:"block_rows,omitempty"`
 	// 平均每个数据块行数（avg_rows）。
-	AvgRowsPerBlock float64 `protobuf:"fixed64,12,opt,name=avg_rows_per_block,json=avgRowsPerBlock,proto3" json:"avg_rows_per_block,omitempty"`
+	AvgRowsPerBlock float64 `protobuf:"fixed64,13,opt,name=avg_rows_per_block,json=avgRowsPerBlock,proto3" json:"avg_rows_per_block,omitempty"`
 	// 当前仍在内存中未落盘的行数（in_mem_rows）。
-	InMemRows int64 `protobuf:"varint,13,opt,name=in_mem_rows,json=inMemRows,proto3" json:"in_mem_rows,omitempty"`
+	InMemRows int64 `protobuf:"varint,14,opt,name=in_mem_rows,json=inMemRows,proto3" json:"in_mem_rows,omitempty"`
 	// STT 文件中的行数（stt_rows）。
-	SttRows int64 `protobuf:"varint,14,opt,name=stt_rows,json=sttRows,proto3" json:"stt_rows,omitempty"`
+	SttRows int64 `protobuf:"varint,15,opt,name=stt_rows,json=sttRows,proto3" json:"stt_rows,omitempty"`
 	// 数据文件集数量（total_filesets）。
-	TotalFilesets int64 `protobuf:"varint,15,opt,name=total_filesets,json=totalFilesets,proto3" json:"total_filesets,omitempty"`
+	TotalFilesets int64 `protobuf:"varint,16,opt,name=total_filesets,json=totalFilesets,proto3" json:"total_filesets,omitempty"`
 	// 涉及的数据 VGroup 数量（total_vgroups）。
-	TotalVgroups int32 `protobuf:"varint,16,opt,name=total_vgroups,json=totalVgroups,proto3" json:"total_vgroups,omitempty"`
-	// 单行估算宽度，字节（row_size，TDengine 3.4.x 返回）。
-	RowSizeBytes  int32 `protobuf:"varint,17,opt,name=row_size_bytes,json=rowSizeBytes,proto3" json:"row_size_bytes,omitempty"`
+	TotalVgroups  int32 `protobuf:"varint,17,opt,name=total_vgroups,json=totalVgroups,proto3" json:"total_vgroups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10163,6 +10151,13 @@ func (x *StableStats) GetDataSizeBytes() int64 {
 	return 0
 }
 
+func (x *StableStats) GetRawDataSizeBytes() int64 {
+	if x != nil {
+		return x.RawDataSizeBytes
+	}
+	return 0
+}
+
 func (x *StableStats) GetCompressionRatio() float64 {
 	if x != nil {
 		return x.CompressionRatio
@@ -10226,13 +10221,6 @@ func (x *StableStats) GetTotalVgroups() int32 {
 	return 0
 }
 
-func (x *StableStats) GetRowSizeBytes() int32 {
-	if x != nil {
-		return x.RowSizeBytes
-	}
-	return 0
-}
-
 // StableDataMetrics 单张超表的数据指标（需要扫描数据块，耗时随数据量增长）。
 type StableDataMetrics struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -10244,7 +10232,7 @@ type StableDataMetrics struct {
 	FirstTs string `protobuf:"bytes,3,opt,name=first_ts,json=firstTs,proto3" json:"first_ts,omitempty"`
 	// 最新数据时间，yyyy-MM-dd HH:mm:ss（LAST(ts)）；空表示无数据或未统计。
 	LastTs string `protobuf:"bytes,4,opt,name=last_ts,json=lastTs,proto3" json:"last_ts,omitempty"`
-	// 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过 metrics_timeout_ms 被中断），4 ERROR（执行失败，原因见 metrics_error）。
+	// 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过服务端单表 25s 超时被中断），4 ERROR（执行失败，原因见 metrics_error）。
 	MetricsStatus int32 `protobuf:"varint,5,opt,name=metrics_status,json=metricsStatus,proto3" json:"metrics_status,omitempty"`
 	// 数据指标失败原因，metrics_status=4（ERROR）时有值。
 	MetricsError  string `protobuf:"bytes,6,opt,name=metrics_error,json=metricsError,proto3" json:"metrics_error,omitempty"`
@@ -14332,15 +14320,14 @@ const file_iecscope_proto_rawDesc = "" +
 	"\bis_value\x18\x05 \x01(\bR\aisValue\"\x14\n" +
 	"\x12GetStorageStatsReq\"K\n" +
 	"\x12GetStorageStatsRes\x125\n" +
-	"\bdatabase\x18\x01 \x01(\v2\x19.iecscope.StorageDatabaseR\bdatabase\",\n" +
-	"\x12ListStableStatsReq\x12\x16\n" +
-	"\x06stable\x18\x01 \x01(\tR\x06stable\"d\n" +
+	"\bdatabase\x18\x01 \x01(\v2\x19.iecscope.StorageDatabaseR\bdatabase\".\n" +
+	"\x12ListStableStatsReq\x12\x18\n" +
+	"\astables\x18\x01 \x03(\tR\astables\"d\n" +
 	"\x12ListStableStatsRes\x12+\n" +
 	"\x05items\x18\x01 \x03(\v2\x15.iecscope.StableStatsR\x05items\x12!\n" +
-	"\fstable_count\x18\x02 \x01(\x03R\vstableCount\"_\n" +
-	"\x17GetStableDataMetricsReq\x12\x16\n" +
-	"\x06stable\x18\x01 \x01(\tR\x06stable\x12,\n" +
-	"\x12metrics_timeout_ms\x18\x02 \x01(\x05R\x10metricsTimeoutMs\"f\n" +
+	"\fstable_count\x18\x02 \x01(\x03R\vstableCount\"3\n" +
+	"\x17GetStableDataMetricsReq\x12\x18\n" +
+	"\astables\x18\x01 \x03(\tR\astables\"f\n" +
 	"\x17GetStableDataMetricsRes\x121\n" +
 	"\x05items\x18\x01 \x03(\v2\x1b.iecscope.StableDataMetricsR\x05items\x12\x18\n" +
 	"\apartial\x18\x02 \x01(\bR\apartial\"\x86\x05\n" +
@@ -14371,7 +14358,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"cacheBytes\x12\x19\n" +
 	"\bss_bytes\x18\x14 \x01(\x03R\assBytes\x12\x1f\n" +
 	"\vtotal_bytes\x18\x15 \x01(\x03R\n" +
-	"totalBytes\"\xeb\x04\n" +
+	"totalBytes\"\xf4\x04\n" +
 	"\vStableStats\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12!\n" +
 	"\fcolumn_count\x18\x02 \x01(\x05R\vcolumnCount\x12\x1b\n" +
@@ -14381,19 +14368,19 @@ const file_iecscope_proto_rawDesc = "" +
 	"\vlast_update\x18\x05 \x01(\tR\n" +
 	"lastUpdate\x12\x18\n" +
 	"\acomment\x18\x06 \x01(\tR\acomment\x12&\n" +
-	"\x0fdata_size_bytes\x18\a \x01(\x03R\rdataSizeBytes\x12+\n" +
-	"\x11compression_ratio\x18\b \x01(\x01R\x10compressionRatio\x12!\n" +
-	"\ftotal_blocks\x18\t \x01(\x03R\vtotalBlocks\x127\n" +
-	"\x18average_block_size_bytes\x18\n" +
-	" \x01(\x03R\x15averageBlockSizeBytes\x12\x1d\n" +
+	"\x0fdata_size_bytes\x18\a \x01(\x03R\rdataSizeBytes\x12-\n" +
+	"\x13raw_data_size_bytes\x18\b \x01(\x03R\x10rawDataSizeBytes\x12+\n" +
+	"\x11compression_ratio\x18\t \x01(\x01R\x10compressionRatio\x12!\n" +
+	"\ftotal_blocks\x18\n" +
+	" \x01(\x03R\vtotalBlocks\x127\n" +
+	"\x18average_block_size_bytes\x18\v \x01(\x03R\x15averageBlockSizeBytes\x12\x1d\n" +
 	"\n" +
-	"block_rows\x18\v \x01(\x03R\tblockRows\x12+\n" +
-	"\x12avg_rows_per_block\x18\f \x01(\x01R\x0favgRowsPerBlock\x12\x1e\n" +
-	"\vin_mem_rows\x18\r \x01(\x03R\tinMemRows\x12\x19\n" +
-	"\bstt_rows\x18\x0e \x01(\x03R\asttRows\x12%\n" +
-	"\x0etotal_filesets\x18\x0f \x01(\x03R\rtotalFilesets\x12#\n" +
-	"\rtotal_vgroups\x18\x10 \x01(\x05R\ftotalVgroups\x12$\n" +
-	"\x0erow_size_bytes\x18\x11 \x01(\x05R\frowSizeBytes\"\xc8\x01\n" +
+	"block_rows\x18\f \x01(\x03R\tblockRows\x12+\n" +
+	"\x12avg_rows_per_block\x18\r \x01(\x01R\x0favgRowsPerBlock\x12\x1e\n" +
+	"\vin_mem_rows\x18\x0e \x01(\x03R\tinMemRows\x12\x19\n" +
+	"\bstt_rows\x18\x0f \x01(\x03R\asttRows\x12%\n" +
+	"\x0etotal_filesets\x18\x10 \x01(\x03R\rtotalFilesets\x12#\n" +
+	"\rtotal_vgroups\x18\x11 \x01(\x05R\ftotalVgroups\"\xc8\x01\n" +
 	"\x11StableDataMetrics\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x1b\n" +
 	"\trow_count\x18\x02 \x01(\x03R\browCount\x12\x19\n" +

@@ -3,7 +3,6 @@ package logic
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"zero-service/app/iecscope/iecscope"
@@ -49,20 +48,19 @@ func NewGetStableDataMetricsLogic(ctx context.Context, svcCtx *svc.ServiceContex
 
 // GetStableDataMetrics 按需统计各超表数据行数与首末时间。
 //
-// COUNT(*) / FIRST(ts) / LAST(ts) 会逐子表扫描数据块；stable 为空统计全部超表，
+// COUNT(*) / FIRST(ts) / LAST(ts) 会逐子表扫描数据块；stables 为空统计全部超表，
 // 单表失败或超时只影响该行并置 partial=true，不影响其他超表返回。
 func (l *GetStableDataMetricsLogic) GetStableDataMetrics(in *iecscope.GetStableDataMetricsReq) (*iecscope.GetStableDataMetricsRes, error) {
-	stable := strings.TrimSpace(in.GetStable())
-	if stable != "" && !stableNamePattern.MatchString(stable) {
-		return nil, paramInvalid("stable 不合法")
+	stableNames, err := normalizeStableNames(in.GetStables())
+	if err != nil {
+		return nil, err
 	}
+	stableFilter := make(map[string]struct{}, len(stableNames))
+	for _, name := range stableNames {
+		stableFilter[name] = struct{}{}
+	}
+	// 单表超时固定使用服务端默认值，不开放请求参数覆盖。
 	timeout := defaultMetricsTimeout
-	if in.GetMetricsTimeoutMs() > 0 {
-		timeout = time.Duration(in.GetMetricsTimeoutMs()) * time.Millisecond
-	}
-	if timeout > maxMetricsTimeout {
-		return nil, paramRange("metricsTimeoutMs 最大为 %d", maxMetricsTimeout.Milliseconds())
-	}
 
 	names, err := l.svcCtx.DB.StableNames(l.ctx)
 	if err != nil {
@@ -70,8 +68,10 @@ func (l *GetStableDataMetricsLogic) GetStableDataMetrics(in *iecscope.GetStableD
 	}
 	items := make([]*iecscope.StableDataMetrics, 0, len(names))
 	for _, name := range names {
-		if stable != "" && name != stable {
-			continue
+		if len(stableFilter) > 0 {
+			if _, ok := stableFilter[name]; !ok {
+				continue
+			}
 		}
 		items = append(items, &iecscope.StableDataMetrics{
 			Stable:        name,
@@ -82,8 +82,8 @@ func (l *GetStableDataMetricsLogic) GetStableDataMetrics(in *iecscope.GetStableD
 	if len(items) > 0 {
 		res.Partial = l.fillDataMetrics(items, timeout)
 	}
-	l.Infof("stable data metrics | stable=%q stables=%d partial=%v",
-		stable, len(items), res.GetPartial())
+	l.Infof("stable data metrics | requested=%d stables=%d partial=%v",
+		len(stableNames), len(items), res.GetPartial())
 	return res, nil
 }
 
