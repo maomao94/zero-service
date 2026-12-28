@@ -402,9 +402,11 @@ def main():
     )
     points, devices = preset.generate()
     bt_dist = Counter(p[3] for p in points)
+    dt_dist = Counter(d[1] for d in devices.values())
     link_id = args.link_id or preset.link_id_from_key(args.link_key)
     print(f"target station={args.station} link_key={args.link_key} link_id={link_id} "
-          f"points={len(points)} devices={len(devices)} business_types={dict(bt_dist)}")
+          f"points={len(points)} devices={len(devices)} business_types={dict(bt_dist)} "
+          f"device_types={dict(dt_dist)}")
     if args.dry_run:
         print("dry-run: no changes applied")
         if args.sql_out:

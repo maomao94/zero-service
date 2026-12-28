@@ -23,7 +23,7 @@ interface Props {
 }
 
 /** 设备类型常用建议值；仅作输入提示，不限制业务用户自定义。 */
-const DEVICE_TYPE_SUGGESTIONS = ['一次设备', '二次装置', '采集网关', '传感器', '辅助设备', '其他']
+const DEVICE_TYPE_SUGGESTIONS = ['一次设备', '二次装置', '在线监测装置', '采集网关', '传感器', '辅助设备', '其他']
 
 interface DeviceQueryOverrides {
   stationId?: string
@@ -707,7 +707,7 @@ export function DevicesPage(props: Props) {
               { required: true, message: '请输入或选择设备类型' },
               { max: 64, message: '设备类型长度不能超过64个字符' },
             ]}
-            extra="可由业务自定义填写，如：一次设备、二次装置、采集网关、传感器、其他"
+            extra="可由业务自定义填写，如：一次设备、二次装置、在线监测装置、采集网关、传感器、辅助设备、其他"
           >
             <AutoComplete
               options={DEVICE_TYPE_SUGGESTIONS.map((value) => ({ value }))}
