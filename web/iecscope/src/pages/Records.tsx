@@ -719,7 +719,7 @@ export function RecordsPage(props: Props) {
               </Col>
               {supportsRange && (
                 <Col {...FILTER_COL_WIDE}>
-                  <FilterField label="主值条件" hint="按落库原始值，空值不限">
+                  <FilterField label="主值条件" hint="按落库原始值">
                     <Space wrap size={8}>
                       <Space.Compact>
                         <Select

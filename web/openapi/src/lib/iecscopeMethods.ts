@@ -545,7 +545,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-ops',
     'ListStableStats',
     '超表明细',
-    '查询每张超表的列/标签数、子表数量与结构更新时间，支持按超表名精确过滤；数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）。',
+    '查询每张超表的列/标签数、子表数量、结构更新时间与数据块占用/压缩统计，支持按超表名精确过滤；数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）。',
     {},
     [field('stable', 'string', '可选精确超表过滤')],
     [
@@ -555,6 +555,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [
       '数据源为 information_schema.ins_stables + ins_tables 聚合，列/标签数取自数据库实际定义，可与 ListTables（代码内置静态定义目录，不查库）做漂移对照；二者业务不同，不应互相替代。',
       '子表数量来自 information_schema.ins_tables 按 stable_name 分组 COUNT(*)：TDengine 3.4.4.2 的 ins_stables 没有按超表缓存的子表数字段，整库总数来自 ins_databases.ntables。',
+      '数据块占用与压缩统计来自 information_schema.ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询 SELECT * 汇总），字段包括 dataSizeBytes、compressionRatio、totalBlocks、averageBlockSizeBytes、blockRows、avgRowsPerBlock、inMemRows、sttRows、totalFilesets、totalVgroups、rowSizeBytes；仅统计压缩后 data 文件数据块，不含 WAL、元数据、缓存与 STT。',
     ],
   ),
   method(

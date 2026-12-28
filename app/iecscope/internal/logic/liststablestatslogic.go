@@ -10,6 +10,7 @@ import (
 	"zero-service/common/iec104/rawpoint"
 
 	"github.com/zeromicro/go-zero/core/logx"
+	"golang.org/x/sync/errgroup"
 )
 
 // stableNamePattern 校验超表名，只允许字母、数字与下划线，且不能以数字开头。
@@ -70,6 +71,36 @@ func (l *ListStableStatsLogic) ListStableStats(in *iecscope.ListStableStatsReq) 
 			LastUpdate:  formatSecondTime(meta.LastUpdate),
 		})
 	}
+
+	// 逐张超表读取数据块占用与压缩统计；ins_table_fixed_distributed 仅支持
+	// db_name + table_name 等值单表查询，适度并发以降低多超表场景的等待时间。
+	g, gctx := errgroup.WithContext(l.ctx)
+	g.SetLimit(4)
+	for _, item := range items {
+		item := item
+		g.Go(func() error {
+			stats, err := l.svcCtx.DB.StableStorageStats(gctx, item.GetStable())
+			if err != nil {
+				return err
+			}
+			item.DataSizeBytes = stats.DataSizeBytes
+			item.CompressionRatio = stats.CompressionRatio
+			item.TotalBlocks = stats.TotalBlocks
+			item.AverageBlockSizeBytes = stats.AverageBlockSizeBytes
+			item.BlockRows = stats.BlockRows
+			item.AvgRowsPerBlock = stats.AvgRowsPerBlock
+			item.InMemRows = stats.InMemRows
+			item.SttRows = stats.SttRows
+			item.TotalFilesets = stats.TotalFilesets
+			item.TotalVgroups = stats.TotalVgroups
+			item.RowSizeBytes = stats.RowSizeBytes
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, dbError(err)
+	}
+
 	return &iecscope.ListStableStatsRes{
 		Items:       items,
 		StableCount: int64(len(metas)),

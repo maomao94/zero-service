@@ -245,7 +245,7 @@ func (s *IecScopeServer) GetStorageStats(ctx context.Context, in *iecscope.GetSt
 	return l.GetStorageStats(in)
 }
 
-// 超表明细：每张超表的列/标签数、子表数量与结构更新时间，支持按超表名精确过滤。
+// 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名精确过滤。
 func (s *IecScopeServer) ListStableStats(ctx context.Context, in *iecscope.ListStableStatsReq) (*iecscope.ListStableStatsRes, error) {
 	l := logic.NewListStableStatsLogic(ctx, s.svcCtx)
 	return l.ListStableStats(in)

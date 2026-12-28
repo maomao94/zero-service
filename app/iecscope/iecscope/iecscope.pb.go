@@ -9639,8 +9639,10 @@ func (x *ListStableStatsReq) GetStable() string {
 
 // ListStableStatsRes 超表明细响应。
 //
-// 数据来自库内 information_schema 实时元数据（ins_stables + ins_tables 聚合），超表清单以数据库为准，
-// 包含未在代码内置超表定义中注册的遗留表（comment 为空）；与 ListTables（静态代码定义目录）业务不同，不应互相替代。
+// 元数据来自库内 information_schema（ins_stables + ins_tables 聚合），
+// 数据块占用与压缩统计来自 ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询）；
+// 超表清单以数据库为准，包含未在代码内置超表定义中注册的遗留表（comment 为空）；
+// 与 ListTables（静态代码定义目录）业务不同，不应互相替代。
 // 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stable 过滤后的结果。
 type ListStableStatsRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -10038,7 +10040,7 @@ func (x *StorageDatabase) GetTotalBytes() int64 {
 	return 0
 }
 
-// StableStats 单张超表的元数据统计（不扫描数据块）。
+// StableStats 单张超表的元数据与数据块存储统计。
 type StableStats struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 超表名，例如 iec_single_point。
@@ -10055,7 +10057,29 @@ type StableStats struct {
 	// 超表结构最后变更时间，yyyy-MM-dd HH:mm:ss（ins_stables.last_update）。
 	LastUpdate string `protobuf:"bytes,5,opt,name=last_update,json=lastUpdate,proto3" json:"last_update,omitempty"`
 	// 超表业务说明，与超表目录 list_tables 的注释保持一致。
-	Comment       string `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
+	Comment string `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
+	// 压缩后数据块占用字节数（ins_table_fixed_distributed.total_size；不含 WAL、元数据、缓存与 STT）。
+	DataSizeBytes int64 `protobuf:"varint,7,opt,name=data_size_bytes,json=dataSizeBytes,proto3" json:"data_size_bytes,omitempty"`
+	// 压缩后数据块大小占未压缩估算值的百分比（ins_table_fixed_distributed.compression_ratio，0 表示无数据）。
+	CompressionRatio float64 `protobuf:"fixed64,8,opt,name=compression_ratio,json=compressionRatio,proto3" json:"compression_ratio,omitempty"`
+	// 数据块总数（total_blocks）。
+	TotalBlocks int64 `protobuf:"varint,9,opt,name=total_blocks,json=totalBlocks,proto3" json:"total_blocks,omitempty"`
+	// 平均每个数据块字节数（average_size）。
+	AverageBlockSizeBytes int64 `protobuf:"varint,10,opt,name=average_block_size_bytes,json=averageBlockSizeBytes,proto3" json:"average_block_size_bytes,omitempty"`
+	// data 文件中数据块的总行数估算（block_rows，非精确 COUNT(*)）。
+	BlockRows int64 `protobuf:"varint,11,opt,name=block_rows,json=blockRows,proto3" json:"block_rows,omitempty"`
+	// 平均每个数据块行数（avg_rows）。
+	AvgRowsPerBlock float64 `protobuf:"fixed64,12,opt,name=avg_rows_per_block,json=avgRowsPerBlock,proto3" json:"avg_rows_per_block,omitempty"`
+	// 当前仍在内存中未落盘的行数（in_mem_rows）。
+	InMemRows int64 `protobuf:"varint,13,opt,name=in_mem_rows,json=inMemRows,proto3" json:"in_mem_rows,omitempty"`
+	// STT 文件中的行数（stt_rows）。
+	SttRows int64 `protobuf:"varint,14,opt,name=stt_rows,json=sttRows,proto3" json:"stt_rows,omitempty"`
+	// 数据文件集数量（total_filesets）。
+	TotalFilesets int64 `protobuf:"varint,15,opt,name=total_filesets,json=totalFilesets,proto3" json:"total_filesets,omitempty"`
+	// 涉及的数据 VGroup 数量（total_vgroups）。
+	TotalVgroups int32 `protobuf:"varint,16,opt,name=total_vgroups,json=totalVgroups,proto3" json:"total_vgroups,omitempty"`
+	// 单行估算宽度，字节（row_size，TDengine 3.4.x 返回）。
+	RowSizeBytes  int32 `protobuf:"varint,17,opt,name=row_size_bytes,json=rowSizeBytes,proto3" json:"row_size_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10130,6 +10154,83 @@ func (x *StableStats) GetComment() string {
 		return x.Comment
 	}
 	return ""
+}
+
+func (x *StableStats) GetDataSizeBytes() int64 {
+	if x != nil {
+		return x.DataSizeBytes
+	}
+	return 0
+}
+
+func (x *StableStats) GetCompressionRatio() float64 {
+	if x != nil {
+		return x.CompressionRatio
+	}
+	return 0
+}
+
+func (x *StableStats) GetTotalBlocks() int64 {
+	if x != nil {
+		return x.TotalBlocks
+	}
+	return 0
+}
+
+func (x *StableStats) GetAverageBlockSizeBytes() int64 {
+	if x != nil {
+		return x.AverageBlockSizeBytes
+	}
+	return 0
+}
+
+func (x *StableStats) GetBlockRows() int64 {
+	if x != nil {
+		return x.BlockRows
+	}
+	return 0
+}
+
+func (x *StableStats) GetAvgRowsPerBlock() float64 {
+	if x != nil {
+		return x.AvgRowsPerBlock
+	}
+	return 0
+}
+
+func (x *StableStats) GetInMemRows() int64 {
+	if x != nil {
+		return x.InMemRows
+	}
+	return 0
+}
+
+func (x *StableStats) GetSttRows() int64 {
+	if x != nil {
+		return x.SttRows
+	}
+	return 0
+}
+
+func (x *StableStats) GetTotalFilesets() int64 {
+	if x != nil {
+		return x.TotalFilesets
+	}
+	return 0
+}
+
+func (x *StableStats) GetTotalVgroups() int32 {
+	if x != nil {
+		return x.TotalVgroups
+	}
+	return 0
+}
+
+func (x *StableStats) GetRowSizeBytes() int32 {
+	if x != nil {
+		return x.RowSizeBytes
+	}
+	return 0
 }
 
 // StableDataMetrics 单张超表的数据指标（需要扫描数据块，耗时随数据量增长）。
@@ -14270,7 +14371,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"cacheBytes\x12\x19\n" +
 	"\bss_bytes\x18\x14 \x01(\x03R\assBytes\x12\x1f\n" +
 	"\vtotal_bytes\x18\x15 \x01(\x03R\n" +
-	"totalBytes\"\xc1\x01\n" +
+	"totalBytes\"\xeb\x04\n" +
 	"\vStableStats\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12!\n" +
 	"\fcolumn_count\x18\x02 \x01(\x05R\vcolumnCount\x12\x1b\n" +
@@ -14279,7 +14380,20 @@ const file_iecscope_proto_rawDesc = "" +
 	"tableCount\x12\x1f\n" +
 	"\vlast_update\x18\x05 \x01(\tR\n" +
 	"lastUpdate\x12\x18\n" +
-	"\acomment\x18\x06 \x01(\tR\acomment\"\xc8\x01\n" +
+	"\acomment\x18\x06 \x01(\tR\acomment\x12&\n" +
+	"\x0fdata_size_bytes\x18\a \x01(\x03R\rdataSizeBytes\x12+\n" +
+	"\x11compression_ratio\x18\b \x01(\x01R\x10compressionRatio\x12!\n" +
+	"\ftotal_blocks\x18\t \x01(\x03R\vtotalBlocks\x127\n" +
+	"\x18average_block_size_bytes\x18\n" +
+	" \x01(\x03R\x15averageBlockSizeBytes\x12\x1d\n" +
+	"\n" +
+	"block_rows\x18\v \x01(\x03R\tblockRows\x12+\n" +
+	"\x12avg_rows_per_block\x18\f \x01(\x01R\x0favgRowsPerBlock\x12\x1e\n" +
+	"\vin_mem_rows\x18\r \x01(\x03R\tinMemRows\x12\x19\n" +
+	"\bstt_rows\x18\x0e \x01(\x03R\asttRows\x12%\n" +
+	"\x0etotal_filesets\x18\x0f \x01(\x03R\rtotalFilesets\x12#\n" +
+	"\rtotal_vgroups\x18\x10 \x01(\x05R\ftotalVgroups\x12$\n" +
+	"\x0erow_size_bytes\x18\x11 \x01(\x05R\frowSizeBytes\"\xc8\x01\n" +
 	"\x11StableDataMetrics\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x1b\n" +
 	"\trow_count\x18\x02 \x01(\x03R\browCount\x12\x19\n" +

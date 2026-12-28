@@ -105,8 +105,8 @@ service IecScope {
   rpc DescribeTable(DescribeTableReq) returns (DescribeTableRes);
   // 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
   rpc GetStorageStats(GetStorageStatsReq) returns (GetStorageStatsRes);
-  // 超表明细：每张超表的列/标签数、子表数量与结构更新时间，支持按超表名精确过滤。
-  // 数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）；
+  // 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名精确过滤。
+  // 元数据来自 ins_stables/ins_tables，数据块占用来自 ins_table_fixed_distributed；包含未在代码注册的遗留表（comment 为空）；
   // 列/标签数取自数据库实际定义，可用于与 ListTables 的代码定义做漂移对照。
   rpc ListStableStats(ListStableStatsReq) returns (ListStableStatsRes);
   // 超表数据指标：按需统计数据行数与首末时间；COUNT(*)/FIRST/LAST 会扫描数据块，需由前端按场景触发。
@@ -1916,8 +1916,10 @@ message ListStableStatsReq {
 
 // ListStableStatsRes 超表明细响应。
 //
-// 数据来自库内 information_schema 实时元数据（ins_stables + ins_tables 聚合），超表清单以数据库为准，
-// 包含未在代码内置超表定义中注册的遗留表（comment 为空）；与 ListTables（静态代码定义目录）业务不同，不应互相替代。
+// 元数据来自库内 information_schema（ins_stables + ins_tables 聚合），
+// 数据块占用与压缩统计来自 ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询）；
+// 超表清单以数据库为准，包含未在代码内置超表定义中注册的遗留表（comment 为空）；
+// 与 ListTables（静态代码定义目录）业务不同，不应互相替代。
 // 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stable 过滤后的结果。
 message ListStableStatsRes {
   // 超表明细，按超表名升序；stable 过滤只影响 items，不影响 stable_count。
@@ -1994,7 +1996,7 @@ message StorageDatabase {
   int64 total_bytes = 21 [json_name = "totalBytes"];
 }
 
-// StableStats 单张超表的元数据统计（不扫描数据块）。
+// StableStats 单张超表的元数据与数据块存储统计。
 message StableStats {
   // 超表名，例如 iec_single_point。
   string stable = 1 [json_name = "stable"];
@@ -2011,6 +2013,28 @@ message StableStats {
   string last_update = 5 [json_name = "lastUpdate"];
   // 超表业务说明，与超表目录 list_tables 的注释保持一致。
   string comment = 6 [json_name = "comment"];
+  // 压缩后数据块占用字节数（ins_table_fixed_distributed.total_size；不含 WAL、元数据、缓存与 STT）。
+  int64 data_size_bytes = 7 [json_name = "dataSizeBytes"];
+  // 压缩后数据块大小占未压缩估算值的百分比（ins_table_fixed_distributed.compression_ratio，0 表示无数据）。
+  double compression_ratio = 8 [json_name = "compressionRatio"];
+  // 数据块总数（total_blocks）。
+  int64 total_blocks = 9 [json_name = "totalBlocks"];
+  // 平均每个数据块字节数（average_size）。
+  int64 average_block_size_bytes = 10 [json_name = "averageBlockSizeBytes"];
+  // data 文件中数据块的总行数估算（block_rows，非精确 COUNT(*)）。
+  int64 block_rows = 11 [json_name = "blockRows"];
+  // 平均每个数据块行数（avg_rows）。
+  double avg_rows_per_block = 12 [json_name = "avgRowsPerBlock"];
+  // 当前仍在内存中未落盘的行数（in_mem_rows）。
+  int64 in_mem_rows = 13 [json_name = "inMemRows"];
+  // STT 文件中的行数（stt_rows）。
+  int64 stt_rows = 14 [json_name = "sttRows"];
+  // 数据文件集数量（total_filesets）。
+  int64 total_filesets = 15 [json_name = "totalFilesets"];
+  // 涉及的数据 VGroup 数量（total_vgroups）。
+  int32 total_vgroups = 16 [json_name = "totalVgroups"];
+  // 单行估算宽度，字节（row_size，TDengine 3.4.x 返回）。
+  int32 row_size_bytes = 17 [json_name = "rowSizeBytes"];
 }
 
 // StableDataMetrics 单张超表的数据指标（需要扫描数据块，耗时随数据量增长）。
