@@ -30,6 +30,9 @@ type asduPushMessage struct {
 // defaultMqttPublishConcurrency 是 MQTT 发布分片的默认并发度。
 const defaultMqttPublishConcurrency = 8
 
+// asduGrpcPushTimeout 是 gRPC ReceiveChunkAsdu 单批推送超时。
+const asduGrpcPushTimeout = 10 * time.Second
+
 // mqttPublishTask 是一次单 topic 发布任务。
 type mqttPublishTask struct {
 	topic   string
@@ -148,7 +151,8 @@ func NewChunkAsduPusher(client streamevent.StreamEventClient, chunkBytes int, fl
 				return
 			}
 
-			ctx := context.Background()
+			ctx, cancel := context.WithTimeout(context.Background(), asduGrpcPushTimeout)
+			defer cancel()
 			startTime := timex.Now()
 			_, err := client.ReceiveChunkAsdu(ctx, &streamevent.ReceiveChunkAsduReq{
 				MsgBody: msgBodyList,
