@@ -1224,26 +1224,7 @@ export function StoragePage(props: Props) {
       key: 'dataSizeBytes',
       width: 110,
       sorter: (a, b) => (Number(a.dataSizeBytes) || 0) - (Number(b.dataSizeBytes) || 0),
-      render: (_, item) => (
-        <Tooltip
-          title={
-            <div style={{ fontSize: 12, lineHeight: 1.8 }}>
-              <div>数据块数：{formatInt(item.totalBlocks)}</div>
-              <div>平均块大小：{formatBytes(item.averageBlockSizeBytes)}</div>
-              <div>平均块行数：{Number(item.avgRowsPerBlock || 0).toFixed(1)}</div>
-              <div>磁盘行数估算：{formatInt(item.blockRows)}</div>
-              <div>内存行数：{formatInt(item.inMemRows)}</div>
-              <div>STT 行数：{formatInt(item.sttRows)}</div>
-              <div>文件集数：{formatInt(item.totalFilesets)}</div>
-              <div>涉及 VGroup：{formatInt(item.totalVgroups)}</div>
-            </div>
-          }
-        >
-          <span style={{ cursor: 'help', borderBottom: '1px dashed var(--text-3)' }}>
-            {formatBytes(item.dataSizeBytes)}
-          </span>
-        </Tooltip>
-      ),
+      render: (_, item) => formatBytes(item.dataSizeBytes),
     },
     {
       title: '压缩率',
@@ -1254,6 +1235,70 @@ export function StoragePage(props: Props) {
         const ratio = Number(item.compressionRatio) || 0
         return ratio > 0 ? `${(ratio * 100).toFixed(1)}%` : '-'
       },
+    },
+    {
+      title: '数据块数',
+      dataIndex: 'totalBlocks',
+      key: 'totalBlocks',
+      width: 110,
+      sorter: (a, b) => (Number(a.totalBlocks) || 0) - (Number(b.totalBlocks) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: '平均块大小',
+      dataIndex: 'averageBlockSizeBytes',
+      key: 'averageBlockSizeBytes',
+      width: 120,
+      sorter: (a, b) => (Number(a.averageBlockSizeBytes) || 0) - (Number(b.averageBlockSizeBytes) || 0),
+      render: (value: number) => formatBytes(value),
+    },
+    {
+      title: '平均块行数',
+      dataIndex: 'avgRowsPerBlock',
+      key: 'avgRowsPerBlock',
+      width: 110,
+      sorter: (a, b) => (Number(a.avgRowsPerBlock) || 0) - (Number(b.avgRowsPerBlock) || 0),
+      render: (value: number) => (Number(value) > 0 ? Number(value).toFixed(1) : '-'),
+    },
+    {
+      title: '磁盘行数估算',
+      dataIndex: 'blockRows',
+      key: 'blockRows',
+      width: 130,
+      sorter: (a, b) => (Number(a.blockRows) || 0) - (Number(b.blockRows) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: '内存行数',
+      dataIndex: 'inMemRows',
+      key: 'inMemRows',
+      width: 110,
+      sorter: (a, b) => (Number(a.inMemRows) || 0) - (Number(b.inMemRows) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: 'STT 行数',
+      dataIndex: 'sttRows',
+      key: 'sttRows',
+      width: 110,
+      sorter: (a, b) => (Number(a.sttRows) || 0) - (Number(b.sttRows) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: '文件集数',
+      dataIndex: 'totalFilesets',
+      key: 'totalFilesets',
+      width: 100,
+      sorter: (a, b) => (Number(a.totalFilesets) || 0) - (Number(b.totalFilesets) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: 'VGroup 数',
+      dataIndex: 'totalVgroups',
+      key: 'totalVgroups',
+      width: 100,
+      sorter: (a, b) => (Number(a.totalVgroups) || 0) - (Number(b.totalVgroups) || 0),
+      render: (value: number) => formatInt(value),
     },
     {
       title: '最早数据',
@@ -2079,7 +2124,7 @@ export function StoragePage(props: Props) {
               setStablePageSize(size)
             },
           }}
-          scroll={{ x: 1460 }}
+          scroll={{ x: 2300 }}
         />
       </Card>
 
