@@ -96,17 +96,14 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 
 	items := make([]*iecscope.LatestItem, 0, len(points))
 	for _, point := range points {
-		record, found := records[point.GetPointId()]
-		if !found {
-			continue // 跳过时序库中无数据的点位
+		item := &iecscope.LatestItem{Point: point}
+		if record, found := records[point.GetPointId()]; found {
+			// 点位/设备名称随关系库映射行返回，与 PointItem 同源。
+			record.PointName = point.GetPointName()
+			record.DeviceName = point.GetDeviceName()
+			item.Record = record
 		}
-		// 点位/设备名称随关系库映射行返回，与 PointItem 同源。
-		record.PointName = point.GetPointName()
-		record.DeviceName = point.GetDeviceName()
-		items = append(items, &iecscope.LatestItem{
-			Point:  point,
-			Record: record,
-		})
+		items = append(items, item)
 	}
 	return &iecscope.QueryLatestRes{
 		Items:         items,
