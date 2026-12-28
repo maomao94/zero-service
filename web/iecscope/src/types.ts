@@ -1437,7 +1437,7 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.MEASURED_NORMAL]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
     { key: 'value', label: '归一化值', jsonKey: 'value', type: 'number' },
-    { key: 'nva', label: '归一化浮点', jsonKey: 'nva', type: 'number', render: (v) => Number(v).toFixed(4) },
+    { key: 'nva', label: '归一化浮点', jsonKey: 'nva', type: 'number' },
     { key: 'qds', label: '品质字', type: 'number' },
     { key: 'qdsDesc', label: '品质描述', type: 'string' },
     { key: 'ov', label: '溢出', type: 'boolean', render: (v) => v ? '是' : '否' },
@@ -1474,7 +1474,7 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   ],
   [PointType.MEASURED_FLOAT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
-    { key: 'value', label: '短浮点值', jsonKey: 'value', type: 'number', render: (v) => Number(v).toFixed(2) },
+    { key: 'value', label: '短浮点值', jsonKey: 'value', type: 'number' },
     { key: 'qds', label: '品质字', type: 'number' },
     { key: 'qdsDesc', label: '品质描述', type: 'string' },
     { key: 'ov', label: '溢出', type: 'boolean', render: (v) => v ? '是' : '否' },

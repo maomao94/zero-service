@@ -137,15 +137,16 @@ function fmtInt(value: unknown): string {
   return num(value).toLocaleString()
 }
 
-function fmtFixed(value: unknown, digits = 2): string {
-  return num(value).toFixed(digits)
+// 数据值按后端返回原值展示，避免四舍五入后与原始值口径不一致。
+function fmtRaw(value: unknown): string {
+  return String(num(value))
 }
 
-function formatPointValue(value: number, type: number | string): string {
+function formatPointValue(value: unknown, type: number | string): string {
   const resolved = resolvePointValueType(type)
-  if (resolved === 1) return value ? '是' : '否'
-  if (resolved === 2) return Math.round(value).toLocaleString()
-  return Number(value).toFixed(3)
+  if (resolved === 1) return num(value) ? '是' : '否'
+  if (value === undefined || value === null) return '-'
+  return String(value)
 }
 
 // 设备名称/ID 的展示口径：优先名称，未分配编码转中文。
@@ -210,7 +211,7 @@ function chartBase(series: any[], legend: string[], xAxis: EChartsOption['xAxis'
     textStyle: { color: theme.text2 },
     tooltip: {
       trigger: 'axis',
-      valueFormatter: (value) => Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 }),
+      valueFormatter: (value) => String(value ?? '-'),
       ...chartTooltip(theme),
     },
     legend: { type: 'scroll', top: 0, data: legend, textStyle: { color: theme.legend } },
@@ -920,7 +921,7 @@ export function StatsPage(props: Props) {
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '数据量', dataIndex: 'dataCount', width: 120, align: 'right', render: fmtInt },
     { title: '无效记录', dataIndex: 'invalidCount', width: 100, align: 'right', render: fmtInt },
-    { title: '窗口最新值', dataIndex: 'lastValue', width: 130, align: 'right', render: (value: number, row) => formatPointValue(num(value), row.lastValueType) },
+    { title: '窗口最新值', dataIndex: 'lastValue', width: 130, align: 'right', render: (value: unknown, row) => formatPointValue(value, row.lastValueType) },
     { title: '窗口最近上报', dataIndex: 'lastTs', width: 190, render: (value: string) => value || '-' },
     { title: '窗口首次上报', dataIndex: 'firstTs', width: 190, render: (value: string) => value || '-' },
   ]
@@ -933,7 +934,7 @@ export function StatsPage(props: Props) {
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
     { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') },
-    { title: '累计量差值', dataIndex: 'consumption', width: 140, align: 'right', render: (value: number) => fmtFixed(value) },
+    { title: '累计量差值', dataIndex: 'consumption', width: 140, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '样本数', dataIndex: 'sampleCount', width: 100, align: 'right', render: fmtInt },
     { title: '点位数', dataIndex: 'pointCount', width: 100, align: 'right', render: fmtInt },
     {
@@ -952,9 +953,9 @@ export function StatsPage(props: Props) {
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
     { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') },
-    { title: '均值', dataIndex: 'avg', width: 120, align: 'right', render: (value: number) => fmtFixed(value) },
-    { title: '最大值', dataIndex: 'max', width: 120, align: 'right', render: (value: number) => fmtFixed(value) },
-    { title: '最小值', dataIndex: 'min', width: 120, align: 'right', render: (value: number) => fmtFixed(value) },
+    { title: '均值', dataIndex: 'avg', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
+    { title: '最大值', dataIndex: 'max', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
+    { title: '最小值', dataIndex: 'min', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '样本数', dataIndex: 'sampleCount', width: 100, align: 'right', render: fmtInt },
     { title: '点位数', dataIndex: 'pointCount', width: 100, align: 'right', render: fmtInt },
   ]
@@ -978,7 +979,7 @@ export function StatsPage(props: Props) {
         downloadCsv(`type-stats-${stamp}.csv`, ['点位类型', '点位总数', '活跃点位', '数据量', '首次上报', '最近上报'], typeStats.map((row) => [pointTypeLabel(row.pointType), num(row.pointCount), num(row.activePointCount), num(row.dataCount), row.firstTs, row.lastTs]))
         break
       case 'point':
-        downloadCsv(`point-stats-${stamp}.csv`, ['点位ID', '类型', '场站', '链路', '设备', '业务类型', '数据量', '无效记录', '窗口最新值', '窗口最近上报', '窗口首次上报'], pointStats.map((row) => [row.pointId, pointTypeLabel(row.pointType), row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), num(row.dataCount), num(row.invalidCount), formatPointValue(num(row.lastValue), row.lastValueType), row.lastTs, row.firstTs]))
+        downloadCsv(`point-stats-${stamp}.csv`, ['点位ID', '类型', '场站', '链路', '设备', '业务类型', '数据量', '无效记录', '窗口最新值', '窗口最近上报', '窗口首次上报'], pointStats.map((row) => [row.pointId, pointTypeLabel(row.pointType), row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), num(row.dataCount), num(row.invalidCount), formatPointValue(row.lastValue, row.lastValueType), row.lastTs, row.firstTs]))
         break
       case 'consumption':
       case 'pointConsumption': {
@@ -1440,7 +1441,7 @@ export function StatsPage(props: Props) {
               {(tab === 'consumption' || tab === 'pointConsumption') && (
                 <>
                   <Col xs={12} md={8}>
-                    <Statistic title="累计量合计（已加载）" value={fmtFixed((tab === 'consumption' ? consumptionSummaryAll.total : consumptionPoint.reduce((sum, row) => sum + num(row.consumption), 0)))} />
+                    <Statistic title="累计量合计（已加载）" value={fmtRaw((tab === 'consumption' ? consumptionSummaryAll.total : consumptionPoint.reduce((sum, row) => sum + num(row.consumption), 0)))} />
                   </Col>
                   <Col xs={12} md={8}>
                     <Statistic title="已加载行数" value={tab === 'consumption' ? consumption.length : consumptionPoint.length} />
@@ -1461,7 +1462,7 @@ export function StatsPage(props: Props) {
                   <Col xs={12} md={8}>
                     <Statistic
                       title="已加载最大值"
-                      value={fmtFixed(tab === 'analog' ? (Number.isFinite(analogSummary.max) ? analogSummary.max : 0) : analogPoint.reduce((max, row) => Math.max(max, num(row.max)), 0))}
+                      value={fmtRaw(tab === 'analog' ? (Number.isFinite(analogSummary.max) ? analogSummary.max : 0) : analogPoint.reduce((max, row) => Math.max(max, num(row.max)), 0))}
                     />
                   </Col>
                 </>

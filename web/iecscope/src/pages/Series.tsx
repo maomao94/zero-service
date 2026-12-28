@@ -101,16 +101,15 @@ function valueTypeLabel(type: number): string {
   }
 }
 
+// 数据值按后端返回原值展示，避免四舍五入后与按原始值过滤的结果不一致。
 function formatValue(value: number, type: number): string {
   if (type === 1) return value ? '是' : '否'
-  if (type === 2) return Math.round(value).toLocaleString()
-  return Number(value).toFixed(4)
+  return String(value)
 }
 
-function formatChartValue(value: number, boolSeries: boolean, intSeries = false): string {
+function formatChartValue(value: number, boolSeries: boolean): string {
   if (boolSeries) return value ? '是' : '否'
-  if (intSeries) return Math.round(value).toLocaleString()
-  return Number(value).toFixed(3)
+  return String(value)
 }
 
 function flattenSeriesRows(results: SeriesResult[], order: 'asc' | 'desc'): SeriesTableRow[] {
@@ -400,9 +399,6 @@ export function SeriesPage(props: Props) {
     const boolByName = new Map(
       results.map((result) => [result.pointId, result.points.length > 0 && result.points.every((point) => point.valueType === 1)]),
     )
-    const intByName = new Map(
-      results.map((result) => [result.pointId, result.points.length > 0 && result.points.every((point) => point.valueType === PointValueType.INT)]),
-    )
     const series: any[] = results
       .filter((result) => result.points.length > 0)
       .map((result) => {
@@ -441,8 +437,7 @@ export function SeriesPage(props: Props) {
             const item = raw as { marker?: string; seriesName?: string; value?: [number, number] | number }
             const rawValue = Array.isArray(item.value) ? item.value[1] : item.value
             const isBool = boolByName.get(item.seriesName ?? '') ?? false
-            const isInt = intByName.get(item.seriesName ?? '') ?? false
-            return `${item.marker ?? ''}${item.seriesName ?? ''}：${formatChartValue(Number(rawValue), isBool, isInt)}`
+            return `${item.marker ?? ''}${item.seriesName ?? ''}：${formatChartValue(Number(rawValue), isBool)}`
           })
           return [header, ...lines].join('<br/>')
         },
