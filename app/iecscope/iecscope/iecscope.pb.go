@@ -10046,7 +10046,8 @@ type StableStats struct {
 	Comment string `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
 	// 压缩后数据块占用字节数（ins_table_fixed_distributed.total_size；不含 WAL、元数据、缓存与 STT）。
 	DataSizeBytes int64 `protobuf:"varint,7,opt,name=data_size_bytes,json=dataSizeBytes,proto3" json:"data_size_bytes,omitempty"`
-	// 压缩后数据块大小占未压缩估算值的百分比（ins_table_fixed_distributed.compression_ratio，0 表示无数据）。
+	// 压缩后数据块大小占未压缩估算值的比例（0~1，TDengine ins_table_fixed_distributed.compression_ratio，
+	// 例如 0.4915 表示 49.15%；0 表示无数据）。
 	CompressionRatio float64 `protobuf:"fixed64,8,opt,name=compression_ratio,json=compressionRatio,proto3" json:"compression_ratio,omitempty"`
 	// 数据块总数（total_blocks）。
 	TotalBlocks int64 `protobuf:"varint,9,opt,name=total_blocks,json=totalBlocks,proto3" json:"total_blocks,omitempty"`

@@ -2008,7 +2008,8 @@ message StableStats {
   string comment = 6 [json_name = "comment"];
   // 压缩后数据块占用字节数（ins_table_fixed_distributed.total_size；不含 WAL、元数据、缓存与 STT）。
   int64 data_size_bytes = 7 [json_name = "dataSizeBytes"];
-  // 压缩后数据块大小占未压缩估算值的百分比（ins_table_fixed_distributed.compression_ratio，0 表示无数据）。
+  // 压缩后数据块大小占未压缩估算值的比例（0~1，TDengine ins_table_fixed_distributed.compression_ratio，
+  // 例如 0.4915 表示 49.15%；0 表示无数据）。
   double compression_ratio = 8 [json_name = "compressionRatio"];
   // 数据块总数（total_blocks）。
   int64 total_blocks = 9 [json_name = "totalBlocks"];

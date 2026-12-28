@@ -340,7 +340,7 @@ type stableTableCountRow struct {
 type StableStorageStats struct {
 	// DataSizeBytes 压缩后数据块占用字节数（total_size）。
 	DataSizeBytes int64
-	// CompressionRatio 压缩后大小占未压缩估算值的百分比（compression_ratio，0 表示无数据）。
+	// CompressionRatio 压缩后数据块大小占未压缩估算值的比例（0~1，0 表示无数据）。
 	CompressionRatio float64
 	// TotalBlocks 数据块总数（total_blocks）。
 	TotalBlocks int64
