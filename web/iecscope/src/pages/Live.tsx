@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Tabs, Table, Button, Space, Modal, message, Tag, Badge, Tooltip } from 'antd'
+import { Card, Tabs, Table, Button, Space, Modal, message, Tag, Badge, Tooltip, Checkbox } from 'antd'
 import { ThunderboltOutlined, CloseOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke, describeError } from '../lib/api'
@@ -11,7 +11,7 @@ import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelec
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
-import { displayUnassigned, formatDetailForDisplay } from '../lib/format'
+import { displayUnassigned, formatDetailForDisplay, UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { copyText } from '../lib/clipboard'
@@ -31,6 +31,8 @@ interface TabData {
   pointIds: string[]
   deviceIds: string[]
   businessTypes: string[]
+  // 勾选后仅查询未绑定设备的点位，与设备多选互斥。
+  onlyUnboundDevice: boolean
 }
 
 interface LatestQuerySnapshot {
@@ -53,6 +55,46 @@ interface TabInfo {
 
 const DEFAULT_PAGE_SIZE = 50
 const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
+
+interface LatestTagMismatch {
+  label: string
+  relation: string
+  tsdb: string
+}
+
+const normalizeTagValue = (value: unknown, unassigned = false): string => {
+  const text = value === undefined || value === null ? '' : String(value)
+  if (!unassigned) return text
+  return !text || text === UNASSIGNED_CODE ? UNASSIGNED_CODE : text
+}
+
+// 比较关系库点位映射与最新记录携带的时序库标签，定位已漂移的 tag。
+function getLatestTagMismatches(item: LatestItem): LatestTagMismatch[] {
+  if (!item.record) return []
+  const record = item.record
+  const point = item.point
+  const pairs: Array<{ label: string; relation: unknown; tsdb: unknown; unassigned?: boolean }> = [
+    { label: '场站', relation: point.stationId, tsdb: record.stationId },
+    { label: '链路', relation: point.linkId, tsdb: record.linkId },
+    { label: '公共地址', relation: point.coa, tsdb: record.coa },
+    { label: '信息对象地址', relation: point.ioa, tsdb: record.ioa },
+    { label: '设备ID', relation: point.deviceId, tsdb: record.deviceId, unassigned: true },
+    { label: '业务类型', relation: point.businessType, tsdb: record.businessType, unassigned: true },
+  ]
+  const mismatches: LatestTagMismatch[] = []
+  for (const pair of pairs) {
+    const relation = normalizeTagValue(pair.relation, pair.unassigned)
+    const tsdb = normalizeTagValue(pair.tsdb, pair.unassigned)
+    if (relation !== tsdb) {
+      mismatches.push({
+        label: pair.label,
+        relation: pair.unassigned ? displayUnassigned(relation) : (relation || '-'),
+        tsdb: pair.unassigned ? displayUnassigned(tsdb) : (tsdb || '-'),
+      })
+    }
+  }
+  return mismatches
+}
 
 export function LivePage(props: Props) {
   const [activeTabs, setActiveTabs] = useState<TabInfo[]>([])
@@ -104,6 +146,7 @@ export function LivePage(props: Props) {
       pointIds: [],
       deviceIds: [],
       businessTypes: [],
+      onlyUnboundDevice: false,
     }
   }
 
@@ -162,7 +205,11 @@ export function LivePage(props: Props) {
         stationId: props.stationId || undefined,
         linkIds: linkIds.length > 0 ? linkIds : undefined,
         pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
-        deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
+        deviceIds: data.onlyUnboundDevice
+          ? [UNASSIGNED_CODE]
+          : data.deviceIds.length > 0
+            ? data.deviceIds
+            : undefined,
         businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
       },
       pointType: tabInfo.pointType,
@@ -236,37 +283,64 @@ export function LivePage(props: Props) {
       key: 'ts',
       width: 140,
       fixed: 'left',
-      render: (value?: string) => {
-        if (!value) return '-'
+      render: (value?: string, item?: LatestItem) => {
+        if (!value) {
+          return item && !item.record
+            ? <Tooltip title="时序库暂无最新记录"><span className="snapshot-empty-badge">无数据</span></Tooltip>
+            : '-'
+        }
         const [date, time] = value.split(' ', 2)
+        const mismatches = item ? getLatestTagMismatches(item) : []
         return (
           <span className="cell-datetime">
             <span className="cell-datetime-date">{date}</span>
             {time ? <span className="cell-datetime-time">{time}</span> : null}
+            {mismatches.length > 0 && (
+              <Tooltip
+                title={(
+                  <div className="snapshot-mismatch-tooltip">
+                    <div className="snapshot-mismatch-tooltip-title">时序库 tag 与关系库映射不一致</div>
+                    {mismatches.map((mismatch) => (
+                      <div key={mismatch.label} className="snapshot-mismatch-tooltip-row">
+                        <span>{mismatch.label}</span>
+                        <span>关系库：{mismatch.relation}</span>
+                        <span>时序库：{mismatch.tsdb}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              >
+                <span className="snapshot-mismatch-badge">标签不一致</span>
+              </Tooltip>
+            )}
           </span>
         )
       },
     })
 
-    // 点位ID（固定）：截断时悬浮看全文，点击复制
+    // 点位ID（固定）：关系库映射优先，时序库无记录时仍展示。
     columns.push({
       title: '点位ID',
-      dataIndex: ['record', 'pointId'],
       key: 'pointId',
       width: 260,
       fixed: 'left',
       ellipsis: true,
-      render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
+      render: (_, item) => {
+        const value = item.point?.pointId || item.record?.pointId
+        return value ? <CopyableText text={value} label="点位ID" /> : '-'
+      },
     })
 
     // 点位名称：关系库维护，改名后历史记录按当前名称展示。
     columns.push({
       title: '点位名称',
-      dataIndex: ['record', 'pointName'],
       key: 'pointName',
       width: 260,
       fixed: 'left',
-      render: (value?: string) => (value ? <EllipsisText text={value} label="点位名称" /> : ''),
+      render: (_, item) => {
+        const value = item.point?.pointName || item.record?.pointName
+        return value ? <EllipsisText text={value} label="点位名称" /> : ''
+      },
     })
 
     // 主值前置：不同点位类型的主值字段不同，统一放在基础头之前，
@@ -322,60 +396,71 @@ export function LivePage(props: Props) {
     })
     columns.push({
       title: '业务类型',
-      dataIndex: ['record', 'businessType'],
       key: 'businessType',
       width: 120,
-      render: (value: string) => {
+      render: (_, item) => {
+        const value = item.point?.businessType || item.record?.businessType || ''
         const text = businessTypeLabel(value)
         return text ? <EllipsisText text={text} label="业务类型" /> : '-'
       },
     })
 
-    // 公共头字段：点位类型、场站、链路、设备、COA
+    // 公共头字段：关系库映射优先，时序库无记录时仍展示。
     columns.push({
       title: '点位类型',
       key: 'pointType',
       width: 130,
-      render: (_, item) => (item.record ? pointTypeLabel(item.record.pointType) : '-'),
+      render: (_, item) => {
+        const pointType = item.point?.pointType || item.record?.pointType
+        return pointType ? pointTypeLabel(pointType) : '-'
+      },
     })
     columns.push({
       title: '场站',
-      dataIndex: ['record', 'stationId'],
       key: 'stationId',
       width: 100,
-      render: (value) => (value ? <EllipsisText text={value} label="场站" /> : '-'),
+      render: (_, item) => {
+        const value = item.point?.stationId || item.record?.stationId
+        return value ? <EllipsisText text={value} label="场站" /> : '-'
+      },
     })
     columns.push({
       title: '链路',
-      dataIndex: ['record', 'linkId'],
       key: 'linkId',
       width: 200,
-      render: (value) => (value ? <EllipsisText text={value} label="链路" /> : '-'),
+      render: (_, item) => {
+        const value = item.point?.linkId || item.record?.linkId
+        return value ? <EllipsisText text={value} label="链路" /> : '-'
+      },
     })
     columns.push({
       title: '设备名称',
-      dataIndex: ['record', 'deviceName'],
       key: 'deviceName',
       width: 200,
-      render: (value) => (value ? <EllipsisText text={value} label="设备名称" /> : '-'),
+      render: (_, item) => {
+        const value = item.point?.deviceName || item.record?.deviceName
+        return value ? <EllipsisText text={value} label="设备名称" /> : '-'
+      },
     })
     columns.push({
       title: '设备ID',
-      dataIndex: ['record', 'deviceId'],
       key: 'deviceId',
       width: 170,
-      render: (value) => {
+      render: (_, item) => {
+        const value = item.point?.deviceId || item.record?.deviceId || ''
         const text = displayUnassigned(value)
         return text === '-' ? '-' : <EllipsisText text={text} label="设备ID" />
       },
     })
     columns.push({
       title: <ColumnTitle label="公共地址" field="coa" />,
-      dataIndex: ['record', 'coa'],
       key: 'coa',
       width: 80,
       align: 'right',
-      render: (value) => (value === undefined || value === null ? '-' : value),
+      render: (_, item) => {
+        const value = item.point?.coa ?? item.record?.coa
+        return value === undefined || value === null ? '-' : value
+      },
     })
 
     // 信息体字段（根据用户选择）；主值已前置，这里跳过避免重复。
@@ -455,12 +540,27 @@ export function LivePage(props: Props) {
             <DeviceSelect
               settings={props.settings}
               stationId={props.stationId}
-              value={data.deviceIds}
+              value={data.onlyUnboundDevice ? [] : data.deviceIds}
               onChange={(val) => patchFilter(tabId, { deviceIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               placeholder="选择设备"
               style={{ width: 250 }}
+              disabled={data.onlyUnboundDevice}
             />
+            <Tooltip title="勾选后仅查询未绑定设备的点位；取消勾选可按设备筛选">
+              <Checkbox
+                checked={data.onlyUnboundDevice}
+                onChange={(e) => {
+                  const checked = e.target.checked
+                  patchFilter(tabId, {
+                    onlyUnboundDevice: checked,
+                    deviceIds: checked ? [] : data.deviceIds,
+                  })
+                }}
+              >
+                仅显示未绑定设备
+              </Checkbox>
+            </Tooltip>
             <BusinessTypeSelect
               settings={props.settings}
               value={data.businessTypes}
@@ -503,6 +603,10 @@ export function LivePage(props: Props) {
             columns={columns}
             dataSource={pager.items}
             rowKey={(item, index) => `${item.point.pointId}-${index}`}
+            rowClassName={(item) => {
+              if (!item.record) return 'snapshot-row-empty'
+              return getLatestTagMismatches(item).length > 0 ? 'snapshot-row-mismatch' : ''
+            }}
             loading={pager.loading}
             pagination={false}
             locale={{ emptyText: '选择站点后点击刷新快照' }}
@@ -625,6 +729,22 @@ export function LivePage(props: Props) {
               {JSON.stringify(formatDetailForDisplay(selected.point), null, 2)}
             </pre>
 
+            {getLatestTagMismatches(selected).length > 0 && (
+              <div className="snapshot-mismatch-panel">
+                <div className="snapshot-mismatch-panel-title">时序库 tag 与关系库映射不一致</div>
+                {getLatestTagMismatches(selected).map((mismatch) => (
+                  <div key={mismatch.label} className="snapshot-mismatch-tooltip-row">
+                    <span>{mismatch.label}</span>
+                    <span>关系库：{mismatch.relation}</span>
+                    <span>时序库：{mismatch.tsdb}</span>
+                  </div>
+                ))}
+                <div className="snapshot-mismatch-panel-hint">
+                  可在点位管理 / 设备管理中勾选该点位执行「批量同步标签」，刷新时序库 tag。
+                </div>
+              </div>
+            )}
+
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
               <h4 style={{ margin: 0 }}>记录内容</h4>
               <Space size={8}>
@@ -640,15 +760,23 @@ export function LivePage(props: Props) {
                   size="small"
                   type="primary"
                   icon={<CopyOutlined />}
+                  disabled={!selected.record}
                   onClick={() => void copyText(JSON.stringify(formatDetailForDisplay(selected.record), null, 2), '记录内容 JSON')}
                 >
                   复制 JSON
                 </Button>
               </Space>
             </div>
-            <pre style={{ background: 'var(--bg-hover)', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '400px', marginTop: 8 }}>
-              {JSON.stringify(formatDetailForDisplay(selected.record), null, 2)}
-            </pre>
+            {selected.record ? (
+              <pre style={{ background: 'var(--bg-hover)', padding: '12px', borderRadius: '4px', overflow: 'auto', maxHeight: '400px', marginTop: 8 }}>
+                {JSON.stringify(formatDetailForDisplay(selected.record), null, 2)}
+              </pre>
+            ) : (
+              <div className="snapshot-detail-empty">
+                <span className="snapshot-empty-badge">无数据</span>
+                <span>关系库存在该点位，但时序库暂无最新记录</span>
+              </div>
+            )}
           </div>
         )}
       </Modal>

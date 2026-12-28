@@ -56,12 +56,21 @@ cp scripts/iec_preset_config.example.json scripts/iec_preset.local.json
   - `normal` 普通
 - **主键**：`iec_device.id`、`iec_device_point_mapping.id`、`iec_business_type.id` 全部为无连字符 32 位小写 UUID v7，格式与 `common/tool.SimpleUUID()` 一致；生成结果确定，重复生成保持稳定。
 - **设备业务键**：`device_id` 保持可读格式 `<station>_<间隔编码>_<设备编码>`（如 `330KV_T1_YSP`），TDengine `tag_device_id` 引用该值而非行主键。
+- **设备类型**：生成器按设备层级自动写入 `iec_device.device_type` 自由文本，与前端建议值保持统一口径：
+  - `一次设备`：主变本体/套管/各侧、断路器、隔离开关、接地开关、母线、互感器、避雷器、线路、电容器组、放电线圈、串联电抗器、电抗器、站用变、有载调压装置；
+  - `二次装置`：保护装置、母差保护装置、测控装置、计量/电能计量装置、合并单元、智能终端、故障录波器、重合闸装置、线路保护装置、线路保护测控装置、馈线终端 FTU、测量变送器；
+  - `在线监测装置`：主变油色谱等在线监测装置；
+  - `采集网关`：SF6 主机等站级采集主机；
+  - `传感器`：站内温湿度；
+  - `辅助设备`：冷却器、温控器、风机控制模块、火警卡；
+  - `其他`：未匹配设备的兜底类型。
+  默认 330KV 画像的设备类型分布为 `一次设备=2874`、`二次装置=1773`、`在线监测装置=4`、`采集网关=2`、`传感器=8`、`辅助设备=17`；设备 SQL upsert 会同步更新已有设备的 `device_name` 与 `device_type`，并将历史 `二次设备` 等旧口径统一修正为上述标准类型。
 - **链路与链路**：`iec_link` 按 `link_id` 唯一维护链路（`link_key`、`station`、`host`、`port`），生成 SQL 会先幂等 upsert 链路记录再导入点位映射；`link_id = "h" + base36(link_key)`，`link_key` 长度 1~30，仅允许 ASCII 字母、数字、下划线和连字符；`point_id = <link_id>_<coa>_<ioa>`。
 - **点位命名**：正式变电站风格，不带站前缀；主变使用 `#1主变`、出线使用 `#10出线`，不使用“第几回”。10kV/35kV 使用过流/零序保护，不使用距离保护。
 - **点位覆盖**：主设备、部件、保护/测控/计量/合并单元/智能终端等层级；包含温湿度、氧气、SF6、油色谱、风机、火警等动环点位。
 - **点位类型**：按 TDengine IOA 区间分布写入 `point_type`，编号与 `iecscope.PointType` 枚举一致（单点/双点/步位置/位串/归一化/标度化/浮点/累计量/保护事件/成组事件等），刷新时同步更新已有映射。
 - **默认规模**（330KV 画像）：4678 个设备，14804 个点位映射（`telemetry=12300`、`telesignal=1948`、`alarm=556`），TDengine 活跃链路重建后约 13000 张子表。
-- **生成的 SQL 幂等**：基础业务类型 `ON DUPLICATE KEY UPDATE`；链路按 `link_key` / `link_id` upsert `iec_link`；设备按业务唯一键 upsert；点位映射按 `(link_id, coa, ioa)` 缺失补齐并更新已有 `station + link_key + coa` 记录（含 `point_name`、`device_id`、`business_type`、`point_type`、`dept_code`），不再写入 `host`/`port` 列。不包含清理语句；需要彻底重建某站点时使用刷新脚本的 `--cleanup-station`。
+- **生成的 SQL 幂等**：基础业务类型 `ON DUPLICATE KEY UPDATE`；链路按 `link_key` / `link_id` upsert `iec_link`；设备按业务唯一键 upsert（含 `device_name`、`device_type`、`dept_code`）；点位映射按 `(link_id, coa, ioa)` 缺失补齐并更新已有 `station + link_key + coa` 记录（含 `point_name`、`device_id`、`business_type`、`point_type`、`dept_code`），不再写入 `host`/`port` 列。不包含清理语句；需要彻底重建某站点时使用刷新脚本的 `--cleanup-station`。
 
 ## 4. 为其他场站生成设备点位 SQL
 
@@ -105,7 +114,7 @@ python3 scripts/iec_preset_seed.py \
 | `--station-transformers` | `4` | 站用变数量 |
 | `--db-type` | `mysql` | 关系库 SQL 方言：`mysql`、`postgres` 或 `opengauss`（也可由配置/环境变量指定） |
 | `--sql-out` | 空 | 输出初始化 SQL 文件路径（生成文件已被 gitignore） |
-| `--out-dir` | 空 | 可选，输出 `devices.tsv` / `points.tsv` 目录 |
+| `--out-dir` | 空 | 可选，输出 `devices.tsv`（`device_id`、`device_name`、`device_type`、`dept_code`）/ `points.tsv` 目录 |
 
 说明：
 - `--voltages` 中电压 >=220kV 使用高压出线资产和距离保护/零序保护；>=110kV 同样使用高压出线资产（110kV 保护仅使用距离/零序等适配信号）；低于 110kV（如 35kV/10kV）使用过流/零序保护与 FTU；10kV 侧不生成母线设备。

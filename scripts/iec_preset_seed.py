@@ -20,8 +20,12 @@ Layout parameters:
   --db-type               关系库 SQL 方言：mysql、postgres 或 opengauss（默认 mysql）
 
 Optional TSV catalog outputs in --out-dir:
-  devices.tsv: device_id, device_name, dept_code
+  devices.tsv: device_id, device_name, device_type, dept_code
   points.tsv:  ioa, point_name, device_id, business_type, point_type
+
+Each generated device is classified into a business device_type (一次设备 / 二次装置 /
+在线监测装置 / 采集网关 / 传感器 / 辅助设备 / 其他) based on its station hierarchy
+and asset role.
 
 Point types are resolved from the test TDengine IOA allocation and the naming
 templates cover production-style hierarchy: primary equipment (main transformer,
@@ -567,18 +571,82 @@ DEV_CODES = {
     "冷却器": "COOLER", "线路保护测控装置": "LP_MCU", "馈线终端FTU": "FTU",
 }
 
+# ---------------------------------------------------------------------------
+# Device type classification (free-text business field on iec_device)
+# ---------------------------------------------------------------------------
+DEVICE_TYPE_PRIMARY = "一次设备"
+DEVICE_TYPE_SECONDARY = "二次装置"
+DEVICE_TYPE_ONLINE_MONITOR = "在线监测装置"
+DEVICE_TYPE_GATEWAY = "采集网关"
+DEVICE_TYPE_SENSOR = "传感器"
+DEVICE_TYPE_AUXILIARY = "辅助设备"
+DEVICE_TYPE_OTHER = "其他"
+
+PRIMARY_DEVICE_NAMES = {
+    "本体", "有载调压装置", "高压侧套管", "中压侧套管", "低压侧套管",
+    "高压侧", "中压侧", "低压侧", "高压侧断路器", "中压侧断路器", "低压侧断路器",
+    "高压侧隔离开关", "中压侧隔离开关", "低压侧隔离开关", "中性点隔离开关",
+    "母线", "电压互感器", "电流互感器", "避雷器", "母联断路器", "母联隔离开关",
+    "母线隔离开关", "接地开关", "断路器", "线路", "线路断路器", "线路隔离开关",
+    "旁路隔离开关", "电容器组", "放电线圈", "串联电抗器", "电容器组断路器",
+    "电容器组隔离开关", "放电线圈隔离开关", "电抗器", "电抗器断路器",
+    "电抗器隔离开关", "站用变",
+}
+SECONDARY_DEVICE_NAMES = {
+    "保护装置", "母差保护装置", "测控装置", "计量装置", "电能计量装置",
+    "线路保护装置1", "线路保护装置2", "线路保护测控装置", "合并单元A", "合并单元B",
+    "智能终端", "智能终端A", "智能终端B", "故障录波器", "重合闸装置", "馈线终端FTU",
+    "测量变送器",
+}
+SENSOR_DEVICE_NAMES = set()
+AUXILIARY_DEVICE_NAMES = {"#1冷却器", "#2冷却器", "冷却器", "温控器"}
+
+
+def classify_device_type(device_name):
+    """Infer device_type from the display name and station-level role."""
+    # Main transformer primary equipment is named directly as "#N主变".
+    if " " not in device_name and device_name.endswith("主变"):
+        return DEVICE_TYPE_PRIMARY
+    # Station-level environmental / monitoring / gateway devices have location-prefixed names.
+    if "油色谱" in device_name:
+        return DEVICE_TYPE_ONLINE_MONITOR
+    if "温湿度" in device_name:
+        return DEVICE_TYPE_SENSOR
+    if "SF6主机" in device_name:
+        return DEVICE_TYPE_GATEWAY
+    if "风机控制模块" in device_name or "火警" in device_name:
+        return DEVICE_TYPE_AUXILIARY
+    # Bay devices are named "<bay> <asset>"; the main transformer device has no suffix.
+    display = device_name.rsplit(" ", 1)[-1] if " " in device_name else device_name
+    if display in PRIMARY_DEVICE_NAMES:
+        return DEVICE_TYPE_PRIMARY
+    if display in SECONDARY_DEVICE_NAMES:
+        return DEVICE_TYPE_SECONDARY
+    if display in SENSOR_DEVICE_NAMES:
+        return DEVICE_TYPE_SENSOR
+    if display in AUXILIARY_DEVICE_NAMES:
+        return DEVICE_TYPE_AUXILIARY
+    return DEVICE_TYPE_OTHER
+
+
 devices = {}
 points = []
 
 
-def add_device(device_id, device_name):
+def add_device(device_id, device_name, device_type=None):
     if len(device_id) > 64:
         raise ValueError(f"device_id too long: {device_id}")
     if len(device_name) > 128:
         raise ValueError(f"device_name too long: {device_name}")
-    if device_id in devices and devices[device_id] != device_name:
-        raise ValueError(f"device_id collision: {device_id} -> {devices[device_id]!r} vs {device_name!r}")
-    devices[device_id] = device_name
+    if device_type is None:
+        device_type = classify_device_type(device_name)
+    if not device_type or len(device_type) > 64:
+        raise ValueError(f"invalid device_type: {device_type!r} for {device_id}")
+    if device_id in devices and devices[device_id] != (device_name, device_type):
+        raise ValueError(
+            f"device_id collision: {device_id} -> {devices[device_id]!r} vs {(device_name, device_type)!r}"
+        )
+    devices[device_id] = (device_name, device_type)
     return device_id
 
 
@@ -884,11 +952,11 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         f"{sql_quote(station)}, {sql_quote(link_key)}, {sql_quote(link_id)}, {sql_quote(host)}, {port})",
     ]
     if is_opengauss:
+        # openGauss 不允许 ON DUPLICATE KEY UPDATE 更新主键/唯一键字段，
+        # link_key / link_id 为唯一键，仅更新非唯一业务字段。
         lines += [
             "ON DUPLICATE KEY UPDATE",
             "  station = EXCLUDED.station,",
-            "  link_key = EXCLUDED.link_key,",
-            "  link_id = EXCLUDED.link_id,",
             "  host = EXCLUDED.host,",
             "  port = EXCLUDED.port,",
         ]
@@ -915,18 +983,19 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         "  update_time = NOW(),",
         "  update_user = 'init104';",
         "",
-        "-- 2. 设备实体：覆盖主设备、部件、测控/保护/计量等不同层级。",
+        "-- 2. 设备实体：覆盖主设备、部件、测控/保护/计量等不同层级，并写入设备类型。",
         "INSERT INTO iec_device",
-        "  (id, create_time, update_time, is_deleted, create_user, update_user, dept_code, station, device_id, device_name)",
+        "  (id, create_time, update_time, is_deleted, create_user, update_user, dept_code, station, device_id, device_name, device_type)",
         "VALUES",
     ]
     device_items = sorted(devices.items())
     batch = []
-    for device_seq, (device_id, name) in enumerate(device_items):
+    for device_seq, (device_id, (name, device_type)) in enumerate(device_items):
         row_id = uuidv7(device_seq, "device:" + device_id)
         batch.append(
             f"  ({sql_quote(row_id)}, NOW(), NOW(), 0, 'init104', 'init104', "
-            f"{sql_quote(dept_code)}, {sql_quote(station)}, {sql_quote(device_id)}, {sql_quote(name)})"
+            f"{sql_quote(dept_code)}, {sql_quote(station)}, {sql_quote(device_id)}, "
+            f"{sql_quote(name)}, {sql_quote(device_type)})"
         )
         if len(batch) >= 400:
             lines.append(",\n".join(batch) + ",")
@@ -938,16 +1007,19 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
         # openGauss 不允许 ON DUPLICATE KEY UPDATE 更新主键/唯一键字段。
         lines.append("ON DUPLICATE KEY UPDATE")
         lines.append("  device_name = EXCLUDED.device_name,")
+        lines.append("  device_type = EXCLUDED.device_type,")
         lines.append("  dept_code = EXCLUDED.dept_code,")
     elif is_pg:
         lines.append("ON CONFLICT (station, device_id) DO UPDATE SET")
         lines.append("  id = EXCLUDED.id,")
         lines.append("  device_name = EXCLUDED.device_name,")
+        lines.append("  device_type = EXCLUDED.device_type,")
         lines.append("  dept_code = EXCLUDED.dept_code,")
     else:
         lines.append("ON DUPLICATE KEY UPDATE")
         lines.append("  id = VALUES(id),")
         lines.append("  device_name = VALUES(device_name),")
+        lines.append("  device_type = VALUES(device_type),")
         lines.append("  dept_code = VALUES(dept_code),")
     lines.append("  is_deleted = 0,")
     lines.append("  delete_time = NULL,")
@@ -978,7 +1050,8 @@ def write_sql(path, points, devices, station=STATION, dept_code=DEPT_CODE,
     ]
     point_batch = []
     for point_seq, (ioa, name, device_id, bt, point_type) in enumerate(points):
-        point_id = uuidv7(POINT_UUID_SEQ_BASE + point_seq, f"point:{ioa}")
+        # 同 IOA 在不同链路/场站会重复出现，主键种子必须包含 link_id 避免跨场站冲突。
+        point_id = uuidv7(POINT_UUID_SEQ_BASE + point_seq, f"point:{link_id}:{ioa}")
         point_batch.append(
             f"  ({sql_quote(point_id)}, {ioa}, {sql_quote(name)}, {sql_quote(device_id)}, {sql_quote(bt)}, {point_type})"
         )
@@ -1136,9 +1209,9 @@ def main():
     if args.out_dir:
         os.makedirs(args.out_dir, exist_ok=True)
         with open(os.path.join(args.out_dir, "devices.tsv"), "w") as f:
-            f.write("device_id\tdevice_name\tdept_code\n")
-            for device_id, name in sorted(devices.items()):
-                f.write(f"{device_id}\t{name}\t{DEPT_CODE}\n")
+            f.write("device_id\tdevice_name\tdevice_type\tdept_code\n")
+            for device_id, (name, device_type) in sorted(devices.items()):
+                f.write(f"{device_id}\t{name}\t{device_type}\t{DEPT_CODE}\n")
         with open(os.path.join(args.out_dir, "points.tsv"), "w") as f:
             f.write("ioa\tpoint_name\tdevice_id\tbusiness_type\tpoint_type\n")
             for ioa, name, device_id, bt, point_type in points:
@@ -1149,16 +1222,17 @@ def main():
                   port=args.link_port, coa=args.coa, db_type=args.db_type)
         print(f"sql written: {args.sql_out}")
     bt_dist = collections.Counter(p[3] for p in points)
+    dt_dist = collections.Counter(d[1] for d in devices.values())
     print(
         f"generated station={args.station} points={len(points)} devices={len(devices)} "
-        f"business_types={dict(bt_dist)}"
+        f"business_types={dict(bt_dist)} device_types={dict(dt_dist)}"
     )
     # preview representative bindings at several hierarchy levels
     by_ioa = {p[0]: p for p in points}
     for ioa in (100, 175, 176, 2000, 2023, 2700, 2300):
         if ioa in by_ioa:
             p = by_ioa[ioa]
-            print(f"  ioa={ioa} device={devices[p[2]]} name={p[1]}")
+            print(f"  ioa={ioa} device={devices[p[2]][0]} name={p[1]}")
 
 
 if __name__ == "__main__":

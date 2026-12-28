@@ -1201,7 +1201,7 @@ INTERVAL(1n);
 2. 调用 `CreateImportTask`，传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`device` / `point`）。`url` 必须为 `http/https` 绝对下载地址；接口立即返回 `ImportTaskItem`（初始 `pending`），任务在接收请求的 `iecscope` 实例内后台执行，统一流式下载到共享卷后再解析；单实例并发上限由 `Import.MaxConcurrent` 控制（默认 5），达到上限时创建接口直接返回业务错误并保留失败任务及原因，不排队等待，可稍后再创建任务。
 3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`pending` / `running` / `succeeded` / `failed` / `stopped`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `running` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
 
-- 设备台账必填列：`场站`、`设备ID`、`设备名称`、`设备类型`；`机构编码` 选填。`设备类型` 为业务自定义自由文本（如一次设备、二次装置、采集网关、传感器等，最长 64 字符），不限制具体枚举值。按 `(station, device_id)` upsert，软删除设备自动恢复。
+- 设备台账必填列：`场站`、`设备ID`、`设备名称`、`设备类型`；`机构编码` 选填。`设备类型` 为业务自定义自由文本（如一次设备、二次装置、在线监测装置、采集网关、传感器等，最长 64 字符），不限制具体枚举值。按 `(station, device_id)` upsert，软删除设备自动恢复。
 - 点表台账必填列：`场站`、`链路业务键`、`COA`、`IOA`、`点位类型`；可选列：`点位名称`、`设备ID`、`业务类型编码`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属同一场站（从站 IP/端口由链路表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型` 必填（1~12 或中文别名），`允许推送` 留空保留已有值（新增默认 1）；`COA` 有效范围为 `1~65535`。点表导入模板不包含设备名称、设备类型列，设备信息以 `设备ID` 关联设备台账为准。
 - 点表台账的业务类型编码（除 `__unassigned__` 外）必须在 `iec_business_type` 中已配置且启用；设备ID 非未分配时必须在同场站设备表中存在。
 - 支持 `.xlsx` 与 `.csv`（UTF-8 / GB18030），XLSX 使用 excelize 流式读取第一个工作表；下载后按行流式解析、每 500 行批量 upsert，不一次性载入整表行数据；同文件内重复业务键按最后一行覆盖并计入 `skipped`。

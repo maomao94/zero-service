@@ -2416,6 +2416,121 @@ html body .ant-table-wrapper .ant-table-cell {
   background: var(--panel-2);
 }
 
+/* 实时快照：关系库存在点位但时序库暂无最新记录，整行弱化并做空值展示 */
+.ant-table-wrapper .ant-table-tbody > tr.snapshot-row-empty > td {
+  background: var(--panel-2);
+  color: var(--text-3);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.snapshot-row-empty:hover > td {
+  background: var(--bg-hover);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.snapshot-row-empty > td:first-child {
+  box-shadow: inset 3px 0 0 var(--text-3);
+}
+
+.snapshot-empty-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 实时快照：时序库 tag 与关系库映射不一致，整行使用告警色提示 */
+.ant-table-wrapper .ant-table-tbody > tr.snapshot-row-mismatch > td {
+  background: var(--warn-soft);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.snapshot-row-mismatch:hover > td {
+  background: var(--warn-soft);
+}
+
+.ant-table-wrapper .ant-table-tbody > tr.snapshot-row-mismatch > td:first-child {
+  box-shadow: inset 3px 0 0 var(--warn);
+}
+
+.snapshot-mismatch-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  height: 18px;
+  margin-top: 3px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+  color: var(--warn);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.snapshot-mismatch-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.snapshot-mismatch-tooltip-title {
+  font-weight: 600;
+}
+
+.snapshot-mismatch-tooltip-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 2px 8px;
+  font-size: 12px;
+}
+
+.snapshot-mismatch-tooltip-row > span:first-child {
+  grid-row: span 2;
+  color: var(--text-3);
+}
+
+.snapshot-mismatch-panel {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: 6px;
+  background: var(--warn-soft);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.snapshot-mismatch-panel-title {
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.snapshot-mismatch-panel-hint {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.snapshot-detail-empty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 16px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--text-3);
+  font-size: 13px;
+}
+
 
 /* ============ 游标分页条（Ant Design Pagination + Select） ============ */
 

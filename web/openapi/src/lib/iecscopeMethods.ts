@@ -214,8 +214,8 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [field('pointType', 'int32', POINT_TYPE_NOTE, true), ...SCOPE_FIELDS, ...PAGE_TOKEN_FIELDS],
     [
       field('items', 'LatestItem[]', '当前页点位快照'),
-      field('items[].point', 'PointItem', '点位元数据'),
-      field('items[].record', 'PointRecord', '最新一条原始记录'),
+      field('items[].point', 'PointItem', '点位元数据（关系库映射，时序库无数据时仍返回）'),
+      field('items[].record', 'PointRecord', '最新一条原始记录（optional）；字段缺失表示关系库存在点位但时序库暂无数据'),
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
     ['一次只查一种点位类型；scope.pointIds 非空时实际返回条数不超过 min(pageSize, len(pointIds))。'],

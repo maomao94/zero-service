@@ -7,6 +7,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/iec104/util"
 
 	"github.com/doug-martin/goqu/v9"
 )
@@ -215,6 +216,27 @@ func TestRecordCOTInSQL(t *testing.T) {
 	}
 	if !strings.Contains(sql, `"cot" IN (3, 20)`) {
 		t.Fatalf("传送原因 IN 条件渲染异常: %s", sql)
+	}
+}
+
+// TestNormalizeRecordDeviceIDs 校验设备过滤参数的去重、空值忽略与长度上限。
+func TestNormalizeRecordDeviceIDs(t *testing.T) {
+	ids, err := normalizeRecordDeviceIDs([]string{" device-1 ", "device-1", "", "__unassigned__"})
+	if err != nil {
+		t.Fatalf("normalizeRecordDeviceIDs: %v", err)
+	}
+	if len(ids) != 2 || ids[0] != "device-1" || ids[1] != "__unassigned__" {
+		t.Fatalf("deviceIds 去重结果 = %v", ids)
+	}
+	if _, err := normalizeRecordDeviceIDs([]string{strings.Repeat("d", util.DeviceIDMaxBytes+1)}); err == nil {
+		t.Fatal("超长 deviceId 应返回参数错误")
+	}
+	tooMany := make([]string, maxDeviceIDs+1)
+	for i := range tooMany {
+		tooMany[i] = "device-1"
+	}
+	if _, err := normalizeRecordDeviceIDs(tooMany); err == nil {
+		t.Fatal("超过设备数量上限应返回参数错误")
 	}
 }
 

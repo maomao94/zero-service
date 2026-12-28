@@ -21,6 +21,7 @@ interface DeviceSelectProps {
 
 export function DeviceSelect(props: DeviceSelectProps) {
   const [devices, setDevices] = useState<DeviceItem[]>([])
+  const [selectedDevices, setSelectedDevices] = useState<DeviceItem[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
   const [nextPageToken, setNextPageToken] = useState('')
@@ -100,10 +101,50 @@ export function DeviceSelect(props: DeviceSelectProps) {
   }, [props.stationId, linkIdsKey])
 
   const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
+  const selectedKey = JSON.stringify(selectedValues.map(String))
+
+  // 编辑回显或筛选回显时，已选设备可能不在当前分页/搜索结果中，按 deviceIds 单独补查，避免下拉只显示裸设备ID。
+  useEffect(() => {
+    const ids = JSON.parse(selectedKey) as string[]
+    if (!props.stationId || ids.length === 0) {
+      setSelectedDevices([])
+      return
+    }
+    const missing = ids.filter((id) => !devices.some((item) => item.deviceId === id))
+    if (missing.length === 0) {
+      setSelectedDevices([])
+      return
+    }
+    let cancelled = false
+    void invoke<{ items?: DeviceItem[] }>(props.settings, 'iecscope.listDevicesByCursor', {
+      stationId: props.stationId,
+      deviceIds: missing.slice(0, 100),
+      pageSize: Math.min(Math.max(missing.length, 1), 200),
+    })
+      .then((res) => {
+        if (!cancelled) setSelectedDevices(res.items ?? [])
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedDevices([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [props.stationId, selectedKey, devices])
+
+  const optionDevices = [...devices]
+  const seenDeviceIds = new Set(devices.map((d) => d.deviceId))
+  for (const device of selectedDevices) {
+    if (!seenDeviceIds.has(device.deviceId)) {
+      optionDevices.push(device)
+      seenDeviceIds.add(device.deviceId)
+    }
+  }
+  const deviceById = new Map(optionDevices.map((d) => [d.deviceId, d]))
   const deviceLabel = (value: string | number) => {
-    const device = devices.find((item) => item.deviceId === String(value))
+    const device = deviceById.get(String(value))
     if (!device) return String(value)
-    return device.deviceName ? `${device.deviceId} (${device.deviceName})` : device.deviceId
+    return device.deviceName?.trim() || `${device.deviceId}（名称缺失）`
   }
 
   return (
@@ -130,15 +171,23 @@ export function DeviceSelect(props: DeviceSelectProps) {
             onChange={(values) => props.onChange?.(values.map(String))}
           />
         )}
-        options={devices.map((d) => ({
-          label: (
+        options={optionDevices.map((d) => ({
+          label: deviceLabel(d.deviceId),
+          value: d.deviceId,
+          device: d,
+        }))}
+        optionRender={(option) => {
+          const d = (option.data as { device?: DeviceItem }).device
+          if (!d) return <div>{String(option.value ?? '')}</div>
+          const hasName = Boolean(d.deviceName?.trim())
+          return (
             <DetailPopover
               copyText={d.deviceId}
               copyLabel="设备ID"
               content={
                 <div>
                   <div><strong>设备ID：</strong>{d.deviceId}</div>
-                  <div><strong>设备名称：</strong>{d.deviceName || '-'}</div>
+                  <div><strong>设备名称：</strong>{hasName ? d.deviceName : '-'}</div>
                   <div><strong>设备类型：</strong>{d.deviceType || '-'}</div>
                   <div><strong>所属站点：</strong>{d.stationId}</div>
                   <div><strong>关联点位：</strong>{d.pointCount}个</div>
@@ -146,7 +195,17 @@ export function DeviceSelect(props: DeviceSelectProps) {
               }
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                <div>{d.deviceId} {d.deviceName && `(${d.deviceName})`}</div>
+                <div
+                  style={{
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                    color: hasName ? undefined : 'var(--warning, #d97706)',
+                  }}
+                >
+                  {hasName ? d.deviceName : '设备名称缺失'}
+                </div>
+                <div style={{ fontSize: 12, lineHeight: '18px', color: 'var(--text-2)' }}>{d.deviceId}</div>
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                   {d.deviceType && (
                     <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
@@ -159,9 +218,8 @@ export function DeviceSelect(props: DeviceSelectProps) {
                 </div>
               </div>
             </DetailPopover>
-          ),
-          value: d.deviceId,
-        }))}
+          )
+        }}
       />
     </>
   )
