@@ -63,6 +63,10 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	if err != nil {
 		return nil, err
 	}
+	deviceIDs, err := normalizeRecordDeviceIDs(in.GetDeviceIds())
+	if err != nil {
+		return nil, err
+	}
 	if len(pointIDs) == 0 &&
 		(strings.TrimSpace(in.GetStartTime()) == "" || strings.TrimSpace(in.GetEndTime()) == "") {
 		return nil, paramMissing("未指定 pointIds 时必须指定 startTime 和 endTime")
@@ -109,6 +113,9 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 	if len(businessTypes) > 0 {
 		query = query.Where(goqu.C("tag_business_type").In(businessTypes))
+	}
+	if len(deviceIDs) > 0 {
+		query = query.Where(goqu.C("tag_device_id").In(deviceIDs))
 	}
 	if len(pointIDs) > 0 {
 		query = query.Where(goqu.C("tag_point_id").In(pointIDs))
@@ -277,6 +284,33 @@ func normalizeRecordLinkIDs(linkIDs []string) ([]string, error) {
 		}
 		seen[linkID] = struct{}{}
 		out = append(out, linkID)
+	}
+	return out, nil
+}
+
+// normalizeRecordDeviceIDs 校验并去重设备过滤集合，校验口径与 Scope 一致。
+func normalizeRecordDeviceIDs(deviceIDs []string) ([]string, error) {
+	if len(deviceIDs) == 0 {
+		return nil, nil
+	}
+	if len(deviceIDs) > maxDeviceIDs {
+		return nil, paramRange("deviceIds 最多 %d 个", maxDeviceIDs)
+	}
+	seen := make(map[string]struct{}, len(deviceIDs))
+	out := make([]string, 0, len(deviceIDs))
+	for _, deviceID := range deviceIDs {
+		deviceID = strings.TrimSpace(deviceID)
+		if deviceID == "" {
+			continue
+		}
+		if len(deviceID) > util.DeviceIDMaxBytes {
+			return nil, paramInvalid("deviceIds 单项长度不能超过 %d", util.DeviceIDMaxBytes)
+		}
+		if _, ok := seen[deviceID]; ok {
+			continue
+		}
+		seen[deviceID] = struct{}{}
+		out = append(out, deviceID)
 	}
 	return out, nil
 }

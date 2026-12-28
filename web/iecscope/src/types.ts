@@ -858,6 +858,8 @@ export interface QueryRecordsReq {
   linkIds?: string[]
   /** 业务类型编码多选过滤，最多 50 个。 */
   businessTypes?: string[]
+  /** 业务设备标识多选过滤，最多 100 个；按 tag_device_id 过滤。 */
+  deviceIds?: string[]
 }
 
 export interface QueryTypeStatsReq {

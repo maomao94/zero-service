@@ -1024,6 +1024,8 @@ message QueryRecordsReq {
   repeated string link_ids = 11 [json_name = "linkIds"];
   // 业务类型编码多选过滤，可选，最多 50 个；按 tag_business_type 过滤。
   repeated string business_types = 12 [json_name = "businessTypes"];
+  // 业务设备标识多选过滤，可选，最多 100 个；按 tag_device_id 过滤。
+  repeated string device_ids = 13 [json_name = "deviceIds"];
 }
 
 // QueryRecordsRes 原始记录查询响应。

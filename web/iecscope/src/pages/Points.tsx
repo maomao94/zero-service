@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert } from 'antd'
+import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert, Checkbox } from 'antd'
 import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, TagsOutlined, SyncOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
@@ -24,6 +24,7 @@ interface Props {
 
 export function PointsPage(props: Props) {
   const [deviceIds, setDeviceIds] = useState<string[]>([])
+  const [onlyUnboundDevice, setOnlyUnboundDevice] = useState(false)
   const [pointIds, setPointIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
   const [pointTypes, setPointTypes] = useState<PointType[]>([])
@@ -44,6 +45,8 @@ export function PointsPage(props: Props) {
   const [form] = Form.useForm()
   // 弹窗内场站是动态字段，getFieldValue 不会触发重渲染；用 useWatch 保证切换场站后设备/链路下拉同步刷新。
   const watchedStation = Form.useWatch('station', form)
+  // 勾选「仅显示未绑定设备」时走服务端 __unassigned__ 过滤，并与设备ID多选互斥。
+  const effectiveDeviceIds = onlyUnboundDevice ? [UNASSIGNED_CODE] : deviceIds
 
   // 删除点位子表状态
   const [deleteRecord, setDeleteRecord] = useState<PointMappingItem | null>(null)
@@ -92,6 +95,7 @@ export function PointsPage(props: Props) {
     props.onStationChange('')
     props.onLinkChange('')
     setDeviceIds([])
+    setOnlyUnboundDevice(false)
     setPointIds([])
     setBusinessType('')
     setPointTypes([])
@@ -112,7 +116,7 @@ export function PointsPage(props: Props) {
     try {
       const filter: Record<string, unknown> = { stationId: props.stationId }
       if (props.linkId) filter.linkIds = [props.linkId]
-      if (deviceIds.length > 0) filter.deviceIds = deviceIds
+      if (effectiveDeviceIds.length > 0) filter.deviceIds = effectiveDeviceIds
       if (pointIds.length > 0) filter.pointIds = pointIds
       if (businessType) filter.businessType = businessType
       if (pointTypes.length > 0) filter.pointTypes = pointTypes
@@ -146,7 +150,7 @@ export function PointsPage(props: Props) {
         {
           stationId: props.stationId || undefined,
           linkIds: props.linkId ? [props.linkId] : undefined,
-          deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
+          deviceIds: effectiveDeviceIds.length > 0 ? effectiveDeviceIds : undefined,
           pointIds: pointIds.length > 0 ? pointIds : undefined,
           businessType: businessType || undefined,
           pointTypes: pointTypes.length > 0 ? pointTypes : undefined,
@@ -654,7 +658,21 @@ export function PointsPage(props: Props) {
               placeholder="设备ID（可多选）"
               style={{ width: 250 }}
               allowClear
+              disabled={onlyUnboundDevice}
             />
+            <Tooltip title="勾选后仅查询未绑定设备的点位；取消勾选可按设备ID筛选">
+              <Checkbox
+                checked={onlyUnboundDevice}
+                onChange={(e) => {
+                  const checked = e.target.checked
+                  setOnlyUnboundDevice(checked)
+                  if (checked) setDeviceIds([])
+                  setPageNum(1)
+                }}
+              >
+                仅显示未绑定设备
+              </Checkbox>
+            </Tooltip>
             <Select
               placeholder="业务类型"
               value={businessType || undefined}
@@ -662,7 +680,10 @@ export function PointsPage(props: Props) {
               style={{ width: 180 }}
               allowClear
               showSearch
-              options={bizTypes.map((bt) => ({ label: `${bt.name} (${bt.code})`, value: bt.code }))}
+              options={bizTypes.map((bt) => ({
+                label: bt.code === UNASSIGNED_CODE ? bt.name || '未分配' : `${bt.name} (${bt.code})`,
+                value: bt.code,
+              }))}
             />
             <PointTypeMultiSelect
               value={pointTypes}
@@ -676,7 +697,7 @@ export function PointsPage(props: Props) {
               settings={props.settings}
               stationId={props.stationId}
               linkIds={props.linkId ? [props.linkId] : undefined}
-              deviceIds={deviceIds}
+              deviceIds={effectiveDeviceIds}
               businessType={businessType || undefined}
               pointTypes={pointTypes.length > 0 ? pointTypes : undefined}
               value={pointIds}

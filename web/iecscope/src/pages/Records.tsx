@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Col, Row, Tabs, Table, Button, Space, Select, InputNumber, Modal, message, Tag, Badge, Tooltip } from 'antd'
+import { Card, Col, Row, Tabs, Table, Button, Space, Select, InputNumber, Modal, message, Tag, Badge, Tooltip, Checkbox } from 'antd'
 import { CloseOutlined, CopyOutlined, FileTextOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
@@ -11,6 +11,7 @@ import type { BodyFieldDef } from '../types'
 import {
   StationSelect,
   LinkSelect,
+  DeviceSelect,
   PointSelect,
   PointTypeSelect,
   BusinessTypeSelect,
@@ -30,7 +31,7 @@ import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
-import { displayUnassigned, formatDetailForDisplay } from '../lib/format'
+import { displayUnassigned, formatDetailForDisplay, UNASSIGNED_CODE } from '../lib/format'
 import { copyText } from '../lib/clipboard'
 
 interface Props {
@@ -47,7 +48,10 @@ interface TabData {
   // 站点/链路/业务类型只影响该 Tab 的点位下拉与整类查询范围。
   stationId: string
   linkIds: string[]
+  deviceIds: string[]
   businessType: string
+  // 勾选后仅查询未绑定设备的点位，与设备多选互斥。
+  onlyUnboundDevice: boolean
   // pointType 必选：后端按类型直接定位超表与主值列，不再反查点位所属超表。
   pointType?: PointType
   // pointIds 为空表示查询该类型下的全部点位，此时必须带起止时间。
@@ -73,6 +77,7 @@ interface QuerySnapshot {
   stationId?: string
   linkIds?: string[]
   businessTypes?: string[]
+  deviceIds?: string[]
   startTime: string
   endTime: string
   pageSize: number
@@ -137,6 +142,11 @@ function buildQuerySnapshot(data: TabData): QuerySnapshot {
     stationId: data.stationId || undefined,
     linkIds: data.linkIds.length > 0 ? data.linkIds : undefined,
     businessTypes: data.businessType ? [data.businessType] : undefined,
+    deviceIds: data.onlyUnboundDevice
+      ? [UNASSIGNED_CODE]
+      : data.deviceIds.length > 0
+        ? data.deviceIds
+        : undefined,
     startTime: data.startTime.format('YYYY-MM-DD HH:mm:ss'),
     endTime: data.endTime.format('YYYY-MM-DD HH:mm:ss'),
     pageSize: data.pageSize,
@@ -207,7 +217,9 @@ export function RecordsPage(props: Props) {
       pageSize: DEFAULT_PAGE_SIZE,
       stationId: '',
       linkIds: [],
+      deviceIds: [],
       businessType: '',
+      onlyUnboundDevice: false,
       pointType: undefined,
       pointIds: [],
       startTime: dayjs().startOf('day'),
@@ -532,6 +544,7 @@ export function RecordsPage(props: Props) {
     const supportsRange = data.pointType !== undefined && RANGE_POINT_TYPES.has(data.pointType)
     const isSinglePoint = data.pointType === PointType.SINGLE_POINT
     const rangeError = supportsRange ? rangeFilterError(data) : undefined
+    const pointDeviceIds = data.onlyUnboundDevice ? [UNASSIGNED_CODE] : data.deviceIds
 
     return (
       <div>
@@ -549,6 +562,7 @@ export function RecordsPage(props: Props) {
                       patchFilter(tabId, {
                         stationId: Array.isArray(val) ? val[0] || '' : val || '',
                         linkIds: [],
+                        deviceIds: [],
                         pointIds: [],
                       })
                     }}
@@ -608,6 +622,7 @@ export function RecordsPage(props: Props) {
                     settings={props.settings}
                     stationId={data.stationId}
                     linkIds={data.linkIds}
+                    deviceIds={pointDeviceIds.length > 0 ? pointDeviceIds : undefined}
                     pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
                     businessType={data.businessType || undefined}
                     mode="multiple"
@@ -624,7 +639,7 @@ export function RecordsPage(props: Props) {
                 </FilterField>
               </Col>
               <Col {...FILTER_COL}>
-                <FilterField label="传送原因" hint="可多选">
+                <FilterField label="传送原因">
                   <Select
                     mode="multiple"
                     allowClear
@@ -638,6 +653,44 @@ export function RecordsPage(props: Props) {
                       value: item.value,
                       label: `${item.value} - ${item.nameZh || item.name}`,
                     }))}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL}>
+                <FilterField
+                  label="设备"
+                  hint={
+                    <Tooltip title="勾选后仅查询未绑定设备的点位；取消勾选可按设备筛选">
+                      <Checkbox
+                        checked={data.onlyUnboundDevice}
+                        onChange={(e) => {
+                          const checked = e.target.checked
+                          patchFilter(tabId, {
+                            onlyUnboundDevice: checked,
+                            deviceIds: checked ? [] : data.deviceIds,
+                          })
+                        }}
+                      >
+                        仅显示未绑定设备
+                      </Checkbox>
+                    </Tooltip>
+                  }
+                >
+                  <DeviceSelect
+                    settings={props.settings}
+                    stationId={data.stationId}
+                    value={data.onlyUnboundDevice ? [] : data.deviceIds}
+                    onChange={(val) =>
+                      patchFilter(tabId, {
+                        deviceIds: Array.isArray(val) ? val : val ? [val] : [],
+                        pointIds: [],
+                      })
+                    }
+                    mode="multiple"
+                    placeholder="选择设备（可多选）"
+                    style={{ width: '100%' }}
+                    allowClear
+                    disabled={data.onlyUnboundDevice || !data.stationId}
                   />
                 </FilterField>
               </Col>
