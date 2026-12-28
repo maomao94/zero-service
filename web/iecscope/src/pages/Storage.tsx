@@ -33,7 +33,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { describeError, invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatCount } from '../types'
-import { formatDisplayTime } from '../lib/format'
+import { formatDisplayTime, formatDurationMs } from '../lib/format'
 import { DangerConfirmModal, ResizableTable, CursorPagination } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { parseTsMs } from '../lib/timeWindow'
@@ -1239,9 +1239,9 @@ export function StoragePage(props: Props) {
       title: '已执行',
       dataIndex: 'execMs',
       key: 'execMs',
-      width: 110,
+      width: 130,
       sorter: (a, b) => Number(a.execMs) - Number(b.execMs),
-      render: (value: number) => `${(Number(value) || 0).toFixed(1)} ms`,
+      render: (value: number) => formatDurationMs(value),
     },
     { title: '执行 ID', dataIndex: 'queryId', key: 'queryId', width: 140 },
     { title: '应用', dataIndex: 'app', key: 'app', width: 120 },
@@ -1445,7 +1445,7 @@ export function StoragePage(props: Props) {
               valueStyle={{ color: Number(query?.runningQueryCount) > 0 ? 'var(--warn)' : 'var(--ok)' }}
             />
             <div style={{ marginTop: 6, color: 'var(--text-3)', fontSize: 12 }}>
-              最长已执行 {(Number(query?.maxRunningQueryMs) || 0).toFixed(1)} ms
+              最长已执行 {formatDurationMs(query?.maxRunningQueryMs)}
             </div>
           </Card>
         </Col>
@@ -1524,7 +1524,7 @@ export function StoragePage(props: Props) {
                 {
                   key: 'maxRunning',
                   label: '最长执行中 SQL',
-                  children: `${(Number(query?.maxRunningQueryMs) || 0).toFixed(1)} ms`,
+                  children: formatDurationMs(query?.maxRunningQueryMs),
                 },
                 {
                   key: 'windowQuery',
