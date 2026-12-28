@@ -96,12 +96,12 @@ export function shortId(value: string, max = 28): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`
 }
 
-// 任务耗时展示：毫秒 / 秒 / 分秒。
+// 任务/耗时展示：毫秒 / 秒 / 分秒，方便直接阅读，无需人工换算。
 export function formatDurationMs(value: number | string | null | undefined): string {
   const ms = Number(value ?? 0)
   if (!Number.isFinite(ms) || ms < 0) return '-'
   if (ms < 1000) return `${Math.round(ms)} ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(2)} s`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(2)} 秒`
   const minutes = Math.floor(ms / 60_000)
   const seconds = (ms % 60_000) / 1000
   return `${minutes} 分 ${seconds.toFixed(1)} 秒`
