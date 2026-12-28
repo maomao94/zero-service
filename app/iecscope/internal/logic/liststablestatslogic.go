@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"math"
 	"regexp"
 	"strings"
 
@@ -112,6 +113,9 @@ func (l *ListStableStatsLogic) ListStableStats(in *iecscope.ListStableStatsReq) 
 			}
 			item.DataSizeBytes = stats.DataSizeBytes
 			item.CompressionRatio = stats.CompressionRatio
+			if stats.CompressionRatio > 0 {
+				item.RawDataSizeBytes = int64(math.Round(float64(stats.DataSizeBytes) / stats.CompressionRatio))
+			}
 			item.TotalBlocks = stats.TotalBlocks
 			item.AverageBlockSizeBytes = stats.AverageBlockSizeBytes
 			item.BlockRows = stats.BlockRows

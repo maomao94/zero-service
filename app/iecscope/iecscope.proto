@@ -2025,6 +2025,9 @@ message StableStats {
   int64 stt_rows = 14 [json_name = "sttRows"];
   // 数据文件集数量（total_filesets）。
   int64 total_filesets = 15 [json_name = "totalFilesets"];
+  // 未压缩数据估算字节数（按 data 文件压缩后数据块大小 ÷ compression_ratio 反推；
+  // 无数据或压缩率为 0 时为 0）。
+  int64 raw_data_size_bytes = 17 [json_name = "rawDataSizeBytes"];
   // 涉及的数据 VGroup 数量（total_vgroups）。
   int32 total_vgroups = 16 [json_name = "totalVgroups"];
 }

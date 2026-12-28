@@ -91,6 +91,7 @@ interface StableStats {
   tableCount: number
   lastUpdate: string
   dataSizeBytes?: number
+  rawDataSizeBytes?: number
   compressionRatio?: number
   totalBlocks?: number
   averageBlockSizeBytes?: number
@@ -1225,6 +1226,17 @@ export function StoragePage(props: Props) {
       width: 110,
       sorter: (a, b) => (Number(a.dataSizeBytes) || 0) - (Number(b.dataSizeBytes) || 0),
       render: (_, item) => formatBytes(item.dataSizeBytes),
+    },
+    {
+      title: (
+        <Tooltip title="按压缩后数据块大小 ÷ 压缩率反推的未压缩估算大小">
+          <span>原始大小</span>
+        </Tooltip>
+      ),
+      key: 'rawDataSizeBytes',
+      width: 120,
+      sorter: (a, b) => (Number(a.rawDataSizeBytes) || 0) - (Number(b.rawDataSizeBytes) || 0),
+      render: (_, item) => (Number(item.rawDataSizeBytes) > 0 ? formatBytes(item.rawDataSizeBytes) : '-'),
     },
     {
       title: '压缩率',

@@ -10063,6 +10063,9 @@ type StableStats struct {
 	SttRows int64 `protobuf:"varint,14,opt,name=stt_rows,json=sttRows,proto3" json:"stt_rows,omitempty"`
 	// 数据文件集数量（total_filesets）。
 	TotalFilesets int64 `protobuf:"varint,15,opt,name=total_filesets,json=totalFilesets,proto3" json:"total_filesets,omitempty"`
+	// 未压缩数据估算字节数（按 data 文件压缩后数据块大小 ÷ compression_ratio 反推；
+	// 无数据或压缩率为 0 时为 0）。
+	RawDataSizeBytes int64 `protobuf:"varint,17,opt,name=raw_data_size_bytes,json=rawDataSizeBytes,proto3" json:"raw_data_size_bytes,omitempty"`
 	// 涉及的数据 VGroup 数量（total_vgroups）。
 	TotalVgroups  int32 `protobuf:"varint,16,opt,name=total_vgroups,json=totalVgroups,proto3" json:"total_vgroups,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -10200,6 +10203,13 @@ func (x *StableStats) GetSttRows() int64 {
 func (x *StableStats) GetTotalFilesets() int64 {
 	if x != nil {
 		return x.TotalFilesets
+	}
+	return 0
+}
+
+func (x *StableStats) GetRawDataSizeBytes() int64 {
+	if x != nil {
+		return x.RawDataSizeBytes
 	}
 	return 0
 }
@@ -14348,7 +14358,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"cacheBytes\x12\x19\n" +
 	"\bss_bytes\x18\x14 \x01(\x03R\assBytes\x12\x1f\n" +
 	"\vtotal_bytes\x18\x15 \x01(\x03R\n" +
-	"totalBytes\"\xc5\x04\n" +
+	"totalBytes\"\xf4\x04\n" +
 	"\vStableStats\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12!\n" +
 	"\fcolumn_count\x18\x02 \x01(\x05R\vcolumnCount\x12\x1b\n" +
@@ -14368,7 +14378,8 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x12avg_rows_per_block\x18\f \x01(\x01R\x0favgRowsPerBlock\x12\x1e\n" +
 	"\vin_mem_rows\x18\r \x01(\x03R\tinMemRows\x12\x19\n" +
 	"\bstt_rows\x18\x0e \x01(\x03R\asttRows\x12%\n" +
-	"\x0etotal_filesets\x18\x0f \x01(\x03R\rtotalFilesets\x12#\n" +
+	"\x0etotal_filesets\x18\x0f \x01(\x03R\rtotalFilesets\x12-\n" +
+	"\x13raw_data_size_bytes\x18\x11 \x01(\x03R\x10rawDataSizeBytes\x12#\n" +
 	"\rtotal_vgroups\x18\x10 \x01(\x05R\ftotalVgroups\"\xc8\x01\n" +
 	"\x11StableDataMetrics\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x1b\n" +
