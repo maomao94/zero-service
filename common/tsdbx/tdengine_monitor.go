@@ -334,6 +334,54 @@ type stableTableCountRow struct {
 	TableCount any `db:"table_count"`
 }
 
+// StableStorageStats 单张超表的磁盘数据块统计（information_schema.ins_table_fixed_distributed）。
+//
+// 指标仅统计 data 文件中的数据块，不包含 WAL、表元数据、缓存与 STT 文件。
+type StableStorageStats struct {
+	// DataSizeBytes 压缩后数据块占用字节数（total_size）。
+	DataSizeBytes int64
+	// CompressionRatio 压缩后大小占未压缩估算值的百分比（compression_ratio，0 表示无数据）。
+	CompressionRatio float64
+	// TotalBlocks 数据块总数（total_blocks）。
+	TotalBlocks int64
+	// AverageBlockSizeBytes 平均每个数据块字节数（average_size）。
+	AverageBlockSizeBytes int64
+	// BlockRows data 文件中数据块的总行数估算（block_rows）。
+	BlockRows int64
+	// AvgRowsPerBlock 平均每个数据块行数（avg_rows）。
+	AvgRowsPerBlock float64
+	// InMemRows 当前仍在内存中未落盘的行数（in_mem_rows）。
+	InMemRows int64
+	// SttRows STT 文件中的行数（stt_rows）。
+	SttRows int64
+	// TotalFilesets 数据文件集数量（total_filesets）。
+	TotalFilesets int64
+	// TotalVgroups 涉及的数据 VGroup 数量（total_vgroups）。
+	TotalVgroups int32
+	// RowSizeBytes 单行估算宽度，字节（row_size，TDengine 3.4.x 返回）。
+	RowSizeBytes int32
+}
+
+// parseStableStorageStats 从 ins_table_fixed_distributed 结果行解析超表磁盘统计。
+func parseStableStorageStats(row Row) StableStorageStats {
+	if row == nil {
+		return StableStorageStats{}
+	}
+	return StableStorageStats{
+		DataSizeBytes:         anyInt64(row["total_size"]),
+		CompressionRatio:      anyFloat64(row["compression_ratio"]),
+		TotalBlocks:           anyInt64(row["total_blocks"]),
+		AverageBlockSizeBytes: anyInt64(row["average_size"]),
+		BlockRows:             anyInt64(row["block_rows"]),
+		AvgRowsPerBlock:       anyFloat64(row["avg_rows"]),
+		InMemRows:             anyInt64(row["in_mem_rows"]),
+		SttRows:               anyInt64(row["stt_rows"]),
+		TotalFilesets:         anyInt64(row["total_filesets"]),
+		TotalVgroups:          anyInt32(row["total_vgroups"]),
+		RowSizeBytes:          anyInt32(row["row_size"]),
+	}
+}
+
 // stableDataMetricsRow 单张超表数据指标扫描行。
 type stableDataMetricsRow struct {
 	// RowCount COUNT(*) 统计的数据行数。
@@ -525,6 +573,36 @@ func (d *DB) ListStableMetadata(ctx context.Context) ([]StableMetadata, error) {
 		})
 	}
 	return items, nil
+}
+
+// StableStorageStats 查询单张超表的数据块占用与压缩统计。
+//
+// SQL：SELECT * FROM information_schema.ins_table_fixed_distributed
+// WHERE db_name = ? AND table_name = ?；
+// TDengine 该表要求 db_name、table_name 等值条件且仅支持 SELECT *，
+// 指定超表时会自动汇总其全部子表及各 vnode 的数据块统计。
+func (d *DB) StableStorageStats(ctx context.Context, stable string) (StableStorageStats, error) {
+	if !validIdentifier(stable) {
+		return StableStorageStats{}, fmt.Errorf("tsdbx stable storage stats: invalid stable %q", stable)
+	}
+	ds := d.SelectFrom("information_schema.ins_table_fixed_distributed").
+		Select(goqu.Star()).
+		Where(
+			goqu.C("db_name").Eq(d.dbName),
+			goqu.C("table_name").Eq(stable),
+		)
+	statement, args, err := ds.ToSQL()
+	if err != nil {
+		return StableStorageStats{}, fmt.Errorf("tsdbx stable storage stats: %w", err)
+	}
+	rows, err := d.QuerySQL(ctx, statement, args...)
+	if err != nil {
+		return StableStorageStats{}, fmt.Errorf("tsdbx stable storage stats: %w", err)
+	}
+	if len(rows) == 0 {
+		return StableStorageStats{}, nil
+	}
+	return parseStableStorageStats(rows[0]), nil
 }
 
 // StableDataMetrics 统计单张超表的数据行数与首末时间。
@@ -1097,6 +1175,12 @@ func anyString(value any) string {
 // anyInt64 把驱动返回的任意列值转为 int64，NULL 返回 0。
 func anyInt64(value any) int64 {
 	n, _ := toInt64(value)
+	return n
+}
+
+// anyFloat64 把驱动返回的任意列值转为 float64，NULL 返回 0。
+func anyFloat64(value any) float64 {
+	n, _ := toFloat64(value)
 	return n
 }
 

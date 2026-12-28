@@ -90,6 +90,17 @@ interface StableStats {
   tagCount: number
   tableCount: number
   lastUpdate: string
+  dataSizeBytes?: number
+  compressionRatio?: number
+  totalBlocks?: number
+  averageBlockSizeBytes?: number
+  blockRows?: number
+  avgRowsPerBlock?: number
+  inMemRows?: number
+  sttRows?: number
+  totalFilesets?: number
+  totalVgroups?: number
+  rowSizeBytes?: number
 }
 
 interface ListStableStatsRes {
@@ -674,10 +685,10 @@ function volumeRows(stables: StableStats[], metricsMap: Record<string, StableDat
   return rows.sort((a, b) => b.rowCount - a.rowCount)
 }
 
-// 超表数据量对比图的 grid 边距；自定义悬浮详情按同一坐标换算悬停行。
+// 超表数据行数对比图的 grid 边距；自定义悬浮详情按同一坐标换算悬停行。
 const VOLUME_GRID = { left: 180, right: 96, top: 16, bottom: 28 }
 
-// buildVolumeOption 超表数据量对比：横向柱状图，最大的一张单独高亮并标注数值。
+// buildVolumeOption 超表数据行数对比：横向柱状图，最大的一张单独高亮并标注数值。
 function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption {
   // 横向柱状图自下而上绘制，反转后行数最多的超表落在顶部。
   const ordered = [...rows].reverse()
@@ -689,7 +700,7 @@ function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption 
     xAxis: {
       type: 'value',
       axisLine: { lineStyle: { color: theme.axisLine } },
-      axisLabel: { color: theme.text3, formatter: (value: number) => formatCount(value) },
+      axisLabel: { color: theme.text3, formatter: (value: number) => `${formatCount(value)} 行` },
       splitLine: { lineStyle: { color: theme.splitLine } },
     },
     yAxis: {
@@ -715,7 +726,7 @@ function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption 
           position: 'right',
           fontSize: 11,
           color: theme.text2,
-          formatter: (params: any) => formatCount(params.value),
+          formatter: (params: any) => `${formatCount(params.value)} 行`,
         },
       },
     ],
@@ -1187,6 +1198,43 @@ export function StoragePage(props: Props) {
       width: 140,
       sorter: (a, b) => (Number(metricsMap[a.stable]?.rowCount) || 0) - (Number(metricsMap[b.stable]?.rowCount) || 0),
       render: (_, item) => metricCell(metricsMap[item.stable], 'rowCount'),
+    },
+    {
+      title: '数据量',
+      key: 'dataSizeBytes',
+      width: 110,
+      sorter: (a, b) => (Number(a.dataSizeBytes) || 0) - (Number(b.dataSizeBytes) || 0),
+      render: (_, item) => (
+        <Tooltip
+          title={
+            <div style={{ fontSize: 12, lineHeight: 1.8 }}>
+              <div>数据块数：{formatInt(item.totalBlocks)}</div>
+              <div>平均块大小：{formatBytes(item.averageBlockSizeBytes)}</div>
+              <div>平均块行数：{Number(item.avgRowsPerBlock || 0).toFixed(1)}</div>
+              <div>磁盘行数估算：{formatInt(item.blockRows)}</div>
+              <div>内存行数：{formatInt(item.inMemRows)}</div>
+              <div>STT 行数：{formatInt(item.sttRows)}</div>
+              <div>文件集数：{formatInt(item.totalFilesets)}</div>
+              <div>涉及 VGroup：{formatInt(item.totalVgroups)}</div>
+              <div>单行估算：{formatBytes(item.rowSizeBytes)}</div>
+            </div>
+          }
+        >
+          <span style={{ cursor: 'help', borderBottom: '1px dashed var(--text-3)' }}>
+            {formatBytes(item.dataSizeBytes)}
+          </span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: '压缩率',
+      key: 'compressionRatio',
+      width: 95,
+      sorter: (a, b) => (Number(a.compressionRatio) || 0) - (Number(b.compressionRatio) || 0),
+      render: (_, item) => {
+        const ratio = Number(item.compressionRatio) || 0
+        return ratio > 0 ? `${ratio.toFixed(1)}%` : '-'
+      },
     },
     {
       title: '最早数据',
@@ -1915,7 +1963,7 @@ export function StoragePage(props: Props) {
       </Card>
 
       <Card
-        title="超表数据量对比"
+        title="超表数据行数对比"
         style={{ marginBottom: 16 }}
         extra={
           volumeMax ? (
@@ -1929,7 +1977,7 @@ export function StoragePage(props: Props) {
       >
         {volume.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-3)' }}>
-            尚未统计数据量，开启右上角「统计数据量」或逐行点击「统计」后生成对比图
+            尚未统计数据行数，开启右上角「统计数据量」或逐行点击「统计」后生成行数对比图
           </div>
         ) : (
           <div
@@ -1985,7 +2033,7 @@ export function StoragePage(props: Props) {
         title={`超表统计（${formatInt(stableCount || stables.length)}）`}
         extra={
           <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
-            数据量按需统计，开启「统计数据量」或点击行内「统计」触发
+            数据行数按需统计，开启「统计数据量」或点击行内「统计」触发
           </span>
         }
       >
@@ -2002,7 +2050,7 @@ export function StoragePage(props: Props) {
             showQuickJumper: true,
             showTotal: (total) => `共 ${total} 张超表`,
           }}
-          scroll={{ x: 1330 }}
+          scroll={{ x: 1460 }}
         />
       </Card>
 
