@@ -18,9 +18,9 @@ import (
 )
 
 // asduTaskTimeout 单条 ASDU 处理的整体超时，仅作为兜底防止异常任务永久卡住接收回调。
-// 正常路径上各通道已有自己的短超时（Kafka 10s、MQTT 2s×topic 数），只有 DB 查询等环节
-// 可能长时间挂住，因此这里取宽松值，宁可晚释放也不误杀仍在推进的推送。
-const asduTaskTimeout = 5 * time.Minute
+// 各通道自身已有短超时（MQTT 2s、gRPC/Kafka 10s），单条 ASDU 整体兜底取 30s，
+// 既覆盖单次下游慢请求，又避免异常任务长时间占用处理协程。
+const asduTaskTimeout = 30 * time.Second
 
 type ClientCall struct {
 	svcCtx *svc.ServiceContext
