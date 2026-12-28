@@ -2008,28 +2008,28 @@ message StableStats {
   string comment = 6 [json_name = "comment"];
   // 压缩后数据块占用字节数（ins_table_fixed_distributed.total_size；不含 WAL、元数据、缓存与 STT）。
   int64 data_size_bytes = 7 [json_name = "dataSizeBytes"];
-  // 压缩后数据块大小占未压缩估算值的比例（0~1，TDengine ins_table_fixed_distributed.compression_ratio，
-  // 例如 0.4915 表示 49.15%；0 表示无数据）。
-  double compression_ratio = 8 [json_name = "compressionRatio"];
-  // 数据块总数（total_blocks）。
-  int64 total_blocks = 9 [json_name = "totalBlocks"];
-  // 平均每个数据块字节数（average_size）。
-  int64 average_block_size_bytes = 10 [json_name = "averageBlockSizeBytes"];
-  // data 文件中数据块的总行数估算（block_rows，非精确 COUNT(*)）。
-  int64 block_rows = 11 [json_name = "blockRows"];
-  // 平均每个数据块行数（avg_rows）。
-  double avg_rows_per_block = 12 [json_name = "avgRowsPerBlock"];
-  // 当前仍在内存中未落盘的行数（in_mem_rows）。
-  int64 in_mem_rows = 13 [json_name = "inMemRows"];
-  // STT 文件中的行数（stt_rows）。
-  int64 stt_rows = 14 [json_name = "sttRows"];
-  // 数据文件集数量（total_filesets）。
-  int64 total_filesets = 15 [json_name = "totalFilesets"];
   // 未压缩数据估算字节数（按 data 文件压缩后数据块大小 ÷ compression_ratio 反推；
   // 无数据或压缩率为 0 时为 0）。
-  int64 raw_data_size_bytes = 17 [json_name = "rawDataSizeBytes"];
+  int64 raw_data_size_bytes = 8 [json_name = "rawDataSizeBytes"];
+  // 压缩后数据块大小占未压缩估算值的比例（0~1，TDengine ins_table_fixed_distributed.compression_ratio，
+  // 例如 0.4915 表示 49.15%；0 表示无数据）。
+  double compression_ratio = 9 [json_name = "compressionRatio"];
+  // 数据块总数（total_blocks）。
+  int64 total_blocks = 10 [json_name = "totalBlocks"];
+  // 平均每个数据块字节数（average_size）。
+  int64 average_block_size_bytes = 11 [json_name = "averageBlockSizeBytes"];
+  // data 文件中数据块的总行数估算（block_rows，非精确 COUNT(*)）。
+  int64 block_rows = 12 [json_name = "blockRows"];
+  // 平均每个数据块行数（avg_rows）。
+  double avg_rows_per_block = 13 [json_name = "avgRowsPerBlock"];
+  // 当前仍在内存中未落盘的行数（in_mem_rows）。
+  int64 in_mem_rows = 14 [json_name = "inMemRows"];
+  // STT 文件中的行数（stt_rows）。
+  int64 stt_rows = 15 [json_name = "sttRows"];
+  // 数据文件集数量（total_filesets）。
+  int64 total_filesets = 16 [json_name = "totalFilesets"];
   // 涉及的数据 VGroup 数量（total_vgroups）。
-  int32 total_vgroups = 16 [json_name = "totalVgroups"];
+  int32 total_vgroups = 17 [json_name = "totalVgroups"];
 }
 
 // StableDataMetrics 单张超表的数据指标（需要扫描数据块，耗时随数据量增长）。
