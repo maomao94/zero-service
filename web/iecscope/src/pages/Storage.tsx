@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import {
@@ -400,7 +400,8 @@ function formatBytes(value: number | string | undefined): string {
     size /= 1024
     unit++
   }
-  return `${unit === 0 ? size : size.toFixed(1)} ${units[unit]}`
+  // 字节级不保留长小数（速率差分结果会产生多位小数），KB 及以上保留 1 位小数。
+  return `${unit === 0 ? Math.round(size) : size.toFixed(1)} ${units[unit]}`
 }
 
 function formatInt(value: number | string | undefined): string {
@@ -439,9 +440,13 @@ function parseServerTime(value: string | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+function formatByteRate(value: number | string | undefined): string {
+  return `${formatBytes(value)}/s`
+}
+
 function formatRateMetric(value: number | string | undefined, metric: RateMetricOption): string {
   const num = Number(value) || 0
-  if (metric.bytes) return `${formatBytes(num)}/s`
+  if (metric.bytes) return formatByteRate(num)
   return formatRate(num, metric.unit)
 }
 
@@ -669,32 +674,18 @@ function volumeRows(stables: StableStats[], metricsMap: Record<string, StableDat
   return rows.sort((a, b) => b.rowCount - a.rowCount)
 }
 
+// 超表数据量对比图的 grid 边距；自定义悬浮详情按同一坐标换算悬停行。
+const VOLUME_GRID = { left: 180, right: 96, top: 16, bottom: 28 }
+
 // buildVolumeOption 超表数据量对比：横向柱状图，最大的一张单独高亮并标注数值。
 function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption {
   // 横向柱状图自下而上绘制，反转后行数最多的超表落在顶部。
   const ordered = [...rows].reverse()
   return {
     textStyle: { color: theme.text2 },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' },
-      backgroundColor: theme.tooltipBg,
-      borderColor: theme.tooltipBorder,
-      textStyle: { color: theme.tooltipText },
-      formatter: (params: any) => {
-        const index = Array.isArray(params) ? params[0]?.dataIndex ?? 0 : 0
-        const item = ordered[index]
-        if (!item) return ''
-        return [
-          `<b>${item.stable}</b>`,
-          item.comment || '无描述',
-          `数据行数：${formatInt(item.rowCount)}`,
-          `子表数：${formatInt(item.tableCount)}`,
-          `时间范围：${item.firstTs || '-'} ~ ${item.lastTs || '-'}`,
-        ].join('<br/>')
-      },
-    },
-    grid: { left: 180, right: 96, top: 16, bottom: 28 },
+    // 使用页面内独立悬浮卡片展示详情，避免 ECharts 原生 tooltip 跟随鼠标移动后难以移入。
+    tooltip: { show: false },
+    grid: { ...VOLUME_GRID },
     xAxis: {
       type: 'value',
       axisLine: { lineStyle: { color: theme.axisLine } },
@@ -743,6 +734,7 @@ export function StoragePage(props: Props) {
   const [rowLoading, setRowLoading] = useState<Record<string, boolean>>({})
   const [clearTarget, setClearTarget] = useState<StableStats | null>(null)
   const [clearing, setClearing] = useState(false)
+  const [volumeTip, setVolumeTip] = useState<{ item: VolumeRow; left: number; top: number } | null>(null)
 
   const [clusterData, setClusterData] = useState<GetClusterStatsRes>({})
   const [clusterLoading, setClusterLoading] = useState(false)
@@ -764,6 +756,8 @@ export function StoragePage(props: Props) {
   const runtimeInFlightRef = useRef(false)
   const rateZoomRef = useRef<RateZoom>({ ...DEFAULT_RATE_ZOOM })
   const [rateZoomTick, setRateZoomTick] = useState(0)
+  const volumeChartRef = useRef<HTMLDivElement | null>(null)
+  const volumeTipTimerRef = useRef<number | null>(null)
 
   const [runningPageSize, setRunningPageSize] = useState(DEFAULT_RUNNING_PAGE_SIZE)
 
@@ -1048,8 +1042,19 @@ export function StoragePage(props: Props) {
       runtimeInFlightRef.current = false
       runtimeSnapshotsRef.current = []
       setRuntimeLoading(false)
+      setVolumeTip(null)
     }
   }, [props.active])
+
+  useEffect(() => {
+    return () => {
+      if (volumeTipTimerRef.current) window.clearTimeout(volumeTipTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    setVolumeTip(null)
+  }, [metricsMap])
 
   useEffect(() => {
     if (!autoRefresh || props.active === false) return
@@ -1082,6 +1087,58 @@ export function StoragePage(props: Props) {
     const state = metricsState(item.metricsStatus)
     return state === 'timeout' || state === 'error'
   })
+
+  function clearVolumeTipTimer() {
+    if (volumeTipTimerRef.current) {
+      window.clearTimeout(volumeTipTimerRef.current)
+      volumeTipTimerRef.current = null
+    }
+  }
+
+  function scheduleVolumeTipHide() {
+    clearVolumeTipTimer()
+    volumeTipTimerRef.current = window.setTimeout(() => setVolumeTip(null), 250)
+  }
+
+  // 图表行按数据量倒序展示，按鼠标所在行号换算到 yAxis 的从下到上索引。
+  function handleVolumeMouseMove(event: ReactMouseEvent<HTMLDivElement>) {
+    const el = volumeChartRef.current
+    if (!el || volume.length === 0) return
+    const rect = el.getBoundingClientRect()
+    const x = event.clientX - rect.left
+    const y = event.clientY - rect.top
+    const plotWidth = rect.width - VOLUME_GRID.left - VOLUME_GRID.right
+    const plotHeight = rect.height - VOLUME_GRID.top - VOLUME_GRID.bottom
+    if (
+      plotWidth <= 0 ||
+      plotHeight <= 0 ||
+      x < VOLUME_GRID.left ||
+      x > rect.width - VOLUME_GRID.right ||
+      y < VOLUME_GRID.top ||
+      y > VOLUME_GRID.top + plotHeight
+    ) {
+      scheduleVolumeTipHide()
+      return
+    }
+    const ordered = [...volume].reverse()
+    const slot = Math.floor(((y - VOLUME_GRID.top) / plotHeight) * ordered.length)
+    const index = Math.min(ordered.length - 1, Math.max(0, ordered.length - 1 - slot))
+    const item = ordered[index]
+    if (!item) return
+    clearVolumeTipTimer()
+    setVolumeTip((prev) => {
+      // 同一行内移动保持卡片位置稳定，方便鼠标直接移入并选中复制。
+      if (prev && prev.item.stable === item.stable) return prev
+      const cardWidth = Math.min(360, Math.max(240, rect.width - 16))
+      const cardHeight = 168
+      const placeRight = x + 16 + cardWidth <= rect.width - 8
+      const rawLeft = placeRight ? x + 16 : x - cardWidth - 16
+      const left = Math.min(Math.max(8, rawLeft), Math.max(8, rect.width - cardWidth - 8))
+      const rawTop = y - cardHeight / 2
+      const top = Math.min(Math.max(8, rawTop), Math.max(8, rect.height - cardHeight - 8))
+      return { item, left, top }
+    })
+  }
 
   const cluster = clusterData.cluster
   const ingest = writeData.ingest
@@ -1498,7 +1555,7 @@ export function StoragePage(props: Props) {
                 {
                   key: 'windowBytes',
                   label: '最近 1 分钟写入字节',
-                  children: windowRate ? formatRate(windowRate.insertBytesPerSecond, 'B/s') : '-',
+                  children: windowRate ? formatByteRate(windowRate.insertBytesPerSecond) : '-',
                 },
                 {
                   key: 'windowWriteTime',
@@ -1534,7 +1591,7 @@ export function StoragePage(props: Props) {
                 {
                   key: 'windowFetchBytes',
                   label: '最近 1 分钟返回字节',
-                  children: windowRate ? formatRate(windowRate.fetchBytesPerSecond, 'B/s') : '-',
+                  children: windowRate ? formatByteRate(windowRate.fetchBytesPerSecond) : '-',
                 },
                 {
                   key: 'windowQueryTime',
@@ -1875,11 +1932,52 @@ export function StoragePage(props: Props) {
             尚未统计数据量，开启右上角「统计数据量」或逐行点击「统计」后生成对比图
           </div>
         ) : (
-          <ReactECharts
-            option={buildVolumeOption(volume, chartTheme)}
-            style={{ height: Math.max(220, volume.length * 30 + 48) }}
-            notMerge
-          />
+          <div
+            ref={volumeChartRef}
+            style={{ position: 'relative' }}
+            onMouseMove={handleVolumeMouseMove}
+            onMouseLeave={scheduleVolumeTipHide}
+          >
+            <ReactECharts
+              option={buildVolumeOption(volume, chartTheme)}
+              style={{ height: Math.max(220, volume.length * 30 + 48) }}
+              notMerge
+            />
+            {volumeTip && (
+              <div
+                onMouseEnter={clearVolumeTipTimer}
+                onMouseLeave={scheduleVolumeTipHide}
+                onMouseMove={(event) => event.stopPropagation()}
+                style={{
+                  position: 'absolute',
+                  left: volumeTip.left,
+                  top: volumeTip.top,
+                  zIndex: 10,
+                  width: 'min(360px, calc(100% - 16px))',
+                  padding: '8px 12px',
+                  background: chartTheme.tooltipBg,
+                  border: `1px solid ${chartTheme.tooltipBorder}`,
+                  borderRadius: 6,
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.16)',
+                  color: chartTheme.tooltipText,
+                  fontSize: 12,
+                  lineHeight: 1.7,
+                  whiteSpace: 'normal',
+                  wordBreak: 'break-all',
+                  userSelect: 'text',
+                  cursor: 'text',
+                }}
+              >
+                <div style={{ fontWeight: 600 }}>{volumeTip.item.stable}</div>
+                <div>{volumeTip.item.comment || '无描述'}</div>
+                <div>数据行数：{formatInt(volumeTip.item.rowCount)}</div>
+                <div>子表数：{formatInt(volumeTip.item.tableCount)}</div>
+                <div>
+                  时间范围：{volumeTip.item.firstTs || '-'} ~ {volumeTip.item.lastTs || '-'}
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </Card>
 
