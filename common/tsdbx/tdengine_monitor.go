@@ -292,7 +292,7 @@ type stableCountRow struct {
 	StableCount any `db:"stable_count"`
 }
 
-// diskUsageRow ins_disk_usage 按库汇总的磁盘占用。
+// diskUsageRow ins_disk_usage 按库汇总的磁盘占用（各字段单位为 KB，写入 DatabaseStorageStats 前统一转为字节）。
 type diskUsageRow struct {
 	// WalBytes WAL 占用（wal_size 汇总）。
 	WalBytes any `db:"wal_bytes"`
@@ -420,6 +420,7 @@ func (d *DB) DatabaseStorageStats(ctx context.Context) (*DatabaseStorageStats, e
 
 	// 3) 磁盘占用：ins_disk_usage 每个 vgroup 一行，按 db_name 汇总各占用项。
 	// 逐列 COALESCE 兜底，避免任一 vgroup 的 NULL 导致 SUM 结果被低估。
+	// 注意 TDengine ins_disk_usage 各占用列单位均为 KB，对外统一转换为字节。
 	diskQuery := d.SelectFrom("information_schema.ins_disk_usage").
 		Select(
 			goqu.L("COALESCE(SUM(wal_size), 0)").As("wal_bytes"),
@@ -435,16 +436,21 @@ func (d *DB) DatabaseStorageStats(ctx context.Context) (*DatabaseStorageStats, e
 		return nil, fmt.Errorf("tsdbx database storage stats: disk usage: %w", err)
 	}
 	if len(diskRows) > 0 {
-		stats.RawDataBytes = anyInt64(diskRows[0].RawDataBytes)
-		stats.DataBytes = anyInt64(diskRows[0].DataBytes)
-		stats.WalBytes = anyInt64(diskRows[0].WalBytes)
-		stats.TableMetaBytes = anyInt64(diskRows[0].TableMetaBytes)
-		stats.CacheBytes = anyInt64(diskRows[0].CacheBytes)
-		stats.SsBytes = anyInt64(diskRows[0].SsBytes)
-		stats.TotalBytes = stats.DataBytes + stats.WalBytes +
-			stats.TableMetaBytes + stats.CacheBytes + stats.SsBytes
+		applyDiskUsage(stats, diskRows[0])
 	}
 	return stats, nil
+}
+
+// applyDiskUsage 把 ins_disk_usage 汇总行（KB）转换并写入 DatabaseStorageStats（字节）。
+func applyDiskUsage(stats *DatabaseStorageStats, row diskUsageRow) {
+	stats.RawDataBytes = kbToBytes(row.RawDataBytes)
+	stats.DataBytes = kbToBytes(row.DataBytes)
+	stats.WalBytes = kbToBytes(row.WalBytes)
+	stats.TableMetaBytes = kbToBytes(row.TableMetaBytes)
+	stats.CacheBytes = kbToBytes(row.CacheBytes)
+	stats.SsBytes = kbToBytes(row.SsBytes)
+	stats.TotalBytes = stats.DataBytes + stats.WalBytes +
+		stats.TableMetaBytes + stats.CacheBytes + stats.SsBytes
 }
 
 // StableNames 读取当前库全部超表名，按超表名升序。
@@ -1092,6 +1098,14 @@ func anyString(value any) string {
 func anyInt64(value any) int64 {
 	n, _ := toInt64(value)
 	return n
+}
+
+// diskUsageKBToBytes ins_disk_usage 各占用列单位为 KB，换算为字节使用的系数。
+const diskUsageKBToBytes = int64(1024)
+
+// kbToBytes 把 ins_disk_usage 返回的 KB 数值转换为字节，NULL 返回 0。
+func kbToBytes(value any) int64 {
+	return anyInt64(value) * diskUsageKBToBytes
 }
 
 // anyInt32 把驱动返回的任意列值转为 int32，并钳制到 int32 范围。
