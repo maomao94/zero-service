@@ -555,7 +555,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     [
       '数据源为 information_schema.ins_stables + ins_tables 聚合，列/标签数取自数据库实际定义，可与 ListTables（代码内置静态定义目录，不查库）做漂移对照；二者业务不同，不应互相替代。',
       '子表数量来自 information_schema.ins_tables 按 stable_name 分组 COUNT(*)：TDengine 3.4.4.2 的 ins_stables 没有按超表缓存的子表数字段，整库总数来自 ins_databases.ntables。',
-      '数据块占用与压缩统计来自 information_schema.ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询 SELECT * 汇总），字段包括 dataSizeBytes、rawDataSizeBytes、compressionRatio、totalBlocks、averageBlockSizeBytes、blockRows、avgRowsPerBlock、inMemRows、sttRows、totalFilesets、totalVgroups；仅统计压缩后 data 文件数据块，不含 WAL、元数据、缓存与 STT；rawDataSizeBytes 按 dataSizeBytes ÷ compressionRatio 反推未压缩估算大小。',
+      '数据块占用与压缩统计来自 information_schema.ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询 SELECT * 汇总），字段包括 dataSizeBytes、rawDataSizeBytes、compressionRatio、totalBlocks、averageBlockSizeBytes、blockRows、avgRowsPerBlock、inMemRows、sttRows、totalFilesets、totalVgroups；仅统计压缩后 data 文件数据块，不含 WAL、元数据、缓存与 STT；compressionRatio 为百分比数值（0~100），rawDataSizeBytes 按 dataSizeBytes × 100 ÷ compressionRatio 反推未压缩估算大小。',
     ],
   ),
   method(

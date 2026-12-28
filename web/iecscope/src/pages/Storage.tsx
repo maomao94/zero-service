@@ -1229,7 +1229,7 @@ export function StoragePage(props: Props) {
     },
     {
       title: (
-        <Tooltip title="按压缩后数据块大小 ÷ 压缩率反推的未压缩估算大小">
+        <Tooltip title="按压缩后数据块大小 × 100 ÷ 压缩率反推的未压缩估算大小">
           <span>原始大小</span>
         </Tooltip>
       ),
@@ -1245,7 +1245,7 @@ export function StoragePage(props: Props) {
       sorter: (a, b) => (Number(a.compressionRatio) || 0) - (Number(b.compressionRatio) || 0),
       render: (_, item) => {
         const ratio = Number(item.compressionRatio) || 0
-        return ratio > 0 ? `${(ratio * 100).toFixed(1)}%` : '-'
+        return ratio > 0 ? `${ratio.toFixed(2)}%` : '-'
       },
     },
     {
