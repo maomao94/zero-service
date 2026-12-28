@@ -545,9 +545,9 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-ops',
     'ListStableStats',
     '超表明细',
-    '查询每张超表的列/标签数、子表数量、结构更新时间与数据块占用/压缩统计，支持按超表名精确过滤；数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）。',
+    '查询每张超表的列/标签数、子表数量、结构更新时间与数据块占用/压缩统计，支持按超表名集合精确过滤；数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）。',
     {},
-    [field('stable', 'string', '可选精确超表过滤')],
+    [field('stables', 'string[]', '可选超表名集合，按超表名精确匹配；空表示全部超表')],
     [
       field('items', 'StableStats[]', '超表明细，按超表名升序'),
       field('stableCount', 'int64', '当前数据库真实超表总数，不随过滤变化'),
@@ -563,10 +563,9 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'GetStableDataMetrics',
     '超表数据指标',
     '按需统计超表数据行数与首末时间（COUNT(*)/FIRST(ts)/LAST(ts)，逐子表扫描数据块）。',
-    { stable: 'iec_single_point' },
+    { stables: ['iec_single_point'] },
     [
-      field('stable', 'string', '可选精确超表过滤，空表示全部超表'),
-      field('metricsTimeoutMs', 'int32', '单表超时毫秒，默认/最大 25000'),
+      field('stables', 'string[]', '可选超表名集合，按超表名精确匹配；空表示全部超表'),
     ],
     [
       field('items', 'StableDataMetrics[]', '超表数据指标，按超表名升序'),

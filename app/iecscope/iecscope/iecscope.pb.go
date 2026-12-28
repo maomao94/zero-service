@@ -9594,8 +9594,8 @@ func (x *GetStorageStatsRes) GetDatabase() *StorageDatabase {
 // ListStableStatsReq 超表明细请求。
 type ListStableStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
-	Stable        string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
+	// 可选超表名集合，按超表名精确匹配；空表示全部超表。
+	Stables       []string `protobuf:"bytes,1,rep,name=stables,proto3" json:"stables,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9630,11 +9630,11 @@ func (*ListStableStatsReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{104}
 }
 
-func (x *ListStableStatsReq) GetStable() string {
+func (x *ListStableStatsReq) GetStables() []string {
 	if x != nil {
-		return x.Stable
+		return x.Stables
 	}
-	return ""
+	return nil
 }
 
 // ListStableStatsRes 超表明细响应。
@@ -9643,12 +9643,12 @@ func (x *ListStableStatsReq) GetStable() string {
 // 数据块占用与压缩统计来自 ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询）；
 // 超表清单以数据库为准，包含未在代码内置超表定义中注册的遗留表（comment 为空）；
 // 与 ListTables（静态代码定义目录）业务不同，不应互相替代。
-// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stable 过滤后的结果。
+// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stables 过滤后的结果。
 type ListStableStatsRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 超表明细，按超表名升序；stable 过滤只影响 items，不影响 stable_count。
+	// 超表明细，按超表名升序；stables 过滤只影响 items，不影响 stable_count。
 	Items []*StableStats `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
-	// 当前数据库真实超表总数（不随 stable 过滤变化）。
+	// 当前数据库真实超表总数（不随 stables 过滤变化）。
 	StableCount   int64 `protobuf:"varint,2,opt,name=stable_count,json=stableCount,proto3" json:"stable_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -9701,18 +9701,11 @@ func (x *ListStableStatsRes) GetStableCount() int64 {
 // GetStableDataMetricsReq 超表数据指标请求。
 type GetStableDataMetricsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 可选精确超表过滤，例如 iec_measured_value_float；空表示统计全部超表。
-	Stable string `protobuf:"bytes,1,opt,name=stable,proto3" json:"stable,omitempty"`
-	// 单张超表数据指标的超时，毫秒，默认 25000，最大 25000。
-	// 需小于服务端总体 Timeout（当前配置 30s）；超时的超表返回
-	// DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
-	//
-	// COUNT(*) / FIRST(ts) / LAST(ts) 需要逐个子表扫描数据块，耗时与子表数量、
-	// 留存数据量正相关：实测 1 万子表、1400 万行约 4 秒，且会随数据增长继续变慢。
-	// 前端建议在用户点击「统计数据量」或行内「统计」时调用，或只对单张超表开启。
-	MetricsTimeoutMs int32 `protobuf:"varint,2,opt,name=metrics_timeout_ms,json=metricsTimeoutMs,proto3" json:"metrics_timeout_ms,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// 可选超表名集合，按超表名精确匹配；空表示统计全部超表。
+	// 前端按当前页超表集合传入，避免一次扫描全部超表数据块。
+	Stables       []string `protobuf:"bytes,1,rep,name=stables,proto3" json:"stables,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetStableDataMetricsReq) Reset() {
@@ -9745,18 +9738,11 @@ func (*GetStableDataMetricsReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{106}
 }
 
-func (x *GetStableDataMetricsReq) GetStable() string {
+func (x *GetStableDataMetricsReq) GetStables() []string {
 	if x != nil {
-		return x.Stable
+		return x.Stables
 	}
-	return ""
-}
-
-func (x *GetStableDataMetricsReq) GetMetricsTimeoutMs() int32 {
-	if x != nil {
-		return x.MetricsTimeoutMs
-	}
-	return 0
+	return nil
 }
 
 // GetStableDataMetricsRes 超表数据指标响应。
@@ -10244,7 +10230,7 @@ type StableDataMetrics struct {
 	FirstTs string `protobuf:"bytes,3,opt,name=first_ts,json=firstTs,proto3" json:"first_ts,omitempty"`
 	// 最新数据时间，yyyy-MM-dd HH:mm:ss（LAST(ts)）；空表示无数据或未统计。
 	LastTs string `protobuf:"bytes,4,opt,name=last_ts,json=lastTs,proto3" json:"last_ts,omitempty"`
-	// 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过 metrics_timeout_ms 被中断），4 ERROR（执行失败，原因见 metrics_error）。
+	// 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过服务端单表 25s 超时被中断），4 ERROR（执行失败，原因见 metrics_error）。
 	MetricsStatus int32 `protobuf:"varint,5,opt,name=metrics_status,json=metricsStatus,proto3" json:"metrics_status,omitempty"`
 	// 数据指标失败原因，metrics_status=4（ERROR）时有值。
 	MetricsError  string `protobuf:"bytes,6,opt,name=metrics_error,json=metricsError,proto3" json:"metrics_error,omitempty"`
@@ -14332,15 +14318,14 @@ const file_iecscope_proto_rawDesc = "" +
 	"\bis_value\x18\x05 \x01(\bR\aisValue\"\x14\n" +
 	"\x12GetStorageStatsReq\"K\n" +
 	"\x12GetStorageStatsRes\x125\n" +
-	"\bdatabase\x18\x01 \x01(\v2\x19.iecscope.StorageDatabaseR\bdatabase\",\n" +
-	"\x12ListStableStatsReq\x12\x16\n" +
-	"\x06stable\x18\x01 \x01(\tR\x06stable\"d\n" +
+	"\bdatabase\x18\x01 \x01(\v2\x19.iecscope.StorageDatabaseR\bdatabase\".\n" +
+	"\x12ListStableStatsReq\x12\x18\n" +
+	"\astables\x18\x01 \x03(\tR\astables\"d\n" +
 	"\x12ListStableStatsRes\x12+\n" +
 	"\x05items\x18\x01 \x03(\v2\x15.iecscope.StableStatsR\x05items\x12!\n" +
-	"\fstable_count\x18\x02 \x01(\x03R\vstableCount\"_\n" +
-	"\x17GetStableDataMetricsReq\x12\x16\n" +
-	"\x06stable\x18\x01 \x01(\tR\x06stable\x12,\n" +
-	"\x12metrics_timeout_ms\x18\x02 \x01(\x05R\x10metricsTimeoutMs\"f\n" +
+	"\fstable_count\x18\x02 \x01(\x03R\vstableCount\"3\n" +
+	"\x17GetStableDataMetricsReq\x12\x18\n" +
+	"\astables\x18\x01 \x03(\tR\astables\"f\n" +
 	"\x17GetStableDataMetricsRes\x121\n" +
 	"\x05items\x18\x01 \x03(\v2\x1b.iecscope.StableDataMetricsR\x05items\x12\x18\n" +
 	"\apartial\x18\x02 \x01(\bR\apartial\"\x86\x05\n" +

@@ -105,7 +105,7 @@ service IecScope {
   rpc DescribeTable(DescribeTableReq) returns (DescribeTableRes);
   // 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
   rpc GetStorageStats(GetStorageStatsReq) returns (GetStorageStatsRes);
-  // 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名精确过滤。
+  // 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名集合精确过滤。
   // 元数据来自 ins_stables/ins_tables，数据块占用来自 ins_table_fixed_distributed；包含未在代码注册的遗留表（comment 为空）；
   // 列/标签数取自数据库实际定义，可用于与 ListTables 的代码定义做漂移对照。
   rpc ListStableStats(ListStableStatsReq) returns (ListStableStatsRes);
@@ -1910,8 +1910,8 @@ message GetStorageStatsRes {
 
 // ListStableStatsReq 超表明细请求。
 message ListStableStatsReq {
-  // 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
-  string stable = 1 [json_name = "stable"];
+  // 可选超表名集合，按超表名精确匹配；空表示全部超表。
+  repeated string stables = 1 [json_name = "stables"];
 }
 
 // ListStableStatsRes 超表明细响应。
@@ -1920,26 +1920,19 @@ message ListStableStatsReq {
 // 数据块占用与压缩统计来自 ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询）；
 // 超表清单以数据库为准，包含未在代码内置超表定义中注册的遗留表（comment 为空）；
 // 与 ListTables（静态代码定义目录）业务不同，不应互相替代。
-// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stable 过滤后的结果。
+// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stables 过滤后的结果。
 message ListStableStatsRes {
-  // 超表明细，按超表名升序；stable 过滤只影响 items，不影响 stable_count。
+  // 超表明细，按超表名升序；stables 过滤只影响 items，不影响 stable_count。
   repeated StableStats items = 1 [json_name = "items"];
-  // 当前数据库真实超表总数（不随 stable 过滤变化）。
+  // 当前数据库真实超表总数（不随 stables 过滤变化）。
   int64 stable_count = 2 [json_name = "stableCount"];
 }
 
 // GetStableDataMetricsReq 超表数据指标请求。
 message GetStableDataMetricsReq {
-  // 可选精确超表过滤，例如 iec_measured_value_float；空表示统计全部超表。
-  string stable = 1 [json_name = "stable"];
-  // 单张超表数据指标的超时，毫秒，默认 25000，最大 25000。
-  // 需小于服务端总体 Timeout（当前配置 30s）；超时的超表返回
-  // DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
-  //
-  // COUNT(*) / FIRST(ts) / LAST(ts) 需要逐个子表扫描数据块，耗时与子表数量、
-  // 留存数据量正相关：实测 1 万子表、1400 万行约 4 秒，且会随数据增长继续变慢。
-  // 前端建议在用户点击「统计数据量」或行内「统计」时调用，或只对单张超表开启。
-  int32 metrics_timeout_ms = 2 [json_name = "metricsTimeoutMs"];
+  // 可选超表名集合，按超表名精确匹配；空表示统计全部超表。
+  // 前端按当前页超表集合传入，避免一次扫描全部超表数据块。
+  repeated string stables = 1 [json_name = "stables"];
 }
 
 // GetStableDataMetricsRes 超表数据指标响应。
@@ -2047,7 +2040,7 @@ message StableDataMetrics {
   string first_ts = 3 [json_name = "firstTs"];
   // 最新数据时间，yyyy-MM-dd HH:mm:ss（LAST(ts)）；空表示无数据或未统计。
   string last_ts = 4 [json_name = "lastTs"];
-  // 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过 metrics_timeout_ms 被中断），4 ERROR（执行失败，原因见 metrics_error）。
+  // 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过服务端单表 25s 超时被中断），4 ERROR（执行失败，原因见 metrics_error）。
   int32 metrics_status = 5 [json_name = "metricsStatus"];
   // 数据指标失败原因，metrics_status=4（ERROR）时有值。
   string metrics_error = 6 [json_name = "metricsError"];

@@ -736,11 +736,13 @@ function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption 
 export function StoragePage(props: Props) {
   const chartTheme = useChartTheme()
   const [loading, setLoading] = useState(false)
-  const [withMetrics, setWithMetrics] = useState(false)
   const [data, setData] = useState<StorageStatsRes>({})
   const [stables, setStables] = useState<StableStats[]>([])
   const [stableCount, setStableCount] = useState(0)
+  const [stablePage, setStablePage] = useState(1)
+  const [stablePageSize, setStablePageSize] = useState(10)
   const [metricsMap, setMetricsMap] = useState<Record<string, StableDataMetrics>>({})
+  const [pageMetricsLoading, setPageMetricsLoading] = useState(false)
   const [loadedAt, setLoadedAt] = useState('')
   const [rowLoading, setRowLoading] = useState<Record<string, boolean>>({})
   const [clearTarget, setClearTarget] = useState<StableStats | null>(null)
@@ -815,8 +817,8 @@ export function StoragePage(props: Props) {
   const [appsError, setAppsError] = useState('')
   const [appsLoaded, setAppsLoaded] = useState(false)
 
-  // 存储场景：容量概览与超表明细分别独立接口并行加载；开启「统计数据量」时再按需调用数据指标接口。
-  async function load(includeMetrics = withMetrics) {
+  // 存储场景：容量概览与超表明细分别独立接口并行加载；数据指标由超表统计表格按当前页按钮触发。
+  async function load() {
     const seq = ++storageSeqRef.current
     setLoading(true)
     try {
@@ -828,20 +830,7 @@ export function StoragePage(props: Props) {
       setData(overviewRes)
       setStables(stableRes.items ?? [])
       setStableCount(Number(stableRes.stableCount) || 0)
-      if (includeMetrics) {
-        const metricsRes = await invoke<GetStableDataMetricsRes>(props.settings, 'iecscope.getStableDataMetrics', {})
-        if (seq !== storageSeqRef.current) return
-        const nextMap: Record<string, StableDataMetrics> = {}
-        for (const item of metricsRes.items ?? []) {
-          nextMap[item.stable] = item
-        }
-        setMetricsMap(nextMap)
-        if (metricsRes.partial) {
-          message.warning('部分超表数据量统计超时或失败，可点击对应行「统计」重试')
-        }
-      } else {
-        setMetricsMap({})
-      }
+      setMetricsMap({})
       setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
       props.onError('')
     } catch (error) {
@@ -964,12 +953,45 @@ export function StoragePage(props: Props) {
     }
   }
 
-  // 单表刷新数据量：只统计一行，避免为了看一张表触发全量扫描。
+  // 当前超表统计分页对应的超表名集合，用于按页触发数据指标统计。
+  function getCurrentPageStableNames() {
+    const totalPages = Math.max(1, Math.ceil(stables.length / stablePageSize))
+    const page = Math.min(stablePage, totalPages)
+    return stables.slice((page - 1) * stablePageSize, page * stablePageSize).map((item) => item.stable)
+  }
+
+  // 按当前页查询数据量：只统计当前表格页的超表，避免一次扫描全部超表数据块。
+  async function refreshPageMetrics() {
+    const names = getCurrentPageStableNames()
+    if (names.length === 0) return
+    setPageMetricsLoading(true)
+    try {
+      const res = await invoke<GetStableDataMetricsRes>(props.settings, 'iecscope.getStableDataMetrics', {
+        stables: names,
+      })
+      setMetricsMap((prev) => {
+        const next = { ...prev }
+        for (const item of res.items ?? []) {
+          next[item.stable] = item
+        }
+        return next
+      })
+      if (res.partial) {
+        message.warning('部分超表数据量统计超时或失败，可点击对应行「统计」重试')
+      }
+    } catch (error) {
+      message.error(describeError(error))
+    } finally {
+      setPageMetricsLoading(false)
+    }
+  }
+
+  // 单表刷新数据量：只统计一行，避免为了看一张表触发全页扫描。
   async function refreshMetrics(stable: string) {
     setRowLoading((prev) => ({ ...prev, [stable]: true }))
     try {
       const res = await invoke<GetStableDataMetricsRes>(props.settings, 'iecscope.getStableDataMetrics', {
-        stable,
+        stables: [stable],
       })
       const updated = res.items?.[0]
       if (updated) {
@@ -1021,7 +1043,10 @@ export function StoragePage(props: Props) {
     setData({})
     setStables([])
     setStableCount(0)
+    setStablePage(1)
+    setStablePageSize(10)
     setMetricsMap({})
+    setPageMetricsLoading(false)
     setClusterData({})
     setClusterError('')
     setWriteData({})
@@ -1036,9 +1061,9 @@ export function StoragePage(props: Props) {
     setAppsPageSize(DEFAULT_APPS_PAGE_SIZE)
     setAppsError('')
     setAppsLoaded(false)
-    // 进入页面及切换连接设置时初始化加载除统计数据量外的全部接口，
-    // 统计数据量（getStableDataMetrics）仍需手动开启开关或点击行内「统计」按需触发。
-    void load(false)
+    // 进入页面及切换连接设置时初始化加载除数据指标外的全部接口，
+    // 数据指标（getStableDataMetrics）由超表统计表格的「查询数据量」按当前页或行内「统计」按需触发。
+    void load()
     void loadCluster()
     void loadRuntime()
     loadRunningQueries(DEFAULT_RUNNING_PAGE_SIZE)
@@ -1086,12 +1111,8 @@ export function StoragePage(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRefresh, props.settings, props.active])
 
-  function toggleMetrics(checked: boolean) {
-    setWithMetrics(checked)
-    void load(checked)
-  }
-
   const database = data.database
+  const currentPageStableNames = getCurrentPageStableNames()
   const volume = volumeRows(stables, metricsMap)
   const volumeMax = volume[0]
   const metricsPartial = Object.values(metricsMap).some((item) => {
@@ -1450,17 +1471,9 @@ export function StoragePage(props: Props) {
             {loadedAt ? ` · 存储更新于 ${loadedAt}` : ''}
           </p>
         </div>
-        <Space>
-          <Tooltip title="数据量统计需要遍历全部子表，子表多时单表可达数秒">
-            <Space size={8}>
-              <span style={{ color: 'var(--text-2)' }}>统计数据量</span>
-              <Switch checked={withMetrics} onChange={toggleMetrics} loading={loading} />
-            </Space>
-          </Tooltip>
-          <Button type="primary" icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
-            刷新存储
-          </Button>
-        </Space>
+        <Button type="primary" icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+          刷新存储
+        </Button>
       </div>
 
       {metricsPartial && (
@@ -1977,7 +1990,7 @@ export function StoragePage(props: Props) {
       >
         {volume.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-3)' }}>
-            尚未统计数据行数，开启右上角「统计数据量」或逐行点击「统计」后生成行数对比图
+            尚未统计数据行数，点击超表统计右上角「查询数据量」或逐行点击「统计」后生成行数对比图
           </div>
         ) : (
           <div
@@ -2032,9 +2045,22 @@ export function StoragePage(props: Props) {
       <Card
         title={`超表统计（${formatInt(stableCount || stables.length)}）`}
         extra={
-          <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
-            数据行数按需统计，开启「统计数据量」或点击行内「统计」触发
-          </span>
+          <Space size={12}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
+              数据行数按需统计，点击「查询数据量」统计当前页超表，或行内「统计」单表触发
+            </span>
+            <Tooltip title="统计当前页超表的数据行数与首末时间，需要扫描数据块，子表多时单表可达数秒">
+              <Button
+                size="small"
+                icon={<BarChartOutlined />}
+                loading={pageMetricsLoading}
+                disabled={currentPageStableNames.length === 0}
+                onClick={() => void refreshPageMetrics()}
+              >
+                查询数据量
+              </Button>
+            </Tooltip>
+          </Space>
         }
       >
         <ResizableTable<StableStats>
@@ -2044,11 +2070,16 @@ export function StoragePage(props: Props) {
           columns={stableColumns}
           dataSource={stables}
           pagination={{
-            pageSize: 10,
+            current: stablePage,
+            pageSize: stablePageSize,
             showSizeChanger: true,
             pageSizeOptions: [10, 20, 50],
             showQuickJumper: true,
             showTotal: (total) => `共 ${total} 张超表`,
+            onChange: (page, size) => {
+              setStablePage(page)
+              setStablePageSize(size)
+            },
           }}
           scroll={{ x: 1460 }}
         />
