@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Card, Tabs, Table, Button, Space, Modal, message, Tag, Badge, Tooltip } from 'antd'
+import { Card, Tabs, Table, Button, Space, Modal, message, Tag, Badge, Tooltip, Checkbox } from 'antd'
 import { ThunderboltOutlined, CloseOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke, describeError } from '../lib/api'
@@ -11,7 +11,7 @@ import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelec
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
-import { displayUnassigned, formatDetailForDisplay } from '../lib/format'
+import { displayUnassigned, formatDetailForDisplay, UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { copyText } from '../lib/clipboard'
@@ -31,6 +31,8 @@ interface TabData {
   pointIds: string[]
   deviceIds: string[]
   businessTypes: string[]
+  // 勾选后仅查询未绑定设备的点位，与设备多选互斥。
+  onlyUnboundDevice: boolean
 }
 
 interface LatestQuerySnapshot {
@@ -104,6 +106,7 @@ export function LivePage(props: Props) {
       pointIds: [],
       deviceIds: [],
       businessTypes: [],
+      onlyUnboundDevice: false,
     }
   }
 
@@ -162,7 +165,11 @@ export function LivePage(props: Props) {
         stationId: props.stationId || undefined,
         linkIds: linkIds.length > 0 ? linkIds : undefined,
         pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
-        deviceIds: data.deviceIds.length > 0 ? data.deviceIds : undefined,
+        deviceIds: data.onlyUnboundDevice
+          ? [UNASSIGNED_CODE]
+          : data.deviceIds.length > 0
+            ? data.deviceIds
+            : undefined,
         businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
       },
       pointType: tabInfo.pointType,
@@ -455,12 +462,27 @@ export function LivePage(props: Props) {
             <DeviceSelect
               settings={props.settings}
               stationId={props.stationId}
-              value={data.deviceIds}
+              value={data.onlyUnboundDevice ? [] : data.deviceIds}
               onChange={(val) => patchFilter(tabId, { deviceIds: Array.isArray(val) ? val : (val ? [val] : []) })}
               mode="multiple"
               placeholder="选择设备"
               style={{ width: 250 }}
+              disabled={data.onlyUnboundDevice}
             />
+            <Tooltip title="勾选后仅查询未绑定设备的点位；取消勾选可按设备筛选">
+              <Checkbox
+                checked={data.onlyUnboundDevice}
+                onChange={(e) => {
+                  const checked = e.target.checked
+                  patchFilter(tabId, {
+                    onlyUnboundDevice: checked,
+                    deviceIds: checked ? [] : data.deviceIds,
+                  })
+                }}
+              >
+                仅显示未绑定设备
+              </Checkbox>
+            </Tooltip>
             <BusinessTypeSelect
               settings={props.settings}
               value={data.businessTypes}

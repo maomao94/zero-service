@@ -2,6 +2,7 @@ import { Select, message } from 'antd'
 import { useState, useEffect } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
+import { UNASSIGNED_CODE } from '../lib/format'
 import type { BusinessTypeItem } from '../types'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
@@ -44,9 +45,11 @@ export function BusinessTypeSelect(props: BusinessTypeSelectProps) {
   }, [props.includeDisabled])
 
   const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
+  const optionLabel = (item: BusinessTypeItem) =>
+    item.code === UNASSIGNED_CODE ? item.name || '未分配' : `${item.name} (${item.code})`
   const businessTypeLabel = (value: string | number) => {
     const item = bizTypes.find((bt) => bt.code === String(value))
-    return item ? `${item.name} (${item.code})` : String(value)
+    return item ? optionLabel(item) : String(value)
   }
 
   return (
@@ -70,7 +73,7 @@ export function BusinessTypeSelect(props: BusinessTypeSelectProps) {
         />
       )}
       options={bizTypes.map((bt) => ({
-        label: `${bt.name} (${bt.code})`,
+        label: optionLabel(bt),
         value: bt.code,
       }))}
       filterOption={(input, option) =>

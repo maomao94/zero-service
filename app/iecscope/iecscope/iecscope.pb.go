@@ -4584,6 +4584,8 @@ type QueryRecordsReq struct {
 	LinkIds []string `protobuf:"bytes,11,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 业务类型编码多选过滤，可选，最多 50 个；按 tag_business_type 过滤。
 	BusinessTypes []string `protobuf:"bytes,12,rep,name=business_types,json=businessTypes,proto3" json:"business_types,omitempty"`
+	// 业务设备标识多选过滤，可选，最多 100 个；按 tag_device_id 过滤。
+	DeviceIds     []string `protobuf:"bytes,13,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4698,6 +4700,13 @@ func (x *QueryRecordsReq) GetLinkIds() []string {
 func (x *QueryRecordsReq) GetBusinessTypes() []string {
 	if x != nil {
 		return x.BusinessTypes
+	}
+	return nil
+}
+
+func (x *QueryRecordsReq) GetDeviceIds() []string {
+	if x != nil {
+		return x.DeviceIds
 	}
 	return nil
 }
@@ -13750,7 +13759,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x05range\x18\x01 \x01(\v2\x14.iecscope.ValueRangeR\x05range\x12\"\n" +
 	"\n" +
 	"bool_value\x18\x02 \x01(\bH\x00R\tboolValue\x88\x01\x01B\r\n" +
-	"\v_bool_value\"\x86\x03\n" +
+	"\v_bool_value\"\xa5\x03\n" +
 	"\x0fQueryRecordsReq\x12\x1d\n" +
 	"\n" +
 	"point_type\x18\x01 \x01(\x05R\tpointType\x12\x1b\n" +
@@ -13768,7 +13777,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04cots\x18\n" +
 	" \x03(\x05R\x04cots\x12\x19\n" +
 	"\blink_ids\x18\v \x03(\tR\alinkIds\x12%\n" +
-	"\x0ebusiness_types\x18\f \x03(\tR\rbusinessTypes\"j\n" +
+	"\x0ebusiness_types\x18\f \x03(\tR\rbusinessTypes\x12\x1d\n" +
+	"\n" +
+	"device_ids\x18\r \x03(\tR\tdeviceIds\"j\n" +
 	"\x0fQueryRecordsRes\x12/\n" +
 	"\arecords\x18\x01 \x03(\v2\x15.iecscope.PointRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xba\x01\n" +
