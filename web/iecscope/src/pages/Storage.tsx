@@ -1229,7 +1229,7 @@ export function StoragePage(props: Props) {
     },
     {
       title: (
-        <Tooltip title="按压缩后数据块大小 ÷ 压缩率反推的未压缩估算大小">
+        <Tooltip title="按压缩后数据块大小 × 100 ÷ 压缩率反推的未压缩估算大小">
           <span>原始大小</span>
         </Tooltip>
       ),
@@ -1245,7 +1245,7 @@ export function StoragePage(props: Props) {
       sorter: (a, b) => (Number(a.compressionRatio) || 0) - (Number(b.compressionRatio) || 0),
       render: (_, item) => {
         const ratio = Number(item.compressionRatio) || 0
-        return ratio > 0 ? `${(ratio * 100).toFixed(1)}%` : '-'
+        return ratio > 0 ? `${ratio.toFixed(2)}%` : '-'
       },
     },
     {
@@ -2020,12 +2020,12 @@ export function StoragePage(props: Props) {
           size="small"
           items={[
             { key: 'total', label: '合计', children: <b>{formatBytes(database?.totalBytes)}</b> },
-            { key: 'raw', label: '原始数据（压缩前）', children: formatBytes(database?.rawDataBytes) },
+            { key: 'raw', label: '原始数据（压缩前估算）', children: formatBytes(database?.rawDataBytes) },
             { key: 'data', label: '数据文件', children: formatBytes(database?.dataBytes) },
             { key: 'wal', label: 'WAL', children: formatBytes(database?.walBytes) },
             { key: 'meta', label: '表元数据', children: formatBytes(database?.tableMetaBytes) },
-            { key: 'cache', label: '缓存', children: formatBytes(database?.cacheBytes) },
-            { key: 'ss', label: '预计算/流计算', children: formatBytes(database?.ssBytes) },
+            { key: 'cache', label: '缓存（last/last_row）', children: formatBytes(database?.cacheBytes) },
+            { key: 'ss', label: '共享存储', children: formatBytes(database?.ssBytes) },
           ]}
         />
       </Card>

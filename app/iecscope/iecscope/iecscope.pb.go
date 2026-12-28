@@ -9831,19 +9831,19 @@ type StorageDatabase struct {
 	WalLevel int32 `protobuf:"varint,13,opt,name=wal_level,json=walLevel,proto3" json:"wal_level,omitempty"`
 	// 是否单列模式建库。
 	SingleStable bool `protobuf:"varint,14,opt,name=single_stable,json=singleStable,proto3" json:"single_stable,omitempty"`
-	// 原始数据占用字节数（ins_disk_usage.raw_data 汇总，压缩前的逻辑数据量）。
+	// 预估原始数据字节数（ins_disk_usage.raw_data 汇总，单位 KB 转字节；不含 memtable）。
 	RawDataBytes int64 `protobuf:"varint,15,opt,name=raw_data_bytes,json=rawDataBytes,proto3" json:"raw_data_bytes,omitempty"`
-	// TSDB 数据文件占用字节数（data1+data2+data3 汇总）。
+	// 数据文件占用字节数（ins_disk_usage.data1+data2+data3 汇总，单位 KB 转字节）。
 	DataBytes int64 `protobuf:"varint,16,opt,name=data_bytes,json=dataBytes,proto3" json:"data_bytes,omitempty"`
-	// WAL 占用字节数。
+	// WAL 文件占用字节数（ins_disk_usage.wal_size 汇总，单位 KB 转字节）。
 	WalBytes int64 `protobuf:"varint,17,opt,name=wal_bytes,json=walBytes,proto3" json:"wal_bytes,omitempty"`
-	// 表元数据占用字节数。
+	// 表元数据文件占用字节数（ins_disk_usage.table_meta 汇总，单位 KB 转字节）。
 	TableMetaBytes int64 `protobuf:"varint,18,opt,name=table_meta_bytes,json=tableMetaBytes,proto3" json:"table_meta_bytes,omitempty"`
-	// 缓存占用字节数。
+	// last/last_row 缓存文件占用字节数（ins_disk_usage.cache_rdb 汇总，单位 KB 转字节）。
 	CacheBytes int64 `protobuf:"varint,19,opt,name=cache_bytes,json=cacheBytes,proto3" json:"cache_bytes,omitempty"`
-	// 预计算/流计算存储占用字节数（ins_disk_usage.ss）。
+	// 共享存储占用字节数（ins_disk_usage.ss 汇总，单位 KB 转字节）。
 	SsBytes int64 `protobuf:"varint,20,opt,name=ss_bytes,json=ssBytes,proto3" json:"ss_bytes,omitempty"`
-	// 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含压缩前的 raw_data）。
+	// 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含原始数据估算 raw_data）。
 	TotalBytes    int64 `protobuf:"varint,21,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -10046,11 +10046,11 @@ type StableStats struct {
 	Comment string `protobuf:"bytes,6,opt,name=comment,proto3" json:"comment,omitempty"`
 	// 压缩后数据块占用字节数（ins_table_fixed_distributed.total_size；不含 WAL、元数据、缓存与 STT）。
 	DataSizeBytes int64 `protobuf:"varint,7,opt,name=data_size_bytes,json=dataSizeBytes,proto3" json:"data_size_bytes,omitempty"`
-	// 未压缩数据估算字节数（按 data 文件压缩后数据块大小 ÷ compression_ratio 反推；
+	// 未压缩数据估算字节数（按 data 文件压缩后数据块大小 × 100 ÷ compression_ratio 反推；
 	// 无数据或压缩率为 0 时为 0）。
 	RawDataSizeBytes int64 `protobuf:"varint,8,opt,name=raw_data_size_bytes,json=rawDataSizeBytes,proto3" json:"raw_data_size_bytes,omitempty"`
-	// 压缩后数据块大小占未压缩估算值的比例（0~1，TDengine ins_table_fixed_distributed.compression_ratio，
-	// 例如 0.4915 表示 49.15%；0 表示无数据）。
+	// 压缩后数据块大小占未压缩估算值的百分比数值（0~100，TDengine
+	// ins_table_fixed_distributed.compression_ratio，例如 0.4915 表示 0.4915%；0 表示无数据）。
 	CompressionRatio float64 `protobuf:"fixed64,9,opt,name=compression_ratio,json=compressionRatio,proto3" json:"compression_ratio,omitempty"`
 	// 数据块总数（total_blocks）。
 	TotalBlocks int64 `protobuf:"varint,10,opt,name=total_blocks,json=totalBlocks,proto3" json:"total_blocks,omitempty"`

@@ -114,7 +114,7 @@ func (l *ListStableStatsLogic) ListStableStats(in *iecscope.ListStableStatsReq) 
 			item.DataSizeBytes = stats.DataSizeBytes
 			item.CompressionRatio = stats.CompressionRatio
 			if stats.CompressionRatio > 0 {
-				item.RawDataSizeBytes = int64(math.Round(float64(stats.DataSizeBytes) / stats.CompressionRatio))
+				item.RawDataSizeBytes = int64(math.Round(float64(stats.DataSizeBytes) * 100 / stats.CompressionRatio))
 			}
 			item.TotalBlocks = stats.TotalBlocks
 			item.AverageBlockSizeBytes = stats.AverageBlockSizeBytes
