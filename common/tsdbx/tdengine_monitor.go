@@ -358,8 +358,6 @@ type StableStorageStats struct {
 	TotalFilesets int64
 	// TotalVgroups 涉及的数据 VGroup 数量（total_vgroups）。
 	TotalVgroups int32
-	// RowSizeBytes 单行估算宽度，字节（row_size，TDengine 3.4.x 返回）。
-	RowSizeBytes int32
 }
 
 // parseStableStorageStats 从 ins_table_fixed_distributed 结果行解析超表磁盘统计。
@@ -378,7 +376,6 @@ func parseStableStorageStats(row Row) StableStorageStats {
 		SttRows:               anyInt64(row["stt_rows"]),
 		TotalFilesets:         anyInt64(row["total_filesets"]),
 		TotalVgroups:          anyInt32(row["total_vgroups"]),
-		RowSizeBytes:          anyInt32(row["row_size"]),
 	}
 }
 

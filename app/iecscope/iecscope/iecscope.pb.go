@@ -10063,9 +10063,7 @@ type StableStats struct {
 	// 数据文件集数量（total_filesets）。
 	TotalFilesets int64 `protobuf:"varint,15,opt,name=total_filesets,json=totalFilesets,proto3" json:"total_filesets,omitempty"`
 	// 涉及的数据 VGroup 数量（total_vgroups）。
-	TotalVgroups int32 `protobuf:"varint,16,opt,name=total_vgroups,json=totalVgroups,proto3" json:"total_vgroups,omitempty"`
-	// 单行估算宽度，字节（row_size，TDengine 3.4.x 返回）。
-	RowSizeBytes  int32 `protobuf:"varint,17,opt,name=row_size_bytes,json=rowSizeBytes,proto3" json:"row_size_bytes,omitempty"`
+	TotalVgroups  int32 `protobuf:"varint,16,opt,name=total_vgroups,json=totalVgroups,proto3" json:"total_vgroups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10208,13 +10206,6 @@ func (x *StableStats) GetTotalFilesets() int64 {
 func (x *StableStats) GetTotalVgroups() int32 {
 	if x != nil {
 		return x.TotalVgroups
-	}
-	return 0
-}
-
-func (x *StableStats) GetRowSizeBytes() int32 {
-	if x != nil {
-		return x.RowSizeBytes
 	}
 	return 0
 }
@@ -14356,7 +14347,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"cacheBytes\x12\x19\n" +
 	"\bss_bytes\x18\x14 \x01(\x03R\assBytes\x12\x1f\n" +
 	"\vtotal_bytes\x18\x15 \x01(\x03R\n" +
-	"totalBytes\"\xeb\x04\n" +
+	"totalBytes\"\xc5\x04\n" +
 	"\vStableStats\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12!\n" +
 	"\fcolumn_count\x18\x02 \x01(\x05R\vcolumnCount\x12\x1b\n" +
@@ -14377,8 +14368,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\vin_mem_rows\x18\r \x01(\x03R\tinMemRows\x12\x19\n" +
 	"\bstt_rows\x18\x0e \x01(\x03R\asttRows\x12%\n" +
 	"\x0etotal_filesets\x18\x0f \x01(\x03R\rtotalFilesets\x12#\n" +
-	"\rtotal_vgroups\x18\x10 \x01(\x05R\ftotalVgroups\x12$\n" +
-	"\x0erow_size_bytes\x18\x11 \x01(\x05R\frowSizeBytes\"\xc8\x01\n" +
+	"\rtotal_vgroups\x18\x10 \x01(\x05R\ftotalVgroups\"\xc8\x01\n" +
 	"\x11StableDataMetrics\x12\x16\n" +
 	"\x06stable\x18\x01 \x01(\tR\x06stable\x12\x1b\n" +
 	"\trow_count\x18\x02 \x01(\x03R\browCount\x12\x19\n" +

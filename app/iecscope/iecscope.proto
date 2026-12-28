@@ -2026,8 +2026,6 @@ message StableStats {
   int64 total_filesets = 15 [json_name = "totalFilesets"];
   // 涉及的数据 VGroup 数量（total_vgroups）。
   int32 total_vgroups = 16 [json_name = "totalVgroups"];
-  // 单行估算宽度，字节（row_size，TDengine 3.4.x 返回）。
-  int32 row_size_bytes = 17 [json_name = "rowSizeBytes"];
 }
 
 // StableDataMetrics 单张超表的数据指标（需要扫描数据块，耗时随数据量增长）。

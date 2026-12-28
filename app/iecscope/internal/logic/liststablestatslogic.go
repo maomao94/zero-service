@@ -120,7 +120,6 @@ func (l *ListStableStatsLogic) ListStableStats(in *iecscope.ListStableStatsReq) 
 			item.SttRows = stats.SttRows
 			item.TotalFilesets = stats.TotalFilesets
 			item.TotalVgroups = stats.TotalVgroups
-			item.RowSizeBytes = stats.RowSizeBytes
 			return nil
 		})
 	}
