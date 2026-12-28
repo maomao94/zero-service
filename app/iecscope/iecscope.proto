@@ -1973,19 +1973,19 @@ message StorageDatabase {
   int32 wal_level = 13 [json_name = "walLevel"];
   // 是否单列模式建库。
   bool single_stable = 14 [json_name = "singleStable"];
-  // 原始数据占用字节数（ins_disk_usage.raw_data 汇总，压缩前的逻辑数据量）。
+  // 预估原始数据字节数（ins_disk_usage.raw_data 汇总，单位 KB 转字节；不含 memtable）。
   int64 raw_data_bytes = 15 [json_name = "rawDataBytes"];
-  // TSDB 数据文件占用字节数（data1+data2+data3 汇总）。
+  // 数据文件占用字节数（ins_disk_usage.data1+data2+data3 汇总，单位 KB 转字节）。
   int64 data_bytes = 16 [json_name = "dataBytes"];
-  // WAL 占用字节数。
+  // WAL 文件占用字节数（ins_disk_usage.wal_size 汇总，单位 KB 转字节）。
   int64 wal_bytes = 17 [json_name = "walBytes"];
-  // 表元数据占用字节数。
+  // 表元数据文件占用字节数（ins_disk_usage.table_meta 汇总，单位 KB 转字节）。
   int64 table_meta_bytes = 18 [json_name = "tableMetaBytes"];
-  // 缓存占用字节数。
+  // last/last_row 缓存文件占用字节数（ins_disk_usage.cache_rdb 汇总，单位 KB 转字节）。
   int64 cache_bytes = 19 [json_name = "cacheBytes"];
-  // 预计算/流计算存储占用字节数（ins_disk_usage.ss）。
+  // 共享存储占用字节数（ins_disk_usage.ss 汇总，单位 KB 转字节）。
   int64 ss_bytes = 20 [json_name = "ssBytes"];
-  // 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含压缩前的 raw_data）。
+  // 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含原始数据估算 raw_data）。
   int64 total_bytes = 21 [json_name = "totalBytes"];
 }
 

@@ -2020,12 +2020,12 @@ export function StoragePage(props: Props) {
           size="small"
           items={[
             { key: 'total', label: '合计', children: <b>{formatBytes(database?.totalBytes)}</b> },
-            { key: 'raw', label: '原始数据（压缩前）', children: formatBytes(database?.rawDataBytes) },
+            { key: 'raw', label: '原始数据（压缩前估算）', children: formatBytes(database?.rawDataBytes) },
             { key: 'data', label: '数据文件', children: formatBytes(database?.dataBytes) },
             { key: 'wal', label: 'WAL', children: formatBytes(database?.walBytes) },
             { key: 'meta', label: '表元数据', children: formatBytes(database?.tableMetaBytes) },
-            { key: 'cache', label: '缓存', children: formatBytes(database?.cacheBytes) },
-            { key: 'ss', label: '预计算/流计算', children: formatBytes(database?.ssBytes) },
+            { key: 'cache', label: '缓存（last/last_row）', children: formatBytes(database?.cacheBytes) },
+            { key: 'ss', label: '共享存储', children: formatBytes(database?.ssBytes) },
           ]}
         />
       </Card>

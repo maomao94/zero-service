@@ -211,19 +211,19 @@ type DatabaseStorageStats struct {
 	WalLevel int32
 	// SingleStable 是否单列模式建库（ins_databases.single_stable）。
 	SingleStable bool
-	// RawDataBytes 原始数据占用字节数（ins_disk_usage.raw_data 汇总，压缩前逻辑数据量）。
+	// RawDataBytes 预估原始数据字节数（ins_disk_usage.raw_data 汇总，单位 KB 转字节，不含 memtable）。
 	RawDataBytes int64
-	// DataBytes TSDB 数据文件占用字节数（data1+data2+data3 汇总）。
+	// DataBytes 数据文件占用字节数（ins_disk_usage.data1+data2+data3 汇总，单位 KB 转字节）。
 	DataBytes int64
-	// WalBytes WAL 占用字节数（ins_disk_usage.wal_size 汇总）。
+	// WalBytes WAL 文件占用字节数（ins_disk_usage.wal_size 汇总，单位 KB 转字节）。
 	WalBytes int64
-	// TableMetaBytes 表元数据占用字节数（ins_disk_usage.table_meta 汇总）。
+	// TableMetaBytes 表元数据文件占用字节数（ins_disk_usage.table_meta 汇总，单位 KB 转字节）。
 	TableMetaBytes int64
-	// CacheBytes 缓存占用字节数（ins_disk_usage.cache_rdb 汇总）。
+	// CacheBytes last/last_row 缓存文件占用字节数（ins_disk_usage.cache_rdb 汇总，单位 KB 转字节）。
 	CacheBytes int64
-	// SsBytes 预计算/流计算存储占用字节数（ins_disk_usage.ss 汇总）。
+	// SsBytes 共享存储占用字节数（ins_disk_usage.ss 汇总，单位 KB 转字节）。
 	SsBytes int64
-	// TotalBytes 磁盘合计字节数（data + wal + table_meta + cache + ss，不含压缩前的 raw_data）。
+	// TotalBytes 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含 raw_data 估算值）。
 	TotalBytes int64
 }
 
@@ -300,11 +300,11 @@ type diskUsageRow struct {
 	DataBytes any `db:"data_bytes"`
 	// TableMetaBytes 表元数据占用（table_meta 汇总）。
 	TableMetaBytes any `db:"table_meta_bytes"`
-	// CacheBytes 缓存占用（cache_rdb 汇总）。
+	// CacheBytes last/last_row 缓存文件占用（cache_rdb 汇总）。
 	CacheBytes any `db:"cache_bytes"`
-	// SsBytes 预计算/流计算存储占用（ss 汇总）。
+	// SsBytes 共享存储占用（ss 汇总）。
 	SsBytes any `db:"ss_bytes"`
-	// RawDataBytes 原始数据占用（raw_data 汇总，压缩前逻辑数据量）。
+	// RawDataBytes 预估原始数据占用（raw_data 汇总）。
 	RawDataBytes any `db:"raw_data_bytes"`
 }
 
@@ -406,7 +406,7 @@ func (d *DB) ServerVersion(ctx context.Context) (string, error) {
 // 执行三条元数据查询：
 //  1. ins_databases 单行：数据库配置与 ntables、vgroups 等；
 //  2. ins_stables COUNT(*)：超表总数（只读元数据，不枚举子表）；
-//  3. ins_disk_usage 按 db_name 汇总：WAL / 数据文件 / 元数据 / 缓存 / 预计算 / 压缩前原始数据占用。
+//  3. ins_disk_usage 按 db_name 汇总：WAL / 数据文件 / 元数据 / 缓存 / 共享存储 / 预估原始数据占用。
 //
 // 磁盘合计只统计真实落盘项（data + wal + table_meta + cache + ss），不叠加 raw_data。
 func (d *DB) DatabaseStorageStats(ctx context.Context) (*DatabaseStorageStats, error) {
