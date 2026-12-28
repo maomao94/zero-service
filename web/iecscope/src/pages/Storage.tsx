@@ -1467,7 +1467,7 @@ export function StoragePage(props: Props) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>时序库存储运维</h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-            TDengine 存储容量、运行态吞吐、节点状态与当前查询
+            TDengine {database?.version || '-'} · 存储容量、运行态吞吐、节点状态与当前查询
             {loadedAt ? ` · 存储更新于 ${loadedAt}` : ''}
           </p>
         </div>
