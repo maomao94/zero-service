@@ -1237,7 +1237,7 @@ export function StoragePage(props: Props) {
               <div>STT 行数：{formatInt(item.sttRows)}</div>
               <div>文件集数：{formatInt(item.totalFilesets)}</div>
               <div>涉及 VGroup：{formatInt(item.totalVgroups)}</div>
-              <div>单行估算：{formatBytes(item.rowSizeBytes)}</div>
+              <div>单行估算：{Number(item.rowSizeBytes) > 0 ? formatBytes(item.rowSizeBytes) : '-'}</div>
             </div>
           }
         >
