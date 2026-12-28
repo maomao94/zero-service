@@ -109,29 +109,31 @@ func (x *Scope) GetBusinessTypes() []string {
 }
 
 // PointItem 点位元数据。
+// 数据来源：全部字段来自关系库 iec_device_point_mapping（设备名称关联 iec_device），
+// 不依赖时序库是否存在记录；QueryLatest 中时序库无数据的点位仍会返回完整点位元数据。
 type PointItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 点位全局唯一标识。
+	// 点位全局唯一标识，来自关系库映射行 point_id。
 	PointId string `protobuf:"bytes,1,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 点位名称，来自关系库 iec_device_point_mapping；未配置为空。
 	PointName string `protobuf:"bytes,2,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
-	// 业务站点标识。
+	// 业务站点标识，来自关系库映射行 station。
 	StationId string `protobuf:"bytes,3,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 采集链路技术标识，由 link_key 派生。
+	// 采集链路技术标识，来自关系库映射行 link_key 派生（h + base36(link_key)）。
 	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	// 点位业务分类原始编号：0 未指定，1 单点遥信，2 双点遥信，3 标度化遥测，4 归一化遥测，5 步位置，6 32 位状态，7 短浮点遥测，8 累计量，9 继电保护事件，10 继电保护成组启动事件，11 继电保护成组输出电路，12 带变位检出的成组单点，21 未知。
+	// 点位业务分类原始编号，来自关系库映射行 point_type：0 未指定，1 单点遥信，2 双点遥信，3 标度化遥测，4 归一化遥测，5 步位置，6 32 位状态，7 短浮点遥测，8 累计量，9 继电保护事件，10 继电保护成组启动事件，11 继电保护成组输出电路，12 带变位检出的成组单点，21 未知。
 	PointType int32 `protobuf:"varint,5,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
-	// 主值类型原始编号：0 未指定，1 布尔，2 整型，3 浮点。
+	// 主值类型原始编号，由关系库映射行 point_type 推导：0 未指定，1 布尔，2 整型，3 浮点。
 	ValueType int32 `protobuf:"varint,6,opt,name=value_type,json=valueType,proto3" json:"value_type,omitempty"`
-	// 104 公共地址。
+	// 104 公共地址，来自关系库映射行 coa。
 	Coa uint32 `protobuf:"varint,7,opt,name=coa,proto3" json:"coa,omitempty"`
-	// 104 信息对象地址。
+	// 104 信息对象地址，来自关系库映射行 ioa。
 	Ioa uint32 `protobuf:"varint,8,opt,name=ioa,proto3" json:"ioa,omitempty"`
-	// 业务设备标识，未配置为 __unassigned__。
+	// 业务设备标识，来自关系库映射行 device_id，未配置为 __unassigned__。
 	DeviceId string `protobuf:"bytes,9,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// 业务设备名称，未配置为空。
+	// 业务设备名称，来自关系库 iec_device.device_name；未配置为空。
 	DeviceName string `protobuf:"bytes,10,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	// 业务类型编码，未配置为 __unassigned__。
+	// 业务类型编码，来自关系库映射行 business_type，未配置为 __unassigned__。
 	BusinessType  string `protobuf:"bytes,11,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -265,38 +267,38 @@ func (x *PointItem) GetBusinessType() string {
 type PointRecord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ==== 公共头：全部 point_type 都有 ====
-	// 记录时间，yyyy-MM-dd HH:mm:ss.SSSSSS。
+	// 记录时间，来自时序库 ts 列（QueryLatest 取 LAST_ROW(ts)）。
 	Ts string `protobuf:"bytes,1,opt,name=ts,proto3" json:"ts,omitempty"`
-	// 点位全局唯一标识。
+	// 点位全局唯一标识，来自时序库 tag_point_id。
 	PointId string `protobuf:"bytes,2,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
-	// 点位名称，来自关系库 iec_device_point_mapping；未配置为空。
+	// 点位名称，查询后由关系库 iec_device_point_mapping 回填；未配置为空。
 	PointName string `protobuf:"bytes,3,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
-	// 业务站点标识。
+	// 业务站点标识，来自时序库 tag_station（落库时同步自关系库映射）。
 	StationId string `protobuf:"bytes,4,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 采集链路技术标识，由 link_key 派生。
+	// 采集链路技术标识，来自时序库 tag_link_id（落库时由关系库 link_key 派生）。
 	LinkId string `protobuf:"bytes,5,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	// 业务设备标识，未配置时为空。
+	// 业务设备标识，来自时序库 tag_device_id；未配置时为空。
 	DeviceId string `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// 104 公共地址。
+	// 104 公共地址，来自时序库 tag_coa。
 	Coa uint32 `protobuf:"varint,7,opt,name=coa,proto3" json:"coa,omitempty"`
-	// 104 信息对象地址。
+	// 104 信息对象地址，来自时序库 tag_ioa。
 	Ioa uint32 `protobuf:"varint,8,opt,name=ioa,proto3" json:"ioa,omitempty"`
-	// 传送原因 (Cause of Transmission)，取值 1~47。
+	// 传送原因 (Cause of Transmission)，来自时序库 cot 列，取值 1~47。
 	Cot int32 `protobuf:"varint,9,opt,name=cot,proto3" json:"cot,omitempty"`
-	// IEC 104 类型英文名。
+	// IEC 104 类型英文名，来自时序库 asdu 列。
 	Asdu string `protobuf:"bytes,10,opt,name=asdu,proto3" json:"asdu,omitempty"`
-	// IEC 104 类型标识符。
+	// IEC 104 类型标识符，来自时序库 asdu_type_id 列。
 	AsduTypeId int32 `protobuf:"varint,11,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
-	// 信息体时标原文，无时标 ASDU 为空。
+	// 信息体时标原文，来自时序库 body_time 列；无时标 ASDU 为空。
 	BodyTime string `protobuf:"bytes,12,opt,name=body_time,json=bodyTime,proto3" json:"body_time,omitempty"`
-	// 完整协议 body JSON（采集侧原始报文，含派生字段）。
+	// 完整协议 body JSON（采集侧原始报文，含派生字段），来自时序库 body_raw 列。
 	// 派生字段需要从它解析，因此记录类接口始终返回。
 	BodyRaw string `protobuf:"bytes,13,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
-	// 点位业务分类原始编号（取值同 PointItem.point_type）：0 未指定，1~12 具体类型，21 未知。
+	// 点位业务分类原始编号（取值同 PointItem.point_type），查询时由点位类型决定：0 未指定，1~12 具体类型，21 未知。
 	PointType int32 `protobuf:"varint,14,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
-	// 业务设备名称，未配置为空。
+	// 业务设备名称，查询后由关系库 iec_device 回填；未配置为空。
 	DeviceName string `protobuf:"bytes,15,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	// 业务类型编码，未配置为 __unassigned__。
+	// 业务类型编码，来自时序库 tag_business_type；未配置为 __unassigned__。
 	BusinessType string `protobuf:"bytes,16,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// ==== 类型专属信息体 ====
 	// 按 point_type 命中一个分支，与 body_raw 解析出的结构等价。
@@ -3934,12 +3936,16 @@ func (x *ListDevicesByCursorRes) GetNextPageToken() string {
 }
 
 // LatestItem 单点位最新快照。
+// 数据来源：
+//   - point：来自关系库 iec_device_point_mapping（及 iec_device）查询；
+//   - record：来自时序库对应超表 LAST_ROW 查询，点位名称/设备名称以关系库结果回填；
+//     使用 optional 保留字段存在性：未返回时表示关系库存在点位但时序库暂无数据。
 type LatestItem struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 点位元数据。
+	// 点位元数据，来自关系库映射查询；时序库无数据时仍返回完整点位信息。
 	Point *PointItem `protobuf:"bytes,1,opt,name=point,proto3" json:"point,omitempty"`
-	// 最新一条记录。
-	Record        *PointRecord `protobuf:"bytes,2,opt,name=record,proto3" json:"record,omitempty"`
+	// 最新一条记录，来自时序库查询；字段缺失表示时序库暂无数据。
+	Record        *PointRecord `protobuf:"bytes,2,opt,name=record,proto3,oneof" json:"record,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -13703,11 +13709,12 @@ const file_iecscope_proto_rawDesc = "" +
 	"deviceType\"l\n" +
 	"\x16ListDevicesByCursorRes\x12*\n" +
 	"\x05items\x18\x01 \x03(\v2\x14.iecscope.DeviceItemR\x05items\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"f\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"v\n" +
 	"\n" +
 	"LatestItem\x12)\n" +
-	"\x05point\x18\x01 \x01(\v2\x13.iecscope.PointItemR\x05point\x12-\n" +
-	"\x06record\x18\x02 \x01(\v2\x15.iecscope.PointRecordR\x06record\"\x92\x01\n" +
+	"\x05point\x18\x01 \x01(\v2\x13.iecscope.PointItemR\x05point\x122\n" +
+	"\x06record\x18\x02 \x01(\v2\x15.iecscope.PointRecordH\x00R\x06record\x88\x01\x01B\t\n" +
+	"\a_record\"\x92\x01\n" +
 	"\x0eQueryLatestReq\x12%\n" +
 	"\x05scope\x18\x01 \x01(\v2\x0f.iecscope.ScopeR\x05scope\x12\x1d\n" +
 	"\n" +
@@ -14951,6 +14958,7 @@ func file_iecscope_proto_init() {
 		(*PointRecord_PackedOutputCircuit)(nil),
 		(*PointRecord_PackedSinglePoint)(nil),
 	}
+	file_iecscope_proto_msgTypes[35].OneofWrappers = []any{}
 	file_iecscope_proto_msgTypes[42].OneofWrappers = []any{}
 	file_iecscope_proto_msgTypes[43].OneofWrappers = []any{}
 	file_iecscope_proto_msgTypes[142].OneofWrappers = []any{}

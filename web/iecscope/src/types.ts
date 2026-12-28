@@ -562,6 +562,7 @@ export interface PointRecord {
 
 export interface LatestItem {
   point: PointItem
+  // 时序库最新记录；字段缺失表示关系库存在点位但时序库暂无数据。
   record?: PointRecord
 }
 
