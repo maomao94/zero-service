@@ -1396,7 +1396,7 @@ export function getBodyFieldValue(body: any, key: string): any {
   }, body)
 }
 
-// 每个数据类型的信息体字段定义
+// 每个点位类型的信息体字段定义
 export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.SINGLE_POINT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },

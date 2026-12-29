@@ -623,7 +623,7 @@ export function LivePage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>实时快照</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          按数据类型查询最新记录，支持多 Tab 对比查看
+          按点位类型查询最新记录，支持多 Tab 对比查看
         </p>
       </div>
 
@@ -651,7 +651,7 @@ export function LivePage(props: Props) {
           />
           <PointTypeSelect
             key={activeTabs.length}
-            placeholder="选择数据类型添加 Tab"
+            placeholder="选择点位类型添加 Tab"
             style={{ width: 320 }}
             onChange={(value) => addTab(value as PointType)}
           />
@@ -662,8 +662,8 @@ export function LivePage(props: Props) {
       {activeTabs.length === 0 ? (
         <Card>
           <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-3)' }}>
-            <p style={{ fontSize: 16, marginBottom: 8 }}>选择站点和数据类型开始查询</p>
-            <p style={{ fontSize: 14 }}>支持同时打开多个数据类型进行对比</p>
+            <p style={{ fontSize: 16, marginBottom: 8 }}>选择站点和点位类型开始查询</p>
+            <p style={{ fontSize: 14 }}>支持同时打开多个点位类型进行对比</p>
           </div>
         </Card>
       ) : (

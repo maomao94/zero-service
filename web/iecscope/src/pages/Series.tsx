@@ -324,7 +324,7 @@ export function SeriesPage(props: Props) {
 
   function buildSnapshot(runMode: DownsampleMode): QuerySnapshot | null {
     if (pointType === undefined) {
-      message.error('请先选择数据类型')
+      message.error('请先选择点位类型')
       return null
     }
     if (spanMs <= 0) {
@@ -523,13 +523,28 @@ export function SeriesPage(props: Props) {
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>曲线分析</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          先选择场站、链路和数据类型，再勾选该类型下的点位；多点位曲线对比，长区间默认降采样一次取完整曲线，原始数据按页查看明细。
+          先选择点位类型，再选择场站、链路并勾选该类型下的点位；多点位曲线对比，长区间默认降采样一次取完整曲线，原始数据按页查看明细。
         </p>
       </div>
 
       <Card title="查询条件" style={{ marginBottom: 16 }}>
         <Space direction="vertical" size="small" style={{ width: '100%' }}>
           <Row gutter={[16, 16]} align="bottom">
+            <Col {...FILTER_COL}>
+              <FilterField label="点位类型" required>
+                <PointTypeSelect
+                  value={pointType}
+                  onChange={(value) => {
+                    resetResults()
+                    setPointType(value)
+                    // 点位查询按类型定位超表，切换类型后已选点位不再有效。
+                    setPointIds([])
+                  }}
+                  placeholder="选择点位类型"
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
             <Col {...FILTER_COL}>
               <FilterField label="场站">
                 <StationSelect
@@ -563,21 +578,6 @@ export function SeriesPage(props: Props) {
               </FilterField>
             </Col>
             <Col {...FILTER_COL}>
-              <FilterField label="数据类型" required>
-                <PointTypeSelect
-                  value={pointType}
-                  onChange={(value) => {
-                    resetResults()
-                    setPointType(value)
-                    // 点位查询按类型定位超表，切换类型后已选点位不再有效。
-                    setPointIds([])
-                  }}
-                  placeholder="选择数据类型"
-                  style={{ width: '100%' }}
-                />
-              </FilterField>
-            </Col>
-            <Col {...FILTER_COL}>
               <FilterField label="点位" hint="最多 5 个，用于同图对比">
                 <PointSelect
                   settings={props.settings}
@@ -592,7 +592,7 @@ export function SeriesPage(props: Props) {
                   mode="multiple"
                   maxCount={MAX_COMPARE_POINTS}
                   disabled={!stationId || pointType === undefined}
-                  placeholder={pointType === undefined ? '先选择数据类型' : !stationId ? '先选择场站' : '选择点位（最多 5 个）'}
+                  placeholder={pointType === undefined ? '先选择点位类型' : !stationId ? '先选择场站' : '选择点位（最多 5 个）'}
                   style={{ width: '100%' }}
                 />
               </FilterField>
