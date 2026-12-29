@@ -84,20 +84,28 @@ func TestQueryRecordsRejectsBadPointIDs(t *testing.T) {
 func TestBuildRecordValueFilterRejectsUnsupported(t *testing.T) {
 	floatInfo := pointTypeInfoByType[PointType_POINT_TYPE_MEASURED_FLOAT]
 	singleInfo := pointTypeInfoByType[PointType_POINT_TYPE_SINGLE_POINT]
+	doubleInfo := pointTypeInfoByType[PointType_POINT_TYPE_DOUBLE_POINT]
 	bitStringInfo := pointTypeInfoByType[PointType_POINT_TYPE_BIT_STRING32]
 
 	yes := true
 	zero := 0.0
 	ten := 10.0
+	doubleStates := []uint32{1, 2}
+	doubleOutOfRange := []uint32{4}
 	cases := []struct {
 		name   string
 		info   pointTypeInfo
 		filter *iecscope.ValueFilter
 	}{
 		{"bool 用在非单点", floatInfo, &iecscope.ValueFilter{BoolValue: &yes}},
+		{"双点值用在非双点", singleInfo, &iecscope.ValueFilter{DoublePointValues: doubleStates}},
+		{"双点值越界", doubleInfo, &iecscope.ValueFilter{DoublePointValues: doubleOutOfRange}},
 		{"区间用在比特串", bitStringInfo, &iecscope.ValueFilter{Range: &iecscope.ValueRange{MinValue: &zero}}},
 		{"区间用在单点遥信", singleInfo, &iecscope.ValueFilter{Range: &iecscope.ValueRange{MinValue: &zero}}},
+		{"区间用在双点遥信", doubleInfo, &iecscope.ValueFilter{Range: &iecscope.ValueRange{MinValue: &zero}}},
 		{"bool 与区间同时出现", singleInfo, &iecscope.ValueFilter{BoolValue: &yes, Range: &iecscope.ValueRange{MinValue: &zero}}},
+		{"bool 与双点值同时出现", singleInfo, &iecscope.ValueFilter{BoolValue: &yes, DoublePointValues: doubleStates}},
+		{"区间与双点值同时出现", doubleInfo, &iecscope.ValueFilter{Range: &iecscope.ValueRange{MinValue: &zero}, DoublePointValues: doubleStates}},
 		{"区间没有边界", floatInfo, &iecscope.ValueFilter{Range: &iecscope.ValueRange{}}},
 		{"下界大于上界", floatInfo, &iecscope.ValueFilter{Range: &iecscope.ValueRange{MinValue: &ten, MaxValue: &zero}}},
 	}
@@ -133,6 +141,27 @@ func TestBuildRecordValueFilterBuildsSQL(t *testing.T) {
 	}
 	if !strings.Contains(sql, `"ioa_value" <= 10`) {
 		t.Fatalf("上界应为闭区间: %s", sql)
+	}
+}
+
+// TestBuildRecordValueFilterDoublePointSQL 校验双点遥信状态多选过滤落到主值列 IN。
+func TestBuildRecordValueFilterDoublePointSQL(t *testing.T) {
+	info := pointTypeInfoByType[PointType_POINT_TYPE_DOUBLE_POINT]
+
+	filter, err := buildRecordValueFilter(info, &iecscope.ValueFilter{DoublePointValues: []uint32{1, 2}})
+	if err != nil {
+		t.Fatalf("buildRecordValueFilter: %v", err)
+	}
+	if len(filter.eqDoublePoints) != 2 {
+		t.Fatalf("eqDoublePoints = %v", filter.eqDoublePoints)
+	}
+	sql, _, err := goqu.From(info.stable).Select(goqu.L("1")).
+		Where(goqu.C(info.valueColumn).In(filter.eqDoublePoints)).ToSQL()
+	if err != nil {
+		t.Fatalf("ToSQL: %v", err)
+	}
+	if !strings.Contains(sql, `"ioa_value" IN (1, 2)`) {
+		t.Fatalf("双点状态过滤 SQL 不符: %s", sql)
 	}
 }
 

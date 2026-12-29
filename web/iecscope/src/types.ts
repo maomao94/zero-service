@@ -833,11 +833,13 @@ export interface ValueRange {
   maxExclusive?: boolean
 }
 
-// ValueFilter 主值过滤：数值区间只对数值型点位生效；
-// boolValue 只对单点遥信生效，不传表示全部，false 表示"否"。
+// ValueFilter 主值过滤：range / boolValue / doublePointValues 三者互斥。
+// range 只对数值型点位生效；boolValue 只对单点遥信生效，不传表示全部，false 表示"否"；
+// doublePointValues 只对双点遥信生效，空数组/不传表示全部，取值 0~3。
 export interface ValueFilter {
   range?: ValueRange
   boolValue?: boolean
+  doublePointValues?: number[]
 }
 
 export interface QueryRecordsReq {

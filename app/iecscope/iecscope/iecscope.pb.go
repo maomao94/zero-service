@@ -4502,16 +4502,20 @@ func (x *ValueRange) GetMaxExclusive() bool {
 	return false
 }
 
-// ValueFilter 主值过滤条件，为空表示不过滤。
+// ValueFilter 主值过滤条件，为空表示不过滤；range / bool_value /
+// double_point_values 三者互斥，只能传一个。
 type ValueFilter struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 数值区间，仅数值型点位；对不支持的主值类型传 range 返回参数错误。
 	Range *ValueRange `protobuf:"bytes,1,opt,name=range,proto3" json:"range,omitempty"`
 	// 布尔主值三态筛选，仅单点遥信：不传（null）= 全部，true = 是/合/动作，
 	// false = 否/分/未动作。三态必须依赖字段是否出现，不能用 false 当作"不过滤"。
-	BoolValue     *bool `protobuf:"varint,2,opt,name=bool_value,json=boolValue,proto3,oneof" json:"bool_value,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	BoolValue *bool `protobuf:"varint,2,opt,name=bool_value,json=boolValue,proto3,oneof" json:"bool_value,omitempty"`
+	// 双点遥信双点状态多选筛选，仅双点遥信：空 = 全部，取值 0 = 中间/不确定，
+	// 1 = 开，2 = 合，3 = 不确定；用于非双点遥信或出现越界值返回参数错误。
+	DoublePointValues []uint32 `protobuf:"varint,3,rep,packed,name=double_point_values,json=doublePointValues,proto3" json:"double_point_values,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ValueFilter) Reset() {
@@ -4556,6 +4560,13 @@ func (x *ValueFilter) GetBoolValue() bool {
 		return *x.BoolValue
 	}
 	return false
+}
+
+func (x *ValueFilter) GetDoublePointValues() []uint32 {
+	if x != nil {
+		return x.DoublePointValues
+	}
+	return nil
 }
 
 // QueryRecordsReq 原始记录查询请求。
@@ -13850,11 +13861,12 @@ const file_iecscope_proto_rawDesc = "" +
 	"\n" +
 	"_min_valueB\f\n" +
 	"\n" +
-	"_max_value\"l\n" +
+	"_max_value\"\x9c\x01\n" +
 	"\vValueFilter\x12*\n" +
 	"\x05range\x18\x01 \x01(\v2\x14.iecscope.ValueRangeR\x05range\x12\"\n" +
 	"\n" +
-	"bool_value\x18\x02 \x01(\bH\x00R\tboolValue\x88\x01\x01B\r\n" +
+	"bool_value\x18\x02 \x01(\bH\x00R\tboolValue\x88\x01\x01\x12.\n" +
+	"\x13double_point_values\x18\x03 \x03(\rR\x11doublePointValuesB\r\n" +
 	"\v_bool_value\"\xa5\x03\n" +
 	"\x0fQueryRecordsReq\x12\x1d\n" +
 	"\n" +
