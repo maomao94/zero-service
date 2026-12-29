@@ -240,16 +240,7 @@ export function App() {
       case 'downloads':
         return <DownloadCenterPage settings={settings} onError={handleError} active={page === 'downloads'} />
       case 'live':
-        return (
-          <LivePage
-            settings={settings}
-            stationId={stationId}
-            linkId={linkId}
-            onStationChange={setStationId}
-            onLinkChange={setLinkId}
-            onError={handleError}
-          />
-        )
+        return <LivePage settings={settings} onError={handleError} />
       case 'series':
         return <SeriesPage settings={settings} onError={handleError} />
       case 'records':
