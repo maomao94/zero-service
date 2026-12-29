@@ -1313,22 +1313,28 @@ message AnalogSample {
   string point_id = 4 [json_name = "pointId"];
   // 点位名称，来自关系库 iec_device_point_mapping；point_id 为空或未配置时为空。
   string point_name = 5 [json_name = "pointName"];
-  // 窗口平均值（按样本数加权）。
-  double avg = 6 [json_name = "avg"];
-  // 窗口最大值。
-  double max = 7 [json_name = "max"];
-  // 窗口最小值。
-  double min = 8 [json_name = "min"];
-  // 参与统计的记录条数。
-  int64 sample_count = 9 [json_name = "sampleCount"];
-  // 参与统计的点位数量。
-  int64 point_count = 10 [json_name = "pointCount"];
   // 业务设备标识，group_by=DEVICE 时有值。
-  string device_id = 11 [json_name = "deviceId"];
+  string device_id = 6 [json_name = "deviceId"];
   // 业务设备名称，未配置为空。
-  string device_name = 12 [json_name = "deviceName"];
+  string device_name = 7 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
-  string business_type = 13 [json_name = "businessType"];
+  string business_type = 8 [json_name = "businessType"];
+  // 窗口平均值（按样本数加权）。
+  double avg = 9 [json_name = "avg"];
+  // 窗口最大值。
+  double max = 10 [json_name = "max"];
+  // 窗口最小值。
+  double min = 11 [json_name = "min"];
+  // 参与统计的记录条数。
+  int64 sample_count = 12 [json_name = "sampleCount"];
+  // 参与统计的点位数量。
+  int64 point_count = 13 [json_name = "pointCount"];
+  // 窗口内第一条非空记录的主值（FIRST(CAST(值列 AS DOUBLE))）；无数据时为 0。
+  double first_value = 14 [json_name = "firstValue"];
+  // 窗口内最后一条非空记录的主值（LAST(CAST(值列 AS DOUBLE))）；无数据时为 0。
+  double last_value = 15 [json_name = "lastValue"];
+  // 窗口首尾差：last_value - first_value；无数据时为 0。
+  double delta = 16 [json_name = "delta"];
 }
 
 // QueryAnalogStatsRes 模拟量统计响应。

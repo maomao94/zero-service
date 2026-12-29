@@ -789,9 +789,9 @@ PARTITION BY TBNAME;
 窗口统计按业务拆成四个入口：
 
 - `QueryConsumption`：累计量窗口差值（用电量等）聚合级统计，只查 `iec_integrated_totals`，无需传 `point_type`；
-- `QueryAnalogStats`：模拟量窗口均值/极值/条数聚合级统计，`point_type` 必须是三种模拟量之一；
+- `QueryAnalogStats`：模拟量窗口均值/极值/首末值/条数聚合级统计，`point_type` 必须是三种模拟量之一；
 - `QueryPointConsumption`：累计量点位级统计，`scope.point_ids` 必填，每点位每窗口一行；
-- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 可选（最多 200 个）；为空时必须至少指定站点/链路/设备/业务类型之一，按范围查询所有匹配点位，每点位每窗口一行。
+- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 可选（最多 200 个）；为空时必须至少指定站点/链路/设备/业务类型之一，按范围查询所有匹配点位，每点位每窗口一行；与聚合级一样返回 `avg/max/min/first_value/last_value/delta/sample_count`。
 
 聚合级接口不接受 `scope.point_ids`，分组维度只支持 `NONE/STATION/LINK/DEVICE`；
 需要按点位粒度统计时使用对应的点位级接口。

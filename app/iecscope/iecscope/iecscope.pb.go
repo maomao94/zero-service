@@ -6094,22 +6094,28 @@ type AnalogSample struct {
 	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 点位名称，来自关系库 iec_device_point_mapping；point_id 为空或未配置时为空。
 	PointName string `protobuf:"bytes,5,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
-	// 窗口平均值（按样本数加权）。
-	Avg float64 `protobuf:"fixed64,6,opt,name=avg,proto3" json:"avg,omitempty"`
-	// 窗口最大值。
-	Max float64 `protobuf:"fixed64,7,opt,name=max,proto3" json:"max,omitempty"`
-	// 窗口最小值。
-	Min float64 `protobuf:"fixed64,8,opt,name=min,proto3" json:"min,omitempty"`
-	// 参与统计的记录条数。
-	SampleCount int64 `protobuf:"varint,9,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
-	// 参与统计的点位数量。
-	PointCount int64 `protobuf:"varint,10,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
 	// 业务设备标识，group_by=DEVICE 时有值。
-	DeviceId string `protobuf:"bytes,11,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceId string `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 业务设备名称，未配置为空。
-	DeviceName string `protobuf:"bytes,12,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务类型编码，未配置为 __unassigned__。
-	BusinessType  string `protobuf:"bytes,13,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType string `protobuf:"bytes,8,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	// 窗口平均值（按样本数加权）。
+	Avg float64 `protobuf:"fixed64,9,opt,name=avg,proto3" json:"avg,omitempty"`
+	// 窗口最大值。
+	Max float64 `protobuf:"fixed64,10,opt,name=max,proto3" json:"max,omitempty"`
+	// 窗口最小值。
+	Min float64 `protobuf:"fixed64,11,opt,name=min,proto3" json:"min,omitempty"`
+	// 参与统计的记录条数。
+	SampleCount int64 `protobuf:"varint,12,opt,name=sample_count,json=sampleCount,proto3" json:"sample_count,omitempty"`
+	// 参与统计的点位数量。
+	PointCount int64 `protobuf:"varint,13,opt,name=point_count,json=pointCount,proto3" json:"point_count,omitempty"`
+	// 窗口内第一条非空记录的主值（FIRST(CAST(值列 AS DOUBLE))）；无数据时为 0。
+	FirstValue float64 `protobuf:"fixed64,14,opt,name=first_value,json=firstValue,proto3" json:"first_value,omitempty"`
+	// 窗口内最后一条非空记录的主值（LAST(CAST(值列 AS DOUBLE))）；无数据时为 0。
+	LastValue float64 `protobuf:"fixed64,15,opt,name=last_value,json=lastValue,proto3" json:"last_value,omitempty"`
+	// 窗口首尾差：last_value - first_value；无数据时为 0。
+	Delta         float64 `protobuf:"fixed64,16,opt,name=delta,proto3" json:"delta,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -6179,6 +6185,27 @@ func (x *AnalogSample) GetPointName() string {
 	return ""
 }
 
+func (x *AnalogSample) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *AnalogSample) GetDeviceName() string {
+	if x != nil {
+		return x.DeviceName
+	}
+	return ""
+}
+
+func (x *AnalogSample) GetBusinessType() string {
+	if x != nil {
+		return x.BusinessType
+	}
+	return ""
+}
+
 func (x *AnalogSample) GetAvg() float64 {
 	if x != nil {
 		return x.Avg
@@ -6214,25 +6241,25 @@ func (x *AnalogSample) GetPointCount() int64 {
 	return 0
 }
 
-func (x *AnalogSample) GetDeviceId() string {
+func (x *AnalogSample) GetFirstValue() float64 {
 	if x != nil {
-		return x.DeviceId
+		return x.FirstValue
 	}
-	return ""
+	return 0
 }
 
-func (x *AnalogSample) GetDeviceName() string {
+func (x *AnalogSample) GetLastValue() float64 {
 	if x != nil {
-		return x.DeviceName
+		return x.LastValue
 	}
-	return ""
+	return 0
 }
 
-func (x *AnalogSample) GetBusinessType() string {
+func (x *AnalogSample) GetDelta() float64 {
 	if x != nil {
-		return x.BusinessType
+		return x.Delta
 	}
-	return ""
+	return 0
 }
 
 // QueryAnalogStatsRes 模拟量统计响应。
@@ -14350,7 +14377,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\bgroup_by\x18\x06 \x01(\x05R\agroupBy\x12\x1b\n" +
 	"\tpage_size\x18\a \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\b \x01(\tR\tpageToken\"\xed\x02\n" +
+	"page_token\x18\b \x01(\tR\tpageToken\"\xc3\x03\n" +
 	"\fAnalogSample\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x1d\n" +
 	"\n" +
@@ -14358,18 +14385,23 @@ const file_iecscope_proto_rawDesc = "" +
 	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x19\n" +
 	"\bpoint_id\x18\x04 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
-	"point_name\x18\x05 \x01(\tR\tpointName\x12\x10\n" +
-	"\x03avg\x18\x06 \x01(\x01R\x03avg\x12\x10\n" +
-	"\x03max\x18\a \x01(\x01R\x03max\x12\x10\n" +
-	"\x03min\x18\b \x01(\x01R\x03min\x12!\n" +
-	"\fsample_count\x18\t \x01(\x03R\vsampleCount\x12\x1f\n" +
-	"\vpoint_count\x18\n" +
-	" \x01(\x03R\n" +
-	"pointCount\x12\x1b\n" +
-	"\tdevice_id\x18\v \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vdevice_name\x18\f \x01(\tR\n" +
+	"point_name\x18\x05 \x01(\tR\tpointName\x12\x1b\n" +
+	"\tdevice_id\x18\x06 \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\a \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\r \x01(\tR\fbusinessType\"o\n" +
+	"\rbusiness_type\x18\b \x01(\tR\fbusinessType\x12\x10\n" +
+	"\x03avg\x18\t \x01(\x01R\x03avg\x12\x10\n" +
+	"\x03max\x18\n" +
+	" \x01(\x01R\x03max\x12\x10\n" +
+	"\x03min\x18\v \x01(\x01R\x03min\x12!\n" +
+	"\fsample_count\x18\f \x01(\x03R\vsampleCount\x12\x1f\n" +
+	"\vpoint_count\x18\r \x01(\x03R\n" +
+	"pointCount\x12\x1f\n" +
+	"\vfirst_value\x18\x0e \x01(\x01R\n" +
+	"firstValue\x12\x1d\n" +
+	"\n" +
+	"last_value\x18\x0f \x01(\x01R\tlastValue\x12\x14\n" +
+	"\x05delta\x18\x10 \x01(\x01R\x05delta\"o\n" +
 	"\x13QueryAnalogStatsRes\x120\n" +
 	"\asamples\x18\x01 \x03(\v2\x16.iecscope.AnalogSampleR\asamples\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xd1\x01\n" +

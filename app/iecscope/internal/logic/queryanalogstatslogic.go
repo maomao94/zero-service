@@ -130,8 +130,12 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 		deviceID := row.DeviceID
 		count := valueInt64(row.SampleCount)
 		avg := valueFloat(row.Avg)
+		firstValue := valueFloat(row.FirstValue)
+		lastValue := valueFloat(row.LastValue)
 		if count == 0 {
 			avg = 0
+			firstValue = 0
+			lastValue = 0
 		}
 		samples = append(samples, &iecscope.AnalogSample{
 			Ts:           formatSecondTime(ts),
@@ -141,6 +145,9 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 			Avg:          avg,
 			Max:          valueFloat(row.Max),
 			Min:          valueFloat(row.Min),
+			FirstValue:   firstValue,
+			LastValue:    lastValue,
+			Delta:        lastValue - firstValue,
 			SampleCount:  count,
 			PointCount:   pointCounts[energyKey(ts, stationID, linkID, pointID, deviceID)],
 			DeviceId:     deviceID,
@@ -169,6 +176,8 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 		goqu.L(fmt.Sprintf("AVG(CAST(%s AS DOUBLE))", col)).As("avg_value"),
 		goqu.L(fmt.Sprintf("MAX(CAST(%s AS DOUBLE))", col)).As("max_value"),
 		goqu.L(fmt.Sprintf("MIN(CAST(%s AS DOUBLE))", col)).As("min_value"),
+		goqu.L(fmt.Sprintf("FIRST(CAST(%s AS DOUBLE))", col)).As("first_value"),
+		goqu.L(fmt.Sprintf("LAST(CAST(%s AS DOUBLE))", col)).As("last_value"),
 		goqu.L(fmt.Sprintf("COUNT(%s)", col)).As("sample_count"),
 	}
 

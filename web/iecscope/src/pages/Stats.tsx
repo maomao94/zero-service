@@ -336,7 +336,7 @@ function buildGroupedChart<T extends SampleRowBase>(
   return { ...option, yAxis: chartValueAxis({ type: 'value', name: valueName, scale: true }, theme) }
 }
 
-function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; min: number }>(
+function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; min: number; firstValue: number; lastValue: number }>(
   rows: T[],
   group: number,
   theme: ChartTheme,
@@ -354,7 +354,13 @@ function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; 
       .filter((item) => !Number.isNaN(item[0]))
       .sort((a, b) => a[0] - b[0]),
   })
-  const series = [make('窗口均值', (row) => row.avg), make('窗口最大值', (row) => row.max), make('窗口最小值', (row) => row.min)]
+  const series = [
+    make('窗口均值', (row) => row.avg),
+    make('窗口最大值', (row) => row.max),
+    make('窗口最小值', (row) => row.min),
+    make('窗口首值', (row) => row.firstValue),
+    make('窗口末值', (row) => row.lastValue),
+  ]
   const option = chartBase(series, series.map((item) => item.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
   return { ...option, yAxis: chartValueAxis({ type: 'value', name: '值', scale: true }, theme) }
 }
@@ -975,6 +981,9 @@ export function StatsPage(props: Props) {
     { title: '均值', dataIndex: 'avg', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '最大值', dataIndex: 'max', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '最小值', dataIndex: 'min', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
+    { title: '首值', dataIndex: 'firstValue', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
+    { title: '末值', dataIndex: 'lastValue', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
+    { title: '首尾差', dataIndex: 'delta', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '样本数', dataIndex: 'sampleCount', width: 100, align: 'right', render: fmtInt },
     { title: '点位数', dataIndex: 'pointCount', width: 100, align: 'right', render: fmtInt },
   ]
@@ -1009,7 +1018,7 @@ export function StatsPage(props: Props) {
       case 'analog':
       case 'pointAnalog': {
         const rows = tab === 'analog' ? analog : analogPoint
-        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '链路', '设备', '业务类型', '点位ID', '均值', '最大值', '最小值', '样本数', '点位数'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, num(row.avg), num(row.max), num(row.min), num(row.sampleCount), num(row.pointCount)]))
+        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '链路', '设备', '业务类型', '点位ID', '均值', '最大值', '最小值', '首值', '末值', '首尾差', '样本数', '点位数'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, num(row.avg), num(row.max), num(row.min), num(row.firstValue), num(row.lastValue), num(row.delta), num(row.sampleCount), num(row.pointCount)]))
         break
       }
       case 'count':
@@ -1075,13 +1084,13 @@ export function StatsPage(props: Props) {
     ) : tab === 'point' ? (
       <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={pointPager.loading} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
     ) : tab === 'consumption' ? (
-      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('consumption', consumption)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('consumption', consumption)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2050 }} />
     ) : tab === 'pointConsumption' ? (
-      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('pointConsumption', consumptionPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointConsumption'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('pointConsumption', consumptionPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointConsumption'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 2050 }} />
     ) : tab === 'analog' ? (
-      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('analog', analog)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('analog', analog)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2050 }} />
     ) : tab === 'pointAnalog' ? (
-      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('pointAnalog', analogPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('pointAnalog', analogPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 2050 }} />
     ) : (
       <ResizableTable columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1400 }} />
     )

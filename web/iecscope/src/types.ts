@@ -629,6 +629,9 @@ export interface AnalogSample {
   avg: number
   max: number
   min: number
+  firstValue: number
+  lastValue: number
+  delta: number
   sampleCount: number
   pointCount: number
   deviceId: string
