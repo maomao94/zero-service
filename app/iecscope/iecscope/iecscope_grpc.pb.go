@@ -35,6 +35,7 @@ const (
 	IecScope_QueryLatest_FullMethodName              = "/iecscope.IecScope/QueryLatest"
 	IecScope_QuerySeries_FullMethodName              = "/iecscope.IecScope/QuerySeries"
 	IecScope_QueryRecords_FullMethodName             = "/iecscope.IecScope/QueryRecords"
+	IecScope_QueryChanges_FullMethodName             = "/iecscope.IecScope/QueryChanges"
 	IecScope_QueryTypeStats_FullMethodName           = "/iecscope.IecScope/QueryTypeStats"
 	IecScope_QueryPointStats_FullMethodName          = "/iecscope.IecScope/QueryPointStats"
 	IecScope_QueryConsumption_FullMethodName         = "/iecscope.IecScope/QueryConsumption"
@@ -122,6 +123,8 @@ type IecScopeClient interface {
 	QuerySeries(ctx context.Context, in *QuerySeriesReq, opts ...grpc.CallOption) (*QuerySeriesRes, error)
 	// 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
 	QueryRecords(ctx context.Context, in *QueryRecordsReq, opts ...grpc.CallOption) (*QueryRecordsRes, error)
+	// 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
+	QueryChanges(ctx context.Context, in *QueryChangesReq, opts ...grpc.CallOption) (*QueryChangesRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(ctx context.Context, in *QueryTypeStatsReq, opts ...grpc.CallOption) (*QueryTypeStatsRes, error)
@@ -375,6 +378,16 @@ func (c *iecScopeClient) QueryRecords(ctx context.Context, in *QueryRecordsReq, 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(QueryRecordsRes)
 	err := c.cc.Invoke(ctx, IecScope_QueryRecords_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) QueryChanges(ctx context.Context, in *QueryChangesReq, opts ...grpc.CallOption) (*QueryChangesRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QueryChangesRes)
+	err := c.cc.Invoke(ctx, IecScope_QueryChanges_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -763,6 +776,8 @@ type IecScopeServer interface {
 	QuerySeries(context.Context, *QuerySeriesReq) (*QuerySeriesRes, error)
 	// 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
 	QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error)
+	// 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
+	QueryChanges(context.Context, *QueryChangesReq) (*QueryChangesRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error)
@@ -909,6 +924,9 @@ func (UnimplementedIecScopeServer) QuerySeries(context.Context, *QuerySeriesReq)
 }
 func (UnimplementedIecScopeServer) QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryRecords not implemented")
+}
+func (UnimplementedIecScopeServer) QueryChanges(context.Context, *QueryChangesReq) (*QueryChangesRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QueryChanges not implemented")
 }
 func (UnimplementedIecScopeServer) QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryTypeStats not implemented")
@@ -1314,6 +1332,24 @@ func _IecScope_QueryRecords_Handler(srv interface{}, ctx context.Context, dec fu
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).QueryRecords(ctx, req.(*QueryRecordsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_QueryChanges_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QueryChangesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QueryChanges(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QueryChanges_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QueryChanges(ctx, req.(*QueryChangesReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1982,6 +2018,10 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "QueryRecords",
 			Handler:    _IecScope_QueryRecords_Handler,
+		},
+		{
+			MethodName: "QueryChanges",
+			Handler:    _IecScope_QueryChanges_Handler,
 		},
 		{
 			MethodName: "QueryTypeStats",

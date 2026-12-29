@@ -158,6 +158,7 @@
 | `QueryLatest` | 一批点位或一个链路当前最新值 | 实时监视、链路快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
 | `QueryRecords` | 按点位类型查询单/多点位原始记录明细 | 排查、审计、回放 |
+| `QueryChanges` | 按离散状态点位类型查询时间窗内主值变化记录（旧值→新值） | 遥信变位、事件回溯 |
 | `QueryTypeStats` | 每种类型多少点位、多少数据、多少活跃 | 运维总览 |
 | `QueryPointStats` | 每个点位多少数据、首末时间、最新值、断流 | 点表体检、TopN |
 | `QueryConsumption` | 累计量窗口差值（用电量），按站/链路/设备汇总 | 能效分析、用电日报 |
@@ -190,7 +191,7 @@
 | `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
 | `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
 
-> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints` 走关系库元数据口径，支持 `point_types` 多选过滤；`ListStations`、`ListLinks` 为聚合目录接口，不接受点位类型过滤。
+> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryChanges`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints` 走关系库元数据口径，支持 `point_types` 多选过滤；`ListStations`、`ListLinks` 为聚合目录接口，不接受点位类型过滤。
 >
 > **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
@@ -610,6 +611,41 @@ LIMIT <page_size + 1>;
 输出电路用 `gc/cl1/cl2/cl3/res1/res2/res3/res4`，成组单点用 `st/cd`；记录接口会把这些列映射为
 `pointType=10/11/12` 信息体中的对应布尔字段或字符串字段。
 返回的每条 `PointRecord` 都带 `point_name`，服务按本次结果行里的 `point_id` 从关系库批量回填。
+
+### 6.3 QueryChanges：变位查询
+
+仅支持离散状态类点位类型：单点遥信(1)、双点遥信(2)、步位置(5)、32位状态(6)、带变位检出的成组单点(12)；遥测/累计量等类型直接返回参数错误。`start_time`、`end_time` 必填，`scope` 支持站点/链路/设备/业务类型/点位过滤（point_ids 最多 200 个）。
+
+服务端按点位用 TDengine 窗口函数 `LAG` 取上一条记录，外层只保留 `prev_value IS NOT NULL AND prev_value <> point_value` 的行；窗口内每个点位的第一条记录只作基线不返回，变位以相邻两条记录的主值变化判定。
+
+```sql
+SELECT ts, prev_ts, point_id, station_id, link_id, coa, ioa,
+       device_id, business_type, point_value, prev_value
+FROM (
+  SELECT ts,
+         tag_point_id      AS point_id,
+         tag_station       AS station_id,
+         tag_link_id       AS link_id,
+         tag_coa           AS coa,
+         tag_ioa           AS ioa,
+         tag_device_id     AS device_id,
+         tag_business_type AS business_type,
+         ioa_value         AS point_value,
+         LAG(ioa_value) OVER (PARTITION BY tag_point_id ORDER BY ts) AS prev_value,
+         LAG(ts)        OVER (PARTITION BY tag_point_id ORDER BY ts) AS prev_ts
+  FROM iec104.iec_single_point
+  WHERE ts >= '<start_time>' AND ts <= '<end_time>'
+    AND tag_station = '<station_id>'          -- 可选
+    AND tag_point_id IN ('<point_id_1>')       -- 可选
+) AS changes
+WHERE prev_value IS NOT NULL
+  AND prev_value <> point_value
+  AND (ts > '<cursor_ts>' OR (ts = '<cursor_ts>' AND point_id > '<cursor_point_id>'))
+ORDER BY ts DESC, point_id DESC
+LIMIT <page_size + 1>;
+```
+
+返回的 `PointChange` 包含变位时刻 `ts`、上一次时间 `prev_ts`、旧值 `prev_value`、新值 `value`（单点遥信为 0/1，双点为 0~3，其余为整数原始值）、`value_type` 以及点位/设备/站点/链路/业务类型元数据；`point_name` 与 `device_name` 从关系库回填。分页游标为 `(ts, point_id)` 复合键，支持 `desc` 倒序，`page_token` 原样回传即可。
 
 ## 7. 运维统计
 

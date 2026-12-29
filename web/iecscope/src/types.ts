@@ -1047,6 +1047,39 @@ export interface QueryRecordsRes {
   nextPageToken: string
 }
 
+export interface QueryChangesReq {
+  /** 点位类型，必填且只能为离散状态类。 */
+  pointType: PointType
+  scope?: Scope
+  startTime: string
+  endTime: string
+  pageSize?: number
+  pageToken?: string
+  desc?: boolean
+}
+
+export interface PointChange {
+  pointId: string
+  pointName: string
+  stationId: string
+  linkId: string
+  coa: number
+  ioa: number
+  deviceId: string
+  deviceName: string
+  businessType: string
+  ts: string
+  prevTs: string
+  prevValue: number
+  value: number
+  valueType: PointValueType
+}
+
+export interface QueryChangesRes {
+  changes: PointChange[]
+  nextPageToken: string
+}
+
 export interface QueryTypeStatsRes {
   items: TypeStat[]
 }
