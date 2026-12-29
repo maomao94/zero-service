@@ -465,6 +465,13 @@ export function ImportCenterPage(props: Props) {
       render: (value: string) => formatDisplayTime(value),
     },
     {
+      title: '更新时间',
+      dataIndex: 'updateTime',
+      key: 'updateTime',
+      width: 200,
+      render: (value: string) => formatDisplayTime(value),
+    },
+    {
       title: '完成时间',
       dataIndex: 'finishTime',
       key: 'finishTime',
