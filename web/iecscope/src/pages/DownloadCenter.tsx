@@ -476,6 +476,13 @@ export function DownloadCenterPage(props: Props) {
       render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{formatDisplayTime(value)}</span> : '-',
     },
     {
+      title: '更新时间',
+      dataIndex: 'updateTime',
+      key: 'updateTime',
+      width: 200,
+      render: (value: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{formatDisplayTime(value)}</span> : '-',
+    },
+    {
       title: '耗时',
       dataIndex: 'durationMs',
       key: 'durationMs',
