@@ -598,7 +598,10 @@ LIMIT <page_size + 1>;
   `min_value` / `max_value` 用 `optional` 表达"是否限制该侧"，`0` 是合法边界；
   标度化/归一化是协议原始整数，区间按落库原始值比较，不含工程量系数；
   整型主值与浮点边界由 TDengine 直接按数值提升比较，不需要 CAST；
-- `bool_value`：单点遥信三态，不传表示全部，`true` 表示合/动作，`false` 表示分/未动作。
+- `bool_value`：单点遥信三态，不传表示全部，`true` 表示合/动作，`false` 表示分/未动作；
+- `double_point_values`：双点遥信双点状态多选，空表示全部，取值 `0` 中间/不确定、`1` 开、`2` 合、`3` 不确定。
+
+`range`、`bool_value`、`double_point_values` 三者互斥，同时传多个返回参数错误；类型与过滤字段不匹配、双点状态越界也返回参数错误。
 
 `body_raw` 与其他普通列一样始终返回；它是原始报文，也是 `qdsDesc`/`qdpDesc`/`nva` 等展示型派生字段的来源。
 值列与品质列按超表不同：`iec_integrated_totals` 使用 `counter_reading`、`is_invalid` 与内部品质位，

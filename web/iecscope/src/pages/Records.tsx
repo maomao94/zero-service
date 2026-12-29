@@ -59,9 +59,11 @@ interface TabData {
   startTime: dayjs.Dayjs
   endTime: dayjs.Dayjs
   desc: boolean
-  // 主值过滤：boolMatch 仅单点遥信；rangeMin/rangeMax 仅数值型点位。
+  // 主值过滤：boolMatch 仅单点遥信，doublePointValues 仅双点遥信；
+  // rangeMin/rangeMax 仅数值型点位。
   // 下限/上限各自可选（空值=不限制），比较符由下拉选择（≥ / >、≤ / <）。
   boolMatch: BoolMatch
+  doublePointValues: number[]
   rangeMin: number | null
   rangeMinExclusive: boolean
   rangeMax: number | null
@@ -118,6 +120,10 @@ function buildValueFilter(data: TabData): ValueFilter | undefined {
   if (data.pointType === PointType.SINGLE_POINT) {
     if (data.boolMatch === 'all') return undefined
     return { boolValue: data.boolMatch === 'yes' }
+  }
+  if (data.pointType === PointType.DOUBLE_POINT) {
+    if (data.doublePointValues.length === 0) return undefined
+    return { doublePointValues: data.doublePointValues }
   }
   if (data.pointType === undefined || !RANGE_POINT_TYPES.has(data.pointType)) {
     return undefined
@@ -226,6 +232,7 @@ export function RecordsPage(props: Props) {
       endTime: dayjs().endOf('day'),
       desc: true,
       boolMatch: 'all',
+      doublePointValues: [],
       rangeMin: null,
       rangeMinExclusive: false,
       rangeMax: null,
@@ -313,6 +320,7 @@ export function RecordsPage(props: Props) {
       pointType: pointType as PointType | undefined,
       pointIds: [],
       boolMatch: 'all',
+      doublePointValues: [],
       rangeMin: null,
       rangeMinExclusive: false,
       rangeMax: null,
@@ -543,6 +551,7 @@ export function RecordsPage(props: Props) {
     const { columns, totalWidth } = withResizableColumns(generateColumns(columnType))
     const supportsRange = data.pointType !== undefined && RANGE_POINT_TYPES.has(data.pointType)
     const isSinglePoint = data.pointType === PointType.SINGLE_POINT
+    const isDoublePoint = data.pointType === PointType.DOUBLE_POINT
     const rangeError = supportsRange ? rangeFilterError(data) : undefined
     const pointDeviceIds = data.onlyUnboundDevice ? [UNASSIGNED_CODE] : data.deviceIds
 
@@ -710,6 +719,26 @@ export function RecordsPage(props: Props) {
                   </FilterField>
                 </Col>
               )}
+              {isDoublePoint && (
+                <Col {...FILTER_COL}>
+                  <FilterField label="主值">
+                    <Select
+                      mode="multiple"
+                      allowClear
+                      value={data.doublePointValues}
+                      onChange={(values) => patchFilter(tabId, { doublePointValues: values })}
+                      style={{ width: '100%' }}
+                      placeholder="全部双点状态"
+                      options={[
+                        { label: '中间/不确定（0）', value: 0 },
+                        { label: '开（1）', value: 1 },
+                        { label: '合（2）', value: 2 },
+                        { label: '不确定（3）', value: 3 },
+                      ]}
+                    />
+                  </FilterField>
+                </Col>
+              )}
               <Col {...FILTER_COL_FULL}>
                 <TimeRangePicker
                   start={data.startTime}
@@ -829,7 +858,7 @@ export function RecordsPage(props: Props) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-            每个 Tab 是一组独立查询条件：先选点位类型，再选场站/链路/业务类型，可指定多个点位或查询该类型下全部点位；支持主值三态/开闭区间筛选与时间游标分页。
+            每个 Tab 是一组独立查询条件：先选点位类型，再选场站/链路/业务类型，可指定多个点位或查询该类型下全部点位；支持主值三态/双点状态/开闭区间筛选与时间游标分页。
           </p>
         </div>
         <Button type="primary" ghost icon={<PlusOutlined />} onClick={addTab} style={{ flexShrink: 0 }}>

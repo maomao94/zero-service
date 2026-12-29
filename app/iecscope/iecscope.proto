@@ -990,13 +990,17 @@ message ValueRange {
   bool max_exclusive = 4 [json_name = "maxExclusive"];
 }
 
-// ValueFilter 主值过滤条件，为空表示不过滤。
+// ValueFilter 主值过滤条件，为空表示不过滤；range / bool_value /
+// double_point_values 三者互斥，只能传一个。
 message ValueFilter {
   // 数值区间，仅数值型点位；对不支持的主值类型传 range 返回参数错误。
   ValueRange range = 1 [json_name = "range"];
   // 布尔主值三态筛选，仅单点遥信：不传（null）= 全部，true = 是/合/动作，
   // false = 否/分/未动作。三态必须依赖字段是否出现，不能用 false 当作"不过滤"。
   optional bool bool_value = 2 [json_name = "boolValue"];
+  // 双点遥信双点状态多选筛选，仅双点遥信：空 = 全部，取值 0 = 中间/不确定，
+  // 1 = 开，2 = 合，3 = 不确定；用于非双点遥信或出现越界值返回参数错误。
+  repeated uint32 double_point_values = 3 [json_name = "doublePointValues"];
 }
 
 // QueryRecordsReq 原始记录查询请求。
