@@ -462,8 +462,8 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-stats',
     'QueryPointAnalogStats',
     '点位模拟量统计',
-    '按指定点位集合统计窗口内模拟量均值、极值与条数，每个点位每个窗口一行。',
-    { scope: { pointIds: ['h1_1_9001'] }, pointType: 7, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h' },
+    '按指定点位集合或站点/链路/设备/业务类型范围统计窗口内模拟量均值、极值与条数，每个点位每个窗口一行。',
+    { scope: { stationId: '330KV', deviceIds: ['DEV001'] }, pointType: 7, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', interval: '1h' },
     [
       field('pointType', 'int32', '必填；仅允许 3 标度化遥测 / 4 归一化遥测 / 7 短浮点遥测', true),
       ...SCOPE_FIELDS,
@@ -474,7 +474,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('samples', 'AnalogSample[]', '当前页统计结果'),
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
-    ['scope.pointIds 必填且最多 200 个。'],
+    ['scope.pointIds 可选、最多 200 个；为空时必须至少指定 stationId / linkIds / deviceIds / businessTypes 之一，按范围查询所有匹配点位。', '范围查询会先统计匹配点位数并校验 窗口数 × 点位数 ≤ 20000。'],
   ),
 
   // ---------------- 字典与下拉 ----------------

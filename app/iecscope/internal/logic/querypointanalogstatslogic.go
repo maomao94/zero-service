@@ -32,21 +32,20 @@ func NewQueryPointAnalogStatsLogic(ctx context.Context, svcCtx *svc.ServiceConte
 	}
 }
 
-// QueryPointAnalogStats 按指定点位集合统计窗口内均值/极值/条数。
+// QueryPointAnalogStats 按点位集合或范围过滤统计窗口内均值/极值/条数。
 //
-// scope.point_ids 必填且最多 200 个，每点位每窗口一行；
-// 使用 PARTITION BY TBNAME + INTERVAL，聚合在数据库侧完成。
+// scope.point_ids 可选且最多 200 个；为空时必须至少指定站点/链路/设备/业务类型之一，
+// 按范围查询所有匹配点位，每点位每窗口一行。
 func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPointAnalogStatsReq) (*iecscope.QueryPointAnalogStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	// 点位级接口强制要求 point_ids 必填。
-	if len(filter.pointIDs) == 0 {
-		return nil, paramMissing("点位级模拟量统计 scope.point_ids 必填")
-	}
 	if len(filter.pointIDs) > maxPointIDs {
 		return nil, paramRange("scope.point_ids 最多 %d 个", maxPointIDs)
+	}
+	if len(filter.pointIDs) == 0 && !filter.hasRangeFilter() {
+		return nil, paramMissing("scope.point_ids 为空时必须至少指定站点/链路/设备/业务类型过滤条件")
 	}
 	info, err := parseAnalogPointType(in.GetPointType())
 	if err != nil {
@@ -70,8 +69,16 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	if err := validateStatsInterval(interval); err != nil {
 		return nil, err
 	}
-	// 点位级接口固定 POINT 分组，校验窗口数量上限。
-	if err := validateStatsWindows(start, end, interval, EnergyGroup_ENERGY_GROUP_POINT, len(filter.pointIDs)); err != nil {
+	// 窗口数量守卫：显式点位按数量校验；范围查询先统计匹配点位数再校验，
+	// 避免一次性物化过多 点位 × 窗口 行。
+	pointCount := len(filter.pointIDs)
+	if pointCount == 0 {
+		pointCount, err = l.countPoints(info, filter, start, end)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := validateStatsWindows(start, end, interval, EnergyGroup_ENERGY_GROUP_POINT, pointCount); err != nil {
 		return nil, err
 	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
@@ -86,38 +93,74 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
 	}
 
-	// 时序聚合与点位名称互不依赖，并发查询；名称只做展示增强。
+	// 显式点位时，与原实现一致：时序聚合与点位名称查询并发执行，避免额外串行往返；
+	// 范围查询点位 ID 只有查完才知道，名称与设备名称在结果返回后再并发回填。
 	var (
-		rows         []statRow
-		rowsErr      error
-		pointNames   map[string]string
-		pointNameErr error
+		rows       []statRow
+		rowsErr    error
+		pointNames map[string]string
 	)
-	mr.FinishVoid(
-		func() {
-			rows, rowsErr = l.collect(info, filter, start, end, interval, pageSize, offset)
-		},
-		func() {
-			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, filter.pointIDs)
-			if pointNameErr != nil {
-				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
-			}
-		},
-	)
-	if rowsErr != nil {
-		return nil, rowsErr
+	if len(filter.pointIDs) > 0 {
+		mr.FinishVoid(
+			func() { rows, rowsErr = l.collect(info, filter, start, end, interval, pageSize, offset) },
+			func() {
+				names, nameErr := l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, filter.pointIDs)
+				if nameErr != nil {
+					logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", nameErr)
+				} else {
+					pointNames = names
+				}
+			},
+		)
+		if rowsErr != nil {
+			return nil, rowsErr
+		}
+	} else {
+		rows, rowsErr = l.collect(info, filter, start, end, interval, pageSize, offset)
+		if rowsErr != nil {
+			return nil, rowsErr
+		}
 	}
-
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
 	for _, row := range rows {
 		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
 	}
-	devices, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
-	if deviceErr != nil {
-		// 设备名称只是展示增强，查询失败不阻断统计结果。
-		logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+	var devices map[model.DeviceKey]model.IecDevice
+	if len(filter.pointIDs) == 0 {
+		// 范围查询：点位名称与设备名称互不依赖，查完行后并发回填。
+		pointIDs := make([]string, 0, len(rows))
+		for _, row := range rows {
+			pointIDs = append(pointIDs, row.PointID)
+		}
+		var (
+			nameErr   error
+			deviceErr error
+		)
+		mr.FinishVoid(
+			func() {
+				if len(pointIDs) == 0 {
+					return
+				}
+				pointNames, nameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
+				if nameErr != nil {
+					logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", nameErr)
+				}
+			},
+			func() {
+				devices, deviceErr = l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+				if deviceErr != nil {
+					logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+				}
+			},
+		)
+	} else {
+		devices, err = l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+		if err != nil {
+			logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", err)
+		}
 	}
 	samples := make([]*iecscope.AnalogSample, 0, len(rows))
 	for _, row := range rows {
@@ -148,6 +191,25 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 		Samples:       samples,
 		NextPageToken: nextPageToken,
 	}, nil
+}
+
+// countPoints 统计满足范围过滤与时间范围内的点位数（去重 TBNAME），用于范围查询的上限校验。
+func (l *QueryPointAnalogStatsLogic) countPoints(info pointTypeInfo, filter scopeFilter, start, end time.Time) (int, error) {
+	inner := l.svcCtx.DB.From(info.stable).
+		Select(tsdbx.TBName()).
+		Distinct()
+	inner = filter.apply(inner)
+	inner = applyTimeRange(inner, start, end)
+	outer := l.svcCtx.DB.FromSub(inner, "t").
+		Select(goqu.L("COUNT(*)").As("point_count"))
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
+		return 0, dbError(err)
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	return int(valueInt64(rows[0].PointCount)), nil
 }
 
 // collect 按点位粒度采集每个点位每个窗口的均值/极值/条数。

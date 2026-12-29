@@ -63,7 +63,7 @@ message QueryAnalogStatsReq {
 | --- | --- | --- | --- |
 | `station_id` | 否 | 空 = 不按站点过滤 | `"330KV"` |
 | `link_ids` | 否 | 空 = 不按链路过滤；数组，最多 100 个 | `["h22msa3mecrphqy0nhjmcms"]` |
-| `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；点位级接口最多 200 个且必填 | `["h..._1001_2001"]` |
+| `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；`QueryPointConsumption` 必填，`QueryPointAnalogStats` 可选（最多 200 个，为空时需至少指定站点/链路/设备/业务类型之一） | `["h..._1001_2001"]` |
 | `device_ids` | 否 | 空 = 不按业务设备过滤；数组，最多 100 个 | `["d-001"]` |
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
 | `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `7`（短浮点遥测） |

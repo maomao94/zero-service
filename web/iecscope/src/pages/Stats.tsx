@@ -26,7 +26,7 @@ import type { ChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel, resolvePointValueType } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, EllipsisText, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, DeviceSelect, BusinessTypeSelect, TimeRangePicker, EllipsisText, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -420,6 +420,8 @@ export function StatsPage(props: Props) {
   const [groupCount, setGroupCount] = useState(1)
 
   const [pointIds, setPointIds] = useState<string[]>([])
+  const [deviceIds, setDeviceIds] = useState<string[]>([])
+  const [businessType, setBusinessType] = useState('')
   const [pointOrder, setPointOrder] = useState(1)
   const [staleBefore, setStaleBefore] = useState<Dayjs | null>(null)
   const [pointChartMetric, setPointChartMetric] = useState<'dataCount' | 'invalidCount'>('dataCount')
@@ -716,16 +718,33 @@ export function StatsPage(props: Props) {
 
   async function queryPointAnalogStats() {
     if (!checkRange()) return
-    if (!checkPointIds(true)) return
+    if (pointIds.length > 200) {
+      message.error('点位数量不能超过 200 个')
+      return
+    }
+    const hasRange = Boolean(props.stationId || props.linkId || deviceIds.length > 0 || businessType)
+    if (pointIds.length === 0 && !hasRange) {
+      message.warning('请选择点位，或至少选择场站/链路/设备/业务类型作为范围条件')
+      return
+    }
     if (!intervalPlan.ok) {
       message.error(intervalPlan.reason ?? '统计窗口不满足接口限制')
       return
+    }
+    const scope: Record<string, unknown> = {}
+    if (pointIds.length > 0) {
+      scope.pointIds = pointIds
+    } else {
+      if (props.stationId) scope.stationId = props.stationId
+      if (props.linkId) scope.linkIds = [props.linkId]
+      if (deviceIds.length > 0) scope.deviceIds = deviceIds
+      if (businessType) scope.businessTypes = [businessType]
     }
     await runEnergyQuery<AnalogSample>(
       'pointAnalog',
       'iecscope.queryPointAnalogStats',
       {
-        scope: { pointIds },
+        scope,
         pointType: pointTypeAnalog,
         ...timeParams(),
         interval: intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo,
@@ -1102,6 +1121,7 @@ export function StatsPage(props: Props) {
                   onChange={(value) => {
                     props.onStationChange(value || '')
                     setPointIds([])
+                    setDeviceIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -1264,18 +1284,68 @@ export function StatsPage(props: Props) {
                     </Space.Compact>
                   </FilterField>
                 </Col>
+                {tab === 'pointAnalog' && (
+                  <>
+                    <Col {...FILTER_COL}>
+                      <FilterField label="设备" hint="点位留空时按设备范围查询">
+                        <DeviceSelect
+                          settings={props.settings}
+                          stationId={props.stationId}
+                          linkIds={props.linkId ? [props.linkId] : undefined}
+                          value={deviceIds}
+                          onChange={(value) => {
+                            setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
+                            setPointIds([])
+                          }}
+                          mode="multiple"
+                          placeholder="选择设备（可多选）"
+                          style={{ width: '100%' }}
+                          disabled={!props.stationId}
+                        />
+                      </FilterField>
+                    </Col>
+                    <Col {...FILTER_COL}>
+                      <FilterField label="业务类型" hint="点位留空时按业务类型范围查询">
+                        <BusinessTypeSelect
+                          settings={props.settings}
+                          value={businessType}
+                          onChange={(value) => {
+                            setBusinessType(typeof value === 'string' ? value : '')
+                            setPointIds([])
+                          }}
+                          placeholder="按业务类型筛选"
+                          style={{ width: '100%' }}
+                        />
+                      </FilterField>
+                    </Col>
+                  </>
+                )}
                 <Col {...FILTER_COL_WIDE}>
-                  <FilterField label="点位 ID" required hint={tab === 'pointConsumption' ? '最多 200 个，仅累计量类型' : '最多 200 个，仅当前模拟量类型'}>
+                  <FilterField
+                    label="点位 ID"
+                    required={tab === 'pointConsumption'}
+                    hint={
+                      tab === 'pointConsumption'
+                        ? '最多 200 个，仅累计量类型'
+                        : '可选，最多 200 个；留空则按场站/链路/设备/业务类型范围查询当前模拟量类型'
+                    }
+                  >
                     <PointSelect
                       settings={props.settings}
                       stationId={props.stationId}
                       linkIds={props.linkId ? [props.linkId] : undefined}
+                      deviceIds={tab === 'pointAnalog' && deviceIds.length > 0 ? deviceIds : undefined}
                       pointTypes={tab === 'pointConsumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
+                      businessType={tab === 'pointAnalog' ? businessType || undefined : undefined}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                       mode="tags"
                       maxCount={200}
-                      placeholder={tab === 'pointConsumption' ? '选择或输入累计量点位 ID' : '选择或输入当前类型点位 ID'}
+                      placeholder={
+                        tab === 'pointConsumption'
+                          ? '选择或输入累计量点位 ID'
+                          : '选择或输入当前类型点位 ID（可留空按范围查询）'
+                      }
                       style={{ width: '100%' }}
                     />
                   </FilterField>

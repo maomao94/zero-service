@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -438,5 +439,44 @@ func TestRejectPointIDs(t *testing.T) {
 	}
 	if err := rejectPointIDs(scopeFilter{}, "QueryPointConsumption"); err != nil {
 		t.Fatalf("rejectPointIDs(empty) error = %v", err)
+	}
+}
+
+// TestQueryPointAnalogStatsScopeFilter 校验点位级模拟量统计支持范围过滤：
+// point_ids 为空时至少需要一个站点/链路/设备/业务类型条件。
+func TestQueryPointAnalogStatsScopeFilter(t *testing.T) {
+	logic := NewQueryPointAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
+	base := func(scope *iecscope.Scope) *iecscope.QueryPointAnalogStatsReq {
+		return &iecscope.QueryPointAnalogStatsReq{
+			Scope:     scope,
+			PointType: PointType_POINT_TYPE_MEASURED_FLOAT,
+			StartTime: "2026-12-03 00:00:00",
+			EndTime:   "2026-12-04 00:00:00",
+			Interval:  "1h",
+		}
+	}
+	if _, err := logic.QueryPointAnalogStats(base(&iecscope.Scope{})); err == nil {
+		t.Fatal("空 scope 应返回参数缺失错误")
+	}
+	tooMany := make([]string, maxPointIDs+1)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("h1_1_%d", i+1)
+	}
+	if _, err := logic.QueryPointAnalogStats(base(&iecscope.Scope{PointIds: tooMany})); err == nil {
+		t.Fatal("pointIds 超过上限应返回参数错误")
+	}
+	filter, err := parseScope(&iecscope.Scope{StationId: "S1"})
+	if err != nil {
+		t.Fatalf("parseScope: %v", err)
+	}
+	if !filter.hasRangeFilter() {
+		t.Fatal("station 过滤应被识别为范围条件")
+	}
+	onlyPointIDs, err := parseScope(&iecscope.Scope{PointIds: []string{"h1_1_1"}})
+	if err != nil {
+		t.Fatalf("parseScope: %v", err)
+	}
+	if onlyPointIDs.hasRangeFilter() {
+		t.Fatal("只有 pointIds 不应识别为范围条件")
 	}
 }

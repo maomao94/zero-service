@@ -32,7 +32,8 @@ type Scope struct {
 	// 指定点位集合，最多 200 个，自动去重。
 	// 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
 	// QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
-	// 点位级窗口统计（QueryPointConsumption / QueryPointAnalogStats）必填；
+	// 点位级累计量统计（QueryPointConsumption）必填；点位级模拟量统计（QueryPointAnalogStats）可选，
+	// 为空时按站点/链路/设备/业务类型范围查询点位级窗口聚合（需至少指定一个范围条件）；
 	// QueryCountStats 仅在 group_by=POINT 时必填。
 	PointIds []string `protobuf:"bytes,3,rep,name=point_ids,json=pointIds,proto3" json:"point_ids,omitempty"`
 	// 业务设备标识多选，最多 100 个；空表示不按设备过滤。
@@ -6717,7 +6718,9 @@ func (x *QueryPointConsumptionRes) GetNextPageToken() string {
 // scope.point_ids 必填且最多 200 个；返回结果为每点位每窗口一行。
 type QueryPointAnalogStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 业务过滤范围，point_ids 必填且最多 200 个。
+	// 业务过滤范围。
+	// point_ids 可选、最多 200 个；为空时必须至少指定 station_id / link_ids / device_ids / business_types 之一，
+	// 按范围查询所有匹配点位的窗口统计（每点位每窗口一行）。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// 点位类型原始编号（取值同 PointItem.point_type）：仅允许 3（标度化遥测）、4（归一化遥测）、7（短浮点遥测），省略或传 0 会被拒绝。
 	PointType int32 `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`

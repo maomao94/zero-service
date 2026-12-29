@@ -164,7 +164,7 @@
 | `QueryConsumption` | 累计量窗口差值（用电量），按站/链路/设备汇总 | 能效分析、用电日报 |
 | `QueryPointConsumption` | 指定点位集合的累计量窗口差值，每点位每窗口一行 | 分项计量、重点回路 |
 | `QueryAnalogStats` | 模拟量窗口均值/极值/条数，按站/链路/设备汇总 | 能效分析、趋势报表 |
-| `QueryPointAnalogStats` | 指定点位集合的模拟量窗口均值/极值/条数 | 分项趋势、重点回路 |
+| `QueryPointAnalogStats` | 按指定点位集合或站点/链路/设备/业务类型范围统计模拟量窗口均值/极值/条数 | 分项趋势、重点回路、整站/整设备点位级统计 |
 | `QueryCountStats` | 按年/月/日/时统计窗口内记录条数（告警/事件计数） | 告警统计、事件报表 |
 | `QueryRaw` | 自定义只读 SQL（仅内部） | 运维排查、临时分析 |
 | `GetDataDictionary` | 点位类型/ASDU/品质/状态/命令等固定枚举 | 前端下拉、指令展示、枚举翻译 |
@@ -195,7 +195,7 @@
 >
 > **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
-> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
+> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`（`QueryPointAnalogStats` 的 point_ids 为可选，为空时按 scope 范围过滤且需至少一个站点/链路/设备/业务类型条件）；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
 >
 > **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——0 为未指定（`UNSPECIFIED`），有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `pointType` 为必填 int32 编号；省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 
@@ -791,7 +791,7 @@ PARTITION BY TBNAME;
 - `QueryConsumption`：累计量窗口差值（用电量等）聚合级统计，只查 `iec_integrated_totals`，无需传 `point_type`；
 - `QueryAnalogStats`：模拟量窗口均值/极值/条数聚合级统计，`point_type` 必须是三种模拟量之一；
 - `QueryPointConsumption`：累计量点位级统计，`scope.point_ids` 必填，每点位每窗口一行；
-- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 必填，每点位每窗口一行。
+- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 可选（最多 200 个）；为空时必须至少指定站点/链路/设备/业务类型之一，按范围查询所有匹配点位，每点位每窗口一行。
 
 聚合级接口不接受 `scope.point_ids`，分组维度只支持 `NONE/STATION/LINK/DEVICE`；
 需要按点位粒度统计时使用对应的点位级接口。
