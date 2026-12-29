@@ -833,11 +833,13 @@ export interface ValueRange {
   maxExclusive?: boolean
 }
 
-// ValueFilter 主值过滤：数值区间只对数值型点位生效；
-// boolValue 只对单点遥信生效，不传表示全部，false 表示"否"。
+// ValueFilter 主值过滤：range / boolValue / doublePointValues 三者互斥。
+// range 只对数值型点位生效；boolValue 只对单点遥信生效，不传表示全部，false 表示"否"；
+// doublePointValues 只对双点遥信生效，空数组/不传表示全部，取值 0~3。
 export interface ValueFilter {
   range?: ValueRange
   boolValue?: boolean
+  doublePointValues?: number[]
 }
 
 export interface QueryRecordsReq {
@@ -1396,11 +1398,11 @@ export function getBodyFieldValue(body: any, key: string): any {
   }, body)
 }
 
-// 每个数据类型的信息体字段定义
+// 每个点位类型的信息体字段定义
 export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.SINGLE_POINT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
-    { key: 'value', label: '值', jsonKey: 'value', type: 'boolean', render: (v) => v ? '合/动作' : '分/未动作' },
+    { key: 'value', label: '值', jsonKey: 'value', type: 'boolean', render: (v) => `${v ? '合/动作' : '分/未动作'}（${String(v)}）` },
     { key: 'qds', label: '品质字', type: 'number' },
     { key: 'qdsDesc', label: '品质描述', type: 'string' },
     { key: 'ov', label: '溢出', type: 'boolean', render: (v) => v ? '是' : '否' },
@@ -1412,7 +1414,7 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   ],
   [PointType.DOUBLE_POINT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
-    { key: 'value', label: '双点状态', jsonKey: 'value', type: 'number', render: (v) => ['中间/不确定', '开', '合', '不确定'][v] || String(v) },
+    { key: 'value', label: '双点状态', jsonKey: 'value', type: 'number', render: (v) => `${['中间/不确定', '开', '合', '不确定'][v] || String(v)}（${String(v)}）` },
     { key: 'qds', label: '品质字', type: 'number' },
     { key: 'qdsDesc', label: '品质描述', type: 'string' },
     { key: 'ov', label: '溢出', type: 'boolean', render: (v) => v ? '是' : '否' },
@@ -1437,7 +1439,7 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.MEASURED_NORMAL]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
     { key: 'value', label: '归一化值', jsonKey: 'value', type: 'number' },
-    { key: 'nva', label: '归一化浮点', jsonKey: 'nva', type: 'number', render: (v) => Number(v).toFixed(4) },
+    { key: 'nva', label: '归一化浮点', jsonKey: 'nva', type: 'number' },
     { key: 'qds', label: '品质字', type: 'number' },
     { key: 'qdsDesc', label: '品质描述', type: 'string' },
     { key: 'ov', label: '溢出', type: 'boolean', render: (v) => v ? '是' : '否' },
@@ -1474,7 +1476,7 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   ],
   [PointType.MEASURED_FLOAT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
-    { key: 'value', label: '短浮点值', jsonKey: 'value', type: 'number', render: (v) => Number(v).toFixed(2) },
+    { key: 'value', label: '短浮点值', jsonKey: 'value', type: 'number' },
     { key: 'qds', label: '品质字', type: 'number' },
     { key: 'qdsDesc', label: '品质描述', type: 'string' },
     { key: 'ov', label: '溢出', type: 'boolean', render: (v) => v ? '是' : '否' },

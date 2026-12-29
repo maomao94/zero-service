@@ -179,8 +179,8 @@
 | `ListTables` | 超表与列/标签结构 | 自定义 SQL 对象树 |
 | `DescribeTable` | 单张超表的列/标签、业务注释与 CREATE STABLE | SQL 管理器表详情 |
 | `GetStorageStats` | 数据库配置、磁盘占用、超表/子表总数 | 存储容量与配置概览 |
-| `ListStableStats` | 每张超表的列/标签数、子表数量与结构更新时间 | 超表明细 |
-| `GetStableDataMetrics` | 按需统计超表数据行数与首末时间（扫描数据块） | 超表数据量对比 |
+| `ListStableStats` | 每张超表的列/标签数、子表数量、结构更新时间与数据块占用/压缩统计 | 超表明细 |
+| `GetStableDataMetrics` | 按需统计超表数据行数与首末时间（扫描数据块） | 超表数据行数对比 |
 | `GetClusterStats` | 集群、DNode/MNode 与当前库 VGroup 状态 | 集群节点拓扑 |
 | `GetWriteStats` | 全部应用汇总的原始写入累计值、耗时 | 写入吞吐 |
 | `GetQueryStats` | 连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总 | 查询吞吐 |
@@ -598,7 +598,10 @@ LIMIT <page_size + 1>;
   `min_value` / `max_value` 用 `optional` 表达"是否限制该侧"，`0` 是合法边界；
   标度化/归一化是协议原始整数，区间按落库原始值比较，不含工程量系数；
   整型主值与浮点边界由 TDengine 直接按数值提升比较，不需要 CAST；
-- `bool_value`：单点遥信三态，不传表示全部，`true` 表示合/动作，`false` 表示分/未动作。
+- `bool_value`：单点遥信三态，不传表示全部，`true` 表示合/动作，`false` 表示分/未动作；
+- `double_point_values`：双点遥信双点状态多选，空表示全部，取值 `0` 中间/不确定、`1` 开、`2` 合、`3` 不确定。
+
+`range`、`bool_value`、`double_point_values` 三者互斥，同时传多个返回参数错误；类型与过滤字段不匹配、双点状态越界也返回参数错误。
 
 `body_raw` 与其他普通列一样始终返回；它是原始报文，也是 `qdsDesc`/`qdpDesc`/`nva` 等展示型派生字段的来源。
 值列与品质列按超表不同：`iec_integrated_totals` 使用 `counter_reading`、`is_invalid` 与内部品质位，
@@ -1041,12 +1044,12 @@ INTERVAL(1n);
 
 - `ListTables`：只返回超表名、业务注释、主值列、列数/标签数，供 SQL 管理器对象树首屏使用；`keyword` 可模糊匹配超表名、列名、标签名与业务注释。数据来自代码内置超表定义（`rawpoint.Schemas`），**不查询数据库**，不代表库内实时表清单。
 - `DescribeTable`：按 `stable` 返回列/标签定义、业务注释、主值列与 TDengine `CREATE STABLE` 原文；用于表详情与字段说明。结构与 `ListTables` 同源（代码内置定义），仅 `CREATE STABLE` 从 TDengine 元数据读取。
-- `GetStorageStats`：只返回数据库配置概览（状态、版本、保留周期、副本数、VGroup 数等）、超表总数、子表总数（直接取 `ins_databases.ntables`）与磁盘占用（data/wal/table_meta/cache/ss/raw）；不枚举超表明细、不扫描子表数据。
-- `ListStableStats`：返回每张超表的列/标签数、子表数量与结构更新时间，按超表名升序；`stable` 可选精确过滤，`stable_count` 始终是数据库真实超表总数。超表数量受 schema 约束（当前约十余张），接口不提供分页。数据来自库内 `information_schema` 实时元数据，包含未在代码内置超表定义中注册的遗留表（`comment` 为空）；列/标签数取自数据库实际定义，可与 `ListTables` 的代码定义做漂移对照。它与 `ListTables`（静态代码定义目录）业务不同，不应互相替代。
+- `GetStorageStats`：只返回数据库配置概览（状态、版本、保留周期、副本数、VGroup 数等）、超表总数、子表总数（直接取 `ins_databases.ntables`）与磁盘占用（data/wal/table_meta/cache/ss/raw）；不枚举超表明细、不扫描子表数据。`ins_disk_usage` 各占用列原始单位为 KB，接口统一乘以 1024 转为字节：`data1+data2+data3` 为数据文件，`wal_size` 为 WAL，`table_meta` 为元数据，`cache_rdb` 为 last/last_row 缓存，`ss` 为共享存储，`raw_data` 为 TDengine 预估的压缩前原始数据大小（不含 memtable）；`total_bytes` 为 data+wal+table_meta+cache+ss 合计，不叠加 `raw_data`。
+- `ListStableStats`：返回每张超表的列/标签数、子表数量、结构更新时间与数据块占用/压缩统计，按超表名升序；`stables` 可选精确过滤（超表名数组，空表示全部），`stable_count` 始终是数据库真实超表总数。超表数量受 schema 约束（当前约十余张），接口不提供分页。元数据来自 `ins_stables` + `ins_tables`，包含未在代码内置超表定义中注册的遗留表（`comment` 为空）；列/标签数取自数据库实际定义，可与 `ListTables` 的代码定义做漂移对照。数据块占用与压缩统计来自 `ins_table_fixed_distributed`（按 `db_name` + `table_name` 逐张超表查询 `SELECT *` 汇总，仅含压缩后 data 文件数据块，不含 WAL、元数据、缓存与 STT）；其中 `compression_ratio` 为百分比数值（0~100，例如 0.4915 表示压缩后占未压缩估算值的 0.4915%，前端直接展示为百分比），`raw_data_size_bytes` 按 `data_size_bytes × 100 ÷ compression_ratio` 反推未压缩估算大小（含 `body_raw VARCHAR(8192)` 等声明列宽的估算口径），与整库 `ins_disk_usage.raw_data` 基本对应。包括 `data_size_bytes`、`raw_data_size_bytes`、`compression_ratio`、`total_blocks`、`average_block_size_bytes`、`block_rows`、`avg_rows_per_block`、`in_mem_rows`、`stt_rows`、`total_filesets`、`total_vgroups`。接口与 `ListTables`（静态代码定义目录）业务不同，不应互相替代。
   - **子表数量来源**：TDengine 3.4.4.2 的 `ins_stables` 没有按超表缓存的子表数字段，`ins_databases.ntables` 只有整库子表总数，因此每张超表的子表数只能对 `information_schema.ins_tables` 按 `db_name + stable_name` 聚合 `COUNT(*)` 获取；接口用一次 `GROUP BY` 查询取全部超表计数，避免逐表重复扫描，也不通过 `SHOW TABLES` 枚举明细。
-- `GetStableDataMetrics`：按需统计超表数据行数、首末时间（`COUNT(*)` / `FIRST(ts)` / `LAST(ts)`，会逐子表扫描数据块），`stable` 可选精确过滤。
-  - `metrics_timeout_ms` 默认 25000、最大 25000，需小于服务端 `Timeout`（当前配置 `Timeout: 30000`）；超时的超表返回 `metrics_status=TIMEOUT`，不影响其他超表。
-  - 任一超表数据指标超时或失败时 `partial=true`；前端仅在开启「统计数据量」或点击行内「统计」时调用该接口。
+- `GetStableDataMetrics`：按需统计超表数据行数、首末时间（`COUNT(*)` / `FIRST(ts)` / `LAST(ts)`，会逐子表扫描数据块），`stables` 可选精确过滤（超表名数组，空表示全部超表）。
+  - 单表超时固定为服务端默认值 25000ms，小于服务端 `Timeout`（当前配置 `Timeout: 30000`）；超时的超表返回 `metrics_status=TIMEOUT`，不影响其他超表；接口不再接收 `metrics_timeout_ms`。
+  - 任一超表数据指标超时或失败时 `partial=true`；前端在超表统计表格点击「查询数据量」时传入当前页超表集合，或点击行内「统计」传入单张超表触发。
 
 运行态指标按场景拆分为以下独立接口，全部基于 TDengine 内置 `performance_schema` / `information_schema`，不依赖 taosKeeper 或 `log` 监控库；前端按页面场景选择调用，避免把拓扑、吞吐和明细数据耦合成一个大接口：
 

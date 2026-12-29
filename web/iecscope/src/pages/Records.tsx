@@ -59,9 +59,11 @@ interface TabData {
   startTime: dayjs.Dayjs
   endTime: dayjs.Dayjs
   desc: boolean
-  // 主值过滤：boolMatch 仅单点遥信；rangeMin/rangeMax 仅数值型点位。
+  // 主值过滤：boolMatch 仅单点遥信，doublePointValues 仅双点遥信；
+  // rangeMin/rangeMax 仅数值型点位。
   // 下限/上限各自可选（空值=不限制），比较符由下拉选择（≥ / >、≤ / <）。
   boolMatch: BoolMatch
+  doublePointValues: number[]
   rangeMin: number | null
   rangeMinExclusive: boolean
   rangeMax: number | null
@@ -118,6 +120,10 @@ function buildValueFilter(data: TabData): ValueFilter | undefined {
   if (data.pointType === PointType.SINGLE_POINT) {
     if (data.boolMatch === 'all') return undefined
     return { boolValue: data.boolMatch === 'yes' }
+  }
+  if (data.pointType === PointType.DOUBLE_POINT) {
+    if (data.doublePointValues.length === 0) return undefined
+    return { doublePointValues: data.doublePointValues }
   }
   if (data.pointType === undefined || !RANGE_POINT_TYPES.has(data.pointType)) {
     return undefined
@@ -226,6 +232,7 @@ export function RecordsPage(props: Props) {
       endTime: dayjs().endOf('day'),
       desc: true,
       boolMatch: 'all',
+      doublePointValues: [],
       rangeMin: null,
       rangeMinExclusive: false,
       rangeMax: null,
@@ -237,7 +244,7 @@ export function RecordsPage(props: Props) {
   // 生成唯一 Tab ID
   const generateTabId = () => `tab_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 
-  // 添加新 tab：数据类型由用户在 Tab 内选择，必选后才能查询。
+  // 添加新 tab：点位类型由用户在 Tab 内选择，必选后才能查询。
   const addTab = () => {
     const tabId = generateTabId()
     const newTab: TabInfo = {
@@ -279,7 +286,7 @@ export function RecordsPage(props: Props) {
     const data = tabData.get(tabId)
     if (!data) return
     if (data.pointType === undefined) {
-      message.error('请先选择数据类型')
+      message.error('请先选择点位类型')
       return
     }
     // 时间范围必填且必须递增，否则后端只会返回空结果。
@@ -307,12 +314,13 @@ export function RecordsPage(props: Props) {
     patchFilter(tabId, { pageSize: size })
   }
 
-  // 切换数据类型：已选点位和主值过滤都按旧类型产生，草稿里必须一起清空。
+  // 切换点位类型：已选点位和主值过滤都按旧类型产生，草稿里必须一起清空。
   const changePointType = (tabId: string, pointType: number | undefined) => {
     patchFilter(tabId, {
       pointType: pointType as PointType | undefined,
       pointIds: [],
       boolMatch: 'all',
+      doublePointValues: [],
       rangeMin: null,
       rangeMinExclusive: false,
       rangeMax: null,
@@ -543,6 +551,7 @@ export function RecordsPage(props: Props) {
     const { columns, totalWidth } = withResizableColumns(generateColumns(columnType))
     const supportsRange = data.pointType !== undefined && RANGE_POINT_TYPES.has(data.pointType)
     const isSinglePoint = data.pointType === PointType.SINGLE_POINT
+    const isDoublePoint = data.pointType === PointType.DOUBLE_POINT
     const rangeError = supportsRange ? rangeFilterError(data) : undefined
     const pointDeviceIds = data.onlyUnboundDevice ? [UNASSIGNED_CODE] : data.deviceIds
 
@@ -552,6 +561,16 @@ export function RecordsPage(props: Props) {
         <Card size="small" style={{ marginBottom: 16 }}>
           <div className="filter-stack">
             <Row gutter={[16, 16]} align="bottom">
+              <Col {...FILTER_COL}>
+                <FilterField label="点位类型" required>
+                  <PointTypeSelect
+                    value={data.pointType}
+                    onChange={(value) => changePointType(tabId, value)}
+                    placeholder="先选择点位类型"
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
               <Col {...FILTER_COL}>
                 <FilterField label="场站">
                   <StationSelect
@@ -606,16 +625,6 @@ export function RecordsPage(props: Props) {
                   />
                 </FilterField>
               </Col>
-              <Col {...FILTER_COL}>
-                <FilterField label="数据类型" required>
-                  <PointTypeSelect
-                    value={data.pointType}
-                    onChange={(value) => changePointType(tabId, value)}
-                    placeholder="先选择数据类型"
-                    style={{ width: '100%' }}
-                  />
-                </FilterField>
-              </Col>
               <Col {...FILTER_COL_WIDE}>
                 <FilterField label="点位" hint="最多 200 个；不选则查该类型全部">
                   <PointSelect
@@ -632,7 +641,7 @@ export function RecordsPage(props: Props) {
                       const list = Array.isArray(val) ? val : val ? [val] : []
                       patchFilter(tabId, { pointIds: list.slice(0, MAX_POINT_IDS) })
                     }}
-                    placeholder={data.pointType === undefined ? '先选择数据类型' : '不选则查询该类型全部点位'}
+                    placeholder={data.pointType === undefined ? '先选择点位类型' : '不选则查询该类型全部点位'}
                     style={{ width: '100%' }}
                     disabled={!data.stationId || data.pointType === undefined}
                   />
@@ -710,6 +719,26 @@ export function RecordsPage(props: Props) {
                   </FilterField>
                 </Col>
               )}
+              {isDoublePoint && (
+                <Col {...FILTER_COL}>
+                  <FilterField label="主值">
+                    <Select
+                      mode="multiple"
+                      allowClear
+                      value={data.doublePointValues}
+                      onChange={(values) => patchFilter(tabId, { doublePointValues: values })}
+                      style={{ width: '100%' }}
+                      placeholder="全部双点状态"
+                      options={[
+                        { label: '中间/不确定（0）', value: 0 },
+                        { label: '开（1）', value: 1 },
+                        { label: '合（2）', value: 2 },
+                        { label: '不确定（3）', value: 3 },
+                      ]}
+                    />
+                  </FilterField>
+                </Col>
+              )}
               <Col {...FILTER_COL_FULL}>
                 <TimeRangePicker
                   start={data.startTime}
@@ -719,7 +748,7 @@ export function RecordsPage(props: Props) {
               </Col>
               {supportsRange && (
                 <Col {...FILTER_COL_WIDE}>
-                  <FilterField label="主值条件" hint="按落库原始值，空值不限">
+                  <FilterField label="主值条件" hint="按落库原始值">
                     <Space wrap size={8}>
                       <Space.Compact>
                         <Select
@@ -814,7 +843,7 @@ export function RecordsPage(props: Props) {
             rowKey={(record, index) => `${record.pointId}-${record.ts}-${index}`}
             loading={pager.loading}
             pagination={false}
-            locale={{ emptyText: '选择数据类型并设置时间范围后查询' }}
+            locale={{ emptyText: '选择点位类型并设置时间范围后查询' }}
             scroll={{ x: totalWidth }}
             size="small"
           />
@@ -829,7 +858,7 @@ export function RecordsPage(props: Props) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-            每个 Tab 是一组独立查询条件：先选场站/链路/业务类型和数据类型，可指定多个点位或查询该类型下全部点位；支持主值三态/开闭区间筛选与时间游标分页。
+            每个 Tab 是一组独立查询条件：先选点位类型，再选场站/链路/业务类型，可指定多个点位或查询该类型下全部点位；支持主值三态/双点状态/开闭区间筛选与时间游标分页。
           </p>
         </div>
         <Button type="primary" ghost icon={<PlusOutlined />} onClick={addTab} style={{ flexShrink: 0 }}>
@@ -842,7 +871,7 @@ export function RecordsPage(props: Props) {
         <Card>
           <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-3)' }}>
             <p style={{ fontSize: 16, marginBottom: 8 }}>新增 Tab 开始查询</p>
-            <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件：场站 + 链路 + 业务类型 + 数据类型 + 点位集合 + 时间范围 + 主值过滤</p>
+            <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件：点位类型 + 场站 + 链路 + 业务类型 + 点位集合 + 时间范围 + 主值过滤</p>
           </div>
         </Card>
       ) : (

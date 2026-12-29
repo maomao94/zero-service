@@ -105,8 +105,8 @@ service IecScope {
   rpc DescribeTable(DescribeTableReq) returns (DescribeTableRes);
   // 时序库容量与配置概览：数据库配置、磁盘占用、超表总数与子表总数；不含逐表明细与数据量扫描。
   rpc GetStorageStats(GetStorageStatsReq) returns (GetStorageStatsRes);
-  // 超表明细：每张超表的列/标签数、子表数量与结构更新时间，支持按超表名精确过滤。
-  // 数据来自库内 information_schema 实时元数据，包含未在代码注册的遗留表（comment 为空）；
+  // 超表明细：每张超表的列/标签数、子表数量、结构更新时间与数据块存储统计，支持按超表名集合精确过滤。
+  // 元数据来自 ins_stables/ins_tables，数据块占用来自 ins_table_fixed_distributed；包含未在代码注册的遗留表（comment 为空）；
   // 列/标签数取自数据库实际定义，可用于与 ListTables 的代码定义做漂移对照。
   rpc ListStableStats(ListStableStatsReq) returns (ListStableStatsRes);
   // 超表数据指标：按需统计数据行数与首末时间；COUNT(*)/FIRST/LAST 会扫描数据块，需由前端按场景触发。
@@ -990,13 +990,17 @@ message ValueRange {
   bool max_exclusive = 4 [json_name = "maxExclusive"];
 }
 
-// ValueFilter 主值过滤条件，为空表示不过滤。
+// ValueFilter 主值过滤条件，为空表示不过滤；range / bool_value /
+// double_point_values 三者互斥，只能传一个。
 message ValueFilter {
   // 数值区间，仅数值型点位；对不支持的主值类型传 range 返回参数错误。
   ValueRange range = 1 [json_name = "range"];
   // 布尔主值三态筛选，仅单点遥信：不传（null）= 全部，true = 是/合/动作，
   // false = 否/分/未动作。三态必须依赖字段是否出现，不能用 false 当作"不过滤"。
   optional bool bool_value = 2 [json_name = "boolValue"];
+  // 双点遥信双点状态多选筛选，仅双点遥信：空 = 全部，取值 0 = 中间/不确定，
+  // 1 = 开，2 = 合，3 = 不确定；用于非双点遥信或出现越界值返回参数错误。
+  repeated uint32 double_point_values = 3 [json_name = "doublePointValues"];
 }
 
 // QueryRecordsReq 原始记录查询请求。
@@ -1910,34 +1914,29 @@ message GetStorageStatsRes {
 
 // ListStableStatsReq 超表明细请求。
 message ListStableStatsReq {
-  // 可选精确超表过滤，例如 iec_measured_value_float；空表示全部超表。
-  string stable = 1 [json_name = "stable"];
+  // 可选超表名集合，按超表名精确匹配；空表示全部超表。
+  repeated string stables = 1 [json_name = "stables"];
 }
 
 // ListStableStatsRes 超表明细响应。
 //
-// 数据来自库内 information_schema 实时元数据（ins_stables + ins_tables 聚合），超表清单以数据库为准，
-// 包含未在代码内置超表定义中注册的遗留表（comment 为空）；与 ListTables（静态代码定义目录）业务不同，不应互相替代。
-// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stable 过滤后的结果。
+// 元数据来自库内 information_schema（ins_stables + ins_tables 聚合），
+// 数据块占用与压缩统计来自 ins_table_fixed_distributed（按 db_name + table_name 逐张超表查询）；
+// 超表清单以数据库为准，包含未在代码内置超表定义中注册的遗留表（comment 为空）；
+// 与 ListTables（静态代码定义目录）业务不同，不应互相替代。
+// 超表数量受数据库 schema 约束（当前约十余张），列表不提供分页，一次返回全部或 stables 过滤后的结果。
 message ListStableStatsRes {
-  // 超表明细，按超表名升序；stable 过滤只影响 items，不影响 stable_count。
+  // 超表明细，按超表名升序；stables 过滤只影响 items，不影响 stable_count。
   repeated StableStats items = 1 [json_name = "items"];
-  // 当前数据库真实超表总数（不随 stable 过滤变化）。
+  // 当前数据库真实超表总数（不随 stables 过滤变化）。
   int64 stable_count = 2 [json_name = "stableCount"];
 }
 
 // GetStableDataMetricsReq 超表数据指标请求。
 message GetStableDataMetricsReq {
-  // 可选精确超表过滤，例如 iec_measured_value_float；空表示统计全部超表。
-  string stable = 1 [json_name = "stable"];
-  // 单张超表数据指标的超时，毫秒，默认 25000，最大 25000。
-  // 需小于服务端总体 Timeout（当前配置 30s）；超时的超表返回
-  // DATA_METRICS_STATUS_TIMEOUT，不影响其他超表与整体响应。
-  //
-  // COUNT(*) / FIRST(ts) / LAST(ts) 需要逐个子表扫描数据块，耗时与子表数量、
-  // 留存数据量正相关：实测 1 万子表、1400 万行约 4 秒，且会随数据增长继续变慢。
-  // 前端建议在用户点击「统计数据量」或行内「统计」时调用，或只对单张超表开启。
-  int32 metrics_timeout_ms = 2 [json_name = "metricsTimeoutMs"];
+  // 可选超表名集合，按超表名精确匹配；空表示统计全部超表。
+  // 前端按当前页超表集合传入，避免一次扫描全部超表数据块。
+  repeated string stables = 1 [json_name = "stables"];
 }
 
 // GetStableDataMetricsRes 超表数据指标响应。
@@ -1978,23 +1977,23 @@ message StorageDatabase {
   int32 wal_level = 13 [json_name = "walLevel"];
   // 是否单列模式建库。
   bool single_stable = 14 [json_name = "singleStable"];
-  // 原始数据占用字节数（ins_disk_usage.raw_data 汇总，压缩前的逻辑数据量）。
+  // 预估原始数据字节数（ins_disk_usage.raw_data 汇总，单位 KB 转字节；不含 memtable）。
   int64 raw_data_bytes = 15 [json_name = "rawDataBytes"];
-  // TSDB 数据文件占用字节数（data1+data2+data3 汇总）。
+  // 数据文件占用字节数（ins_disk_usage.data1+data2+data3 汇总，单位 KB 转字节）。
   int64 data_bytes = 16 [json_name = "dataBytes"];
-  // WAL 占用字节数。
+  // WAL 文件占用字节数（ins_disk_usage.wal_size 汇总，单位 KB 转字节）。
   int64 wal_bytes = 17 [json_name = "walBytes"];
-  // 表元数据占用字节数。
+  // 表元数据文件占用字节数（ins_disk_usage.table_meta 汇总，单位 KB 转字节）。
   int64 table_meta_bytes = 18 [json_name = "tableMetaBytes"];
-  // 缓存占用字节数。
+  // last/last_row 缓存文件占用字节数（ins_disk_usage.cache_rdb 汇总，单位 KB 转字节）。
   int64 cache_bytes = 19 [json_name = "cacheBytes"];
-  // 预计算/流计算存储占用字节数（ins_disk_usage.ss）。
+  // 共享存储占用字节数（ins_disk_usage.ss 汇总，单位 KB 转字节）。
   int64 ss_bytes = 20 [json_name = "ssBytes"];
-  // 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含压缩前的 raw_data）。
+  // 数据库磁盘合计字节数（data + wal + table_meta + cache + ss，不含原始数据估算 raw_data）。
   int64 total_bytes = 21 [json_name = "totalBytes"];
 }
 
-// StableStats 单张超表的元数据统计（不扫描数据块）。
+// StableStats 单张超表的元数据与数据块存储统计。
 message StableStats {
   // 超表名，例如 iec_single_point。
   string stable = 1 [json_name = "stable"];
@@ -2011,6 +2010,30 @@ message StableStats {
   string last_update = 5 [json_name = "lastUpdate"];
   // 超表业务说明，与超表目录 list_tables 的注释保持一致。
   string comment = 6 [json_name = "comment"];
+  // 压缩后数据块占用字节数（ins_table_fixed_distributed.total_size；不含 WAL、元数据、缓存与 STT）。
+  int64 data_size_bytes = 7 [json_name = "dataSizeBytes"];
+  // 未压缩数据估算字节数（按 data 文件压缩后数据块大小 × 100 ÷ compression_ratio 反推；
+  // 无数据或压缩率为 0 时为 0）。
+  int64 raw_data_size_bytes = 8 [json_name = "rawDataSizeBytes"];
+  // 压缩后数据块大小占未压缩估算值的百分比数值（0~100，TDengine
+  // ins_table_fixed_distributed.compression_ratio，例如 0.4915 表示 0.4915%；0 表示无数据）。
+  double compression_ratio = 9 [json_name = "compressionRatio"];
+  // 数据块总数（total_blocks）。
+  int64 total_blocks = 10 [json_name = "totalBlocks"];
+  // 平均每个数据块字节数（average_size）。
+  int64 average_block_size_bytes = 11 [json_name = "averageBlockSizeBytes"];
+  // data 文件中数据块的总行数估算（block_rows，非精确 COUNT(*)）。
+  int64 block_rows = 12 [json_name = "blockRows"];
+  // 平均每个数据块行数（avg_rows）。
+  double avg_rows_per_block = 13 [json_name = "avgRowsPerBlock"];
+  // 当前仍在内存中未落盘的行数（in_mem_rows）。
+  int64 in_mem_rows = 14 [json_name = "inMemRows"];
+  // STT 文件中的行数（stt_rows）。
+  int64 stt_rows = 15 [json_name = "sttRows"];
+  // 数据文件集数量（total_filesets）。
+  int64 total_filesets = 16 [json_name = "totalFilesets"];
+  // 涉及的数据 VGroup 数量（total_vgroups）。
+  int32 total_vgroups = 17 [json_name = "totalVgroups"];
 }
 
 // StableDataMetrics 单张超表的数据指标（需要扫描数据块，耗时随数据量增长）。
@@ -2023,7 +2046,7 @@ message StableDataMetrics {
   string first_ts = 3 [json_name = "firstTs"];
   // 最新数据时间，yyyy-MM-dd HH:mm:ss（LAST(ts)）；空表示无数据或未统计。
   string last_ts = 4 [json_name = "lastTs"];
-  // 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过 metrics_timeout_ms 被中断），4 ERROR（执行失败，原因见 metrics_error）。
+  // 数据指标计算状态原始编号：0 未指定，1 SKIPPED（未请求计算，行数与首末时间为零值），2 OK（计算成功），3 TIMEOUT（超过服务端单表 25s 超时被中断），4 ERROR（执行失败，原因见 metrics_error）。
   int32 metrics_status = 5 [json_name = "metricsStatus"];
   // 数据指标失败原因，metrics_status=4（ERROR）时有值。
   string metrics_error = 6 [json_name = "metricsError"];

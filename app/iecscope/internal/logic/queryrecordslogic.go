@@ -132,6 +132,9 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 		}
 		query = query.Where(goqu.L(fmt.Sprintf("%s = %s", info.valueColumn, literal)))
 	}
+	if len(valueFilter.eqDoublePoints) > 0 {
+		query = query.Where(goqu.C(info.valueColumn).In(valueFilter.eqDoublePoints))
+	}
 	if valueFilter.rangeCond != nil {
 		query = query.Where(valueFilter.rangeCond)
 	}
@@ -366,6 +369,8 @@ func recordKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
 type recordValueFilter struct {
 	// eqBool 布尔主值筛选，仅单点遥信。
 	eqBool *bool
+	// eqDoublePoints 双点状态多选筛选，仅双点遥信。
+	eqDoublePoints []uint32
 	// rangeCond 数值区间条件。
 	rangeCond goqu.Expression
 }
@@ -373,7 +378,7 @@ type recordValueFilter struct {
 // buildRecordValueFilter 校验并构造主值过滤条件。
 //
 // 只有数值型点位支持区间：遥信/比特串/保护事件的主值是状态或位串，做大小比较
-// 没有业务含义；布尔三态只对单点遥信开放。
+// 没有业务含义；布尔三态只对单点遥信开放，双点状态枚举只对双点遥信开放。
 func buildRecordValueFilter(info pointTypeInfo, filter *iecscope.ValueFilter) (recordValueFilter, error) {
 	var out recordValueFilter
 	if filter == nil {
@@ -381,14 +386,37 @@ func buildRecordValueFilter(info pointTypeInfo, filter *iecscope.ValueFilter) (r
 	}
 	valueRange := filter.GetRange()
 	hasBool := filter.BoolValue != nil
-	if hasBool && valueRange != nil {
-		return out, paramInvalid("valueFilter 的 boolValue 与 range 不能同时使用")
+	hasDoublePoints := len(filter.GetDoublePointValues()) > 0
+	filterCount := 0
+	if valueRange != nil {
+		filterCount++
+	}
+	if hasBool {
+		filterCount++
+	}
+	if hasDoublePoints {
+		filterCount++
+	}
+	if filterCount > 1 {
+		return out, paramInvalid("valueFilter 的 range、boolValue 与 doublePointValues 不能同时使用")
 	}
 	if hasBool {
 		if info.pointType != PointType_POINT_TYPE_SINGLE_POINT {
 			return out, paramInvalid("boolValue 仅单点遥信支持")
 		}
 		out.eqBool = filter.BoolValue
+		return out, nil
+	}
+	if hasDoublePoints {
+		if info.pointType != PointType_POINT_TYPE_DOUBLE_POINT {
+			return out, paramInvalid("doublePointValues 仅双点遥信支持")
+		}
+		for _, value := range filter.GetDoublePointValues() {
+			if value > 3 {
+				return out, paramInvalid("doublePointValues 取值范围为 0~3")
+			}
+		}
+		out.eqDoublePoints = filter.GetDoublePointValues()
 		return out, nil
 	}
 	if valueRange == nil {

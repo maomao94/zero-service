@@ -1,13 +1,28 @@
 import { useState } from 'react'
-import { Card, Tabs, Table, Button, Space, Modal, message, Tag, Badge, Tooltip, Checkbox } from 'antd'
-import { ThunderboltOutlined, CloseOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons'
+import { Card, Col, Row, Tabs, Table, Button, Space, Modal, message, Tag, Badge, Tooltip, Checkbox } from 'antd'
+import { ThunderboltOutlined, CloseOutlined, CopyOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { LatestItem, PointType } from '../types'
+import type { LatestItem } from '../types'
 import type { BodyFieldDef } from '../types'
-import { BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, CopyableText, EllipsisText, ColumnTitle, ResizableTitle, CursorPagination } from '../components'
+import { PointType, BODY_FIELDS, getBodyKey, getBodyFieldValue, pointTypeLabel, pointTypeColor } from '../types'
+import {
+  StationSelect,
+  LinkSelect,
+  DeviceSelect,
+  PointSelect,
+  BusinessTypeSelect,
+  PointTypeSelect,
+  CopyableText,
+  EllipsisText,
+  ColumnTitle,
+  ResizableTitle,
+  CursorPagination,
+  FilterField,
+  FILTER_COL,
+  FILTER_COL_WIDE,
+} from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { useResizableColumns } from '../hooks/useResizableColumns'
 import { useCotDict } from '../hooks/useCotDict'
@@ -18,15 +33,16 @@ import { copyText } from '../lib/clipboard'
 
 interface Props {
   settings: Settings
-  stationId: string
-  linkId: string
-  onStationChange: (value: string) => void
-  onLinkChange: (value: string) => void
   onError: (message: string) => void
 }
 
 interface TabData {
   pageSize: number
+  // 查询条件（每个 Tab 独立）
+  // 点位类型必选：后端按类型直接定位超表与主值列。
+  pointType?: PointType
+  stationId: string
+  linkIds: string[]
   // 过滤条件草稿
   pointIds: string[]
   deviceIds: string[]
@@ -49,11 +65,11 @@ interface LatestQuerySnapshot {
 
 interface TabInfo {
   id: string
-  pointType: PointType
   createTime: number
 }
 
 const DEFAULT_PAGE_SIZE = 50
+const MAX_POINT_IDS = 200
 const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 
 interface LatestTagMismatch {
@@ -101,8 +117,6 @@ export function LivePage(props: Props) {
   const [activeKey, setActiveKey] = useState<string>('')
   const [tabData, setTabData] = useState<Map<string, TabData>>(new Map())
   const [selected, setSelected] = useState<LatestItem | null>(null)
-  // 链路支持多选：一个场站通常对接多个从站，联动筛选点位与时序查询范围。
-  const [linkIds, setLinkIds] = useState<string[]>(() => (props.linkId ? [props.linkId] : []))
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
   const { asduLabel } = useAsduDict(props.settings, props.onError)
@@ -140,9 +154,12 @@ export function LivePage(props: Props) {
   })
 
   // 初始化 tab 数据
-  const initTabData = (_pointType: PointType): TabData => {
+  const initTabData = (): TabData => {
     return {
       pageSize: DEFAULT_PAGE_SIZE,
+      pointType: undefined,
+      stationId: '',
+      linkIds: [],
       pointIds: [],
       deviceIds: [],
       businessTypes: [],
@@ -153,20 +170,19 @@ export function LivePage(props: Props) {
   // 生成唯一 Tab ID
   const generateTabId = () => `tab_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
 
-  // 添加新 tab
-  const addTab = (pointType: PointType) => {
+  // 添加新 tab：点位类型由用户在 Tab 内选择，必选后才能查询。
+  const addTab = () => {
     const tabId = generateTabId()
     const newTab: TabInfo = {
       id: tabId,
-      pointType,
-      createTime: Date.now()
+      createTime: Date.now(),
     }
 
     setActiveTabs([...activeTabs, newTab])
     setActiveKey(tabId)
 
     const newData = new Map(tabData)
-    newData.set(tabId, initTabData(pointType))
+    newData.set(tabId, initTabData())
     setTabData(newData)
   }
 
@@ -193,17 +209,16 @@ export function LivePage(props: Props) {
   // 游标分页：第 0 页按当前条件生成新查询快照；翻页沿用上次快照与游标栈，
   // 表格只保留当前页数据，请求状态由 TanStack Query 管理。
   function runLatestQuery(tabId: string) {
-    const tabInfo = activeTabs.find(t => t.id === tabId)
     const data = tabData.get(tabId)
-    if (!tabInfo || !data) return
-    if (!props.stationId) {
-      message.warning('请先选择站点')
+    if (!data) return
+    if (data.pointType === undefined) {
+      message.error('请先选择点位类型')
       return
     }
     const snapshot: LatestQuerySnapshot = {
       scope: {
-        stationId: props.stationId || undefined,
-        linkIds: linkIds.length > 0 ? linkIds : undefined,
+        stationId: data.stationId || undefined,
+        linkIds: data.linkIds.length > 0 ? data.linkIds : undefined,
         pointIds: data.pointIds.length > 0 ? data.pointIds : undefined,
         deviceIds: data.onlyUnboundDevice
           ? [UNASSIGNED_CODE]
@@ -212,7 +227,7 @@ export function LivePage(props: Props) {
             : undefined,
         businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
       },
-      pointType: tabInfo.pointType,
+      pointType: data.pointType,
       pageSize: data.pageSize,
     }
     pagers.run(tabId, snapshot)
@@ -235,29 +250,6 @@ export function LivePage(props: Props) {
   // 切换分页大小
   const changePageSize = (tabId: string, size: number) => {
     patchFilter(tabId, { pageSize: size })
-  }
-
-  // 场站变化后链路、点位、设备均已失效：只清空筛选与游标，不自动查询。
-  const changeStation = (value: string) => {
-    props.onStationChange(value)
-    setLinkIds([])
-    activeTabs.forEach((tab) => pagers.reset(tab.id))
-    const nextMap = new Map(tabData)
-    for (const [id, tab] of tabData) {
-      nextMap.set(id, { ...tab, pointIds: [], deviceIds: [] })
-    }
-    setTabData(nextMap)
-  }
-
-  // 链路变化后点位失效：只清空各 Tab 点位与游标，不自动查询。
-  const changeLinks = (value: string[]) => {
-    setLinkIds(value)
-    activeTabs.forEach((tab) => pagers.reset(tab.id))
-    const nextMap = new Map(tabData)
-    for (const [id, tab] of tabData) {
-      nextMap.set(id, { ...tab, pointIds: [] })
-    }
-    setTabData(nextMap)
   }
 
   // 生成表格列
@@ -511,64 +503,149 @@ export function LivePage(props: Props) {
 
   // 渲染单个 tab 内容
   const renderTabContent = (tabId: string) => {
-    const tabInfo = activeTabs.find(t => t.id === tabId)
-    if (!tabInfo) return null
-
     const data = tabData.get(tabId)
     if (!data) return null
     const pager = pagers.getPager(tabId)
 
-    const pointType = tabInfo.pointType
-    const { columns, totalWidth } = withResizableColumns(generateColumns(pointType))
+    // 未选类型时按未知类型渲染空列集合，避免列定义访问空类型。
+    const columnType = data.pointType ?? PointType.UNKNOWN
+    const { columns, totalWidth } = withResizableColumns(generateColumns(columnType))
+    const pointDeviceIds = data.onlyUnboundDevice ? [UNASSIGNED_CODE] : data.deviceIds
 
     return (
       <div>
-        {/* 过滤条件 */}
+        {/* 查询条件：每个 Tab 独立维护自己的筛选草稿 */}
         <Card size="small" style={{ marginBottom: 16 }}>
-          <Space wrap>
-            <PointSelect
-              settings={props.settings}
-              stationId={props.stationId}
-              linkIds={linkIds}
-              pointTypes={[pointType]}
-              value={data.pointIds}
-              onChange={(val) => patchFilter(tabId, { pointIds: Array.isArray(val) ? val : (val ? [val] : []) })}
-              mode="multiple"
-              placeholder={`选择${pointTypeLabel(pointType)}点位（可多选）`}
-              style={{ width: 300 }}
-            />
-            <DeviceSelect
-              settings={props.settings}
-              stationId={props.stationId}
-              value={data.onlyUnboundDevice ? [] : data.deviceIds}
-              onChange={(val) => patchFilter(tabId, { deviceIds: Array.isArray(val) ? val : (val ? [val] : []) })}
-              mode="multiple"
-              placeholder="选择设备"
-              style={{ width: 250 }}
-              disabled={data.onlyUnboundDevice}
-            />
-            <Tooltip title="勾选后仅查询未绑定设备的点位；取消勾选可按设备筛选">
-              <Checkbox
-                checked={data.onlyUnboundDevice}
-                onChange={(e) => {
-                  const checked = e.target.checked
-                  patchFilter(tabId, {
-                    onlyUnboundDevice: checked,
-                    deviceIds: checked ? [] : data.deviceIds,
-                  })
-                }}
-              >
-                仅显示未绑定设备
-              </Checkbox>
-            </Tooltip>
-            <BusinessTypeSelect
-              settings={props.settings}
-              value={data.businessTypes}
-              onChange={(val) => patchFilter(tabId, { businessTypes: Array.isArray(val) ? val : (val ? [val] : []) })}
-              mode="multiple"
-              style={{ width: 200 }}
-            />
-          </Space>
+          <div className="filter-stack">
+            <Row gutter={[16, 16]} align="bottom">
+              <Col {...FILTER_COL}>
+                <FilterField label="点位类型" required>
+                  <PointTypeSelect
+                    value={data.pointType}
+                    onChange={(value) => patchFilter(tabId, { pointType: value as PointType | undefined, pointIds: [] })}
+                    placeholder="先选择点位类型"
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL}>
+                <FilterField label="场站">
+                  <StationSelect
+                    settings={props.settings}
+                    value={data.stationId}
+                    onChange={(val) => patchFilter(tabId, {
+                      stationId: Array.isArray(val) ? val[0] || '' : val || '',
+                      linkIds: [],
+                      deviceIds: [],
+                      pointIds: [],
+                    })}
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL}>
+                <FilterField label="链路">
+                  <LinkSelect
+                    settings={props.settings}
+                    stationId={data.stationId}
+                    value={data.linkIds}
+                    mode="multiple"
+                    placeholder="选择链路（可多选）"
+                    onChange={(val) => patchFilter(tabId, {
+                      linkIds: Array.isArray(val) ? val : val ? [val] : [],
+                      pointIds: [],
+                    })}
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL}>
+                <FilterField label="业务类型">
+                  <BusinessTypeSelect
+                    settings={props.settings}
+                    value={data.businessTypes}
+                    onChange={(val) => patchFilter(tabId, {
+                      businessTypes: Array.isArray(val) ? val : val ? [val] : [],
+                      pointIds: [],
+                    })}
+                    mode="multiple"
+                    placeholder="按业务类型筛选点位"
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL_WIDE}>
+                <FilterField label="点位" hint={`最多 ${MAX_POINT_IDS} 个；不选则查该类型全部`}>
+                  <PointSelect
+                    settings={props.settings}
+                    stationId={data.stationId}
+                    linkIds={data.linkIds}
+                    deviceIds={pointDeviceIds.length > 0 ? pointDeviceIds : undefined}
+                    pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
+                    value={data.pointIds}
+                    onChange={(val) => {
+                      const list = Array.isArray(val) ? val : val ? [val] : []
+                      patchFilter(tabId, { pointIds: list.slice(0, MAX_POINT_IDS) })
+                    }}
+                    mode="multiple"
+                    maxCount={MAX_POINT_IDS}
+                    placeholder={
+                      data.pointType === undefined
+                        ? '先选择点位类型'
+                        : !data.stationId
+                          ? '先选择场站'
+                          : '不选则查询该类型全部点位'
+                    }
+                    disabled={!data.stationId || data.pointType === undefined}
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL_WIDE}>
+                <FilterField
+                  label="设备"
+                  hint={
+                    <Tooltip title="勾选后仅查询未绑定设备的点位；取消勾选可按设备筛选">
+                      <Checkbox
+                        checked={data.onlyUnboundDevice}
+                        onChange={(e) => {
+                          const checked = e.target.checked
+                          patchFilter(tabId, {
+                            onlyUnboundDevice: checked,
+                            deviceIds: checked ? [] : data.deviceIds,
+                            pointIds: [],
+                          })
+                        }}
+                      >
+                        仅显示未绑定设备
+                      </Checkbox>
+                    </Tooltip>
+                  }
+                >
+                  <DeviceSelect
+                    settings={props.settings}
+                    stationId={data.stationId}
+                    linkIds={data.linkIds}
+                    value={data.onlyUnboundDevice ? [] : data.deviceIds}
+                    onChange={(val) => patchFilter(tabId, {
+                      deviceIds: Array.isArray(val) ? val : val ? [val] : [],
+                      pointIds: [],
+                    })}
+                    mode="multiple"
+                    placeholder="选择设备（可多选）"
+                    style={{ width: '100%' }}
+                    allowClear
+                    disabled={data.onlyUnboundDevice || !data.stationId}
+                  />
+                </FilterField>
+              </Col>
+            </Row>
+            {data.pointType !== undefined && data.pointIds.length === 0 && (
+              <span style={{ color: 'var(--text-3)', fontSize: 13 }}>
+                未选择点位：将按当前场站/链路/业务类型过滤后查询该类型的全部点位。
+              </span>
+            )}
+          </div>
         </Card>
 
         {/* 操作栏 */}
@@ -579,7 +656,7 @@ export function LivePage(props: Props) {
               icon={<ThunderboltOutlined />}
               onClick={() => runLatestQuery(tabId)}
               loading={pager.loading}
-              disabled={!props.stationId}
+              disabled={data.pointType === undefined}
             >
               刷新快照
             </Button>
@@ -609,7 +686,7 @@ export function LivePage(props: Props) {
             }}
             loading={pager.loading}
             pagination={false}
-            locale={{ emptyText: '选择站点后点击刷新快照' }}
+            locale={{ emptyText: '选择点位类型并设置筛选条件后点击刷新快照' }}
             scroll={{ x: totalWidth }}
             size="small"
           />
@@ -620,50 +697,24 @@ export function LivePage(props: Props) {
 
   return (
     <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>实时快照</h1>
-        <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          按数据类型查询最新记录，支持多 Tab 对比查看
-        </p>
+      <div style={{ marginBottom: 24, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>实时快照</h1>
+          <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
+            每个 Tab 是一组独立查询条件：先选点位类型，再选场站/链路/业务类型，可指定多个点位或查询该类型下全部点位；支持多 Tab 对比查看与游标分页。
+          </p>
+        </div>
+        <Button type="primary" ghost icon={<PlusOutlined />} onClick={addTab} style={{ flexShrink: 0 }}>
+          新增 Tab
+        </Button>
       </div>
-
-      {/* 顶部过滤栏 */}
-      <Card style={{ marginBottom: 16 }}>
-        <Space wrap>
-          <StationSelect
-            settings={props.settings}
-            value={props.stationId}
-            onChange={(val) => {
-              changeStation(Array.isArray(val) ? val[0] || '' : val || '')
-            }}
-            style={{ width: 200 }}
-          />
-          <LinkSelect
-            settings={props.settings}
-            stationId={props.stationId}
-            value={linkIds}
-            mode="multiple"
-            placeholder="选择链路（可多选）"
-            onChange={(val) => {
-              changeLinks(Array.isArray(val) ? val : val ? [val] : [])
-            }}
-            style={{ width: 400 }}
-          />
-          <PointTypeSelect
-            key={activeTabs.length}
-            placeholder="选择数据类型添加 Tab"
-            style={{ width: 320 }}
-            onChange={(value) => addTab(value as PointType)}
-          />
-        </Space>
-      </Card>
 
       {/* 多 Tab 展示 */}
       {activeTabs.length === 0 ? (
         <Card>
           <div style={{ textAlign: 'center', padding: '60px 0', color: 'var(--text-3)' }}>
-            <p style={{ fontSize: 16, marginBottom: 8 }}>选择站点和数据类型开始查询</p>
-            <p style={{ fontSize: 14 }}>支持同时打开多个数据类型进行对比</p>
+            <p style={{ fontSize: 16, marginBottom: 8 }}>新增 Tab 开始查询</p>
+            <p style={{ fontSize: 14 }}>每个 Tab 是一组独立查询条件：点位类型 + 场站 + 链路 + 业务类型 + 点位集合 + 设备过滤</p>
           </div>
         </Card>
       ) : (
@@ -675,11 +726,13 @@ export function LivePage(props: Props) {
           items={activeTabs.map(tabInfo => {
             const data = tabData.get(tabInfo.id)
             const pager = pagers.getPager(tabInfo.id)
-            const baseLabel = pointTypeLabel(tabInfo.pointType)
-            const color = pointTypeColor(tabInfo.pointType)
+            const pointType = data?.pointType
+            const known = pointType !== undefined
+            const baseLabel = known ? pointTypeLabel(pointType) : '待选类型'
+            const color = known ? pointTypeColor(pointType) : 'var(--text-3)'
 
             // 计算同类型 Tab 序号
-            const sameTypeTabs = activeTabs.filter(t => t.pointType === tabInfo.pointType)
+            const sameTypeTabs = activeTabs.filter(t => tabData.get(t.id)?.pointType === pointType)
             const index = sameTypeTabs.findIndex(t => t.id === tabInfo.id)
             const label = sameTypeTabs.length > 1 ? `${baseLabel} #${index + 1}` : baseLabel
 

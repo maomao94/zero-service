@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import {
@@ -90,6 +90,17 @@ interface StableStats {
   tagCount: number
   tableCount: number
   lastUpdate: string
+  dataSizeBytes?: number
+  rawDataSizeBytes?: number
+  compressionRatio?: number
+  totalBlocks?: number
+  averageBlockSizeBytes?: number
+  blockRows?: number
+  avgRowsPerBlock?: number
+  inMemRows?: number
+  sttRows?: number
+  totalFilesets?: number
+  totalVgroups?: number
 }
 
 interface ListStableStatsRes {
@@ -400,7 +411,8 @@ function formatBytes(value: number | string | undefined): string {
     size /= 1024
     unit++
   }
-  return `${unit === 0 ? size : size.toFixed(1)} ${units[unit]}`
+  // 字节级不保留长小数（速率差分结果会产生多位小数），KB 及以上保留 1 位小数。
+  return `${unit === 0 ? Math.round(size) : size.toFixed(1)} ${units[unit]}`
 }
 
 function formatInt(value: number | string | undefined): string {
@@ -439,9 +451,13 @@ function parseServerTime(value: string | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+function formatByteRate(value: number | string | undefined): string {
+  return `${formatBytes(value)}/s`
+}
+
 function formatRateMetric(value: number | string | undefined, metric: RateMetricOption): string {
   const num = Number(value) || 0
-  if (metric.bytes) return `${formatBytes(num)}/s`
+  if (metric.bytes) return formatByteRate(num)
   return formatRate(num, metric.unit)
 }
 
@@ -669,36 +685,22 @@ function volumeRows(stables: StableStats[], metricsMap: Record<string, StableDat
   return rows.sort((a, b) => b.rowCount - a.rowCount)
 }
 
-// buildVolumeOption 超表数据量对比：横向柱状图，最大的一张单独高亮并标注数值。
+// 超表数据行数对比图的 grid 边距；自定义悬浮详情按同一坐标换算悬停行。
+const VOLUME_GRID = { left: 180, right: 96, top: 16, bottom: 28 }
+
+// buildVolumeOption 超表数据行数对比：横向柱状图，最大的一张单独高亮并标注数值。
 function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption {
   // 横向柱状图自下而上绘制，反转后行数最多的超表落在顶部。
   const ordered = [...rows].reverse()
   return {
     textStyle: { color: theme.text2 },
-    tooltip: {
-      trigger: 'axis',
-      axisPointer: { type: 'shadow' },
-      backgroundColor: theme.tooltipBg,
-      borderColor: theme.tooltipBorder,
-      textStyle: { color: theme.tooltipText },
-      formatter: (params: any) => {
-        const index = Array.isArray(params) ? params[0]?.dataIndex ?? 0 : 0
-        const item = ordered[index]
-        if (!item) return ''
-        return [
-          `<b>${item.stable}</b>`,
-          item.comment || '无描述',
-          `数据行数：${formatInt(item.rowCount)}`,
-          `子表数：${formatInt(item.tableCount)}`,
-          `时间范围：${item.firstTs || '-'} ~ ${item.lastTs || '-'}`,
-        ].join('<br/>')
-      },
-    },
-    grid: { left: 180, right: 96, top: 16, bottom: 28 },
+    // 使用页面内独立悬浮卡片展示详情，避免 ECharts 原生 tooltip 跟随鼠标移动后难以移入。
+    tooltip: { show: false },
+    grid: { ...VOLUME_GRID },
     xAxis: {
       type: 'value',
       axisLine: { lineStyle: { color: theme.axisLine } },
-      axisLabel: { color: theme.text3, formatter: (value: number) => formatCount(value) },
+      axisLabel: { color: theme.text3, formatter: (value: number) => `${formatCount(value)} 行` },
       splitLine: { lineStyle: { color: theme.splitLine } },
     },
     yAxis: {
@@ -724,7 +726,7 @@ function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption 
           position: 'right',
           fontSize: 11,
           color: theme.text2,
-          formatter: (params: any) => formatCount(params.value),
+          formatter: (params: any) => `${formatCount(params.value)} 行`,
         },
       },
     ],
@@ -734,15 +736,18 @@ function buildVolumeOption(rows: VolumeRow[], theme: ChartTheme): EChartsOption 
 export function StoragePage(props: Props) {
   const chartTheme = useChartTheme()
   const [loading, setLoading] = useState(false)
-  const [withMetrics, setWithMetrics] = useState(false)
   const [data, setData] = useState<StorageStatsRes>({})
   const [stables, setStables] = useState<StableStats[]>([])
   const [stableCount, setStableCount] = useState(0)
+  const [stablePage, setStablePage] = useState(1)
+  const [stablePageSize, setStablePageSize] = useState(10)
   const [metricsMap, setMetricsMap] = useState<Record<string, StableDataMetrics>>({})
+  const [pageMetricsLoading, setPageMetricsLoading] = useState(false)
   const [loadedAt, setLoadedAt] = useState('')
   const [rowLoading, setRowLoading] = useState<Record<string, boolean>>({})
   const [clearTarget, setClearTarget] = useState<StableStats | null>(null)
   const [clearing, setClearing] = useState(false)
+  const [volumeTip, setVolumeTip] = useState<{ item: VolumeRow; left: number; top: number } | null>(null)
 
   const [clusterData, setClusterData] = useState<GetClusterStatsRes>({})
   const [clusterLoading, setClusterLoading] = useState(false)
@@ -764,6 +769,8 @@ export function StoragePage(props: Props) {
   const runtimeInFlightRef = useRef(false)
   const rateZoomRef = useRef<RateZoom>({ ...DEFAULT_RATE_ZOOM })
   const [rateZoomTick, setRateZoomTick] = useState(0)
+  const volumeChartRef = useRef<HTMLDivElement | null>(null)
+  const volumeTipTimerRef = useRef<number | null>(null)
 
   const [runningPageSize, setRunningPageSize] = useState(DEFAULT_RUNNING_PAGE_SIZE)
 
@@ -810,8 +817,8 @@ export function StoragePage(props: Props) {
   const [appsError, setAppsError] = useState('')
   const [appsLoaded, setAppsLoaded] = useState(false)
 
-  // 存储场景：容量概览与超表明细分别独立接口并行加载；开启「统计数据量」时再按需调用数据指标接口。
-  async function load(includeMetrics = withMetrics) {
+  // 存储场景：容量概览与超表明细分别独立接口并行加载；数据指标由超表统计表格按当前页按钮触发。
+  async function load() {
     const seq = ++storageSeqRef.current
     setLoading(true)
     try {
@@ -823,20 +830,7 @@ export function StoragePage(props: Props) {
       setData(overviewRes)
       setStables(stableRes.items ?? [])
       setStableCount(Number(stableRes.stableCount) || 0)
-      if (includeMetrics) {
-        const metricsRes = await invoke<GetStableDataMetricsRes>(props.settings, 'iecscope.getStableDataMetrics', {})
-        if (seq !== storageSeqRef.current) return
-        const nextMap: Record<string, StableDataMetrics> = {}
-        for (const item of metricsRes.items ?? []) {
-          nextMap[item.stable] = item
-        }
-        setMetricsMap(nextMap)
-        if (metricsRes.partial) {
-          message.warning('部分超表数据量统计超时或失败，可点击对应行「统计」重试')
-        }
-      } else {
-        setMetricsMap({})
-      }
+      setMetricsMap({})
       setLoadedAt(new Date().toLocaleTimeString('zh-CN', { hour12: false }))
       props.onError('')
     } catch (error) {
@@ -959,12 +953,45 @@ export function StoragePage(props: Props) {
     }
   }
 
-  // 单表刷新数据量：只统计一行，避免为了看一张表触发全量扫描。
+  // 当前超表统计分页对应的超表名集合，用于按页触发数据指标统计。
+  function getCurrentPageStableNames() {
+    const totalPages = Math.max(1, Math.ceil(stables.length / stablePageSize))
+    const page = Math.min(stablePage, totalPages)
+    return stables.slice((page - 1) * stablePageSize, page * stablePageSize).map((item) => item.stable)
+  }
+
+  // 按当前页查询数据量：只统计当前表格页的超表，避免一次扫描全部超表数据块。
+  async function refreshPageMetrics() {
+    const names = getCurrentPageStableNames()
+    if (names.length === 0) return
+    setPageMetricsLoading(true)
+    try {
+      const res = await invoke<GetStableDataMetricsRes>(props.settings, 'iecscope.getStableDataMetrics', {
+        stables: names,
+      })
+      setMetricsMap((prev) => {
+        const next = { ...prev }
+        for (const item of res.items ?? []) {
+          next[item.stable] = item
+        }
+        return next
+      })
+      if (res.partial) {
+        message.warning('部分超表数据量统计超时或失败，可点击对应行「统计」重试')
+      }
+    } catch (error) {
+      message.error(describeError(error))
+    } finally {
+      setPageMetricsLoading(false)
+    }
+  }
+
+  // 单表刷新数据量：只统计一行，避免为了看一张表触发全页扫描。
   async function refreshMetrics(stable: string) {
     setRowLoading((prev) => ({ ...prev, [stable]: true }))
     try {
       const res = await invoke<GetStableDataMetricsRes>(props.settings, 'iecscope.getStableDataMetrics', {
-        stable,
+        stables: [stable],
       })
       const updated = res.items?.[0]
       if (updated) {
@@ -1016,7 +1043,10 @@ export function StoragePage(props: Props) {
     setData({})
     setStables([])
     setStableCount(0)
+    setStablePage(1)
+    setStablePageSize(10)
     setMetricsMap({})
+    setPageMetricsLoading(false)
     setClusterData({})
     setClusterError('')
     setWriteData({})
@@ -1031,9 +1061,9 @@ export function StoragePage(props: Props) {
     setAppsPageSize(DEFAULT_APPS_PAGE_SIZE)
     setAppsError('')
     setAppsLoaded(false)
-    // 进入页面及切换连接设置时初始化加载除统计数据量外的全部接口，
-    // 统计数据量（getStableDataMetrics）仍需手动开启开关或点击行内「统计」按需触发。
-    void load(false)
+    // 进入页面及切换连接设置时初始化加载除数据指标外的全部接口，
+    // 数据指标（getStableDataMetrics）由超表统计表格的「查询数据量」按当前页或行内「统计」按需触发。
+    void load()
     void loadCluster()
     void loadRuntime()
     loadRunningQueries(DEFAULT_RUNNING_PAGE_SIZE)
@@ -1048,8 +1078,19 @@ export function StoragePage(props: Props) {
       runtimeInFlightRef.current = false
       runtimeSnapshotsRef.current = []
       setRuntimeLoading(false)
+      setVolumeTip(null)
     }
   }, [props.active])
+
+  useEffect(() => {
+    return () => {
+      if (volumeTipTimerRef.current) window.clearTimeout(volumeTipTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    setVolumeTip(null)
+  }, [metricsMap])
 
   useEffect(() => {
     if (!autoRefresh || props.active === false) return
@@ -1070,18 +1111,66 @@ export function StoragePage(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRefresh, props.settings, props.active])
 
-  function toggleMetrics(checked: boolean) {
-    setWithMetrics(checked)
-    void load(checked)
-  }
-
   const database = data.database
+  const currentPageStableNames = getCurrentPageStableNames()
   const volume = volumeRows(stables, metricsMap)
   const volumeMax = volume[0]
   const metricsPartial = Object.values(metricsMap).some((item) => {
     const state = metricsState(item.metricsStatus)
     return state === 'timeout' || state === 'error'
   })
+
+  function clearVolumeTipTimer() {
+    if (volumeTipTimerRef.current) {
+      window.clearTimeout(volumeTipTimerRef.current)
+      volumeTipTimerRef.current = null
+    }
+  }
+
+  function scheduleVolumeTipHide() {
+    clearVolumeTipTimer()
+    volumeTipTimerRef.current = window.setTimeout(() => setVolumeTip(null), 250)
+  }
+
+  // 图表行按数据量倒序展示，按鼠标所在行号换算到 yAxis 的从下到上索引。
+  function handleVolumeMouseMove(event: ReactMouseEvent<HTMLDivElement>) {
+    const el = volumeChartRef.current
+    if (!el || volume.length === 0) return
+    const rect = el.getBoundingClientRect()
+    const x = event.clientX - rect.left
+    const y = event.clientY - rect.top
+    const plotWidth = rect.width - VOLUME_GRID.left - VOLUME_GRID.right
+    const plotHeight = rect.height - VOLUME_GRID.top - VOLUME_GRID.bottom
+    if (
+      plotWidth <= 0 ||
+      plotHeight <= 0 ||
+      x < VOLUME_GRID.left ||
+      x > rect.width - VOLUME_GRID.right ||
+      y < VOLUME_GRID.top ||
+      y > VOLUME_GRID.top + plotHeight
+    ) {
+      scheduleVolumeTipHide()
+      return
+    }
+    const ordered = [...volume].reverse()
+    const slot = Math.floor(((y - VOLUME_GRID.top) / plotHeight) * ordered.length)
+    const index = Math.min(ordered.length - 1, Math.max(0, ordered.length - 1 - slot))
+    const item = ordered[index]
+    if (!item) return
+    clearVolumeTipTimer()
+    setVolumeTip((prev) => {
+      // 同一行内移动保持卡片位置稳定，方便鼠标直接移入并选中复制。
+      if (prev && prev.item.stable === item.stable) return prev
+      const cardWidth = Math.min(360, Math.max(240, rect.width - 16))
+      const cardHeight = 168
+      const placeRight = x + 16 + cardWidth <= rect.width - 8
+      const rawLeft = placeRight ? x + 16 : x - cardWidth - 16
+      const left = Math.min(Math.max(8, rawLeft), Math.max(8, rect.width - cardWidth - 8))
+      const rawTop = y - cardHeight / 2
+      const top = Math.min(Math.max(8, rawTop), Math.max(8, rect.height - cardHeight - 8))
+      return { item, left, top }
+    })
+  }
 
   const cluster = clusterData.cluster
   const ingest = writeData.ingest
@@ -1130,6 +1219,98 @@ export function StoragePage(props: Props) {
       width: 140,
       sorter: (a, b) => (Number(metricsMap[a.stable]?.rowCount) || 0) - (Number(metricsMap[b.stable]?.rowCount) || 0),
       render: (_, item) => metricCell(metricsMap[item.stable], 'rowCount'),
+    },
+    {
+      title: '数据量',
+      key: 'dataSizeBytes',
+      width: 110,
+      sorter: (a, b) => (Number(a.dataSizeBytes) || 0) - (Number(b.dataSizeBytes) || 0),
+      render: (_, item) => formatBytes(item.dataSizeBytes),
+    },
+    {
+      title: (
+        <Tooltip title="按压缩后数据块大小 × 100 ÷ 压缩率反推的未压缩估算大小">
+          <span>原始大小</span>
+        </Tooltip>
+      ),
+      key: 'rawDataSizeBytes',
+      width: 120,
+      sorter: (a, b) => (Number(a.rawDataSizeBytes) || 0) - (Number(b.rawDataSizeBytes) || 0),
+      render: (_, item) => (Number(item.rawDataSizeBytes) > 0 ? formatBytes(item.rawDataSizeBytes) : '-'),
+    },
+    {
+      title: '压缩率',
+      key: 'compressionRatio',
+      width: 95,
+      sorter: (a, b) => (Number(a.compressionRatio) || 0) - (Number(b.compressionRatio) || 0),
+      render: (_, item) => {
+        const ratio = Number(item.compressionRatio) || 0
+        return ratio > 0 ? `${ratio.toFixed(2)}%` : '-'
+      },
+    },
+    {
+      title: '数据块数',
+      dataIndex: 'totalBlocks',
+      key: 'totalBlocks',
+      width: 110,
+      sorter: (a, b) => (Number(a.totalBlocks) || 0) - (Number(b.totalBlocks) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: '平均块大小',
+      dataIndex: 'averageBlockSizeBytes',
+      key: 'averageBlockSizeBytes',
+      width: 120,
+      sorter: (a, b) => (Number(a.averageBlockSizeBytes) || 0) - (Number(b.averageBlockSizeBytes) || 0),
+      render: (value: number) => formatBytes(value),
+    },
+    {
+      title: '平均块行数',
+      dataIndex: 'avgRowsPerBlock',
+      key: 'avgRowsPerBlock',
+      width: 110,
+      sorter: (a, b) => (Number(a.avgRowsPerBlock) || 0) - (Number(b.avgRowsPerBlock) || 0),
+      render: (value: number) => (Number(value) > 0 ? Number(value).toFixed(1) : '-'),
+    },
+    {
+      title: '磁盘行数估算',
+      dataIndex: 'blockRows',
+      key: 'blockRows',
+      width: 130,
+      sorter: (a, b) => (Number(a.blockRows) || 0) - (Number(b.blockRows) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: '内存行数',
+      dataIndex: 'inMemRows',
+      key: 'inMemRows',
+      width: 110,
+      sorter: (a, b) => (Number(a.inMemRows) || 0) - (Number(b.inMemRows) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: 'STT 行数',
+      dataIndex: 'sttRows',
+      key: 'sttRows',
+      width: 110,
+      sorter: (a, b) => (Number(a.sttRows) || 0) - (Number(b.sttRows) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: '文件集数',
+      dataIndex: 'totalFilesets',
+      key: 'totalFilesets',
+      width: 100,
+      sorter: (a, b) => (Number(a.totalFilesets) || 0) - (Number(b.totalFilesets) || 0),
+      render: (value: number) => formatInt(value),
+    },
+    {
+      title: 'VGroup 数',
+      dataIndex: 'totalVgroups',
+      key: 'totalVgroups',
+      width: 100,
+      sorter: (a, b) => (Number(a.totalVgroups) || 0) - (Number(b.totalVgroups) || 0),
+      render: (value: number) => formatInt(value),
     },
     {
       title: '最早数据',
@@ -1341,21 +1522,13 @@ export function StoragePage(props: Props) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>时序库存储运维</h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-            TDengine 存储容量、运行态吞吐、节点状态与当前查询
+            TDengine {database?.version || '-'} · 存储容量、运行态吞吐、节点状态与当前查询
             {loadedAt ? ` · 存储更新于 ${loadedAt}` : ''}
           </p>
         </div>
-        <Space>
-          <Tooltip title="数据量统计需要遍历全部子表，子表多时单表可达数秒">
-            <Space size={8}>
-              <span style={{ color: 'var(--text-2)' }}>统计数据量</span>
-              <Switch checked={withMetrics} onChange={toggleMetrics} loading={loading} />
-            </Space>
-          </Tooltip>
-          <Button type="primary" icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
-            刷新存储
-          </Button>
-        </Space>
+        <Button type="primary" icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+          刷新存储
+        </Button>
       </div>
 
       {metricsPartial && (
@@ -1498,7 +1671,7 @@ export function StoragePage(props: Props) {
                 {
                   key: 'windowBytes',
                   label: '最近 1 分钟写入字节',
-                  children: windowRate ? formatRate(windowRate.insertBytesPerSecond, 'B/s') : '-',
+                  children: windowRate ? formatByteRate(windowRate.insertBytesPerSecond) : '-',
                 },
                 {
                   key: 'windowWriteTime',
@@ -1534,7 +1707,7 @@ export function StoragePage(props: Props) {
                 {
                   key: 'windowFetchBytes',
                   label: '最近 1 分钟返回字节',
-                  children: windowRate ? formatRate(windowRate.fetchBytesPerSecond, 'B/s') : '-',
+                  children: windowRate ? formatByteRate(windowRate.fetchBytesPerSecond) : '-',
                 },
                 {
                   key: 'windowQueryTime',
@@ -1847,18 +2020,18 @@ export function StoragePage(props: Props) {
           size="small"
           items={[
             { key: 'total', label: '合计', children: <b>{formatBytes(database?.totalBytes)}</b> },
-            { key: 'raw', label: '原始数据（压缩前）', children: formatBytes(database?.rawDataBytes) },
+            { key: 'raw', label: '原始数据（压缩前估算）', children: formatBytes(database?.rawDataBytes) },
             { key: 'data', label: '数据文件', children: formatBytes(database?.dataBytes) },
             { key: 'wal', label: 'WAL', children: formatBytes(database?.walBytes) },
             { key: 'meta', label: '表元数据', children: formatBytes(database?.tableMetaBytes) },
-            { key: 'cache', label: '缓存', children: formatBytes(database?.cacheBytes) },
-            { key: 'ss', label: '预计算/流计算', children: formatBytes(database?.ssBytes) },
+            { key: 'cache', label: '缓存（last/last_row）', children: formatBytes(database?.cacheBytes) },
+            { key: 'ss', label: '共享存储', children: formatBytes(database?.ssBytes) },
           ]}
         />
       </Card>
 
       <Card
-        title="超表数据量对比"
+        title="超表数据行数对比"
         style={{ marginBottom: 16 }}
         extra={
           volumeMax ? (
@@ -1872,23 +2045,77 @@ export function StoragePage(props: Props) {
       >
         {volume.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-3)' }}>
-            尚未统计数据量，开启右上角「统计数据量」或逐行点击「统计」后生成对比图
+            尚未统计数据行数，点击超表统计右上角「查询数据量」或逐行点击「统计」后生成行数对比图
           </div>
         ) : (
-          <ReactECharts
-            option={buildVolumeOption(volume, chartTheme)}
-            style={{ height: Math.max(220, volume.length * 30 + 48) }}
-            notMerge
-          />
+          <div
+            ref={volumeChartRef}
+            style={{ position: 'relative' }}
+            onMouseMove={handleVolumeMouseMove}
+            onMouseLeave={scheduleVolumeTipHide}
+          >
+            <ReactECharts
+              option={buildVolumeOption(volume, chartTheme)}
+              style={{ height: Math.max(220, volume.length * 30 + 48) }}
+              notMerge
+            />
+            {volumeTip && (
+              <div
+                onMouseEnter={clearVolumeTipTimer}
+                onMouseLeave={scheduleVolumeTipHide}
+                onMouseMove={(event) => event.stopPropagation()}
+                style={{
+                  position: 'absolute',
+                  left: volumeTip.left,
+                  top: volumeTip.top,
+                  zIndex: 10,
+                  width: 'min(360px, calc(100% - 16px))',
+                  padding: '8px 12px',
+                  background: chartTheme.tooltipBg,
+                  border: `1px solid ${chartTheme.tooltipBorder}`,
+                  borderRadius: 6,
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.16)',
+                  color: chartTheme.tooltipText,
+                  fontSize: 12,
+                  lineHeight: 1.7,
+                  whiteSpace: 'normal',
+                  wordBreak: 'break-all',
+                  userSelect: 'text',
+                  cursor: 'text',
+                }}
+              >
+                <div style={{ fontWeight: 600 }}>{volumeTip.item.stable}</div>
+                <div>{volumeTip.item.comment || '无描述'}</div>
+                <div>数据行数：{formatInt(volumeTip.item.rowCount)}</div>
+                <div>子表数：{formatInt(volumeTip.item.tableCount)}</div>
+                <div>
+                  时间范围：{volumeTip.item.firstTs || '-'} ~ {volumeTip.item.lastTs || '-'}
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </Card>
 
       <Card
         title={`超表统计（${formatInt(stableCount || stables.length)}）`}
         extra={
-          <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
-            数据量按需统计，开启「统计数据量」或点击行内「统计」触发
-          </span>
+          <Space size={12}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
+              数据行数按需统计，点击「查询数据量」统计当前页超表，或行内「统计」单表触发
+            </span>
+            <Tooltip title="统计当前页超表的数据行数与首末时间，需要扫描数据块，子表多时单表可达数秒">
+              <Button
+                size="small"
+                icon={<BarChartOutlined />}
+                loading={pageMetricsLoading}
+                disabled={currentPageStableNames.length === 0}
+                onClick={() => void refreshPageMetrics()}
+              >
+                查询数据量
+              </Button>
+            </Tooltip>
+          </Space>
         }
       >
         <ResizableTable<StableStats>
@@ -1898,13 +2125,18 @@ export function StoragePage(props: Props) {
           columns={stableColumns}
           dataSource={stables}
           pagination={{
-            pageSize: 10,
+            current: stablePage,
+            pageSize: stablePageSize,
             showSizeChanger: true,
             pageSizeOptions: [10, 20, 50],
             showQuickJumper: true,
             showTotal: (total) => `共 ${total} 张超表`,
+            onChange: (page, size) => {
+              setStablePage(page)
+              setStablePageSize(size)
+            },
           }}
-          scroll={{ x: 1330 }}
+          scroll={{ x: 2300 }}
         />
       </Card>
 

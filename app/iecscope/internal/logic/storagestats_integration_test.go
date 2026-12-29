@@ -139,7 +139,7 @@ func TestIntegrationStorageStats(t *testing.T) {
 		t.Skip("时序库没有子表，跳过单表过滤与数据指标验证")
 	}
 
-	filtered, err := NewListStableStatsLogic(ctx, svcCtx).ListStableStats(&iecscope.ListStableStatsReq{Stable: target})
+	filtered, err := NewListStableStatsLogic(ctx, svcCtx).ListStableStats(&iecscope.ListStableStatsReq{Stables: []string{target}})
 	if err != nil {
 		t.Fatalf("ListStableStats(filter): %v", err)
 	}
@@ -155,7 +155,7 @@ func TestIntegrationStorageStats(t *testing.T) {
 		t.Skip("未设置 IEC_SCOPE_TEST_STORAGE_METRICS，跳过数据指标验证")
 	}
 	metrics, err := NewGetStableDataMetricsLogic(ctx, svcCtx).GetStableDataMetrics(&iecscope.GetStableDataMetricsReq{
-		Stable: target,
+		Stables: []string{target},
 	})
 	if err != nil {
 		t.Fatalf("GetStableDataMetrics: %v", err)
