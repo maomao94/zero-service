@@ -1400,7 +1400,7 @@ export function getBodyFieldValue(body: any, key: string): any {
 export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   [PointType.SINGLE_POINT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
-    { key: 'value', label: '值', jsonKey: 'value', type: 'boolean', render: (v) => v ? '合/动作' : '分/未动作' },
+    { key: 'value', label: '值', jsonKey: 'value', type: 'boolean', render: (v) => `${v ? '合/动作' : '分/未动作'}（${String(v)}）` },
     { key: 'qds', label: '品质字', type: 'number' },
     { key: 'qdsDesc', label: '品质描述', type: 'string' },
     { key: 'ov', label: '溢出', type: 'boolean', render: (v) => v ? '是' : '否' },
@@ -1412,7 +1412,7 @@ export const BODY_FIELDS: Record<PointType, BodyFieldDef[]> = {
   ],
   [PointType.DOUBLE_POINT]: [
     { key: 'ioa', label: '信息对象地址', jsonKey: 'ioa', type: 'number' },
-    { key: 'value', label: '双点状态', jsonKey: 'value', type: 'number', render: (v) => ['中间/不确定', '开', '合', '不确定'][v] || String(v) },
+    { key: 'value', label: '双点状态', jsonKey: 'value', type: 'number', render: (v) => `${['中间/不确定', '开', '合', '不确定'][v] || String(v)}（${String(v)}）` },
     { key: 'qds', label: '品质字', type: 'number' },
     { key: 'qdsDesc', label: '品质描述', type: 'string' },
     { key: 'ov', label: '溢出', type: 'boolean', render: (v) => v ? '是' : '否' },
