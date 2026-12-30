@@ -3,6 +3,7 @@
 -- 建库脚本：deploy/tdengine/init.d/01-create_iec104.sql（本文件不重复建库）
 -- 业务查询：model/sql/tdengine_query.sql（单点历史、最新数据）
 -- 运维查询：model/sql/tdengine_ops.sql（点位数量、数据量、健康检查）
+-- 预聚合：model/sql/tdengine_stream.sql（流计算结果超表）、model/sql/tdengine_tsma.sql（TSMA）
 -- 库精度：PRECISION 'us'，与 ieccaller 上报的 time（微秒，6 位小数）对齐；
 --   已按 ms 建库的实例不能原地修改精度，需重建库或新建库后迁移。
 --
