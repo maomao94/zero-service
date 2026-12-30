@@ -27,12 +27,12 @@
 --   DROP STREAM IF EXISTS iec_stream_integrated_totals_1h;
 --   DROP STREAM IF EXISTS iec_stream_single_point_1h;
 --   DROP STREAM IF EXISTS iec_stream_double_point_1h;
---   DROP STREAM IF EXISTS iec_stream_alarm_single_point;
+--   DROP STREAM IF EXISTS iec_stream_alarm_event_single_point;
 --   DROP STABLE IF EXISTS iec_stat_measured_float_hourly;
 --   DROP STABLE IF EXISTS iec_stat_integrated_totals_count_hourly;
 --   DROP STABLE IF EXISTS iec_stat_single_point_hourly;
 --   DROP STABLE IF EXISTS iec_stat_double_point_hourly;
---   DROP STABLE IF EXISTS iec_alarm_single_point;
+--   DROP STABLE IF EXISTS iec_alarm_event_single_point;
 -- 说明：DROP STREAM 不删除输出表；若结果超表上已建 TSMA，需先按 tdengine_tsma.sql
 --       删除对应 TSMA，再删除结果超表。
 
@@ -126,7 +126,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_double_point_1h
       AND ts < _twend;
 
 -- ===========================================================================
--- 5. 单点告警：告警点位 + 突发/自发（cot=3）写入单点告警超表
+-- 5. 单点告警事件：告警点位 + 突发/自发（cot=3），单点 0/1 两个值都入库
 -- ---------------------------------------------------------------------------
 -- 注意：该流按需求引用了 tag_business_type 与 tag_device_id（并过滤
 -- tag_business_type='alarm'），这两个是可被 tagsync 通过 ALTER TABLE ... SET TAG
@@ -134,15 +134,16 @@ CREATE STREAM IF NOT EXISTS iec_stream_double_point_1h
 -- 仅建议在测试环境验证，或确认点位映射冻结后再使用；验证完成后按清理章节删除。
 -- 生产更稳妥方案：消费侧按关系库 iec_device_point_mapping 过滤告警点位。
 -- cot=3 表示突发/自发（Spontaneous），不是总召唤 20，也不是 cot<>20。
--- ioa_value=true（1）表示单点告警动作/合，仅 value=1 才写入告警超表。
+-- 单点两个值都写入告警事件表，消费侧根据 ioa_value 区分动作/复归：
+--   ioa_value=true（1）表示告警动作/合，false（0）表示告警复归/分。
 -- ===========================================================================
-CREATE STREAM IF NOT EXISTS iec_stream_alarm_single_point
+CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
   COUNT_WINDOW(1)
   FROM iec_single_point
   PARTITION BY tbname, tag_station, tag_link_id, tag_point_id, tag_device_id, tag_business_type
-  STREAM_OPTIONS(PRE_FILTER(cot = 3 AND tag_business_type = 'alarm' AND ioa_value = true))
-  INTO iec_alarm_single_point
-  OUTPUT_SUBTABLE(CONCAT('alarm_', tbname))
+  STREAM_OPTIONS(PRE_FILTER(cot = 3 AND tag_business_type = 'alarm'))
+  INTO iec_alarm_event_single_point
+  OUTPUT_SUBTABLE(CONCAT('alarm_event_', tbname))
   (ts, ioa_value, qds, cot)
   TAGS (
     tag_station VARCHAR(64) AS tag_station,
@@ -176,8 +177,8 @@ CREATE STREAM IF NOT EXISTS iec_stream_alarm_single_point
 -- SELECT COUNT(*) AS cnt FROM iec_stat_single_point_hourly;
 -- SELECT COUNT(*) AS cnt FROM iec_stat_double_point_hourly;
 --
--- 6.4 单点告警超表检查
+-- 6.4 单点告警事件超表检查
 -- SELECT ts, ioa_value, qds, cot, tag_station, tag_link_id, tag_point_id, tag_device_id, tag_business_type
--- FROM iec_alarm_single_point
+-- FROM iec_alarm_event_single_point
 -- ORDER BY ts DESC
 -- LIMIT 20;
