@@ -1082,6 +1082,29 @@ export interface QueryChangesRes {
   nextPageToken: string
 }
 
+export interface SinglePointAlarmEvent {
+  ts: string
+  msgId: string
+  traceId: string
+  stationId: string
+  linkId: string
+  pointId: string
+  pointName: string
+  coa: number
+  ioa: number
+  deviceId: string
+  deviceName: string
+  businessType: string
+  ioaValue: boolean
+  qds: number
+  cot: number
+}
+
+export interface QuerySinglePointAlarmEventsRes {
+  events: SinglePointAlarmEvent[]
+  nextPageToken: string
+}
+
 export interface QueryTypeStatsRes {
   items: TypeStat[]
 }

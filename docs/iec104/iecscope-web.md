@@ -78,6 +78,7 @@
 | 曲线分析 | 选择点位类型与最多 5 个点位同图对比、降采样、CSV 导出 | `querySeries` |
 | 原始记录 | 每个 Tab 独立筛选，按类型查单/多点位或整类历史记录，支持传送原因与主值三态/双点状态/开闭区间筛选、动态列、游标分页 | `queryRecords` |
 | 变位查询 | 按离散状态类型（单点/双点/步位置/32位状态/成组单点）筛选时间窗内旧值→新值变化记录，支持场站/链路/设备/业务类型/点位过滤与游标分页 | `queryChanges` |
+| 单点告警 | 查询单点告警事件（动作/复归），支持场站/链路/设备/业务类型/点位/告警值过滤、时间范围、排序与游标分页 | `querySinglePointAlarmEvents` |
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
 | 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、正在执行的 SQL、应用明细、TSMA 物化聚合、流式计算管理、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`listTsmas`、`dropTsma`、`listStreams`、`stopStream`、`startStream`、`dropStream`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
@@ -238,6 +239,10 @@
 ### 6.4 变位查询
 
 选择离散状态点位类型（单点遥信/双点遥信/步位置/32位状态/带变位检出的成组单点，必填），可再限定场站、链路（多选）、业务类型、设备（多选）与点位（最多 200 个；不选则查该类型全部点位），设置时间范围后点击「查询变位」。列表展示变位时间、上一次时间、点位名称/ID、前值、新值、值类型及站点/链路/设备/业务类型元数据，支持升序/降序切换与游标翻页；时间窗内每个点位的首条记录只作基线不返回。
+
+### 6.5 单点告警
+
+查询单点告警事件超表 `iec_alarm_event_single_point`，展示告警动作（1/合）与告警复归（0/分）事件；支持场站、链路、业务类型、设备、点位（最多 200 个）、告警值（全部/动作/复归）、时间范围、升降序与每页条数，采用 `(ts, point_id)` 复合游标分页（`nextPageToken`），表格展示事件时间、消息 ID、追踪 ID、告警值、点位名称/ID、场站/链路、设备、公共地址/信息对象地址、品质描述字与传送原因。
 
 ## 7. 统计分析
 

@@ -1,0 +1,174 @@
+package logic
+
+import (
+	"context"
+
+	"zero-service/app/iecscope/iecscope"
+	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/dbx"
+	"zero-service/model"
+
+	"github.com/doug-martin/goqu/v9"
+	"github.com/zeromicro/go-zero/core/logx"
+	"github.com/zeromicro/go-zero/core/mr"
+)
+
+// singlePointAlarmEventStable 单点告警事件超表名，由 iec_stream_alarm_event_single_point 流写入。
+const singlePointAlarmEventStable = "iec_alarm_event_single_point"
+
+// QuerySinglePointAlarmEventsLogic 单点告警事件查询。
+type QuerySinglePointAlarmEventsLogic struct {
+	ctx    context.Context
+	svcCtx *svc.ServiceContext
+	logx.Logger
+}
+
+// NewQuerySinglePointAlarmEventsLogic 创建单点告警事件查询。
+func NewQuerySinglePointAlarmEventsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *QuerySinglePointAlarmEventsLogic {
+	return &QuerySinglePointAlarmEventsLogic{
+		ctx:    ctx,
+		svcCtx: svcCtx,
+		Logger: logx.WithContext(ctx),
+	}
+}
+
+// QuerySinglePointAlarmEvents 查询单点告警事件，按 (ts, point_id) 复合游标分页。
+//
+// 仅查询单点遥信布尔告警（ioa_value=true 动作/合，false 复归/分）；
+// 时间范围必填，支持 scope 范围过滤、时间排序与 ioa_value 状态筛选。
+// coa/ioa 以关系库映射为准，映射缺失时回退解析 point_id；点位与设备名称按当前页补齐。
+func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecscope.QuerySinglePointAlarmEventsReq) (*iecscope.QuerySinglePointAlarmEventsRes, error) {
+	filter, err := parseScope(in.GetScope())
+	if err != nil {
+		return nil, err
+	}
+	start, err := parseTimeParam("startTime", in.GetStartTime())
+	if err != nil {
+		return nil, err
+	}
+	end, err := parseTimeParam("endTime", in.GetEndTime())
+	if err != nil {
+		return nil, err
+	}
+	if start.IsZero() || end.IsZero() {
+		return nil, paramMissing("单点告警事件查询必须提供 startTime 与 endTime")
+	}
+	pageSize, err := normalizePageSize(in.GetPageSize(), defaultRecordsPageSize, maxRecordsPageSize)
+	if err != nil {
+		return nil, err
+	}
+	cursor, err := decodeRecordCursor(in.GetPageToken())
+	if err != nil {
+		return nil, err
+	}
+
+	query := l.svcCtx.DB.From(singlePointAlarmEventStable).Select(append(pointTags(),
+		goqu.C("ts"),
+		goqu.C("msg_id"),
+		goqu.C("trace_id"),
+		goqu.C("ioa_value"),
+		goqu.C("qds"),
+		goqu.C("cot"),
+	)...)
+	query = filter.apply(query)
+	query = applyTimeRange(query, start, end)
+	if in.IoaValue != nil {
+		if *in.IoaValue {
+			query = query.Where(goqu.L("ioa_value = TRUE"))
+		} else {
+			query = query.Where(goqu.L("ioa_value = FALSE"))
+		}
+	}
+	if cursor.Ts > 0 {
+		query = query.Where(recordKeysetWhere(cursor, in.GetDesc()))
+	}
+	if in.GetDesc() {
+		query = query.Order(goqu.C("ts").Desc(), goqu.C("tag_point_id").Desc())
+	} else {
+		query = query.Order(goqu.C("ts").Asc(), goqu.C("tag_point_id").Asc())
+	}
+	query = query.Limit(uint(pageSize + 1))
+
+	var rows []singlePointAlarmEventRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
+		return nil, dbError(err)
+	}
+	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+
+	pointIDs := make([]string, 0, len(rows))
+	deviceKeys := make([]model.DeviceKey, 0, len(rows))
+	for _, row := range rows {
+		pointIDs = append(pointIDs, row.PointID)
+		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
+	}
+	var (
+		pointMeta map[string]model.IecDevicePointMapping
+		devices   map[model.DeviceKey]model.IecDevice
+	)
+	mr.FinishVoid(
+		func() {
+			if len(pointIDs) == 0 {
+				return
+			}
+			metas, err := l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
+			if err != nil {
+				logx.WithContext(l.ctx).Errorf("load single point alarm meta failed | 查询单点告警点位元数据失败, error: %v", err)
+				return
+			}
+			pointMeta = metas
+		},
+		func() {
+			if len(deviceKeys) == 0 {
+				return
+			}
+			found, err := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+			if err != nil {
+				logx.WithContext(l.ctx).Errorf("load single point alarm device names failed | 查询单点告警设备名称失败, error: %v", err)
+				return
+			}
+			devices = found
+		},
+	)
+
+	events := make([]*iecscope.SinglePointAlarmEvent, 0, len(rows))
+	for _, row := range rows {
+		var mapping *model.IecDevicePointMapping
+		if meta, ok := pointMeta[row.PointID]; ok {
+			mapping = &meta
+		}
+		coa, ioa := resolvePointAddress(row.PointID, mapping)
+		pointName := ""
+		if mapping != nil {
+			pointName = mapping.PointName.String
+		}
+		events = append(events, &iecscope.SinglePointAlarmEvent{
+			Ts:           formatMicroTime(row.Ts),
+			MsgId:        valueString(row.MsgID),
+			TraceId:      valueString(row.TraceID),
+			StationId:    row.StationID,
+			LinkId:       row.LinkID,
+			PointId:      row.PointID,
+			PointName:    pointName,
+			Coa:          coa,
+			Ioa:          ioa,
+			DeviceId:     row.DeviceID,
+			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
+			BusinessType: row.BusinessType,
+			IoaValue:     valueBool(row.IoaValue),
+			Qds:          int32(valueInt64(row.Qds)),
+			Cot:          int32(valueInt64(row.Cot)),
+		})
+	}
+	nextPageToken := ""
+	if hasMore && len(rows) > 0 {
+		last := rows[len(rows)-1]
+		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.PointID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &iecscope.QuerySinglePointAlarmEventsRes{
+		Events:        events,
+		NextPageToken: nextPageToken,
+	}, nil
+}

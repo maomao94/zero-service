@@ -35,6 +35,34 @@ type changeRow struct {
 	PrevValue any `db:"prev_value"`
 }
 
+// singlePointAlarmEventRow QuerySinglePointAlarmEvents 查询结果。
+type singlePointAlarmEventRow struct {
+	// TableName 子表名。
+	TableName string `db:"table_name"`
+	// PointID 点位全局唯一标识。
+	PointID string `db:"point_id"`
+	// StationID 业务站点标识。
+	StationID string `db:"station_id"`
+	// LinkID 采集链路标识。
+	LinkID string `db:"link_id"`
+	// DeviceID 业务设备标识。
+	DeviceID string `db:"device_id"`
+	// BusinessType 业务类型编码。
+	BusinessType string `db:"business_type"`
+	// Ts 告警事件时间。
+	Ts time.Time `db:"ts"`
+	// MsgID 原始消息 ID。
+	MsgID any `db:"msg_id"`
+	// TraceID 链路追踪 ID。
+	TraceID any `db:"trace_id"`
+	// IoaValue 告警值（BOOL）。
+	IoaValue any `db:"ioa_value"`
+	// Qds 品质描述字。
+	Qds any `db:"qds"`
+	// Cot 传送原因。
+	Cot any `db:"cot"`
+}
+
 // pointRecordRow QueryLatest / QueryRecords 查询结果。
 //
 // 13 张超表的值列和品质列不同，这里用联合结构承接；未查询的列保持 nil，
