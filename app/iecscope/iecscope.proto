@@ -57,9 +57,9 @@ service IecScope {
   rpc QueryRecords(QueryRecordsReq) returns (QueryRecordsRes);
   // 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
   rpc QueryChanges(QueryChangesReq) returns (QueryChangesRes);
-  // 单点告警事件查询：查询单点告警事件超表 iec_alarm_event_single_point，
-  // 仅覆盖单点遥信布尔告警（1 动作/0 复归），按 (ts, point_id) 复合游标分页，
-  // 支持范围过滤、时间范围、排序与告警值状态筛选。
+  // 单点告警事件查询：直接查询单点遥信原始超表 iec_single_point，
+  // 固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
+  // 按 (ts, point_id) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
   rpc QuerySinglePointAlarmEvents(QuerySinglePointAlarmEventsReq) returns (QuerySinglePointAlarmEventsRes);
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
   // 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
@@ -1144,8 +1144,8 @@ message QueryChangesRes {
 
 // QuerySinglePointAlarmEventsReq 单点告警事件查询请求。
 //
-// 基于单点告警事件超表 iec_alarm_event_single_point 查询，结果按
-// (ts, point_id) 复合游标分页；start_time 与 end_time 必填。
+// 基于单点遥信原始超表 iec_single_point 查询 cot=3 且 tag_business_type='alarm'
+// 的突发告警事件，结果按 (ts, point_id) 复合游标分页；start_time 与 end_time 必填。
 message QuerySinglePointAlarmEventsReq {
   // 业务过滤范围；空 Scope 表示全量。
   Scope scope = 1 [json_name = "scope"];

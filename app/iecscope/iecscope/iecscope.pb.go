@@ -5108,8 +5108,8 @@ func (x *QueryChangesRes) GetNextPageToken() string {
 
 // QuerySinglePointAlarmEventsReq 单点告警事件查询请求。
 //
-// 基于单点告警事件超表 iec_alarm_event_single_point 查询，结果按
-// (ts, point_id) 复合游标分页；start_time 与 end_time 必填。
+// 基于单点遥信原始超表 iec_single_point 查询 cot=3 且 tag_business_type='alarm'
+// 的突发告警事件，结果按 (ts, point_id) 复合游标分页；start_time 与 end_time 必填。
 type QuerySinglePointAlarmEventsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围；空 Scope 表示全量。

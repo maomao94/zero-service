@@ -160,7 +160,7 @@
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
 | `QueryRecords` | 按点位类型查询单/多点位原始记录明细 | 排查、审计、回放 |
 | `QueryChanges` | 按离散状态点位类型查询时间窗内主值变化记录（旧值→新值） | 遥信变位、事件回溯 |
-| `QuerySinglePointAlarmEvents` | 查询单点告警事件超表 `iec_alarm_event_single_point`，按 `(ts, point_id)` 游标分页 | 单点告警、告警事件回溯 |
+| `QuerySinglePointAlarmEvents` | 查询单点遥信原始超表 `iec_single_point` 中 `cot=3` 且 `tag_business_type='alarm'` 的告警事件，按 `(ts, point_id)` 游标分页 | 单点告警、告警事件回溯 |
 | `QueryTypeStats` | 每种类型多少点位、多少数据、多少活跃 | 运维总览 |
 | `QueryPointStats` | 每个点位多少数据、首末时间、最新值、断流 | 点表体检、TopN |
 | `QueryConsumption` | 累计量窗口差值（用电量），按站/链路/设备汇总 | 能效分析、用电日报 |
@@ -652,7 +652,7 @@ LIMIT <page_size + 1>;
 
 ### 6.4 QuerySinglePointAlarmEvents：单点告警事件查询
 
-查询单点告警事件超表 `iec_alarm_event_single_point`（由 `iec_stream_alarm_event_single_point` 流写入，`tag_business_type='alarm'` 且 `cot=3` 的突发单点 0/1 事件），按 `(ts, point_id)` 复合游标分页：
+直接查询单点遥信原始超表 `iec_single_point`，固定过滤 `tag_business_type='alarm'` 且 `cot=3` 的突发单点 0/1 事件，不建告警流和告警事件超表；`tag_business_type` 由 tagsync 随关系库映射同步，设备/业务类型改绑不会被流引用阻塞。结果按 `(ts, point_id)` 复合游标分页：
 
 - `start_time` / `end_time` 必填，`yyyy-MM-dd HH:mm:ss`
 - `scope` 支持 `station_id`、`link_ids`、`point_ids`、`device_ids`、`business_types`
