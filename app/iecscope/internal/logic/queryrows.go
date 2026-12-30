@@ -12,6 +12,33 @@ type seriesRow struct {
 	PointValue any `db:"point_value"`
 }
 
+// changeRow QueryChanges 查询结果。
+// 外层仅保留发生变化的记录，prev_value / prev_ts 来自 LAG 窗口函数，恒非空。
+type changeRow struct {
+	// Ts 当前记录时间（变位时刻）。
+	Ts time.Time `db:"ts"`
+	// PrevTs 上一条记录时间；驱动可能返回 time.Time 或文本，由 valueTime 统一解析。
+	PrevTs any `db:"prev_ts"`
+	// PointID 点位全局唯一标识。
+	PointID string `db:"point_id"`
+	// StationID 业务站点标识。
+	StationID string `db:"station_id"`
+	// LinkID 采集链路标识。
+	LinkID string `db:"link_id"`
+	// Coa 104 公共地址。
+	Coa any `db:"coa"`
+	// Ioa 104 信息对象地址。
+	Ioa any `db:"ioa"`
+	// DeviceID 业务设备标识。
+	DeviceID string `db:"device_id"`
+	// BusinessType 业务类型编码。
+	BusinessType string `db:"business_type"`
+	// PointValue 当前主值。
+	PointValue any `db:"point_value"`
+	// PrevValue 上一条记录主值。
+	PrevValue any `db:"prev_value"`
+}
+
 // pointRecordRow QueryLatest / QueryRecords 查询结果。
 //
 // 13 张超表的值列和品质列不同，这里用联合结构承接；未查询的列保持 nil，

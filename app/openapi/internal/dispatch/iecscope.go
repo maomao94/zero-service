@@ -20,6 +20,7 @@ const (
 	MethodIecScopeQueryLatest              = "iecscope.queryLatest"
 	MethodIecScopeQuerySeries              = "iecscope.querySeries"
 	MethodIecScopeQueryRecords             = "iecscope.queryRecords"
+	MethodIecScopeQueryChanges             = "iecscope.queryChanges"
 	MethodIecScopeQueryTypeStats           = "iecscope.queryTypeStats"
 	MethodIecScopeQueryPointStats          = "iecscope.queryPointStats"
 	MethodIecScopeQueryConsumption         = "iecscope.queryConsumption"
@@ -73,6 +74,7 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeQueryLatest:              relay(client.QueryLatest),
 		MethodIecScopeQuerySeries:              relay(client.QuerySeries),
 		MethodIecScopeQueryRecords:             relay(client.QueryRecords),
+		MethodIecScopeQueryChanges:             relay(client.QueryChanges),
 		MethodIecScopeQueryTypeStats:           relay(client.QueryTypeStats),
 		MethodIecScopeQueryPointStats:          relay(client.QueryPointStats),
 		MethodIecScopeQueryConsumption:         relay(client.QueryConsumption),

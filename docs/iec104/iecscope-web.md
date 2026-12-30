@@ -77,6 +77,7 @@
 | 实时快照 | 按点位类型查看最新记录，多 Tab 对比 | `queryLatest` |
 | 曲线分析 | 选择点位类型与最多 5 个点位同图对比、降采样、CSV 导出 | `querySeries` |
 | 原始记录 | 每个 Tab 独立筛选，按类型查单/多点位或整类历史记录，支持传送原因与主值三态/双点状态/开闭区间筛选、动态列、游标分页 | `queryRecords` |
+| 变位查询 | 按离散状态类型（单点/双点/步位置/32位状态/成组单点）筛选时间窗内旧值→新值变化记录，支持场站/链路/设备/业务类型/点位过滤与游标分页 | `queryChanges` |
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
 | 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、正在执行的 SQL、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
@@ -234,9 +235,13 @@
   <img src="../images/iecscope/records.png" alt="原始记录：双点遥信按主值多选筛选，按点位类型动态生成列并展示全部信息体字段" style="max-width: 92%; height: auto;" />
 </div>
 
+### 6.4 变位查询
+
+选择离散状态点位类型（单点遥信/双点遥信/步位置/32位状态/带变位检出的成组单点，必填），可再限定场站、链路（多选）、业务类型、设备（多选）与点位（最多 200 个；不选则查该类型全部点位），设置时间范围后点击「查询变位」。列表展示变位时间、上一次时间、点位名称/ID、前值、新值、值类型及站点/链路/设备/业务类型元数据，支持升序/降序切换与游标翻页；时间窗内每个点位的首条记录只作基线不返回。
+
 ## 7. 统计分析
 
-统计分析按「类型统计 / 点位统计 / 累计量（聚合/点位级）/ 模拟量（聚合/点位级）/ 计数统计」拆分 Tab。
+统计分析按「类型统计 / 点位统计 / 累计量（聚合/点位级）/ 模拟量（聚合/点位级）/ 计数统计」拆分 Tab。模拟量（点位级）支持不选点位时按场站/链路/设备/业务类型范围查询，点位集合仍可选且最多 200 个。
 
 <div align="center">
   <img src="../images/iecscope/stats-analysis.png" alt="统计分析：类型统计的点位数、活跃点位、数据量与首末上报时间" style="max-width: 92%; height: auto;" />

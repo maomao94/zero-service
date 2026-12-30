@@ -63,7 +63,7 @@ message QueryAnalogStatsReq {
 | --- | --- | --- | --- |
 | `station_id` | 否 | 空 = 不按站点过滤 | `"330KV"` |
 | `link_ids` | 否 | 空 = 不按链路过滤；数组，最多 100 个 | `["h22msa3mecrphqy0nhjmcms"]` |
-| `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；点位级接口最多 200 个且必填 | `["h..._1001_2001"]` |
+| `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；`QueryPointConsumption` 必填，`QueryPointAnalogStats` 可选（最多 200 个，为空时需至少指定站点/链路/设备/业务类型之一） | `["h..._1001_2001"]` |
 | `device_ids` | 否 | 空 = 不按业务设备过滤；数组，最多 100 个 | `["d-001"]` |
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
 | `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `7`（短浮点遥测） |
@@ -147,14 +147,17 @@ message AnalogSample {
   string link_id = 3;
   string point_id = 4;
   string point_name = 5;
-  double avg = 6;
-  double max = 7;
-  double min = 8;
-  int64 sample_count = 9;
-  int64 point_count = 10;
-  string device_id = 11;
-  string device_name = 12;
-  string business_type = 13;
+  string device_id = 6;
+  string device_name = 7;
+  string business_type = 8;
+  double avg = 9;
+  double max = 10;
+  double min = 11;
+  int64 sample_count = 12;
+  int64 point_count = 13;
+  double first_value = 14;
+  double last_value = 15;
+  double delta = 16;
 }
 ```
 
@@ -171,6 +174,8 @@ message AnalogSample {
 | `consumption` | 窗口用电量（累计量差值，仅 `QueryConsumption`） | 窗口内发生复位时该点位差值丢弃 |
 | `avg` | 窗口平均值（仅 `QueryAnalogStats`，按样本数加权） | 没有数据时为 0 |
 | `max` / `min` | 窗口最大/最小值（仅 `QueryAnalogStats`） | 没有数据时为 0 |
+| `first_value` / `last_value` | 窗口内第一条/最后一条非空记录的主值（FIRST/LAST，两个模拟量接口都返回） | 没有数据时为 0 |
+| `delta` | 窗口首尾差 `last_value - first_value`（两个模拟量接口都返回） | 没有数据时为 0 |
 | `sample_count` | 参与统计的记录条数 | 没有数据时为 0（但通常不会返回该窗口） |
 | `point_count` | 参与统计的去重点位数 | 没有数据时为 0 |
 | `counter_reset` | 窗口内累计量是否复位/溢出（仅 `QueryConsumption`） | 没有累计量数据时为 false |
@@ -206,9 +211,12 @@ else:
 模拟量：
 
 ```text
-avg = AVG(value)
-max = MAX(value)
-min = MIN(value)
+avg   = AVG(value)
+max   = MAX(value)
+min   = MIN(value)
+first = FIRST(value)   -- 窗口内第一条非空记录
+last  = LAST(value)    -- 窗口内最后一条非空记录
+delta = last - first   -- 窗口首尾差
 ```
 
 ### 第 4 步：按 group_by 汇总
@@ -443,10 +451,12 @@ SELECT tag_point_id      AS point_id,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
-       COUNT(ioa_value)               AS sample_count,
+       AVG(CAST(ioa_value AS DOUBLE))   AS avg_value,
+       MAX(CAST(ioa_value AS DOUBLE))   AS max_value,
+       MIN(CAST(ioa_value AS DOUBLE))   AS min_value,
+       FIRST(CAST(ioa_value AS DOUBLE)) AS first_value,
+       LAST(CAST(ioa_value AS DOUBLE))  AS last_value,
+       COUNT(ioa_value)                 AS sample_count,
        1                              AS point_count
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
@@ -461,7 +471,7 @@ INTERVAL(1h);
 聚合级接口的窗口聚合、分组汇总、排序与分页已整体下推 TDengine：
 
 - `QueryConsumption`：内层 `PARTITION BY TBNAME` 算每点位每窗口 `LAST - FIRST` 与 `is_reset`，外层按分组列 `GROUP BY` 汇总；
-- `QueryAnalogStats`：`PARTITION BY tag + INTERVAL` 直接计算 `AVG/MAX/MIN/COUNT`，`point_count` 由独立的两层查询补齐；
+- `QueryAnalogStats`：`PARTITION BY tag + INTERVAL` 直接计算 `AVG/MAX/MIN/FIRST/LAST/COUNT`，`delta` 在 Go 侧按 `last - first` 计算；`point_count` 由独立的两层查询补齐；
 - 点位级接口：`PARTITION BY TBNAME + INTERVAL` 直接返回每点位每窗口一行，`QueryPointConsumption` 的差值与复位标记由服务按当前页行计算，`QueryPointAnalogStats` 的均值/极值是数据库窗口聚合结果。
 
 ```text

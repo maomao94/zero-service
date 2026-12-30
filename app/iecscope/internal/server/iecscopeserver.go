@@ -119,6 +119,12 @@ func (s *IecScopeServer) QueryRecords(ctx context.Context, in *iecscope.QueryRec
 	return l.QueryRecords(in)
 }
 
+// 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
+func (s *IecScopeServer) QueryChanges(ctx context.Context, in *iecscope.QueryChangesReq) (*iecscope.QueryChangesRes, error) {
+	l := logic.NewQueryChangesLogic(ctx, s.svcCtx)
+	return l.QueryChanges(in)
+}
+
 // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 func (s *IecScopeServer) QueryTypeStats(ctx context.Context, in *iecscope.QueryTypeStatsReq) (*iecscope.QueryTypeStatsRes, error) {
 	l := logic.NewQueryTypeStatsLogic(ctx, s.svcCtx)

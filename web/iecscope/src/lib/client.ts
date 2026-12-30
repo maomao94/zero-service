@@ -19,6 +19,8 @@ import type {
   QuerySeriesRes,
   QueryRecordsReq,
   QueryRecordsRes,
+  QueryChangesReq,
+  QueryChangesRes,
   QueryTypeStatsReq,
   QueryTypeStatsRes,
   QueryPointStatsReq,
@@ -131,6 +133,13 @@ export class IecScopeClient {
    */
   async queryRecords(req: QueryRecordsReq): Promise<QueryRecordsRes> {
     return invoke<QueryRecordsRes>(this.settings, 'iecscope.queryRecords', req)
+  }
+
+  /**
+   * 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录
+   */
+  async queryChanges(req: QueryChangesReq): Promise<QueryChangesRes> {
+    return invoke<QueryChangesRes>(this.settings, 'iecscope.queryChanges', req)
   }
 
   // ========================================

@@ -318,6 +318,14 @@ func typesFromList(list []PointType) ([]pointTypeInfo, error) {
 	return types, nil
 }
 
+// hasRangeFilter 判断除 point_ids 外是否指定了范围过滤条件。
+func (f scopeFilter) hasRangeFilter() bool {
+	if f.stationID != "" {
+		return true
+	}
+	return len(f.linkIDs) > 0 || len(f.deviceIDs) > 0 || len(f.businessTypes) > 0
+}
+
 // apply 把过滤条件追加到 goqu 数据集。
 func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 	if f.stationID != "" {

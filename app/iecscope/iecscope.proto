@@ -55,6 +55,8 @@ service IecScope {
   rpc QuerySeries(QuerySeriesReq) returns (QuerySeriesRes);
   // 原始记录：按点位类型查询，可指定点位集合或整类点位，支持主值三态/区间过滤。
   rpc QueryRecords(QueryRecordsReq) returns (QueryRecordsRes);
+  // 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
+  rpc QueryChanges(QueryChangesReq) returns (QueryChangesRes);
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
   // 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryTypeStats(QueryTypeStatsReq) returns (QueryTypeStatsRes);
@@ -156,7 +158,8 @@ message Scope {
   // 指定点位集合，最多 200 个，自动去重。
   // 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
   // QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
-  // 点位级窗口统计（QueryPointConsumption / QueryPointAnalogStats）必填；
+  // 点位级累计量统计（QueryPointConsumption）必填；点位级模拟量统计（QueryPointAnalogStats）可选，
+  // 为空时按站点/链路/设备/业务类型范围查询点位级窗口聚合（需至少指定一个范围条件）；
   // QueryCountStats 仅在 group_by=POINT 时必填。
   repeated string point_ids = 3 [json_name = "pointIds"];
   // 业务设备标识多选，最多 100 个；空表示不按设备过滤。
@@ -1046,6 +1049,68 @@ message QueryRecordsRes {
   string next_page_token = 2 [json_name = "nextPageToken"];
 }
 
+// QueryChangesReq 变位查询请求。
+//
+// 仅支持离散状态类点位类型：单点遥信(1)、双点遥信(2)、步位置(5)、32位状态(6)、
+// 带变位检出的成组单点(12)。以时间窗内同点位相邻两条记录的主值变化判定变位，
+// 窗口内每个点位的首条记录仅作为基线，不返回；start_time 与 end_time 必填。
+message QueryChangesReq {
+  // 点位类型原始编号（取值同 PointItem.point_type），必填且只能为离散状态类。
+  int32 point_type = 1 [json_name = "pointType"];
+  // 业务过滤范围；空 Scope 表示全量。
+  Scope scope = 2 [json_name = "scope"];
+  // 查询起点，yyyy-MM-dd HH:mm:ss，必填。
+  string start_time = 3 [json_name = "startTime"];
+  // 查询终点，yyyy-MM-dd HH:mm:ss，必填。
+  string end_time = 4 [json_name = "endTime"];
+  // 每页条数，默认 100，最大 1000。
+  int64 page_size = 5 [json_name = "pageSize"];
+  // 上一页返回的游标，首页为空；多点位时按 (ts, pointId) 复合游标翻页。
+  string page_token = 6 [json_name = "pageToken"];
+  // 是否按时间倒序。
+  bool desc = 7 [json_name = "desc"];
+}
+
+// PointChange 单条变位记录。
+message PointChange {
+  // 点位全局唯一标识。
+  string point_id = 1 [json_name = "pointId"];
+  // 点位名称，来自关系库 iec_device_point_mapping；未配置为空。
+  string point_name = 2 [json_name = "pointName"];
+  // 业务站点标识。
+  string station_id = 3 [json_name = "stationId"];
+  // 采集链路技术标识。
+  string link_id = 4 [json_name = "linkId"];
+  // 104 公共地址。
+  uint32 coa = 5 [json_name = "coa"];
+  // 104 信息对象地址。
+  uint32 ioa = 6 [json_name = "ioa"];
+  // 业务设备标识。
+  string device_id = 7 [json_name = "deviceId"];
+  // 业务设备名称，来自关系库 iec_device；未配置为空。
+  string device_name = 8 [json_name = "deviceName"];
+  // 业务类型编码。
+  string business_type = 9 [json_name = "businessType"];
+  // 变位时刻（新值记录时间），微秒精度。
+  string ts = 10 [json_name = "ts"];
+  // 上一次记录时间，微秒精度。
+  string prev_ts = 11 [json_name = "prevTs"];
+  // 上一次主值；单点遥信 0/1，双点为 0~3，其余为整数原始值。
+  double prev_value = 12 [json_name = "prevValue"];
+  // 当前主值。
+  double value = 13 [json_name = "value"];
+  // 主值类型原始编号（取值同 PointValueType）。
+  int32 value_type = 14 [json_name = "valueType"];
+}
+
+// QueryChangesRes 变位查询响应。
+message QueryChangesRes {
+  // 当前页变位记录。
+  repeated PointChange changes = 1 [json_name = "changes"];
+  // 下一页游标，为空表示没有更多。
+  string next_page_token = 2 [json_name = "nextPageToken"];
+}
+
 // QueryTypeStatsReq 类型统计请求。
 message QueryTypeStatsReq {
   // 业务过滤范围。
@@ -1248,22 +1313,28 @@ message AnalogSample {
   string point_id = 4 [json_name = "pointId"];
   // 点位名称，来自关系库 iec_device_point_mapping；point_id 为空或未配置时为空。
   string point_name = 5 [json_name = "pointName"];
-  // 窗口平均值（按样本数加权）。
-  double avg = 6 [json_name = "avg"];
-  // 窗口最大值。
-  double max = 7 [json_name = "max"];
-  // 窗口最小值。
-  double min = 8 [json_name = "min"];
-  // 参与统计的记录条数。
-  int64 sample_count = 9 [json_name = "sampleCount"];
-  // 参与统计的点位数量。
-  int64 point_count = 10 [json_name = "pointCount"];
   // 业务设备标识，group_by=DEVICE 时有值。
-  string device_id = 11 [json_name = "deviceId"];
+  string device_id = 6 [json_name = "deviceId"];
   // 业务设备名称，未配置为空。
-  string device_name = 12 [json_name = "deviceName"];
+  string device_name = 7 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
-  string business_type = 13 [json_name = "businessType"];
+  string business_type = 8 [json_name = "businessType"];
+  // 窗口平均值（按样本数加权）。
+  double avg = 9 [json_name = "avg"];
+  // 窗口最大值。
+  double max = 10 [json_name = "max"];
+  // 窗口最小值。
+  double min = 11 [json_name = "min"];
+  // 参与统计的记录条数。
+  int64 sample_count = 12 [json_name = "sampleCount"];
+  // 参与统计的点位数量。
+  int64 point_count = 13 [json_name = "pointCount"];
+  // 窗口内第一条非空记录的主值（FIRST(CAST(值列 AS DOUBLE))）；无数据时为 0。
+  double first_value = 14 [json_name = "firstValue"];
+  // 窗口内最后一条非空记录的主值（LAST(CAST(值列 AS DOUBLE))）；无数据时为 0。
+  double last_value = 15 [json_name = "lastValue"];
+  // 窗口首尾差：last_value - first_value；无数据时为 0。
+  double delta = 16 [json_name = "delta"];
 }
 
 // QueryAnalogStatsRes 模拟量统计响应。
@@ -1367,7 +1438,9 @@ message QueryPointConsumptionRes {
 // MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT 之一。
 // scope.point_ids 必填且最多 200 个；返回结果为每点位每窗口一行。
 message QueryPointAnalogStatsReq {
-  // 业务过滤范围，point_ids 必填且最多 200 个。
+  // 业务过滤范围。
+  // point_ids 可选、最多 200 个；为空时必须至少指定 station_id / link_ids / device_ids / business_types 之一，
+  // 按范围查询所有匹配点位的窗口统计（每点位每窗口一行）。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型原始编号（取值同 PointItem.point_type）：仅允许 3（标度化遥测）、4（归一化遥测）、7（短浮点遥测），省略或传 0 会被拒绝。
   int32 point_type = 2 [json_name = "pointType"];
