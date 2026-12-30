@@ -49,8 +49,6 @@
 -- 标签：
 --   tag_station  业务站点标识，来自 IecServerConfig[].Station，可重复
 --   tag_link_id  链路技术标识，由 NewClient 根据 link_key 计算：h + base36(link_key)
---   tag_coa      104 公共地址
---   tag_ioa      104 信息对象地址
 --   tag_point_id 点位全局唯一标识，格式：<linkId>_<coa>_<ioa>（明文十进制）
 --
 -- 列名与 facade/streamevent/rawpoint 包的 Schema 定义保持一致
@@ -112,11 +110,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -159,11 +152,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -208,11 +196,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -257,11 +240,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -305,11 +283,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_normal (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -352,11 +325,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_scaled (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -399,11 +367,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_float (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -449,11 +412,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_integrated_totals (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -500,11 +458,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_event_of_protection_equipment (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -558,11 +511,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_events_of_protection_equipme
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -616,11 +564,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit_info (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -668,11 +611,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point_with_scd (
   tag_station  VARCHAR(64),
   -- 链路技术标识，由 link_key 派生：h + base36(link_key)
   tag_link_id  VARCHAR(64),
-  -- 104 公共地址
-  tag_coa      INT,
-
-  -- 104 信息对象地址
-  tag_ioa      INT,
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
@@ -682,6 +620,6 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point_with_scd (
 );
 
 -- 本版本不兼容旧表结构：
---   已移除全部超表的 device_name 列（设备名称只在关系库 iec_device，查询侧按
---   (station, device_id) 批量回填）；直接 DROP 12 张 iec_* 超表后重新执行本文件即可；
---   如需保留历史数据，请自行按新结构迁移。
+--   已移除全部超表的 device_name 列，以及 tag_coa / tag_ioa 两个 TAG
+--   （coa/ioa 由 tag_point_id 解析，关系库 iec_device_point_mapping 仍保留 coa/ioa）。
+--   直接 DROP 12 张 iec_* 超表后重新执行本文件即可；如需保留历史数据，请自行按新结构迁移。

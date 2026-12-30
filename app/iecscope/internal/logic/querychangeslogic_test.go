@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/carbonx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 )
@@ -115,14 +116,12 @@ func TestToPointChange(t *testing.T) {
 		PointID:      "h1_1_1001",
 		StationID:    "S1",
 		LinkID:       "h1",
-		Coa:          1,
-		Ioa:          1001,
 		DeviceID:     "D1",
 		BusinessType: "telesignal",
 		PointValue:   true,
 		PrevValue:    false,
 	}
-	change := toPointChange(row, info, map[string]string{"h1_1_1001": "开关"})
+	change := toPointChange(row, info, &model.IecDevicePointMapping{PointName: model.NullableString("开关"), Coa: 1, Ioa: 1001})
 	if change.GetPointName() != "开关" || change.GetCoa() != 1 || change.GetIoa() != 1001 {
 		t.Fatalf("变位元数据不符合预期: %+v", change)
 	}

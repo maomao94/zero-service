@@ -30,6 +30,7 @@ import { displayUnassigned, formatDetailForDisplay, UNASSIGNED_CODE } from '../l
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { copyText } from '../lib/clipboard'
+import { checkPointAddress } from '../lib/pointAddress'
 
 interface Props {
   settings: Settings
@@ -92,12 +93,25 @@ function getLatestTagMismatches(item: LatestItem): LatestTagMismatch[] {
   const pairs: Array<{ label: string; relation: unknown; tsdb: unknown; unassigned?: boolean }> = [
     { label: '场站', relation: point.stationId, tsdb: record.stationId },
     { label: '链路', relation: point.linkId, tsdb: record.linkId },
-    { label: '公共地址', relation: point.coa, tsdb: record.coa },
-    { label: '信息对象地址', relation: point.ioa, tsdb: record.ioa },
     { label: '设备ID', relation: point.deviceId, tsdb: record.deviceId, unassigned: true },
     { label: '业务类型', relation: point.businessType, tsdb: record.businessType, unassigned: true },
   ]
   const mismatches: LatestTagMismatch[] = []
+  // coa/ioa 已改由关系库映射回填，改校验关系库地址与 point_id（时序库 tag_point_id）编码是否一致。
+  const addressCheck = checkPointAddress(point.pointId, point.coa, point.ioa)
+  if (addressCheck.invalidFormat) {
+    mismatches.push({
+      label: '点位地址',
+      relation: `COA ${point.coa ?? '-'} / IOA ${point.ioa ?? '-'}`,
+      tsdb: `点位ID 格式异常：${point.pointId}`,
+    })
+  } else if (addressCheck.mismatch) {
+    mismatches.push({
+      label: '点位地址',
+      relation: `COA ${addressCheck.relationCoa} / IOA ${addressCheck.relationIoa}`,
+      tsdb: `点位ID 中 COA ${addressCheck.parsed?.coa} / IOA ${addressCheck.parsed?.ioa}`,
+    })
+  }
   for (const pair of pairs) {
     const relation = normalizeTagValue(pair.relation, pair.unassigned)
     const tsdb = normalizeTagValue(pair.tsdb, pair.unassigned)
@@ -291,7 +305,7 @@ export function LivePage(props: Props) {
               <Tooltip
                 title={(
                   <div className="snapshot-mismatch-tooltip">
-                    <div className="snapshot-mismatch-tooltip-title">时序库 tag 与关系库映射不一致</div>
+                    <div className="snapshot-mismatch-tooltip-title">时序库 tag / 点位地址与关系库映射不一致</div>
                     {mismatches.map((mismatch) => (
                       <div key={mismatch.label} className="snapshot-mismatch-tooltip-row">
                         <span>{mismatch.label}</span>
@@ -302,7 +316,7 @@ export function LivePage(props: Props) {
                   </div>
                 )}
               >
-                <span className="snapshot-mismatch-badge">标签不一致</span>
+                <span className="snapshot-mismatch-badge">标签/地址不一致</span>
               </Tooltip>
             )}
           </span>
@@ -767,7 +781,7 @@ export function LivePage(props: Props) {
 
             {getLatestTagMismatches(selected).length > 0 && (
               <div className="snapshot-mismatch-panel">
-                <div className="snapshot-mismatch-panel-title">时序库 tag 与关系库映射不一致</div>
+                <div className="snapshot-mismatch-panel-title">时序库 tag / 点位地址与关系库映射不一致</div>
                 {getLatestTagMismatches(selected).map((mismatch) => (
                   <div key={mismatch.label} className="snapshot-mismatch-tooltip-row">
                     <span>{mismatch.label}</span>

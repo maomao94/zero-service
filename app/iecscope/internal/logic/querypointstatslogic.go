@@ -243,7 +243,7 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 	var (
 		result       []statRow
 		scanErr      error
-		pointNames   map[string]string
+		pointMetas   map[string]model.IecDevicePointMapping
 		pointNameErr error
 		devices      map[model.DeviceKey]model.IecDevice
 		deviceErr    error
@@ -253,7 +253,7 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 			scanErr = svcCtx.DB.ScanStructsSuffix(ctx, query, tsdbx.PartitionByTBNameClause, &result)
 		},
 		func() {
-			pointNames, pointNameErr = svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(ctx, ids)
+			pointMetas, pointNameErr = svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(ctx, ids)
 			if pointNameErr != nil {
 				logx.WithContext(ctx).Errorf("fill last values | 查询点位名称失败, reason: %s", pointNameErr.Error())
 			}
@@ -267,8 +267,8 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 	)
 	// 点位名称只存关系库，即使时序库无数据也照常返回；关系库不存在该点位时保持为空。
 	for _, item := range rows {
-		if name, ok := pointNames[item.stat.GetPointId()]; ok {
-			item.stat.PointName = name
+		if mapping, ok := pointMetas[item.stat.GetPointId()]; ok {
+			item.stat.PointName = mapping.PointName.String
 		}
 	}
 	if scanErr != nil {

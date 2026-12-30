@@ -4,6 +4,8 @@ import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { UNASSIGNED_CODE } from '../lib/format'
+import { checkPointAddress, pointAddressDescription } from '../lib/pointAddress'
+import { PointAddressCheckTag } from './PointAddressCheckTag'
 import { pointTypeLabel, pointTypeStable } from '../types'
 import type { PointMappingItem } from '../types'
 
@@ -49,6 +51,7 @@ export function PointSubtableModal(props: Props) {
 
   const stable = record ? pointTypeStable(record.pointType) : ''
   const pointId = record?.pointId || ''
+  const addressCheck = record ? checkPointAddress(record.pointId, record.coa, record.ioa) : null
 
   useEffect(() => {
     if (!record) {
@@ -163,7 +166,17 @@ export function PointSubtableModal(props: Props) {
             size="small"
             column={2}
             items={[
-              { key: 'pointId', label: '点位ID', children: <code>{record.pointId || '-'}</code>, span: 2 },
+              {
+                key: 'pointId',
+                label: '点位ID',
+                span: 2,
+                children: (
+                  <Space size={4}>
+                    <code>{record.pointId || '-'}</code>
+                    <PointAddressCheckTag pointId={record.pointId} coa={record.coa} ioa={record.ioa} />
+                  </Space>
+                ),
+              },
               { key: 'pointName', label: '点位名称', children: record.pointName || '-', span: 2 },
               { key: 'pointType', label: '点位类型', children: record.pointType ? pointTypeLabel(record.pointType) : '-' },
               { key: 'stable', label: '所属超表', children: <code>{stable || '-'}</code> },
@@ -184,8 +197,31 @@ export function PointSubtableModal(props: Props) {
                 label: '关系库业务类型',
                 children: <code>{expectedTagValue(record.businessType)}</code>,
               },
+              {
+                key: 'relationAddress',
+                label: '关系库 COA / IOA',
+                children: <code>{record.coa ?? '-'} / {record.ioa ?? '-'}</code>,
+              },
+              {
+                key: 'pointIdAddress',
+                label: '点位ID 解析 COA / IOA',
+                children: addressCheck?.parsed ? (
+                  <code>{addressCheck.parsed.coa} / {addressCheck.parsed.ioa}</code>
+                ) : (
+                  '-'
+                ),
+              },
             ]}
           />
+
+          {addressCheck && (addressCheck.mismatch || addressCheck.invalidFormat) && (
+            <Alert
+              type="warning"
+              showIcon
+              message={addressCheck.invalidFormat ? '点位ID格式异常' : '关系库 COA/IOA 与点位ID 不一致'}
+              description={pointAddressDescription(addressCheck)}
+            />
+          )}
 
           {loading && (
             <div style={{ padding: '32px 0', textAlign: 'center' }}>

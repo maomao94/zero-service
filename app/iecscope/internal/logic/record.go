@@ -5,7 +5,9 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/iec104/asdutype"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 )
@@ -17,8 +19,6 @@ func pointTags() []any {
 		goqu.C("tag_point_id").As("point_id"),
 		goqu.C("tag_station").As("station_id"),
 		goqu.C("tag_link_id").As("link_id"),
-		goqu.C("tag_coa").As("coa"),
-		goqu.C("tag_ioa").As("ioa"),
 		goqu.C("tag_device_id").As("device_id"),
 		goqu.C("tag_business_type").As("business_type"),
 	}
@@ -248,8 +248,24 @@ func (r pointRecordRow) qdp(info pointTypeInfo) qdpFields {
 	return fields
 }
 
+// resolvePointAddress 返回点位 104 公共地址与信息对象地址。
+// 时序库不再单独落 tag_coa/tag_ioa：有查询关系库补齐逻辑时以关系库映射行为准，
+// 映射缺失（如历史点位已删除）时回退解析 point_id；非法格式返回 0。
+func resolvePointAddress(pointID string, mapping *model.IecDevicePointMapping) (uint32, uint32) {
+	if mapping != nil {
+		return uint32(mapping.Coa), uint32(mapping.Ioa)
+	}
+	_, coa, ioa, ok := util.ParsePointID(pointID)
+	if !ok {
+		return 0, 0
+	}
+	return coa, uint32(ioa)
+}
+
 // toPointRecord 把一条记录行转换为点位记录。
-func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord {
+// mapping 为关系库映射行（含 coa/ioa），为 nil 时从 point_id 解析地址。
+func toPointRecord(row pointRecordRow, info pointTypeInfo, mapping *model.IecDevicePointMapping) *iecscope.PointRecord {
+	coa, ioa := resolvePointAddress(row.PointID, mapping)
 	record := &iecscope.PointRecord{
 		Ts:           formatMicroTime(row.Ts),
 		PointId:      row.PointID,
@@ -261,8 +277,8 @@ func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord
 		AsduTypeId:   valueInt32(row.AsduTypeID),
 		Cot:          valueInt32(row.Cot),
 		BodyTime:     valueString(row.BodyTime),
-		Coa:          valueUint32(row.Coa),
-		Ioa:          valueUint32(row.Ioa),
+		Coa:          coa,
+		Ioa:          ioa,
 		BusinessType: row.BusinessType,
 	}
 	bodyRaw := valueString(row.BodyRaw)
@@ -277,7 +293,7 @@ func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord
 // qdsDesc、qdpDesc、nva、st/cd、bsi、gc/cl1/cl2/cl3、gs/sl1/sl2/sl3/sie/srd、res1~res4
 // 不参与查询层计算，ieccaller 推送时已经算好并写进 body，这里直接复用，查询层不重算。
 func fillRecordBody(record *iecscope.PointRecord, row pointRecordRow, info pointTypeInfo, derived recordDerived) {
-	ioa := valueUint32(row.Ioa)
+	ioa := record.GetIoa()
 	bodyTime := valueString(row.BodyTime)
 	switch info.dataType {
 	case asdutype.SinglePoint:
