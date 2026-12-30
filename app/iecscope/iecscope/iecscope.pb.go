@@ -5214,34 +5214,34 @@ type SinglePointAlarmEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 事件时间，微秒精度。
 	Ts string `protobuf:"bytes,1,opt,name=ts,proto3" json:"ts,omitempty"`
-	// 业务站点标识。
-	StationId string `protobuf:"bytes,2,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
-	// 采集链路技术标识。
-	LinkId string `protobuf:"bytes,3,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	// 点位全局唯一标识。
-	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
-	// 点位名称，来自关系库 iec_device_point_mapping；未配置为空。
-	PointName string `protobuf:"bytes,5,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
-	// 104 公共地址，以关系库映射行 coa 为准；映射缺失时由 point_id 解析。
-	Coa uint32 `protobuf:"varint,6,opt,name=coa,proto3" json:"coa,omitempty"`
-	// 104 信息对象地址，以关系库映射行 ioa 为准；映射缺失时由 point_id 解析。
-	Ioa uint32 `protobuf:"varint,7,opt,name=ioa,proto3" json:"ioa,omitempty"`
-	// 业务设备标识。
-	DeviceId string `protobuf:"bytes,8,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// 业务设备名称，来自关系库 iec_device；未配置为空。
-	DeviceName string `protobuf:"bytes,9,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
-	// 业务类型编码，固定为 alarm（兼容前端展示）。
-	BusinessType string `protobuf:"bytes,10,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
-	// 告警值：true=动作/合（1），false=复归/分（0）。
-	IoaValue bool `protobuf:"varint,11,opt,name=ioa_value,json=ioaValue,proto3" json:"ioa_value,omitempty"`
-	// 品质描述字原始值。
-	Qds int32 `protobuf:"varint,12,opt,name=qds,proto3" json:"qds,omitempty"`
-	// 传送原因原始值，3=突发/自发。
-	Cot int32 `protobuf:"varint,13,opt,name=cot,proto3" json:"cot,omitempty"`
 	// 原始消息 ID，用于回溯原始记录/推送定位。
-	MsgId string `protobuf:"bytes,14,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`
+	MsgId string `protobuf:"bytes,2,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`
 	// 链路追踪 ID，用于全链路日志关联。
-	TraceId       string `protobuf:"bytes,15,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	TraceId string `protobuf:"bytes,3,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	// 业务站点标识。
+	StationId string `protobuf:"bytes,4,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
+	// 采集链路技术标识。
+	LinkId string `protobuf:"bytes,5,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
+	// 点位全局唯一标识。
+	PointId string `protobuf:"bytes,6,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
+	// 点位名称，来自关系库 iec_device_point_mapping；未配置为空。
+	PointName string `protobuf:"bytes,7,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
+	// 104 公共地址，以关系库映射行 coa 为准；映射缺失时由 point_id 解析。
+	Coa uint32 `protobuf:"varint,8,opt,name=coa,proto3" json:"coa,omitempty"`
+	// 104 信息对象地址，以关系库映射行 ioa 为准；映射缺失时由 point_id 解析。
+	Ioa uint32 `protobuf:"varint,9,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	// 业务设备标识。
+	DeviceId string `protobuf:"bytes,10,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	// 业务设备名称，来自关系库 iec_device；未配置为空。
+	DeviceName string `protobuf:"bytes,11,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 业务类型编码，固定为 alarm（兼容前端展示）。
+	BusinessType string `protobuf:"bytes,12,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	// 告警值：true=动作/合（1），false=复归/分（0）。
+	IoaValue bool `protobuf:"varint,13,opt,name=ioa_value,json=ioaValue,proto3" json:"ioa_value,omitempty"`
+	// 品质描述字原始值。
+	Qds int32 `protobuf:"varint,14,opt,name=qds,proto3" json:"qds,omitempty"`
+	// 传送原因原始值，3=突发/自发。
+	Cot           int32 `protobuf:"varint,15,opt,name=cot,proto3" json:"cot,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5279,6 +5279,20 @@ func (*SinglePointAlarmEvent) Descriptor() ([]byte, []int) {
 func (x *SinglePointAlarmEvent) GetTs() string {
 	if x != nil {
 		return x.Ts
+	}
+	return ""
+}
+
+func (x *SinglePointAlarmEvent) GetMsgId() string {
+	if x != nil {
+		return x.MsgId
+	}
+	return ""
+}
+
+func (x *SinglePointAlarmEvent) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
 	}
 	return ""
 }
@@ -5365,20 +5379,6 @@ func (x *SinglePointAlarmEvent) GetCot() int32 {
 		return x.Cot
 	}
 	return 0
-}
-
-func (x *SinglePointAlarmEvent) GetMsgId() string {
-	if x != nil {
-		return x.MsgId
-	}
-	return ""
-}
-
-func (x *SinglePointAlarmEvent) GetTraceId() string {
-	if x != nil {
-		return x.TraceId
-	}
-	return ""
 }
 
 // QuerySinglePointAlarmEventsRes 单点告警事件查询响应。
@@ -15515,25 +15515,25 @@ const file_iecscope_proto_rawDesc = "" +
 	"\n" +
 	"_ioa_value\"\x93\x03\n" +
 	"\x15SinglePointAlarmEvent\x12\x0e\n" +
-	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x1d\n" +
+	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x15\n" +
+	"\x06msg_id\x18\x02 \x01(\tR\x05msgId\x12\x19\n" +
+	"\btrace_id\x18\x03 \x01(\tR\atraceId\x12\x1d\n" +
 	"\n" +
-	"station_id\x18\x02 \x01(\tR\tstationId\x12\x17\n" +
-	"\alink_id\x18\x03 \x01(\tR\x06linkId\x12\x19\n" +
-	"\bpoint_id\x18\x04 \x01(\tR\apointId\x12\x1d\n" +
+	"station_id\x18\x04 \x01(\tR\tstationId\x12\x17\n" +
+	"\alink_id\x18\x05 \x01(\tR\x06linkId\x12\x19\n" +
+	"\bpoint_id\x18\x06 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
-	"point_name\x18\x05 \x01(\tR\tpointName\x12\x10\n" +
-	"\x03coa\x18\x06 \x01(\rR\x03coa\x12\x10\n" +
-	"\x03ioa\x18\a \x01(\rR\x03ioa\x12\x1b\n" +
-	"\tdevice_id\x18\b \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vdevice_name\x18\t \x01(\tR\n" +
+	"point_name\x18\a \x01(\tR\tpointName\x12\x10\n" +
+	"\x03coa\x18\b \x01(\rR\x03coa\x12\x10\n" +
+	"\x03ioa\x18\t \x01(\rR\x03ioa\x12\x1b\n" +
+	"\tdevice_id\x18\n" +
+	" \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\v \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\n" +
-	" \x01(\tR\fbusinessType\x12\x1b\n" +
-	"\tioa_value\x18\v \x01(\bR\bioaValue\x12\x10\n" +
-	"\x03qds\x18\f \x01(\x05R\x03qds\x12\x10\n" +
-	"\x03cot\x18\r \x01(\x05R\x03cot\x12\x15\n" +
-	"\x06msg_id\x18\x0e \x01(\tR\x05msgId\x12\x19\n" +
-	"\btrace_id\x18\x0f \x01(\tR\atraceId\"\x81\x01\n" +
+	"\rbusiness_type\x18\f \x01(\tR\fbusinessType\x12\x1b\n" +
+	"\tioa_value\x18\r \x01(\bR\bioaValue\x12\x10\n" +
+	"\x03qds\x18\x0e \x01(\x05R\x03qds\x12\x10\n" +
+	"\x03cot\x18\x0f \x01(\x05R\x03cot\"\x81\x01\n" +
 	"\x1eQuerySinglePointAlarmEventsRes\x127\n" +
 	"\x06events\x18\x01 \x03(\v2\x1f.iecscope.SinglePointAlarmEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xba\x01\n" +
