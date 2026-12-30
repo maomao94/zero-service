@@ -2,7 +2,7 @@
 //
 // 与 app/iecscope 后端契约保持一致：
 // - 曲线降采样：interval >= 1s，窗口数 <= 10000；
-// - 累计量/模拟量统计：interval 必须在 1m ~ 24h，窗口数 <= 2000，
+// - 累计量/模拟量统计：interval >= 1m，窗口数 <= 2000，
 //   点位级还要求 窗口数 × 点位数 <= 20000；
 // - 计数统计：小时/天窗口 <= 2000，月/年按天展开 <= 3660，
 //   按点位分组时 窗口数 × 点位数 <= 20000。
@@ -44,9 +44,9 @@ export const SERIES_INTERVALS: IntervalChoice[] = [
   { label: '30 天', ms: 30 * DAY, go: '720h' },
 ]
 
-// STATS_INTERVALS 统计接口可选窗口，后端限制为 1m ~ 24h。
+// STATS_INTERVALS 统计接口可选窗口，沿用曲线降采样档位（最小 1 分钟）。
 export const STATS_INTERVALS: IntervalChoice[] = SERIES_INTERVALS.filter(
-  (item) => item.ms >= MINUTE && item.ms <= DAY,
+  (item) => item.ms >= MINUTE,
 )
 
 // GRANULARITIES 计数统计时间粒度，值与 proto TimeGranularity 一致。
@@ -135,16 +135,20 @@ export function planStatsInterval(
     return { choice: null, windows: 0, limit: 0, ok: false, reason: '开始时间必须早于结束时间' }
   }
   const limit = intervalLimit(pointCount, requirePoint)
-  const choice = pickInterval(spanMs, limit, STATS_INTERVALS, false)
-  if (!choice) {
-    const windows = windowCount(spanMs, DAY)
+  // 点位级范围查询（未指定 pointIds）无法在前端得知点位数，后端按实际点位数校验
+  // 窗口数 × 点位数 ≤ 20000；自动规划可能给出会被后端拒绝的小窗口，要求先切手动窗口。
+  if (requirePoint && pointCount <= 0) {
     return {
-      choice: STATS_INTERVALS[STATS_INTERVALS.length - 1],
-      windows,
+      choice: null,
+      windows: 0,
       limit,
       ok: false,
-      reason: `时间跨度太大：即使按最大 24 小时窗口也会产生 ${windows} 个窗口（上限 ${limit}）。当前条件下最多可查约 ${limit} 天，请缩小时间范围`,
+      reason: '按场站/链路/设备/业务类型范围统计点位级数据时无法预知点位数，请切换为手动统计窗口，或指定最多 200 个点位 ID',
     }
+  }
+  const choice = pickInterval(spanMs, limit, STATS_INTERVALS, true)
+  if (!choice) {
+    return { choice: null, windows: 0, limit, ok: false, reason: '当前时间范围无法规划统计窗口' }
   }
   return validateStatsIntervalChoice(spanMs, choice.ms, pointCount, requirePoint)
 }
@@ -157,14 +161,19 @@ export function validateStatsIntervalChoice(
   requirePoint: boolean,
 ): IntervalPlan {
   const limit = intervalLimit(pointCount, requirePoint)
-  const choice = SERIES_INTERVALS.find((item) => item.ms === intervalMs) ?? null
-  if (intervalMs < MINUTE || intervalMs > DAY) {
+  // 自动规划超出内置档位时会按小时向上扩展，这里补出展示与请求用的 choice。
+  const choice: IntervalChoice = SERIES_INTERVALS.find((item) => item.ms === intervalMs) ?? {
+    label: intervalLabel(intervalMs),
+    ms: intervalMs,
+    go: `${Math.round(intervalMs / HOUR)}h`,
+  }
+  if (intervalMs < MINUTE) {
     return {
       choice,
       windows: windowCount(spanMs, intervalMs),
       limit,
       ok: false,
-      reason: '统计窗口必须在 1 分钟到 24 小时之间',
+      reason: '统计窗口不能小于 1 分钟',
     }
   }
   const windows = windowCount(spanMs, intervalMs)

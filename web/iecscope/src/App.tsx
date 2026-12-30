@@ -175,10 +175,7 @@ export function App() {
           <LinksPage
             settings={settings}
             stationId={stationId}
-            onStationChange={(value) => {
-              setStationId(value)
-              setLinkId('')
-            }}
+            onStationChange={setStationId}
             onError={handleError}
             onOpenPoints={(station, link) => {
               setStationId(station)
@@ -219,10 +216,7 @@ export function App() {
             settings={settings}
             stationId={stationId}
             linkId={linkId}
-            onStationChange={(value) => {
-              setStationId(value)
-              setLinkId('')
-            }}
+            onStationChange={setStationId}
             onError={handleError}
             onOpenImport={(ledgerType) => {
               setImportPreset({ ledgerType, nonce: Date.now() })

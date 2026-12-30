@@ -596,7 +596,6 @@ export interface PointStat {
   deviceId: string
   pointType: PointType
   dataCount: number
-  invalidCount: number
   firstTs: string
   lastTs: string
   lastValue: number

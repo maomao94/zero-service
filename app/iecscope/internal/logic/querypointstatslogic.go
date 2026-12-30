@@ -41,12 +41,16 @@ type pointStatRow struct {
 	last  time.Time
 }
 
-// QueryPointStats 在单一点位类型下统计每个点位的数据量、首末时间、无效条数与最新值。
+// QueryPointStats 在单一点位类型下统计每个点位的数据量、首末时间与最新值。
 //
 // 使用 keyset pagination（游标分页）实现稳定、高效的分页：
-//   - ORDER BY + LIMIT pageSize+1 下推 TDengine（无 OFFSET）
-//   - 游标携带上一页最后一条的排序键值（data_count/last_ts）+ point_id
-//   - WHERE 条件基于游标过滤，性能不受翻页深度影响
+//   - TDengine 按 TBNAME 分组并直接下推 ORDER BY + LIMIT pageSize+1（无 OFFSET）
+//   - 窗口内无数据的子表返回 COUNT(*)=0 的零分组，同样作为无数据点位参与排序和翻页
+//   - 游标携带上一页最后一条的排序键值（data_count/last_ts）+ point_id，允许排序键为 0
+//
+// 关系字段仅作展示补齐：点位名称/设备名称按当前页时序点位 ID 批量 IN 查询关系库，
+// 关系库中不存在该时序点位时不补齐，但点位仍正常返回；
+// 站点/链路/设备/业务类型一律以时序库 tag 为准，不用关系库映射反向覆盖。
 func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) (*iecscope.QueryPointStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
@@ -96,11 +100,6 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 		goqu.L("FIRST(ts)").As("first_ts"),
 		goqu.L("LAST(ts)").As("last_ts"),
 	}
-	if info.hasColumn("iv") {
-		selects = append(selects, goqu.L("SUM(CASE WHEN iv THEN 1 ELSE 0 END)").As("invalid_count"))
-	} else if info.hasColumn("is_invalid") {
-		selects = append(selects, goqu.L("SUM(CASE WHEN is_invalid THEN 1 ELSE 0 END)").As("invalid_count"))
-	}
 
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
@@ -115,14 +114,18 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 
 	query = query.GroupBy(tsdbx.TBName())
 
-	// 合并 HAVING 条件：keyset 条件（非默认排序） + 断流过滤
+	// 合并 HAVING 条件：keyset 条件（非默认排序） + 断流过滤。
+	// 不过滤 COUNT(*)=0 的零分组，使其作为窗口内无数据的时序点位正常返回。
 	var havingExprs []goqu.Expression
 	if keysetHaving := buildPointStatsKeysetHaving(cursor, order); keysetHaving != nil {
 		havingExprs = append(havingExprs, keysetHaving)
 	}
 	if !lastBefore.IsZero() {
-		// 断流过滤：筛选最后上报早于指定时间的点位
-		havingExprs = append(havingExprs, goqu.L("LAST(ts) < ?", formatMicroTime(lastBefore)))
+		// 断流过滤：最后上报早于指定时间；无数据分组 COUNT(*)=0 同样视为断流。
+		havingExprs = append(havingExprs, goqu.Or(
+			goqu.L("COUNT(*) = 0"),
+			goqu.L("LAST(ts) < ?", formatMicroTime(lastBefore)),
+		))
 	}
 	if len(havingExprs) > 0 {
 		query = query.Having(havingExprs...)
@@ -150,7 +153,6 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	for _, row := range rows {
 		first := valueTime(row.FirstTs)
 		last := valueTime(row.LastTs)
-		dataCount := valueInt64(row.DataCount)
 		page = append(page, pointStatRow{
 			info:  info,
 			first: first,
@@ -162,8 +164,7 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 				DeviceId:     row.DeviceID,
 				BusinessType: row.BusinessType,
 				PointType:    info.pointType,
-				DataCount:    dataCount,
-				InvalidCount: valueInt64(row.InvalidCount),
+				DataCount:    valueInt64(row.DataCount),
 				FirstTs:      formatSecondTime(first),
 				LastTs:       formatSecondTime(last),
 			},
@@ -179,12 +180,12 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 
 	// 生成下一页游标（keyset pagination）
 	var nextPageToken string
-	if hasMore {
+	if hasMore && len(page) > 0 {
 		lastRow := page[len(page)-1]
 		nextCursor := pointStatsCursor{
 			Order:     order,
 			DataCount: lastRow.stat.DataCount,
-			LastTs:    lastRow.last.UnixMicro(),
+			LastTs:    pointStatsLastMicro(lastRow.last),
 			PointID:   lastRow.stat.PointId,
 		}
 		var err error
@@ -201,10 +202,21 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	}, nil
 }
 
-// fillLastValues 为当前页点位补充统计窗口内的最新值与设备名称。
+// pointStatsLastMicro 返回点位最后上报时间的微秒值；无数据点位返回 0。
+func pointStatsLastMicro(last time.Time) int64 {
+	if last.IsZero() {
+		return 0
+	}
+	return last.UnixMicro()
+}
+
+// fillLastValues 为当前页点位补充统计窗口内的最新值与关系展示字段（点位名称/设备名称）。
 //
 // last_value 必须与 last_ts 取自同一 [start, end] 窗口，否则历史区间统计会
 // 返回「窗口最后上报时间 + 当前全局最新值」的错位组合。
+// 关系字段仅按当前页时序点位 ID / 时序 tag（站点+设备）批量 IN 查询补齐；
+// 关系库中不存在的时序点位不补齐关系字段，但仍保留点位本身返回；
+// 站点、链路、设备、业务类型全部以时序库 tag 为准，不用关系库映射覆盖。
 func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []pointStatRow, start, end time.Time) {
 	if len(rows) == 0 {
 		return
@@ -253,9 +265,11 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 			}
 		},
 	)
-	// 点位名称只存关系库，即使时序库无数据也照常返回。
+	// 点位名称只存关系库，即使时序库无数据也照常返回；关系库不存在该点位时保持为空。
 	for _, item := range rows {
-		item.stat.PointName = pointNames[item.stat.GetPointId()]
+		if name, ok := pointNames[item.stat.GetPointId()]; ok {
+			item.stat.PointName = name
+		}
 	}
 	if scanErr != nil {
 		logx.WithContext(ctx).Errorf("fill last values | 最新值补齐查询失败, reason: %s", scanErr.Error())
@@ -266,16 +280,16 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 		byID[row.PointID] = row
 	}
 	for _, item := range rows {
-		row, ok := byID[item.stat.GetPointId()]
-		if !ok {
-			continue
+		if row, ok := byID[item.stat.GetPointId()]; ok {
+			item.stat.DeviceId = row.DeviceID
+			item.stat.BusinessType = row.BusinessType
+			if info.valueColumn != "" {
+				item.stat.LastValue = valueFloat(row.LastValue)
+			}
+			item.stat.LastValueType = info.valueType
 		}
-		item.stat.DeviceId = row.DeviceID
-		item.stat.DeviceName = devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName
-		item.stat.BusinessType = row.BusinessType
-		if info.valueColumn != "" {
-			item.stat.LastValue = valueFloat(row.LastValue)
+		if device, ok := devices[model.DeviceKey{Station: item.stat.GetStationId(), DeviceId: item.stat.GetDeviceId()}]; ok {
+			item.stat.DeviceName = device.DeviceName
 		}
-		item.stat.LastValueType = info.valueType
 	}
 }

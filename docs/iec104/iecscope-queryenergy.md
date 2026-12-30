@@ -63,7 +63,7 @@ message QueryAnalogStatsReq {
 | --- | --- | --- | --- |
 | `station_id` | 否 | 空 = 不按站点过滤 | `"330KV"` |
 | `link_ids` | 否 | 空 = 不按链路过滤；数组，最多 100 个 | `["h22msa3mecrphqy0nhjmcms"]` |
-| `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；`QueryPointConsumption` 必填，`QueryPointAnalogStats` 可选（最多 200 个，为空时需至少指定站点/链路/设备/业务类型之一） | `["h..._1001_2001"]` |
+| `point_ids` | 否 | 最多 200 个；聚合级 `QueryConsumption` / `QueryAnalogStats` 可选携带作为点位子集过滤；`QueryPointConsumption` 必填，`QueryPointAnalogStats` 可选（为空时需至少指定站点/链路/设备/业务类型之一） | `["h..._1001_2001"]` |
 | `device_ids` | 否 | 空 = 不按业务设备过滤；数组，最多 100 个 | `["d-001"]` |
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
 | `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `7`（短浮点遥测） |
@@ -78,9 +78,9 @@ message QueryAnalogStatsReq {
 
 ### 3.3 interval
 
-- 格式：Go duration 文本，例如 `1m`、`5m`、`1h`、`24h`；
-- **必填**，范围 `1m ~ 24h`；
-- `24h` 按本地零点对齐；其它粒度按自然粒度对齐；
+- 格式：Go duration 文本，例如 `1m`、`5m`、`1h`、`24h`、`168h`、`720h`；
+- **必填**，最小 `1m`，无上限（常用档位与曲线降采样一致，含 7 天/30 天）；
+- 整天窗口（24h 的整数倍）按自然日 `INTERVAL(Nd)` 在本地零点对齐；其它固定时长窗口通过 `interval_offset` 平移到上海本地零点网格（1m/5m/1h 等偏移量为 0，6h/12h 偏移量为 4h）；
 - 窗口数量按 `⌊(end_time - start_time) / interval⌋ + 1` 计算（含起止两端窗口）。
 
 ### 3.4 上限保护
@@ -395,14 +395,14 @@ LIMIT 501 OFFSET 0;
 
 - 复位点位差值不计入（`delta * (1 - is_reset)`），任意点位复位则整组 `counter_reset`（`MAX(is_reset)`）；
 - 去重点位数由 `COUNT(*)` 直接得出（内层每点位每窗口恰一行）；
-- `INTERVAL(1d)`：自然日按连接时区（Asia/Shanghai）本地零点切天；
-- 小于 `24h` 的粒度用 `INTERVAL(<微秒>u)`；
+- `INTERVAL(Nd)`：整天窗口（含 `INTERVAL(1d)`）按连接时区（Asia/Shanghai）本地零点对齐；
+- 非整天固定窗口用 `INTERVAL(<微秒>u, 偏移量)` 对齐上海本地零点网格；偏移量 = `(W - (8h mod W)) mod W`；
 - 时间边界统一输出上海墙钟文本（`yyyy-MM-dd HH:mm:ss.xxxxxx`），不带时区偏移，
   由连接 DSN 的 `timezone=Asia%2FShanghai` 决定会话时区；
 - `QueryPointConsumption` 保持单层：`PARTITION BY TBNAME + INTERVAL` 取每点位每窗口的
   首末值，差值与复位标记在 Go 侧按当前页行计算；排序分页同样下推
   （`ORDER BY _wstart, tag_point_id + LIMIT pageSize+1 OFFSET offset`），
-  并额外追加 `tag_point_id IN (...)`；`QueryConsumption` 不接受 `point_ids`。
+  并额外追加 `tag_point_id IN (...)`；`QueryConsumption` 携带 `scope.point_ids` 时内层同样追加 `tag_point_id IN (...)` 作为点位子集过滤。
 
 ### 9.2 聚合级模拟量（QueryAnalogStats）
 
@@ -497,7 +497,7 @@ A：真实值可能就是 0；也可能是模拟量点位在窗口内只有 0 �
 
 **Q：为什么天窗口从早上 8 点开始？**
 
-A：这是使用固定时长 `INTERVAL(24h)` 时的现象，它按 Unix epoch（UTC）对齐，在 Asia/Shanghai 下显示为 08:00。本接口对 `24h` 使用自然日 `INTERVAL(1d)`，在连接时区为 Asia/Shanghai 时从本地零点开始。
+A：这是使用固定时长 `INTERVAL(24h)` 时的现象，它按 Unix epoch（UTC）对齐，在 Asia/Shanghai 下显示为 08:00。本接口对整天窗口（24h 及其整数倍）使用自然日 `INTERVAL(Nd)`，在连接时区为 Asia/Shanghai 时从本地零点开始。
 
 **Q：为什么分组后的 `point_count` 比带电点位少？**
 

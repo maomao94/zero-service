@@ -42,10 +42,6 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 	if err != nil {
 		return nil, err
 	}
-	// 聚合级接口不接受点位子集，点位粒度请使用 QueryPointConsumption。
-	if err := rejectPointIDs(filter, "QueryPointConsumption"); err != nil {
-		return nil, err
-	}
 	// 接口只统计累计量点位，类型固定，调用方无需传 point_type。
 	info, err := parsePointType(PointType_POINT_TYPE_COUNTER)
 	if err != nil {

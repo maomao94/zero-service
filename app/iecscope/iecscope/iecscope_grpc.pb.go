@@ -128,16 +128,19 @@ type IecScopeClient interface {
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(ctx context.Context, in *QueryTypeStatsReq, opts ...grpc.CallOption) (*QueryTypeStatsRes, error)
-	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询；
+	// 按 TDengine 子表分组返回范围内时序点位，窗口内无数据的点位也会返回（dataCount=0、首末时间为空）。
 	// 支持按站点/链路/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryPointStats(ctx context.Context, in *QueryPointStatsReq, opts ...grpc.CallOption) (*QueryPointStatsRes, error)
 	// 累计量统计：按站点/链路/业务设备聚合窗口内累计量差值（用电量等）；
+	// 支持 scope.point_ids 作为可选点位子集过滤（最多 200 个）；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 	QueryConsumption(ctx context.Context, in *QueryConsumptionReq, opts ...grpc.CallOption) (*QueryConsumptionRes, error)
 	// 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
 	// scope.point_ids 必填（最多 200 个），每点位每窗口一行。
 	QueryPointConsumption(ctx context.Context, in *QueryPointConsumptionReq, opts ...grpc.CallOption) (*QueryPointConsumptionRes, error)
 	// 模拟量统计：按站点/链路/业务设备聚合窗口内模拟量均值/极值/条数；
+	// 支持 scope.point_ids 作为可选点位子集过滤（最多 200 个）；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 	QueryAnalogStats(ctx context.Context, in *QueryAnalogStatsReq, opts ...grpc.CallOption) (*QueryAnalogStatsRes, error)
 	// 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，
@@ -781,16 +784,19 @@ type IecScopeServer interface {
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error)
-	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+	// 点位统计：每个点位的数据量、首末时间、最新值与断流查询；
+	// 按 TDengine 子表分组返回范围内时序点位，窗口内无数据的点位也会返回（dataCount=0、首末时间为空）。
 	// 支持按站点/链路/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryPointStats(context.Context, *QueryPointStatsReq) (*QueryPointStatsRes, error)
 	// 累计量统计：按站点/链路/业务设备聚合窗口内累计量差值（用电量等）；
+	// 支持 scope.point_ids 作为可选点位子集过滤（最多 200 个）；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 	QueryConsumption(context.Context, *QueryConsumptionReq) (*QueryConsumptionRes, error)
 	// 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
 	// scope.point_ids 必填（最多 200 个），每点位每窗口一行。
 	QueryPointConsumption(context.Context, *QueryPointConsumptionReq) (*QueryPointConsumptionRes, error)
 	// 模拟量统计：按站点/链路/业务设备聚合窗口内模拟量均值/极值/条数；
+	// 支持 scope.point_ids 作为可选点位子集过滤（最多 200 个）；
 	// 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 	QueryAnalogStats(context.Context, *QueryAnalogStatsReq) (*QueryAnalogStatsRes, error)
 	// 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，

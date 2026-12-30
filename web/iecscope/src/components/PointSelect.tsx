@@ -21,6 +21,8 @@ function looksLikePointID(value: string): boolean {
 interface PointSelectProps {
   settings: Settings
   stationId?: string
+  /** 允许场站为空时加载全部点位（筛选条件相互独立场景使用）。 */
+  allowAll?: boolean
   /** 链路技术标识多选：只返回属于这些链路的点位。 */
   linkIds?: string[]
   deviceIds?: string[]
@@ -49,9 +51,11 @@ export function PointSelect(props: PointSelectProps) {
   const requestSeq = useRef(0)
   const loadingRef = useRef(false)
 
+  const allowAll = props.allowAll === true
+
   async function loadPoints(station: string, keyword: string = '', token: string = '', append: boolean = false, mode: MatchMode = matchMode) {
     const seq = ++requestSeq.current
-    if (!station) {
+    if (!station && !allowAll) {
       loadingRef.current = false
       setPoints([])
       setHasMore(false)
@@ -77,7 +81,7 @@ export function PointSelect(props: PointSelectProps) {
         props.settings,
         'iecscope.listPointsByCursor',
         {
-          stationId: station,
+          stationId: station || undefined,
           linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           deviceIds: props.deviceIds && props.deviceIds.length > 0 ? props.deviceIds : undefined,
           businessType: props.businessType || undefined,
@@ -108,23 +112,23 @@ export function PointSelect(props: PointSelectProps) {
 
   function handleSearch(value: string) {
     setSearchInput(value)
-    if (props.stationId) {
-      void loadPoints(props.stationId, value, '', false)
+    if (props.stationId || allowAll) {
+      void loadPoints(props.stationId || '', value, '', false)
     }
   }
 
   function switchMatchMode(mode: MatchMode) {
     setMatchMode(mode)
-    if (props.stationId) {
-      void loadPoints(props.stationId, searchInput, '', false, mode)
+    if (props.stationId || allowAll) {
+      void loadPoints(props.stationId || '', searchInput, '', false, mode)
     }
   }
 
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.target as HTMLDivElement
     const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && !loadingRef.current && props.stationId) {
-      void loadPoints(props.stationId, searchKeyword, nextPageToken, true, matchMode)
+    if (bottom && hasMore && !loading && !loadingRef.current && (props.stationId || allowAll)) {
+      void loadPoints(props.stationId || '', searchKeyword, nextPageToken, true, matchMode)
     }
   }
 
@@ -133,8 +137,8 @@ export function PointSelect(props: PointSelectProps) {
   const pointTypesKey = (props.pointTypes ?? []).join(',')
   const deviceIdsKey = (props.deviceIds ?? []).join(',')
   useEffect(() => {
-    if (props.stationId) {
-      void loadPoints(props.stationId, '', '', false)
+    if (props.stationId || allowAll) {
+      void loadPoints(props.stationId || '', '', '', false)
     } else {
       requestSeq.current++
       loadingRef.current = false
@@ -145,7 +149,7 @@ export function PointSelect(props: PointSelectProps) {
       setHasMore(false)
       setLoading(false)
     }
-  }, [props.stationId, linkIdsKey, deviceIdsKey, props.businessType, pointTypesKey])
+  }, [props.stationId, linkIdsKey, deviceIdsKey, props.businessType, pointTypesKey, allowAll])
 
   // tags 模式允许手动输入完整点位 ID；搜索关键字不能作为点位值写入，
   // 否则筛选条件里会出现 "2001" 这类非法标签。
@@ -178,7 +182,7 @@ export function PointSelect(props: PointSelectProps) {
         allowClear={props.allowClear !== false}
         showSearch
         loading={loading}
-        disabled={props.disabled || !props.stationId}
+        disabled={props.disabled || (!allowAll && !props.stationId)}
         onSearch={handleSearch}
         onPopupScroll={handleScroll}
         filterOption={false}

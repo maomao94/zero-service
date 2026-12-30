@@ -82,10 +82,8 @@ export function PointsPage(props: Props) {
     if (bizTypes.length === 0) void loadBusinessTypes()
   }, [])
 
-  // 场站/链路筛选变化时只重置子筛选和页码，必须由用户点击「查询点位」再请求数据。
+  // 场站/链路筛选变化只重置选中行与页码，不清空其他筛选条件（各筛选条件相互独立）。
   React.useEffect(() => {
-    setDeviceIds([])
-    setPointIds([])
     setSelectedRowKeys([])
     setPageNum(1)
   }, [props.stationId, props.linkId])
@@ -642,7 +640,7 @@ export function PointsPage(props: Props) {
             />
             <LinkSelect
               settings={props.settings}
-              stationId={props.stationId}
+              allowAll
               value={props.linkId}
               onChange={(val: string | string[]) => props.onLinkChange(Array.isArray(val) ? val[0] || '' : val || '')}
               placeholder="选择链路"
@@ -651,7 +649,7 @@ export function PointsPage(props: Props) {
             />
             <DeviceSelect
               settings={props.settings}
-              stationId={props.stationId}
+              allowAll
               value={deviceIds}
               onChange={(value) => setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])}
               mode="tags"
@@ -695,10 +693,7 @@ export function PointsPage(props: Props) {
             />
             <PointSelect
               settings={props.settings}
-              stationId={props.stationId}
-              linkIds={props.linkId ? [props.linkId] : undefined}
-              deviceIds={effectiveDeviceIds}
-              businessType={businessType || undefined}
+              allowAll
               pointTypes={pointTypes.length > 0 ? pointTypes : undefined}
               value={pointIds}
               onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}

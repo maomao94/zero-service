@@ -60,16 +60,19 @@ service IecScope {
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
   // 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryTypeStats(QueryTypeStatsReq) returns (QueryTypeStatsRes);
-  // 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+  // 点位统计：每个点位的数据量、首末时间、最新值与断流查询；
+  // 按 TDengine 子表分组返回范围内时序点位，窗口内无数据的点位也会返回（dataCount=0、首末时间为空）。
   // 支持按站点/链路/设备范围遍历，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryPointStats(QueryPointStatsReq) returns (QueryPointStatsRes);
   // 累计量统计：按站点/链路/业务设备聚合窗口内累计量差值（用电量等）；
+  // 支持 scope.point_ids 作为可选点位子集过滤（最多 200 个）；
   // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
   rpc QueryConsumption(QueryConsumptionReq) returns (QueryConsumptionRes);
   // 点位级累计量统计：按指定点位集合统计窗口内累计量差值，
   // scope.point_ids 必填（最多 200 个），每点位每窗口一行。
   rpc QueryPointConsumption(QueryPointConsumptionReq) returns (QueryPointConsumptionRes);
   // 模拟量统计：按站点/链路/业务设备聚合窗口内模拟量均值/极值/条数；
+  // 支持 scope.point_ids 作为可选点位子集过滤（最多 200 个）；
   // 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
   rpc QueryAnalogStats(QueryAnalogStatsReq) returns (QueryAnalogStatsRes);
   // 点位级模拟量统计：按指定点位集合统计窗口内均值/极值/条数，
@@ -156,7 +159,7 @@ message Scope {
   // 空表示不按链路过滤。
   repeated string link_ids = 2 [json_name = "linkIds"];
   // 指定点位集合，最多 200 个，自动去重。
-  // 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
+  // 全部统计接口均可选携带作为点位子集过滤；
   // QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
   // 点位级累计量统计（QueryPointConsumption）必填；点位级模拟量统计（QueryPointAnalogStats）可选，
   // 为空时按站点/链路/设备/业务类型范围查询点位级窗口聚合（需至少指定一个范围条件）；
@@ -1188,27 +1191,25 @@ message PointStat {
   string device_id = 5 [json_name = "deviceId"];
   // 点位业务分类原始编号（取值同 PointItem.point_type，0 未指定，1~12、21）。
   int32 point_type = 6 [json_name = "pointType"];
-  // 统计窗口内数据条数。
+  // 统计窗口内数据条数；窗口内无数据为 0。
   int64 data_count = 7 [json_name = "dataCount"];
-  // 统计窗口内无效记录条数。
-  int64 invalid_count = 8 [json_name = "invalidCount"];
-  // 统计窗口内最早记录时间，yyyy-MM-dd HH:mm:ss。
-  string first_ts = 9 [json_name = "firstTs"];
-  // 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
-  string last_ts = 10 [json_name = "lastTs"];
-  // 统计窗口内最新主值。
-  double last_value = 11 [json_name = "lastValue"];
-  // 统计窗口内最新主值类型原始编号：0 未指定，1 布尔，2 整型，3 浮点。
-  int32 last_value_type = 12 [json_name = "lastValueType"];
+  // 统计窗口内最早记录时间，yyyy-MM-dd HH:mm:ss；无数据为空。
+  string first_ts = 8 [json_name = "firstTs"];
+  // 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss；无数据为空。
+  string last_ts = 9 [json_name = "lastTs"];
+  // 统计窗口内最新主值；无数据时为 0 且 last_value_type 为 0。
+  double last_value = 10 [json_name = "lastValue"];
+  // 统计窗口内最新主值类型原始编号：0 未指定/无数据，1 布尔，2 整型，3 浮点。
+  int32 last_value_type = 11 [json_name = "lastValueType"];
   // 业务设备名称，未配置为空。
-  string device_name = 13 [json_name = "deviceName"];
+  string device_name = 12 [json_name = "deviceName"];
   // 业务类型编码，未配置为 __unassigned__。
-  string business_type = 14 [json_name = "businessType"];
+  string business_type = 13 [json_name = "businessType"];
 }
 
 // QueryPointStatsRes 点位统计响应。
 message QueryPointStatsRes {
-  // 当前页点位统计。
+  // 当前页点位统计（包含窗口内无数据的时序点位，dataCount=0）。
   repeated PointStat items = 1 [json_name = "items"];
   // 下一页游标，为空表示没有更多。
   string next_page_token = 2 [json_name = "nextPageToken"];
@@ -1221,14 +1222,13 @@ message QueryPointStatsRes {
 // 发生复位（差值为负）、进位或人工调整的窗口差值丢弃，并置 counter_reset。
 // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 message QueryConsumptionReq {
-  // 业务过滤范围，缩小统计范围。
-  // 注意：不允许携带 point_ids（点位级统计请用 QueryPointConsumption）。
+  // 业务过滤范围，缩小统计范围；可携带 point_ids（最多 200 个）作为点位子集过滤。
   Scope scope = 1 [json_name = "scope"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
   string start_time = 2 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
   string end_time = 3 [json_name = "endTime"];
-  // 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
+  // 统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐。
   string interval = 4 [json_name = "interval"];
   // 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），5 按业务设备（DEVICE）；本接口不支持 4（POINT）。
   int32 group_by = 5 [json_name = "groupBy"];
@@ -1281,8 +1281,7 @@ message QueryConsumptionRes {
 // MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT 之一。
 // 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 message QueryAnalogStatsReq {
-  // 业务过滤范围，缩小统计范围。
-  // 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
+  // 业务过滤范围，缩小统计范围；可携带 point_ids（最多 200 个）作为点位子集过滤。
   Scope scope = 1 [json_name = "scope"];
   // 点位类型原始编号（取值同 PointItem.point_type）：仅允许 3（标度化遥测）、4（归一化遥测）、7（短浮点遥测），省略或传 0 会被拒绝。
   int32 point_type = 2 [json_name = "pointType"];
@@ -1290,7 +1289,7 @@ message QueryAnalogStatsReq {
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
   string end_time = 4 [json_name = "endTime"];
-  // 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
+  // 统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐。
   string interval = 5 [json_name = "interval"];
   // 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），5 按业务设备（DEVICE）；本接口不支持 4（POINT）。
   int32 group_by = 6 [json_name = "groupBy"];
@@ -1416,7 +1415,7 @@ message QueryPointConsumptionReq {
   string start_time = 2 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
   string end_time = 3 [json_name = "endTime"];
-  // 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
+  // 统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐。
   string interval = 4 [json_name = "interval"];
   // 每页条数，默认 500，最大 2000。
   int64 page_size = 5 [json_name = "pageSize"];
@@ -1448,7 +1447,7 @@ message QueryPointAnalogStatsReq {
   string start_time = 3 [json_name = "startTime"];
   // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
   string end_time = 4 [json_name = "endTime"];
-  // 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
+  // 统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐。
   string interval = 5 [json_name = "interval"];
   // 每页条数，默认 500，最大 2000。
   int64 page_size = 6 [json_name = "pageSize"];

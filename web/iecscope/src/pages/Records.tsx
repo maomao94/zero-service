@@ -553,7 +553,6 @@ export function RecordsPage(props: Props) {
     const isSinglePoint = data.pointType === PointType.SINGLE_POINT
     const isDoublePoint = data.pointType === PointType.DOUBLE_POINT
     const rangeError = supportsRange ? rangeFilterError(data) : undefined
-    const pointDeviceIds = data.onlyUnboundDevice ? [UNASSIGNED_CODE] : data.deviceIds
 
     return (
       <div>
@@ -577,12 +576,8 @@ export function RecordsPage(props: Props) {
                     settings={props.settings}
                     value={data.stationId}
                     onChange={(val) => {
-                      // 场站变化后原链路不再有效，清空链路与点位。
                       patchFilter(tabId, {
                         stationId: Array.isArray(val) ? val[0] || '' : val || '',
-                        linkIds: [],
-                        deviceIds: [],
-                        pointIds: [],
                       })
                     }}
                     style={{ width: '100%' }}
@@ -593,15 +588,13 @@ export function RecordsPage(props: Props) {
                 <FilterField label="链路">
                   <LinkSelect
                     settings={props.settings}
-                    stationId={data.stationId}
+                    allowAll
                     value={data.linkIds}
                     mode="multiple"
                     placeholder="选择链路（可多选）"
                     onChange={(val) => {
-                      // 链路变化后已选点位可能不属于这些链路，清空点位。
                       patchFilter(tabId, {
                         linkIds: Array.isArray(val) ? val : val ? [val] : [],
-                        pointIds: [],
                       })
                     }}
                     style={{ width: '100%' }}
@@ -614,10 +607,8 @@ export function RecordsPage(props: Props) {
                     settings={props.settings}
                     value={data.businessType}
                     onChange={(val) => {
-                      // 业务类型变化后已选点位可能不在新范围内，清空点位。
                       patchFilter(tabId, {
                         businessType: typeof val === 'string' ? val : '',
-                        pointIds: [],
                       })
                     }}
                     placeholder="按业务类型筛选点位"
@@ -629,11 +620,8 @@ export function RecordsPage(props: Props) {
                 <FilterField label="点位" hint="最多 200 个；不选则查该类型全部">
                   <PointSelect
                     settings={props.settings}
-                    stationId={data.stationId}
-                    linkIds={data.linkIds}
-                    deviceIds={pointDeviceIds.length > 0 ? pointDeviceIds : undefined}
+                    allowAll
                     pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
-                    businessType={data.businessType || undefined}
                     mode="multiple"
                     maxCount={MAX_POINT_IDS}
                     value={data.pointIds}
@@ -643,7 +631,7 @@ export function RecordsPage(props: Props) {
                     }}
                     placeholder={data.pointType === undefined ? '先选择点位类型' : '不选则查询该类型全部点位'}
                     style={{ width: '100%' }}
-                    disabled={!data.stationId || data.pointType === undefined}
+                    disabled={data.pointType === undefined}
                   />
                 </FilterField>
               </Col>
@@ -687,19 +675,18 @@ export function RecordsPage(props: Props) {
                 >
                   <DeviceSelect
                     settings={props.settings}
-                    stationId={data.stationId}
+                    allowAll
                     value={data.onlyUnboundDevice ? [] : data.deviceIds}
                     onChange={(val) =>
                       patchFilter(tabId, {
                         deviceIds: Array.isArray(val) ? val : val ? [val] : [],
-                        pointIds: [],
                       })
                     }
                     mode="multiple"
                     placeholder="选择设备（可多选）"
                     style={{ width: '100%' }}
                     allowClear
-                    disabled={data.onlyUnboundDevice || !data.stationId}
+                    disabled={data.onlyUnboundDevice}
                   />
                 </FilterField>
               </Col>

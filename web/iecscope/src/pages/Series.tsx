@@ -47,6 +47,7 @@ interface SeriesResult {
   points: SeriesPoint[]
   nextToken: string
   error: string
+  loading?: boolean
 }
 
 interface QuerySnapshot {
@@ -222,32 +223,41 @@ export function SeriesPage(props: Props) {
       pageToken,
       requestId,
     ],
-    queryFn: async (params, pageToken, signal) => {
+    queryFn: async (params, pageToken, signal, reportPartial) => {
       const rawMode = params.mode === 'raw'
       const tokens = parseRawCursorMap(pageToken)
       const hasPageToken = pageToken !== ''
-      const settled = await Promise.allSettled(
-        params.pointIds.map(async (pointId) => {
+      const items: SeriesResult[] = params.pointIds.map((pointId) => ({
+        pointId,
+        points: [],
+        nextToken: '',
+        error: '',
+        loading: true,
+      }))
+      const emitPartial = () => {
+        if (signal.aborted) return
+        reportPartial({ items: items.map((item) => ({ ...item })), nextPageToken: '', meta: { mode: params.mode } })
+      }
+      // 各点位独立并发请求，哪个先返回就先上报增量结果，避免等待最慢点位才渲染。
+      await Promise.all(
+        params.pointIds.map(async (pointId, index) => {
           // 原始数据翻页时，已无下一页的点位不再请求，直接返回空页。
           if (rawMode && hasPageToken && !(pointId in tokens)) {
-            return { pointId, points: [], nextPageToken: '' }
+            items[index] = { pointId, points: [], nextToken: '', error: '', loading: false }
+            emitPartial()
+            return
           }
-          const res = await fetchSeriesPage(params, pointId, tokens[pointId] ?? '', signal)
-          return { pointId, points: res.points, nextPageToken: res.nextPageToken }
+          try {
+            const res = await fetchSeriesPage(params, pointId, tokens[pointId] ?? '', signal)
+            if (signal.aborted) return
+            items[index] = { pointId, points: res.points, nextToken: res.nextPageToken, error: '', loading: false }
+          } catch (error) {
+            if (signal.aborted) throw error
+            items[index] = { pointId, points: [], nextToken: '', error: describeError(error), loading: false }
+          }
+          emitPartial()
         }),
       )
-      const items: SeriesResult[] = settled.map((item, index) => {
-        const pointId = params.pointIds[index]
-        if (item.status === 'rejected') {
-          return { pointId, points: [], nextToken: '', error: describeError(item.reason) }
-        }
-        return {
-          pointId,
-          points: item.value.points,
-          nextToken: item.value.nextPageToken,
-          error: '',
-        }
-      })
       let nextPageToken = ''
       if (rawMode) {
         const nextTokens: RawCursorMap = {}
@@ -513,6 +523,7 @@ export function SeriesPage(props: Props) {
 
   const totalPoints = results.reduce((sum, item) => sum + item.points.length, 0)
   const failedPoints = results.filter((item) => item.error)
+  const pendingPoints = results.filter((item) => item.loading)
   const isRawMode = snapshot?.mode === 'raw'
   const hasRawNext = isRawMode && seriesPager.hasNext
   const resultSpanMs = snapshot ? Math.max(0, dayjs(snapshot.endTime).diff(dayjs(snapshot.startTime))) : 0
@@ -553,8 +564,6 @@ export function SeriesPage(props: Props) {
                   onChange={(val) => {
                     resetResults()
                     setStationId(val || '')
-                    setLinkIds([])
-                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -564,14 +573,13 @@ export function SeriesPage(props: Props) {
               <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
-                  stationId={stationId}
+                  allowAll
                   value={linkIds}
                   mode="multiple"
                   placeholder="选择链路（可多选）"
                   onChange={(val) => {
                     resetResults()
                     setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
-                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -581,8 +589,7 @@ export function SeriesPage(props: Props) {
               <FilterField label="点位" hint="最多 5 个，用于同图对比">
                 <PointSelect
                   settings={props.settings}
-                  stationId={stationId}
-                  linkIds={linkIds}
+                  allowAll
                   pointTypes={pointType === undefined ? undefined : [pointType as PointType]}
                   value={pointIds}
                   onChange={(value) => {
@@ -591,8 +598,8 @@ export function SeriesPage(props: Props) {
                   }}
                   mode="multiple"
                   maxCount={MAX_COMPARE_POINTS}
-                  disabled={!stationId || pointType === undefined}
-                  placeholder={pointType === undefined ? '先选择点位类型' : !stationId ? '先选择场站' : '选择点位（最多 5 个）'}
+                  disabled={pointType === undefined}
+                  placeholder={pointType === undefined ? '先选择点位类型' : '选择点位（最多 5 个）'}
                   style={{ width: '100%' }}
                 />
               </FilterField>
@@ -694,7 +701,15 @@ export function SeriesPage(props: Props) {
           <Empty description="选择站点、点位与时间范围后查询曲线" />
         </Card>
       ) : (
-        <Spin spinning={loading} tip="正在加载分页数据...">
+        <>
+          {pendingPoints.length > 0 && (
+            <Alert
+              style={{ marginBottom: 16 }}
+              type="info"
+              showIcon
+              message={`正在加载 ${results.length} 个点位，已完成 ${results.length - pendingPoints.length} 个，结果将逐个渲染`}
+            />
+          )}
           <Row gutter={16} style={{ marginBottom: 16 }}>
             <Col xs={12} md={6}>
               <Card>
@@ -829,7 +844,7 @@ export function SeriesPage(props: Props) {
               ]}
             />
           </Card>
-        </Spin>
+        </>
       )}
     </div>
   )

@@ -194,7 +194,7 @@ ORDER BY last_ts DESC;
 --      首末值并计算差值与复位标记；外层按分组维度 GROUP BY 汇总（SUM/MAX），
 --      Go 侧只做结果映射与分页。
 -- 使用限制：
---   - 统计窗口数不超过 2000（maxEnergyWindows）。
+--   - 统计窗口数不超过 2000（maxEnergyWindows），窗口最小 1m、整天窗口使用 INTERVAL(Nd) 本地零点对齐。
 --   - QueryConsumption 点位数不超过 500（maxConsumptionPoints），且
 --     窗口数 * 点位数不超过 20000（maxEnergySamples）。
 --   - QueryAnalogStats 的分组窗口聚合在 DB 侧完成；point_count 另查两层
@@ -276,21 +276,18 @@ INTERVAL(1d)
 ORDER BY ts, station_id;
 
 -- ---------------------------------------------------------------------------
--- 4.5 点位统计（QueryPointStats，GROUP BY TBNAME + keyset 游标分页）
+-- 4.5 点位统计（QueryPointStats，GROUP BY TBNAME 含窗口内无数据子表）
 -- ---------------------------------------------------------------------------
--- 场景：按数据量 / 最近上报时间对点位排序并翻页。
+-- 场景：按数据量 / 最近上报时间对点位排序并翻页，包含窗口内无数据点位。
 -- 注意：
---   1. data_count、last_ts 是 GROUP BY 之后的聚合结果，不能放在 WHERE，
---      只能放在 HAVING。
---   2. TDengine 的 HAVING 不支持引用 SELECT 别名（会报 Invalid column name），
---      必须直接写 COUNT(*) / LAST(ts)，不能写 data_count / last_ts。
---   3. 游标 = 上一页最后一行的 (排序值, point_id)，唯一性由整个元组保证：
---      data_count / last_ts 单字段都可能大量重复（同窗口内同 data_count 的
---      点位可达数千），point_id 在结果集中唯一，用于并列值兜底，
---      避免相同 data_count / last_ts 时重复或漏行。
---   4. LIMIT pageSize + 1，多取一行仅用于判断是否还有下一页。
+--   - TDengine GROUP BY TBNAME 返回窗口内无数据的子表时 COUNT(*)=0，不解 HAVING 过滤，
+--     作为无数据点位（dataCount=0、首末时间为空）返回。
+--   - 关系字段（点位名称/设备名称）按当前页 point_id / 时序 tag 批量 IN 查询补齐；关系库不存在时仍返回时序点位；
+--   - 站点/链路/设备/业务类型以时序库 tag 为准，不用关系库映射覆盖。
+--   - ORDER BY 与 LIMIT 下推 TDengine，游标按 (排序键, point_id) keyset 翻页，允许 dataCount=0 / lastTs=0；
+--     最后上报排序用 COUNT(*)=0 区分无数据分组（LAST(ts)=NULL），按 count=0 单独分段处理游标。
 
--- 首页：按数据量倒序（无游标）
+-- 窗口内点位聚合（含无数据零分组）
 SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
        tag_station AS station_id,
@@ -299,32 +296,16 @@ SELECT TBNAME AS table_name,
        tag_business_type AS business_type,
        COUNT(*) AS data_count,
        FIRST(ts) AS first_ts,
-       LAST(ts) AS last_ts,
-       SUM(CASE WHEN iv THEN 1 ELSE 0 END) AS invalid_count
-FROM iec104.iec_measured_value_float
-WHERE tag_station = '<station>'
-  AND ts >= '2026-12-09 12:00:00+08:00'
-  AND ts <= '2026-12-10 12:00:00+08:00'
-GROUP BY TBNAME
-ORDER BY data_count DESC, tag_point_id ASC
-LIMIT 201;  -- pageSize 200 + 1
-
--- 下一页：按数据量倒序（游标 = 上一页最后一行的 data_count + point_id）
-SELECT TBNAME AS table_name,
-       tag_point_id AS point_id,
-       COUNT(*) AS data_count,
        LAST(ts) AS last_ts
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
 GROUP BY TBNAME
-HAVING (COUNT(*) < 119)
-    OR (COUNT(*) = 119 AND tag_point_id > '<last_point_id>')
 ORDER BY data_count DESC, tag_point_id ASC
 LIMIT 201;
 
--- 下一页：按最近上报升序（断流优先，游标 = 上一页最后一行的 last_ts + point_id）
+-- 断流过滤（有数据但最后上报早于指定时间）
 SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
        COUNT(*) AS data_count,
@@ -334,36 +315,8 @@ WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
 GROUP BY TBNAME
-HAVING (LAST(ts) > '2026-12-10 12:02:34.134732')
-    OR (LAST(ts) = '2026-12-10 12:02:34.134732' AND tag_point_id > '<last_point_id>')
+HAVING LAST(ts) < '2026-12-10 11:00:00'
 ORDER BY last_ts ASC, tag_point_id ASC
-LIMIT 201;
-
--- 下一页：按最近上报倒序（游标 = 上一页最后一行的 last_ts + point_id）
-SELECT TBNAME AS table_name,
-       tag_point_id AS point_id,
-       COUNT(*) AS data_count,
-       LAST(ts) AS last_ts
-FROM iec104.iec_measured_value_float
-WHERE tag_station = '<station>'
-  AND ts >= '2026-12-09 12:00:00+08:00'
-  AND ts <= '2026-12-10 12:00:00+08:00'
-GROUP BY TBNAME
-HAVING (LAST(ts) < '2026-12-10 12:02:41.826524')
-    OR (LAST(ts) = '2026-12-10 12:02:41.826524' AND tag_point_id > '<last_point_id>')
-ORDER BY last_ts DESC, tag_point_id ASC
-LIMIT 201;
-
--- 默认排序（按 point_id 升序）：排序值是 tag 列，可以直接在 WHERE 上做 keyset，
--- 不需要 HAVING（查询性能最好，同时支持断流过滤 last_ts_before 走 HAVING）。
-SELECT TBNAME AS table_name, tag_point_id AS point_id, COUNT(*) AS data_count
-FROM iec104.iec_measured_value_float
-WHERE tag_station = '<station>'
-  AND ts >= '2026-12-09 12:00:00+08:00'
-  AND ts <= '2026-12-10 12:00:00+08:00'
-  AND tag_point_id > '<last_point_id>'
-GROUP BY TBNAME
-ORDER BY tag_point_id ASC
 LIMIT 201;
 
 -- 4.5.1 当前页点位的最新值（必须与 last_ts 同一时间窗口）

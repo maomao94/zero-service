@@ -203,8 +203,6 @@ type statRow struct {
 	ActivePointCount any `db:"active_point_count"`
 	// DataCount 窗口内数据条数。
 	DataCount any `db:"data_count"`
-	// InvalidCount 窗口内无效记录条数。
-	InvalidCount any `db:"invalid_count"`
 	// Cnt 计数统计的时间桶条数。
 	Cnt any `db:"cnt"`
 

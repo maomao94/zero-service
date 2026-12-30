@@ -68,6 +68,10 @@ const (
 	// 累计量无法下推 GROUP BY，所有点位的 点×窗口 行都要拉回 Go 聚合；
 	// 500 点 × 2000 窗口 = 100 万行是可接受上限。
 	maxConsumptionPoints = 500
+	// maxAnalogScanPointHours 模拟量聚合统计的扫描规模上限（点位数 × 时间跨度小时）。
+	// 330KV 单站约 1.1 万模拟量点位，24 小时跨度约 26.6 万点位·小时可正常返回；
+	// 更大跨度会触发 TDengine 大范围窗口扫描长时间占用，需在查询前显式拒绝。
+	maxAnalogScanPointHours = 360000
 	// minDownsampleInterval 曲线降采样允许的最小窗口宽度。
 	minDownsampleInterval = time.Second
 	// maxDownsampleWindows 曲线降采样允许的最大窗口数。
@@ -275,16 +279,6 @@ func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
 	}
 
 	return filter, nil
-}
-
-// rejectPointIDs 拒绝聚合级接口携带 point_ids。
-// 聚合接口在 Go 侧按分组汇总，允许点位子集会破坏「分组维度由 scope 决定」的语义；
-// 点位粒度统计应使用对应的点位级接口。
-func rejectPointIDs(filter scopeFilter, pointLevelAPI string) error {
-	if len(filter.pointIDs) > 0 {
-		return paramInvalid("该接口不支持 scope.point_ids，点位粒度统计请使用 %s", pointLevelAPI)
-	}
-	return nil
 }
 
 // parsePointType 解析点位类型，数据类查询一次只允许一种业务模型。
@@ -560,16 +554,17 @@ func decodePointStatsCursor(token string) (pointStatsCursor, error) {
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	// 校验游标字段与排序方式匹配，避免构造出的残缺游标导致重复/漏页。
+	// 无数据点位的 dataCount / lastTs 合法取值为 0，不再要求必须大于 0。
 	switch cursor.Order {
 	case PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED:
 		// 默认排序只依赖 point_id。
 	case PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
-		if cursor.DataCount <= 0 {
+		if cursor.DataCount < 0 {
 			return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 		}
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
 		PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
-		if cursor.LastTs <= 0 {
+		if cursor.LastTs < 0 {
 			return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 		}
 	default:
@@ -591,9 +586,9 @@ func buildPointStatsKeysetWhere(cursor pointStatsCursor) goqu.Expression {
 //
 // 游标是 (排序键, point_id) 的复合键：data_count、last_ts 都可能并列，
 // 单字段不唯一，必须用 point_id 兜底，构成严格有序且唯一的分页键。
-// 由于 data_count 和 last_ts 是 SELECT 别名，TDengine 的 HAVING 不支持引用
-// SELECT 别名（会报 Invalid column name），必须直接写聚合表达式 COUNT(*) / LAST(ts)。
-// tag_point_id 虽然是 tag 列，但在 GROUP BY 后每个分组唯一，可以在 HAVING 中引用。
+// TDengine 的 HAVING 不支持引用 SELECT 别名，必须直接写聚合表达式；
+// 无数据分组 COUNT(*)=0 且 LAST(ts) 为 NULL，TDengine 按 last_ts ASC 时 NULL 在前、
+// DESC 时 NULL 在后，这里用 COUNT(*)=0 区分无数据分组，避免对 NULL 做比较。
 func buildPointStatsKeysetHaving(cursor pointStatsCursor, order PointStatsOrder) goqu.Expression {
 	if cursor.PointID == "" {
 		return nil // 首页，无游标
@@ -610,7 +605,17 @@ func buildPointStatsKeysetHaving(cursor pointStatsCursor, order PointStatsOrder)
 			),
 		)
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
-		// 按最后时间升序：HAVING (LAST(ts) > cursor) OR (LAST(ts) = cursor AND tag_point_id > cursor)
+		if cursor.LastTs == 0 {
+			// 上一页最后一条是无数据点位：下一页继续无数据点位，或进入有数据点位阶段。
+			return goqu.Or(
+				goqu.And(
+					goqu.L("COUNT(*) = 0"),
+					goqu.C("tag_point_id").Gt(cursor.PointID),
+				),
+				goqu.L("COUNT(*) > 0"),
+			)
+		}
+		// 按最后时间升序：有数据分组按 last_ts 比较；NULL 分组比较不成立，不会重复出现。
 		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
 			goqu.L("LAST(ts) > ?", lastTs),
@@ -620,9 +625,17 @@ func buildPointStatsKeysetHaving(cursor pointStatsCursor, order PointStatsOrder)
 			),
 		)
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
-		// 按最后时间降序：HAVING (LAST(ts) < cursor) OR (LAST(ts) = cursor AND tag_point_id > cursor)
+		if cursor.LastTs == 0 {
+			// 上一页最后一条是无数据点位：仅继续后续无数据点位。
+			return goqu.And(
+				goqu.L("COUNT(*) = 0"),
+				goqu.C("tag_point_id").Gt(cursor.PointID),
+			)
+		}
+		// 按最后时间降序：有数据点位继续按 last_ts 倒序，并包含后续整段无数据点位。
 		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
+			goqu.L("COUNT(*) = 0"),
 			goqu.L("LAST(ts) < ?", lastTs),
 			goqu.And(
 				goqu.L("LAST(ts) = ?", lastTs),
@@ -656,13 +669,17 @@ func aggFuncSQL(fn AggregateFunc) (string, error) {
 	}
 }
 
-// energyIntervalClause 生成能效窗口子句。
-// 24h 使用 Asia/Shanghai 本地零点对齐子句；其他粒度使用标准微秒 INTERVAL。
+// shanghaiOffset 对应 carbonx 默认业务时区 Asia/Shanghai（UTC+8，无夏令时）。
+const shanghaiOffset = 8 * time.Hour
+
+// energyIntervalClause 生成能效与曲线窗口子句。
+// 整天窗口使用自然日 INTERVAL(Nd)，按连接时区（Asia/Shanghai）本地零点对齐；
+// 其他固定时长窗口通过 interval_offset 平移到上海本地零点网格。
 func energyIntervalClause(interval time.Duration) string {
-	if interval == 24*time.Hour {
-		return tsdbx.DayIntervalClause()
+	if interval >= 24*time.Hour && interval%(24*time.Hour) == 0 {
+		return fmt.Sprintf("INTERVAL(%dd)", int64(interval/(24*time.Hour)))
 	}
-	return tsdbx.IntervalClause(interval)
+	return tsdbx.IntervalClauseWithOffset(interval, shanghaiOffset)
 }
 
 // partitionClause 生成 TDengine 数据切分子句 + 窗口子句。
@@ -738,10 +755,10 @@ func parseTimeGranularity(granularity TimeGranularity) (TimeGranularity, error) 
 	}
 }
 
-// validateStatsInterval 校验统计粒度范围。
+// validateStatsInterval 校验统计粒度下限。
 func validateStatsInterval(interval time.Duration) error {
-	if interval < time.Minute || interval > 24*time.Hour {
-		return paramRange("interval 必须在 1m 到 24h 之间")
+	if interval < time.Minute {
+		return paramRange("interval 不能小于 1m")
 	}
 	return nil
 }

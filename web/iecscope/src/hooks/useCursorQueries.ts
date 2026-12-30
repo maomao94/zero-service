@@ -18,7 +18,13 @@ export interface CursorQueryOptions<T, P, M = unknown> {
   /** 为一次分页请求生成 TanStack Query 缓存键。 */
   queryKey: (params: P, pageToken: string, requestId: number) => QueryKey
   /** 请求单页数据，signal 用于页面切换或重置时取消在途请求。 */
-  queryFn: (params: P, pageToken: string, signal: AbortSignal) => Promise<CursorPage<T, M>>
+  /** reportPartial 可在整页全部完成前上报增量数据，用于并发多点位逐个渲染。 */
+  queryFn: (
+    params: P,
+    pageToken: string,
+    signal: AbortSignal,
+    reportPartial: (page: CursorPage<T, M>) => void,
+  ) => Promise<CursorPage<T, M>>
   /** 任意分页请求失败时回调一次。 */
   onError?: (id: string, error: unknown) => void
   /** 任意一页加载成功时回调一次。 */
@@ -86,6 +92,7 @@ export function useCursorQueries<T, P, M = unknown>(
 ): CursorQueriesResult<T, P, M> {
   const { queryKey, queryFn, staleTime = 5 * 60_000 } = options
   const [entries, setEntries] = useState<Record<string, InternalPager<P>>>({})
+  const [partialById, setPartialById] = useState<Record<string, { attempt: string; page: CursorPage<T, M> }>>({})
   const nextRequestIdRef = useRef(0)
   const callbacksRef = useRef({
     onError: options.onError,
@@ -105,11 +112,16 @@ export function useCursorQueries<T, P, M = unknown>(
   const entryList = useMemo(() => Object.entries(entries), [entries])
 
   const queries = useQueries({
-    queries: entryList.map(([, pager]) => {
+    queries: entryList.map(([id, pager]) => {
       const pageToken = pager.pageTokens[pager.page] ?? ''
+      const attempt = `${pager.requestId}|${pager.page}|${pageToken}`
       return {
         queryKey: queryKey(pager.params, pageToken, pager.requestId),
-        queryFn: ({ signal }: { signal: AbortSignal }) => queryFn(pager.params, pageToken, signal),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          queryFn(pager.params, pageToken, signal, (partial) => {
+            if (signal.aborted) return
+            setPartialById((prev) => ({ ...prev, [id]: { attempt, page: partial } }))
+          }),
         enabled: true,
         staleTime,
         gcTime: 10 * 60_000,
@@ -168,6 +180,12 @@ export function useCursorQueries<T, P, M = unknown>(
       delete next[id]
       return next
     })
+    setPartialById((prev) => {
+      if (!(id in prev)) return prev
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
   }
 
   function goTo(id: string, targetPage: number) {
@@ -198,15 +216,19 @@ export function useCursorQueries<T, P, M = unknown>(
     const pager = entries[id]
     if (!pager) return { ...EMPTY_VIEW }
     const result = resultsById.get(id)
+    const pageToken = pager.pageTokens[pager.page] ?? ''
+    const attempt = `${pager.requestId}|${pager.page}|${pageToken}`
+    const partial = partialById[id]
+    const showPartial = result?.isFetching === true && partial?.attempt === attempt
     return {
-      items: result?.data?.items ?? [],
+      items: showPartial ? (partial?.page.items ?? []) : (result?.data?.items ?? []),
       page: pager.page,
-      hasNext: Boolean(result?.data?.nextPageToken),
-      nextPageToken: result?.data?.nextPageToken ?? '',
+      hasNext: !showPartial && Boolean(result?.data?.nextPageToken),
+      nextPageToken: showPartial ? (partial?.page.nextPageToken ?? '') : (result?.data?.nextPageToken ?? ''),
       loading: result?.isFetching ?? false,
       error: result?.isError ? result.error : null,
       params: pager.params,
-      meta: result?.data?.meta,
+      meta: showPartial ? partial?.page.meta : result?.data?.meta,
       loaded: result?.isSuccess ?? false,
     }
   }

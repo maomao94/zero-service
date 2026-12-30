@@ -43,8 +43,7 @@ Scope scope = 1 [json_name = "scope"];
 
 **修复后**：
 ```protobuf
-// 业务过滤范围，缩小统计范围。
-// 注意：不允许携带 point_ids（点位级统计请用 QueryPointConsumption）。
+// 业务过滤范围，缩小统计范围；可携带 point_ids（最多 200 个）作为点位子集过滤。
 Scope scope = 1 [json_name = "scope"];
 ```
 
@@ -57,8 +56,7 @@ Scope scope = 1 [json_name = "scope"];
 
 **修复后**：
 ```protobuf
-// 业务过滤范围，缩小统计范围。
-// 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
+// 业务过滤范围，缩小统计范围；可携带 point_ids（最多 200 个）作为点位子集过滤。
 Scope scope = 1 [json_name = "scope"];
 ```
 

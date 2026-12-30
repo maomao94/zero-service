@@ -195,7 +195,7 @@
 >
 > **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
-> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`（`QueryPointAnalogStats` 的 point_ids 为可选，为空时按 scope 范围过滤且需至少一个站点/链路/设备/业务类型条件）；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
+> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`（`QueryPointAnalogStats` 的 point_ids 为可选，为空时按 scope 范围过滤且需至少一个站点/链路/设备/业务类型条件）；全部统计接口（含聚合级 `QueryConsumption`、`QueryAnalogStats`）也支持可选携带 `scope.point_ids` 作为点位子集过滤。
 >
 > **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——0 为未指定（`UNSPECIFIED`），有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `pointType` 为必填 int32 编号；省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 
@@ -550,7 +550,7 @@ LIMIT <page_size + 1>;
 ```
 
 - `COUNT` 不做 CAST，其余函数统一 `CAST(... AS DOUBLE)`，兼容 BOOL/整型/浮点；
-- 24h 窗口使用自然日 `INTERVAL(1d)`，按连接时区（Asia/Shanghai）本地零点对齐；固定时长 `INTERVAL(24h)` 仍按 UTC 对齐，不能替代；
+- 24h 及整天窗口使用自然日 `INTERVAL(Nd)`，按连接时区（Asia/Shanghai）本地零点对齐；非整天固定窗口通过 `interval_offset` 对齐上海本地零点网格；固定时长 `INTERVAL(24h)` 仍按 UTC 对齐，不能替代自然日单位；
 - 原始点正序游标为 `ts + 1µs`，倒序为 `ts - 1µs`；
 - 降采样正序游标为 `窗口起点 + interval`，倒序为 `窗口起点 - 1µs`（先排除已返回窗口，再由 INTERVAL 重新对齐），避免跳过或截断紧邻窗口。
 
@@ -683,7 +683,7 @@ WHERE ts >= '<start_time>'
 **能做什么**
 
 - 每个点位的数据条数、首末时间；
-- 无效记录数（`iv=true`）；
+- 窗口内无数据的时序点位（`dataCount=0`、首末时间为空）；
 - 最新值；
 - TopN 数据量点位；
 - 断流点位排查。
@@ -700,12 +700,14 @@ WHERE ts >= '<start_time>'
 }
 ```
 
-**SQL**
+**SQL 与合并口径**
 
-单类型、单表，使用 keyset 游标分页，游标与排序方式绑定：
+1. TDengine 按 `GROUP BY TBNAME` 聚合当前点位类型下的时序子表，保留 `COUNT(*)=0` 的无数据分组（不额外用 HAVING 过滤零分组），零分组在结果中 `dataCount=0`、首末时间为空；
+2. `ORDER BY` 与 `LIMIT pageSize+1` 直接下推 TDengine，游标按 `(排序键, point_id)` 做 keyset 过滤，允许排序键为 0：数据量倒序与最后上报时间排序均无需 OFFSET，性能不受翻页深度影响；
+3. 当前页点位的关系字段（点位名称、设备名称）仅按这批 `point_id` / 时序 tag 批量 IN 查询关系库补齐；关系库中不存在该时序点位时跳过补齐，但点位本身仍返回；站点/链路/设备/业务类型以时序库 tag 为准，不用关系库映射覆盖。
 
 ```sql
--- 首页：按数据量倒序
+-- TDengine 按子表聚合（窗口内无数据的子表返回 COUNT(*)=0）
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
        tag_station       AS station_id,
@@ -714,9 +716,7 @@ SELECT TBNAME            AS table_name,
        tag_business_type AS business_type,
        COUNT(*) AS data_count,
        FIRST(ts) AS first_ts,
-       LAST(ts)  AS last_ts,
-       SUM(CASE WHEN iv THEN 1 ELSE 0 END) AS invalid_count
-       -- iec_integrated_totals 用 SUM(CASE WHEN is_invalid THEN 1 ELSE 0 END)
+       LAST(ts)  AS last_ts
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '<start_time>'
@@ -726,36 +726,7 @@ ORDER BY data_count DESC, tag_point_id ASC
 LIMIT <page_size + 1>;
 ```
 
-下一页把上一页最后一行的排序值 + `point_id` 作为游标；`LIMIT page_size + 1` 多取一行只用于判断是否还有下一页。下面仅列出需要替换的 `HAVING` / `ORDER BY` 片段，`SELECT` / `FROM` / `WHERE` / `GROUP BY` 与首页一致：
-
-```sql
--- 按数据量倒序的下一页
-HAVING (COUNT(*) < <last_data_count>)
-    OR (COUNT(*) = <last_data_count> AND tag_point_id > '<last_point_id>')
-ORDER BY data_count DESC, tag_point_id ASC
-LIMIT <page_size + 1>;
-
--- 按最后上报升序（断流优先）的下一页
-HAVING (LAST(ts) > '<last_last_ts>')
-    OR (LAST(ts) = '<last_last_ts>' AND tag_point_id > '<last_point_id>')
-ORDER BY last_ts ASC, tag_point_id ASC
-LIMIT <page_size + 1>;
-
--- 按最后上报倒序的下一页
-HAVING (LAST(ts) < '<last_last_ts>')
-    OR (LAST(ts) = '<last_last_ts>' AND tag_point_id > '<last_point_id>')
-ORDER BY last_ts DESC, tag_point_id ASC
-LIMIT <page_size + 1>;
-```
-
-默认按 `point_id` 升序时，排序值是普通 TAG，可直接在 `WHERE` 上做 keyset（`tag_point_id > '<cursor>'`），不需要 `HAVING`，性能最好。
-
-> **断流排查不要传 start_time / end_time**：带时间窗查询时，窗口内没有数据的子表
-> 会产出 `COUNT=0、LAST=NULL` 的组，`NULL < last_ts_before` 恒为假，这些组会被
-> HAVING 直接剔除——**断流时间早于窗口起点的点位恰恰是最需要排查的对象，却不会
-> 出现在结果里**。断流排查请使用全历史 `LAST(ts)` 口径（不传时间窗），或先看 `QueryTypeStats` 的活跃点位，再单独查点位明细。
-
-排序规则：
+排序规则（无数据点位 `dataCount=0`、`lastTs=0`）：
 
 - 数据量倒序：`ORDER BY data_count DESC, tag_point_id ASC`
 - 最后上报升序：`ORDER BY last_ts ASC, tag_point_id ASC`
@@ -793,8 +764,8 @@ PARTITION BY TBNAME;
 - `QueryPointConsumption`：累计量点位级统计，`scope.point_ids` 必填，每点位每窗口一行；
 - `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 可选（最多 200 个）；为空时必须至少指定站点/链路/设备/业务类型之一，按范围查询所有匹配点位，每点位每窗口一行；与聚合级一样返回 `avg/max/min/first_value/last_value/delta/sample_count`。
 
-聚合级接口不接受 `scope.point_ids`，分组维度只支持 `NONE/STATION/LINK/DEVICE`；
-需要按点位粒度统计时使用对应的点位级接口。
+聚合级接口支持可选携带 `scope.point_ids`（最多 200 个）作为点位子集过滤，分组维度只支持 `NONE/STATION/LINK/DEVICE`；
+需要按点位粒度逐点位输出时使用对应的点位级接口。
 
 ### 8.1 请求参数
 
@@ -802,10 +773,10 @@ PARTITION BY TBNAME;
 
 | 参数 | QueryConsumption | QueryAnalogStats |
 | --- | --- | --- |
-| `scope` | 站点/链路/设备/业务类型过滤；不接受 `point_ids` | 同左 |
+| `scope` | 站点/链路/设备/业务类型/点位 ID（可选，最多 200 个）过滤 | 同左 |
 | `point_type` | 无此字段（固定累计量） | 必填：`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT` |
 | `start_time` / `end_time` | 必填，统计窗口 | 必填 |
-| `interval` | 必填，粒度 `1m` ~ `24h`，24h 按本地零点对齐 | 同左 |
+| `interval` | 必填，粒度最小 `1m`（档位与曲线降采样一致，支持 7 天/30 天），整天窗口按本地零点对齐 | 同左 |
 | `group_by` | `NONE/STATION/LINK/DEVICE` | 同左 |
 | `page_size` / `page_token` | 分页，有限 offset（排序下推 TDengine，`ORDER BY _wstart, 分组列 + LIMIT pageSize+1 OFFSET offset`） | 同左 |
 
@@ -841,7 +812,7 @@ FROM iec104.iec_integrated_totals
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
 PARTITION BY TBNAME
-INTERVAL(1h);  -- 24h 窗口用 INTERVAL(1d)，非整小时用 INTERVAL(<微秒>u)
+INTERVAL(1h);  -- 整天窗口用 INTERVAL(Nd)，非整天用 INTERVAL(<微秒>u)
 ```
 
 ```sql
@@ -917,7 +888,7 @@ INTERVAL(1h);
 
 - 累计量：`consumption = last - first`；`last < first`、`has_carry` 或 `is_adjusted` 时丢弃该窗口差值并标记 `counter_reset`；`QueryConsumption` 受点位数上限 500 保护，先查点位数再执行；
 - 模拟量：聚合级 NONE/STATION/LINK/DEVICE 分组在数据库侧聚合（`PARTITION BY tag + INTERVAL`）；点位级 `QueryPointAnalogStats` 使用 `PARTITION BY TBNAME`；`avg` 为窗口原生均值，`max/min` 取极值；
-- 24h 使用 `INTERVAL(1d)`，按连接时区（Asia/Shanghai）本地零点对齐。
+- 24h 使用 `INTERVAL(1d)`、其它整天窗口使用 `INTERVAL(Nd)`，按连接时区（Asia/Shanghai）本地零点对齐。
 
 ### 8.5 QueryCountStats：计数统计
 
@@ -1206,7 +1177,7 @@ INTERVAL(1n);
 ### 11.4 运维巡检
 
 1. `QueryTypeStats` 看整体规模与类型分布；
-2. `QueryPointStats(order=LAST_TS_ASC, lastTsBefore=...)` 找断流点位——**不要传 start_time / end_time**（时间窗内无数据的点位不会出现在结果里，见 §7.2 的说明）；
+2. `QueryPointStats(order=LAST_TS_ASC, lastTsBefore=...)` 找断流点位——窗口内无数据的时序点位会以 `dataCount=0`、首末时间为空返回；如需按全历史最近上报口径排查，可不传 `start_time / end_time`，见 §7.2；
 3. `QueryPointStats(order=DATA_COUNT_DESC)` 找异常高频点位；
 4. `ListLinks` 定位到具体链路。
 
@@ -1227,7 +1198,7 @@ INTERVAL(1n);
 - `QueryRaw` 默认返回 500 行、超时 5s；上限 5000 行、30s，单元格裁剪上限 8000 字符（默认不裁剪），越界按上限执行；`sql` 单条最大 8KB；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
 - 曲线默认每页 2000 点、原始记录默认 100 条、点位统计默认 200 条、能效统计默认 500 条；
-- 点位未落库过数据时不会出现在时序查询与统计中，但会出现在 `ListPoints` 点位映射目录；未配置 `device_id` 的点位仍然正常返回；
+- 点位未落库过数据时不会出现在时序库查询结果中，但会出现在 `ListPoints` 点位映射目录；点位统计 `QueryPointStats` 按时序库子表分组返回，窗口内无数据的时序点位以 `dataCount=0`、首末时间为空返回，关系字段仅按当前页点位 ID 批量 IN 查询补齐，关系库中不存在时仍返回点位本身；未配置 `device_id` 的点位仍然正常返回；
 - 控制方向（`C_*`）不落库，接口不提供控制数据查询。
 
 ## 13. 导入中心接口
