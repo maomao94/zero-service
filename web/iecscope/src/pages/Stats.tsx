@@ -528,6 +528,7 @@ export function StatsPage(props: Props) {
   })
 
   const requestSeq = useRef(0)
+  const requestAbort = useRef<AbortController | null>(null)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   // 点位统计使用 TanStack Query 管理游标分页缓存、加载态与竞态，只保留当前页表格数据。
@@ -566,20 +567,43 @@ export function StatsPage(props: Props) {
   const pointPager = pagers.getPager('point')
   const pointStats = pointPager.items
 
-  // 点位统计条件变更：清空游标与当前页结果，下次查询从第一页开始。
+  // 切换 Tab 或任一查询条件变化：取消在途请求并清理 loading，避免旧请求继续分页或 loading 串到其它 Tab。
   useEffect(() => {
-    // 条件变化会取消在途的分页/渐进查询，同时清理被取消请求的 loading 状态，
-    // 避免旧请求因 runId 过期直接 return 后 loadingKey 永远无法清空。
     requestSeq.current += 1
+    requestAbort.current?.abort()
+    requestAbort.current = null
     pagers.reset('point')
-    setLoadingKey((prev) => (prev === 'point' || isEnergyTabKey(prev as TabKey) ? '' : prev))
+    setLoadingKey('')
     setLoadedInfo((prev) => {
       if (!('point' in prev)) return prev
       const next = { ...prev }
       delete next.point
       return next
     })
-  }, [props.stationId, props.linkId, startTime, endTime, pointTypeStats, pointOrder, staleBefore, pointIds, deviceIds, businessTypes, pointPageSize])
+  }, [
+    tab,
+    props.stationId,
+    props.linkId,
+    startTime,
+    endTime,
+    activeWindow,
+    pointTypeStats,
+    pointTypeAnalog,
+    pointTypeCount,
+    pointOrder,
+    staleBefore,
+    pointIds,
+    deviceIds,
+    businessTypes,
+    pointPageSize,
+    intervalMode,
+    intervalGo,
+    groupConsumption,
+    groupAnalog,
+    granularityMode,
+    granularity,
+    groupCount,
+  ])
 
   const spanMs = Math.max(0, endTime.diff(startTime))
   const requiresInterval = tab === 'consumption' || tab === 'pointConsumption' || tab === 'analog' || tab === 'pointAnalog'
@@ -673,24 +697,38 @@ export function StatsPage(props: Props) {
   // ---------- 类型统计 ----------
   async function queryTypeStats() {
     if (!checkRange()) return
+    const runId = ++requestSeq.current
+    requestAbort.current?.abort()
+    const controller = new AbortController()
+    requestAbort.current = controller
     setLoadingKey('type')
     setTypeStats([])
     clearLoaded('type')
     try {
-      const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
-        scope: scopeWithPoints(),
-        ...timeParams(),
-        activeWindow,
-      })
+      const res = await invoke<{ items: TypeStat[] }>(
+        props.settings,
+        'iecscope.queryTypeStats',
+        {
+          scope: scopeWithPoints(),
+          ...timeParams(),
+          activeWindow,
+        },
+        { signal: controller.signal },
+      )
+      if (runId !== requestSeq.current) return
       const items = res.items ?? []
       setTypeStats(items)
       markLoaded('type', true, 1, items.length)
       message.success(`加载了 ${items.length} 条类型统计`)
       props.onError('')
     } catch (error) {
+      if (runId !== requestSeq.current) return
       showError(error)
     } finally {
-      setLoadingKey('')
+      if (runId === requestSeq.current) {
+        requestAbort.current = null
+        setLoadingKey('')
+      }
     }
   }
 
@@ -717,6 +755,9 @@ export function StatsPage(props: Props) {
     setter: (rows: T[]) => void,
   ) {
     const runId = ++requestSeq.current
+    requestAbort.current?.abort()
+    const controller = new AbortController()
+    requestAbort.current = controller
     setLoadingKey(key)
     setter([])
     clearLoaded(key)
@@ -726,10 +767,15 @@ export function StatsPage(props: Props) {
     let pages = 0
     try {
       while (true) {
-        const res = await invoke<{ samples: T[]; nextPageToken: string }>(props.settings, method, {
-          ...baseParams,
-          pageToken: token || undefined,
-        })
+        const res = await invoke<{ samples: T[]; nextPageToken: string }>(
+          props.settings,
+          method,
+          {
+            ...baseParams,
+            pageToken: token || undefined,
+          },
+          { signal: controller.signal },
+        )
         if (runId !== requestSeq.current) return
         const pageRows = res.samples ?? []
         rows.push(...pageRows)
@@ -758,7 +804,10 @@ export function StatsPage(props: Props) {
       }
       showError(error)
     } finally {
-      if (runId === requestSeq.current) setLoadingKey('')
+      if (runId === requestSeq.current) {
+        requestAbort.current = null
+        setLoadingKey('')
+      }
     }
   }
 
@@ -873,26 +922,40 @@ export function StatsPage(props: Props) {
     const scope = scopeBase()
     if (pointIds.length > 0) scope.pointIds = pointIds
 
+    const runId = ++requestSeq.current
+    requestAbort.current?.abort()
+    const controller = new AbortController()
+    requestAbort.current = controller
     setLoadingKey('count')
     setCountStats([])
     clearLoaded('count')
     try {
-      const res = await invoke<{ samples: CountSample[] }>(props.settings, 'iecscope.queryCountStats', {
-        scope,
-        pointType: pointTypeCount,
-        ...timeParams(),
-        granularity: effectiveGranularity,
-        groupBy: groupCount,
-      })
+      const res = await invoke<{ samples: CountSample[] }>(
+        props.settings,
+        'iecscope.queryCountStats',
+        {
+          scope,
+          pointType: pointTypeCount,
+          ...timeParams(),
+          granularity: effectiveGranularity,
+          groupBy: groupCount,
+        },
+        { signal: controller.signal },
+      )
+      if (runId !== requestSeq.current) return
       const samples = res.samples ?? []
       setCountStats(samples)
       markLoaded('count', true, 1, samples.length)
       message.success(`统计完成，共 ${samples.length} 条记录`)
       props.onError('')
     } catch (error) {
+      if (runId !== requestSeq.current) return
       showError(error)
     } finally {
-      setLoadingKey('')
+      if (runId === requestSeq.current) {
+        requestAbort.current = null
+        setLoadingKey('')
+      }
     }
   }
 
@@ -1555,7 +1618,7 @@ export function StatsPage(props: Props) {
               type="primary"
               icon={<BarChartOutlined />}
               onClick={runActive}
-              loading={!!loadingKey}
+              loading={loadingKey === tab}
               disabled={planInvalid}
             >
               开始统计
