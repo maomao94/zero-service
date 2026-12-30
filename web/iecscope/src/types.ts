@@ -1094,6 +1094,7 @@ export interface SinglePointAlarmEvent {
   ioa: number
   deviceId: string
   deviceName: string
+  deviceType: string
   businessType: string
   ioaValue: boolean
   qds: number

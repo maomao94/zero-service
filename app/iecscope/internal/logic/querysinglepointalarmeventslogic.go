@@ -150,6 +150,7 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 			pointName = mapping.PointName.String
 		}
 		deviceID := deviceIDsByPoint[row.PointID]
+		device := devices[model.DeviceKey{Station: row.StationID, DeviceId: deviceID}]
 		events = append(events, &iecscope.SinglePointAlarmEvent{
 			Ts:           formatMicroTime(row.Ts),
 			MsgId:        valueString(row.MsgID),
@@ -161,7 +162,8 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 			Coa:          coa,
 			Ioa:          ioa,
 			DeviceId:     deviceID,
-			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: deviceID}].DeviceName,
+			DeviceName:   device.DeviceName,
+			DeviceType:   device.DeviceType,
 			BusinessType: row.BusinessType,
 			IoaValue:     valueBool(row.IoaValue),
 			Qds:          int32(valueInt64(row.Qds)),
