@@ -1084,6 +1084,8 @@ export interface QueryChangesRes {
 
 export interface SinglePointAlarmEvent {
   ts: string
+  msgId: string
+  traceId: string
   stationId: string
   linkId: string
   pointId: string

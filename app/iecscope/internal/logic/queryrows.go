@@ -51,6 +51,10 @@ type singlePointAlarmEventRow struct {
 	BusinessType string `db:"business_type"`
 	// Ts 告警事件时间。
 	Ts time.Time `db:"ts"`
+	// MsgID 原始消息 ID。
+	MsgID any `db:"msg_id"`
+	// TraceID 链路追踪 ID。
+	TraceID any `db:"trace_id"`
 	// IoaValue 告警值（BOOL）。
 	IoaValue any `db:"ioa_value"`
 	// Qds 品质描述字。

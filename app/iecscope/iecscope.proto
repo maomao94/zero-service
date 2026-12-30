@@ -1191,6 +1191,10 @@ message SinglePointAlarmEvent {
   int32 qds = 12 [json_name = "qds"];
   // 传送原因原始值，3=突发/自发。
   int32 cot = 13 [json_name = "cot"];
+  // 原始消息 ID，用于回溯原始记录/推送定位。
+  string msg_id = 14 [json_name = "msgId"];
+  // 链路追踪 ID，用于全链路日志关联。
+  string trace_id = 15 [json_name = "traceId"];
 }
 
 // QuerySinglePointAlarmEventsRes 单点告警事件查询响应。

@@ -64,6 +64,8 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 
 	query := l.svcCtx.DB.From(singlePointAlarmEventStable).Select(append(pointTags(),
 		goqu.C("ts"),
+		goqu.C("msg_id"),
+		goqu.C("trace_id"),
 		goqu.C("ioa_value"),
 		goqu.C("qds"),
 		goqu.C("cot"),
@@ -141,6 +143,8 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		}
 		events = append(events, &iecscope.SinglePointAlarmEvent{
 			Ts:           formatMicroTime(row.Ts),
+			MsgId:        valueString(row.MsgID),
+			TraceId:      valueString(row.TraceID),
 			StationId:    row.StationID,
 			LinkId:       row.LinkID,
 			PointId:      row.PointID,

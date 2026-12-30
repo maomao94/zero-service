@@ -5237,7 +5237,11 @@ type SinglePointAlarmEvent struct {
 	// 品质描述字原始值。
 	Qds int32 `protobuf:"varint,12,opt,name=qds,proto3" json:"qds,omitempty"`
 	// 传送原因原始值，3=突发/自发。
-	Cot           int32 `protobuf:"varint,13,opt,name=cot,proto3" json:"cot,omitempty"`
+	Cot int32 `protobuf:"varint,13,opt,name=cot,proto3" json:"cot,omitempty"`
+	// 原始消息 ID，用于回溯原始记录/推送定位。
+	MsgId string `protobuf:"bytes,14,opt,name=msg_id,json=msgId,proto3" json:"msg_id,omitempty"`
+	// 链路追踪 ID，用于全链路日志关联。
+	TraceId       string `protobuf:"bytes,15,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5361,6 +5365,20 @@ func (x *SinglePointAlarmEvent) GetCot() int32 {
 		return x.Cot
 	}
 	return 0
+}
+
+func (x *SinglePointAlarmEvent) GetMsgId() string {
+	if x != nil {
+		return x.MsgId
+	}
+	return ""
+}
+
+func (x *SinglePointAlarmEvent) GetTraceId() string {
+	if x != nil {
+		return x.TraceId
+	}
+	return ""
 }
 
 // QuerySinglePointAlarmEventsRes 单点告警事件查询响应。
@@ -15495,7 +15513,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04desc\x18\x06 \x01(\bR\x04desc\x12 \n" +
 	"\tioa_value\x18\a \x01(\bH\x00R\bioaValue\x88\x01\x01B\f\n" +
 	"\n" +
-	"_ioa_value\"\xe1\x02\n" +
+	"_ioa_value\"\x93\x03\n" +
 	"\x15SinglePointAlarmEvent\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x1d\n" +
 	"\n" +
@@ -15513,7 +15531,9 @@ const file_iecscope_proto_rawDesc = "" +
 	" \x01(\tR\fbusinessType\x12\x1b\n" +
 	"\tioa_value\x18\v \x01(\bR\bioaValue\x12\x10\n" +
 	"\x03qds\x18\f \x01(\x05R\x03qds\x12\x10\n" +
-	"\x03cot\x18\r \x01(\x05R\x03cot\"\x81\x01\n" +
+	"\x03cot\x18\r \x01(\x05R\x03cot\x12\x15\n" +
+	"\x06msg_id\x18\x0e \x01(\tR\x05msgId\x12\x19\n" +
+	"\btrace_id\x18\x0f \x01(\tR\atraceId\"\x81\x01\n" +
 	"\x1eQuerySinglePointAlarmEventsRes\x127\n" +
 	"\x06events\x18\x01 \x03(\v2\x1f.iecscope.SinglePointAlarmEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xba\x01\n" +

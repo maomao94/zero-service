@@ -144,7 +144,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
   STREAM_OPTIONS(PRE_FILTER(cot = 3 AND tag_business_type = 'alarm'))
   INTO iec_alarm_event_single_point
   OUTPUT_SUBTABLE(CONCAT('alarm_event_', tbname))
-  (ts, ioa_value, qds, cot)
+  (ts, msg_id, trace_id, ioa_value, qds, cot)
   TAGS (
     tag_station VARCHAR(64) AS tag_station,
     tag_link_id VARCHAR(64) AS tag_link_id,
@@ -153,7 +153,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
     tag_business_type VARCHAR(64) AS tag_business_type
   )
   AS
-    SELECT ts, ioa_value, qds, cot
+    SELECT ts, msg_id, trace_id, ioa_value, qds, cot
     FROM %%trows;
 
 -- ===========================================================================
@@ -178,7 +178,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
 -- SELECT COUNT(*) AS cnt FROM iec_stat_double_point_hourly;
 --
 -- 6.4 单点告警事件超表检查
--- SELECT ts, ioa_value, qds, cot, tag_station, tag_link_id, tag_point_id, tag_device_id, tag_business_type
+-- SELECT ts, msg_id, trace_id, ioa_value, qds, cot, tag_station, tag_link_id, tag_point_id, tag_device_id, tag_business_type
 -- FROM iec_alarm_event_single_point
 -- ORDER BY ts DESC
 -- LIMIT 20;
