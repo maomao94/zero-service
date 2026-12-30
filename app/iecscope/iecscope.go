@@ -47,6 +47,7 @@ func main() {
 	// register service to nacos
 	c.NacosConfig.MustRegisterGRPC(c.Name, c.ListenOn)
 	s.AddOptions(grpc.ChainUnaryInterceptor(grpcx.ServerFinalizeInterceptor))
+	s.AddOptions(grpcx.MaxMessageServerOptions()...)
 	s.AddUnaryInterceptors(grpcx.LoggerInterceptor)
 	s.AddOptions(grpc.ChainStreamInterceptor(grpcx.ServerStreamFinalizeInterceptor))
 	s.AddStreamInterceptors(grpcx.StreamLoggerInterceptor)

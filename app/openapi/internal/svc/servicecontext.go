@@ -31,7 +31,8 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	var iecScopeClient iecscope.IecScopeClient
 	if c.IecScopeConf != nil {
 		iecScopeClient = iecscope.NewIecScopeClient(zrpc.MustNewClient(*c.IecScopeConf,
-			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor)).Conn())
+			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
+			zrpc.WithDialOption(grpcx.MaxMessageDialOption())).Conn())
 	}
 	var iecCallerClient ieccaller.IecCallerClient
 	if c.IecCallerConf != nil {
