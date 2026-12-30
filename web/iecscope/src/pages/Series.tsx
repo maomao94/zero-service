@@ -419,8 +419,10 @@ export function SeriesPage(props: Props) {
     const boolByName = new Map(
       results.map((result) => [result.pointId, result.points.length > 0 && result.points.every((point) => point.valueType === 1)]),
     )
-    const series: any[] = results
-      .filter((result) => result.points.length > 0)
+    const visibleResults = results.filter((result) => result.points.length > 0)
+    const maxSeriesPoints = visibleResults.reduce((max, result) => Math.max(max, result.points.length), 0)
+    const showZoom = maxSeriesPoints > 31
+    const series: any[] = visibleResults
       .map((result) => {
         const isBool = boolByName.get(result.pointId) ?? false
         const data = result.points
@@ -429,14 +431,18 @@ export function SeriesPage(props: Props) {
           .sort((a, b) => a[0] - b[0])
         return {
           name: result.pointId,
-          type: 'line',
+          type: 'line' as const,
           showSymbol: data.length <= 60,
-          symbolSize: 4,
+          symbol: 'circle' as const,
+          symbolSize: 5,
           smooth: isBool ? false : 0.12,
-          step: isBool ? 'end' : undefined,
-          sampling: isBool ? undefined : 'lttb',
+          step: isBool ? ('end' as const) : undefined,
+          sampling: isBool ? undefined : ('lttb' as const),
           large: data.length > 2000,
           largeThreshold: 2000,
+          lineStyle: { width: 2 },
+          areaStyle: visibleResults.length === 1 && !isBool ? { opacity: 0.1 } : undefined,
+          emphasis: { focus: 'series' as const },
           data,
         }
       })
@@ -452,7 +458,10 @@ export function SeriesPage(props: Props) {
         formatter: (params: unknown) => {
           const items = Array.isArray(params) ? params : [params]
           const first = items[0] as { axisValueLabel?: string; axisValue?: string | number } | undefined
-          const header = first?.axisValueLabel ?? (typeof first?.axisValue === 'number' ? dayjs(first.axisValue).format('YYYY-MM-DD HH:mm:ss') : '')
+          const header =
+            typeof first?.axisValue === 'number'
+              ? dayjs(first.axisValue).format('YYYY-MM-DD HH:mm:ss')
+              : first?.axisValueLabel ?? first?.axisValue ?? ''
           const lines = items.map((raw) => {
             const item = raw as { marker?: string; seriesName?: string; value?: [number, number] | number }
             const rawValue = Array.isArray(item.value) ? item.value[1] : item.value
@@ -462,12 +471,20 @@ export function SeriesPage(props: Props) {
           return [header, ...lines].join('<br/>')
         },
       },
-      legend: { type: 'scroll', top: 0, data: results.map((result) => result.pointId), textStyle: { color: chartTheme.legend } },
-      grid: { left: 64, right: 32, top: 48, bottom: 76 },
+      legend: {
+        type: 'scroll',
+        top: 0,
+        data: results.map((result) => result.pointId),
+        icon: 'roundRect',
+        itemWidth: 14,
+        itemHeight: 8,
+        textStyle: { color: chartTheme.legend },
+      },
+      grid: { left: 64, right: 32, top: 48, bottom: showZoom ? 76 : 36 },
       xAxis: {
         type: 'time',
         axisLine: { lineStyle: { color: chartTheme.axisLine } },
-        axisLabel: { rotate: 30, fontSize: 11, color: chartTheme.text3 },
+        axisLabel: { fontSize: 11, color: chartTheme.text3, hideOverlap: true },
         splitLine: { lineStyle: { color: chartTheme.splitLine } },
       },
       yAxis: allBool
@@ -489,26 +506,28 @@ export function SeriesPage(props: Props) {
             axisLabel: { color: chartTheme.text3 },
             splitLine: { lineStyle: { color: chartTheme.splitLine } },
           },
-      dataZoom: [
-        { type: 'inside', start: 0, end: 100 },
-        {
-          type: 'slider',
-          start: 0,
-          end: 100,
-          height: 20,
-          bottom: 16,
-          borderColor: chartTheme.axisLine,
-          backgroundColor: 'rgba(127, 127, 127, 0.08)',
-          textStyle: { color: chartTheme.text3 },
-          fillerColor: 'rgba(127, 127, 127, 0.12)',
-          dataBackground: {
-            lineStyle: { color: chartTheme.axisLine },
-            areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
-          },
-          handleStyle: { color: chartTheme.accent, borderColor: chartTheme.accent },
-          moveHandleStyle: { color: chartTheme.axisLine },
-        },
-      ],
+      dataZoom: showZoom
+        ? [
+            { type: 'inside', start: 0, end: 100 },
+            {
+              type: 'slider',
+              start: 0,
+              end: 100,
+              height: 16,
+              bottom: 12,
+              borderColor: chartTheme.axisLine,
+              backgroundColor: 'rgba(127, 127, 127, 0.08)',
+              textStyle: { color: chartTheme.text3 },
+              fillerColor: 'rgba(127, 127, 127, 0.12)',
+              dataBackground: {
+                lineStyle: { color: chartTheme.axisLine },
+                areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
+              },
+              handleStyle: { color: chartTheme.accent, borderColor: chartTheme.accent },
+              moveHandleStyle: { color: chartTheme.axisLine },
+            },
+          ]
+        : undefined,
       series,
     }
   }, [results, chartTheme])
