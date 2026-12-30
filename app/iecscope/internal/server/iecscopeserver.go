@@ -125,6 +125,12 @@ func (s *IecScopeServer) QueryChanges(ctx context.Context, in *iecscope.QueryCha
 	return l.QueryChanges(in)
 }
 
+// 单点告警事件查询：查询单点告警事件超表 iec_alarm_event_single_point，
+func (s *IecScopeServer) QuerySinglePointAlarmEvents(ctx context.Context, in *iecscope.QuerySinglePointAlarmEventsReq) (*iecscope.QuerySinglePointAlarmEventsRes, error) {
+	l := logic.NewQuerySinglePointAlarmEventsLogic(ctx, s.svcCtx)
+	return l.QuerySinglePointAlarmEvents(in)
+}
+
 // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 func (s *IecScopeServer) QueryTypeStats(ctx context.Context, in *iecscope.QueryTypeStatsReq) (*iecscope.QueryTypeStatsRes, error) {
 	l := logic.NewQueryTypeStatsLogic(ctx, s.svcCtx)

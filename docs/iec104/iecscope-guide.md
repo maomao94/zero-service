@@ -160,6 +160,7 @@
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
 | `QueryRecords` | 按点位类型查询单/多点位原始记录明细 | 排查、审计、回放 |
 | `QueryChanges` | 按离散状态点位类型查询时间窗内主值变化记录（旧值→新值） | 遥信变位、事件回溯 |
+| `QuerySinglePointAlarmEvents` | 查询单点告警事件超表 `iec_alarm_event_single_point`，按 `(ts, point_id)` 游标分页 | 单点告警、告警事件回溯 |
 | `QueryTypeStats` | 每种类型多少点位、多少数据、多少活跃 | 运维总览 |
 | `QueryPointStats` | 每个点位多少数据、首末时间、最新值、断流 | 点表体检、TopN |
 | `QueryConsumption` | 累计量窗口差值（用电量），按站/链路/设备汇总 | 能效分析、用电日报 |
@@ -648,6 +649,16 @@ LIMIT <page_size + 1>;
 ```
 
 返回的 `PointChange` 包含变位时刻 `ts`、上一次时间 `prev_ts`、旧值 `prev_value`、新值 `value`（单点遥信为 0/1，双点为 0~3，其余为整数原始值）、`value_type` 以及点位/设备/站点/链路/业务类型元数据；`point_name` 与 `device_name` 从关系库回填。分页游标为 `(ts, point_id)` 复合键，支持 `desc` 倒序，`page_token` 原样回传即可。
+
+### 6.4 QuerySinglePointAlarmEvents：单点告警事件查询
+
+查询单点告警事件超表 `iec_alarm_event_single_point`（由 `iec_stream_alarm_event_single_point` 流写入，`tag_business_type='alarm'` 且 `cot=3` 的突发单点 0/1 事件），按 `(ts, point_id)` 复合游标分页：
+
+- `start_time` / `end_time` 必填，`yyyy-MM-dd HH:mm:ss`
+- `scope` 支持 `station_id`、`link_ids`、`point_ids`、`device_ids`、`business_types`
+- `page_size` 默认 100、最大 1000，`page_token` 为下一页游标，`desc` 控制倒序/正序
+- `ioa_value` 可选：`true` 仅动作/合（1），`false` 仅复归/分（0），未传返回全部
+- 返回字段：`ts`、`station_id`、`link_id`、`point_id`、`point_name`、`coa`、`ioa`、`device_id`、`device_name`、`business_type`、`ioa_value`、`qds`、`cot`；名称与 coa/ioa 由关系库映射回填，映射缺失时回退解析 `point_id`
 
 ## 7. 运维统计
 
