@@ -73,23 +73,6 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 	if group == EnergyGroup_ENERGY_GROUP_POINT {
 		return nil, paramInvalid("group_by=POINT 不支持，请改用 QueryPointConsumption 接口")
 	}
-	if err := validateStatsWindows(start, end, interval, group, 0); err != nil {
-		return nil, err
-	}
-	// 累计量差值按点位粒度取 FIRST/LAST 后在 SQL 内完成分组汇总，但内层
-	// 仍会按点位物化中间行，这里先数点位数做上限校验，防止大范围请求在
-	// 数据库侧产生海量中间行。
-	pointCount, err := l.countPoints(info, filter, start, end)
-	if err != nil {
-		return nil, err
-	}
-	if pointCount > maxConsumptionPoints {
-		return nil, paramRange("累计量统计范围内点位数不能超过 %d，请用 scope 缩小范围", maxConsumptionPoints)
-	}
-	windows := countWindows(start, end, interval)
-	if int64(windows)*pointCount > maxEnergySamples {
-		return nil, paramRange("窗口数 × 点位数不能超过 %d，请缩小时间范围或调大 interval", maxEnergySamples)
-	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
 	if err != nil {
 		return nil, err
@@ -97,9 +80,6 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 	offset, err := decodeOffset(in.GetPageToken())
 	if err != nil {
 		return nil, err
-	}
-	if offset > maxEnergyOffset {
-		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
 	}
 
 	rows, err := l.collect(info, filter, group, start, end, interval, pageSize, offset)
@@ -220,24 +200,4 @@ func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, 
 		return nil, dbError(err)
 	}
 	return rows, nil
-}
-
-// countPoints 统计满足过滤条件与时间范围内的点位数量（去重 TBNAME）。
-// 用于累计量统计的前置上限检查，避免内层点位级物化产生海量中间行。
-func (l *QueryConsumptionLogic) countPoints(info pointTypeInfo, filter scopeFilter, start, end time.Time) (int64, error) {
-	inner := l.svcCtx.DB.From(info.stable).
-		Select(tsdbx.TBName()).
-		Distinct()
-	inner = filter.apply(inner)
-	inner = applyTimeRange(inner, start, end)
-	outer := l.svcCtx.DB.FromSub(inner, "t").
-		Select(goqu.L("COUNT(*)").As("point_count"))
-	var rows []statRow
-	if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
-		return 0, dbError(err)
-	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	return valueInt64(rows[0].PointCount), nil
 }

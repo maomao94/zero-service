@@ -72,21 +72,6 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	if group == EnergyGroup_ENERGY_GROUP_POINT {
 		return nil, paramInvalid("group_by=POINT 不支持，请改用 QueryPointAnalogStats 接口")
 	}
-	if err := validateStatsWindows(start, end, interval, group, 0); err != nil {
-		return nil, err
-	}
-	// 聚合级模拟量统计无法像点位级那样预先知道范围点位数；通过 TDengine
-	// 标签元数据低成本估算匹配点位数，在真正扫描时序数据前拦截过大的时间范围。
-	if spanHours := end.Sub(start).Hours(); spanHours > 0 {
-		if pointCount, err := l.countScopePoints(info, filter, spanHours); err != nil {
-			l.Logger.Errorf("countScopePoints failed | 跳过模拟量扫描范围校验: %v", err)
-		} else if pointCount > 0 && float64(pointCount)*spanHours > maxAnalogScanPointHours {
-			return nil, paramRange(
-				"模拟量聚合查询范围过大：点位数 %d × 时间跨度 %.1f 小时超过上限 %d，请缩小时间范围或增加场站/链路/设备/点位筛选",
-				pointCount, spanHours, maxAnalogScanPointHours,
-			)
-		}
-	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
 	if err != nil {
 		return nil, err
@@ -94,9 +79,6 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	offset, err := decodeOffset(in.GetPageToken())
 	if err != nil {
 		return nil, err
-	}
-	if offset > maxEnergyOffset {
-		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
 	}
 
 	rows, err := l.collect(info, filter, group, start, end, interval, pageSize, offset)
@@ -186,68 +168,6 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	}, nil
 }
 
-// countScopePoints 通过 TDengine 元数据估算过滤范围内的点位数（不扫描时序数据）。
-// 显式 point_ids 直接按去重后的请求数量返回；先用 ins_tables 的全超表子表数判断，
-// 即使全部点位参与也不超扫描上限时跳过耗时的 ins_tags 透视；
-// 仅范围过滤且全量点位会超上限时，才按标签过滤真正点位数。
-func (l *QueryAnalogStatsLogic) countScopePoints(info pointTypeInfo, filter scopeFilter, spanHours float64) (int, error) {
-	if len(filter.pointIDs) > 0 {
-		return len(filter.pointIDs), nil
-	}
-	total, err := l.countStablePoints(info)
-	if err != nil {
-		return 0, err
-	}
-	if spanHours > 0 && total > 0 && float64(total)*spanHours <= maxAnalogScanPointHours {
-		return total, nil
-	}
-	if !filter.hasRangeFilter() {
-		return total, nil
-	}
-	return l.countFilteredScopePoints(info, filter)
-}
-
-// countStablePoints 统计指定超表的全部子表数（等同最大点位数），information_schema.ins_tables 只读元数据。
-func (l *QueryAnalogStatsLogic) countStablePoints(info pointTypeInfo) (int, error) {
-	query := l.svcCtx.DB.SelectFrom("information_schema.ins_tables").
-		Select(goqu.L("COUNT(*)").As("point_count")).
-		Where(goqu.C("db_name").Eq(l.svcCtx.DB.DBName()), goqu.C("stable_name").Eq(info.stable))
-	var rows []statRow
-	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
-		return 0, err
-	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	return int(valueInt64(rows[0].PointCount)), nil
-}
-
-// countFilteredScopePoints 把 ins_tags 透视成每个子表一行后按范围标签计数。
-func (l *QueryAnalogStatsLogic) countFilteredScopePoints(info pointTypeInfo, filter scopeFilter) (int, error) {
-	inner := l.svcCtx.DB.SelectFrom("information_schema.ins_tags").
-		Select(
-			goqu.C("table_name"),
-			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_station").As("tag_station"),
-			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_link_id").As("tag_link_id"),
-			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_point_id").As("tag_point_id"),
-			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_device_id").As("tag_device_id"),
-			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_business_type").As("tag_business_type"),
-		).
-		Where(goqu.C("db_name").Eq(l.svcCtx.DB.DBName()), goqu.C("stable_name").Eq(info.stable)).
-		GroupBy(goqu.C("table_name"))
-	outer := filter.apply(
-		l.svcCtx.DB.FromSub(inner, "t").Select(goqu.L("COUNT(*)").As("point_count")),
-	)
-	var rows []statRow
-	if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
-		return 0, err
-	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	return int(valueInt64(rows[0].PointCount)), nil
-}
-
 // collect 按分组维度下推 PARTITION BY tag + INTERVAL，TDengine 完成均值/极值/条数聚合。
 //
 // TDengine 3.x 的窗口子句不允许与 GROUP BY 组合，分组窗口聚合统一用
@@ -309,7 +229,7 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 // GROUP BY + COUNT(*) 即为去重点位数（TDengine 3.3.8.8 真库验证通过）。
 // 内层窗口查询必须携带至少一个聚合函数（否则报 No valid function in window
 // query），这里附加 COUNT(*)，其值不参与 point_count 计算。
-// 内层中间行不出库，外层结果为 分组数 × 窗口数 行，行数受 validateStatsWindows
+// 内层中间行不出库，外层结果为 分组数 × 窗口数 行。
 // 上限约束，整表拉回仅用于 PointCount 填充。
 func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter scopeFilter, group EnergyGroup, start, end time.Time, interval time.Duration) (map[string]int64, error) {
 	innerCols := []any{goqu.C("tag_point_id")}

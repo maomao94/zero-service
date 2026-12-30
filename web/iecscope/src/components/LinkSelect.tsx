@@ -5,6 +5,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
 import { DetailPopover } from './DetailPopover'
+import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface LinkSelectProps {
@@ -172,12 +173,17 @@ export function LinkSelect(props: LinkSelectProps) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <div>{linkLabel(link)}</div>
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {link.stationId ? (
+                    <Tag color={OPTION_TAG_COLORS.station} style={OPTION_TAG_STYLE}>
+                      {link.stationId}
+                    </Tag>
+                  ) : null}
                   {endpoint && (
-                    <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    <Tag color={OPTION_TAG_COLORS.endpoint} style={OPTION_TAG_STYLE}>
                       {endpoint}
                     </Tag>
                   )}
-                  <Tag color="orange" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                  <Tag color={OPTION_TAG_COLORS.count} style={OPTION_TAG_STYLE}>
                     {link.pointCount} 点位
                   </Tag>
                 </div>

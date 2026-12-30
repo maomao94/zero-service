@@ -53,9 +53,8 @@ func (g countGroup) sortKey() string {
 // 结果按 [start_time, end_time] 完整铺满时间桶：无数据的桶补零返回 count=0，
 // 前端可直接画连续折线。group_by=STATION/LINK/DEVICE 的分组由数据驱动，仅填充
 // 有数据的分组；group_by=NONE/POINT 全量填充。
-// 结果集 = 分组数 × 完整时间桶数，由补零逻辑构造，行数受 validateCountWindows
-// 上限约束，因此本接口不分页；输出按时间桶升序、分组按组键升序的构造序生成，
-// 顺序确定且无需对全量样本排序。
+// 结果集 = 分组数 × 完整时间桶数，由补零逻辑构造，因此本接口不分页；
+// 输出按时间桶升序、分组按组键升序的构造序生成，顺序确定且无需对全量样本排序。
 func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) (*iecscope.QueryCountStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
@@ -87,10 +86,6 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	if group == EnergyGroup_ENERGY_GROUP_POINT && len(filter.pointIDs) == 0 {
 		return nil, paramMissing("group_by=POINT 时 scope.point_ids 必填")
 	}
-	if err := validateCountWindows(start, end, granularity, group, len(filter.pointIDs)); err != nil {
-		return nil, err
-	}
-
 	rows, err := l.collect(info, filter, group, granularity, start, end)
 	if err != nil {
 		return nil, err

@@ -574,6 +574,8 @@ export function SeriesPage(props: Props) {
                   onChange={(val) => {
                     resetResults()
                     setStationId(val || '')
+                    setLinkIds([])
+                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -583,13 +585,14 @@ export function SeriesPage(props: Props) {
               <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={stationId}
                   value={linkIds}
                   mode="multiple"
                   placeholder="选择链路（可多选）"
                   onChange={(val) => {
                     resetResults()
                     setLinkIds(Array.isArray(val) ? val : val ? [val] : [])
+                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -599,7 +602,8 @@ export function SeriesPage(props: Props) {
               <FilterField label="点位" hint="最多 5 个，用于同图对比">
                 <PointSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={stationId}
+                  linkIds={linkIds}
                   pointTypes={pointType === undefined ? undefined : [pointType as PointType]}
                   value={pointIds}
                   onChange={(value) => {

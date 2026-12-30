@@ -69,18 +69,6 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	if err := validateStatsInterval(interval); err != nil {
 		return nil, err
 	}
-	// 窗口数量守卫：显式点位按数量校验；范围查询先统计匹配点位数再校验，
-	// 避免一次性物化过多 点位 × 窗口 行。
-	pointCount := len(filter.pointIDs)
-	if pointCount == 0 {
-		pointCount, err = l.countPoints(info, filter, start, end)
-		if err != nil {
-			return nil, err
-		}
-	}
-	if err := validateStatsWindows(start, end, interval, EnergyGroup_ENERGY_GROUP_POINT, pointCount); err != nil {
-		return nil, err
-	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
 	if err != nil {
 		return nil, err
@@ -88,9 +76,6 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	offset, err := decodeOffset(in.GetPageToken())
 	if err != nil {
 		return nil, err
-	}
-	if offset > maxEnergyOffset {
-		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
 	}
 
 	// 显式点位时，与原实现一致：时序聚合与点位名称查询并发执行，避免额外串行往返；
@@ -198,25 +183,6 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 		Samples:       samples,
 		NextPageToken: nextPageToken,
 	}, nil
-}
-
-// countPoints 统计满足范围过滤与时间范围内的点位数（去重 TBNAME），用于范围查询的上限校验。
-func (l *QueryPointAnalogStatsLogic) countPoints(info pointTypeInfo, filter scopeFilter, start, end time.Time) (int, error) {
-	inner := l.svcCtx.DB.From(info.stable).
-		Select(tsdbx.TBName()).
-		Distinct()
-	inner = filter.apply(inner)
-	inner = applyTimeRange(inner, start, end)
-	outer := l.svcCtx.DB.FromSub(inner, "t").
-		Select(goqu.L("COUNT(*)").As("point_count"))
-	var rows []statRow
-	if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
-		return 0, dbError(err)
-	}
-	if len(rows) == 0 {
-		return 0, nil
-	}
-	return int(valueInt64(rows[0].PointCount)), nil
 }
 
 // collect 按点位粒度采集每个点位每个窗口的均值/极值/条数。

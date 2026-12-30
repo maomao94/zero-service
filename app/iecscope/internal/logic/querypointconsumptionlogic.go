@@ -71,10 +71,6 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 	if err := validateStatsInterval(interval); err != nil {
 		return nil, err
 	}
-	// 点位级接口固定 POINT 分组，校验窗口数量上限。
-	if err := validateStatsWindows(start, end, interval, EnergyGroup_ENERGY_GROUP_POINT, len(filter.pointIDs)); err != nil {
-		return nil, err
-	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
 	if err != nil {
 		return nil, err
@@ -82,9 +78,6 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 	offset, err := decodeOffset(in.GetPageToken())
 	if err != nil {
 		return nil, err
-	}
-	if offset > maxEnergyOffset {
-		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
 	}
 
 	// 时序聚合与点位名称互不依赖，并发查询；名称只做展示增强。

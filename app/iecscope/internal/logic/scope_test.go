@@ -308,40 +308,6 @@ func TestCountWindowsForGranularity(t *testing.T) {
 	}
 }
 
-func TestValidateCountWindowsUsesCalendarBucketCount(t *testing.T) {
-	start, err := parseTimeParam("startTime", "2025-01-01 00:00:00")
-	if err != nil {
-		t.Fatalf("parse start: %v", err)
-	}
-	end, err := parseTimeParam("endTime", "2025-12-31 23:59:59")
-	if err != nil {
-		t.Fatalf("parse end: %v", err)
-	}
-	// 200 个点位 × 12 个自然月桶 = 2400，远低于 20000 样本上限；
-	// 旧实现按 366 个天窗口估算会误拒绝该请求。
-	if err := validateCountWindows(
-		start,
-		end,
-		TimeGranularity_TIME_GRANULARITY_MONTH,
-		EnergyGroup_ENERGY_GROUP_POINT,
-		200,
-	); err != nil {
-		t.Fatalf("validateCountWindows(month, 200 points) error = %v, want nil", err)
-	}
-
-	longStart, _ := parseTimeParam("startTime", "2015-01-01 00:00:00")
-	longEnd, _ := parseTimeParam("endTime", "2025-12-31 23:59:59")
-	if err := validateCountWindows(
-		longStart,
-		longEnd,
-		TimeGranularity_TIME_GRANULARITY_MONTH,
-		EnergyGroup_ENERGY_GROUP_NONE,
-		0,
-	); err == nil || !strings.Contains(err.Error(), "不能超过 3660 天") {
-		t.Fatalf("validateCountWindows(month, >10y) error = %v, want range error", err)
-	}
-}
-
 // TestQueryConsumptionRequiresPointIDs 校验 POINT 分组必须带点位集合（无需数据库）。
 func TestQueryConsumptionRequiresPointIDs(t *testing.T) {
 	logic := NewQueryConsumptionLogic(context.Background(), &svc.ServiceContext{})

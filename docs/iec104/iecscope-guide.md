@@ -780,10 +780,10 @@ PARTITION BY TBNAME;
 | `group_by` | `NONE/STATION/LINK/DEVICE` | 同左 |
 | `page_size` / `page_token` | 分页，有限 offset（排序下推 TDengine，`ORDER BY _wstart, 分组列 + LIMIT pageSize+1 OFFSET offset`） | 同左 |
 
-**上限**：
-- 统计窗口数（`⌊(end-start)/interval⌋ + 1`，含首尾窗口）不能超过 2000。
-- `QueryConsumption` 额外受**点位数 ≤ 500** 的上限保护（上限详见 8.2）；`QueryAnalogStats` 分组下推数据库，无此限制。
-- 点位级接口 `scope.point_ids` 最多 200 个（自动去重），窗口数 × 点位数不能超过 20000，超出直接报参数越界。
+**参数约束**：
+- `interval` 最小 `1m`，不限制窗口数与时间跨度。
+- 点位级接口 `scope.point_ids` 最多 200 个（自动去重）。
+- 单页 `page_size` 最大 2000，通过 `page_token` 按 offset 分页拉取完整结果。
 
 ### 8.2 QueryConsumption 窗口 SQL
 
@@ -794,9 +794,8 @@ PARTITION BY TBNAME;
 直接得出（内层每点位每窗口恰一行）。外层排序与分页用 `ORDER BY + LIMIT pageSize+1
 OFFSET offset` 下推，Go 侧只拿当前页数据，不做内存聚合、排序与切片。
 
-内层仍按点位物化中间行（行数 = 点位数 × 窗口数），受**点位数 ≤ 500**与
-**窗口数 × 点位数 ≤ 20000** 上限保护（先 `SELECT COUNT(*) FROM (SELECT DISTINCT TBNAME ...)`
-校验），防止大站长周期请求在数据库侧产生海量中间行。
+内层仍按点位物化中间行（行数 = 点位数 × 窗口数），大站长周期细粒度请求会在
+数据库侧产生大量中间行，调用方应按需缩小范围或调大 `interval`。
 
 ```sql
 -- 内层：每点位每窗口的差值与复位标记
@@ -904,7 +903,7 @@ INTERVAL(1h);
 | `start_time` / `end_time` | 必填，统计窗口 |
 | `granularity` | `HOUR` / `DAY` / `MONTH` / `YEAR` |
 | `group_by` | `NONE` / `STATION` / `LINK` / `POINT` / `DEVICE` |
-| 返回范围 | 整表返回，不分页：结果 = 分组数 × 完整时间桶数，行数受窗口数上限约束 |
+| 返回范围 | 整表返回，不分页：结果 = 分组数 × 完整时间桶数 |
 
 **时间桶补零**：返回结果按 `[start_time, end_time]` 完整铺满时间桶——无数据的桶也返回
 `count=0`，前端可直接画连续折线，无需自行补齐空桶。`group_by=NONE/POINT` 全量填充；
@@ -1192,8 +1191,8 @@ INTERVAL(1n);
 
 - `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 12 张表，整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；`ListStations` / `ListLinks` 已改为关系库元数据口径，不再查询时序库；
 - `QueryLatest` 点位目录已改为关系库 `iec_device_point_mapping` 按 `(station, link_key, coa, ioa, point_id)` 多列游标分页（返回顺序与台账自然顺序一致），再按当页 `point_id IN (...) + LAST_ROW + PARTITION BY TBNAME` 批量查时序库；不再对超表做全量 tag 投影扫描，单页耗时不再随 TDengine 子表数量线性增长；
-- `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
-- **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/链路过滤或调大 interval；
+- `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计接口不再按窗口数、点位数或时间跨度做规模拦截，仅保留 `interval >= 1m`、单页 `pageSize` 上限等基础参数校验；
+- **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/链路过滤或调大 interval；
 - `QuerySeries` 降采样 `interval` 最小 1s；单页 `pageSize` 上限 10000，总窗口数不设上限，由前端按 `nextPageToken` 游标分页拉取完整曲线；
 - `QueryRaw` 默认返回 500 行、超时 5s；上限 5000 行、30s，单元格裁剪上限 8000 字符（默认不裁剪），越界按上限执行；`sql` 单条最大 8KB；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；

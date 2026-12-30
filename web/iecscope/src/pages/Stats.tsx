@@ -16,7 +16,7 @@ import {
   Tag,
   message,
 } from 'antd'
-import { BarChartOutlined, DownloadOutlined } from '@ant-design/icons'
+import { BarChartOutlined, DownloadOutlined, StopOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import type { Dayjs } from 'dayjs'
@@ -33,7 +33,6 @@ import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import {
   ACTIVITY_WINDOWS,
   STATS_INTERVALS,
-  STATS_MAX_SAMPLES,
   formatSpan,
   granularityLabel,
   intervalByGo,
@@ -102,8 +101,6 @@ const POINT_ORDERS = [
 const DEFAULT_POINT_PAGE_SIZE = 50
 // 累计量/模拟量单页最大 2000。
 const ENERGY_PAGE_SIZE = 2000
-// 后端累计量/模拟量样本总量上限。
-const ENERGY_MAX_ROWS = STATS_MAX_SAMPLES
 // 单个图表最多展示的分组数。
 const MAX_CHART_GROUPS = 12
 
@@ -531,6 +528,7 @@ export function StatsPage(props: Props) {
   })
 
   const requestSeq = useRef(0)
+  const requestAbort = useRef<AbortController | null>(null)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
 
   // 点位统计使用 TanStack Query 管理游标分页缓存、加载态与竞态，只保留当前页表格数据。
@@ -569,44 +567,59 @@ export function StatsPage(props: Props) {
   const pointPager = pagers.getPager('point')
   const pointStats = pointPager.items
 
-  // 点位统计条件变更：清空游标与当前页结果，下次查询从第一页开始。
+  // 切换 Tab 或任一查询条件变化：取消在途请求并清理 loading，避免旧请求继续分页或 loading 串到其它 Tab。
   useEffect(() => {
-    // 条件变化会取消在途的分页/渐进查询，同时清理被取消请求的 loading 状态，
-    // 避免旧请求因 runId 过期直接 return 后 loadingKey 永远无法清空。
     requestSeq.current += 1
+    requestAbort.current?.abort()
+    requestAbort.current = null
     pagers.reset('point')
-    setLoadingKey((prev) => (prev === 'point' || isEnergyTabKey(prev as TabKey) ? '' : prev))
+    setLoadingKey('')
     setLoadedInfo((prev) => {
       if (!('point' in prev)) return prev
       const next = { ...prev }
       delete next.point
       return next
     })
-  }, [props.stationId, props.linkId, startTime, endTime, pointTypeStats, pointOrder, staleBefore, pointIds, deviceIds, businessTypes, pointPageSize])
+  }, [
+    tab,
+    props.stationId,
+    props.linkId,
+    startTime,
+    endTime,
+    activeWindow,
+    pointTypeStats,
+    pointTypeAnalog,
+    pointTypeCount,
+    pointOrder,
+    staleBefore,
+    pointIds,
+    deviceIds,
+    businessTypes,
+    pointPageSize,
+    intervalMode,
+    intervalGo,
+    groupConsumption,
+    groupAnalog,
+    granularityMode,
+    granularity,
+    groupCount,
+  ])
 
   const spanMs = Math.max(0, endTime.diff(startTime))
-  const requirePoint = tab === 'pointConsumption' || tab === 'pointAnalog'
   const requiresInterval = tab === 'consumption' || tab === 'pointConsumption' || tab === 'analog' || tab === 'pointAnalog'
   const requiresGranularity = tab === 'count'
-  const countRequirePoint = tab === 'count' && groupCount === 4
 
-  const autoIntervalPlan = useMemo(
-    () => planStatsInterval(spanMs, pointIds.length, requirePoint),
-    [spanMs, pointIds.length, requirePoint],
-  )
+  const autoIntervalPlan = useMemo(() => planStatsInterval(spanMs), [spanMs])
   const manualIntervalPlan = useMemo(
-    () => validateStatsIntervalChoice(spanMs, intervalByGo(intervalGo)?.ms ?? 3600000, pointIds.length, requirePoint),
-    [spanMs, intervalGo, pointIds.length, requirePoint],
+    () => validateStatsIntervalChoice(spanMs, intervalByGo(intervalGo)?.ms ?? 3600000),
+    [spanMs, intervalGo],
   )
   const intervalPlan = intervalMode === 'auto' ? autoIntervalPlan : manualIntervalPlan
 
-  const autoGranularityPlan = useMemo(
-    () => planCountGranularity(spanMs, pointIds.length, countRequirePoint),
-    [spanMs, pointIds.length, countRequirePoint],
-  )
+  const autoGranularityPlan = useMemo(() => planCountGranularity(spanMs), [spanMs])
   const manualGranularityPlan = useMemo(
-    () => validateCountGranularity(spanMs, granularity, pointIds.length, countRequirePoint),
-    [spanMs, granularity, pointIds.length, countRequirePoint],
+    () => validateCountGranularity(spanMs, granularity),
+    [spanMs, granularity],
   )
   const granularityPlan = granularityMode === 'auto' ? autoGranularityPlan : manualGranularityPlan
 
@@ -671,25 +684,51 @@ export function StatsPage(props: Props) {
     setLoadedInfo((prev) => ({ ...prev, [key]: { complete, pages, rows } }))
   }
 
+  // 开始新一轮查询前清空旧结果与已加载统计，避免请求未返回时页面仍展示上一次查询的数据。
+  function clearLoaded(key: TabKey) {
+    setLoadedInfo((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
+
   // ---------- 类型统计 ----------
   async function queryTypeStats() {
     if (!checkRange()) return
+    const runId = ++requestSeq.current
+    requestAbort.current?.abort()
+    const controller = new AbortController()
+    requestAbort.current = controller
     setLoadingKey('type')
+    setTypeStats([])
+    clearLoaded('type')
     try {
-      const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
-        scope: scopeWithPoints(),
-        ...timeParams(),
-        activeWindow,
-      })
+      const res = await invoke<{ items: TypeStat[] }>(
+        props.settings,
+        'iecscope.queryTypeStats',
+        {
+          scope: scopeWithPoints(),
+          ...timeParams(),
+          activeWindow,
+        },
+        { signal: controller.signal },
+      )
+      if (runId !== requestSeq.current) return
       const items = res.items ?? []
       setTypeStats(items)
       markLoaded('type', true, 1, items.length)
       message.success(`加载了 ${items.length} 条类型统计`)
       props.onError('')
     } catch (error) {
+      if (runId !== requestSeq.current) return
       showError(error)
     } finally {
-      setLoadingKey('')
+      if (runId === requestSeq.current) {
+        requestAbort.current = null
+        setLoadingKey('')
+      }
     }
   }
 
@@ -697,6 +736,7 @@ export function StatsPage(props: Props) {
   function runPointStats() {
     if (!checkRange()) return
     setLoadingKey('point')
+    clearLoaded('point')
     pagers.run('point', {
       scope: scopeWithPoints(),
       pointType: pointTypeStats,
@@ -715,17 +755,27 @@ export function StatsPage(props: Props) {
     setter: (rows: T[]) => void,
   ) {
     const runId = ++requestSeq.current
+    requestAbort.current?.abort()
+    const controller = new AbortController()
+    requestAbort.current = controller
     setLoadingKey(key)
+    setter([])
+    clearLoaded(key)
     setEnergyTablePaging((prev) => ({ ...prev, [key]: { ...prev[key], page: 1 } }))
     const rows: T[] = []
     let token = ''
     let pages = 0
     try {
-      while (pages < 12 && rows.length < ENERGY_MAX_ROWS) {
-        const res = await invoke<{ samples: T[]; nextPageToken: string }>(props.settings, method, {
-          ...baseParams,
-          pageToken: token || undefined,
-        })
+      while (true) {
+        const res = await invoke<{ samples: T[]; nextPageToken: string }>(
+          props.settings,
+          method,
+          {
+            ...baseParams,
+            pageToken: token || undefined,
+          },
+          { signal: controller.signal },
+        )
         if (runId !== requestSeq.current) return
         const pageRows = res.samples ?? []
         rows.push(...pageRows)
@@ -744,11 +794,7 @@ export function StatsPage(props: Props) {
         setter(rows)
       }
       markLoaded(key, !token, pages, rows.length)
-      if (token) {
-        message.warning(`已加载 ${rows.length.toLocaleString()} 行，达到后端 ${ENERGY_MAX_ROWS.toLocaleString()} 行上限，图表仅展示已加载部分`)
-      } else {
-        message.success(`已加载 ${rows.length.toLocaleString()} 行（${pages} 页），表格按页查看`)
-      }
+      message.success(`已加载 ${rows.length.toLocaleString()} 行（${pages} 页），表格按页查看`)
       props.onError('')
     } catch (error) {
       if (runId !== requestSeq.current) return
@@ -758,7 +804,10 @@ export function StatsPage(props: Props) {
       }
       showError(error)
     } finally {
-      if (runId === requestSeq.current) setLoadingKey('')
+      if (runId === requestSeq.current) {
+        requestAbort.current = null
+        setLoadingKey('')
+      }
     }
   }
 
@@ -873,24 +922,40 @@ export function StatsPage(props: Props) {
     const scope = scopeBase()
     if (pointIds.length > 0) scope.pointIds = pointIds
 
+    const runId = ++requestSeq.current
+    requestAbort.current?.abort()
+    const controller = new AbortController()
+    requestAbort.current = controller
     setLoadingKey('count')
+    setCountStats([])
+    clearLoaded('count')
     try {
-      const res = await invoke<{ samples: CountSample[] }>(props.settings, 'iecscope.queryCountStats', {
-        scope,
-        pointType: pointTypeCount,
-        ...timeParams(),
-        granularity: effectiveGranularity,
-        groupBy: groupCount,
-      })
+      const res = await invoke<{ samples: CountSample[] }>(
+        props.settings,
+        'iecscope.queryCountStats',
+        {
+          scope,
+          pointType: pointTypeCount,
+          ...timeParams(),
+          granularity: effectiveGranularity,
+          groupBy: groupCount,
+        },
+        { signal: controller.signal },
+      )
+      if (runId !== requestSeq.current) return
       const samples = res.samples ?? []
       setCountStats(samples)
       markLoaded('count', true, 1, samples.length)
       message.success(`统计完成，共 ${samples.length} 条记录`)
       props.onError('')
     } catch (error) {
+      if (runId !== requestSeq.current) return
       showError(error)
     } finally {
-      setLoadingKey('')
+      if (runId === requestSeq.current) {
+        requestAbort.current = null
+        setLoadingKey('')
+      }
     }
   }
 
@@ -918,6 +983,21 @@ export function StatsPage(props: Props) {
         void queryCountStats()
         break
     }
+  }
+
+  // 主动停止当前 Tab 的统计查询：中止在途请求并阻止后续分页继续调用接口，已加载的渐进结果保留。
+  function stopActiveQuery() {
+    const key = loadingKey as TabKey
+    if (!key) return
+    requestSeq.current += 1
+    requestAbort.current?.abort()
+    requestAbort.current = null
+    if (key === 'point') {
+      pagers.reset('point')
+      clearLoaded('point')
+    }
+    setLoadingKey('')
+    message.info('已停止当前统计查询')
   }
 
   // ---------- 汇总 ----------
@@ -1165,10 +1245,11 @@ export function StatsPage(props: Props) {
   const activeIncomplete = !!activeInfo && !activeInfo.complete
   const activeLoading = loadingKey === tab
 
-  const completenessTag =
-    currentRowsCount === 0 ? null : activeLoading ? (
-      <Tag color="processing">加载中 · 已加载 {currentRowsCount.toLocaleString()} 行</Tag>
-    ) : activeIncomplete ? (
+  const completenessTag = activeLoading ? (
+    <Tag color="processing">
+      加载中{currentRowsCount > 0 ? ` · 已加载 ${currentRowsCount.toLocaleString()} 行` : ''}
+    </Tag>
+  ) : currentRowsCount === 0 ? null : activeIncomplete ? (
       <Tag color="orange">已加载 {activeInfo?.rows.toLocaleString()} 行，分页未完整</Tag>
     ) : (
       <Tag color="green">完整</Tag>
@@ -1251,6 +1332,9 @@ export function StatsPage(props: Props) {
                   value={props.stationId}
                   onChange={(value) => {
                     props.onStationChange(value || '')
+                    props.onLinkChange('')
+                    setDeviceIds([])
+                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -1260,10 +1344,12 @@ export function StatsPage(props: Props) {
               <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={props.stationId}
                   value={props.linkId}
                   onChange={(value) => {
                     props.onLinkChange(Array.isArray(value) ? value[0] || '' : value || '')
+                    setDeviceIds([])
+                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -1273,10 +1359,12 @@ export function StatsPage(props: Props) {
               <FilterField label="设备">
                 <DeviceSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={props.stationId}
+                  linkIds={props.linkId ? [props.linkId] : []}
                   value={deviceIds}
                   onChange={(value) => {
                     setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
+                    setPointIds([])
                   }}
                   mode="multiple"
                   placeholder="选择设备（可多选）"
@@ -1305,7 +1393,14 @@ export function StatsPage(props: Props) {
                 {tab === 'point' && (
                   <Col {...FILTER_COL}>
                     <FilterField label="点位类型">
-                      <PointTypeSelect value={pointTypeStats} onChange={setPointTypeStats} style={{ width: '100%' }} />
+                      <PointTypeSelect
+                        value={pointTypeStats}
+                        onChange={(value) => {
+                          setPointTypeStats(value)
+                          setPointIds([])
+                        }}
+                        style={{ width: '100%' }}
+                      />
                     </FilterField>
                   </Col>
                 )}
@@ -1342,7 +1437,9 @@ export function StatsPage(props: Props) {
                   <FilterField label="点位 ID" hint="可选，最多 200 个；与其他筛选条件独立组合">
                     <PointSelect
                       settings={props.settings}
-                      allowAll
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
                       pointTypes={tab === 'point' ? [pointTypeStats as PointType] : undefined}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
@@ -1363,7 +1460,10 @@ export function StatsPage(props: Props) {
                     <FilterField label="模拟量类型">
                       <PointTypeSelect
                         value={pointTypeAnalog}
-                        onChange={setPointTypeAnalog}
+                        onChange={(value) => {
+                          setPointTypeAnalog(value)
+                          setPointIds([])
+                        }}
                         types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
                         style={{ width: '100%' }}
                       />
@@ -1395,7 +1495,9 @@ export function StatsPage(props: Props) {
                   <FilterField label="点位 ID" hint="可选，最多 200 个；与其他筛选条件独立组合">
                     <PointSelect
                       settings={props.settings}
-                      allowAll
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
                       pointTypes={tab === 'consumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
@@ -1416,7 +1518,10 @@ export function StatsPage(props: Props) {
                     <FilterField label="模拟量类型">
                       <PointTypeSelect
                         value={pointTypeAnalog}
-                        onChange={setPointTypeAnalog}
+                        onChange={(value) => {
+                          setPointTypeAnalog(value)
+                          setPointIds([])
+                        }}
                         types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
                         style={{ width: '100%' }}
                       />
@@ -1446,7 +1551,9 @@ export function StatsPage(props: Props) {
                   >
                     <PointSelect
                       settings={props.settings}
-                      allowAll
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
                       pointTypes={tab === 'pointConsumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
@@ -1464,7 +1571,14 @@ export function StatsPage(props: Props) {
               <>
                 <Col {...FILTER_COL}>
                   <FilterField label="点位类型">
-                    <PointTypeSelect value={pointTypeCount} onChange={setPointTypeCount} style={{ width: '100%' }} />
+                    <PointTypeSelect
+                      value={pointTypeCount}
+                      onChange={(value) => {
+                        setPointTypeCount(value)
+                        setPointIds([])
+                      }}
+                      style={{ width: '100%' }}
+                    />
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL}>
@@ -1490,7 +1604,9 @@ export function StatsPage(props: Props) {
                   >
                     <PointSelect
                       settings={props.settings}
-                      allowAll
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
                       pointTypes={[pointTypeCount as PointType]}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
@@ -1525,16 +1641,16 @@ export function StatsPage(props: Props) {
                   ? '点位级累计量统计需要选择点位（最多 200 个）'
                   : requiresInterval
                     ? intervalPlan.ok
-                      ? `统计窗口（${intervalMode === 'auto' ? '自动' : '手动'}）：跨度 ${formatSpan(spanMs)}，窗口 ${intervalPlan.choice?.label ?? '-'}，约 ${intervalPlan.windows.toLocaleString()} 个窗口（上限 ${intervalPlan.limit.toLocaleString()}）`
+                      ? `统计窗口（${intervalMode === 'auto' ? '自动' : '手动'}）：跨度 ${formatSpan(spanMs)}，窗口 ${intervalPlan.choice?.label ?? '-'}，约 ${intervalPlan.windows.toLocaleString()} 个窗口`
                       : intervalPlan.reason
                     : granularityPlan.ok
-                      ? `时间粒度（${granularityMode === 'auto' ? '自动' : '手动'}）：${granularityLabel(granularityMode === 'auto' ? granularityPlan.granularity : granularity)}，约 ${granularityPlan.windows.toLocaleString()} 个时间桶（上限 ${granularityPlan.limit.toLocaleString()}）`
+                      ? `时间粒度（${granularityMode === 'auto' ? '自动' : '手动'}）：${granularityLabel(granularityMode === 'auto' ? granularityPlan.granularity : granularity)}，约 ${granularityPlan.windows.toLocaleString()} 个时间桶`
                       : granularityPlan.reason
               }
               description={
                 requiresInterval
-                  ? '累计量/模拟量接口限制：窗口最小 1 分钟（档位与曲线降采样一致，支持天级窗口）、窗口数 ≤ 2000；点位级还要求 窗口数 × 点位数 ≤ 20000；模拟量聚合还会限制点位数 × 时间跨度，修改开始/结束时间后会自动重新规划。'
-                  : '计数统计限制：小时/天粒度窗口 ≤ 2000；月/年按天展开 ≤ 3660 天；按点位分组时 窗口数 × 点位数 ≤ 20000。'
+                  ? '累计量/模拟量统计接口：窗口最小 1 分钟（档位与曲线降采样一致，支持天级窗口）；前端分页拉取完整结果，图表最多展示 12 个分组，表格按页查看。'
+                  : '计数统计接口：按小时/天/月/年粒度返回完整时间桶；图表最多展示 12 个分组，表格按页查看。'
               }
             />
           )}
@@ -1552,11 +1668,16 @@ export function StatsPage(props: Props) {
               type="primary"
               icon={<BarChartOutlined />}
               onClick={runActive}
-              loading={!!loadingKey}
+              loading={loadingKey === tab}
               disabled={planInvalid}
             >
               开始统计
             </Button>
+            {loadingKey === tab && (
+              <Button danger icon={<StopOutlined />} onClick={stopActiveQuery}>
+                停止统计
+              </Button>
+            )}
             {currentRowsCount > 0 && (
               <Button icon={<DownloadOutlined />} onClick={exportCurrent} disabled={!!loadingKey}>
                 导出 CSV

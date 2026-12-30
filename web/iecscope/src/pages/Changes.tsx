@@ -286,6 +286,9 @@ export function ChangesPage(props: Props) {
                   value={stationId}
                   onChange={(value) => {
                     setStationId(value || '')
+                    setLinkIds([])
+                    setDeviceIds([])
+                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -295,11 +298,13 @@ export function ChangesPage(props: Props) {
               <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={stationId}
                   mode="multiple"
                   value={linkIds}
                   onChange={(value) => {
                     setLinkIds(Array.isArray(value) ? value : value ? [value] : [])
+                    setDeviceIds([])
+                    setPointIds([])
                   }}
                   placeholder="选择链路（可多选）"
                   style={{ width: '100%' }}
@@ -311,7 +316,10 @@ export function ChangesPage(props: Props) {
                 <BusinessTypeSelect
                   settings={props.settings}
                   value={businessType}
-                  onChange={(value) => setBusinessType(typeof value === 'string' ? value : '')}
+                  onChange={(value) => {
+                    setBusinessType(typeof value === 'string' ? value : '')
+                    setPointIds([])
+                  }}
                   placeholder="按业务类型筛选"
                   style={{ width: '100%' }}
                 />
@@ -321,10 +329,12 @@ export function ChangesPage(props: Props) {
               <FilterField label="设备">
                 <DeviceSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={stationId}
+                  linkIds={linkIds}
                   value={deviceIds}
                   onChange={(value) => {
                     setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
+                    setPointIds([])
                   }}
                   mode="multiple"
                   placeholder="选择设备（可多选）"
@@ -336,7 +346,10 @@ export function ChangesPage(props: Props) {
               <FilterField label="点位" hint="最多 200 个；不选则查该类型全部">
                 <PointSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={stationId}
+                  linkIds={linkIds}
+                  deviceIds={deviceIds}
+                  businessType={businessType || undefined}
                   pointTypes={pointType === undefined ? undefined : [pointType]}
                   mode="multiple"
                   maxCount={MAX_POINT_IDS}

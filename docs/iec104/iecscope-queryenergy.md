@@ -83,17 +83,15 @@ message QueryAnalogStatsReq {
 - 整天窗口（24h 的整数倍）按自然日 `INTERVAL(Nd)` 在本地零点对齐；其它固定时长窗口通过 `interval_offset` 平移到上海本地零点网格（1m/5m/1h 等偏移量为 0，6h/12h 偏移量为 4h）；
 - 窗口数量按 `⌊(end_time - start_time) / interval⌋ + 1` 计算（含起止两端窗口）。
 
-### 3.4 上限保护
+### 3.4 参数约束
 
 没有 `metrics` 字段：接口按业务拆开后，累计量接口固定返回 `consumption/sample_count/counter_reset`，模拟量接口固定返回 `avg/max/min/sample_count`，调用方不再需要声明要算哪些指标。
 
-为防止大范围细粒度请求把窗口数放大到不可控，服务端直接拒绝以下请求：
+服务端仅保留基础参数约束，不再按窗口数、点位数或时间跨度做规模预判拦截：
 
-- 统计窗口数（`⌊(end_time - start_time) / interval⌋ + 1`，含首尾窗口）超过 **2000**；
-- `QueryConsumption` 范围内点位数超过 **500**；
-- 窗口数 × 点位数超过 **20000**（聚合级累计量与两个点位级接口都适用）。
-
-超出时缩小时间范围、按站点/链路/设备过滤或调大 `interval` 后重试。
+- `interval` 最小 `1m`；
+- 点位级接口 `scope.point_ids` 最多 200 个；
+- 单页 `page_size` 最大 2000，通过 `page_token` 继续分页拉取完整结果。
 
 ### 3.5 group_by
 
@@ -119,7 +117,7 @@ message QueryAnalogStatsReq {
 ### 3.7 QueryCountStats 不分页
 
 `QueryCountStats` 无 `page_size` / `page_token` 字段：返回结果按 `[start_time, end_time]`
-补零铺满完整时间轴（行集由服务端构造），整体返回，行数受时间粒度窗口数上限约束。
+补零铺满完整时间轴（行集由服务端构造），整体返回。
 
 ## 4. 返回字段逐个说明
 

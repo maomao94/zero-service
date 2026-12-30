@@ -1,11 +1,8 @@
 // 时间窗口与粒度计算工具。
 //
-// 与 app/iecscope 后端契约保持一致：
-// - 曲线降采样：interval >= 1s，单页 pageSize <= 10000，前端按游标分页拉取完整曲线；
-// - 累计量/模拟量统计：interval >= 1m，窗口数 <= 2000，
-//   点位级还要求 窗口数 × 点位数 <= 20000；
-// - 计数统计：小时/天窗口 <= 2000，月/年按天展开 <= 3660，
-//   按点位分组时 窗口数 × 点位数 <= 20000。
+// 后端仅保留基础参数校验（interval >= 1m、单页 pageSize 上限），
+// 不再按窗口数 × 点位数做规模拦截；前端自动规划用于选择合理窗口，
+// 手动模式只校验最小窗口，不阻止大范围查询。
 //
 // 注意：Go 的 time.ParseDuration 不支持 "d"，所有间隔必须换算成 h/m/s。
 
@@ -15,9 +12,10 @@ export interface IntervalChoice {
   go: string
 }
 
-// 与后端 scope.go 常量保持一致，避免两边上限漂移。
-export const STATS_MAX_WINDOWS = 2000
-export const STATS_MAX_SAMPLES = 20000
+// 自动规划统计窗口时的目标窗口数（仅用于选择合适档位，不作为拦截上限）。
+const AUTO_PLAN_WINDOWS = 2000
+// 自动规划计数粒度时的目标窗口数（仅用于选择合适粒度，不作为拦截上限）。
+const AUTO_PLAN_COUNT_WINDOWS = 2000
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -115,52 +113,24 @@ export function planSeriesDownsample(spanMs: number, targetWindows = 2000): Seri
 export interface IntervalPlan {
   choice: IntervalChoice | null
   windows: number
-  limit: number
   ok: boolean
   reason?: string
 }
 
-function intervalLimit(pointCount: number, requirePoint: boolean): number {
-  if (!requirePoint || pointCount <= 0) return STATS_MAX_WINDOWS
-  return Math.max(1, Math.min(STATS_MAX_WINDOWS, Math.floor(STATS_MAX_SAMPLES / pointCount)))
-}
-
 // planStatsInterval 自动选择统计窗口（累计量/模拟量）。
-export function planStatsInterval(
-  spanMs: number,
-  pointCount: number,
-  requirePoint: boolean,
-): IntervalPlan {
+export function planStatsInterval(spanMs: number): IntervalPlan {
   if (spanMs <= 0) {
-    return { choice: null, windows: 0, limit: 0, ok: false, reason: '开始时间必须早于结束时间' }
+    return { choice: null, windows: 0, ok: false, reason: '开始时间必须早于结束时间' }
   }
-  const limit = intervalLimit(pointCount, requirePoint)
-  // 点位级范围查询（未指定 pointIds）无法在前端得知点位数，后端按实际点位数校验
-  // 窗口数 × 点位数 ≤ 20000；自动规划可能给出会被后端拒绝的小窗口，要求先切手动窗口。
-  if (requirePoint && pointCount <= 0) {
-    return {
-      choice: null,
-      windows: 0,
-      limit,
-      ok: false,
-      reason: '按场站/链路/设备/业务类型范围统计点位级数据时无法预知点位数，请切换为手动统计窗口，或指定最多 200 个点位 ID',
-    }
-  }
-  const choice = pickInterval(spanMs, limit, STATS_INTERVALS, true)
+  const choice = pickInterval(spanMs, AUTO_PLAN_WINDOWS, STATS_INTERVALS, true)
   if (!choice) {
-    return { choice: null, windows: 0, limit, ok: false, reason: '当前时间范围无法规划统计窗口' }
+    return { choice: null, windows: 0, ok: false, reason: '当前时间范围无法规划统计窗口' }
   }
-  return validateStatsIntervalChoice(spanMs, choice.ms, pointCount, requirePoint)
+  return validateStatsIntervalChoice(spanMs, choice.ms)
 }
 
-// validateStatsIntervalChoice 校验指定间隔是否满足后端约束。
-export function validateStatsIntervalChoice(
-  spanMs: number,
-  intervalMs: number,
-  pointCount: number,
-  requirePoint: boolean,
-): IntervalPlan {
-  const limit = intervalLimit(pointCount, requirePoint)
+// validateStatsIntervalChoice 校验指定间隔是否满足基础约束（仅要求不小于 1 分钟）。
+export function validateStatsIntervalChoice(spanMs: number, intervalMs: number): IntervalPlan {
   // 自动规划超出内置档位时会按小时向上扩展，这里补出展示与请求用的 choice。
   const choice: IntervalChoice = SERIES_INTERVALS.find((item) => item.ms === intervalMs) ?? {
     label: intervalLabel(intervalMs),
@@ -171,37 +141,16 @@ export function validateStatsIntervalChoice(
     return {
       choice,
       windows: windowCount(spanMs, intervalMs),
-      limit,
       ok: false,
       reason: '统计窗口不能小于 1 分钟',
     }
   }
-  const windows = windowCount(spanMs, intervalMs)
-  if (windows > STATS_MAX_WINDOWS) {
-    return {
-      choice,
-      windows,
-      limit,
-      ok: false,
-      reason: `按当前窗口会产生 ${windows} 个窗口，超过接口上限 ${STATS_MAX_WINDOWS}，请调大窗口或缩小时间范围`,
-    }
-  }
-  if (requirePoint && pointCount > 0 && windows * pointCount > STATS_MAX_SAMPLES) {
-    return {
-      choice,
-      windows,
-      limit,
-      ok: false,
-      reason: `窗口数 × 点位数 = ${windows} × ${pointCount} = ${windows * pointCount}，超过上限 ${STATS_MAX_SAMPLES}，请调大窗口、减少点位或缩小范围`,
-    }
-  }
-  return { choice, windows, limit, ok: true }
+  return { choice, windows: windowCount(spanMs, intervalMs), ok: true }
 }
 
 export interface GranularityPlan {
   granularity: number
   windows: number
-  limit: number
   ok: boolean
   reason?: string
 }
@@ -211,70 +160,37 @@ export function granularityLabel(value: number): string {
 }
 
 // planCountGranularity 自动选择计数统计粒度。
-// 月/年粒度后端按天窗口展开，因此窗口数统一按天估算。
-export function planCountGranularity(
-  spanMs: number,
-  pointCount: number,
-  requirePoint: boolean,
-): GranularityPlan {
+// 月/年粒度按自然月/年窗口统计，这里仅用于自动选择合适粒度，不做规模拦截。
+export function planCountGranularity(spanMs: number): GranularityPlan {
   if (spanMs <= 0) {
-    return { granularity: 2, windows: 0, limit: 0, ok: false, reason: '开始时间必须早于结束时间' }
+    return { granularity: 2, windows: 0, ok: false, reason: '开始时间必须早于结束时间' }
   }
   const hourWindows = Math.floor(spanMs / HOUR) + 1
   const dayWindows = Math.floor(spanMs / DAY) + 1
-  const candidates: Array<{ g: number; windows: number; limit: number }> = [
-    { g: 1, windows: hourWindows, limit: STATS_MAX_WINDOWS },
-    { g: 2, windows: dayWindows, limit: STATS_MAX_WINDOWS },
-    { g: 3, windows: dayWindows, limit: 3660 },
-    { g: 4, windows: dayWindows, limit: 3660 },
+  const candidates: Array<{ g: number; windows: number }> = [
+    { g: 1, windows: hourWindows },
+    { g: 2, windows: dayWindows },
+    { g: 3, windows: dayWindows },
+    { g: 4, windows: dayWindows },
   ]
   for (const item of candidates) {
-    if (item.windows > item.limit) continue
-    if (requirePoint && pointCount > 0 && item.windows * pointCount > STATS_MAX_SAMPLES) continue
-    return { granularity: item.g, windows: item.windows, limit: item.limit, ok: true }
+    if (item.windows <= AUTO_PLAN_COUNT_WINDOWS) {
+      return { granularity: item.g, windows: item.windows, ok: true }
+    }
   }
   const last = candidates[candidates.length - 1]
-  let reason = ''
-  if (last.windows > last.limit) {
-    reason = `时间跨度约 ${last.windows} 天，超过计数统计最大 ${last.limit} 天窗口，请缩小范围`
-  } else if (requirePoint && pointCount > 0) {
-    reason = `窗口数 × 点位数 = ${last.windows} × ${pointCount} = ${last.windows * pointCount}，超过上限 ${STATS_MAX_SAMPLES}，请减少点位或缩小时间范围`
-  } else {
-    reason = '当前时间范围超过计数统计上限，请缩小范围'
-  }
-  return { granularity: last.g, windows: last.windows, limit: last.limit, ok: false, reason }
+  return { granularity: last.g, windows: last.windows, ok: true }
 }
 
-// validateCountGranularity 校验手动选择的计数统计粒度。
-export function validateCountGranularity(
-  spanMs: number,
-  granularity: number,
-  pointCount: number,
-  requirePoint: boolean,
-): GranularityPlan {
+// validateCountGranularity 校验手动选择的计数统计粒度（仅做基础合法性校验）。
+export function validateCountGranularity(spanMs: number, granularity: number): GranularityPlan {
+  if (spanMs <= 0) {
+    return { granularity, windows: 0, ok: false, reason: '开始时间必须早于结束时间' }
+  }
   const hourWindows = Math.floor(spanMs / HOUR) + 1
   const dayWindows = Math.floor(spanMs / DAY) + 1
   const windows = granularity === 1 ? hourWindows : dayWindows
-  const limit = granularity === 1 || granularity === 2 ? STATS_MAX_WINDOWS : 3660
-  if (windows > limit) {
-    return {
-      granularity,
-      windows,
-      limit,
-      ok: false,
-      reason: `按${granularityLabel(granularity)}粒度会产生 ${windows} 个窗口，超过上限 ${limit}，请调大粒度或缩小范围`,
-    }
-  }
-  if (requirePoint && pointCount > 0 && windows * pointCount > STATS_MAX_SAMPLES) {
-    return {
-      granularity,
-      windows,
-      limit,
-      ok: false,
-      reason: `窗口数 × 点位数 = ${windows} × ${pointCount} = ${windows * pointCount}，超过上限 ${STATS_MAX_SAMPLES}，请减少点位或调大粒度`,
-    }
-  }
-  return { granularity, windows, limit, ok: true }
+  return { granularity, windows, ok: true }
 }
 
 // parseTsMs 解析后端时间文本为毫秒时间戳。
