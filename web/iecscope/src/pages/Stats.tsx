@@ -33,7 +33,6 @@ import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import {
   ACTIVITY_WINDOWS,
   STATS_INTERVALS,
-  STATS_MAX_SAMPLES,
   formatSpan,
   granularityLabel,
   intervalByGo,
@@ -102,8 +101,6 @@ const POINT_ORDERS = [
 const DEFAULT_POINT_PAGE_SIZE = 50
 // 累计量/模拟量单页最大 2000。
 const ENERGY_PAGE_SIZE = 2000
-// 后端累计量/模拟量样本总量上限。
-const ENERGY_MAX_ROWS = STATS_MAX_SAMPLES
 // 单个图表最多展示的分组数。
 const MAX_CHART_GROUPS = 12
 
@@ -585,28 +582,20 @@ export function StatsPage(props: Props) {
   }, [props.stationId, props.linkId, startTime, endTime, pointTypeStats, pointOrder, staleBefore, pointIds, deviceIds, businessTypes, pointPageSize])
 
   const spanMs = Math.max(0, endTime.diff(startTime))
-  const requirePoint = tab === 'pointConsumption' || tab === 'pointAnalog'
   const requiresInterval = tab === 'consumption' || tab === 'pointConsumption' || tab === 'analog' || tab === 'pointAnalog'
   const requiresGranularity = tab === 'count'
-  const countRequirePoint = tab === 'count' && groupCount === 4
 
-  const autoIntervalPlan = useMemo(
-    () => planStatsInterval(spanMs, pointIds.length, requirePoint),
-    [spanMs, pointIds.length, requirePoint],
-  )
+  const autoIntervalPlan = useMemo(() => planStatsInterval(spanMs), [spanMs])
   const manualIntervalPlan = useMemo(
-    () => validateStatsIntervalChoice(spanMs, intervalByGo(intervalGo)?.ms ?? 3600000, pointIds.length, requirePoint),
-    [spanMs, intervalGo, pointIds.length, requirePoint],
+    () => validateStatsIntervalChoice(spanMs, intervalByGo(intervalGo)?.ms ?? 3600000),
+    [spanMs, intervalGo],
   )
   const intervalPlan = intervalMode === 'auto' ? autoIntervalPlan : manualIntervalPlan
 
-  const autoGranularityPlan = useMemo(
-    () => planCountGranularity(spanMs, pointIds.length, countRequirePoint),
-    [spanMs, pointIds.length, countRequirePoint],
-  )
+  const autoGranularityPlan = useMemo(() => planCountGranularity(spanMs), [spanMs])
   const manualGranularityPlan = useMemo(
-    () => validateCountGranularity(spanMs, granularity, pointIds.length, countRequirePoint),
-    [spanMs, granularity, pointIds.length, countRequirePoint],
+    () => validateCountGranularity(spanMs, granularity),
+    [spanMs, granularity],
   )
   const granularityPlan = granularityMode === 'auto' ? autoGranularityPlan : manualGranularityPlan
 
@@ -671,10 +660,22 @@ export function StatsPage(props: Props) {
     setLoadedInfo((prev) => ({ ...prev, [key]: { complete, pages, rows } }))
   }
 
+  // 开始新一轮查询前清空旧结果与已加载统计，避免请求未返回时页面仍展示上一次查询的数据。
+  function clearLoaded(key: TabKey) {
+    setLoadedInfo((prev) => {
+      if (!(key in prev)) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+  }
+
   // ---------- 类型统计 ----------
   async function queryTypeStats() {
     if (!checkRange()) return
     setLoadingKey('type')
+    setTypeStats([])
+    clearLoaded('type')
     try {
       const res = await invoke<{ items: TypeStat[] }>(props.settings, 'iecscope.queryTypeStats', {
         scope: scopeWithPoints(),
@@ -697,6 +698,7 @@ export function StatsPage(props: Props) {
   function runPointStats() {
     if (!checkRange()) return
     setLoadingKey('point')
+    clearLoaded('point')
     pagers.run('point', {
       scope: scopeWithPoints(),
       pointType: pointTypeStats,
@@ -716,12 +718,14 @@ export function StatsPage(props: Props) {
   ) {
     const runId = ++requestSeq.current
     setLoadingKey(key)
+    setter([])
+    clearLoaded(key)
     setEnergyTablePaging((prev) => ({ ...prev, [key]: { ...prev[key], page: 1 } }))
     const rows: T[] = []
     let token = ''
     let pages = 0
     try {
-      while (pages < 12 && rows.length < ENERGY_MAX_ROWS) {
+      while (true) {
         const res = await invoke<{ samples: T[]; nextPageToken: string }>(props.settings, method, {
           ...baseParams,
           pageToken: token || undefined,
@@ -744,11 +748,7 @@ export function StatsPage(props: Props) {
         setter(rows)
       }
       markLoaded(key, !token, pages, rows.length)
-      if (token) {
-        message.warning(`已加载 ${rows.length.toLocaleString()} 行，达到后端 ${ENERGY_MAX_ROWS.toLocaleString()} 行上限，图表仅展示已加载部分`)
-      } else {
-        message.success(`已加载 ${rows.length.toLocaleString()} 行（${pages} 页），表格按页查看`)
-      }
+      message.success(`已加载 ${rows.length.toLocaleString()} 行（${pages} 页），表格按页查看`)
       props.onError('')
     } catch (error) {
       if (runId !== requestSeq.current) return
@@ -874,6 +874,8 @@ export function StatsPage(props: Props) {
     if (pointIds.length > 0) scope.pointIds = pointIds
 
     setLoadingKey('count')
+    setCountStats([])
+    clearLoaded('count')
     try {
       const res = await invoke<{ samples: CountSample[] }>(props.settings, 'iecscope.queryCountStats', {
         scope,
@@ -1165,10 +1167,11 @@ export function StatsPage(props: Props) {
   const activeIncomplete = !!activeInfo && !activeInfo.complete
   const activeLoading = loadingKey === tab
 
-  const completenessTag =
-    currentRowsCount === 0 ? null : activeLoading ? (
-      <Tag color="processing">加载中 · 已加载 {currentRowsCount.toLocaleString()} 行</Tag>
-    ) : activeIncomplete ? (
+  const completenessTag = activeLoading ? (
+    <Tag color="processing">
+      加载中{currentRowsCount > 0 ? ` · 已加载 ${currentRowsCount.toLocaleString()} 行` : ''}
+    </Tag>
+  ) : currentRowsCount === 0 ? null : activeIncomplete ? (
       <Tag color="orange">已加载 {activeInfo?.rows.toLocaleString()} 行，分页未完整</Tag>
     ) : (
       <Tag color="green">完整</Tag>
@@ -1525,16 +1528,16 @@ export function StatsPage(props: Props) {
                   ? '点位级累计量统计需要选择点位（最多 200 个）'
                   : requiresInterval
                     ? intervalPlan.ok
-                      ? `统计窗口（${intervalMode === 'auto' ? '自动' : '手动'}）：跨度 ${formatSpan(spanMs)}，窗口 ${intervalPlan.choice?.label ?? '-'}，约 ${intervalPlan.windows.toLocaleString()} 个窗口（上限 ${intervalPlan.limit.toLocaleString()}）`
+                      ? `统计窗口（${intervalMode === 'auto' ? '自动' : '手动'}）：跨度 ${formatSpan(spanMs)}，窗口 ${intervalPlan.choice?.label ?? '-'}，约 ${intervalPlan.windows.toLocaleString()} 个窗口`
                       : intervalPlan.reason
                     : granularityPlan.ok
-                      ? `时间粒度（${granularityMode === 'auto' ? '自动' : '手动'}）：${granularityLabel(granularityMode === 'auto' ? granularityPlan.granularity : granularity)}，约 ${granularityPlan.windows.toLocaleString()} 个时间桶（上限 ${granularityPlan.limit.toLocaleString()}）`
+                      ? `时间粒度（${granularityMode === 'auto' ? '自动' : '手动'}）：${granularityLabel(granularityMode === 'auto' ? granularityPlan.granularity : granularity)}，约 ${granularityPlan.windows.toLocaleString()} 个时间桶`
                       : granularityPlan.reason
               }
               description={
                 requiresInterval
-                  ? '累计量/模拟量接口限制：窗口最小 1 分钟（档位与曲线降采样一致，支持天级窗口）、窗口数 ≤ 2000；点位级还要求 窗口数 × 点位数 ≤ 20000；模拟量聚合还会限制点位数 × 时间跨度，修改开始/结束时间后会自动重新规划。'
-                  : '计数统计限制：小时/天粒度窗口 ≤ 2000；月/年按天展开 ≤ 3660 天；按点位分组时 窗口数 × 点位数 ≤ 20000。'
+                  ? '累计量/模拟量统计接口：窗口最小 1 分钟（档位与曲线降采样一致，支持天级窗口）；前端分页拉取完整结果，图表最多展示 12 个分组，表格按页查看。'
+                  : '计数统计接口：按小时/天/月/年粒度返回完整时间桶；图表最多展示 12 个分组，表格按页查看。'
               }
             />
           )}

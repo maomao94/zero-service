@@ -52,26 +52,6 @@ const (
 	maxEnergyPageSize     = 2000
 	// defaultActiveWindow 活跃点位默认判定窗口。
 	defaultActiveWindow = 5 * time.Minute
-	// maxEnergyWindows 统计接口允许的最大窗口数，防止大范围细粒度请求
-	// 让 TDengine 一次算出海量窗口并把结果整体拉回内存。
-	maxEnergyWindows = 2000
-	// maxCountRangeDays 计数统计月/年粒度允许的最大查询天数（约覆盖 10 年）。
-	// SQL 已使用自然月/年窗口，不再按天展开；这里只限制查询跨度，
-	// 窗口数本身由真实日历窗口计算。
-	maxCountRangeDays = 3660
-	// maxEnergySamples group_by=POINT 时窗口数 × 点位数的上限。
-	maxEnergySamples = 20000
-
-	// maxEnergyOffset 能效统计类接口允许的最大页偏移量，与样本总量上限对齐。
-	maxEnergyOffset = maxEnergySamples
-	// maxConsumptionPoints 累计量统计非 POINT 分组允许的最大点位数。
-	// 累计量无法下推 GROUP BY，所有点位的 点×窗口 行都要拉回 Go 聚合；
-	// 500 点 × 2000 窗口 = 100 万行是可接受上限。
-	maxConsumptionPoints = 500
-	// maxAnalogScanPointHours 模拟量聚合统计的扫描规模上限（点位数 × 时间跨度小时）。
-	// 330KV 单站约 1.1 万模拟量点位，24 小时跨度约 26.6 万点位·小时可正常返回；
-	// 更大跨度会触发 TDengine 大范围窗口扫描长时间占用，需在查询前显式拒绝。
-	maxAnalogScanPointHours = 360000
 	// minDownsampleInterval 曲线降采样允许的最小窗口宽度。
 	minDownsampleInterval = time.Second
 )
@@ -761,21 +741,9 @@ func validateStatsInterval(interval time.Duration) error {
 	return nil
 }
 
-// validateStatsWindows 校验统计窗口数量与 POINT 分组的样本总量上限。
-func validateStatsWindows(start, end time.Time, interval time.Duration, group EnergyGroup, pointCount int) error {
-	windows := countWindows(start, end, interval)
-	if windows > maxEnergyWindows {
-		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大 interval", maxEnergyWindows)
-	}
-	if group == EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
-		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大 interval", maxEnergySamples)
-	}
-	return nil
-}
-
 // countWindows 计算时间范围内的窗口数，start/end 必须已解析非零。
 // TDengine 窗口按 epoch 网格对齐，start 落在窗口中间时实际窗口数会比整除多 1，
-// 这里按保守口径 +1，保证上限校验不会低估实际窗口数。
+// 这里按保守口径 +1 计算。
 func countWindows(start, end time.Time, interval time.Duration) int {
 	if interval <= 0 {
 		return 0
@@ -785,30 +753,6 @@ func countWindows(start, end time.Time, interval time.Duration) int {
 		return 0
 	}
 	return int(span/interval) + 1
-}
-
-// validateCountWindows 校验计数统计窗口数量与 POINT 分组样本总量上限。
-func validateCountWindows(start, end time.Time, granularity TimeGranularity, group EnergyGroup, pointCount int) error {
-	if isCalendarGranularity(granularity) && end.After(start) {
-		days := int(end.Sub(start)/(24*time.Hour)) + 1
-		if days > maxCountRangeDays {
-			return paramRange("月/年粒度查询时间范围不能超过 %d 天，请缩小时间范围", maxCountRangeDays)
-		}
-	}
-	windows := countWindowsForGranularity(start, end, granularity)
-	if windows > maxEnergyWindows {
-		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大粒度", maxEnergyWindows)
-	}
-	if group == EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
-		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大粒度", maxEnergySamples)
-	}
-	return nil
-}
-
-// isCalendarGranularity 判断是否为按本地日历切分的计数统计粒度。
-func isCalendarGranularity(granularity TimeGranularity) bool {
-	return granularity == TimeGranularity_TIME_GRANULARITY_MONTH ||
-		granularity == TimeGranularity_TIME_GRANULARITY_YEAR
 }
 
 // countWindowsForGranularity 计算时间范围内的实际窗口数。
