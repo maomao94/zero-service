@@ -6423,9 +6423,9 @@ type CountSample struct {
 	PointId string `protobuf:"bytes,4,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
 	// 点位名称，来自关系库 iec_device_point_mapping；point_id 为空或未配置时为空。
 	PointName string `protobuf:"bytes,5,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
-	// 业务设备标识，group_by=DEVICE 时有值。
+	// 业务设备标识，group_by=DEVICE 时按设备分组取值；group_by=POINT 时补齐点位关联设备。
 	DeviceId string `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// 业务设备名称，group_by=DEVICE 时有值。
+	// 业务设备名称，group_by=DEVICE 或 POINT 时由关系库补齐。
 	DeviceName string `protobuf:"bytes,7,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 时间桶内记录条数；无数据桶为 0。
 	Count int64 `protobuf:"varint,8,opt,name=count,proto3" json:"count,omitempty"`

@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem } from '../types'
-import { DetailPopover } from './DetailPopover'
+import { DetailCard, useDetailCard } from './DetailCard'
 import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
@@ -23,6 +23,7 @@ interface DeviceSelectProps {
 }
 
 export function DeviceSelect(props: DeviceSelectProps) {
+  const detailCard = useDetailCard()
   const [devices, setDevices] = useState<DeviceItem[]>([])
   const [selectedDevices, setSelectedDevices] = useState<DeviceItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -186,20 +187,26 @@ export function DeviceSelect(props: DeviceSelectProps) {
           if (!d) return <div>{String(option.value ?? '')}</div>
           const hasName = Boolean(d.deviceName?.trim())
           return (
-            <DetailPopover
-              copyText={d.deviceId}
-              copyLabel="设备ID"
-              content={
-                <div>
-                  <div><strong>设备ID：</strong>{d.deviceId}</div>
-                  <div><strong>设备名称：</strong>{hasName ? d.deviceName : '-'}</div>
-                  <div><strong>设备类型：</strong>{d.deviceType || '-'}</div>
-                  <div><strong>所属站点：</strong>{d.stationId}</div>
-                  <div><strong>关联点位：</strong>{d.pointCount}个</div>
-                </div>
-              }
+            <div
+              onMouseEnter={(event) => {
+                detailCard.show({
+                  rect: event.currentTarget.getBoundingClientRect(),
+                  copyText: d.deviceId,
+                  copyLabel: '设备ID',
+                  content: (
+                    <div>
+                      <div><strong>设备ID：</strong>{d.deviceId}</div>
+                      <div><strong>设备名称：</strong>{hasName ? d.deviceName : '-'}</div>
+                      <div><strong>设备类型：</strong>{d.deviceType || '-'}</div>
+                      <div><strong>所属站点：</strong>{d.stationId}</div>
+                      <div><strong>关联点位：</strong>{d.pointCount}个</div>
+                    </div>
+                  ),
+                })
+              }}
+              onMouseLeave={detailCard.scheduleHide}
+              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <div
                   style={{
                     overflow: 'hidden',
@@ -226,11 +233,11 @@ export function DeviceSelect(props: DeviceSelectProps) {
                     {d.pointCount}个点位
                   </Tag>
                 </div>
-              </div>
-            </DetailPopover>
+            </div>
           )
         }}
       />
+      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
     </>
   )
 }

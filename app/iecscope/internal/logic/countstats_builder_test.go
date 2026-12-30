@@ -8,6 +8,7 @@ import (
 
 	"zero-service/common/dbx"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 )
 
 func TestCountStatsQuerySpec(t *testing.T) {
@@ -70,6 +71,33 @@ func TestCountStatsQuerySpec(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestApplyPointGroupMeta(t *testing.T) {
+	mappings := map[string]model.IecDevicePointMapping{
+		"p1": {Station: "S1", LinkId: "h1", DeviceId: "D1", PointName: model.NullableString("开关")},
+		"p2": {Station: "S2", LinkId: "h2", DeviceId: "D2", PointName: model.NullableString("温度")},
+	}
+	// 补零分组：场站、链路、设备与名称全部从映射回填。
+	zero := countGroup{pointID: "p1"}
+	applyPointGroupMeta(&zero, mappings)
+	if zero.stationID != "S1" || zero.linkID != "h1" || zero.deviceID != "D1" || zero.pointName != "开关" {
+		t.Fatalf("zero group meta = %+v", zero)
+	}
+
+	// 已有数据的点位分组：保留时序标签，名称、设备仅缺省时回填。
+	withData := countGroup{stationID: "TS", linkID: "TL", pointID: "p2"}
+	applyPointGroupMeta(&withData, mappings)
+	if withData.stationID != "TS" || withData.linkID != "TL" || withData.deviceID != "D2" || withData.pointName != "温度" {
+		t.Fatalf("data group meta = %+v", withData)
+	}
+
+	// 无映射记录：保持原样，不报错。
+	unknown := countGroup{pointID: "p3"}
+	applyPointGroupMeta(&unknown, mappings)
+	if unknown.stationID != "" || unknown.linkID != "" || unknown.deviceID != "" || unknown.pointName != "" {
+		t.Fatalf("unknown group meta = %+v", unknown)
 	}
 }
 
