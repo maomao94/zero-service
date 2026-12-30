@@ -26,12 +26,12 @@ import type { ChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel, resolvePointValueType } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, PointSelect, PointTypeSelect, TimeRangePicker, EllipsisText, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, StatWindowControl, GranularityControl, EllipsisText, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import {
-  GRANULARITIES,
+  ACTIVITY_WINDOWS,
   STATS_INTERVALS,
   STATS_MAX_SAMPLES,
   formatSpan,
@@ -96,13 +96,6 @@ const POINT_ORDERS = [
   { label: '按最近上报升序（断流优先）', value: 2 },
   { label: '按最近上报倒序', value: 3 },
   { label: '按点位 ID 升序', value: 0 },
-]
-
-const ACTIVITY_WINDOWS = [
-  { label: '1 分钟', value: '1m' },
-  { label: '5 分钟', value: '5m' },
-  { label: '15 分钟', value: '15m' },
-  { label: '1 小时', value: '1h' },
 ]
 
 // 点位统计默认每页条数，用户可在 20/50/100/200 间调整。
@@ -1341,7 +1334,7 @@ export function StatsPage(props: Props) {
                 {tab === 'type' && (
                   <Col {...FILTER_COL}>
                     <FilterField label="活跃判定窗口" hint="相对当前时间">
-                      <Select value={activeWindow} onChange={setActiveWindow} options={ACTIVITY_WINDOWS} style={{ width: '100%' }} />
+                      <TimeWindowSelect value={activeWindow} onChange={setActiveWindow} options={ACTIVITY_WINDOWS} style={{ width: '100%' }} />
                     </FilterField>
                   </Col>
                 )}
@@ -1388,25 +1381,14 @@ export function StatsPage(props: Props) {
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL}>
-                  <FilterField label="统计窗口">
-                    <Space.Compact style={{ width: '100%' }}>
-                      <Select
-                        value={intervalMode}
-                        onChange={setIntervalMode}
-                        style={{ width: 100 }}
-                        options={[
-                          { label: '自动', value: 'auto' },
-                          { label: '手动', value: 'manual' },
-                        ]}
-                      />
-                      <Select
-                        value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
-                        onChange={setIntervalGo}
-                        disabled={intervalMode === 'auto'}
-                        style={{ flex: 1 }}
-                        options={STATS_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
-                      />
-                    </Space.Compact>
+                  <FilterField label="统计窗口" hint="自动规划或手动指定聚合窗口">
+                    <StatWindowControl
+                      mode={intervalMode}
+                      onModeChange={setIntervalMode}
+                      value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
+                      onChange={setIntervalGo}
+                      options={STATS_INTERVALS}
+                    />
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL_WIDE}>
@@ -1442,25 +1424,14 @@ export function StatsPage(props: Props) {
                   </Col>
                 )}
                 <Col {...FILTER_COL}>
-                  <FilterField label="统计窗口">
-                    <Space.Compact style={{ width: '100%' }}>
-                      <Select
-                        value={intervalMode}
-                        onChange={setIntervalMode}
-                        style={{ width: 100 }}
-                        options={[
-                          { label: '自动', value: 'auto' },
-                          { label: '手动', value: 'manual' },
-                        ]}
-                      />
-                      <Select
-                        value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
-                        onChange={setIntervalGo}
-                        disabled={intervalMode === 'auto'}
-                        style={{ flex: 1 }}
-                        options={STATS_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
-                      />
-                    </Space.Compact>
+                  <FilterField label="统计窗口" hint="自动规划或手动指定聚合窗口">
+                    <StatWindowControl
+                      mode={intervalMode}
+                      onModeChange={setIntervalMode}
+                      value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
+                      onChange={setIntervalGo}
+                      options={STATS_INTERVALS}
+                    />
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL_WIDE}>
@@ -1502,25 +1473,13 @@ export function StatsPage(props: Props) {
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL}>
-                  <FilterField label="时间粒度">
-                    <Space.Compact style={{ width: '100%' }}>
-                      <Select
-                        value={granularityMode}
-                        onChange={setGranularityMode}
-                        style={{ width: 100 }}
-                        options={[
-                          { label: '自动', value: 'auto' },
-                          { label: '手动', value: 'manual' },
-                        ]}
-                      />
-                      <Select
-                        value={granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity}
-                        onChange={setGranularity}
-                        disabled={granularityMode === 'auto'}
-                        style={{ flex: 1 }}
-                        options={GRANULARITIES.map((item) => ({ label: item.label, value: item.value }))}
-                      />
-                    </Space.Compact>
+                  <FilterField label="时间粒度" hint="按小时/天/月/年汇总记录数">
+                    <GranularityControl
+                      mode={granularityMode}
+                      onModeChange={setGranularityMode}
+                      value={granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity}
+                      onChange={setGranularity}
+                    />
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL_WIDE}>
@@ -1566,10 +1525,10 @@ export function StatsPage(props: Props) {
                   ? '点位级累计量统计需要选择点位（最多 200 个）'
                   : requiresInterval
                     ? intervalPlan.ok
-                      ? `${intervalMode === 'auto' ? '自动统计窗口' : '当前统计窗口'}：跨度 ${formatSpan(spanMs)}，窗口 ${intervalPlan.choice?.label ?? '-'}，约 ${intervalPlan.windows.toLocaleString()} 个窗口（上限 ${intervalPlan.limit.toLocaleString()}）`
+                      ? `统计窗口（${intervalMode === 'auto' ? '自动' : '手动'}）：跨度 ${formatSpan(spanMs)}，窗口 ${intervalPlan.choice?.label ?? '-'}，约 ${intervalPlan.windows.toLocaleString()} 个窗口（上限 ${intervalPlan.limit.toLocaleString()}）`
                       : intervalPlan.reason
                     : granularityPlan.ok
-                      ? `${granularityMode === 'auto' ? '自动时间粒度' : '当前时间粒度'}：${granularityLabel(granularityMode === 'auto' ? granularityPlan.granularity : granularity)}，约 ${granularityPlan.windows.toLocaleString()} 个窗口（上限 ${granularityPlan.limit.toLocaleString()}）`
+                      ? `时间粒度（${granularityMode === 'auto' ? '自动' : '手动'}）：${granularityLabel(granularityMode === 'auto' ? granularityPlan.granularity : granularity)}，约 ${granularityPlan.windows.toLocaleString()} 个时间桶（上限 ${granularityPlan.limit.toLocaleString()}）`
                       : granularityPlan.reason
               }
               description={

@@ -24,7 +24,7 @@ import { useChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { AggregateFunc, PointType, PointValueType, resolvePointValueType } from '../types'
 import type { SeriesPoint } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_FULL } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_FULL } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import {
   SERIES_INTERVALS,
@@ -644,15 +644,15 @@ export function SeriesPage(props: Props) {
             </Col>
             {mode === 'manual' && (
               <Col {...FILTER_COL}>
-                <FilterField label="降采样窗口">
-                  <Select
+                <FilterField label="降采样窗口" hint="手动模式每个窗口输出一个聚合点">
+                  <TimeWindowSelect
                     value={intervalGo}
                     onChange={(value) => {
                       resetResults()
                       setIntervalGo(value)
                     }}
                     style={{ width: '100%' }}
-                    options={SERIES_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
+                    options={SERIES_INTERVALS}
                   />
                 </FilterField>
               </Col>
