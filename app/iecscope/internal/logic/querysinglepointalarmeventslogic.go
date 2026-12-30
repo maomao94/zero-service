@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"strings"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // singlePointAlarmEventStable 单点告警事件超表名，由 iec_stream_alarm_event_single_point 流写入。
@@ -96,39 +96,47 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
 
 	pointIDs := make([]string, 0, len(rows))
-	deviceKeys := make([]model.DeviceKey, 0, len(rows))
 	for _, row := range rows {
 		pointIDs = append(pointIDs, row.PointID)
-		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
 	}
-	var (
-		pointMeta map[string]model.IecDevicePointMapping
-		devices   map[model.DeviceKey]model.IecDevice
-	)
-	mr.FinishVoid(
-		func() {
-			if len(pointIDs) == 0 {
-				return
-			}
-			metas, err := l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
-			if err != nil {
-				logx.WithContext(l.ctx).Errorf("load single point alarm meta failed | 查询单点告警点位元数据失败, error: %v", err)
-				return
-			}
+	var pointMeta map[string]model.IecDevicePointMapping
+	if len(pointIDs) > 0 {
+		metas, metaErr := l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
+		if metaErr != nil {
+			logx.WithContext(l.ctx).Errorf("load single point alarm meta failed | 查询单点告警点位元数据失败, error: %v", metaErr)
+		} else {
 			pointMeta = metas
-		},
-		func() {
-			if len(deviceKeys) == 0 {
-				return
-			}
-			found, err := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
-			if err != nil {
-				logx.WithContext(l.ctx).Errorf("load single point alarm device names failed | 查询单点告警设备名称失败, error: %v", err)
-				return
-			}
+		}
+	}
+
+	// 设备 ID 以关系库映射为准，映射缺失时回退时序库 tag_device_id；
+	// 设备名称按补齐后的 (station, device_id) 批量回填。
+	deviceIDsByPoint := make(map[string]string, len(rows))
+	deviceKeys := make([]model.DeviceKey, 0, len(rows))
+	seenDeviceKeys := make(map[model.DeviceKey]struct{}, len(rows))
+	for _, row := range rows {
+		var mapping *model.IecDevicePointMapping
+		if meta, ok := pointMeta[row.PointID]; ok {
+			mapping = &meta
+		}
+		deviceID := alarmDeviceID(row.DeviceID, mapping)
+		deviceIDsByPoint[row.PointID] = deviceID
+		key := model.DeviceKey{Station: row.StationID, DeviceId: deviceID}
+		if _, ok := seenDeviceKeys[key]; ok {
+			continue
+		}
+		seenDeviceKeys[key] = struct{}{}
+		deviceKeys = append(deviceKeys, key)
+	}
+	var devices map[model.DeviceKey]model.IecDevice
+	if len(deviceKeys) > 0 {
+		found, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+		if deviceErr != nil {
+			logx.WithContext(l.ctx).Errorf("load single point alarm device names failed | 查询单点告警设备名称失败, error: %v", deviceErr)
+		} else {
 			devices = found
-		},
-	)
+		}
+	}
 
 	events := make([]*iecscope.SinglePointAlarmEvent, 0, len(rows))
 	for _, row := range rows {
@@ -141,6 +149,7 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		if mapping != nil {
 			pointName = mapping.PointName.String
 		}
+		deviceID := deviceIDsByPoint[row.PointID]
 		events = append(events, &iecscope.SinglePointAlarmEvent{
 			Ts:           formatMicroTime(row.Ts),
 			MsgId:        valueString(row.MsgID),
@@ -151,8 +160,8 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 			PointName:    pointName,
 			Coa:          coa,
 			Ioa:          ioa,
-			DeviceId:     row.DeviceID,
-			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
+			DeviceId:     deviceID,
+			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: deviceID}].DeviceName,
 			BusinessType: row.BusinessType,
 			IoaValue:     valueBool(row.IoaValue),
 			Qds:          int32(valueInt64(row.Qds)),
@@ -171,4 +180,12 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		Events:        events,
 		NextPageToken: nextPageToken,
 	}, nil
+}
+
+// alarmDeviceID 返回告警事件设备 ID：优先使用关系库点位映射，映射缺失时回退时序库 tag_device_id。
+func alarmDeviceID(tagDeviceID string, mapping *model.IecDevicePointMapping) string {
+	if mapping != nil && strings.TrimSpace(mapping.DeviceId) != "" {
+		return mapping.DeviceId
+	}
+	return tagDeviceID
 }
