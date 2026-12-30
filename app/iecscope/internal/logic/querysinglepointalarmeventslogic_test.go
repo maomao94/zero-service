@@ -6,6 +6,7 @@ import (
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/model"
 )
 
 // TestQuerySinglePointAlarmEventsValidations 校验单点告警查询在访问数据库前完成参数校验。
@@ -30,5 +31,18 @@ func TestQuerySinglePointAlarmEventsValidations(t *testing.T) {
 		PageToken: "invalid",
 	}); err == nil {
 		t.Fatal("非法 pageToken 应返回错误")
+	}
+}
+
+// TestAlarmDeviceID 校验设备 ID 优先取关系库映射，映射缺失时回退时序库 tag。
+func TestAlarmDeviceID(t *testing.T) {
+	if got := alarmDeviceID("tag-device", nil); got != "tag-device" {
+		t.Fatalf("nil mapping deviceID = %q, want tag-device", got)
+	}
+	if got := alarmDeviceID("tag-device", &model.IecDevicePointMapping{DeviceId: " mapping-device "}); got != " mapping-device " {
+		t.Fatalf("mapping deviceID = %q, want mapping-device", got)
+	}
+	if got := alarmDeviceID("tag-device", &model.IecDevicePointMapping{}); got != "tag-device" {
+		t.Fatalf("empty mapping deviceID = %q, want tag-device", got)
 	}
 }

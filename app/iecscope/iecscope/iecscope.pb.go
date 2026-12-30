@@ -5234,6 +5234,8 @@ type SinglePointAlarmEvent struct {
 	DeviceId string `protobuf:"bytes,10,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 业务设备名称，来自关系库 iec_device；未配置为空。
 	DeviceName string `protobuf:"bytes,11,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 业务设备类型，来自关系库 iec_device.device_type；空串表示未分类。
+	DeviceType string `protobuf:"bytes,16,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	// 业务类型编码，固定为 alarm（兼容前端展示）。
 	BusinessType string `protobuf:"bytes,12,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// 告警值：true=动作/合（1），false=复归/分（0）。
@@ -5349,6 +5351,13 @@ func (x *SinglePointAlarmEvent) GetDeviceId() string {
 func (x *SinglePointAlarmEvent) GetDeviceName() string {
 	if x != nil {
 		return x.DeviceName
+	}
+	return ""
+}
+
+func (x *SinglePointAlarmEvent) GetDeviceType() string {
+	if x != nil {
+		return x.DeviceType
 	}
 	return ""
 }
@@ -15513,7 +15522,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04desc\x18\x06 \x01(\bR\x04desc\x12 \n" +
 	"\tioa_value\x18\a \x01(\bH\x00R\bioaValue\x88\x01\x01B\f\n" +
 	"\n" +
-	"_ioa_value\"\x93\x03\n" +
+	"_ioa_value\"\xb4\x03\n" +
 	"\x15SinglePointAlarmEvent\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x15\n" +
 	"\x06msg_id\x18\x02 \x01(\tR\x05msgId\x12\x19\n" +
@@ -15529,7 +15538,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\tdevice_id\x18\n" +
 	" \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\v \x01(\tR\n" +
-	"deviceName\x12#\n" +
+	"deviceName\x12\x1f\n" +
+	"\vdevice_type\x18\x10 \x01(\tR\n" +
+	"deviceType\x12#\n" +
 	"\rbusiness_type\x18\f \x01(\tR\fbusinessType\x12\x1b\n" +
 	"\tioa_value\x18\r \x01(\bR\bioaValue\x12\x10\n" +
 	"\x03qds\x18\x0e \x01(\x05R\x03qds\x12\x10\n" +

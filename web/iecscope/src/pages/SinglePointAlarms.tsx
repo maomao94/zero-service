@@ -203,6 +203,13 @@ export function SinglePointAlarmsPage(props: Props) {
       render: (value?: string) => (value ? <EllipsisText text={value} label="设备名称" /> : '-'),
     },
     {
+      title: '设备类型',
+      dataIndex: 'deviceType',
+      key: 'deviceType',
+      width: 140,
+      render: (value?: string) => value || '-',
+    },
+    {
       title: '设备ID',
       dataIndex: 'deviceId',
       key: 'deviceId',

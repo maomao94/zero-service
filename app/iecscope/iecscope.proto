@@ -1187,6 +1187,8 @@ message SinglePointAlarmEvent {
   string device_id = 10 [json_name = "deviceId"];
   // 业务设备名称，来自关系库 iec_device；未配置为空。
   string device_name = 11 [json_name = "deviceName"];
+  // 业务设备类型，来自关系库 iec_device.device_type；空串表示未分类。
+  string device_type = 16 [json_name = "deviceType"];
   // 业务类型编码，固定为 alarm（兼容前端展示）。
   string business_type = 12 [json_name = "businessType"];
   // 告警值：true=动作/合（1），false=复归/分（0）。
