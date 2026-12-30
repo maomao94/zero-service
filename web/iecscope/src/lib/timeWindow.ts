@@ -48,6 +48,14 @@ export const STATS_INTERVALS: IntervalChoice[] = SERIES_INTERVALS.filter(
   (item) => item.ms >= MINUTE,
 )
 
+// ACTIVITY_WINDOWS 类型统计活跃判定窗口选项（相对当前时间）。
+export const ACTIVITY_WINDOWS: IntervalChoice[] = [
+  { label: '1 分钟', ms: 1 * MINUTE, go: '1m' },
+  { label: '5 分钟', ms: 5 * MINUTE, go: '5m' },
+  { label: '15 分钟', ms: 15 * MINUTE, go: '15m' },
+  { label: '1 小时', ms: 1 * HOUR, go: '1h' },
+]
+
 // GRANULARITIES 计数统计时间粒度，值与 proto TimeGranularity 一致。
 export const GRANULARITIES = [
   { label: '小时', value: 1 },
