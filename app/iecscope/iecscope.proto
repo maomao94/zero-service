@@ -1385,9 +1385,9 @@ message CountSample {
   string point_id = 4 [json_name = "pointId"];
   // 点位名称，来自关系库 iec_device_point_mapping；point_id 为空或未配置时为空。
   string point_name = 5 [json_name = "pointName"];
-  // 业务设备标识，group_by=DEVICE 时有值。
+  // 业务设备标识，group_by=DEVICE 时按设备分组取值；group_by=POINT 时补齐点位关联设备。
   string device_id = 6 [json_name = "deviceId"];
-  // 业务设备名称，group_by=DEVICE 时有值。
+  // 业务设备名称，group_by=DEVICE 或 POINT 时由关系库补齐。
   string device_name = 7 [json_name = "deviceName"];
   // 时间桶内记录条数；无数据桶为 0。
   int64 count = 8 [json_name = "count"];

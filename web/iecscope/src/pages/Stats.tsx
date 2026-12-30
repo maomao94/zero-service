@@ -86,8 +86,8 @@ const GROUP_COUNT = [
   { label: '汇总', value: 1 },
   { label: '按场站', value: 2 },
   { label: '按链路', value: 3 },
-  { label: '按点位', value: 4 },
   { label: '按设备', value: 5 },
+  { label: '按点位', value: 4 },
 ]
 
 const POINT_ORDERS = [
@@ -498,10 +498,15 @@ export function StatsPage(props: Props) {
   const [intervalGo, setIntervalGo] = useState('1h')
   const [groupConsumption, setGroupConsumption] = useState(1)
   const [groupAnalog, setGroupAnalog] = useState(1)
+  // 各统计 Tab 展示实际查询使用的分组维度，修改下拉条件不会前端重聚合旧结果。
+  const [appliedGroupConsumption, setAppliedGroupConsumption] = useState(1)
+  const [appliedGroupAnalog, setAppliedGroupAnalog] = useState(1)
 
   const [granularityMode, setGranularityMode] = useState<'auto' | 'manual'>('auto')
   const [granularity, setGranularity] = useState(2)
   const [groupCount, setGroupCount] = useState(1)
+  // 结果展示只使用最近一次后端查询实际请求的分组维度，修改下拉条件不会在前端重聚合旧结果。
+  const [appliedGroupCount, setAppliedGroupCount] = useState(1)
 
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessTypes, setBusinessTypes] = useState<string[]>([])
@@ -817,6 +822,8 @@ export function StatsPage(props: Props) {
       message.error(intervalPlan.reason ?? '统计窗口不满足接口限制')
       return
     }
+    // 提交查询后才更新展示分组，下拉切换本身不重聚合已有结果。
+    setAppliedGroupConsumption(groupConsumption)
     await runEnergyQuery<ConsumptionSample>(
       'consumption',
       'iecscope.queryConsumption',
@@ -857,6 +864,7 @@ export function StatsPage(props: Props) {
       message.error(intervalPlan.reason ?? '统计窗口不满足接口限制')
       return
     }
+    setAppliedGroupAnalog(groupAnalog)
     await runEnergyQuery<AnalogSample>(
       'analog',
       'iecscope.queryAnalogStats',
@@ -945,6 +953,7 @@ export function StatsPage(props: Props) {
       if (runId !== requestSeq.current) return
       const samples = res.samples ?? []
       setCountStats(samples)
+      setAppliedGroupCount(groupCount)
       markLoaded('count', true, 1, samples.length)
       message.success(`统计完成，共 ${samples.length} 条记录`)
       props.onError('')
@@ -1056,11 +1065,11 @@ export function StatsPage(props: Props) {
     let total = 0
     for (const row of countStats) {
       buckets.add(row.bucket)
-      groups.add(groupKeyOf(row, groupCount))
+      groups.add(groupKeyOf(row, appliedGroupCount))
       total += num(row.count)
     }
     return { buckets: buckets.size, groups: groups.size, total }
-  }, [countStats, groupCount])
+  }, [countStats, appliedGroupCount])
 
   // ---------- 图表 ----------
   const chartOption = useMemo<EChartsOption | null>(() => {
@@ -1070,21 +1079,21 @@ export function StatsPage(props: Props) {
       case 'point':
         return pointStats.length > 0 ? buildPointBarChart(pointStats, chartTheme) : null
       case 'consumption':
-        return consumption.length > 0 ? buildGroupedChart(consumption, groupConsumption, (row) => row.consumption, '累计量差值', chartTheme, consumptionAggregateFields) : null
+        return consumption.length > 0 ? buildGroupedChart(consumption, appliedGroupConsumption, (row) => row.consumption, '累计量差值', chartTheme, consumptionAggregateFields) : null
       case 'pointConsumption':
         return consumptionPoint.length > 0
           ? buildGroupedChart(consumptionPoint, 4, (row) => row.consumption, '累计量差值', chartTheme, consumptionAggregateFields)
           : null
       case 'analog':
-        return analog.length > 0 ? buildAnalogChart(analog, groupAnalog, chartTheme) : null
+        return analog.length > 0 ? buildAnalogChart(analog, appliedGroupAnalog, chartTheme) : null
       case 'pointAnalog':
         return analogPoint.length > 0 ? buildAnalogChart(analogPoint, 4, chartTheme) : null
       case 'count':
-        return countStats.length > 0 ? buildCountChart(countStats, groupCount, chartTheme) : null
+        return countStats.length > 0 ? buildCountChart(countStats, appliedGroupCount, chartTheme) : null
       default:
         return null
     }
-  }, [tab, typeStats, consumption, consumptionPoint, analog, analogPoint, countStats, groupConsumption, groupAnalog, groupCount, pointStats, chartTheme])
+  }, [tab, typeStats, consumption, consumptionPoint, analog, analogPoint, countStats, appliedGroupConsumption, appliedGroupAnalog, appliedGroupCount, pointStats, chartTheme])
 
   // 图表分组数（超过 12 时按累计值只展示前 12 个）。
   const chartGroupCount = useMemo(() => {
@@ -1092,11 +1101,11 @@ export function StatsPage(props: Props) {
       case 'point':
         return pointStats.length
       case 'consumption':
-        return new Set(consumption.map((row) => groupKeyOf(row, groupConsumption))).size
+        return new Set(consumption.map((row) => groupKeyOf(row, appliedGroupConsumption))).size
       case 'pointConsumption':
         return new Set(consumptionPoint.map((row) => groupKeyOf(row, 4))).size
       case 'analog':
-        return new Set(analog.map((row) => groupKeyOf(row, groupAnalog))).size
+        return new Set(analog.map((row) => groupKeyOf(row, appliedGroupAnalog))).size
       case 'pointAnalog':
         return new Set(analogPoint.map((row) => groupKeyOf(row, 4))).size
       case 'count':
@@ -1104,7 +1113,7 @@ export function StatsPage(props: Props) {
       default:
         return 0
     }
-  }, [tab, pointStats, consumption, consumptionPoint, analog, analogPoint, groupConsumption, groupAnalog, countSummary.groups])
+  }, [tab, pointStats, consumption, consumptionPoint, analog, analogPoint, appliedGroupConsumption, appliedGroupAnalog, countSummary.groups])
 
   // ---------- 表格列 ----------
   const typeColumns: ColumnsType<TypeStat> = [
@@ -1156,7 +1165,7 @@ export function StatsPage(props: Props) {
   }
 
   const consumptionColumns: ColumnsType<ConsumptionSample> = [
-    ...energyDimensionColumns<ConsumptionSample>(tab === 'pointConsumption' ? 0 : groupConsumption, tab === 'pointConsumption'),
+    ...energyDimensionColumns<ConsumptionSample>(tab === 'pointConsumption' ? 0 : appliedGroupConsumption, tab === 'pointConsumption'),
     { title: '累计量差值', dataIndex: 'consumption', width: 140, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '样本数', dataIndex: 'sampleCount', width: 100, align: 'right', render: fmtInt },
     { title: '点位数', dataIndex: 'pointCount', width: 100, align: 'right', render: fmtInt },
@@ -1169,7 +1178,7 @@ export function StatsPage(props: Props) {
   ]
 
   const analogColumns: ColumnsType<AnalogSample> = [
-    ...energyDimensionColumns<AnalogSample>(tab === 'pointAnalog' ? 0 : groupAnalog, tab === 'pointAnalog'),
+    ...energyDimensionColumns<AnalogSample>(tab === 'pointAnalog' ? 0 : appliedGroupAnalog, tab === 'pointAnalog'),
     { title: '均值', dataIndex: 'avg', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '最大值', dataIndex: 'max', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '最小值', dataIndex: 'min', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
@@ -1188,12 +1197,24 @@ export function StatsPage(props: Props) {
     const stationColumn = { title: '场站', dataIndex: 'stationId', width: 110 }
     const linkColumn = { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' }
     const deviceColumn = { title: '设备', key: 'device', width: 200, render: (_: unknown, row: CountSample) => deviceLabel(row) }
+    const deviceIdColumn = {
+      title: '设备ID',
+      dataIndex: 'deviceId',
+      width: 200,
+      render: (value: string) => (value === UNASSIGNED_CODE ? '未分配' : value ? <code style={{ fontSize: 12 }}>{value}</code> : '-'),
+    }
+    const deviceNameColumn = {
+      title: '设备名称',
+      dataIndex: 'deviceName',
+      width: 240,
+      render: (value: string) => (value ? <EllipsisText text={value} label="设备名称" /> : '-'),
+    }
     const pointIdColumn = { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') }
     const pointNameColumn = { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') }
-    if (groupCount === 2) columns.push(stationColumn)
-    else if (groupCount === 3) columns.push(stationColumn, linkColumn)
-    else if (groupCount === 4) columns.push(stationColumn, linkColumn, pointIdColumn, pointNameColumn)
-    else if (groupCount === 5) columns.push(stationColumn, deviceColumn)
+    if (appliedGroupCount === 2) columns.push(stationColumn)
+    else if (appliedGroupCount === 3) columns.push(stationColumn, linkColumn)
+    else if (appliedGroupCount === 4) columns.push(stationColumn, linkColumn, deviceIdColumn, deviceNameColumn, pointIdColumn, pointNameColumn)
+    else if (appliedGroupCount === 5) columns.push(stationColumn, deviceColumn)
     columns.push({ title: '记录条数', dataIndex: 'count', width: 120, align: 'right', render: fmtInt })
     return columns
   })()
@@ -1295,7 +1316,7 @@ export function StatsPage(props: Props) {
     ) : tab === 'pointAnalog' ? (
       <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('pointAnalog', analogPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : (
-      <ResizableTable columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1400 }} />
+      <ResizableTable columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     )
 
   return (
