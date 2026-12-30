@@ -211,6 +211,11 @@ export function DeviceSelect(props: DeviceSelectProps) {
                 </div>
                 <div style={{ fontSize: 12, lineHeight: '18px', color: 'var(--text-2)' }}>{d.deviceId}</div>
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {d.stationId ? (
+                    <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                      {d.stationId}
+                    </Tag>
+                  ) : null}
                   {d.deviceType && (
                     <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
                       {d.deviceType}
