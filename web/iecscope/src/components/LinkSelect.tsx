@@ -172,6 +172,11 @@ export function LinkSelect(props: LinkSelectProps) {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <div>{linkLabel(link)}</div>
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {link.stationId ? (
+                    <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                      {link.stationId}
+                    </Tag>
+                  ) : null}
                   {endpoint && (
                     <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
                       {endpoint}
