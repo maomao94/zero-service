@@ -1332,6 +1332,9 @@ export function StatsPage(props: Props) {
                   value={props.stationId}
                   onChange={(value) => {
                     props.onStationChange(value || '')
+                    props.onLinkChange('')
+                    setDeviceIds([])
+                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -1341,10 +1344,12 @@ export function StatsPage(props: Props) {
               <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={props.stationId}
                   value={props.linkId}
                   onChange={(value) => {
                     props.onLinkChange(Array.isArray(value) ? value[0] || '' : value || '')
+                    setDeviceIds([])
+                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -1354,10 +1359,12 @@ export function StatsPage(props: Props) {
               <FilterField label="设备">
                 <DeviceSelect
                   settings={props.settings}
-                  allowAll
+                  stationId={props.stationId}
+                  linkIds={props.linkId ? [props.linkId] : []}
                   value={deviceIds}
                   onChange={(value) => {
                     setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
+                    setPointIds([])
                   }}
                   mode="multiple"
                   placeholder="选择设备（可多选）"
@@ -1386,7 +1393,14 @@ export function StatsPage(props: Props) {
                 {tab === 'point' && (
                   <Col {...FILTER_COL}>
                     <FilterField label="点位类型">
-                      <PointTypeSelect value={pointTypeStats} onChange={setPointTypeStats} style={{ width: '100%' }} />
+                      <PointTypeSelect
+                        value={pointTypeStats}
+                        onChange={(value) => {
+                          setPointTypeStats(value)
+                          setPointIds([])
+                        }}
+                        style={{ width: '100%' }}
+                      />
                     </FilterField>
                   </Col>
                 )}
@@ -1423,7 +1437,9 @@ export function StatsPage(props: Props) {
                   <FilterField label="点位 ID" hint="可选，最多 200 个；与其他筛选条件独立组合">
                     <PointSelect
                       settings={props.settings}
-                      allowAll
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
                       pointTypes={tab === 'point' ? [pointTypeStats as PointType] : undefined}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
@@ -1444,7 +1460,10 @@ export function StatsPage(props: Props) {
                     <FilterField label="模拟量类型">
                       <PointTypeSelect
                         value={pointTypeAnalog}
-                        onChange={setPointTypeAnalog}
+                        onChange={(value) => {
+                          setPointTypeAnalog(value)
+                          setPointIds([])
+                        }}
                         types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
                         style={{ width: '100%' }}
                       />
@@ -1476,7 +1495,9 @@ export function StatsPage(props: Props) {
                   <FilterField label="点位 ID" hint="可选，最多 200 个；与其他筛选条件独立组合">
                     <PointSelect
                       settings={props.settings}
-                      allowAll
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
                       pointTypes={tab === 'consumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
@@ -1497,7 +1518,10 @@ export function StatsPage(props: Props) {
                     <FilterField label="模拟量类型">
                       <PointTypeSelect
                         value={pointTypeAnalog}
-                        onChange={setPointTypeAnalog}
+                        onChange={(value) => {
+                          setPointTypeAnalog(value)
+                          setPointIds([])
+                        }}
                         types={[PointType.MEASURED_SCALED, PointType.MEASURED_NORMAL, PointType.MEASURED_FLOAT]}
                         style={{ width: '100%' }}
                       />
@@ -1527,7 +1551,9 @@ export function StatsPage(props: Props) {
                   >
                     <PointSelect
                       settings={props.settings}
-                      allowAll
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
                       pointTypes={tab === 'pointConsumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
@@ -1545,7 +1571,14 @@ export function StatsPage(props: Props) {
               <>
                 <Col {...FILTER_COL}>
                   <FilterField label="点位类型">
-                    <PointTypeSelect value={pointTypeCount} onChange={setPointTypeCount} style={{ width: '100%' }} />
+                    <PointTypeSelect
+                      value={pointTypeCount}
+                      onChange={(value) => {
+                        setPointTypeCount(value)
+                        setPointIds([])
+                      }}
+                      style={{ width: '100%' }}
+                    />
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL}>
@@ -1571,7 +1604,9 @@ export function StatsPage(props: Props) {
                   >
                     <PointSelect
                       settings={props.settings}
-                      allowAll
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
                       pointTypes={[pointTypeCount as PointType]}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
