@@ -16,7 +16,7 @@ import {
   Tag,
   message,
 } from 'antd'
-import { BarChartOutlined, DownloadOutlined } from '@ant-design/icons'
+import { BarChartOutlined, DownloadOutlined, StopOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import type { Dayjs } from 'dayjs'
@@ -985,6 +985,21 @@ export function StatsPage(props: Props) {
     }
   }
 
+  // 主动停止当前 Tab 的统计查询：中止在途请求并阻止后续分页继续调用接口，已加载的渐进结果保留。
+  function stopActiveQuery() {
+    const key = loadingKey as TabKey
+    if (!key) return
+    requestSeq.current += 1
+    requestAbort.current?.abort()
+    requestAbort.current = null
+    if (key === 'point') {
+      pagers.reset('point')
+      clearLoaded('point')
+    }
+    setLoadingKey('')
+    message.info('已停止当前统计查询')
+  }
+
   // ---------- 汇总 ----------
   const typeSummary = useMemo(
     () =>
@@ -1623,6 +1638,11 @@ export function StatsPage(props: Props) {
             >
               开始统计
             </Button>
+            {loadingKey === tab && (
+              <Button danger icon={<StopOutlined />} onClick={stopActiveQuery}>
+                停止统计
+              </Button>
+            )}
             {currentRowsCount > 0 && (
               <Button icon={<DownloadOutlined />} onClick={exportCurrent} disabled={!!loadingKey}>
                 导出 CSV
