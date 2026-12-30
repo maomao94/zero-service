@@ -2624,6 +2624,16 @@ html body .ant-table-wrapper .ant-table-cell {
   gap: 8px;
 }
 
+.time-range-preset-select {
+  width: 150px;
+}
+
+@media (max-width: 575px) {
+  .time-range-preset-select {
+    width: 100%;
+  }
+}
+
 .time-range-preview {
   display: flex;
   flex-wrap: wrap;

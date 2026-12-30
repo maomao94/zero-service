@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Button, DatePicker, Tag, Tooltip, theme } from 'antd'
 import { CalendarOutlined, CopyOutlined } from '@ant-design/icons'
@@ -5,7 +6,7 @@ import type { Dayjs } from 'dayjs'
 import { copyText } from '../lib/clipboard'
 import { formatSpan } from '../lib/timeWindow'
 import { FilterField } from './FilterField'
-import { RangePresets, TIME_RANGE_PRESETS } from './RangePresets'
+import { RangePresets, matchCalendarPresetKey } from './RangePresets'
 
 const { RangePicker } = DatePicker
 
@@ -17,7 +18,7 @@ export interface TimeRangePickerProps {
   end: Dayjs
   onChange: (start: Dayjs, end: Dayjs) => void
   disabled?: boolean
-  // showPresets 控制是否展示快捷档位按钮，默认展示。
+  // showPresets 控制是否展示快捷范围选择，默认展示。
   showPresets?: boolean
   // showRequestPreview 控制是否展示实际请求的时间参数，默认展示。
   showRequestPreview?: boolean
@@ -28,7 +29,7 @@ export interface TimeRangePickerProps {
 // TimeRangePicker 统一时间范围控件：
 // 1. 采用 FilterField 标签布局，与页面其他筛选项对齐；
 // 2. 起止时间合并为一个区间选择器，明确标注“开始时间 ~ 结束时间”，禁止清空；
-// 3. 快捷档位与实际请求参数在同一字段块内横向自动换行；
+// 3. 快捷档位按「最近 / 自然日」分组收进快捷范围下拉，与区间选择器、跨度 Tag 同行；
 // 4. 起止时间倒置时立即标红提示，避免发起必然空结果的查询。
 export function TimeRangePicker(props: TimeRangePickerProps) {
   const { token } = theme.useToken()
@@ -37,6 +38,14 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
   const endText = end.format(REQUEST_TIME_FORMAT)
   const invalidOrder = !start.isBefore(end)
   const spanMs = Math.max(0, end.diff(start))
+  // 记录快捷档位选中时的起止快照，用于识别当前区间是否仍来自该档位。
+  const [picked, setPicked] = useState<{ key: string; startMs: number; endMs: number } | null>(null)
+  const startMs = start.valueOf()
+  const endMs = end.valueOf()
+  const activePresetKey =
+    picked && picked.startMs === startMs && picked.endMs === endMs
+      ? picked.key
+      : matchCalendarPresetKey(start, end)
 
   return (
     <div style={props.style}>
@@ -61,7 +70,6 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
             format={REQUEST_TIME_FORMAT}
             separator={<span style={{ color: token.colorTextTertiary }}>~</span>}
             placeholder={['开始时间', '结束时间']}
-            presets={TIME_RANGE_PRESETS.map((preset) => ({ label: preset.label, value: preset.range() }))}
             status={invalidOrder ? 'error' : undefined}
             disabled={disabled}
             style={{ width: 380, maxWidth: '100%', ...props.pickerStyle }}
@@ -69,7 +77,16 @@ export function TimeRangePicker(props: TimeRangePickerProps) {
           <Tag color={invalidOrder ? 'error' : 'processing'} style={{ marginInlineEnd: 0 }}>
             {invalidOrder ? '区间无效' : `跨度 ${formatSpan(spanMs)}`}
           </Tag>
-          {props.showPresets !== false && <RangePresets onChange={onChange} disabled={disabled} />}
+          {props.showPresets !== false && (
+            <RangePresets
+              value={activePresetKey}
+              disabled={disabled}
+              onChange={(presetStart, presetEnd, key) => {
+                setPicked({ key, startMs: presetStart.valueOf(), endMs: presetEnd.valueOf() })
+                onChange(presetStart, presetEnd)
+              }}
+            />
+          )}
         </div>
 
         {invalidOrder && (
