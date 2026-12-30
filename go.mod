@@ -11,7 +11,7 @@ require (
 	github.com/alicebob/miniredis/v2 v2.41.0
 	github.com/aliyun/aliyun-oss-go-sdk v3.0.2+incompatible
 	github.com/benbjohnson/clock v1.3.5
-	github.com/brianvoe/gofakeit/v7 v7.20.6
+	github.com/brianvoe/gofakeit/v7 v7.20.7
 	github.com/charmbracelet/bubbles v1.0.1
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.1
@@ -27,7 +27,7 @@ require (
 	github.com/docker/docker v28.5.2+incompatible
 	github.com/docker/go-connections v0.8.2
 	github.com/doquangtan/socketio/v4 v4.1.9
-	github.com/doug-martin/goqu/v9 v9.27.1
+	github.com/doug-martin/goqu/v9 v9.27.2
 	github.com/dromara/carbon/v2 v2.7.3
 	github.com/dsoprea/go-exif/v3 v3.0.1
 	github.com/dsoprea/go-logging v0.0.0-20200710184922-b02d349568dd
@@ -50,7 +50,7 @@ require (
 	github.com/hibiken/asynq v0.26.0
 	github.com/jinzhu/copier v0.4.0
 	github.com/jlaffaye/ftp v0.2.4
-	github.com/larksuite/oapi-sdk-go/v3 v3.15.0
+	github.com/larksuite/oapi-sdk-go/v3 v3.17.0
 	github.com/lib/pq v1.12.3
 	github.com/livekit/protocol v1.56.0
 	github.com/livekit/server-sdk-go/v2 v2.20.1
@@ -75,7 +75,7 @@ require (
 	github.com/taosdata/driver-go/v3 v3.9.0
 	github.com/teambition/rrule-go v1.8.2
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.77
-	github.com/tidwall/gjson v1.22.2
+	github.com/tidwall/gjson v1.22.3
 	github.com/twitchtv/twirp v8.1.3+incompatible
 	github.com/twpayne/go-geos v0.24.0
 	github.com/u2takey/ffmpeg-go v0.5.0
