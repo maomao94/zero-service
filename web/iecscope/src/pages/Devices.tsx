@@ -139,15 +139,13 @@ export function DevicesPage(props: Props) {
     }
   }
 
-  // 从站点/链路详情跳转进入或场站/链路变化时，只同步筛选条件，不自动查询。
+  // 从站点/链路详情跳转进入时同步链路条件；场站变化不清空其他筛选条件。
   useEffect(() => {
     const nextLinkIds = props.linkId ? [props.linkId] : []
     setLinkIds(nextLinkIds)
-    setDeviceIds([])
-    setPointIds([])
     setPageNum(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.stationId, props.linkId])
+  }, [props.linkId])
 
   // 重置筛选条件并清空当前结果，不自动查询。
   function resetFilters() {
@@ -519,7 +517,7 @@ export function DevicesPage(props: Props) {
             />
             <LinkSelect
               settings={props.settings}
-              stationId={stationId}
+              allowAll
               value={linkIds}
               onChange={(val) => { setLinkIds(val as string[]); setPageNum(1); }}
               mode="tags"
@@ -529,8 +527,7 @@ export function DevicesPage(props: Props) {
             />
             <DeviceSelect
               settings={props.settings}
-              stationId={stationId}
-              linkIds={linkIds}
+              allowAll
               value={deviceIds}
               onChange={(val) => { setDeviceIds(val as string[]); setPageNum(1); }}
               mode="tags"
@@ -540,9 +537,7 @@ export function DevicesPage(props: Props) {
             />
             <PointSelect
               settings={props.settings}
-              stationId={stationId}
-              linkIds={linkIds}
-              deviceIds={deviceIds}
+              allowAll
               value={pointIds}
               onChange={(val) => { setPointIds(val as string[]); setPageNum(1); }}
               mode="tags"

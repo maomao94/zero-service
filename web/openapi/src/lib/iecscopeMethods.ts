@@ -54,7 +54,7 @@ const PAGE_TOKEN_FIELDS: MethodField[] = [
 const WINDOW_FIELDS: MethodField[] = [
   field('startTime', 'string', '统计窗口起点，yyyy-MM-dd HH:mm:ss；是否必填随接口而定', true),
   field('endTime', 'string', '统计窗口终点，yyyy-MM-dd HH:mm:ss；是否必填随接口而定', true),
-  field('interval', 'string', '统计粒度，Go duration 文本，1m–24h；24h 按本地零点对齐'),
+  field('interval', 'string', '统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐'),
 ]
 
 const GROUP_BY_NOTE = '分组维度编号（int32）：0 未指定（按 1 处理）、1 不分组、2 按站点、3 按链路、4 按点位、5 按设备；聚合接口不支持 4（按点位）'
@@ -388,7 +388,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
     'iecscope-stats',
     'QueryPointStats',
     '点位统计',
-    '按点位统计窗口内数据量、首末时间、最新值与断流情况，使用游标分页。',
+    '按点位统计窗口内数据量、首末时间、最新值与断流情况；包含窗口内无数据的时序点位（dataCount=0），使用游标分页。',
     { scope: { stationId: '330KV' }, pointType: 7, startTime: '2026-12-14 00:00:00', endTime: '2026-12-14 23:59:59', pageSize: 200 },
     [
       field('pointType', 'int32', POINT_TYPE_NOTE, true),
@@ -400,10 +400,10 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       ...PAGE_TOKEN_FIELDS,
     ],
     [
-      field('items', 'PointStat[]', '当前页点位统计'),
+      field('items', 'PointStat[]', '当前页点位统计（包含窗口内无数据点位，dataCount=0、首末时间为空）'),
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
-    ['切换 order 必须从首页开始，否则返回 PAGINATION_INVALID。'],
+    ['切换 order 必须从首页开始，否则返回 PAGINATION_INVALID；无数据点位的游标 dataCount/lastTs 为 0。'],
   ),
   method(
     'iecscope-stats',
@@ -422,7 +422,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
     [
-      'scope 不允许携带 pointIds；点位粒度请用 queryPointConsumption。',
+      'scope 可携带 pointIds（最多 200 个）作为点位子集过滤；逐点位明细请用 queryPointConsumption。',
       '差值为负、进位或人工调整的窗口会被丢弃，并置 counterReset 标记。',
     ],
   ),
@@ -464,7 +464,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('samples[].pointCount', 'int64', '参与统计的点位数'),
       field('nextPageToken', 'string', '下一页游标，空表示没有更多'),
     ],
-    ['scope 不允许携带 pointIds；点位粒度请用 queryPointAnalogStats。'],
+    ['scope 可携带 pointIds（最多 200 个）作为点位子集过滤；逐点位明细请用 queryPointAnalogStats。'],
   ),
   method(
     'iecscope-stats',

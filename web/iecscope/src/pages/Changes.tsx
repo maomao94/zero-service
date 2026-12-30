@@ -286,9 +286,6 @@ export function ChangesPage(props: Props) {
                   value={stationId}
                   onChange={(value) => {
                     setStationId(value || '')
-                    setLinkIds([])
-                    setDeviceIds([])
-                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -298,12 +295,11 @@ export function ChangesPage(props: Props) {
               <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
-                  stationId={stationId}
+                  allowAll
                   mode="multiple"
                   value={linkIds}
                   onChange={(value) => {
                     setLinkIds(Array.isArray(value) ? value : value ? [value] : [])
-                    setPointIds([])
                   }}
                   placeholder="选择链路（可多选）"
                   style={{ width: '100%' }}
@@ -325,16 +321,14 @@ export function ChangesPage(props: Props) {
               <FilterField label="设备">
                 <DeviceSelect
                   settings={props.settings}
-                  stationId={stationId}
+                  allowAll
                   value={deviceIds}
                   onChange={(value) => {
                     setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
-                    setPointIds([])
                   }}
                   mode="multiple"
                   placeholder="选择设备（可多选）"
                   style={{ width: '100%' }}
-                  disabled={!stationId}
                 />
               </FilterField>
             </Col>
@@ -342,18 +336,15 @@ export function ChangesPage(props: Props) {
               <FilterField label="点位" hint="最多 200 个；不选则查该类型全部">
                 <PointSelect
                   settings={props.settings}
-                  stationId={stationId}
-                  linkIds={linkIds}
-                  deviceIds={deviceIds}
+                  allowAll
                   pointTypes={pointType === undefined ? undefined : [pointType]}
-                  businessType={businessType || undefined}
                   mode="multiple"
                   maxCount={MAX_POINT_IDS}
                   value={pointIds}
                   onChange={(value) => setPointIds((Array.isArray(value) ? value : value ? [value] : []).slice(0, MAX_POINT_IDS))}
                   placeholder={pointType === undefined ? '先选择点位类型' : '不选则查询该类型全部点位'}
                   style={{ width: '100%' }}
-                  disabled={!stationId || pointType === undefined}
+                  disabled={pointType === undefined}
                 />
               </FilterField>
             </Col>

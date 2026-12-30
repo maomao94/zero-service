@@ -333,6 +333,19 @@ func IntervalClause(interval time.Duration) string {
 	return fmt.Sprintf("INTERVAL(%du)", interval.Microseconds())
 }
 
+// IntervalClauseWithOffset 生成对齐到指定时区零点的固定时长窗口子句。
+// tzOffset 为本地时间相对 UTC 的偏移（如 Asia/Shanghai 为 8h）。
+func IntervalClauseWithOffset(interval, tzOffset time.Duration) string {
+	if interval <= 0 {
+		return IntervalClause(interval)
+	}
+	offset := (interval - ((tzOffset%interval + interval) % interval)) % interval
+	if offset == 0 {
+		return IntervalClause(interval)
+	}
+	return fmt.Sprintf("INTERVAL(%du, %du)", interval.Microseconds(), offset.Microseconds())
+}
+
 // PageSuffix 在窗口查询子句后追加下推排序与分页子句。
 //
 // goqu 渲染的 SQL 已定型，窗口聚合查询的 PARTITION BY / INTERVAL / ORDER BY /

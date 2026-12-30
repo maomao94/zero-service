@@ -355,28 +355,28 @@ func TestQueryConsumptionRequiresPointIDs(t *testing.T) {
 	}
 }
 
-// TestAggregateStatsRejectPointIDs 校验聚合级统计拒绝 scope.point_ids（无需数据库）。
+// TestAggregateStatsRejectPointIDs 校验聚合级统计拒收非法 point_ids（无需数据库）。
 func TestAggregateStatsRejectPointIDs(t *testing.T) {
-	pointIDs := []string{util.PointID("h123", 1, 1)}
+	badPointIDs := []string{"not-a-valid-point-id"}
 	consumption := NewQueryConsumptionLogic(context.Background(), &svc.ServiceContext{})
 	if _, err := consumption.QueryConsumption(&iecscope.QueryConsumptionReq{
-		Scope:     &iecscope.Scope{PointIds: pointIDs},
+		Scope:     &iecscope.Scope{PointIds: badPointIDs},
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",
 	}); err == nil {
-		t.Fatal("QueryConsumption(pointIds) error = nil, want rejected")
+		t.Fatal("QueryConsumption(bad pointIds) error = nil, want rejected")
 	}
 	analog := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
 	pointType := PointType_POINT_TYPE_MEASURED_FLOAT
 	if _, err := analog.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
-		Scope:     &iecscope.Scope{PointIds: pointIDs},
+		Scope:     &iecscope.Scope{PointIds: badPointIDs},
 		PointType: pointType,
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",
 	}); err == nil {
-		t.Fatal("QueryAnalogStats(pointIds) error = nil, want rejected")
+		t.Fatal("QueryAnalogStats(bad pointIds) error = nil, want rejected")
 	}
 }
 
@@ -401,8 +401,31 @@ func TestEnergyIntervalClause(t *testing.T) {
 	if got := energyIntervalClause(24 * time.Hour); got != "INTERVAL(1d)" {
 		t.Fatalf("energyIntervalClause(24h) = %q, want INTERVAL(1d)", got)
 	}
+	if got := energyIntervalClause(7 * 24 * time.Hour); got != "INTERVAL(7d)" {
+		t.Fatalf("energyIntervalClause(7d) = %q, want INTERVAL(7d)", got)
+	}
+	if got := energyIntervalClause(30 * 24 * time.Hour); got != "INTERVAL(30d)" {
+		t.Fatalf("energyIntervalClause(30d) = %q, want INTERVAL(30d)", got)
+	}
 	if got := energyIntervalClause(time.Hour); !strings.Contains(got, "INTERVAL(3600000000u)") {
 		t.Fatalf("energyIntervalClause(1h) = %q", got)
+	}
+	if got := energyIntervalClause(6 * time.Hour); got != "INTERVAL(21600000000u, 14400000000u)" {
+		t.Fatalf("energyIntervalClause(6h) = %q, want INTERVAL(21600000000u, 14400000000u)", got)
+	}
+	if got := energyIntervalClause(12 * time.Hour); got != "INTERVAL(43200000000u, 14400000000u)" {
+		t.Fatalf("energyIntervalClause(12h) = %q, want INTERVAL(43200000000u, 14400000000u)", got)
+	}
+}
+
+func TestValidateStatsInterval(t *testing.T) {
+	for _, interval := range []time.Duration{time.Minute, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour} {
+		if err := validateStatsInterval(interval); err != nil {
+			t.Fatalf("validateStatsInterval(%v) error = %v, want nil", interval, err)
+		}
+	}
+	if err := validateStatsInterval(30 * time.Second); err == nil {
+		t.Fatal("validateStatsInterval(30s) error = nil, want rejected")
 	}
 }
 
@@ -430,15 +453,6 @@ func TestApplyWindowCursorDescKeepsPreviousWindow(t *testing.T) {
 	start, _ := applyWindowCursor(time.Time{}, time.Time{}, cursor, time.Hour, false)
 	if start.UnixMicro() != cursor+time.Hour.Microseconds() {
 		t.Fatalf("asc window start = %d, want %d", start.UnixMicro(), cursor+time.Hour.Microseconds())
-	}
-}
-
-func TestRejectPointIDs(t *testing.T) {
-	if err := rejectPointIDs(scopeFilter{pointIDs: []string{"p1"}}, "QueryPointConsumption"); err == nil {
-		t.Fatal("rejectPointIDs() error = nil for non-empty point ids")
-	}
-	if err := rejectPointIDs(scopeFilter{}, "QueryPointConsumption"); err != nil {
-		t.Fatalf("rejectPointIDs(empty) error = %v", err)
 	}
 }
 

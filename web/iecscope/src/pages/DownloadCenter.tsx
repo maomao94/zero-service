@@ -653,9 +653,6 @@ export function DownloadCenterPage(props: Props) {
               value={stationId}
               onChange={(value) => {
                 setStationId(value || '')
-                setLinkId('')
-                setDeviceIds([])
-                setPointIds([])
               }}
               style={{ width: '100%' }}
               placeholder={ledgerType === LedgerType.POINT ? '选择场站（必选）' : '选择场站（可选）'}
@@ -665,15 +662,13 @@ export function DownloadCenterPage(props: Props) {
             <Form.Item label="链路">
               <LinkSelect
                 settings={props.settings}
-                stationId={stationId}
+                allowAll
                 value={linkId}
                 onChange={(value) => {
                   setLinkId(Array.isArray(value) ? value[0] || '' : value || '')
-                  setDeviceIds([])
-                  setPointIds([])
                 }}
                 style={{ width: '100%' }}
-                placeholder={stationId ? '选择链路（可选）' : '请先选择场站'}
+                placeholder="选择链路（可选）"
                 allowClear
               />
             </Form.Item>
@@ -681,16 +676,14 @@ export function DownloadCenterPage(props: Props) {
           <Form.Item label="设备ID">
             <DeviceSelect
               settings={props.settings}
-              stationId={stationId}
-              linkIds={ledgerType === LedgerType.POINT && linkId ? [linkId] : undefined}
+              allowAll
               value={deviceIds}
               onChange={(value) => {
                 setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
-                setPointIds([])
               }}
               mode="tags"
               style={{ width: '100%' }}
-              placeholder={stationId ? '设备ID（可多选或输入，可选）' : '请先选择场站'}
+              placeholder="设备ID（可多选或输入，可选）"
               allowClear
             />
           </Form.Item>
@@ -702,7 +695,6 @@ export function DownloadCenterPage(props: Props) {
                   value={businessType}
                   onChange={(value) => {
                     setBusinessType(Array.isArray(value) ? value[0] || '' : value || '')
-                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                   placeholder="选择业务类型（可选）"
@@ -714,7 +706,6 @@ export function DownloadCenterPage(props: Props) {
                   value={pointTypes}
                   onChange={(value) => {
                     setPointTypes(value)
-                    setPointIds([])
                   }}
                   style={{ width: '100%' }}
                   placeholder="点位类型（可多选，可选）"
@@ -725,16 +716,13 @@ export function DownloadCenterPage(props: Props) {
               <Form.Item label="点位">
                 <PointSelect
                   settings={props.settings}
-                  stationId={stationId}
-                  linkIds={linkId ? [linkId] : undefined}
-                  deviceIds={deviceIds}
-                  businessType={businessType || undefined}
+                  allowAll
                   pointTypes={pointTypes.length > 0 ? pointTypes : undefined}
                   value={pointIds}
                   onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                   mode="tags"
                   style={{ width: '100%' }}
-                  placeholder={stationId ? '点位ID（可多选或输入，最多200个，可选）' : '请先选择场站'}
+                  placeholder="点位ID（可多选或输入，最多200个，可选）"
                   allowClear
                   maxCount={200}
                 />

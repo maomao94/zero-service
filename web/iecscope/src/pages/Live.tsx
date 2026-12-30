@@ -510,7 +510,6 @@ export function LivePage(props: Props) {
     // 未选类型时按未知类型渲染空列集合，避免列定义访问空类型。
     const columnType = data.pointType ?? PointType.UNKNOWN
     const { columns, totalWidth } = withResizableColumns(generateColumns(columnType))
-    const pointDeviceIds = data.onlyUnboundDevice ? [UNASSIGNED_CODE] : data.deviceIds
 
     return (
       <div>
@@ -535,9 +534,6 @@ export function LivePage(props: Props) {
                     value={data.stationId}
                     onChange={(val) => patchFilter(tabId, {
                       stationId: Array.isArray(val) ? val[0] || '' : val || '',
-                      linkIds: [],
-                      deviceIds: [],
-                      pointIds: [],
                     })}
                     style={{ width: '100%' }}
                   />
@@ -547,13 +543,12 @@ export function LivePage(props: Props) {
                 <FilterField label="链路">
                   <LinkSelect
                     settings={props.settings}
-                    stationId={data.stationId}
+                    allowAll
                     value={data.linkIds}
                     mode="multiple"
                     placeholder="选择链路（可多选）"
                     onChange={(val) => patchFilter(tabId, {
                       linkIds: Array.isArray(val) ? val : val ? [val] : [],
-                      pointIds: [],
                     })}
                     style={{ width: '100%' }}
                   />
@@ -566,7 +561,6 @@ export function LivePage(props: Props) {
                     value={data.businessTypes}
                     onChange={(val) => patchFilter(tabId, {
                       businessTypes: Array.isArray(val) ? val : val ? [val] : [],
-                      pointIds: [],
                     })}
                     mode="multiple"
                     placeholder="按业务类型筛选点位"
@@ -578,25 +572,17 @@ export function LivePage(props: Props) {
                 <FilterField label="点位" hint={`最多 ${MAX_POINT_IDS} 个；不选则查该类型全部`}>
                   <PointSelect
                     settings={props.settings}
-                    stationId={data.stationId}
-                    linkIds={data.linkIds}
-                    deviceIds={pointDeviceIds.length > 0 ? pointDeviceIds : undefined}
+                    allowAll
                     pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
+                    mode="multiple"
+                    maxCount={MAX_POINT_IDS}
                     value={data.pointIds}
                     onChange={(val) => {
                       const list = Array.isArray(val) ? val : val ? [val] : []
                       patchFilter(tabId, { pointIds: list.slice(0, MAX_POINT_IDS) })
                     }}
-                    mode="multiple"
-                    maxCount={MAX_POINT_IDS}
-                    placeholder={
-                      data.pointType === undefined
-                        ? '先选择点位类型'
-                        : !data.stationId
-                          ? '先选择场站'
-                          : '不选则查询该类型全部点位'
-                    }
-                    disabled={!data.stationId || data.pointType === undefined}
+                    placeholder={data.pointType === undefined ? '先选择点位类型' : '不选则查询该类型全部点位'}
+                    disabled={data.pointType === undefined}
                     style={{ width: '100%' }}
                   />
                 </FilterField>
@@ -613,7 +599,6 @@ export function LivePage(props: Props) {
                           patchFilter(tabId, {
                             onlyUnboundDevice: checked,
                             deviceIds: checked ? [] : data.deviceIds,
-                            pointIds: [],
                           })
                         }}
                       >
@@ -624,18 +609,16 @@ export function LivePage(props: Props) {
                 >
                   <DeviceSelect
                     settings={props.settings}
-                    stationId={data.stationId}
-                    linkIds={data.linkIds}
+                    allowAll
                     value={data.onlyUnboundDevice ? [] : data.deviceIds}
                     onChange={(val) => patchFilter(tabId, {
                       deviceIds: Array.isArray(val) ? val : val ? [val] : [],
-                      pointIds: [],
                     })}
                     mode="multiple"
                     placeholder="选择设备（可多选）"
                     style={{ width: '100%' }}
                     allowClear
-                    disabled={data.onlyUnboundDevice || !data.stationId}
+                    disabled={data.onlyUnboundDevice}
                   />
                 </FilterField>
               </Col>

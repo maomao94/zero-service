@@ -9,6 +9,8 @@ import { TagOverflowPopover } from './TagOverflowPopover'
 interface DeviceSelectProps {
   settings: Settings
   stationId?: string
+  /** 允许场站为空时加载全部设备（筛选条件相互独立场景使用）。 */
+  allowAll?: boolean
   linkIds?: string[]
   value?: string | string[]
   onChange?: (value: string | string[]) => void
@@ -29,9 +31,11 @@ export function DeviceSelect(props: DeviceSelectProps) {
   const requestSeq = useRef(0)
   const loadingRef = useRef(false)
 
+  const allowAll = props.allowAll === true
+
   async function loadDevices(station: string, keyword: string = '', token: string = '', append: boolean = false) {
     const seq = ++requestSeq.current
-    if (!station) {
+    if (!station && !allowAll) {
       loadingRef.current = false
       setDevices([])
       setHasMore(false)
@@ -46,7 +50,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
         props.settings,
         'iecscope.listDevicesByCursor',
         {
-          stationId: station,
+          stationId: station || undefined,
           linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           keyword: keyword || undefined,
           pageSize: 50,
@@ -72,23 +76,23 @@ export function DeviceSelect(props: DeviceSelectProps) {
   }
 
   function handleSearch(value: string) {
-    if (props.stationId) {
-      void loadDevices(props.stationId, value, '', false)
+    if (props.stationId || allowAll) {
+      void loadDevices(props.stationId || '', value, '', false)
     }
   }
 
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.target as HTMLDivElement
     const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && !loadingRef.current && props.stationId) {
-      void loadDevices(props.stationId, searchKeyword, nextPageToken, true)
+    if (bottom && hasMore && !loading && !loadingRef.current && (props.stationId || allowAll)) {
+      void loadDevices(props.stationId || '', searchKeyword, nextPageToken, true)
     }
   }
 
   const linkIdsKey = (props.linkIds ?? []).join(',')
   useEffect(() => {
-    if (props.stationId) {
-      void loadDevices(props.stationId, '', '', false)
+    if (props.stationId || allowAll) {
+      void loadDevices(props.stationId || '', '', '', false)
     } else {
       requestSeq.current++
       loadingRef.current = false
@@ -98,7 +102,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
       setHasMore(false)
       setLoading(false)
     }
-  }, [props.stationId, linkIdsKey])
+  }, [props.stationId, linkIdsKey, allowAll])
 
   const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
   const selectedKey = JSON.stringify(selectedValues.map(String))
@@ -106,7 +110,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
   // 编辑回显或筛选回显时，已选设备可能不在当前分页/搜索结果中，按 deviceIds 单独补查，避免下拉只显示裸设备ID。
   useEffect(() => {
     const ids = JSON.parse(selectedKey) as string[]
-    if (!props.stationId || ids.length === 0) {
+    if ((!props.stationId && !allowAll) || ids.length === 0) {
       setSelectedDevices([])
       return
     }
@@ -117,7 +121,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
     }
     let cancelled = false
     void invoke<{ items?: DeviceItem[] }>(props.settings, 'iecscope.listDevicesByCursor', {
-      stationId: props.stationId,
+      stationId: props.stationId || undefined,
       deviceIds: missing.slice(0, 100),
       pageSize: Math.min(Math.max(missing.length, 1), 200),
     })
@@ -130,7 +134,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
     return () => {
       cancelled = true
     }
-  }, [props.stationId, selectedKey, devices])
+  }, [props.stationId, selectedKey, devices, allowAll])
 
   const optionDevices = [...devices]
   const seenDeviceIds = new Set(devices.map((d) => d.deviceId))
@@ -158,7 +162,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
         allowClear={props.allowClear !== false}
         showSearch
         loading={loading}
-        disabled={props.disabled || !props.stationId}
+        disabled={props.disabled || (!allowAll && !props.stationId)}
         onSearch={handleSearch}
         onPopupScroll={handleScroll}
         filterOption={false}

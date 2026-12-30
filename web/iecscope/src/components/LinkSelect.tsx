@@ -10,6 +10,8 @@ import { TagOverflowPopover } from './TagOverflowPopover'
 interface LinkSelectProps {
   settings: Settings
   stationId?: string
+  /** 允许场站为空时加载全部链路（筛选条件相互独立场景使用）。 */
+  allowAll?: boolean
   value?: string | string[]
   onChange?: (value: string | string[]) => void
   /** 选中链路后回传完整对象，便于展示/填充该链路的当前 IP、端口 */
@@ -52,9 +54,11 @@ export function LinkSelect(props: LinkSelectProps) {
   const totalRef = useRef(0)
   const requestSeq = useRef(0)
 
+  const allowAll = props.allowAll === true
+
   const loadPage = useCallback(
     async (station: string, page: number, reset: boolean) => {
-      if (!station) {
+      if (!station && !allowAll) {
         requestSeq.current++
         pageRef.current = 1
         totalRef.current = 0
@@ -72,7 +76,7 @@ export function LinkSelect(props: LinkSelectProps) {
           props.settings,
           'iecscope.listLinks',
           {
-            stationId: station,
+            stationId: station || undefined,
             pageNum: page,
             pageSize: LINK_PAGE_SIZE,
           }
@@ -91,7 +95,7 @@ export function LinkSelect(props: LinkSelectProps) {
         }
       }
     },
-    [props.settings]
+    [allowAll, props.settings]
   )
 
   useEffect(() => {
@@ -100,9 +104,9 @@ export function LinkSelect(props: LinkSelectProps) {
 
   const handlePopupScroll = (event: React.UIEvent<HTMLDivElement>) => {
     const target = event.currentTarget
-    if (!props.stationId || loadingRef.current || links.length >= totalRef.current) return
+    if ((!props.stationId && !allowAll) || loadingRef.current || links.length >= totalRef.current) return
     if (target.scrollHeight - target.scrollTop - target.clientHeight <= 32) {
-      void loadPage(props.stationId, pageRef.current + 1, false)
+      void loadPage(props.stationId || '', pageRef.current + 1, false)
     }
   }
 
@@ -132,7 +136,7 @@ export function LinkSelect(props: LinkSelectProps) {
         showSearch={{ filterOption: filterLink }}
         loading={loading}
         onPopupScroll={handlePopupScroll}
-        disabled={props.disabled || !props.stationId}
+        disabled={props.disabled || (!allowAll && !props.stationId)}
         maxTagCount="responsive"
         maxTagPlaceholder={(omittedValues) => (
           <TagOverflowPopover

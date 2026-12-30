@@ -131,7 +131,7 @@ func (s *IecScopeServer) QueryTypeStats(ctx context.Context, in *iecscope.QueryT
 	return l.QueryTypeStats(in)
 }
 
-// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+// 点位统计：每个点位的数据量、首末时间、最新值与断流查询；
 func (s *IecScopeServer) QueryPointStats(ctx context.Context, in *iecscope.QueryPointStatsReq) (*iecscope.QueryPointStatsRes, error) {
 	l := logic.NewQueryPointStatsLogic(ctx, s.svcCtx)
 	return l.QueryPointStats(in)

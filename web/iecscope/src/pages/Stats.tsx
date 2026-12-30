@@ -26,7 +26,7 @@ import type { ChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel, resolvePointValueType } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, DeviceSelect, BusinessTypeSelect, TimeRangePicker, EllipsisText, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, PointSelect, PointTypeSelect, TimeRangePicker, EllipsisText, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -271,9 +271,9 @@ function buildTypeChart(rows: TypeStat[], theme: ChartTheme): EChartsOption {
 
 // buildPointBarChart 点位统计 Top 20 横向柱状图。
 // 按当前已加载行计算，默认排序为数据量倒序时即为全局 Top 20。
-function buildPointBarChart(rows: PointStat[], metric: 'dataCount' | 'invalidCount', theme: ChartTheme): EChartsOption {
+function buildPointBarChart(rows: PointStat[], theme: ChartTheme): EChartsOption {
   const top = [...rows]
-    .sort((a, b) => num(b[metric]) - num(a[metric]))
+    .sort((a, b) => num(b.dataCount) - num(a.dataCount))
     .slice(0, 20)
     .reverse()
   return {
@@ -281,7 +281,7 @@ function buildPointBarChart(rows: PointStat[], metric: 'dataCount' | 'invalidCou
     textStyle: { color: theme.text2 },
     tooltip: { trigger: 'axis', valueFormatter: (value) => Number(value).toLocaleString(), ...chartTooltip(theme, 'shadow') },
     grid: { left: 280, right: 56, top: 24, bottom: 32 },
-    xAxis: chartValueAxis({ type: 'value', name: metric === 'dataCount' ? '数据量' : '无效记录', splitLine: { lineStyle: { color: theme.splitLine } } }, theme),
+    xAxis: chartValueAxis({ type: 'value', name: '数据量', splitLine: { lineStyle: { color: theme.splitLine } } }, theme),
     yAxis: chartAxis(
       {
         type: 'category',
@@ -292,13 +292,61 @@ function buildPointBarChart(rows: PointStat[], metric: 'dataCount' | 'invalidCou
     ),
     series: [
       {
-        name: metric === 'dataCount' ? '数据量' : '无效记录',
+        name: '数据量',
         type: 'bar',
-        data: top.map((row) => num(row[metric])),
+        data: top.map((row) => num(row.dataCount)),
         barMaxWidth: 18,
       },
     ],
   }
+}
+
+function escapeTooltipHtml(value: unknown): string {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => {
+    switch (ch) {
+      case '&': return '&amp;'
+      case '<': return '&lt;'
+      case '>': return '&gt;'
+      case '"': return '&quot;'
+      default: return '&#39;'
+    }
+  })
+}
+
+function aggregateTooltipHtml(
+  title: string,
+  items: Array<{ name: string; color?: string; fields: Array<[string, string]> }>,
+): string {
+  const lines = items.map((item) => {
+    const marker = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${item.color ?? 'transparent'}"></span>`
+    const rows = item.fields.map(([label, value]) =>
+      `<div style="display:flex;justify-content:space-between;gap:24px;font-size:12px"><span>${escapeTooltipHtml(label)}</span><span>${escapeTooltipHtml(value)}</span></div>`,
+    ).join('')
+    return `<div style="margin-top:4px"><div style="font-weight:600">${marker}${escapeTooltipHtml(item.name)}</div>${rows}</div>`
+  }).join('')
+  return `<div style="min-width:220px"><div style="margin-bottom:4px;font-weight:600">${escapeTooltipHtml(title)}</div>${lines}</div>`
+}
+
+function analogAggregateFields(row: SampleRowBase & { avg: number; max: number; min: number; firstValue: number; lastValue: number; delta: number; sampleCount: number; pointCount: number }): Array<[string, string]> {
+  return [
+    ['平均值', fmtRaw(row.avg)],
+    ['最大值', fmtRaw(row.max)],
+    ['最小值', fmtRaw(row.min)],
+    ['首值', fmtRaw(row.firstValue)],
+    ['末值', fmtRaw(row.lastValue)],
+    ['首尾差', fmtRaw(row.delta)],
+    ['样本数', fmtInt(row.sampleCount)],
+    ['点位数', fmtInt(row.pointCount)],
+  ]
+}
+
+function consumptionAggregateFields(row: SampleRowBase & { consumption: number; sampleCount: number; pointCount: number; counterReset: boolean }): Array<[string, string]> {
+  return [
+    ['累计量差值', fmtRaw(row.consumption)],
+    ['样本数', fmtInt(row.sampleCount)],
+    ['点位数', fmtInt(row.pointCount)],
+    ['复位/调整', row.counterReset ? '是' : '否'],
+  ]
 }
 
 // buildGroupedChart 按分组画时间曲线；分组按累计值倒序取前 12 个，避免随机截断。
@@ -308,14 +356,17 @@ function buildGroupedChart<T extends SampleRowBase>(
   valueOf: (row: T) => number,
   valueName: string,
   theme: ChartTheme,
+  tooltipFields?: (row: T) => Array<[string, string]>,
 ): EChartsOption {
   const grouped = new Map<string, Array<[number, number]>>()
+  const rowsByKey = new Map<string, T>()
   for (const row of rows) {
-    const key = groupKeyOf(row, group)
+    const groupName = groupKeyOf(row, group)
     const ts = parseTsMs(row.ts)
     if (Number.isNaN(ts)) continue
-    if (!grouped.has(key)) grouped.set(key, [])
-    grouped.get(key)!.push([ts, num(valueOf(row))])
+    if (!grouped.has(groupName)) grouped.set(groupName, [])
+    grouped.get(groupName)!.push([ts, num(valueOf(row))])
+    rowsByKey.set(`${groupName}|${ts}`, row)
   }
   const entries = [...grouped.entries()]
     .map(([name, data]) => ({
@@ -333,16 +384,35 @@ function buildGroupedChart<T extends SampleRowBase>(
     data: entry.data,
   }))
   const option = chartBase(series, entries.map((entry) => entry.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
+  if (tooltipFields) {
+    option.tooltip = {
+      ...option.tooltip,
+      formatter: (params: unknown) => {
+        const list = (Array.isArray(params) ? params : [params]) as Array<{ seriesName?: string; value?: [number, number]; color?: string }>
+        if (list.length === 0) return ''
+        const firstTs = list[0]?.value?.[0]
+        const title = typeof firstTs === 'number' ? dayjs(firstTs).format('YYYY-MM-DD HH:mm:ss') : ''
+        const items = list.map((item) => {
+          const ts = item.value?.[0]
+          const name = item.seriesName ?? ''
+          const row = typeof ts === 'number' ? rowsByKey.get(`${name}|${ts}`) : undefined
+          const fields: Array<[string, string]> = row ? tooltipFields(row) : []
+          return { name, color: item.color, fields: fields.length > 0 ? fields : [[valueName, String(item.value?.[1] ?? '-')] as [string, string]] }
+        })
+        return aggregateTooltipHtml(title, items)
+      },
+    }
+  }
   return { ...option, yAxis: chartValueAxis({ type: 'value', name: valueName, scale: true }, theme) }
 }
 
-function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; min: number; firstValue: number; lastValue: number }>(
+function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; min: number; firstValue: number; lastValue: number; delta: number; sampleCount: number; pointCount: number }>(
   rows: T[],
   group: number,
   theme: ChartTheme,
 ): EChartsOption {
   if (group !== 1) {
-    return buildGroupedChart(rows, group, (row) => row.avg, '均值', theme)
+    return buildGroupedChart(rows, group, (row) => row.avg, '平均值', theme, analogAggregateFields)
   }
   const make = (name: string, pick: (row: T) => number) => ({
     name,
@@ -362,6 +432,24 @@ function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; 
     make('窗口末值', (row) => row.lastValue),
   ]
   const option = chartBase(series, series.map((item) => item.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
+  const rowsByTime = new Map<number, T>()
+  for (const row of rows) {
+    const ts = parseTsMs(row.ts)
+    if (!Number.isNaN(ts)) rowsByTime.set(ts, row)
+  }
+  option.tooltip = {
+    ...option.tooltip,
+    formatter: (params: unknown) => {
+      const list = (Array.isArray(params) ? params : [params]) as Array<{ value?: [number, number] }>
+      const ts = list[0]?.value?.[0]
+      if (typeof ts !== 'number') return ''
+      const row = rowsByTime.get(ts)
+      return aggregateTooltipHtml(
+        dayjs(ts).format('YYYY-MM-DD HH:mm:ss'),
+        [{ name: '汇总', fields: row ? analogAggregateFields(row) : [] }],
+      )
+    },
+  }
   return { ...option, yAxis: chartValueAxis({ type: 'value', name: '值', scale: true }, theme) }
 }
 
@@ -425,12 +513,11 @@ export function StatsPage(props: Props) {
   const [granularity, setGranularity] = useState(2)
   const [groupCount, setGroupCount] = useState(1)
 
-  const [pointIds, setPointIds] = useState<string[]>([])
   const [deviceIds, setDeviceIds] = useState<string[]>([])
-  const [businessType, setBusinessType] = useState('')
+  const [businessTypes, setBusinessTypes] = useState<string[]>([])
+  const [pointIds, setPointIds] = useState<string[]>([])
   const [pointOrder, setPointOrder] = useState(1)
   const [staleBefore, setStaleBefore] = useState<Dayjs | null>(null)
-  const [pointChartMetric, setPointChartMetric] = useState<'dataCount' | 'invalidCount'>('dataCount')
 
   const [typeStats, setTypeStats] = useState<TypeStat[]>([])
   const [consumption, setConsumption] = useState<ConsumptionSample[]>([])
@@ -491,16 +578,18 @@ export function StatsPage(props: Props) {
 
   // 点位统计条件变更：清空游标与当前页结果，下次查询从第一页开始。
   useEffect(() => {
+    // 条件变化会取消在途的分页/渐进查询，同时清理被取消请求的 loading 状态，
+    // 避免旧请求因 runId 过期直接 return 后 loadingKey 永远无法清空。
     requestSeq.current += 1
     pagers.reset('point')
-    setLoadingKey((prev) => (prev === 'point' ? '' : prev))
+    setLoadingKey((prev) => (prev === 'point' || isEnergyTabKey(prev as TabKey) ? '' : prev))
     setLoadedInfo((prev) => {
       if (!('point' in prev)) return prev
       const next = { ...prev }
       delete next.point
       return next
     })
-  }, [props.stationId, props.linkId, startTime, endTime, pointTypeStats, pointOrder, staleBefore, pointIds, pointPageSize])
+  }, [props.stationId, props.linkId, startTime, endTime, pointTypeStats, pointOrder, staleBefore, pointIds, deviceIds, businessTypes, pointPageSize])
 
   const spanMs = Math.max(0, endTime.diff(startTime))
   const requirePoint = tab === 'pointConsumption' || tab === 'pointAnalog'
@@ -528,7 +617,16 @@ export function StatsPage(props: Props) {
   )
   const granularityPlan = granularityMode === 'auto' ? autoGranularityPlan : manualGranularityPlan
 
-  const planInvalid = requiresInterval ? !intervalPlan.ok : requiresGranularity ? !granularityPlan.ok : false
+  // 点位级累计量必须选择点位；未选点位时保留按钮可点击，由查询前校验给出明确提示，
+  // 避免被自动窗口规划错误地禁用到无法触发「请选择点位」提示。
+  const pointRequiredMissing = tab === 'pointConsumption' && pointIds.length === 0
+  const planInvalid = pointRequiredMissing
+    ? false
+    : requiresInterval
+      ? !intervalPlan.ok
+      : requiresGranularity
+        ? !granularityPlan.ok
+        : false
 
   function checkRange(): boolean {
     if (endTime.diff(startTime) <= 0) {
@@ -561,11 +659,13 @@ export function StatsPage(props: Props) {
     const scope: Record<string, unknown> = {}
     if (props.stationId) scope.stationId = props.stationId
     if (props.linkId) scope.linkIds = [props.linkId]
+    if (deviceIds.length > 0) scope.deviceIds = deviceIds
+    if (businessTypes.length > 0) scope.businessTypes = businessTypes
     return scope
   }
 
   function scopeWithPoints(): Record<string, unknown> {
-    if (pointIds.length > 0) return { pointIds }
+    if (pointIds.length > 0) return { ...scopeBase(), pointIds }
     return scopeBase()
   }
 
@@ -614,7 +714,7 @@ export function StatsPage(props: Props) {
     })
   }
 
-  // ---------- 累计量/模拟量统计（offset 游标，为完整图表拉全部分页，完成后再一次性渲染） ----------
+  // ---------- 累计量/模拟量统计（offset 游标，分页渐进渲染，四个 Tab 共用） ----------
   async function runEnergyQuery<T>(
     key: EnergyTabKey,
     method: string,
@@ -634,14 +734,22 @@ export function StatsPage(props: Props) {
           pageToken: token || undefined,
         })
         if (runId !== requestSeq.current) return
-        rows.push(...(res.samples ?? []))
+        const pageRows = res.samples ?? []
+        rows.push(...pageRows)
         pages += 1
         token = res.nextPageToken ?? ''
+        // 渐进渲染：第一页到达即更新图表与表格，后续页到达后继续补齐，避免等待全部分页期间页面空白。
+        if (pageRows.length > 0) {
+          setter([...rows])
+          markLoaded(key, !token, pages, rows.length)
+        }
         if (!token) break
       }
       if (runId !== requestSeq.current) return
-      // 完整数据只更新一次，避免每翻一页触发图表与表格整体重算。
-      setter(rows)
+      // 空结果也要更新一次，清掉上一次查询残留的数据。
+      if (pages === 0) {
+        setter(rows)
+      }
       markLoaded(key, !token, pages, rows.length)
       if (token) {
         message.warning(`已加载 ${rows.length.toLocaleString()} 行，达到后端 ${ENERGY_MAX_ROWS.toLocaleString()} 行上限，图表仅展示已加载部分`)
@@ -671,7 +779,7 @@ export function StatsPage(props: Props) {
       'consumption',
       'iecscope.queryConsumption',
       {
-        scope: scopeBase(),
+        scope: scopeWithPoints(),
         ...timeParams(),
         interval: intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo,
         groupBy: groupConsumption,
@@ -692,7 +800,7 @@ export function StatsPage(props: Props) {
       'pointConsumption',
       'iecscope.queryPointConsumption',
       {
-        scope: { pointIds },
+        scope: { ...scopeBase(), pointIds },
         ...timeParams(),
         interval: intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo,
         pageSize: ENERGY_PAGE_SIZE,
@@ -711,7 +819,7 @@ export function StatsPage(props: Props) {
       'analog',
       'iecscope.queryAnalogStats',
       {
-        scope: scopeBase(),
+        scope: scopeWithPoints(),
         pointType: pointTypeAnalog,
         ...timeParams(),
         interval: intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo,
@@ -728,7 +836,7 @@ export function StatsPage(props: Props) {
       message.error('点位数量不能超过 200 个')
       return
     }
-    const hasRange = Boolean(props.stationId || props.linkId || deviceIds.length > 0 || businessType)
+    const hasRange = Boolean(props.stationId || props.linkId || deviceIds.length > 0 || businessTypes.length > 0)
     if (pointIds.length === 0 && !hasRange) {
       message.warning('请选择点位，或至少选择场站/链路/设备/业务类型作为范围条件')
       return
@@ -744,7 +852,7 @@ export function StatsPage(props: Props) {
       if (props.stationId) scope.stationId = props.stationId
       if (props.linkId) scope.linkIds = [props.linkId]
       if (deviceIds.length > 0) scope.deviceIds = deviceIds
-      if (businessType) scope.businessTypes = [businessType]
+      if (businessTypes.length > 0) scope.businessTypes = businessTypes
     }
     await runEnergyQuery<AnalogSample>(
       'pointAnalog',
@@ -770,7 +878,7 @@ export function StatsPage(props: Props) {
     }
     const effectiveGranularity = granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity
     const scope = scopeBase()
-    if (groupCount === 4) scope.pointIds = pointIds
+    if (pointIds.length > 0) scope.pointIds = pointIds
 
     setLoadingKey('count')
     try {
@@ -838,9 +946,8 @@ export function StatsPage(props: Props) {
       pointStats.reduce(
         (acc, row) => ({
           data: acc.data + num(row.dataCount),
-          invalid: acc.invalid + num(row.invalidCount),
         }),
-        { data: 0, invalid: 0 },
+        { data: 0 },
       ),
     [pointStats],
   )
@@ -888,12 +995,12 @@ export function StatsPage(props: Props) {
       case 'type':
         return typeStats.length > 0 ? buildTypeChart(typeStats, chartTheme) : null
       case 'point':
-        return pointStats.length > 0 ? buildPointBarChart(pointStats, pointChartMetric, chartTheme) : null
+        return pointStats.length > 0 ? buildPointBarChart(pointStats, chartTheme) : null
       case 'consumption':
-        return consumption.length > 0 ? buildGroupedChart(consumption, groupConsumption, (row) => row.consumption, '累计量差值', chartTheme) : null
+        return consumption.length > 0 ? buildGroupedChart(consumption, groupConsumption, (row) => row.consumption, '累计量差值', chartTheme, consumptionAggregateFields) : null
       case 'pointConsumption':
         return consumptionPoint.length > 0
-          ? buildGroupedChart(consumptionPoint, 4, (row) => row.consumption, '累计量差值', chartTheme)
+          ? buildGroupedChart(consumptionPoint, 4, (row) => row.consumption, '累计量差值', chartTheme, consumptionAggregateFields)
           : null
       case 'analog':
         return analog.length > 0 ? buildAnalogChart(analog, groupAnalog, chartTheme) : null
@@ -904,7 +1011,7 @@ export function StatsPage(props: Props) {
       default:
         return null
     }
-  }, [tab, typeStats, consumption, consumptionPoint, analog, analogPoint, countStats, groupConsumption, groupAnalog, groupCount, pointChartMetric, pointStats, chartTheme])
+  }, [tab, typeStats, consumption, consumptionPoint, analog, analogPoint, countStats, groupConsumption, groupAnalog, groupCount, pointStats, chartTheme])
 
   // 图表分组数（超过 12 时按累计值只展示前 12 个）。
   const chartGroupCount = useMemo(() => {
@@ -945,20 +1052,38 @@ export function StatsPage(props: Props) {
     { title: '设备', key: 'device', width: 200, render: (_, row) => deviceLabel(row) },
     { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
     { title: '数据量', dataIndex: 'dataCount', width: 120, align: 'right', render: fmtInt },
-    { title: '无效记录', dataIndex: 'invalidCount', width: 100, align: 'right', render: fmtInt },
-    { title: '窗口最新值', dataIndex: 'lastValue', width: 130, align: 'right', render: (value: unknown, row) => formatPointValue(value, row.lastValueType) },
+    { title: '窗口最新值', dataIndex: 'lastValue', width: 130, align: 'right', render: (value: unknown, row) => (row.dataCount > 0 ? formatPointValue(value, row.lastValueType) : '-') },
     { title: '窗口最近上报', dataIndex: 'lastTs', width: 190, render: (value: string) => value || '-' },
     { title: '窗口首次上报', dataIndex: 'firstTs', width: 190, render: (value: string) => value || '-' },
   ]
 
+  // 表格维度列随 group by 维度变化：汇总只展示时间窗口与指标列，分组展示只展示对应分组维度列；
+  // 点位级 Tab 固定展示完整点位维度。
+  function energyDimensionColumns<T extends SampleRowBase & { businessType: string; pointName: string }>(
+    group: number,
+    pointLevel: boolean,
+  ): ColumnsType<T> {
+    const columns: ColumnsType<T> = [{ title: '时间窗口', dataIndex: 'ts', width: 180 }]
+    const stationColumn = { title: '场站', dataIndex: 'stationId', width: 110 }
+    const linkColumn = { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' }
+    const deviceColumn = { title: '设备', key: 'device', width: 200, render: (_: unknown, row: T) => deviceLabel(row) }
+    const businessColumn = { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) }
+    const pointIdColumn = { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') }
+    const pointNameColumn = { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') }
+    if (pointLevel) {
+      columns.push(stationColumn, linkColumn, deviceColumn, businessColumn, pointIdColumn, pointNameColumn)
+    } else if (group === 2) {
+      columns.push(stationColumn)
+    } else if (group === 3) {
+      columns.push(stationColumn, linkColumn)
+    } else if (group === 5) {
+      columns.push(stationColumn, deviceColumn, businessColumn)
+    }
+    return columns
+  }
+
   const consumptionColumns: ColumnsType<ConsumptionSample> = [
-    { title: '时间窗口', dataIndex: 'ts', width: 180 },
-    { title: '场站', dataIndex: 'stationId', width: 110 },
-    { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
-    { title: '设备', key: 'device', width: 200, render: (_, row) => deviceLabel(row) },
-    { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
-    { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
-    { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') },
+    ...energyDimensionColumns<ConsumptionSample>(tab === 'pointConsumption' ? 0 : groupConsumption, tab === 'pointConsumption'),
     { title: '累计量差值', dataIndex: 'consumption', width: 140, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '样本数', dataIndex: 'sampleCount', width: 100, align: 'right', render: fmtInt },
     { title: '点位数', dataIndex: 'pointCount', width: 100, align: 'right', render: fmtInt },
@@ -971,13 +1096,7 @@ export function StatsPage(props: Props) {
   ]
 
   const analogColumns: ColumnsType<AnalogSample> = [
-    { title: '时间窗口', dataIndex: 'ts', width: 180 },
-    { title: '场站', dataIndex: 'stationId', width: 110 },
-    { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
-    { title: '设备', key: 'device', width: 200, render: (_, row) => deviceLabel(row) },
-    { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) },
-    { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
-    { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') },
+    ...energyDimensionColumns<AnalogSample>(tab === 'pointAnalog' ? 0 : groupAnalog, tab === 'pointAnalog'),
     { title: '均值', dataIndex: 'avg', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '最大值', dataIndex: 'max', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
     { title: '最小值', dataIndex: 'min', width: 120, align: 'right', render: (value: number) => fmtRaw(value) },
@@ -988,16 +1107,23 @@ export function StatsPage(props: Props) {
     { title: '点位数', dataIndex: 'pointCount', width: 100, align: 'right', render: fmtInt },
   ]
 
-  const countColumns: ColumnsType<CountSample> = [
-    { title: '时间桶', dataIndex: 'bucket', width: 170 },
-    { title: '时间戳', dataIndex: 'ts', width: 180 },
-    { title: '场站', dataIndex: 'stationId', width: 110 },
-    { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' },
-    { title: '设备', key: 'device', width: 200, render: (_, row) => deviceLabel(row) },
-    { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') },
-    { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') },
-    { title: '记录条数', dataIndex: 'count', width: 120, align: 'right', render: fmtInt },
-  ]
+  const countColumns: ColumnsType<CountSample> = (() => {
+    const columns: ColumnsType<CountSample> = [
+      { title: '时间桶', dataIndex: 'bucket', width: 170 },
+      { title: '时间戳', dataIndex: 'ts', width: 180 },
+    ]
+    const stationColumn = { title: '场站', dataIndex: 'stationId', width: 110 }
+    const linkColumn = { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' }
+    const deviceColumn = { title: '设备', key: 'device', width: 200, render: (_: unknown, row: CountSample) => deviceLabel(row) }
+    const pointIdColumn = { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') }
+    const pointNameColumn = { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') }
+    if (groupCount === 2) columns.push(stationColumn)
+    else if (groupCount === 3) columns.push(stationColumn, linkColumn)
+    else if (groupCount === 4) columns.push(stationColumn, linkColumn, pointIdColumn, pointNameColumn)
+    else if (groupCount === 5) columns.push(stationColumn, deviceColumn)
+    columns.push({ title: '记录条数', dataIndex: 'count', width: 120, align: 'right', render: fmtInt })
+    return columns
+  })()
 
   // ---------- 导出 ----------
   function exportCurrent() {
@@ -1007,7 +1133,7 @@ export function StatsPage(props: Props) {
         downloadCsv(`type-stats-${stamp}.csv`, ['点位类型', '点位总数', '活跃点位', '数据量', '首次上报', '最近上报'], typeStats.map((row) => [pointTypeLabel(row.pointType), num(row.pointCount), num(row.activePointCount), num(row.dataCount), row.firstTs, row.lastTs]))
         break
       case 'point':
-        downloadCsv(`point-stats-${stamp}.csv`, ['点位ID', '类型', '场站', '链路', '设备', '业务类型', '数据量', '无效记录', '窗口最新值', '窗口最近上报', '窗口首次上报'], pointStats.map((row) => [row.pointId, pointTypeLabel(row.pointType), row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), num(row.dataCount), num(row.invalidCount), formatPointValue(row.lastValue, row.lastValueType), row.lastTs, row.firstTs]))
+        downloadCsv(`point-stats-${stamp}.csv`, ['点位ID', '类型', '场站', '链路', '设备', '业务类型', '数据量', '窗口最新值', '窗口最近上报', '窗口首次上报'], pointStats.map((row) => [row.pointId, pointTypeLabel(row.pointType), row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), num(row.dataCount), row.dataCount > 0 ? formatPointValue(row.lastValue, row.lastValueType) : '-', row.lastTs, row.firstTs]))
         break
       case 'consumption':
       case 'pointConsumption': {
@@ -1044,9 +1170,12 @@ export function StatsPage(props: Props) {
 
   const activeInfo = loadedInfo[tab]
   const activeIncomplete = !!activeInfo && !activeInfo.complete
+  const activeLoading = loadingKey === tab
 
   const completenessTag =
-    currentRowsCount === 0 ? null : activeIncomplete ? (
+    currentRowsCount === 0 ? null : activeLoading ? (
+      <Tag color="processing">加载中 · 已加载 {currentRowsCount.toLocaleString()} 行</Tag>
+    ) : activeIncomplete ? (
       <Tag color="orange">已加载 {activeInfo?.rows.toLocaleString()} 行，分页未完整</Tag>
     ) : (
       <Tag color="green">完整</Tag>
@@ -1084,13 +1213,13 @@ export function StatsPage(props: Props) {
     ) : tab === 'point' ? (
       <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={pointPager.loading} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
     ) : tab === 'consumption' ? (
-      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('consumption', consumption)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2050 }} />
+      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('consumption', consumption)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointConsumption' ? (
-      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('pointConsumption', consumptionPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointConsumption'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 2050 }} />
+      <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('pointConsumption', consumptionPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointConsumption'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'analog' ? (
-      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('analog', analog)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2050 }} />
+      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('analog', analog)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointAnalog' ? (
-      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('pointAnalog', analogPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 2050 }} />
+      <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('pointAnalog', analogPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : (
       <ResizableTable columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1400 }} />
     )
@@ -1100,7 +1229,7 @@ export function StatsPage(props: Props) {
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>统计分析</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          按类型、点位、累计量、模拟量与记录数多维统计；窗口自动适配后端上限，图表拉取完整分页后一次渲染，表格按页查看。
+          按类型、点位、累计量、模拟量与记录数多维统计；窗口自动适配后端上限，累计量/模拟量分页渐进渲染，表格按页查看。
         </p>
       </div>
 
@@ -1109,7 +1238,7 @@ export function StatsPage(props: Props) {
         type="info"
         showIcon
         message="统计口径"
-        description="所有统计均限定在所选时间区间内。点位统计的「窗口最新值」与「窗口最近上报」取同一时间窗口内的最后一条记录，不等同于实时快照的全局最新值；累计量/模拟量按「窗口 + 分组」分页拉取完整数据用于图表，完成后一次渲染，表格仅展示当前页，避免全量数据直接进入表格。"
+        description="所有统计均限定在所选时间区间内。点位统计的「窗口最新值」与「窗口最近上报」取同一时间窗口内的最后一条记录，不等同于实时快照的全局最新值；累计量/模拟量按「窗口 + 分组」分页渐进拉取完整数据用于图表，表格仅展示当前页，避免全量数据直接进入表格。"
       />
 
       <Segmented
@@ -1129,8 +1258,6 @@ export function StatsPage(props: Props) {
                   value={props.stationId}
                   onChange={(value) => {
                     props.onStationChange(value || '')
-                    setPointIds([])
-                    setDeviceIds([])
                   }}
                   style={{ width: '100%' }}
                 />
@@ -1140,12 +1267,41 @@ export function StatsPage(props: Props) {
               <FilterField label="链路">
                 <LinkSelect
                   settings={props.settings}
-                  stationId={props.stationId}
+                  allowAll
                   value={props.linkId}
                   onChange={(value) => {
                     props.onLinkChange(Array.isArray(value) ? value[0] || '' : value || '')
-                    setPointIds([])
                   }}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
+            <Col {...FILTER_COL}>
+              <FilterField label="设备">
+                <DeviceSelect
+                  settings={props.settings}
+                  allowAll
+                  value={deviceIds}
+                  onChange={(value) => {
+                    setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
+                  }}
+                  mode="multiple"
+                  placeholder="选择设备（可多选）"
+                  style={{ width: '100%' }}
+                  allowClear
+                />
+              </FilterField>
+            </Col>
+            <Col {...FILTER_COL}>
+              <FilterField label="业务类型">
+                <BusinessTypeSelect
+                  settings={props.settings}
+                  value={businessTypes}
+                  onChange={(value) => {
+                    setBusinessTypes(Array.isArray(value) ? value : value ? [value] : [])
+                  }}
+                  mode="multiple"
+                  placeholder="按业务类型筛选"
                   style={{ width: '100%' }}
                 />
               </FilterField>
@@ -1190,11 +1346,10 @@ export function StatsPage(props: Props) {
                   </Col>
                 )}
                 <Col {...FILTER_COL_WIDE}>
-                  <FilterField label="点位范围" hint="可选，最多 200 个；留空按场站/链路统计">
+                  <FilterField label="点位 ID" hint="可选，最多 200 个；与其他筛选条件独立组合">
                     <PointSelect
                       settings={props.settings}
-                      stationId={props.stationId}
-                      linkIds={props.linkId ? [props.linkId] : undefined}
+                      allowAll
                       pointTypes={tab === 'point' ? [pointTypeStats as PointType] : undefined}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
@@ -1254,6 +1409,21 @@ export function StatsPage(props: Props) {
                     </Space.Compact>
                   </FilterField>
                 </Col>
+                <Col {...FILTER_COL_WIDE}>
+                  <FilterField label="点位 ID" hint="可选，最多 200 个；与其他筛选条件独立组合">
+                    <PointSelect
+                      settings={props.settings}
+                      allowAll
+                      pointTypes={tab === 'consumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
+                      value={pointIds}
+                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                      mode="tags"
+                      maxCount={200}
+                      placeholder={tab === 'consumption' ? '选择或输入累计量点位 ID' : '选择或输入当前类型点位 ID'}
+                      style={{ width: '100%' }}
+                    />
+                  </FilterField>
+                </Col>
               </>
             )}
 
@@ -1293,42 +1463,6 @@ export function StatsPage(props: Props) {
                     </Space.Compact>
                   </FilterField>
                 </Col>
-                {tab === 'pointAnalog' && (
-                  <>
-                    <Col {...FILTER_COL}>
-                      <FilterField label="设备" hint="点位留空时按设备范围查询">
-                        <DeviceSelect
-                          settings={props.settings}
-                          stationId={props.stationId}
-                          linkIds={props.linkId ? [props.linkId] : undefined}
-                          value={deviceIds}
-                          onChange={(value) => {
-                            setDeviceIds(Array.isArray(value) ? value : value ? [value] : [])
-                            setPointIds([])
-                          }}
-                          mode="multiple"
-                          placeholder="选择设备（可多选）"
-                          style={{ width: '100%' }}
-                          disabled={!props.stationId}
-                        />
-                      </FilterField>
-                    </Col>
-                    <Col {...FILTER_COL}>
-                      <FilterField label="业务类型" hint="点位留空时按业务类型范围查询">
-                        <BusinessTypeSelect
-                          settings={props.settings}
-                          value={businessType}
-                          onChange={(value) => {
-                            setBusinessType(typeof value === 'string' ? value : '')
-                            setPointIds([])
-                          }}
-                          placeholder="按业务类型筛选"
-                          style={{ width: '100%' }}
-                        />
-                      </FilterField>
-                    </Col>
-                  </>
-                )}
                 <Col {...FILTER_COL_WIDE}>
                   <FilterField
                     label="点位 ID"
@@ -1341,20 +1475,13 @@ export function StatsPage(props: Props) {
                   >
                     <PointSelect
                       settings={props.settings}
-                      stationId={props.stationId}
-                      linkIds={props.linkId ? [props.linkId] : undefined}
-                      deviceIds={tab === 'pointAnalog' && deviceIds.length > 0 ? deviceIds : undefined}
+                      allowAll
                       pointTypes={tab === 'pointConsumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
-                      businessType={tab === 'pointAnalog' ? businessType || undefined : undefined}
                       value={pointIds}
                       onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
                       mode="tags"
                       maxCount={200}
-                      placeholder={
-                        tab === 'pointConsumption'
-                          ? '选择或输入累计量点位 ID'
-                          : '选择或输入当前类型点位 ID（可留空按范围查询）'
-                      }
+                      placeholder={tab === 'pointConsumption' ? '选择或输入累计量点位 ID' : '选择或输入当前类型点位 ID（可留空按范围查询）'}
                       style={{ width: '100%' }}
                     />
                   </FilterField>
@@ -1396,24 +1523,25 @@ export function StatsPage(props: Props) {
                     </Space.Compact>
                   </FilterField>
                 </Col>
-                {groupCount === 4 && (
-                  <Col {...FILTER_COL_WIDE}>
-                    <FilterField label="点位 ID" required hint="按点位分组时必填，最多 200 个">
-                      <PointSelect
-                        settings={props.settings}
-                        stationId={props.stationId}
-                        linkIds={props.linkId ? [props.linkId] : undefined}
-                        pointTypes={[pointTypeCount as PointType]}
-                        value={pointIds}
-                        onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                        mode="tags"
-                        maxCount={200}
-                        placeholder="选择或输入该类型点位 ID"
-                        style={{ width: '100%' }}
-                      />
-                    </FilterField>
-                  </Col>
-                )}
+                <Col {...FILTER_COL_WIDE}>
+                  <FilterField
+                    label="点位 ID"
+                    required={groupCount === 4}
+                    hint={groupCount === 4 ? '按点位分组时必填，最多 200 个' : '可选，最多 200 个；与其他筛选条件独立组合'}
+                  >
+                    <PointSelect
+                      settings={props.settings}
+                      allowAll
+                      pointTypes={[pointTypeCount as PointType]}
+                      value={pointIds}
+                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                      mode="tags"
+                      maxCount={200}
+                      placeholder={groupCount === 4 ? '选择或输入该类型点位 ID' : '选择或输入点位 ID（可选）'}
+                      style={{ width: '100%' }}
+                    />
+                  </FilterField>
+                </Col>
               </>
             )}
 
@@ -1434,17 +1562,19 @@ export function StatsPage(props: Props) {
               type={planInvalid ? 'error' : 'info'}
               showIcon
               message={
-                requiresInterval
-                  ? intervalPlan.ok
-                    ? `${intervalMode === 'auto' ? '自动统计窗口' : '当前统计窗口'}：跨度 ${formatSpan(spanMs)}，窗口 ${intervalPlan.choice?.label ?? '-'}，约 ${intervalPlan.windows.toLocaleString()} 个窗口（上限 ${intervalPlan.limit.toLocaleString()}）`
-                    : intervalPlan.reason
-                  : granularityPlan.ok
-                    ? `${granularityMode === 'auto' ? '自动时间粒度' : '当前时间粒度'}：${granularityLabel(granularityMode === 'auto' ? granularityPlan.granularity : granularity)}，约 ${granularityPlan.windows.toLocaleString()} 个窗口（上限 ${granularityPlan.limit.toLocaleString()}）`
-                    : granularityPlan.reason
+                pointRequiredMissing
+                  ? '点位级累计量统计需要选择点位（最多 200 个）'
+                  : requiresInterval
+                    ? intervalPlan.ok
+                      ? `${intervalMode === 'auto' ? '自动统计窗口' : '当前统计窗口'}：跨度 ${formatSpan(spanMs)}，窗口 ${intervalPlan.choice?.label ?? '-'}，约 ${intervalPlan.windows.toLocaleString()} 个窗口（上限 ${intervalPlan.limit.toLocaleString()}）`
+                      : intervalPlan.reason
+                    : granularityPlan.ok
+                      ? `${granularityMode === 'auto' ? '自动时间粒度' : '当前时间粒度'}：${granularityLabel(granularityMode === 'auto' ? granularityPlan.granularity : granularity)}，约 ${granularityPlan.windows.toLocaleString()} 个窗口（上限 ${granularityPlan.limit.toLocaleString()}）`
+                      : granularityPlan.reason
               }
               description={
                 requiresInterval
-                  ? '累计量/模拟量接口限制：窗口 1 分钟 ~ 24 小时、窗口数 ≤ 2000；点位级还要求 窗口数 × 点位数 ≤ 20000。修改开始/结束时间后会自动重新规划。'
+                  ? '累计量/模拟量接口限制：窗口最小 1 分钟（档位与曲线降采样一致，支持天级窗口）、窗口数 ≤ 2000；点位级还要求 窗口数 × 点位数 ≤ 20000；模拟量聚合还会限制点位数 × 时间跨度，修改开始/结束时间后会自动重新规划。'
                   : '计数统计限制：小时/天粒度窗口 ≤ 2000；月/年按天展开 ≤ 3660 天；按点位分组时 窗口数 × 点位数 ≤ 20000。'
               }
             />
@@ -1469,7 +1599,7 @@ export function StatsPage(props: Props) {
               开始统计
             </Button>
             {currentRowsCount > 0 && (
-              <Button icon={<DownloadOutlined />} onClick={exportCurrent}>
+              <Button icon={<DownloadOutlined />} onClick={exportCurrent} disabled={!!loadingKey}>
                 导出 CSV
               </Button>
             )}
@@ -1511,9 +1641,6 @@ export function StatsPage(props: Props) {
                   </Col>
                   <Col xs={12} md={8}>
                     <Statistic title="本页数据量合计" value={pointSummary.data} />
-                  </Col>
-                  <Col xs={12} md={8}>
-                    <Statistic title="本页无效记录合计" value={pointSummary.invalid} valueStyle={{ color: 'var(--chart-7)' }} />
                   </Col>
                 </>
               )}
@@ -1564,19 +1691,9 @@ export function StatsPage(props: Props) {
             {chartOption && (
               <>
                 {tab === 'point' && (
-                  <Space style={{ marginBottom: 8 }}>
-                    <span style={{ color: 'var(--text-2)', fontSize: 13 }}>图表指标</span>
-                    <Segmented
-                      size="small"
-                      options={[
-                        { label: '数据量', value: 'dataCount' },
-                        { label: '无效记录', value: 'invalidCount' },
-                      ]}
-                      value={pointChartMetric}
-                      onChange={(value) => setPointChartMetric(value as 'dataCount' | 'invalidCount')}
-                    />
-                    <span style={{ color: 'var(--text-3)', fontSize: 12 }}>按已加载点位取 Top 20（默认排序下即全局 Top 20）</span>
-                  </Space>
+                  <span style={{ display: 'inline-block', marginBottom: 8, color: 'var(--text-3)', fontSize: 12 }}>
+                    按已加载点位取数据量 Top 20（默认排序下即全局 Top 20）
+                  </span>
                 )}
                 <ReactECharts option={chartOption} style={{ height: tab === 'point' ? 460 : 360, marginBottom: 8 }} notMerge />
                 {tab !== 'type' && tab !== 'point' && chartGroupCount > MAX_CHART_GROUPS && (

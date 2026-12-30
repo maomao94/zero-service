@@ -30,7 +30,7 @@ type Scope struct {
 	// 空表示不按链路过滤。
 	LinkIds []string `protobuf:"bytes,2,rep,name=link_ids,json=linkIds,proto3" json:"link_ids,omitempty"`
 	// 指定点位集合，最多 200 个，自动去重。
-	// 聚合级统计（QueryConsumption / QueryAnalogStats）不接受该字段；
+	// 全部统计接口均可选携带作为点位子集过滤；
 	// QueryPointStats / QueryLatest 支持（可选，配合范围过滤或单独使用）；
 	// 点位级累计量统计（QueryPointConsumption）必填；点位级模拟量统计（QueryPointAnalogStats）可选，
 	// 为空时按站点/链路/设备/业务类型范围查询点位级窗口聚合（需至少指定一个范围条件）；
@@ -5456,22 +5456,20 @@ type PointStat struct {
 	DeviceId string `protobuf:"bytes,5,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// 点位业务分类原始编号（取值同 PointItem.point_type，0 未指定，1~12、21）。
 	PointType int32 `protobuf:"varint,6,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
-	// 统计窗口内数据条数。
+	// 统计窗口内数据条数；窗口内无数据为 0。
 	DataCount int64 `protobuf:"varint,7,opt,name=data_count,json=dataCount,proto3" json:"data_count,omitempty"`
-	// 统计窗口内无效记录条数。
-	InvalidCount int64 `protobuf:"varint,8,opt,name=invalid_count,json=invalidCount,proto3" json:"invalid_count,omitempty"`
-	// 统计窗口内最早记录时间，yyyy-MM-dd HH:mm:ss。
-	FirstTs string `protobuf:"bytes,9,opt,name=first_ts,json=firstTs,proto3" json:"first_ts,omitempty"`
-	// 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss。
-	LastTs string `protobuf:"bytes,10,opt,name=last_ts,json=lastTs,proto3" json:"last_ts,omitempty"`
-	// 统计窗口内最新主值。
-	LastValue float64 `protobuf:"fixed64,11,opt,name=last_value,json=lastValue,proto3" json:"last_value,omitempty"`
-	// 统计窗口内最新主值类型原始编号：0 未指定，1 布尔，2 整型，3 浮点。
-	LastValueType int32 `protobuf:"varint,12,opt,name=last_value_type,json=lastValueType,proto3" json:"last_value_type,omitempty"`
+	// 统计窗口内最早记录时间，yyyy-MM-dd HH:mm:ss；无数据为空。
+	FirstTs string `protobuf:"bytes,8,opt,name=first_ts,json=firstTs,proto3" json:"first_ts,omitempty"`
+	// 统计窗口内最后记录时间，yyyy-MM-dd HH:mm:ss；无数据为空。
+	LastTs string `protobuf:"bytes,9,opt,name=last_ts,json=lastTs,proto3" json:"last_ts,omitempty"`
+	// 统计窗口内最新主值；无数据时为 0 且 last_value_type 为 0。
+	LastValue float64 `protobuf:"fixed64,10,opt,name=last_value,json=lastValue,proto3" json:"last_value,omitempty"`
+	// 统计窗口内最新主值类型原始编号：0 未指定/无数据，1 布尔，2 整型，3 浮点。
+	LastValueType int32 `protobuf:"varint,11,opt,name=last_value_type,json=lastValueType,proto3" json:"last_value_type,omitempty"`
 	// 业务设备名称，未配置为空。
-	DeviceName string `protobuf:"bytes,13,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	DeviceName string `protobuf:"bytes,12,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务类型编码，未配置为 __unassigned__。
-	BusinessType  string `protobuf:"bytes,14,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType  string `protobuf:"bytes,13,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5555,13 +5553,6 @@ func (x *PointStat) GetDataCount() int64 {
 	return 0
 }
 
-func (x *PointStat) GetInvalidCount() int64 {
-	if x != nil {
-		return x.InvalidCount
-	}
-	return 0
-}
-
 func (x *PointStat) GetFirstTs() string {
 	if x != nil {
 		return x.FirstTs
@@ -5607,7 +5598,7 @@ func (x *PointStat) GetBusinessType() string {
 // QueryPointStatsRes 点位统计响应。
 type QueryPointStatsRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 当前页点位统计。
+	// 当前页点位统计（包含窗口内无数据的时序点位，dataCount=0）。
 	Items []*PointStat `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
 	// 下一页游标，为空表示没有更多。
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
@@ -5667,14 +5658,13 @@ func (x *QueryPointStatsRes) GetNextPageToken() string {
 // 不支持 group_by=POINT，点位粒度请用 QueryPointConsumption。
 type QueryConsumptionReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 业务过滤范围，缩小统计范围。
-	// 注意：不允许携带 point_ids（点位级统计请用 QueryPointConsumption）。
+	// 业务过滤范围，缩小统计范围；可携带 point_ids（最多 200 个）作为点位子集过滤。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
 	StartTime string `protobuf:"bytes,2,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
 	EndTime string `protobuf:"bytes,3,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
+	// 统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐。
 	Interval string `protobuf:"bytes,4,opt,name=interval,proto3" json:"interval,omitempty"`
 	// 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），5 按业务设备（DEVICE）；本接口不支持 4（POINT）。
 	GroupBy int32 `protobuf:"varint,5,opt,name=group_by,json=groupBy,proto3" json:"group_by,omitempty"`
@@ -5973,8 +5963,7 @@ func (x *QueryConsumptionRes) GetNextPageToken() string {
 // 不支持 group_by=POINT，点位粒度请用 QueryPointAnalogStats。
 type QueryAnalogStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 业务过滤范围，缩小统计范围。
-	// 注意：不允许携带 point_ids（点位级统计请用 QueryPointAnalogStats）。
+	// 业务过滤范围，缩小统计范围；可携带 point_ids（最多 200 个）作为点位子集过滤。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
 	// 点位类型原始编号（取值同 PointItem.point_type）：仅允许 3（标度化遥测）、4（归一化遥测）、7（短浮点遥测），省略或传 0 会被拒绝。
 	PointType int32 `protobuf:"varint,2,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
@@ -5982,7 +5971,7 @@ type QueryAnalogStatsReq struct {
 	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
 	EndTime string `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
+	// 统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐。
 	Interval string `protobuf:"bytes,5,opt,name=interval,proto3" json:"interval,omitempty"`
 	// 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），5 按业务设备（DEVICE）；本接口不支持 4（POINT）。
 	GroupBy int32 `protobuf:"varint,6,opt,name=group_by,json=groupBy,proto3" json:"group_by,omitempty"`
@@ -6601,7 +6590,7 @@ type QueryPointConsumptionReq struct {
 	StartTime string `protobuf:"bytes,2,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
 	EndTime string `protobuf:"bytes,3,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
+	// 统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐。
 	Interval string `protobuf:"bytes,4,opt,name=interval,proto3" json:"interval,omitempty"`
 	// 每页条数，默认 500，最大 2000。
 	PageSize int64 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -6755,7 +6744,7 @@ type QueryPointAnalogStatsReq struct {
 	StartTime string `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
 	EndTime string `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// 统计粒度，Go duration 文本，1m 到 24h；24h 按本地零点对齐。
+	// 统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐。
 	Interval string `protobuf:"bytes,5,opt,name=interval,proto3" json:"interval,omitempty"`
 	// 每页条数，默认 500，最大 2000。
 	PageSize int64 `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -14309,7 +14298,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x05order\x18\x06 \x01(\x05R\x05order\x12\x1b\n" +
 	"\tpage_size\x18\a \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\b \x01(\tR\tpageToken\"\xbe\x03\n" +
+	"page_token\x18\b \x01(\tR\tpageToken\"\x99\x03\n" +
 	"\tPointStat\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12\x1d\n" +
 	"\n" +
@@ -14321,17 +14310,16 @@ const file_iecscope_proto_rawDesc = "" +
 	"\n" +
 	"point_type\x18\x06 \x01(\x05R\tpointType\x12\x1d\n" +
 	"\n" +
-	"data_count\x18\a \x01(\x03R\tdataCount\x12#\n" +
-	"\rinvalid_count\x18\b \x01(\x03R\finvalidCount\x12\x19\n" +
-	"\bfirst_ts\x18\t \x01(\tR\afirstTs\x12\x17\n" +
-	"\alast_ts\x18\n" +
-	" \x01(\tR\x06lastTs\x12\x1d\n" +
+	"data_count\x18\a \x01(\x03R\tdataCount\x12\x19\n" +
+	"\bfirst_ts\x18\b \x01(\tR\afirstTs\x12\x17\n" +
+	"\alast_ts\x18\t \x01(\tR\x06lastTs\x12\x1d\n" +
 	"\n" +
-	"last_value\x18\v \x01(\x01R\tlastValue\x12&\n" +
-	"\x0flast_value_type\x18\f \x01(\x05R\rlastValueType\x12\x1f\n" +
-	"\vdevice_name\x18\r \x01(\tR\n" +
+	"last_value\x18\n" +
+	" \x01(\x01R\tlastValue\x12&\n" +
+	"\x0flast_value_type\x18\v \x01(\x05R\rlastValueType\x12\x1f\n" +
+	"\vdevice_name\x18\f \x01(\tR\n" +
 	"deviceName\x12#\n" +
-	"\rbusiness_type\x18\x0e \x01(\tR\fbusinessType\"g\n" +
+	"\rbusiness_type\x18\r \x01(\tR\fbusinessType\"g\n" +
 	"\x12QueryPointStatsRes\x12)\n" +
 	"\x05items\x18\x01 \x03(\v2\x13.iecscope.PointStatR\x05items\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xe9\x01\n" +

@@ -13,7 +13,6 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // QueryAnalogStatsLogic 模拟量统计。
@@ -41,10 +40,6 @@ func NewQueryAnalogStatsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsReq) (*iecscope.QueryAnalogStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
-		return nil, err
-	}
-	// 聚合级接口不接受点位子集，点位粒度请使用 QueryPointAnalogStats。
-	if err := rejectPointIDs(filter, "QueryPointAnalogStats"); err != nil {
 		return nil, err
 	}
 	info, err := parseAnalogPointType(in.GetPointType())
@@ -80,6 +75,18 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	if err := validateStatsWindows(start, end, interval, group, 0); err != nil {
 		return nil, err
 	}
+	// 聚合级模拟量统计无法像点位级那样预先知道范围点位数；通过 TDengine
+	// 标签元数据低成本估算匹配点位数，在真正扫描时序数据前拦截过大的时间范围。
+	if spanHours := end.Sub(start).Hours(); spanHours > 0 {
+		if pointCount, err := l.countScopePoints(info, filter, spanHours); err != nil {
+			l.Logger.Errorf("countScopePoints failed | 跳过模拟量扫描范围校验: %v", err)
+		} else if pointCount > 0 && float64(pointCount)*spanHours > maxAnalogScanPointHours {
+			return nil, paramRange(
+				"模拟量聚合查询范围过大：点位数 %d × 时间跨度 %.1f 小时超过上限 %d，请缩小时间范围或增加场站/链路/设备/点位筛选",
+				pointCount, spanHours, maxAnalogScanPointHours,
+			)
+		}
+	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
 	if err != nil {
 		return nil, err
@@ -92,26 +99,43 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
 	}
 
-	// 聚合行与去重点位数来自两条独立查询，并发执行。
-	var (
-		rows        []statRow
-		pointCounts map[string]int64
-	)
-	if err := mr.Finish(
-		func() (err error) {
-			rows, err = l.collect(info, filter, group, start, end, interval, pageSize, offset)
-			return err
-		},
-		func() (err error) {
-			pointCounts, err = l.collectPointCounts(info, filter, group, start, end, interval)
-			return err
-		},
-	); err != nil {
+	rows, err := l.collect(info, filter, group, start, end, interval, pageSize, offset)
+	if err != nil {
 		return nil, err
 	}
 
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	// point_count 只为当前页涉及的窗口补齐，避免每次把全部「分组 × 窗口」拉回 Go；
+	// 分页按 _wstart 升序，当前页窗口连续时只扫描这段更短的时间范围。
+	pointCounts := map[string]int64{}
+	if len(rows) > 0 {
+		innerStart, innerEnd := start, end
+		firstTs := valueTime(rows[0].Ts)
+		lastTs := valueTime(rows[len(rows)-1].Ts)
+		for _, row := range rows[1:] {
+			ts := valueTime(row.Ts)
+			if !ts.IsZero() && (firstTs.IsZero() || ts.Before(firstTs)) {
+				firstTs = ts
+			}
+			if !ts.IsZero() && (lastTs.IsZero() || ts.After(lastTs)) {
+				lastTs = ts
+			}
+		}
+		if !firstTs.IsZero() && firstTs.After(innerStart) {
+			innerStart = firstTs
+		}
+		if !lastTs.IsZero() {
+			pageEnd := lastTs.Add(interval)
+			if pageEnd.Before(innerEnd) {
+				innerEnd = pageEnd
+			}
+		}
+		pointCounts, err = l.collectPointCounts(info, filter, group, innerStart, innerEnd, interval)
+		if err != nil {
+			return nil, err
+		}
+	}
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
 	for _, row := range rows {
 		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
@@ -160,6 +184,68 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 		Samples:       samples,
 		NextPageToken: nextPageToken,
 	}, nil
+}
+
+// countScopePoints 通过 TDengine 元数据估算过滤范围内的点位数（不扫描时序数据）。
+// 显式 point_ids 直接按去重后的请求数量返回；先用 ins_tables 的全超表子表数判断，
+// 即使全部点位参与也不超扫描上限时跳过耗时的 ins_tags 透视；
+// 仅范围过滤且全量点位会超上限时，才按标签过滤真正点位数。
+func (l *QueryAnalogStatsLogic) countScopePoints(info pointTypeInfo, filter scopeFilter, spanHours float64) (int, error) {
+	if len(filter.pointIDs) > 0 {
+		return len(filter.pointIDs), nil
+	}
+	total, err := l.countStablePoints(info)
+	if err != nil {
+		return 0, err
+	}
+	if spanHours > 0 && total > 0 && float64(total)*spanHours <= maxAnalogScanPointHours {
+		return total, nil
+	}
+	if !filter.hasRangeFilter() {
+		return total, nil
+	}
+	return l.countFilteredScopePoints(info, filter)
+}
+
+// countStablePoints 统计指定超表的全部子表数（等同最大点位数），information_schema.ins_tables 只读元数据。
+func (l *QueryAnalogStatsLogic) countStablePoints(info pointTypeInfo) (int, error) {
+	query := l.svcCtx.DB.SelectFrom("information_schema.ins_tables").
+		Select(goqu.L("COUNT(*)").As("point_count")).
+		Where(goqu.C("db_name").Eq(l.svcCtx.DB.DBName()), goqu.C("stable_name").Eq(info.stable))
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	return int(valueInt64(rows[0].PointCount)), nil
+}
+
+// countFilteredScopePoints 把 ins_tags 透视成每个子表一行后按范围标签计数。
+func (l *QueryAnalogStatsLogic) countFilteredScopePoints(info pointTypeInfo, filter scopeFilter) (int, error) {
+	inner := l.svcCtx.DB.SelectFrom("information_schema.ins_tags").
+		Select(
+			goqu.C("table_name"),
+			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_station").As("tag_station"),
+			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_link_id").As("tag_link_id"),
+			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_point_id").As("tag_point_id"),
+			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_device_id").As("tag_device_id"),
+			goqu.L("MAX(CASE WHEN tag_name = ? THEN tag_value END)", "tag_business_type").As("tag_business_type"),
+		).
+		Where(goqu.C("db_name").Eq(l.svcCtx.DB.DBName()), goqu.C("stable_name").Eq(info.stable)).
+		GroupBy(goqu.C("table_name"))
+	outer := filter.apply(
+		l.svcCtx.DB.FromSub(inner, "t").Select(goqu.L("COUNT(*)").As("point_count")),
+	)
+	var rows []statRow
+	if err := l.svcCtx.DB.ScanStructs(l.ctx, outer, &rows); err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	return int(valueInt64(rows[0].PointCount)), nil
 }
 
 // collect 按分组维度下推 PARTITION BY tag + INTERVAL，TDengine 完成均值/极值/条数聚合。
