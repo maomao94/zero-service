@@ -101,9 +101,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		if interval < minDownsampleInterval {
 			return nil, paramRange("downsample.interval 不能小于 1s")
 		}
-		if countWindows(start, end, interval) > maxDownsampleWindows {
-			return nil, paramRange("downsample 窗口数不能超过 %d，请缩小时间范围或调大 interval", maxDownsampleWindows)
-		}
+		// 降采样不限制总窗口数，仅限制单页 pageSize；前端通过 nextPageToken 游标分页拉取全部窗口。
 		start, end = applyWindowCursor(start, end, cursor, interval, in.GetDesc())
 		if info.valueColumn == "" {
 			return &iecscope.QuerySeriesRes{PointId: pointID}, nil

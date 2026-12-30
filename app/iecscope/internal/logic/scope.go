@@ -74,8 +74,6 @@ const (
 	maxAnalogScanPointHours = 360000
 	// minDownsampleInterval 曲线降采样允许的最小窗口宽度。
 	minDownsampleInterval = time.Second
-	// maxDownsampleWindows 曲线降采样允许的最大窗口数。
-	maxDownsampleWindows = 10000
 )
 
 // pointTypeInfo 一种点位类型与底层稳定表的映射。

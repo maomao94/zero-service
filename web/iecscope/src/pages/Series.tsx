@@ -69,12 +69,10 @@ interface SeriesTableRow {
   valueType: number
 }
 
-// 降采样一次取完整区间：后端 maxSeriesPageSize 与 maxDownsampleWindows 均为 10000。
+// 降采样单页上限与后端 maxSeriesPageSize 一致；总窗口数由游标分页循环拉取完整。
 const SERIES_DOWNSAMPLE_PAGE_SIZE = 10000
 // 原始数据模式按页查看明细，单页控制在 2000 点，避免多点位时表格与图表过重。
 const SERIES_RAW_PAGE_SIZE = 2000
-// 后端降采样窗口上限。
-const SERIES_MAX_WINDOWS = 10000
 // 自动降采样的目标渲染点数。
 const SERIES_TARGET_POINTS = 2000
 const MAX_COMPARE_POINTS = 5
@@ -248,12 +246,27 @@ export function SeriesPage(props: Props) {
             return
           }
           try {
-            const res = await fetchSeriesPage(params, pointId, tokens[pointId] ?? '', signal)
-            if (signal.aborted) return
-            items[index] = { pointId, points: res.points, nextToken: res.nextPageToken, error: '', loading: false }
+            if (rawMode) {
+              const res = await fetchSeriesPage(params, pointId, tokens[pointId] ?? '', signal)
+              if (signal.aborted) return
+              items[index] = { pointId, points: res.points, nextToken: res.nextPageToken, error: '', loading: false }
+            } else {
+              // 降采样游标循环：单页最多 10000 个窗口，按 nextPageToken 拉取完整时间区间并逐页渐进渲染。
+              const points: SeriesPoint[] = []
+              let token = ''
+              while (true) {
+                const res = await fetchSeriesPage(params, pointId, token, signal)
+                if (signal.aborted) return
+                points.push(...res.points)
+                token = res.nextPageToken
+                items[index] = { pointId, points: [...points], nextToken: token, error: '', loading: Boolean(token) }
+                emitPartial()
+                if (!token) break
+              }
+            }
           } catch (error) {
             if (signal.aborted) throw error
-            items[index] = { pointId, points: [], nextToken: '', error: describeError(error), loading: false }
+            items[index] = { pointId, points: items[index]?.points ?? [], nextToken: '', error: describeError(error), loading: false }
           }
           emitPartial()
         }),
@@ -313,7 +326,7 @@ export function SeriesPage(props: Props) {
   const autoPlan = useMemo(() => planSeriesDownsample(spanMs, SERIES_TARGET_POINTS), [spanMs])
   const manualChoice = intervalByGo(intervalGo) ?? SERIES_INTERVALS[4]
   const manualWindows = windowCount(spanMs, manualChoice.ms)
-  const manualValid = manualWindows > 0 && manualWindows <= SERIES_MAX_WINDOWS
+  const manualValid = manualWindows > 0
 
   const planValid = mode === 'raw' || (mode === 'auto' ? !!autoPlan : manualValid)
 
@@ -324,10 +337,7 @@ export function SeriesPage(props: Props) {
     }
     if (mode === 'auto') {
       if (!autoPlan) return '无法计算自动降采样窗口，请缩小时间范围'
-      return `自动降采样：跨度 ${formatSpan(spanMs)}，窗口 ${autoPlan.interval.label}，每点位约 ${autoPlan.windows.toLocaleString()} 点（窗口上限 ${SERIES_MAX_WINDOWS.toLocaleString()}）`
-    }
-    if (manualWindows > SERIES_MAX_WINDOWS) {
-      return `窗口数 ${manualWindows.toLocaleString()} 超过后端上限 ${SERIES_MAX_WINDOWS.toLocaleString()}，请调大窗口或缩小时间范围`
+      return `自动降采样：跨度 ${formatSpan(spanMs)}，窗口 ${autoPlan.interval.label}，每点位约 ${autoPlan.windows.toLocaleString()} 点`
     }
     return `手动降采样：跨度 ${formatSpan(spanMs)}，窗口 ${manualChoice.label}，每点位约 ${manualWindows.toLocaleString()} 点`
   }, [spanMs, mode, autoPlan, manualWindows, manualChoice])
@@ -352,7 +362,7 @@ export function SeriesPage(props: Props) {
       intervalLabel = autoPlan.interval.label
     } else if (runMode === 'manual') {
       if (!manualValid) {
-        message.error(`窗口数 ${manualWindows} 超过上限 ${SERIES_MAX_WINDOWS}，请调大窗口或缩小时间范围`)
+        message.error('开始时间必须早于结束时间')
         return null
       }
       downsample = { interval: manualChoice.go, func: aggFunc }
