@@ -17,6 +17,8 @@ const (
 	defaultStorageListPageSize = 100
 	// maxStorageListPageSize 运维列表接口单页最大条数。
 	maxStorageListPageSize = 500
+	// defaultTsmaStreamPageSize TSMA / 流式计算元数据列表默认分页大小。
+	defaultTsmaStreamPageSize = 10
 )
 
 // runningQueryCursor 当前正在执行的 SQL/操作列表 keyset 游标。

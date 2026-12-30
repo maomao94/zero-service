@@ -67,6 +67,12 @@ const (
 	IecScope_DeletePointSubtable_FullMethodName      = "/iecscope.IecScope/DeletePointSubtable"
 	IecScope_ClearPointSubtable_FullMethodName       = "/iecscope.IecScope/ClearPointSubtable"
 	IecScope_ClearStableData_FullMethodName          = "/iecscope.IecScope/ClearStableData"
+	IecScope_ListTsmas_FullMethodName                = "/iecscope.IecScope/ListTsmas"
+	IecScope_DropTsma_FullMethodName                 = "/iecscope.IecScope/DropTsma"
+	IecScope_ListStreams_FullMethodName              = "/iecscope.IecScope/ListStreams"
+	IecScope_StopStream_FullMethodName               = "/iecscope.IecScope/StopStream"
+	IecScope_StartStream_FullMethodName              = "/iecscope.IecScope/StartStream"
+	IecScope_DropStream_FullMethodName               = "/iecscope.IecScope/DropStream"
 	IecScope_SyncPointMappingTags_FullMethodName     = "/iecscope.IecScope/SyncPointMappingTags"
 	IecScope_DescribePointSubtable_FullMethodName    = "/iecscope.IecScope/DescribePointSubtable"
 )
@@ -210,6 +216,30 @@ type IecScopeClient interface {
 	// 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
 	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
 	ClearStableData(ctx context.Context, in *ClearStableDataReq, opts ...grpc.CallOption) (*ClearStableDataRes, error)
+	// 物化聚合（TSMA）列表：查询当前库 information_schema.ins_tsmas，
+	// 返回源表、目标超表、关联流、聚合窗口、函数列表与创建 SQL。
+	// 只读元数据，不扫描原始数据、不查询预聚合结果行。
+	ListTsmas(ctx context.Context, in *ListTsmasReq, opts ...grpc.CallOption) (*ListTsmasRes, error)
+	// 删除物化聚合（TSMA）：按 TSMA 名称执行 DROP TSMA，同时删除对应隐藏结果超表及预聚合结果。
+	// 存在基于当前 TSMA 的递归 TSMA 时需先删除子 TSMA；删除后历史结果不可恢复；
+	// 操作结果通过 gRPC 错误返回，成功无响应字段，仅限内部运维，禁止通过开放网关对外暴露。
+	DropTsma(ctx context.Context, in *DropTsmaReq, opts ...grpc.CallOption) (*DropTsmaRes, error)
+	// 流式计算列表：查询当前库 information_schema.ins_streams，
+	// 返回流状态、创建 SQL、实时延迟、近 1 分钟输入/输出行速率与历史进度。
+	// 只读元数据，不查询流输出数据。
+	ListStreams(ctx context.Context, in *ListStreamsReq, opts ...grpc.CallOption) (*ListStreamsRes, error)
+	// 停止流式计算：执行 STOP STREAM，保留流定义、进度与已写入结果；可再次启动继续消费。
+	// 操作结果通过 gRPC 错误返回，成功无响应字段；流不存在时按幂等成功返回。
+	// 仅限内部运维，禁止通过开放网关对外暴露。
+	StopStream(ctx context.Context, in *StopStreamReq, opts ...grpc.CallOption) (*StopStreamRes, error)
+	// 启动流式计算：执行 START STREAM，从保存的进度继续消费；
+	// 操作结果通过 gRPC 错误返回，成功无响应字段；流不存在时按幂等成功返回。
+	// 仅限内部运维，禁止通过开放网关对外暴露。
+	StartStream(ctx context.Context, in *StartStreamReq, opts ...grpc.CallOption) (*StartStreamRes, error)
+	// 删除流式计算：执行 DROP STREAM，仅删除流定义与处理任务，输出表及已写入历史保留。
+	// 删除后不能通过 START STREAM 恢复；流不存在时按幂等成功返回；
+	// 操作结果通过 gRPC 错误返回，成功无响应字段，仅限内部运维，禁止通过开放网关对外暴露。
+	DropStream(ctx context.Context, in *DropStreamReq, opts ...grpc.CallOption) (*DropStreamRes, error)
 	// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
 	// tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
 	// 供前端在点位映射手工变更成功后按用户确认调用。
@@ -707,6 +737,66 @@ func (c *iecScopeClient) ClearStableData(ctx context.Context, in *ClearStableDat
 	return out, nil
 }
 
+func (c *iecScopeClient) ListTsmas(ctx context.Context, in *ListTsmasReq, opts ...grpc.CallOption) (*ListTsmasRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListTsmasRes)
+	err := c.cc.Invoke(ctx, IecScope_ListTsmas_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) DropTsma(ctx context.Context, in *DropTsmaReq, opts ...grpc.CallOption) (*DropTsmaRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DropTsmaRes)
+	err := c.cc.Invoke(ctx, IecScope_DropTsma_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) ListStreams(ctx context.Context, in *ListStreamsReq, opts ...grpc.CallOption) (*ListStreamsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListStreamsRes)
+	err := c.cc.Invoke(ctx, IecScope_ListStreams_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) StopStream(ctx context.Context, in *StopStreamReq, opts ...grpc.CallOption) (*StopStreamRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StopStreamRes)
+	err := c.cc.Invoke(ctx, IecScope_StopStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) StartStream(ctx context.Context, in *StartStreamReq, opts ...grpc.CallOption) (*StartStreamRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(StartStreamRes)
+	err := c.cc.Invoke(ctx, IecScope_StartStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) DropStream(ctx context.Context, in *DropStreamReq, opts ...grpc.CallOption) (*DropStreamRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DropStreamRes)
+	err := c.cc.Invoke(ctx, IecScope_DropStream_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *iecScopeClient) SyncPointMappingTags(ctx context.Context, in *SyncPointMappingTagsReq, opts ...grpc.CallOption) (*SyncPointMappingTagsRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(SyncPointMappingTagsRes)
@@ -866,6 +956,30 @@ type IecScopeServer interface {
 	// 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
 	// 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
 	ClearStableData(context.Context, *ClearStableDataReq) (*ClearStableDataRes, error)
+	// 物化聚合（TSMA）列表：查询当前库 information_schema.ins_tsmas，
+	// 返回源表、目标超表、关联流、聚合窗口、函数列表与创建 SQL。
+	// 只读元数据，不扫描原始数据、不查询预聚合结果行。
+	ListTsmas(context.Context, *ListTsmasReq) (*ListTsmasRes, error)
+	// 删除物化聚合（TSMA）：按 TSMA 名称执行 DROP TSMA，同时删除对应隐藏结果超表及预聚合结果。
+	// 存在基于当前 TSMA 的递归 TSMA 时需先删除子 TSMA；删除后历史结果不可恢复；
+	// 操作结果通过 gRPC 错误返回，成功无响应字段，仅限内部运维，禁止通过开放网关对外暴露。
+	DropTsma(context.Context, *DropTsmaReq) (*DropTsmaRes, error)
+	// 流式计算列表：查询当前库 information_schema.ins_streams，
+	// 返回流状态、创建 SQL、实时延迟、近 1 分钟输入/输出行速率与历史进度。
+	// 只读元数据，不查询流输出数据。
+	ListStreams(context.Context, *ListStreamsReq) (*ListStreamsRes, error)
+	// 停止流式计算：执行 STOP STREAM，保留流定义、进度与已写入结果；可再次启动继续消费。
+	// 操作结果通过 gRPC 错误返回，成功无响应字段；流不存在时按幂等成功返回。
+	// 仅限内部运维，禁止通过开放网关对外暴露。
+	StopStream(context.Context, *StopStreamReq) (*StopStreamRes, error)
+	// 启动流式计算：执行 START STREAM，从保存的进度继续消费；
+	// 操作结果通过 gRPC 错误返回，成功无响应字段；流不存在时按幂等成功返回。
+	// 仅限内部运维，禁止通过开放网关对外暴露。
+	StartStream(context.Context, *StartStreamReq) (*StartStreamRes, error)
+	// 删除流式计算：执行 DROP STREAM，仅删除流定义与处理任务，输出表及已写入历史保留。
+	// 删除后不能通过 START STREAM 恢复；流不存在时按幂等成功返回；
+	// 操作结果通过 gRPC 错误返回，成功无响应字段，仅限内部运维，禁止通过开放网关对外暴露。
+	DropStream(context.Context, *DropStreamReq) (*DropStreamRes, error)
 	// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
 	// tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
 	// 供前端在点位映射手工变更成功后按用户确认调用。
@@ -1026,6 +1140,24 @@ func (UnimplementedIecScopeServer) ClearPointSubtable(context.Context, *ClearPoi
 }
 func (UnimplementedIecScopeServer) ClearStableData(context.Context, *ClearStableDataReq) (*ClearStableDataRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method ClearStableData not implemented")
+}
+func (UnimplementedIecScopeServer) ListTsmas(context.Context, *ListTsmasReq) (*ListTsmasRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListTsmas not implemented")
+}
+func (UnimplementedIecScopeServer) DropTsma(context.Context, *DropTsmaReq) (*DropTsmaRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method DropTsma not implemented")
+}
+func (UnimplementedIecScopeServer) ListStreams(context.Context, *ListStreamsReq) (*ListStreamsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListStreams not implemented")
+}
+func (UnimplementedIecScopeServer) StopStream(context.Context, *StopStreamReq) (*StopStreamRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method StopStream not implemented")
+}
+func (UnimplementedIecScopeServer) StartStream(context.Context, *StartStreamReq) (*StartStreamRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method StartStream not implemented")
+}
+func (UnimplementedIecScopeServer) DropStream(context.Context, *DropStreamReq) (*DropStreamRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method DropStream not implemented")
 }
 func (UnimplementedIecScopeServer) SyncPointMappingTags(context.Context, *SyncPointMappingTagsReq) (*SyncPointMappingTagsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method SyncPointMappingTags not implemented")
@@ -1918,6 +2050,114 @@ func _IecScope_ClearStableData_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _IecScope_ListTsmas_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListTsmasReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListTsmas(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListTsmas_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListTsmas(ctx, req.(*ListTsmasReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_DropTsma_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DropTsmaReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).DropTsma(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_DropTsma_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).DropTsma(ctx, req.(*DropTsmaReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListStreams_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListStreamsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListStreams(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListStreams_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListStreams(ctx, req.(*ListStreamsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_StopStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopStreamReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).StopStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_StopStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).StopStream(ctx, req.(*StopStreamReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_StartStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartStreamReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).StartStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_StartStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).StartStream(ctx, req.(*StartStreamReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_DropStream_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DropStreamReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).DropStream(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_DropStream_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).DropStream(ctx, req.(*DropStreamReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _IecScope_SyncPointMappingTags_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(SyncPointMappingTagsReq)
 	if err := dec(in); err != nil {
@@ -2152,6 +2392,30 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ClearStableData",
 			Handler:    _IecScope_ClearStableData_Handler,
+		},
+		{
+			MethodName: "ListTsmas",
+			Handler:    _IecScope_ListTsmas_Handler,
+		},
+		{
+			MethodName: "DropTsma",
+			Handler:    _IecScope_DropTsma_Handler,
+		},
+		{
+			MethodName: "ListStreams",
+			Handler:    _IecScope_ListStreams_Handler,
+		},
+		{
+			MethodName: "StopStream",
+			Handler:    _IecScope_StopStream_Handler,
+		},
+		{
+			MethodName: "StartStream",
+			Handler:    _IecScope_StartStream_Handler,
+		},
+		{
+			MethodName: "DropStream",
+			Handler:    _IecScope_DropStream_Handler,
 		},
 		{
 			MethodName: "SyncPointMappingTags",

@@ -311,6 +311,42 @@ func (s *IecScopeServer) ClearStableData(ctx context.Context, in *iecscope.Clear
 	return l.ClearStableData(in)
 }
 
+// 物化聚合（TSMA）列表：查询当前库 information_schema.ins_tsmas，
+func (s *IecScopeServer) ListTsmas(ctx context.Context, in *iecscope.ListTsmasReq) (*iecscope.ListTsmasRes, error) {
+	l := logic.NewListTsmasLogic(ctx, s.svcCtx)
+	return l.ListTsmas(in)
+}
+
+// 删除物化聚合（TSMA）：按 TSMA 名称执行 DROP TSMA，同时删除对应隐藏结果超表及预聚合结果。
+func (s *IecScopeServer) DropTsma(ctx context.Context, in *iecscope.DropTsmaReq) (*iecscope.DropTsmaRes, error) {
+	l := logic.NewDropTsmaLogic(ctx, s.svcCtx)
+	return l.DropTsma(in)
+}
+
+// 流式计算列表：查询当前库 information_schema.ins_streams，
+func (s *IecScopeServer) ListStreams(ctx context.Context, in *iecscope.ListStreamsReq) (*iecscope.ListStreamsRes, error) {
+	l := logic.NewListStreamsLogic(ctx, s.svcCtx)
+	return l.ListStreams(in)
+}
+
+// 停止流式计算：执行 STOP STREAM，保留流定义、进度与已写入结果；可再次启动继续消费。
+func (s *IecScopeServer) StopStream(ctx context.Context, in *iecscope.StopStreamReq) (*iecscope.StopStreamRes, error) {
+	l := logic.NewStopStreamLogic(ctx, s.svcCtx)
+	return l.StopStream(in)
+}
+
+// 启动流式计算：执行 START STREAM，从保存的进度继续消费；
+func (s *IecScopeServer) StartStream(ctx context.Context, in *iecscope.StartStreamReq) (*iecscope.StartStreamRes, error) {
+	l := logic.NewStartStreamLogic(ctx, s.svcCtx)
+	return l.StartStream(in)
+}
+
+// 删除流式计算：执行 DROP STREAM，仅删除流定义与处理任务，输出表及已写入历史保留。
+func (s *IecScopeServer) DropStream(ctx context.Context, in *iecscope.DropStreamReq) (*iecscope.DropStreamRes, error) {
+	l := logic.NewDropStreamLogic(ctx, s.svcCtx)
+	return l.DropStream(in)
+}
+
 // 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
 func (s *IecScopeServer) SyncPointMappingTags(ctx context.Context, in *iecscope.SyncPointMappingTagsReq) (*iecscope.SyncPointMappingTagsRes, error) {
 	l := logic.NewSyncPointMappingTagsLogic(ctx, s.svcCtx)
