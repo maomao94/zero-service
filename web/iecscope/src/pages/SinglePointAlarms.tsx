@@ -262,7 +262,7 @@ export function SinglePointAlarmsPage(props: Props) {
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>单点告警管理</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          查询单点告警事件超表，展示单点动作（1/合）与复归（0/分）事件，采用游标分页翻页。
+          查询单点原始记录中业务类型为 alarm 且传送原因为突发（cot=3）的告警事件，展示单点动作（1/合）与复归（0/分）事件，采用游标分页翻页。
         </p>
       </div>
 

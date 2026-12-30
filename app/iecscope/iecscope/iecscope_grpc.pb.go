@@ -132,9 +132,9 @@ type IecScopeClient interface {
 	QueryRecords(ctx context.Context, in *QueryRecordsReq, opts ...grpc.CallOption) (*QueryRecordsRes, error)
 	// 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
 	QueryChanges(ctx context.Context, in *QueryChangesReq, opts ...grpc.CallOption) (*QueryChangesRes, error)
-	// 单点告警事件查询：查询单点告警事件超表 iec_alarm_event_single_point，
-	// 仅覆盖单点遥信布尔告警（1 动作/0 复归），按 (ts, point_id) 复合游标分页，
-	// 支持范围过滤、时间范围、排序与告警值状态筛选。
+	// 单点告警事件查询：直接查询单点遥信原始超表 iec_single_point，
+	// 固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
+	// 按 (ts, point_id) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
 	QuerySinglePointAlarmEvents(ctx context.Context, in *QuerySinglePointAlarmEventsReq, opts ...grpc.CallOption) (*QuerySinglePointAlarmEventsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
@@ -886,9 +886,9 @@ type IecScopeServer interface {
 	QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error)
 	// 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
 	QueryChanges(context.Context, *QueryChangesReq) (*QueryChangesRes, error)
-	// 单点告警事件查询：查询单点告警事件超表 iec_alarm_event_single_point，
-	// 仅覆盖单点遥信布尔告警（1 动作/0 复归），按 (ts, point_id) 复合游标分页，
-	// 支持范围过滤、时间范围、排序与告警值状态筛选。
+	// 单点告警事件查询：直接查询单点遥信原始超表 iec_single_point，
+	// 固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
+	// 按 (ts, point_id) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
 	QuerySinglePointAlarmEvents(context.Context, *QuerySinglePointAlarmEventsReq) (*QuerySinglePointAlarmEventsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。

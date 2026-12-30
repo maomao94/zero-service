@@ -125,7 +125,7 @@ func (s *IecScopeServer) QueryChanges(ctx context.Context, in *iecscope.QueryCha
 	return l.QueryChanges(in)
 }
 
-// 单点告警事件查询：查询单点告警事件超表 iec_alarm_event_single_point，
+// 单点告警事件查询：直接查询单点遥信原始超表 iec_single_point，
 func (s *IecScopeServer) QuerySinglePointAlarmEvents(ctx context.Context, in *iecscope.QuerySinglePointAlarmEventsReq) (*iecscope.QuerySinglePointAlarmEventsRes, error) {
 	l := logic.NewQuerySinglePointAlarmEventsLogic(ctx, s.svcCtx)
 	return l.QuerySinglePointAlarmEvents(in)
