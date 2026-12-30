@@ -136,9 +136,9 @@ export function SinglePointAlarmsPage(props: Props) {
       title: '事件时间',
       dataIndex: 'ts',
       key: 'ts',
-      width: 210,
+      width: 240,
       fixed: 'left',
-      render: (value?: string) => value || '-',
+      render: (value?: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{value}</span> : '-',
     },
     {
       title: '消息ID',
