@@ -55,7 +55,8 @@ func NewServiceContext(c config.Config) *ServiceContext {
 
 	openApiCli := openapi.NewOpenApiRpcClient(zrpc.MustNewClient(c.OpenApiConf,
 		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-		zrpc.WithUnaryClientInterceptor(grpcx.AppIDMetadataInterceptor)).Conn())
+		zrpc.WithUnaryClientInterceptor(grpcx.AppIDMetadataInterceptor),
+		zrpc.WithDialOption(grpcx.MaxMessageDialOption())).Conn())
 
 	openAuth := middleware.NewOpenAuthMiddleware(credentialCache, c.SignKeyEncryptionKey, nonceRedis)
 	return &ServiceContext{

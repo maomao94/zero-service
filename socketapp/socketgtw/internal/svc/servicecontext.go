@@ -2,7 +2,6 @@ package svc
 
 import (
 	"context"
-	"math"
 	"zero-service/common/authctx"
 	"zero-service/common/grpcx"
 	"zero-service/common/socketiox"
@@ -15,7 +14,6 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/threading"
 	"github.com/zeromicro/go-zero/zrpc"
-	"google.golang.org/grpc"
 )
 
 type ServiceContext struct {
@@ -32,12 +30,7 @@ const defaultEmitConcurrency = 256
 func NewServiceContext(c config.Config) *ServiceContext {
 	streamEventCli := streamevent.NewStreamEventClient(zrpc.MustNewClient(c.StreamEventConf,
 		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-		// 添加最大消息配置
-		zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-			grpc.MaxCallSendMsgSize(math.MaxInt32), // 发送最大2GB
-			//grpc.MaxCallSendMsgSize(50 * 1024 * 1024),   // 发送最大50MB
-			//grpc.MaxCallRecvMsgSize(100 * 1024 * 1024),  // 接收最大100MB
-		)),
+		zrpc.WithDialOption(grpcx.MaxMessageDialOption()),
 	).Conn())
 	svcCtx := &ServiceContext{
 		Config:         c,

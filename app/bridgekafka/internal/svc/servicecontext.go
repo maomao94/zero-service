@@ -9,7 +9,6 @@ import (
 	"github.com/zeromicro/go-queue/kq"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/zrpc"
-	"google.golang.org/grpc"
 )
 
 type ServiceContext struct {
@@ -35,9 +34,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if len(c.StreamEventConf.Endpoints) > 0 || len(c.StreamEventConf.Target) > 0 {
 		streamEventCli = streamevent.NewStreamEventClient(zrpc.MustNewClient(c.StreamEventConf,
 			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-			zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-				grpc.MaxCallSendMsgSize(50*1024*1024),
-			)),
+			zrpc.WithDialOption(grpcx.MaxMessageDialOption()),
 		).Conn())
 	}
 

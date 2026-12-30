@@ -20,7 +20,6 @@ import (
 	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/core/threading"
 	"github.com/zeromicro/go-zero/zrpc"
-	"google.golang.org/grpc"
 )
 
 const dockOnlineTTL = 60 * time.Second
@@ -72,9 +71,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if len(c.SocketPushConf.Endpoints) > 0 || len(c.SocketPushConf.Target) > 0 {
 		pushCli = socketpush.NewSocketPushClient(zrpc.MustNewClient(c.SocketPushConf,
 			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-			zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-				grpc.MaxCallSendMsgSize(50*1024*1024),
-			)),
+			zrpc.WithDialOption(grpcx.MaxMessageDialOption()),
 		).Conn())
 	}
 

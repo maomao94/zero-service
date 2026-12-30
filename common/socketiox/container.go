@@ -15,7 +15,6 @@ import (
 	"github.com/zeromicro/go-zero/core/discov"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/zrpc"
-	"google.golang.org/grpc"
 )
 
 // SocketContainer 维护 socket 网关客户端集合，支持 direct / etcd / nacos 三种发现方式。
@@ -107,11 +106,7 @@ func newSocketClient(endpoint string, c zrpc.RpcClientConf) (socketClient, error
 	c.Endpoints = []string{endpoint}
 	cli, err := zrpc.NewClient(c,
 		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-		zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-			//grpc.MaxCallSendMsgSize(math.MaxInt32), // 发送最大2GB
-			grpc.MaxCallSendMsgSize(50*1024*1024), // 发送最大50MB
-			//grpc.MaxCallRecvMsgSize(100 * 1024 * 1024),  // 接收最大100MB
-		)),
+		zrpc.WithDialOption(grpcx.MaxMessageDialOption()),
 	)
 	if err != nil {
 		return socketClient{}, fmt.Errorf("create socket client %s: %w", endpoint, err)
