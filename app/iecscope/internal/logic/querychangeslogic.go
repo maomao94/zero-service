@@ -78,12 +78,16 @@ func (l *QueryChangesLogic) QueryChanges(in *iecscope.QueryChangesReq) (*iecscop
 	for _, row := range rows {
 		pointIDs = append(pointIDs, row.PointID)
 	}
-	pointNames := l.loadPointNames(pointIDs)
+	pointMeta := l.loadPointMeta(pointIDs)
 	devices := l.loadDevices(rows)
 
 	changes := make([]*iecscope.PointChange, 0, len(rows))
 	for _, row := range rows {
-		change := toPointChange(row, info, pointNames)
+		var mapping *model.IecDevicePointMapping
+		if meta, ok := pointMeta[row.PointID]; ok {
+			mapping = &meta
+		}
+		change := toPointChange(row, info, mapping)
 		key := model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}
 		if device, ok := devices[key]; ok {
 			change.DeviceName = device.DeviceName
@@ -112,8 +116,6 @@ func (l *QueryChangesLogic) queryChanges(info pointTypeInfo, filter scopeFilter,
 		goqu.C("tag_point_id").As("point_id"),
 		goqu.C("tag_station").As("station_id"),
 		goqu.C("tag_link_id").As("link_id"),
-		goqu.C("tag_coa").As("coa"),
-		goqu.C("tag_ioa").As("ioa"),
 		goqu.C("tag_device_id").As("device_id"),
 		goqu.C("tag_business_type").As("business_type"),
 		goqu.C(info.valueColumn).As("point_value"),
@@ -135,8 +137,6 @@ func (l *QueryChangesLogic) queryChanges(info pointTypeInfo, filter scopeFilter,
 			goqu.C("point_id"),
 			goqu.C("station_id"),
 			goqu.C("link_id"),
-			goqu.C("coa"),
-			goqu.C("ioa"),
 			goqu.C("device_id"),
 			goqu.C("business_type"),
 			goqu.C("point_value"),
@@ -193,14 +193,20 @@ func changeKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
 }
 
 // toPointChange 将查询行转换为变位记录。
-func toPointChange(row changeRow, info pointTypeInfo, pointNames map[string]string) *iecscope.PointChange {
+// mapping 为关系库映射行（含名称与 coa/ioa），为 nil 时从 point_id 解析地址。
+func toPointChange(row changeRow, info pointTypeInfo, mapping *model.IecDevicePointMapping) *iecscope.PointChange {
+	coa, ioa := resolvePointAddress(row.PointID, mapping)
+	pointName := ""
+	if mapping != nil {
+		pointName = mapping.PointName.String
+	}
 	return &iecscope.PointChange{
 		PointId:      row.PointID,
-		PointName:    pointNames[row.PointID],
+		PointName:    pointName,
 		StationId:    row.StationID,
 		LinkId:       row.LinkID,
-		Coa:          valueUint32(row.Coa),
-		Ioa:          valueUint32(row.Ioa),
+		Coa:          coa,
+		Ioa:          ioa,
 		DeviceId:     row.DeviceID,
 		BusinessType: row.BusinessType,
 		Ts:           formatMicroTime(row.Ts),
@@ -211,17 +217,17 @@ func toPointChange(row changeRow, info pointTypeInfo, pointNames map[string]stri
 	}
 }
 
-// loadPointNames 按点位 ID 批量回填名称，失败只记录日志、不阻断查询。
-func (l *QueryChangesLogic) loadPointNames(pointIDs []string) map[string]string {
+// loadPointMeta 按点位 ID 批量回填名称与 coa/ioa（关系库为准），失败只记录日志、不阻断查询。
+func (l *QueryChangesLogic) loadPointMeta(pointIDs []string) map[string]model.IecDevicePointMapping {
 	if len(pointIDs) == 0 {
 		return nil
 	}
-	names, err := l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
+	mappings, err := l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
 	if err != nil {
-		logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", err)
+		logx.WithContext(l.ctx).Errorf("load point meta failed | 查询点位元数据失败, error: %v", err)
 		return nil
 	}
-	return names
+	return mappings
 }
 
 // loadDevices 按本次结果涉及 (station, deviceId) 回填设备名称，失败不阻断查询。

@@ -163,6 +163,7 @@ import { PointSubtableModal } from '@/components'
 **特性：**
 - 调用 `iecscope.describePointSubtable`，按点位类型推导所属超表并读取 TDengine 子表存在性、标签当前值与 CREATE TABLE DDL
 - 将 `tag_device_id` / `tag_business_type` 与关系库当前映射值对比，区分「已同步 / 未同步」
+- 展示关系库 COA/IOA 与点位 ID 解析值，不一致时以橙色标记与告警条提示（点位管理列表、绑定列表、点位详情同步复用该标记）
 - 子表尚未落库时提示首次写入会自动建表
 
 ---

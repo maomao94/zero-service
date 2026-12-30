@@ -8,7 +8,7 @@ import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/fo
 import { syncPointMappingTags } from '../lib/pointTagSync'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, PointAddressCheckTag, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -428,7 +428,15 @@ export function PointsPage(props: Props) {
       width: 260,
       fixed: 'left',
       ellipsis: true,
-      render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
+      render: (value?: string, record?: PointMappingItem) =>
+        value ? (
+          <Space size={4} style={{ maxWidth: '100%' }}>
+            <PointAddressCheckTag pointId={value} coa={record?.coa} ioa={record?.ioa} />
+            <CopyableText text={value} label="点位ID" />
+          </Space>
+        ) : (
+          '-'
+        ),
     },
     {
       title: '点位名称',

@@ -121,7 +121,7 @@ ORDER BY active_point_count DESC;
 
 -- 2.1 每个点位的数据条数（单张超表，结果行数 = 点位数；不要用 LIMIT 截断，见 2.5）
 SELECT TBNAME AS table_name,
-       tag_station, tag_link_id, tag_coa, tag_ioa, tag_point_id,
+       tag_station, tag_link_id, tag_point_id,
        COUNT(*)  AS data_cnt,
        FIRST(ts) AS first_ts,
        LAST(ts)  AS last_ts
@@ -161,7 +161,7 @@ GROUP BY tag_station
 ORDER BY type_name, data_cnt DESC;
 
 -- 2.5 数据量 TopN 点位（必须带 ORDER BY，LIMIT 才是全局的）
-SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_ioa, tag_point_id,
+SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_point_id,
        COUNT(*) AS data_cnt
 FROM iec104.iec_measured_value_float
 GROUP BY TBNAME
@@ -185,7 +185,7 @@ INTERVAL(1h);
 -- ---------------------------------------------------------------------------
 
 -- 3.1 超过 N 分钟没有新数据的点位（以短浮点表为例）
-SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_ioa, tag_point_id,
+SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_point_id,
        LAST_ROW(ts) AS last_ts
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'

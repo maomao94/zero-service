@@ -71,8 +71,8 @@ func TestSchemasMatchDDL(t *testing.T) {
 		if schema.Columns[0].Name != "ts" {
 			t.Fatalf("%s: first column must be ts, got %q", schema.Stable, schema.Columns[0].Name)
 		}
-		if len(schema.Tags) != 7 {
-			t.Fatalf("%s: got %d tags, want 7", schema.Stable, len(schema.Tags))
+		if len(schema.Tags) != 5 {
+			t.Fatalf("%s: got %d tags, want 5", schema.Stable, len(schema.Tags))
 		}
 	}
 
@@ -121,12 +121,12 @@ func TestFromMsgBodyTags(t *testing.T) {
 	if !ok {
 		t.Fatal("expected point")
 	}
-	if len(point.Tags) != 7 {
-		t.Fatalf("got %d tags, want 7", len(point.Tags))
+	if len(point.Tags) != 5 {
+		t.Fatalf("got %d tags, want 5", len(point.Tags))
 	}
 	// COT 现在是数据列，不再是 tag，检查 device/business_type tags
-	if point.Tags[5] != "device-1" || point.Tags[6] != "telemetry" {
-		t.Fatalf("unexpected device tags: %#v", point.Tags[5:])
+	if point.Tags[3] != "device-1" || point.Tags[4] != "telemetry" {
+		t.Fatalf("unexpected device tags: %#v", point.Tags[3:])
 	}
 
 	m.Pm = nil
@@ -134,8 +134,8 @@ func TestFromMsgBodyTags(t *testing.T) {
 	if !ok {
 		t.Fatal("expected point without mapping")
 	}
-	if point.Tags[5] != util.Unassigned || point.Tags[6] != util.Unassigned {
-		t.Fatalf("unmapped tags should be %q, got %#v", util.Unassigned, point.Tags[5:])
+	if point.Tags[3] != util.Unassigned || point.Tags[4] != util.Unassigned {
+		t.Fatalf("unmapped tags should be %q, got %#v", util.Unassigned, point.Tags[3:])
 	}
 }
 
@@ -444,8 +444,8 @@ func TestFromMsgBodyInvalidDeviceIDFallsBackUnassigned(t *testing.T) {
 	if !ok {
 		t.Fatal("expected point")
 	}
-	if point.Tags[5] != util.Unassigned {
-		t.Fatalf("device tag = %q, want %q", point.Tags[5], util.Unassigned)
+	if point.Tags[3] != util.Unassigned {
+		t.Fatalf("device tag = %q, want %q", point.Tags[3], util.Unassigned)
 	}
 }
 

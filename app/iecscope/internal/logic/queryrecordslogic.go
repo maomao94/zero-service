@@ -143,15 +143,15 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 
 	var (
-		rows       []pointRecordRow
-		scanErr    error
-		pointNames map[string]string
+		rows      []pointRecordRow
+		scanErr   error
+		pointMeta map[string]model.IecDevicePointMapping
 	)
 	if len(pointIDs) > 0 {
-		// 已知点位集合时可与扫描并发回填名称，减少一次串行往返。
+		// 已知点位集合时可与扫描并发回填关系库元数据，减少一次串行往返。
 		mr.FinishVoid(
 			func() { scanErr = l.svcCtx.DB.ScanStructs(l.ctx, query, &rows) },
-			func() { pointNames = l.loadPointNames(pointIDs) },
+			func() { pointMeta = l.loadPointMeta(pointIDs) },
 		)
 	} else {
 		scanErr = l.svcCtx.DB.ScanStructs(l.ctx, query, &rows)
@@ -165,12 +165,16 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 		for _, row := range rows {
 			pointIDs = append(pointIDs, row.PointID)
 		}
-		pointNames = l.loadPointNames(pointIDs)
+		pointMeta = l.loadPointMeta(pointIDs)
 	}
 
 	records := make([]*iecscope.PointRecord, 0, len(rows))
 	for _, row := range rows {
-		records = append(records, toPointRecord(row, info))
+		var mapping *model.IecDevicePointMapping
+		if meta, ok := pointMeta[row.PointID]; ok {
+			mapping = &meta
+		}
+		records = append(records, toPointRecord(row, info, mapping))
 	}
 	if len(records) > 0 {
 		deviceKeys := make([]model.DeviceKey, 0, len(records))
@@ -183,7 +187,9 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 			logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
 		}
 		for _, record := range records {
-			record.PointName = pointNames[record.GetPointId()]
+			if mapping, ok := pointMeta[record.GetPointId()]; ok {
+				record.PointName = mapping.PointName.String
+			}
 			key := model.DeviceKey{Station: record.GetStationId(), DeviceId: record.GetDeviceId()}
 			if device, ok := devices[key]; ok {
 				record.DeviceName = device.DeviceName
@@ -204,14 +210,14 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}, nil
 }
 
-// loadPointNames 按点位 ID 回填名称，失败只记日志、不阻断查询。
-func (l *QueryRecordsLogic) loadPointNames(pointIDs []string) map[string]string {
-	names, err := l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
+// loadPointMeta 按点位 ID 回填名称与 coa/ioa（关系库为准），失败只记日志、不阻断查询。
+func (l *QueryRecordsLogic) loadPointMeta(pointIDs []string) map[string]model.IecDevicePointMapping {
+	mappings, err := l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
 	if err != nil {
-		logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", err)
+		logx.WithContext(l.ctx).Errorf("load point meta failed | 查询点位元数据失败, error: %v", err)
 		return nil
 	}
-	return names
+	return mappings
 }
 
 // normalizeRecordPointIDs 校验并去重点位集合。

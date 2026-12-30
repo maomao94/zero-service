@@ -100,13 +100,11 @@ var (
 	}
 	// 标签列：点位维度 + 设备/业务维度，所有超表一致。
 	// tag_station 是业务站点分组；tag_link_id 是链路技术标识（由 link_key 派生）；
-	// tag_point_id 是 <linkId>_<coa>_<ioa> 的明文点位标识；
+	// tag_point_id 是 <linkId>_<coa>_<ioa> 的明文点位标识，coa/ioa 由该标识解析，不单独建 tag；
 	// tag_device_id / tag_business_type 未匹配时统一写 __unassigned__。
 	stableTags = []tsdbx.Column{
 		{Name: "tag_station", Kind: tsdbx.KindString, Comment: "业务站点标识，来自 IecServerConfig[].Station"},
 		{Name: "tag_link_id", Kind: tsdbx.KindString, Comment: "链路技术标识，由 link_key 派生：h + base36(link_key)"},
-		{Name: "tag_coa", Kind: tsdbx.KindInt, Comment: "104 公共地址"},
-		{Name: "tag_ioa", Kind: tsdbx.KindInt, Comment: "104 信息对象地址"},
 		{Name: "tag_point_id", Kind: tsdbx.KindString, Comment: "点位全局唯一标识：<linkId>_<coa>_<ioa>"},
 		{Name: "tag_device_id", Kind: tsdbx.KindString, Comment: "业务设备标识，未匹配写 __unassigned__"},
 		{Name: "tag_business_type", Kind: tsdbx.KindString, Comment: "业务类型编码，未匹配写 __unassigned__"},
@@ -487,7 +485,7 @@ func fromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, error) {
 	return tsdbx.Point{
 		Stable: spec.stable,
 		Table:  table,
-		Tags:   []any{station, linkID, m.Coa, ioa, pointID, resolveDeviceID(m), resolveBusinessType(m)},
+		Tags:   []any{station, linkID, pointID, resolveDeviceID(m), resolveBusinessType(m)},
 		Values: values,
 	}, nil
 }

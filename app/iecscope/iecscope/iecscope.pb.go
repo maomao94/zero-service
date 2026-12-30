@@ -280,9 +280,9 @@ type PointRecord struct {
 	LinkId string `protobuf:"bytes,5,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	// 业务设备标识，来自时序库 tag_device_id；未配置时为空。
 	DeviceId string `protobuf:"bytes,6,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	// 104 公共地址，来自时序库 tag_coa。
+	// 104 公共地址，以关系库映射行 coa 为准；映射缺失时由时序库 tag_point_id 解析。
 	Coa uint32 `protobuf:"varint,7,opt,name=coa,proto3" json:"coa,omitempty"`
-	// 104 信息对象地址，来自时序库 tag_ioa。
+	// 104 信息对象地址，以关系库映射行 ioa 为准；映射缺失时由时序库 tag_point_id 解析。
 	Ioa uint32 `protobuf:"varint,8,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 传送原因 (Cause of Transmission)，来自时序库 cot 列，取值 1~47。
 	Cot int32 `protobuf:"varint,9,opt,name=cot,proto3" json:"cot,omitempty"`
@@ -4899,9 +4899,9 @@ type PointChange struct {
 	StationId string `protobuf:"bytes,3,opt,name=station_id,json=stationId,proto3" json:"station_id,omitempty"`
 	// 采集链路技术标识。
 	LinkId string `protobuf:"bytes,4,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
-	// 104 公共地址。
+	// 104 公共地址，以关系库映射行 coa 为准；映射缺失时由 point_id 解析。
 	Coa uint32 `protobuf:"varint,5,opt,name=coa,proto3" json:"coa,omitempty"`
-	// 104 信息对象地址。
+	// 104 信息对象地址，以关系库映射行 ioa 为准；映射缺失时由 point_id 解析。
 	Ioa uint32 `protobuf:"varint,6,opt,name=ioa,proto3" json:"ioa,omitempty"`
 	// 业务设备标识。
 	DeviceId string `protobuf:"bytes,7,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`

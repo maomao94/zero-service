@@ -234,13 +234,12 @@ const (
 	pointIDsQueryWorkers = 4
 )
 
-// FindPointNamesByPointIDs 按点位 ID 批量查询点位名称，返回 point_id → point_name。
+// FindPointMappingsByPointIDs 按点位 ID 批量查询映射，返回 point_id → 映射模型。
 //
-// 点位名称只存关系库映射表；空 ID 与重复 ID 会先被过滤，未配置名称的点位
-// 不出现在结果中，调用方按空字符串处理即可。点位 ID 较多时用 go-zero stream
-// 按块并行查询，块间结果合并后一次返回。
-func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, pointIDs []string) (map[string]string, error) {
-	out := make(map[string]string, len(pointIDs))
+// 空 ID 与重复 ID 会先被过滤，未命中的点位不出现在结果中，调用方按零值处理即可。
+// 点位 ID 较多时用 go-zero stream 按块并行查询，块间结果合并后一次返回。
+func (s *DevicePointMappingStore) FindPointMappingsByPointIDs(ctx context.Context, pointIDs []string) (map[string]IecDevicePointMapping, error) {
+	out := make(map[string]IecDevicePointMapping, len(pointIDs))
 	if len(pointIDs) == 0 {
 		return out, nil
 	}
@@ -262,11 +261,11 @@ func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, 
 	}
 
 	if len(ids) <= pointIDsQueryChunk {
-		rows, err := s.findPointNamesByPointIDs(ctx, ids)
+		rows, err := s.findPointMappingsByPointIDs(ctx, ids)
 		if err != nil {
 			return nil, err
 		}
-		mergePointNames(out, rows)
+		mergePointMappings(out, rows)
 		return out, nil
 	}
 
@@ -281,7 +280,7 @@ func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, 
 		firstErr error
 	)
 	fx.Just(chunks...).Parallel(func(item any) {
-		rows, err := s.findPointNamesByPointIDs(ctx, item.([]string))
+		rows, err := s.findPointMappingsByPointIDs(ctx, item.([]string))
 		mu.Lock()
 		defer mu.Unlock()
 		if err != nil {
@@ -290,7 +289,7 @@ func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, 
 			}
 			return
 		}
-		mergePointNames(out, rows)
+		mergePointMappings(out, rows)
 	}, fx.WithWorkers(pointIDsQueryWorkers))
 	if firstErr != nil {
 		return nil, firstErr
@@ -298,23 +297,20 @@ func (s *DevicePointMappingStore) FindPointNamesByPointIDs(ctx context.Context, 
 	return out, nil
 }
 
-// findPointNamesByPointIDs 查询单块点位名称。
-func (s *DevicePointMappingStore) findPointNamesByPointIDs(ctx context.Context, ids []string) ([]IecDevicePointMapping, error) {
+// findPointMappingsByPointIDs 查询单块点位映射。
+func (s *DevicePointMappingStore) findPointMappingsByPointIDs(ctx context.Context, ids []string) ([]IecDevicePointMapping, error) {
 	var rows []IecDevicePointMapping
-	if err := s.db.WithContext(ctx).
-		Select("point_id", "point_name").
-		Where("point_id IN ?", ids).
-		Find(&rows).Error; err != nil {
+	if err := s.db.WithContext(ctx).Where("point_id IN ?", ids).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	return rows, nil
 }
 
-// mergePointNames 把批量查询结果合入 point_id → point_name，忽略无 point_id 的行。
-func mergePointNames(dst map[string]string, rows []IecDevicePointMapping) {
+// mergePointMappings 把批量查询结果合入 point_id → 映射模型，忽略无 point_id 的行。
+func mergePointMappings(dst map[string]IecDevicePointMapping, rows []IecDevicePointMapping) {
 	for i := range rows {
 		if rows[i].PointId != "" {
-			dst[rows[i].PointId] = rows[i].PointName.String
+			dst[rows[i].PointId] = rows[i]
 		}
 	}
 }

@@ -23,16 +23,17 @@
 -- 1. 点位定位
 -- ---------------------------------------------------------------------------
 
--- 1.1 按站点 + ioa 定位子表名与全局 point_id（先定位再查历史/最新）
+-- 1.1 按站点定位子表名与全局 point_id（先定位再查历史/最新）
+--     coa/ioa 不再作为独立 tag 落库，可由 tag_point_id（<linkId>_<coa>_<ioa>）解析；
+--     如需按 coa/ioa 反查，先在关系库 iec_device_point_mapping 定位 point_id。
 SELECT DISTINCT TBNAME AS table_name,
-       tag_station, tag_link_id, tag_coa, tag_ioa, tag_point_id
+       tag_station, tag_link_id, tag_point_id
 FROM iec104.iec_measured_value_float
-WHERE tag_station = '<station>'
-  AND tag_ioa = <ioa>;
+WHERE tag_station = '<station>';
 
 -- 1.2 只知道 point_id 时，按超表逐个反查（没有跨超表统一视图，按点位类型选一张表）
 SELECT DISTINCT TBNAME AS table_name,
-       tag_station, tag_link_id, tag_coa, tag_ioa, tag_point_id
+       tag_station, tag_link_id, tag_point_id
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>';
 
@@ -49,12 +50,13 @@ WHERE tag_point_id = '<point_id>'
 ORDER BY ts ASC
 LIMIT 1000;
 
--- 2.2 不知道 point_id 时，用 站点 + coa + ioa 查询（相对时间）
+-- 2.2 按 coa + ioa 查询：先在关系库点表定位 point_id
+--     SELECT point_id FROM iec_device_point_mapping
+--     WHERE link_id = '<link_id>' AND coa = <coa> AND ioa = <ioa>;
+--     再用 point_id 查时序库（相对时间）
 SELECT ts, ioa_value, qds, nt, iv
 FROM iec104.iec_measured_value_float
-WHERE tag_station = '<station>'
-  AND tag_coa = <coa>
-  AND tag_ioa = <ioa>
+WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
 ORDER BY ts DESC
 LIMIT 200;
@@ -127,18 +129,18 @@ SELECT LAST_ROW(ts)        AS last_ts,
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>';
 
--- 3.3 一组点位的最新数据（同类型，按 ioa 列举）
-SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id, tag_coa, tag_ioa,
+-- 3.3 一组点位的最新数据（同类型，按 point_id 列举）
+SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
-  AND tag_ioa IN (<ioa1>, <ioa2>, <ioa3>)
+  AND tag_point_id IN ('<point_id1>', '<point_id2>', '<point_id3>')
 PARTITION BY TBNAME
 ORDER BY last_ts DESC;
 
 -- 3.4 某个站点下所有点位的最新数据（按点位最新时间倒序）
-SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id, tag_coa, tag_ioa,
+SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
 FROM iec104.iec_measured_value_float
@@ -147,7 +149,7 @@ PARTITION BY TBNAME
 ORDER BY last_ts DESC;
 
 -- 3.5 某种类型全部点位的最新数据（结果行数 = 点位数，慎用于大表）
-SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id, tag_coa, tag_ioa,
+SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
 FROM iec104.iec_measured_value_float
@@ -157,27 +159,27 @@ ORDER BY last_ts DESC;
 -- 3.6 跨类型一组点位的最新数据：统一列用 CAST 成 VARCHAR，并补中文类型名
 --     各分支的 WHERE 按实际点位替换；值列不同（counter_reading / event / oci / scd）。
 SELECT '单点信息' AS type_name, TBNAME AS table_name,
-       tag_point_id, tag_station, tag_coa, tag_ioa,
+       tag_point_id, tag_station,
        LAST_ROW(ts) AS last_ts,
        CAST(LAST_ROW(ioa_value) AS VARCHAR(64)) AS last_value
 FROM iec104.iec_single_point
-WHERE tag_station = '<station>' AND tag_ioa IN (<ioa1>, <ioa2>)
+WHERE tag_station = '<station>' AND tag_point_id IN ('<point_id1>', '<point_id2>')
 PARTITION BY TBNAME
 UNION ALL
 SELECT '短浮点遥测值', TBNAME,
-       tag_point_id, tag_station, tag_coa, tag_ioa,
+       tag_point_id, tag_station,
        LAST_ROW(ts),
        CAST(LAST_ROW(ioa_value) AS VARCHAR(64))
 FROM iec104.iec_measured_value_float
-WHERE tag_station = '<station>' AND tag_ioa IN (<ioa3>, <ioa4>)
+WHERE tag_station = '<station>' AND tag_point_id IN ('<point_id3>', '<point_id4>')
 PARTITION BY TBNAME
 UNION ALL
 SELECT '累计量', TBNAME,
-       tag_point_id, tag_station, tag_coa, tag_ioa,
+       tag_point_id, tag_station,
        LAST_ROW(ts),
        CAST(LAST_ROW(counter_reading) AS VARCHAR(64))
 FROM iec104.iec_integrated_totals
-WHERE tag_station = '<station>' AND tag_ioa IN (<ioa5>)
+WHERE tag_station = '<station>' AND tag_point_id IN ('<point_id5>')
 PARTITION BY TBNAME
 ORDER BY last_ts DESC;
 
@@ -221,8 +223,6 @@ SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        _wstart AS ts,
@@ -326,8 +326,6 @@ SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
        tag_station AS station_id,
        tag_link_id AS link_id,
-       tag_coa AS coa,
-       tag_ioa AS ioa,
        tag_device_id AS device_id,
        tag_business_type AS business_type,
        LAST_ROW(ts)          AS last_ts,
@@ -357,8 +355,6 @@ SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        _wstart AS ts,

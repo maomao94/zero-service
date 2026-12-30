@@ -25,10 +25,6 @@ type changeRow struct {
 	StationID string `db:"station_id"`
 	// LinkID 采集链路标识。
 	LinkID string `db:"link_id"`
-	// Coa 104 公共地址。
-	Coa any `db:"coa"`
-	// Ioa 104 信息对象地址。
-	Ioa any `db:"ioa"`
 	// DeviceID 业务设备标识。
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码。
@@ -52,10 +48,6 @@ type pointRecordRow struct {
 	StationID string `db:"station_id"`
 	// LinkID 采集链路标识。
 	LinkID string `db:"link_id"`
-	// Coa 104 公共地址。
-	Coa any `db:"coa"`
-	// Ioa 104 信息对象地址。
-	Ioa any `db:"ioa"`
 	// DeviceID 业务设备标识，未配置时为 __unassigned__。
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
@@ -192,10 +184,6 @@ type statRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
-	// Coa 104 公共地址。
-	Coa any `db:"coa"`
-	// Ioa 104 信息对象地址。
-	Ioa any `db:"ioa"`
 
 	// PointCount 点位数。
 	PointCount any `db:"point_count"`

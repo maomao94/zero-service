@@ -861,7 +861,7 @@ func TestListLinkEndpointsReadsIecLink(t *testing.T) {
 	}
 }
 
-func TestFindPointNamesByPointIDsChunks(t *testing.T) {
+func TestFindPointMappingsByPointIDsChunks(t *testing.T) {
 	store := newPointMappingTestStore(t)
 	ctx := context.Background()
 
@@ -891,20 +891,20 @@ func TestFindPointNamesByPointIDsChunks(t *testing.T) {
 	}
 
 	// 空 ID 与重复 ID 会被过滤，不影响查全。
-	got, err := store.FindPointNamesByPointIDs(ctx, append([]string{"", ids[0]}, ids...))
+	got, err := store.FindPointMappingsByPointIDs(ctx, append([]string{"", ids[0]}, ids...))
 	if err != nil {
-		t.Fatalf("FindPointNamesByPointIDs error = %v", err)
+		t.Fatalf("FindPointMappingsByPointIDs error = %v", err)
 	}
 	if len(got) != total {
-		t.Fatalf("FindPointNamesByPointIDs size = %d, want %d", len(got), total)
+		t.Fatalf("FindPointMappingsByPointIDs size = %d, want %d", len(got), total)
 	}
 	for i, pointID := range ids {
-		name, ok := got[pointID]
+		mapping, ok := got[pointID]
 		if !ok {
 			t.Fatalf("point_id %s 未命中", pointID)
 		}
-		if name != fmt.Sprintf("点位%d", i+1) {
-			t.Fatalf("point_name = %q, want 点位%d", name, i+1)
+		if mapping.PointName.String != fmt.Sprintf("点位%d", i+1) || mapping.Coa != 1 || mapping.Ioa != i+1 {
+			t.Fatalf("mapping = %+v, want name=点位%d coa=1 ioa=%d", mapping, i+1, i+1)
 		}
 	}
 }

@@ -121,14 +121,14 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	}
 	// 点位名称与设备名称互不依赖，并发查询关系库。
 	var (
-		pointNames   map[string]string
+		pointMetas   map[string]model.IecDevicePointMapping
 		pointNameErr error
 		devices      map[model.DeviceKey]model.IecDevice
 		deviceErr    error
 	)
 	mr.FinishVoid(
 		func() {
-			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
+			pointMetas, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
 			if pointNameErr != nil {
 				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
 			}
@@ -145,7 +145,7 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 			g.deviceName = devices[model.DeviceKey{Station: g.stationID, DeviceId: g.deviceID}].DeviceName
 		}
 		if g.pointID != "" {
-			g.pointName = pointNames[g.pointID]
+			g.pointName = pointMetas[g.pointID].PointName.String
 		}
 		groups[key] = g
 	}
@@ -157,7 +157,7 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	// 点位也会出现在结果里（每桶 count=0）。这些点位仍能查到映射记录，名称照常回填。
 	for i := range fillGroups {
 		if fillGroups[i].pointName == "" && fillGroups[i].pointID != "" {
-			fillGroups[i].pointName = pointNames[fillGroups[i].pointID]
+			fillGroups[i].pointName = pointMetas[fillGroups[i].pointID].PointName.String
 		}
 	}
 	// 3) 按构造序生成：外层时间桶升序，内层分组按组键升序，与旧排序键

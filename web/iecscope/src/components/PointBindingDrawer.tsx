@@ -22,6 +22,7 @@ import { LinkSelect } from './LinkSelect'
 import { PointBindModal } from './PointBindModal'
 import { PointMappingDetailModal } from './PointMappingDetailModal'
 import { PointSubtableModal } from './PointSubtableModal'
+import { PointAddressCheckTag } from './PointAddressCheckTag'
 
 interface Props {
   settings: Settings
@@ -224,11 +225,14 @@ export function PointBindingDrawer(props: Props) {
       dataIndex: 'pointId',
       key: 'pointId',
       width: 220,
-      render: (text?: string) =>
+      render: (text?: string, record?: PointMappingItem) =>
         text ? (
-          <EllipsisText text={text} label="点位ID">
-            <code style={{ color: 'var(--accent)' }}>{text}</code>
-          </EllipsisText>
+          <Space size={4} style={{ maxWidth: '100%' }}>
+            <PointAddressCheckTag pointId={text} coa={record?.coa} ioa={record?.ioa} />
+            <EllipsisText text={text} label="点位ID">
+              <code style={{ color: 'var(--accent)' }}>{text}</code>
+            </EllipsisText>
+          </Space>
         ) : (
           '-'
         ),

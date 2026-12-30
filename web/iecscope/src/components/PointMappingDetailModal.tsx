@@ -1,5 +1,7 @@
-import { Descriptions, Modal } from 'antd'
+import { Alert, Descriptions, Modal, Space } from 'antd'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
+import { checkPointAddress, pointAddressDescription } from '../lib/pointAddress'
+import { PointAddressCheckTag } from './PointAddressCheckTag'
 import { pointTypeLabel } from '../types'
 import type { PointMappingItem } from '../types'
 
@@ -17,6 +19,7 @@ export function PointMappingDetailModal(props: Props) {
     if (code === UNASSIGNED_CODE) return '未分配'
     return businessTypeLabel ? businessTypeLabel(code) : code
   }
+  const addressCheck = record ? checkPointAddress(record.pointId, record.coa, record.ioa) : null
 
   return (
     <Modal
@@ -27,12 +30,31 @@ export function PointMappingDetailModal(props: Props) {
       width={760}
     >
       {record && (
-        <Descriptions
-          bordered
-          size="small"
-          column={2}
-          items={[
-            { key: 'pointId', label: '点位ID', children: <code>{record.pointId || '-'}</code>, span: 2 },
+        <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          {addressCheck && (addressCheck.mismatch || addressCheck.invalidFormat) && (
+            <Alert
+              type="warning"
+              showIcon
+              message={addressCheck.invalidFormat ? '点位ID格式异常' : '关系库 COA/IOA 与点位ID 不一致'}
+              description={pointAddressDescription(addressCheck)}
+            />
+          )}
+          <Descriptions
+            bordered
+            size="small"
+            column={2}
+            items={[
+            {
+              key: 'pointId',
+              label: '点位ID',
+              span: 2,
+              children: (
+                <Space size={4}>
+                  <code>{record.pointId || '-'}</code>
+                  <PointAddressCheckTag pointId={record.pointId} coa={record.coa} ioa={record.ioa} />
+                </Space>
+              ),
+            },
             { key: 'pointName', label: '点位名称', children: record.pointName || '-', span: 2 },
             { key: 'stationId', label: '场站', children: record.stationId || '-' },
             { key: 'linkKey', label: '链路业务键', children: <code>{record.linkKey || '-'}</code> },
@@ -61,8 +83,9 @@ export function PointMappingDetailModal(props: Props) {
             { key: 'ext5', label: '扩展字段5', children: record.ext5 || '-' },
             { key: 'createTime', label: '创建时间', children: formatDisplayTime(record.createTime) },
             { key: 'updateTime', label: '更新时间', children: formatDisplayTime(record.updateTime) },
-          ]}
-        />
+            ]}
+          />
+        </Space>
       )}
     </Modal>
   )

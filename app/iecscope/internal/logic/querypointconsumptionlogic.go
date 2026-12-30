@@ -84,7 +84,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 	var (
 		rows         []statRow
 		rowsErr      error
-		pointNames   map[string]string
+		pointMetas   map[string]model.IecDevicePointMapping
 		pointNameErr error
 	)
 	mr.FinishVoid(
@@ -92,7 +92,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 			rows, rowsErr = l.collect(info, filter, start, end, interval, pageSize, offset)
 		},
 		func() {
-			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, filter.pointIDs)
+			pointMetas, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, filter.pointIDs)
 			if pointNameErr != nil {
 				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
 			}
@@ -135,7 +135,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 			DeviceId:     row.DeviceID,
 			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
 			BusinessType: row.BusinessType,
-			PointName:    pointNames[row.PointID],
+			PointName:    pointMetas[row.PointID].PointName.String,
 		})
 	}
 	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)

@@ -89,9 +89,13 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows); err != nil {
 		return nil, dbError(err)
 	}
+	mappingByID := make(map[string]*model.IecDevicePointMapping, len(mappingRows))
+	for i := range mappingRows {
+		mappingByID[mappingRows[i].PointId] = &mappingRows[i]
+	}
 	records := make(map[string]*iecscope.PointRecord, len(rows))
 	for _, row := range rows {
-		records[row.PointID] = toPointRecord(row, info)
+		records[row.PointID] = toPointRecord(row, info, mappingByID[row.PointID])
 	}
 
 	items := make([]*iecscope.LatestItem, 0, len(points))

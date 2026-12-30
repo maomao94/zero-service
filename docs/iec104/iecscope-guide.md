@@ -80,6 +80,7 @@
 数据来源与派生口径：
 
 - **原始字段**（`ioa`、`value`、`qds`/`qdp`、品质位、`msec`、时标等）直接取自时序库落库列；
+- **地址字段 `coa` / `ioa` 以关系库映射行为准**（`QueryRecords` / `QueryChanges` / `QueryLatest` 按 `point_id` 批量回填）；映射缺失时回退解析 `point_id`（`<linkId>_<coa>_<ioa>`），时序库不再单独落 `tag_coa` / `tag_ioa`；
 - **设备名称**（`device_name`）不落时序库，按 `(station, device_id)` 从关系库 `iec_device` 批量回填；
 - **点位名称**（`point_name`）不落时序库，按 `point_id` 从关系库映射表 `iec_device_point_mapping` 批量回填；未配置时为空字符串；
 - **纯展示派生字段**（`qdsDesc`、`qdpDesc`、`nva`）不落时序库，从 `body_raw` 解析取用——ieccaller 推送时已经算好，查询层不重算，口径与推送报文天然一致；
@@ -388,6 +389,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 - `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
 - `point_id` 必填非空（NOT NULL），由 `link_id + coa + ioa` 推导，格式 `<linkId>_<coa>_<ioa>`；
+- 前端校验关系库 `coa` / `ioa` 与 `point_id` 编码地址是否一致（如手工改库导致漂移）：不一致时在点位管理列表、绑定点位列表、点位详情、子表结构与标签弹窗及实时快照中以橙色标签 / 告警提示标记；
 - 列表按 `station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC` 排序，与点表台账导出顺序保持一致；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
 - 点位下拉等需要连续加载的场景使用 `ListPointsByCursor`：筛选参数与 `ListPoints` 相同，去掉 `page_num`，改为 `page_token`，响应只返回 `items` 与 `next_page_token`（不返回 `total`）。排序与 `ListPoints` 一致，按 `(station, link_key, coa, ioa, business_type, id)` keyset 翻页；`QueryLatest` 复用同一套关系库点位游标与排序实现。
@@ -488,8 +490,6 @@ SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        LAST_ROW(ts)           AS ts,
@@ -561,8 +561,6 @@ SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        ts,
@@ -619,15 +617,13 @@ LIMIT <page_size + 1>;
 服务端按点位用 TDengine 窗口函数 `LAG` 取上一条记录，外层只保留 `prev_value IS NOT NULL AND prev_value <> point_value` 的行；窗口内每个点位的第一条记录只作基线不返回，变位以相邻两条记录的主值变化判定。
 
 ```sql
-SELECT ts, prev_ts, point_id, station_id, link_id, coa, ioa,
+SELECT ts, prev_ts, point_id, station_id, link_id,
        device_id, business_type, point_value, prev_value
 FROM (
   SELECT ts,
          tag_point_id      AS point_id,
          tag_station       AS station_id,
          tag_link_id       AS link_id,
-         tag_coa           AS coa,
-         tag_ioa           AS ioa,
          tag_device_id     AS device_id,
          tag_business_type AS business_type,
          ioa_value         AS point_value,
@@ -742,8 +738,6 @@ SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        LAST_ROW(ts)          AS last_ts,

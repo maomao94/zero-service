@@ -83,17 +83,17 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	var (
 		rows       []statRow
 		rowsErr    error
-		pointNames map[string]string
+		pointMetas map[string]model.IecDevicePointMapping
 	)
 	if len(filter.pointIDs) > 0 {
 		mr.FinishVoid(
 			func() { rows, rowsErr = l.collect(info, filter, start, end, interval, pageSize, offset) },
 			func() {
-				names, nameErr := l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, filter.pointIDs)
+				metas, nameErr := l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, filter.pointIDs)
 				if nameErr != nil {
 					logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", nameErr)
 				} else {
-					pointNames = names
+					pointMetas = metas
 				}
 			},
 		)
@@ -129,7 +129,7 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 				if len(pointIDs) == 0 {
 					return
 				}
-				pointNames, nameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
+				pointMetas, nameErr = l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
 				if nameErr != nil {
 					logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", nameErr)
 				}
@@ -175,7 +175,7 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 			DeviceId:     row.DeviceID,
 			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
 			BusinessType: row.BusinessType,
-			PointName:    pointNames[row.PointID],
+			PointName:    pointMetas[row.PointID].PointName.String,
 		})
 	}
 	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
