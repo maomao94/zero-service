@@ -142,6 +142,30 @@ service IecScope {
   // 保留超表与子表结构、标签。TDengine 单条语句即可完成，无需枚举几十万子表。
   // 删除不可恢复，仅限内部运维，禁止通过开放网关对外暴露。
   rpc ClearStableData(ClearStableDataReq) returns (ClearStableDataRes);
+  // 物化聚合（TSMA）列表：查询当前库 information_schema.ins_tsmas，
+  // 返回源表、目标超表、关联流、聚合窗口、函数列表与创建 SQL。
+  // 只读元数据，不扫描原始数据、不查询预聚合结果行。
+  rpc ListTsmas(ListTsmasReq) returns (ListTsmasRes);
+  // 删除物化聚合（TSMA）：按 TSMA 名称执行 DROP TSMA，同时删除对应隐藏结果超表及预聚合结果。
+  // 存在基于当前 TSMA 的递归 TSMA 时需先删除子 TSMA；删除后历史结果不可恢复；
+  // 操作结果通过 gRPC 错误返回，成功无响应字段，仅限内部运维，禁止通过开放网关对外暴露。
+  rpc DropTsma(DropTsmaReq) returns (DropTsmaRes);
+  // 流式计算列表：查询当前库 information_schema.ins_streams，
+  // 返回流状态、创建 SQL、实时延迟、近 1 分钟输入/输出行速率与历史进度。
+  // 只读元数据，不查询流输出数据。
+  rpc ListStreams(ListStreamsReq) returns (ListStreamsRes);
+  // 停止流式计算：执行 STOP STREAM，保留流定义、进度与已写入结果；可再次启动继续消费。
+  // 操作结果通过 gRPC 错误返回，成功无响应字段；流不存在时按幂等成功返回。
+  // 仅限内部运维，禁止通过开放网关对外暴露。
+  rpc StopStream(StopStreamReq) returns (StopStreamRes);
+  // 启动流式计算：执行 START STREAM，从保存的进度继续消费；
+  // 操作结果通过 gRPC 错误返回，成功无响应字段；流不存在时按幂等成功返回。
+  // 仅限内部运维，禁止通过开放网关对外暴露。
+  rpc StartStream(StartStreamReq) returns (StartStreamRes);
+  // 删除流式计算：执行 DROP STREAM，仅删除流定义与处理任务，输出表及已写入历史保留。
+  // 删除后不能通过 START STREAM 恢复；流不存在时按幂等成功返回；
+  // 操作结果通过 gRPC 错误返回，成功无响应字段，仅限内部运维，禁止通过开放网关对外暴露。
+  rpc DropStream(DropStreamReq) returns (DropStreamRes);
   // 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
   // tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
   // 供前端在点位映射手工变更成功后按用户确认调用。
@@ -2452,6 +2476,144 @@ message ClearStableDataRes {
   // 实际删除的数据行数，由 TDengine DELETE 返回。
   int64 deleted_rows = 2 [json_name = "deletedRows"];
 }
+
+// ListTsmasReq 物化聚合（TSMA）列表请求（常规分页）。
+message ListTsmasReq {
+  // 每页条数，默认 10，最大 500。
+  int64 page_size = 1 [json_name = "pageSize"];
+  // 页码，从 1 开始。
+  int64 page_num = 2 [json_name = "pageNum"];
+}
+
+// ListTsmasRes 物化聚合（TSMA）列表响应。
+message ListTsmasRes {
+  // 当前页 TSMA 列表，按 tsma_name 升序。
+  repeated StorageTsma items = 1 [json_name = "items"];
+  // 满足条件的 TSMA 总数。
+  int64 total = 2 [json_name = "total"];
+  // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）。
+  string sampled_at = 3 [json_name = "sampledAt"];
+}
+
+// StorageTsma 单个物化聚合（TSMA）定义元数据（information_schema.ins_tsmas）。
+message StorageTsma {
+  // TSMA 名称。
+  string tsma_name = 1 [json_name = "tsmaName"];
+  // 所属数据库名。
+  string db_name = 2 [json_name = "dbName"];
+  // 定义 TSMA 的源表名（超级表或递归 TSMA 的基 TSMA 名）。
+  string table_name = 3 [json_name = "tableName"];
+  // 预聚合结果所在数据库。
+  string target_db = 4 [json_name = "targetDb"];
+  // 预聚合结果隐藏超表名。
+  string target_stable = 5 [json_name = "targetStable"];
+  // TSMA 后台计算关联的流名称。
+  string stream_name = 6 [json_name = "streamName"];
+  // 创建时间，yyyy-MM-dd HH:mm:ss。
+  string create_time = 7 [json_name = "createTime"];
+  // 聚合窗口定义，例如 1d、1h。
+  string interval = 8 [json_name = "interval"];
+  // 创建 TSMA 的 SQL 原文。
+  string create_sql = 9 [json_name = "createSql"];
+  // 聚合函数列表原文，例如 COUNT(ts),AVG(ioa_value)。
+  string func_list = 10 [json_name = "funcList"];
+  // 关联后台流当前状态；未匹配到流时为空串。
+  string stream_status = 11 [json_name = "streamStatus"];
+  // 关联后台流实时延迟，毫秒；未匹配到流时为 0。
+  int64 realtime_lag_ms = 12 [json_name = "realtimeLagMs"];
+}
+
+// DropTsmaReq 物化聚合（TSMA）删除请求。
+message DropTsmaReq {
+  // 待删除的 TSMA 名称，仅允许字母、数字与下划线；必须是当前库已有的 TSMA。
+  string tsma_name = 1 [json_name = "tsmaName"];
+}
+
+// DropTsmaRes 物化聚合（TSMA）删除响应（删除结果通过 gRPC 错误返回，成功无业务字段）。
+message DropTsmaRes {}
+
+// ListStreamsReq 流式计算列表请求（常规分页）。
+message ListStreamsReq {
+  // 每页条数，默认 10，最大 500。
+  int64 page_size = 1 [json_name = "pageSize"];
+  // 页码，从 1 开始。
+  int64 page_num = 2 [json_name = "pageNum"];
+}
+
+// ListStreamsRes 流式计算列表响应。
+message ListStreamsRes {
+  // 当前页流列表，按 stream_name 升序。
+  repeated StorageStream items = 1 [json_name = "items"];
+  // 满足条件的流总数。
+  int64 total = 2 [json_name = "total"];
+  // 本次采集时间（数据读取完成后记录），yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）。
+  string sampled_at = 3 [json_name = "sampledAt"];
+}
+
+// StorageStream 单个流式计算定义与运行状态（information_schema.ins_streams）。
+message StorageStream {
+  // 流名称。
+  string stream_name = 1 [json_name = "streamName"];
+  // 所属数据库名。
+  string db_name = 2 [json_name = "dbName"];
+  // 创建时间，yyyy-MM-dd HH:mm:ss。
+  string create_time = 3 [json_name = "createTime"];
+  // 流 ID（TDengine 以字符串返回）。
+  string stream_id = 4 [json_name = "streamId"];
+  // 创建流的 SQL 原文。
+  string sql = 5 [json_name = "sql"];
+  // 当前状态，例如 Running / Stopped。
+  string status = 6 [json_name = "status"];
+  // SNode Leader ID。
+  int32 snode_leader = 7 [json_name = "snodeLeader"];
+  // SNode 副本数。
+  int32 snode_replica = 8 [json_name = "snodeReplica"];
+  // 最近状态/错误信息。
+  string message = 9 [json_name = "message"];
+  // 外部数据源数量。
+  int32 external_sources = 10 [json_name = "externalSources"];
+  // 实时处理延迟，毫秒。
+  int64 realtime_lag_ms = 11 [json_name = "realtimeLagMs"];
+  // 近 1 分钟输入行速率（行/秒）。
+  double input_rows_per_sec_1m = 12 [json_name = "inputRowsPerSec1m"];
+  // 近 1 分钟输出行速率（行/秒）。
+  double output_rows_per_sec_1m = 13 [json_name = "outputRowsPerSec1m"];
+  // 近 1 分钟结果输出平均延迟，毫秒。
+  double runner_result_latency_avg_1m_ms = 14 [json_name = "runnerResultLatencyAvg1mMs"];
+  // 历史数据处理进度百分比（0~100）。
+  int32 history_progress_pct = 15 [json_name = "historyProgressPct"];
+  // 流计算时区。
+  string timezone = 16 [json_name = "timezone"];
+  // 每周第一天，1~7。
+  int32 first_day_of_week = 17 [json_name = "firstDayOfWeek"];
+}
+
+// StopStreamReq 流式计算停止请求。
+message StopStreamReq {
+  // 待停止的流名称，仅允许字母、数字与下划线。
+  string stream_name = 1 [json_name = "streamName"];
+}
+
+// StopStreamRes 流式计算停止响应（操作结果通过 gRPC 错误返回，成功无业务字段）。
+message StopStreamRes {}
+
+// StartStreamReq 流式计算启动请求。
+message StartStreamReq {
+  // 待启动的流名称，仅允许字母、数字与下划线。
+  string stream_name = 1 [json_name = "streamName"];
+}
+
+// StartStreamRes 流式计算启动响应（操作结果通过 gRPC 错误返回，成功无业务字段）。
+message StartStreamRes {}
+
+// DropStreamReq 流式计算删除请求。
+message DropStreamReq {
+  // 待删除的流名称，仅允许字母、数字与下划线。
+  string stream_name = 1 [json_name = "streamName"];
+}
+
+// DropStreamRes 流式计算删除响应（删除结果通过 gRPC 错误返回，成功无业务字段）。
+message DropStreamRes {}
 
 // SyncPointMappingTagsReq 点位映射标签同步请求。
 //

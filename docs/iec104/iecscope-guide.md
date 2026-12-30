@@ -191,6 +191,12 @@
 | `DeletePointSubtable` | 按超表 + 点位删除单个子表及其数据 | 点位映射页「删除点表」 |
 | `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
 | `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
+| `ListTsmas` | 查询当前库 TSMA 物化聚合定义、目标超表、关联流状态 | 存储运维页「物化聚合 TSMA」 |
+| `DropTsma` | 删除指定 TSMA（同时删除隐藏结果超表与预聚合结果） | 存储运维页「删除 TSMA」 |
+| `ListStreams` | 查询当前库流式计算定义、状态、延迟与吞吐 | 存储运维页「流式计算」 |
+| `StopStream` | 停止指定流，保留定义、进度与结果 | 存储运维页「停止流」 |
+| `StartStream` | 启动指定流，从保存进度继续消费 | 存储运维页「启动流」 |
+| `DropStream` | 删除指定流定义与任务，输出表和历史保留 | 存储运维页「删除流」 |
 
 > **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryChanges`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints` 走关系库元数据口径，支持 `point_types` 多选过滤；`ListStations`、`ListLinks` 为聚合目录接口，不接受点位类型过滤。
 >
@@ -1145,6 +1151,26 @@ INTERVAL(1n);
 - 保留超表、子表结构、标签和映射配置，采集侧无需重启即可继续写入；
 - `deleted_rows` 是 TDengine 返回的实际删除行数（`int64`）；
 - 与「批量清空缓存」不同：后者只清 ieccaller 进程内的点位映射缓存，不删除时序数据。
+
+### 10.4 TSMA 与流式计算运维接口
+
+存储运维页通过以下两组只读元数据接口与受控生命周期接口管理 TDengine 物化聚合（TSMA）和流式计算；接口仅查询 `information_schema` 元数据，不扫描原始超表或流输出表：
+
+| 接口 | 数据源 / SQL | 说明 |
+| --- | --- | --- |
+| `ListTsmas` | `information_schema.ins_tsmas` + `ins_streams` | 常规分页查询当前库 TSMA 定义（`page_size` 默认 10、最大 500，`page_num` 从 1 开始，返回 `total`），含源表、目标隐藏超表、聚合窗口、函数列表、创建 SQL，并按 `stream_name` 关联后台流状态与 `realtime_lag_ms`；按 `tsma_name` 升序 |
+| `DropTsma` | `DROP TSMA db.name` | 删除 TSMA 并同时删除隐藏结果超表及预聚合结果；存在递归子 TSMA 时需先删除子 TSMA；不存在时幂等成功，响应为空 |
+| `ListStreams` | `information_schema.ins_streams` | 常规分页查询当前库流名称、状态、SQL、SNode Leader/副本、实时延迟、近 1 分钟输入/输出行速率、历史进度与消息（`page_size` 默认 10、最大 500，`page_num` 从 1 开始，返回 `total`）；按 `stream_name` 升序 |
+| `StopStream` | `STOP STREAM IF EXISTS db.name` | 暂停流处理，保留流定义、处理进度与已写入结果，可再启动继续消费；响应为空 |
+| `StartStream` | `START STREAM IF EXISTS db.name` | 从保存的进度继续消费，暂停期间写入的数据按历史数据处理；响应为空 |
+| `DropStream` | `DROP STREAM IF EXISTS db.name` | 仅删除流定义与处理任务，输出表及已写入历史保留；删除后不能通过 `START STREAM` 恢复，只能重建；响应为空 |
+
+说明：
+
+- TDengine 不支持 `ALTER STREAM` / `ALTER TSMA`，修改窗口、聚合函数或流定义需先删除再重建；
+- `ins_streams` 同时包含 TSMA 后台计算创建的内部流（SQL 以 `CREATE TSMA` 开头或与 TSMA 的 `stream_name` 对应），前端标记为「TSMA 内部流」并禁用直接启停/删除，应通过删除对应 TSMA 管理；
+- 参数校验失败返回 `100021`（缺少必要参数）或 `100022`（参数不合法），TDengine 查询/变更失败统一包装为 `100050`（数据库错误）；变更类接口成功无响应业务字段，失败通过 gRPC 错误返回；
+- 在 IEC104 原始超表（存在 `tag_device_id` / `tag_business_type` 等可变标签）上创建 TSMA 会阻断 `ALTER TABLE ... SET TAG` 标签同步；如需预聚合应优先由独立流写入不可变维度结果表。
 
 
 ## 11. 典型场景组合

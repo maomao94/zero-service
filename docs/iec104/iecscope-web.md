@@ -79,7 +79,7 @@
 | 原始记录 | 每个 Tab 独立筛选，按类型查单/多点位或整类历史记录，支持传送原因与主值三态/双点状态/开闭区间筛选、动态列、游标分页 | `queryRecords` |
 | 变位查询 | 按离散状态类型（单点/双点/步位置/32位状态/成组单点）筛选时间窗内旧值→新值变化记录，支持场站/链路/设备/业务类型/点位过滤与游标分页 | `queryChanges` |
 | 统计分析 | 类型/点位/累计量/模拟量/计数统计 | `queryTypeStats` 等 7 个统计接口 |
-| 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、正在执行的 SQL、应用明细、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`clearStableData` |
+| 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、正在执行的 SQL、应用明细、TSMA 物化聚合、流式计算管理、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`listTsmas`、`dropTsma`、`listStreams`、`stopStream`、`startStream`、`dropStream`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
 | 密钥管理 | 开放网关应用创建/启停、请求签名开关、密钥重置、signKey 查看与连接凭据回填（仅限内网运维） | opengtw `/open-admin/v1/app/*`（直连管理面） |
 | SQL 管理器 | 只读 SQL、对象树、表结构、执行历史 | `queryRaw`、`listTables`、`describeTable` |
@@ -263,6 +263,8 @@
 - **集群与节点**：集群信息、DNode/MNode 列表和当前库 VGroup 状态（`getClusterStats`），页面进入或手动刷新加载；
 - **正在执行的 SQL**：进入页面时初始化调用 `listRunningQueries`（默认 `pageSize=10`，游标分页，底部提供「上一页 / 下一页」、每页条数选择与页码/总数展示），也可点击「刷新 SQL」手动刷新，按已执行时长从长到短展示 SQL、阶段和耗时，用于慢 SQL/卡执行排查；数据源 `performance_schema.perf_queries` 包含进行中的写入（INSERT/UPDATE）、查询与删除等操作，并非仅 SELECT；
 - **接入应用明细**：进入页面时初始化调用 `listStorageApps`（默认 `pageSize=20`、`pageNum=1`，常规分页，表格底部提供页码切换、每页条数选择、快速跳页与总数展示），也可点击「刷新应用」手动刷新，查看各客户端进程的累计写入行数、字节、耗时、请求数、慢查询等原始指标；
+- **物化聚合 TSMA**：进入页面时调用 `listTsmas`（常规分页，默认 `pageSize=10`）展示当前库 TSMA 名称、源表、目标超表、聚合窗口、函数列表、关联流状态/延迟与创建时间；支持「刷新 TSMA」和删除 TSMA，删除需逐字输入 TSMA 名称确认，会同时删除隐藏结果超表与预聚合结果；
+- **流式计算**：进入页面时调用 `listStreams`（常规分页，默认 `pageSize=10`）展示流名称、状态、实时延迟、近 1 分钟输入/输出行速率、历史进度、SQL 与消息；运行中的流可「停止」（`stopStream`），已停止的流可「启动」（`startStream`），删除流（`dropStream`）需逐字输入流名称确认并提示输出表与历史数据保留；TSMA 内部流标记并禁用直接操作；
 - **初始化加载范围**：进入存储运维页时自动加载除数据指标（`getStableDataMetrics`）外的全部接口，数据指标需点击超表统计表格上方「查询数据量」（传入当前页超表集合）或行内「统计」按需触发。
 
 <div align="center">
