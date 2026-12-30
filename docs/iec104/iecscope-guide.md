@@ -1194,7 +1194,7 @@ INTERVAL(1n);
 - `QueryLatest` 点位目录已改为关系库 `iec_device_point_mapping` 按 `(station, link_key, coa, ioa, point_id)` 多列游标分页（返回顺序与台账自然顺序一致），再按当页 `point_id IN (...) + LAST_ROW + PARTITION BY TBNAME` 批量查时序库；不再对超表做全量 tag 投影扫描，单页耗时不再随 TDengine 子表数量线性增长；
 - `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
 - **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/链路过滤或调大 interval；
-- `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
+- `QuerySeries` 降采样 `interval` 最小 1s；单页 `pageSize` 上限 10000，总窗口数不设上限，由前端按 `nextPageToken` 游标分页拉取完整曲线；
 - `QueryRaw` 默认返回 500 行、超时 5s；上限 5000 行、30s，单元格裁剪上限 8000 字符（默认不裁剪），越界按上限执行；`sql` 单条最大 8KB；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
 - 曲线默认每页 2000 点、原始记录默认 100 条、点位统计默认 200 条、能效统计默认 500 条；

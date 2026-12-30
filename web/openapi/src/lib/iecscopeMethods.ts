@@ -235,7 +235,7 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('pageToken', 'string', '上一页返回的游标，首页留空'),
       field('desc', 'bool', '是否按时间倒序'),
       field('downsample', 'Downsample', '窗口降采样参数；不传返回原始点'),
-      field('downsample.interval', 'string', '窗口宽度，Go duration 文本，如 "5m"、"1h"；最小 1s，窗口数上限 10000'),
+      field('downsample.interval', 'string', '窗口宽度，Go duration 文本，如 "5m"、"1h"；最小 1s，单页上限由 pageSize 控制，总窗口数通过 nextPageToken 分页拉取'),
       field('downsample.func', 'int32', '聚合函数编号：0 未指定（按 AVG）、1 AVG、2 MAX、3 MIN、4 FIRST、5 LAST、6 SUM、7 COUNT'),
     ],
     [

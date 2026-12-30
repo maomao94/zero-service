@@ -1,7 +1,7 @@
 // 时间窗口与粒度计算工具。
 //
 // 与 app/iecscope 后端契约保持一致：
-// - 曲线降采样：interval >= 1s，窗口数 <= 10000；
+// - 曲线降采样：interval >= 1s，单页 pageSize <= 10000，前端按游标分页拉取完整曲线；
 // - 累计量/模拟量统计：interval >= 1m，窗口数 <= 2000，
 //   点位级还要求 窗口数 × 点位数 <= 20000；
 // - 计数统计：小时/天窗口 <= 2000，月/年按天展开 <= 3660，
@@ -16,7 +16,6 @@ export interface IntervalChoice {
 }
 
 // 与后端 scope.go 常量保持一致，避免两边上限漂移。
-export const SERIES_MAX_WINDOWS = 10000
 export const STATS_MAX_WINDOWS = 2000
 export const STATS_MAX_SAMPLES = 20000
 
@@ -98,18 +97,11 @@ export interface SeriesDownsamplePlan {
 }
 
 // planSeriesDownsample 为曲线自动降采样选择窗口。
-// targetWindows 控制渲染点数，实际窗口数仍必须满足后端 10000 上限。
+// targetWindows 控制自动模式的目标渲染点数；手动模式不受总窗口数限制，由前端游标分页拉取。
 export function planSeriesDownsample(spanMs: number, targetWindows = 2000): SeriesDownsamplePlan | null {
   const choice = pickInterval(spanMs, targetWindows, SERIES_INTERVALS, true)
   if (!choice) return null
-  let windows = windowCount(spanMs, choice.ms)
-  if (windows > SERIES_MAX_WINDOWS) {
-    // 极端跨度下按上限重新选择，避免后端拒绝。
-    const limited = pickInterval(spanMs, SERIES_MAX_WINDOWS, SERIES_INTERVALS, true)
-    if (!limited) return null
-    return { interval: limited, windows: windowCount(spanMs, limited.ms) }
-  }
-  return { interval: choice, windows }
+  return { interval: choice, windows: windowCount(spanMs, choice.ms) }
 }
 
 export interface IntervalPlan {
