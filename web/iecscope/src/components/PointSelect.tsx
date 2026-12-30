@@ -7,6 +7,7 @@ import type { PointMappingItem, PointType } from '../types'
 import { pointTypeColor, pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { DetailPopover } from './DetailPopover'
+import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
 type MatchMode = 'fuzzy' | 'exact'
@@ -292,20 +293,17 @@ export function PointSelect(props: PointSelectProps) {
                 ) : null}
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                   {p.stationId ? (
-                    <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    <Tag color={OPTION_TAG_COLORS.station} style={OPTION_TAG_STYLE}>
                       {p.stationId}
                     </Tag>
                   ) : null}
                   {p.linkKey ? (
-                    <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    <Tag color={OPTION_TAG_COLORS.link} style={OPTION_TAG_STYLE}>
                       {p.linkKey}
                     </Tag>
                   ) : null}
                   {p.pointType ? (
-                    <Tag
-                      color={pointTypeColor(p.pointType)}
-                      style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}
-                    >
+                    <Tag color={pointTypeColor(p.pointType)} style={OPTION_TAG_STYLE}>
                       {pointTypeLabel(p.pointType)}
                     </Tag>
                   ) : null}

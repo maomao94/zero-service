@@ -4,6 +4,7 @@ import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem } from '../types'
 import { DetailPopover } from './DetailPopover'
+import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface DeviceSelectProps {
@@ -212,16 +213,16 @@ export function DeviceSelect(props: DeviceSelectProps) {
                 <div style={{ fontSize: 12, lineHeight: '18px', color: 'var(--text-2)' }}>{d.deviceId}</div>
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                   {d.stationId ? (
-                    <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    <Tag color={OPTION_TAG_COLORS.station} style={OPTION_TAG_STYLE}>
                       {d.stationId}
                     </Tag>
                   ) : null}
                   {d.deviceType && (
-                    <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    <Tag color={OPTION_TAG_COLORS.deviceType} style={OPTION_TAG_STYLE}>
                       {d.deviceType}
                     </Tag>
                   )}
-                  <Tag color="green" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                  <Tag color={OPTION_TAG_COLORS.count} style={OPTION_TAG_STYLE}>
                     {d.pointCount}个点位
                   </Tag>
                 </div>
