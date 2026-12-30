@@ -195,7 +195,14 @@ function chartValueAxis(axis: any, theme: ChartTheme) {
   }
 }
 
-function chartBase(series: any[], legend: string[], xAxis: EChartsOption['xAxis'], theme: ChartTheme): EChartsOption {
+function chartBase(
+  series: any[],
+  legend: string[],
+  xAxis: EChartsOption['xAxis'],
+  theme: ChartTheme,
+  options?: { zoom?: boolean },
+): EChartsOption {
+  const showZoom = options?.zoom === true
   return {
     color: theme.palette,
     textStyle: { color: theme.text2 },
@@ -204,57 +211,118 @@ function chartBase(series: any[], legend: string[], xAxis: EChartsOption['xAxis'
       valueFormatter: (value) => String(value ?? '-'),
       ...chartTooltip(theme),
     },
-    legend: { type: 'scroll', top: 0, data: legend, textStyle: { color: theme.legend } },
-    grid: { left: 72, right: 48, top: 48, bottom: 64 },
+    legend: {
+      type: 'scroll',
+      top: 0,
+      data: legend,
+      icon: 'roundRect',
+      itemWidth: 14,
+      itemHeight: 8,
+      textStyle: { color: theme.legend },
+    },
+    grid: { left: 72, right: 40, top: 48, bottom: showZoom ? 66 : 36 },
     xAxis: chartAxis(xAxis, theme),
     yAxis: chartValueAxis({ type: 'value', scale: true }, theme),
-    dataZoom: [
-      { type: 'inside', start: 0, end: 100 },
-      {
-        type: 'slider',
-        start: 0,
-        end: 100,
-        height: 18,
-        bottom: 12,
-        borderColor: theme.axisLine,
-        backgroundColor: 'rgba(127, 127, 127, 0.08)',
-        textStyle: { color: theme.text3 },
-        fillerColor: 'rgba(127, 127, 127, 0.12)',
-        dataBackground: {
-          lineStyle: { color: theme.axisLine },
-          areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
-        },
-        handleStyle: { color: theme.accent, borderColor: theme.accent },
-        moveHandleStyle: { color: theme.axisLine },
-      },
-    ],
+    dataZoom: showZoom
+      ? [
+          { type: 'inside', start: 0, end: 100 },
+          {
+            type: 'slider',
+            start: 0,
+            end: 100,
+            height: 16,
+            bottom: 10,
+            borderColor: theme.axisLine,
+            backgroundColor: 'rgba(127, 127, 127, 0.08)',
+            textStyle: { color: theme.text3 },
+            fillerColor: 'rgba(127, 127, 127, 0.12)',
+            dataBackground: {
+              lineStyle: { color: theme.axisLine },
+              areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
+            },
+            handleStyle: { color: theme.accent, borderColor: theme.accent },
+            moveHandleStyle: { color: theme.axisLine },
+          },
+        ]
+      : undefined,
     series,
   }
 }
 
+// buildTypeChart 类型统计是各点位类型的构成占比，使用环形饼图展示；
+// 点位总数、活跃点位与数据量放在 tooltip 与图例中，避免多指标挤在一张坐标轴上。
 function buildTypeChart(rows: TypeStat[], theme: ChartTheme): EChartsOption {
+  const total = rows.reduce((sum, row) => sum + num(row.pointCount), 0)
+  const data = rows.map((row) => ({
+    name: pointTypeLabel(row.pointType),
+    value: num(row.pointCount),
+    active: num(row.activePointCount),
+    dataCount: num(row.dataCount),
+  }))
+  const byName = new Map(data.map((item) => [item.name, item]))
   return {
     color: theme.palette,
     textStyle: { color: theme.text2 },
-    tooltip: { trigger: 'axis', ...chartTooltip(theme) },
-    legend: { top: 0, textStyle: { color: theme.legend } },
-    grid: { left: 64, right: 64, top: 48, bottom: 72 },
-    xAxis: chartAxis(
-      {
-        type: 'category',
-        data: rows.map((row) => pointTypeLabel(row.pointType)),
-        axisLabel: { rotate: 25, fontSize: 10 },
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: theme.tooltipBg,
+      borderColor: theme.tooltipBorder,
+      textStyle: { color: theme.tooltipText },
+      formatter: (params: unknown) => {
+        const item = params as { name?: string; value?: number; marker?: string; data?: { active?: number; dataCount?: number } }
+        const name = item.name ?? ''
+        const value = Number(item.value ?? 0)
+        const marker = item.marker ?? ''
+        const percent = total > 0 ? ((value / total) * 100).toFixed(1) : '0.0'
+        const active = num(item.data?.active)
+        const dataCount = num(item.data?.dataCount)
+        return [
+          `<div style="min-width:160px"><div style="margin-bottom:6px;font-weight:600">${marker}${escapeTooltipHtml(name)}</div>`,
+          `<div style="display:flex;justify-content:space-between;gap:24px"><span>点位总数</span><span>${fmtInt(value)}（${percent}%）</span></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:24px"><span>活跃点位</span><span>${fmtInt(active)}</span></div>`,
+          `<div style="display:flex;justify-content:space-between;gap:24px"><span>数据量</span><span>${fmtInt(dataCount)}</span></div></div>`,
+        ].join('')
       },
-      theme,
-    ),
-    yAxis: [
-      chartValueAxis({ type: 'value', name: '点位数' }, theme),
-      chartValueAxis({ type: 'value', name: '数据量', splitLine: { show: false } }, theme),
-    ],
+    },
+    legend: {
+      type: 'scroll',
+      orient: 'vertical',
+      right: 16,
+      top: 'middle',
+      icon: 'roundRect',
+      itemWidth: 12,
+      itemHeight: 12,
+      textStyle: { color: theme.legend },
+      formatter: (name: string) => {
+        const item = byName.get(name)
+        return item ? `${name}  ${fmtInt(item.value)}` : name
+      },
+    },
     series: [
-      { name: '点位总数', type: 'bar', data: rows.map((row) => num(row.pointCount)) },
-      { name: '活跃点位', type: 'bar', data: rows.map((row) => num(row.activePointCount)) },
-      { name: '数据量', type: 'line', yAxisIndex: 1, showSymbol: false, data: rows.map((row) => num(row.dataCount)) },
+      {
+        name: '点位类型分布',
+        type: 'pie',
+        radius: ['42%', '68%'],
+        center: ['38%', '50%'],
+        avoidLabelOverlap: true,
+        padAngle: 2,
+        itemStyle: { borderRadius: 6, borderColor: theme.tooltipBg, borderWidth: 2 },
+        label: { show: false },
+        labelLine: { show: false },
+        emphasis: {
+          scale: true,
+          scaleSize: 5,
+          label: {
+            show: true,
+            formatter: '{b}\n{d}%',
+            color: theme.text,
+            fontSize: 13,
+            fontWeight: 600,
+            lineHeight: 20,
+          },
+        },
+        data,
+      },
     ],
   }
 }
@@ -350,10 +418,12 @@ function buildGroupedChart<T extends SampleRowBase>(
 ): EChartsOption {
   const grouped = new Map<string, Array<[number, number]>>()
   const rowsByKey = new Map<string, T>()
+  const timestamps = new Set<number>()
   for (const row of rows) {
     const groupName = groupKeyOf(row, group)
     const ts = parseTsMs(row.ts)
     if (Number.isNaN(ts)) continue
+    timestamps.add(ts)
     if (!grouped.has(groupName)) grouped.set(groupName, [])
     grouped.get(groupName)!.push([ts, num(valueOf(row))])
     rowsByKey.set(`${groupName}|${ts}`, row)
@@ -368,12 +438,24 @@ function buildGroupedChart<T extends SampleRowBase>(
     .slice(0, MAX_CHART_GROUPS)
   const series = entries.map((entry) => ({
     name: entry.name,
-    type: 'line',
-    showSymbol: false,
-    sampling: 'lttb',
+    type: 'line' as const,
+    showSymbol: entry.data.length <= 24 && entries.length <= 4,
+    symbol: 'circle' as const,
+    symbolSize: 5,
+    smooth: false,
+    sampling: 'lttb' as const,
+    lineStyle: { width: 2 },
+    areaStyle: entries.length === 1 ? { opacity: 0.1 } : undefined,
+    emphasis: { focus: 'series' as const },
     data: entry.data,
   }))
-  const option = chartBase(series, entries.map((entry) => entry.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
+  const option = chartBase(
+    series,
+    entries.map((entry) => entry.name),
+    { type: 'time', axisLabel: { fontSize: 11, hideOverlap: true } },
+    theme,
+    { zoom: timestamps.size > 31 },
+  )
   if (tooltipFields) {
     option.tooltip = {
       ...option.tooltip,
@@ -404,11 +486,16 @@ function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; 
   if (group !== 1) {
     return buildGroupedChart(rows, group, (row) => row.avg, '平均值', theme, analogAggregateFields)
   }
+  const timePoints = rows.filter((row) => !Number.isNaN(parseTsMs(row.ts)))
   const make = (name: string, pick: (row: T) => number) => ({
     name,
-    type: 'line',
-    showSymbol: false,
-    sampling: 'lttb',
+    type: 'line' as const,
+    showSymbol: timePoints.length <= 24,
+    symbol: 'circle' as const,
+    symbolSize: 4,
+    smooth: false,
+    lineStyle: { width: 2 },
+    emphasis: { focus: 'series' as const },
     data: rows
       .map((row) => [parseTsMs(row.ts), num(pick(row))] as [number, number])
       .filter((item) => !Number.isNaN(item[0]))
@@ -421,7 +508,13 @@ function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; 
     make('窗口首值', (row) => row.firstValue),
     make('窗口末值', (row) => row.lastValue),
   ]
-  const option = chartBase(series, series.map((item) => item.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
+  const option = chartBase(
+    series,
+    series.map((item) => item.name),
+    { type: 'time', axisLabel: { fontSize: 11, hideOverlap: true } },
+    theme,
+    { zoom: timePoints.length > 31 },
+  )
   const rowsByTime = new Map<number, T>()
   for (const row of rows) {
     const ts = parseTsMs(row.ts)
@@ -443,32 +536,164 @@ function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; 
   return { ...option, yAxis: chartValueAxis({ type: 'value', name: '值', scale: true }, theme) }
 }
 
-// buildCountChart 计数统计按时间轴绘制，避免 2000+ 类目轴造成图例与刻度拥挤。
-function buildCountChart<T extends SampleRowBase & { count: number }>(rows: T[], group: number, theme: ChartTheme): EChartsOption {
-  const grouped = new Map<string, Array<[number, number]>>()
-  for (const row of rows) {
-    const ts = parseTsMs(row.ts)
-    if (Number.isNaN(ts)) continue
-    const key = groupKeyOf(row, group)
-    if (!grouped.has(key)) grouped.set(key, [])
-    grouped.get(key)!.push([ts, num(row.count)])
+type CountBucketGranularity = 'hour' | 'day' | 'month' | 'year'
+
+function inferCountBucketGranularity(rows: Array<{ bucket: string }>): CountBucketGranularity {
+  const sample = rows.find((row) => row.bucket)?.bucket ?? ''
+  if (/^\d{4}$/.test(sample)) return 'year'
+  if (/^\d{4}-\d{2}$/.test(sample)) return 'month'
+  if (/^\d{4}-\d{2}-\d{2}$/.test(sample)) return 'day'
+  return 'hour'
+}
+
+function formatCountBucketAxisLabel(bucket: string, granularity: CountBucketGranularity, multiYear: boolean): string {
+  switch (granularity) {
+    case 'year':
+      return bucket
+    case 'month':
+      return bucket
+    case 'day':
+      return multiYear ? bucket : bucket.slice(5)
+    case 'hour':
+      return bucket.length >= 16 ? bucket.slice(5, 16) : bucket
+    default:
+      return bucket
   }
-  const entries = [...grouped.entries()]
-    .map(([name, data]) => ({
-      name,
-      data: data.sort((a, b) => a[0] - b[0]),
-      total: data.reduce((sum, item) => sum + item[1], 0),
-    }))
-    .sort((a, b) => b.total - a.total)
+}
+
+// buildCountChart 按时间粒度生成计数图表：日/月/年与少量分组优先柱状图，
+// 长序列用折线并启用缩放，横轴标签按粒度精简，避免时间轴默认刻度过密。
+function buildCountChart<T extends SampleRowBase & { count: number; bucket: string }>(rows: T[], group: number, theme: ChartTheme): EChartsOption {
+  const granularity = inferCountBucketGranularity(rows)
+  const bucketOrder = new Map<string, number>()
+  for (const row of rows) {
+    if (row.bucket) bucketOrder.set(row.bucket, parseTsMs(row.ts) || 0)
+  }
+  const buckets = [...bucketOrder.keys()].sort((a, b) => (bucketOrder.get(a) ?? 0) - (bucketOrder.get(b) ?? 0) || a.localeCompare(b))
+  if (buckets.length === 0) return {}
+  const bucketIndex = new Map(buckets.map((bucket, index) => [bucket, index]))
+  const seriesMap = new Map<string, number[]>()
+  const totals = new Map<string, number>()
+  for (const row of rows) {
+    const name = groupKeyOf(row, group)
+    if (!seriesMap.has(name)) seriesMap.set(name, new Array(buckets.length).fill(0))
+    const index = bucketIndex.get(row.bucket)
+    if (index !== undefined) seriesMap.get(name)![index] = num(row.count)
+    totals.set(name, (totals.get(name) ?? 0) + num(row.count))
+  }
+  const entries = [...seriesMap.entries()]
+    .map(([name, data]) => ({ name, data }))
+    .sort((a, b) => (totals.get(b.name) ?? 0) - (totals.get(a.name) ?? 0))
     .slice(0, MAX_CHART_GROUPS)
-  const series = entries.map((entry) => ({
-    name: entry.name,
-    type: 'line',
-    showSymbol: false,
-    sampling: 'lttb',
-    data: entry.data,
-  }))
-  return chartBase(series, entries.map((entry) => entry.name), { type: 'time', axisLabel: { rotate: 30, fontSize: 11 } }, theme)
+
+  const useBar = buckets.length <= 31 && (entries.length <= 6 || buckets.length <= 2)
+  const showZoom = !useBar && buckets.length > 31
+  const rotate = granularity === 'hour' || buckets.length > 16 ? 30 : 0
+  const multiYear = granularity === 'day' && new Set(buckets.map((bucket) => bucket.slice(0, 4))).size > 1
+
+  const series = entries.map((entry) =>
+    useBar
+      ? {
+          name: entry.name,
+          type: 'bar' as const,
+          data: entry.data,
+          barMaxWidth: 28,
+          itemStyle: { borderRadius: [3, 3, 0, 0] as [number, number, number, number] },
+          emphasis: { focus: 'series' as const },
+        }
+      : {
+          name: entry.name,
+          type: 'line' as const,
+          data: entry.data,
+          showSymbol: buckets.length <= 24 && entries.length <= 4,
+          symbol: 'circle' as const,
+          symbolSize: 5,
+          smooth: false,
+          sampling: 'lttb' as const,
+          lineStyle: { width: 2 },
+          areaStyle: entries.length === 1 ? { opacity: 0.1 } : undefined,
+          emphasis: { focus: 'series' as const },
+        },
+  )
+
+  const option: EChartsOption = {
+    color: theme.palette,
+    textStyle: { color: theme.text2 },
+    tooltip: {
+      trigger: 'axis',
+      ...chartTooltip(theme, useBar ? 'shadow' : 'line'),
+      formatter: (params: unknown) => {
+        const list = (Array.isArray(params) ? params : [params]) as Array<{ axisValue?: string; seriesName?: string; value?: unknown; color?: string }>
+        if (list.length === 0) return ''
+        const title = String(list[0]?.axisValue ?? '')
+        const lines = list
+          .map((item) => {
+            const marker = `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:${item.color ?? 'transparent'}"></span>`
+            return `<div style="display:flex;justify-content:space-between;gap:24px;font-size:12px"><span>${marker}${escapeTooltipHtml(item.seriesName ?? '')}</span><span>${escapeTooltipHtml(fmtInt(item.value))}</span></div>`
+          })
+          .join('')
+        return `<div style="min-width:180px"><div style="margin-bottom:4px;font-weight:600">${escapeTooltipHtml(title)}</div>${lines}</div>`
+      },
+    },
+    legend: {
+      type: 'scroll',
+      top: 0,
+      data: entries.map((entry) => entry.name),
+      icon: 'roundRect',
+      itemWidth: 14,
+      itemHeight: 8,
+      textStyle: { color: theme.legend },
+    },
+    grid: { left: 72, right: 32, top: 48, bottom: showZoom ? 62 : rotate ? 54 : 32 },
+    xAxis: chartAxis(
+      {
+        type: 'category',
+        data: buckets,
+        boundaryGap: useBar,
+        axisTick: { alignWithLabel: true },
+        axisLabel: {
+          rotate,
+          hideOverlap: true,
+          interval: buckets.length <= 12 ? 0 : 'auto',
+          formatter: (value: string) => formatCountBucketAxisLabel(value, granularity, multiYear),
+        },
+      },
+      theme,
+    ),
+    yAxis: chartValueAxis(
+      {
+        type: 'value',
+        name: '记录条数',
+        minInterval: 1,
+        axisLabel: { formatter: (value: number) => Number(value).toLocaleString() },
+      },
+      theme,
+    ),
+    dataZoom: showZoom
+      ? [
+          { type: 'inside', start: 0, end: 100 },
+          {
+            type: 'slider',
+            start: 0,
+            end: 100,
+            height: 14,
+            bottom: 10,
+            borderColor: theme.axisLine,
+            backgroundColor: 'rgba(127, 127, 127, 0.08)',
+            textStyle: { color: theme.text3 },
+            fillerColor: 'rgba(127, 127, 127, 0.12)',
+            dataBackground: {
+              lineStyle: { color: theme.axisLine },
+              areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
+            },
+            handleStyle: { color: theme.accent, borderColor: theme.accent },
+            moveHandleStyle: { color: theme.axisLine },
+          },
+        ]
+      : undefined,
+    series,
+  }
+  return option
 }
 
 function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
@@ -1071,6 +1296,12 @@ export function StatsPage(props: Props) {
     return { buckets: buckets.size, groups: groups.size, total }
   }, [countStats, appliedGroupCount])
 
+  // 计数统计表格默认时间倒序展示，最新时间桶在最上方；图表绘制时内部仍按时间升序。
+  const countTableRows = useMemo(
+    () => [...countStats].sort((a, b) => b.ts.localeCompare(a.ts)),
+    [countStats],
+  )
+
   // ---------- 图表 ----------
   const chartOption = useMemo<EChartsOption | null>(() => {
     switch (tab) {
@@ -1242,7 +1473,7 @@ export function StatsPage(props: Props) {
         break
       }
       case 'count':
-        downloadCsv(`count-stats-${stamp}.csv`, ['时间桶', '时间戳', '场站', '链路', '设备', '点位ID', '记录条数'], countStats.map((row) => [row.bucket, row.ts, row.stationId, row.linkId, deviceLabel(row), row.pointId, num(row.count)]))
+        downloadCsv(`count-stats-${stamp}.csv`, ['时间桶', '时间戳', '场站', '链路', '设备', '点位ID', '记录条数'], countTableRows.map((row) => [row.bucket, row.ts, row.stationId, row.linkId, deviceLabel(row), row.pointId, num(row.count)]))
         break
     }
   }
@@ -1316,7 +1547,7 @@ export function StatsPage(props: Props) {
     ) : tab === 'pointAnalog' ? (
       <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('pointAnalog', analogPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : (
-      <ResizableTable columns={countColumns} dataSource={countStats} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
+      <ResizableTable columns={countColumns} dataSource={countTableRows} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     )
 
   return (
