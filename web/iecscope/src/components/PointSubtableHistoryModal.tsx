@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Modal, Space, Table, Tag } from 'antd'
+import { Alert, Button, Modal, Space, Table, Tag, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -8,6 +8,7 @@ import type { ListPointSubtablesRes, PointMappingItem, PointSubtableInfo } from 
 import { pointTypeStable } from '../types'
 import { BindingHashChip, BindingHashValue } from './PointIdentity'
 import { CopyableText } from './CopyableText'
+import { DangerConfirmModal } from './DangerConfirmModal'
 import { PointSubtableModal } from './PointSubtableModal'
 import { EllipsisText } from './EllipsisText'
 
@@ -17,23 +18,23 @@ interface Props {
   onClose: () => void
 }
 
-const DEFAULT_PAGE_SIZE = 20
+const PAGE_SIZE = 200
 
-// 历史指纹子表弹窗：按 point_id 分页查询时序库中该点位存在的所有绑定指纹子表。
+// 历史指纹子表弹窗：按 point_id 查询时序库中该点位存在的所有绑定指纹子表。
 export function PointSubtableHistoryModal({ settings, record, onClose }: Props) {
-  const [pageNum, setPageNum] = useState(1)
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [data, setData] = useState<ListPointSubtablesRes | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
   const [detailRecord, setDetailRecord] = useState<PointMappingItem | null>(null)
+  const [clearRow, setClearRow] = useState<PointSubtableInfo | null>(null)
+  const [deleteRow, setDeleteRow] = useState<PointSubtableInfo | null>(null)
+  const [actionSubmitting, setActionSubmitting] = useState(false)
 
   const pointId = record?.pointId || ''
   const stable = record ? pointTypeStable(record.pointType) : ''
 
   useEffect(() => {
-    setPageNum(1)
-    setPageSize(DEFAULT_PAGE_SIZE)
     setData(null)
     setError('')
   }, [pointId, stable])
@@ -48,13 +49,25 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
     setError('')
     void (async () => {
       try {
-        const res = await invoke<ListPointSubtablesRes>(settings, 'iecscope.listPointSubtables', {
-          pointId,
-          stable: stable || undefined,
-          pageNum,
-          pageSize,
-        })
-        if (!cancelled) setData(res)
+        // 历史子表数量通常很少，逐页拉取全部结果，弹窗内不再分页。
+        const all: PointSubtableInfo[] = []
+        let total = 0
+        let pageNum = 1
+        for (;;) {
+          const res = await invoke<ListPointSubtablesRes>(settings, 'iecscope.listPointSubtables', {
+            pointId,
+            stable: stable || undefined,
+            pageNum,
+            pageSize: PAGE_SIZE,
+          })
+          if (cancelled) return
+          const pageItems = res.items ?? []
+          all.push(...pageItems)
+          total = Number(res.total ?? 0) || 0
+          if (pageItems.length === 0 || all.length >= total) break
+          pageNum += 1
+        }
+        if (!cancelled) setData({ items: all, total })
       } catch (err) {
         if (!cancelled) {
           setData(null)
@@ -67,7 +80,68 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
     return () => {
       cancelled = true
     }
-  }, [settings, record, pointId, stable, pageNum, pageSize])
+  }, [settings, record, pointId, stable, refreshKey])
+
+  async function handleClear(row: PointSubtableInfo) {
+    setActionSubmitting(true)
+    try {
+      const res = await invoke<{
+        stable: string
+        pointId: string
+        table: string
+        existed: boolean
+        deletedRows: number
+      }>(settings, 'iecscope.clearPointSubtable', {
+        stable: row.stable,
+        pointId: row.pointId,
+        bindingHash: row.bindingHash,
+      })
+      if (!res.existed) {
+        message.warning(`${res.table} 不存在，无需清空`)
+      } else {
+        const deleted = Number(res.deletedRows) || 0
+        message.success(
+          deleted > 0
+            ? `已清空子表 ${res.table}，删除 ${deleted.toLocaleString('zh-CN')} 行数据`
+            : `已清空子表 ${res.table}（无数据）`
+        )
+      }
+      setClearRow(null)
+      setRefreshKey((key) => key + 1)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      message.error(`清空历史数据失败: ${msg}`)
+    } finally {
+      setActionSubmitting(false)
+    }
+  }
+
+  async function handleDelete(row: PointSubtableInfo) {
+    setActionSubmitting(true)
+    try {
+      const res = await invoke<{ stable: string; pointId: string; table: string; existed: boolean }>(
+        settings,
+        'iecscope.deletePointSubtable',
+        {
+          stable: row.stable,
+          pointId: row.pointId,
+          bindingHash: row.bindingHash,
+        }
+      )
+      if (res.existed) {
+        message.success(`已删除子表 ${res.table}`)
+      } else {
+        message.warning(`${res.table} 不存在，无需删除`)
+      }
+      setDeleteRow(null)
+      setRefreshKey((key) => key + 1)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      message.error(`删除子表失败: ${msg}`)
+    } finally {
+      setActionSubmitting(false)
+    }
+  }
 
   const total = Number(data?.total ?? 0) || 0
 
@@ -138,15 +212,37 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
     {
       title: '操作',
       key: 'actions',
-      width: 110,
+      width: 220,
+      fixed: 'right',
       render: (_, row) => (
-        <Button
-          type="link"
-          size="small"
-          onClick={() => record && setDetailRecord({ ...record, bindingHash: row.bindingHash })}
-        >
-          结构与标签
-        </Button>
+        <Space size={4}>
+          <Button
+            type="link"
+            size="small"
+            disabled={!row.stable || !row.pointId || !row.bindingHash}
+            onClick={() => record && setDetailRecord({ ...record, bindingHash: row.bindingHash })}
+          >
+            结构与标签
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            danger
+            disabled={!row.stable || !row.pointId || !row.bindingHash}
+            onClick={() => setClearRow(row)}
+          >
+            清理数据
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            danger
+            disabled={!row.stable || !row.pointId || !row.bindingHash}
+            onClick={() => setDeleteRow(row)}
+          >
+            删除子表
+          </Button>
+        </Space>
       ),
     },
   ]
@@ -158,7 +254,7 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
         open={!!record}
         onCancel={onClose}
         footer={null}
-        width={1180}
+        width={1240}
         style={{ maxWidth: '94vw' }}
       >
         {record && (
@@ -185,29 +281,68 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
                 loading={loading}
                 columns={columns}
                 dataSource={data?.items ?? []}
-                scroll={{ x: 1360 }}
+                scroll={{ x: 1420 }}
                 locale={{ emptyText: '该点位暂无历史指纹子表' }}
-                pagination={{
-                  current: pageNum,
-                  pageSize,
-                  total,
-                  showSizeChanger: true,
-                  pageSizeOptions: ['10', '20', '50', '100'],
-                  showTotal: (total) => `共 ${total} 个子表`,
-                  onChange: (nextPage, nextSize) => {
-                    if (nextSize !== pageSize) {
-                      setPageSize(nextSize)
-                      setPageNum(1)
-                    } else {
-                      setPageNum(nextPage)
-                    }
-                  },
-                }}
+                pagination={false}
               />
             )}
           </Space>
         )}
       </Modal>
+      <DangerConfirmModal
+        open={!!clearRow}
+        title="清空历史数据"
+        alertMessage="将清空该子表的全部历史数据，操作不可恢复"
+        warning={
+          <>
+            将清空子表 <code>{clearRow?.table}</code> 的全部历史数据。
+            点位配置和子表会保留，后续新数据仍会正常写入。
+          </>
+        }
+        target={pointId}
+        targetLabel="点位 ID"
+        okText="确认清空"
+        loading={actionSubmitting}
+        onOk={() => {
+          if (clearRow) return handleClear(clearRow)
+        }}
+        onCancel={() => setClearRow(null)}
+      >
+        {clearRow && (
+          <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
+            <div><strong>子表:</strong> <code>{clearRow.table}</code></div>
+            <div><strong>绑定指纹:</strong> <BindingHashValue value={clearRow.bindingHash} /></div>
+            <div><strong>点位名称:</strong> {record?.pointName || '-'}</div>
+          </div>
+        )}
+      </DangerConfirmModal>
+      <DangerConfirmModal
+        open={!!deleteRow}
+        title="删除子表"
+        alertMessage="将删除该子表和全部历史数据，操作不可恢复"
+        warning={
+          <>
+            将删除子表 <code>{deleteRow?.table}</code> 及其中全部历史数据。
+            点位配置不受影响，后续有新数据时会自动重新创建子表。
+          </>
+        }
+        target={pointId}
+        targetLabel="点位 ID"
+        okText="确认删除"
+        loading={actionSubmitting}
+        onOk={() => {
+          if (deleteRow) return handleDelete(deleteRow)
+        }}
+        onCancel={() => setDeleteRow(null)}
+      >
+        {deleteRow && (
+          <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
+            <div><strong>子表:</strong> <code>{deleteRow.table}</code></div>
+            <div><strong>绑定指纹:</strong> <BindingHashValue value={deleteRow.bindingHash} /></div>
+            <div><strong>点位名称:</strong> {record?.pointName || '-'}</div>
+          </div>
+        )}
+      </DangerConfirmModal>
       <PointSubtableModal
         settings={settings}
         record={detailRecord}

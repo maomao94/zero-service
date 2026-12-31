@@ -168,8 +168,9 @@ import { PointSubtableModal } from '@/components'
 - 子表尚未落库时提示首次写入会自动建表
 
 ### 7.1 PointSubtableHistoryModal - 点位历史指纹子表
-- 调用 `iecscope.listPointSubtables` 分页展示该点位存在的全部绑定指纹子表（子表名、所属超表、绑定指纹、场站/链路/设备/业务类型）
+- 调用 `iecscope.listPointSubtables` 展示该点位存在的全部绑定指纹子表（子表名、所属超表、绑定指纹、场站/链路/设备/业务类型），弹窗内不分页
 - 支持从历史版本条目打开 `PointSubtableModal` 查看对应版本子表的结构与 TAG
+- 支持按历史版本条目清理数据（`clearPointSubtable`）或删除子表（`deletePointSubtable`），操作前需二次确认
 
 ---
 

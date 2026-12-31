@@ -26,12 +26,13 @@ import {
   isPointBound,
 } from '../lib/pointBinding'
 import type { PointBindTarget } from '../lib/pointBinding'
-import type { PointMappingItem } from '../types'
+import type { PointMappingItem, PointType } from '../types'
 import { pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { EllipsisText } from './EllipsisText'
 import { ResizableTable } from './ResizableTable'
 import { LinkSelect } from './LinkSelect'
+import { PointSelect } from './PointSelect'
 import { PointSubtableModal } from './PointSubtableModal'
 import { PointAddressCheckTag } from './PointAddressCheckTag'
 import { PointIdentity } from './PointIdentity'
@@ -65,9 +66,11 @@ export function PointBindModal(props: Props) {
   const targetKey = bindTargetKey(target)
 
   const [linkIds, setLinkIds] = useState<string[]>([])
+  const [pointIds, setPointIds] = useState<string[]>([])
   const [pointTypes, setPointTypes] = useState<number[]>([])
   const [searchInput, setSearchInput] = useState('')
   const [keyword, setKeyword] = useState('')
+  const [queryTick, setQueryTick] = useState(0)
   const [onlyUnbound, setOnlyUnbound] = useState(true)
   const [pageNum, setPageNum] = useState(1)
   const [pageSize, setPageSize] = useState(20)
@@ -83,12 +86,14 @@ export function PointBindModal(props: Props) {
   // 设备绑定锁定设备所属场站；业务类型绑定锁定抽屉已选场站，均禁止跨场站。
   const lockedStationId = target?.type === 'device' ? target.stationId : props.initialStationId || ''
   const linkIdsKey = linkIds.join(',')
+  const pointIdsKey = pointIds.join(',')
   const pointTypesKey = pointTypes.join(',')
 
   // 打开/切换绑定目标时重置筛选与已选点位。
   useEffect(() => {
     if (!open) return
     setLinkIds([])
+    setPointIds([])
     setPointTypes([])
     setSearchInput('')
     setKeyword('')
@@ -126,6 +131,7 @@ export function PointBindModal(props: Props) {
           {
             stationId: lockedStationId,
             linkIds: linkIds.length > 0 ? linkIds : undefined,
+            pointIds: pointIds.length > 0 ? pointIds : undefined,
             pointTypes: pointTypes.length > 0 ? pointTypes : undefined,
             keyword: keyword || undefined,
             ...unboundQuery,
@@ -145,7 +151,7 @@ export function PointBindModal(props: Props) {
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, targetKey, settings, lockedStationId, linkIdsKey, pointTypesKey, keyword, onlyUnbound, pageNum, pageSize])
+  }, [open, targetKey, settings, lockedStationId, linkIdsKey, pointIdsKey, pointTypesKey, keyword, onlyUnbound, pageNum, pageSize, queryTick])
 
   const visibleItems = useMemo(() => {
     if (!target || !lockedStationId) return []
@@ -162,10 +168,12 @@ export function PointBindModal(props: Props) {
     setSearchInput(value)
     setKeyword(value.trim())
     setPageNum(1)
+    setQueryTick((tick) => tick + 1)
   }
 
   function handleReset() {
     setLinkIds([])
+    setPointIds([])
     setPointTypes([])
     setSearchInput('')
     setKeyword('')
@@ -433,13 +441,31 @@ export function PointBindModal(props: Props) {
               value={linkIds}
               onChange={(value) => {
                 setLinkIds(value)
+                setPointIds([])
                 setPageNum(1)
               }}
+            />
+            <PointSelect
+              settings={settings}
+              stationId={lockedStationId || undefined}
+              linkIds={linkIds}
+              pointTypes={pointTypes as PointType[]}
+              value={pointIds}
+              onChange={(value) => {
+                setPointIds((Array.isArray(value) ? value : value ? [value] : []).slice(0, POINT_BIND_BATCH_LIMIT))
+                setPageNum(1)
+              }}
+              mode="multiple"
+              maxCount={POINT_BIND_BATCH_LIMIT}
+              placeholder="点位（可多选）"
+              style={{ width: 230 }}
+              allowClear
             />
             <PointTypeMultiPicker
               value={pointTypes}
               onChange={(value) => {
                 setPointTypes(value)
+                setPointIds([])
                 setPageNum(1)
               }}
             />
@@ -457,7 +483,7 @@ export function PointBindModal(props: Props) {
                 }
               }}
               onSearch={handleSearch}
-              style={{ width: 340 }}
+              style={{ width: 320 }}
             />
           </Space>
           <Space wrap size={[12, 8]} align="center">
@@ -565,7 +591,7 @@ function LinkMultiPicker(props: {
       onChange={(value) => props.onChange(Array.isArray(value) ? value.map(String) : value ? [String(value)] : [])}
       mode="multiple"
       placeholder="链路（可多选）"
-      style={{ width: 200 }}
+      style={{ width: 190 }}
       allowClear
     />
   )
@@ -580,7 +606,7 @@ function PointTypeMultiPicker(props: {
       value={props.value}
       onChange={props.onChange}
       placeholder="点位类型（可多选）"
-      style={{ width: 230 }}
+      style={{ width: 210 }}
       allowClear
       maxCount={20}
     />

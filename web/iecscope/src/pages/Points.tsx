@@ -284,7 +284,7 @@ export function PointsPage(props: Props) {
       if (res.existed) {
         message.success(`已删除子表 ${res.table}`)
       } else {
-        message.warning(`${res.table} 不存在，无需删除（幂等成功）`)
+        message.warning(`${res.table} 不存在，无需删除`)
       }
       setDeleteRecord(null)
     } catch (error) {
@@ -313,7 +313,7 @@ export function PointsPage(props: Props) {
         bindingHash: record.bindingHash ?? '',
       })
       if (!res.existed) {
-        message.warning(`${res.table} 不存在，无需清空（幂等成功）`)
+        message.warning(`${res.table} 不存在，无需清空`)
       } else {
         const deleted = Number(res.deletedRows) || 0
         message.success(
@@ -528,7 +528,7 @@ export function PointsPage(props: Props) {
       fixed: 'right',
       render: (_, record) => (
         <Space size={4}>
-          <Tooltip title="查看该点位的历史指纹子表（分页）">
+          <Tooltip title="查看该点位的全部历史子表">
             <Button
               type="text"
               aria-label="历史指纹子表"
@@ -538,7 +538,7 @@ export function PointsPage(props: Props) {
               onClick={() => setHistoryRecord(record)}
             />
           </Tooltip>
-          <Tooltip title="查看该点位当前子表的结构、TAG 与建表语句">
+          <Tooltip title="查看子表的字段和标签">
             <Button
               type="text"
               aria-label="子表结构与标签"
@@ -565,7 +565,7 @@ export function PointsPage(props: Props) {
               onClick={() => setDetailRecord(record)}
             />
           </Tooltip>
-          <Tooltip title={record.pointId ? '清空该点位的历史数据（不删除点位配置，保留子表结构和 TAG）' : '该点位缺少点位 ID，无法定位子表'}>
+          <Tooltip title={record.pointId ? '清空该点位的历史数据（保留点位配置和子表）' : '该点位缺少点位 ID，无法定位子表'}>
             <Button
               type="text"
               aria-label="清空数据"
@@ -576,7 +576,7 @@ export function PointsPage(props: Props) {
               onClick={() => openClearSubtable(record)}
             />
           </Tooltip>
-          <Tooltip title="删除点位配置（仅删除关系库记录，保留时序库子表和历史数据）">
+          <Tooltip title="删除点位配置（不影响历史数据）">
             <Button
               type="text"
               aria-label="删除点位"
@@ -586,7 +586,7 @@ export function PointsPage(props: Props) {
               onClick={() => setMappingDeleteRecord(record)}
             />
           </Tooltip>
-          <Tooltip title={record.pointId ? '删除时序子表（同时删除子表结构、TAG 和全部历史数据）' : '该点位缺少点位 ID，无法定位子表'}>
+          <Tooltip title={record.pointId ? '删除该点位的子表和全部历史数据' : '该点位缺少点位 ID，无法定位子表'}>
             <Button
               type="text"
               aria-label="删除点表"
@@ -612,7 +612,7 @@ export function PointsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>点位管理</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          查询关系库点位配置信息（点位归属、业务类型），支持新增、编辑、删除点位、批量清空缓存、查看历史指纹子表与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
+          查询点位配置信息（点位归属、业务类型），支持新增、编辑、删除点位、批量清空缓存以及查看、清空、删除子表。单次最多返回 200 条，建议使用筛选条件精确查询
         </p>
       </div>
 
@@ -972,18 +972,17 @@ export function PointsPage(props: Props) {
       {/* 删除点位子表确认对话框 */}
       <DangerConfirmModal
         open={!!deleteRecord}
-        title="删除时序子表"
-        alertMessage="将删除时序子表和其中的全部历史数据，操作不可恢复"
+        title="删除子表"
+        alertMessage="将删除该点位的子表和全部历史数据，操作不可恢复"
         warning={
           <>
-            将删除点位 <code>{deleteRecord?.pointId}</code> {deleteStable ? <>在超表 <code>{deleteStable}</code> 下的</> : '对应的'}整个时序子表，
-            该子表的表结构、TAG 和全部历史数据都会永久删除；关系库中的点位配置不受影响。
-            后续该点位有新数据上报时会重新创建子表，无需重启服务。
+            将删除点位 <code>{deleteRecord?.pointId}</code> 的整个子表及其中全部历史数据。
+            点位配置不受影响，后续有新数据时会自动重新创建子表。
           </>
         }
         target={deleteRecord?.pointId ?? ''}
         targetLabel="点位 ID"
-        okText="确认删除时序子表"
+        okText="确认删除"
         loading={deleteSubmitting}
         okDisabled={!deleteStable}
         onOk={deletePointSubtable}
@@ -995,20 +994,16 @@ export function PointsPage(props: Props) {
               <div><strong>点位ID:</strong> {deleteRecord.pointId}</div>
               <div><strong>绑定指纹:</strong> <BindingHashValue value={deleteRecord.bindingHash} /></div>
               <div><strong>点位类型:</strong> {pointTypeLabel(deleteRecord.pointType)}</div>
-              <div><strong>所属超表:</strong> {deleteStable ? <code>{deleteStable}</code> : '无法确定（点位类型未指定）'}</div>
               <div><strong>场站:</strong> {deleteRecord.stationId}</div>
               <div><strong>链路业务键:</strong> {deleteRecord.linkKey}</div>
               <div><strong>COA:</strong> {deleteRecord.coa} / <strong>IOA:</strong> {deleteRecord.ioa}</div>
-            </div>
-            <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
-              系统按点位类型确定所属超表；该操作只删除时序库中的子表，不会删除关系库点位配置。
             </div>
             {!deleteStable && (
               <Alert
                 type="warning"
                 showIcon
                 style={{ marginTop: 12 }}
-                message="当前点位缺少点位类型，无法确定所属超表，请先完善点位类型后再操作。"
+                message="当前点位缺少点位类型，无法确定子表，请先完善点位类型后再操作。"
               />
             )}
           </>
@@ -1018,17 +1013,17 @@ export function PointsPage(props: Props) {
       {/* 清空点位子表数据确认对话框 */}
       <DangerConfirmModal
         open={!!clearRecord}
-        title="清空点位历史数据"
-        alertMessage="将删除该点位子表中的全部历史数据，操作不可恢复"
+        title="清空历史数据"
+        alertMessage="将清空该点位的全部历史数据，操作不可恢复"
         warning={
           <>
-            将删除点位 <code>{clearRecord?.pointId}</code> {clearStable ? <>在超表 <code>{clearStable}</code> 下的</> : '对应的'}时序子表中的全部历史数据。
-            关系库中的点位配置、子表表结构和 TAG 都会保留；清空后新上报的数据仍会写入这张子表。数据删除后不可恢复。
+            将清空点位 <code>{clearRecord?.pointId}</code> 的全部历史数据。
+            点位配置和子表会保留，后续新数据仍会正常写入。
           </>
         }
         target={clearRecord?.pointId ?? ''}
         targetLabel="点位 ID"
-        okText="确认清空历史数据"
+        okText="确认清空"
         loading={clearSubmitting}
         okDisabled={!clearStable}
         onOk={clearPointSubtable}
@@ -1040,20 +1035,16 @@ export function PointsPage(props: Props) {
               <div><strong>点位ID:</strong> {clearRecord.pointId}</div>
               <div><strong>绑定指纹:</strong> <BindingHashValue value={clearRecord.bindingHash} /></div>
               <div><strong>点位类型:</strong> {pointTypeLabel(clearRecord.pointType)}</div>
-              <div><strong>所属超表:</strong> {clearStable ? <code>{clearStable}</code> : '无法确定（点位类型未指定）'}</div>
               <div><strong>场站:</strong> {clearRecord.stationId}</div>
               <div><strong>链路业务键:</strong> {clearRecord.linkKey}</div>
               <div><strong>COA:</strong> {clearRecord.coa} / <strong>IOA:</strong> {clearRecord.ioa}</div>
-            </div>
-            <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
-              只清空时序库中的历史数据，不会删除关系库点位配置，也不会删除子表结构和 TAG。
             </div>
             {!clearStable && (
               <Alert
                 type="warning"
                 showIcon
                 style={{ marginTop: 12 }}
-                message="当前点位缺少点位类型，无法确定所属超表，请先完善点位类型后再操作。"
+                message="当前点位缺少点位类型，无法确定子表，请先完善点位类型后再操作。"
               />
             )}
           </>
@@ -1064,17 +1055,16 @@ export function PointsPage(props: Props) {
       <DangerConfirmModal
         open={!!mappingDeleteRecord}
         title="删除点位配置"
-        alertMessage="将删除关系库中的点位配置，操作不可恢复"
+        alertMessage="将删除该点位配置，操作不可恢复"
         warning={
           <>
-            将从关系库中删除点位 <code>{mappingDeleteRecord?.pointId || mappingDeleteRecord?.id}</code> 的配置记录，
-            点位名称、设备绑定、业务类型等配置信息会一起删除。时序库中的子表、TAG 和历史数据不会被删除；
-            后续该点位重新上报时会按新映射重新创建点位配置。
+            将删除点位 <code>{mappingDeleteRecord?.pointId || mappingDeleteRecord?.id}</code> 的配置信息（名称、设备、业务类型等），
+            历史数据不会受影响。后续该点位再次上报时会自动重新创建配置。
           </>
         }
         target={mappingDeleteRecord?.pointId || mappingDeleteRecord?.id || ''}
         targetLabel={mappingDeleteRecord?.pointId ? '点位 ID' : '记录 ID'}
-        okText="确认删除点位配置"
+        okText="确认删除"
         loading={mappingDeleteSubmitting}
         onOk={deletePointMapping}
         onCancel={() => setMappingDeleteRecord(null)}
@@ -1093,8 +1083,8 @@ export function PointsPage(props: Props) {
               type="info"
               showIcon
               style={{ marginTop: 12 }}
-              message="时序库历史数据不受影响"
-              description="此操作只删除关系库点位配置。如需清理历史数据，请使用「清空历史数据」；如需删除子表、TAG 和历史数据，请使用「删除时序子表」。"
+              message="历史数据不会受影响"
+              description="如需清理历史数据，请使用「清空历史数据」；如需删除子表，请使用「删除子表」。"
             />
           </>
         )}
