@@ -18,6 +18,7 @@ import { EllipsisText } from './EllipsisText'
 import { ResizableTable } from './ResizableTable'
 import { StationSelect } from './StationSelect'
 import { LinkSelect } from './LinkSelect'
+import { PointSelect } from './PointSelect'
 import { PointBindModal } from './PointBindModal'
 import { PointMappingDetailModal } from './PointMappingDetailModal'
 import { PointSubtableModal } from './PointSubtableModal'
@@ -41,6 +42,7 @@ export function PointBindingDrawer(props: Props) {
 
   const [stationFilter, setStationFilter] = useState('')
   const [linkIds, setLinkIds] = useState<string[]>([])
+  const [pointIds, setPointIds] = useState<string[]>([])
   const [searchInput, setSearchInput] = useState('')
   const [keyword, setKeyword] = useState('')
   const [pageNum, setPageNum] = useState(1)
@@ -57,12 +59,14 @@ export function PointBindingDrawer(props: Props) {
   const requestSeq = useRef(0)
 
   const linkIdsKey = linkIds.join(',')
+  const pointIdsKey = pointIds.join(',')
 
   // 打开/切换目标时重置筛选、分页与勾选。
   useEffect(() => {
     if (!open) return
     setStationFilter('')
     setLinkIds([])
+    setPointIds([])
     setSearchInput('')
     setKeyword('')
     setPageNum(1)
@@ -83,6 +87,7 @@ export function PointBindingDrawer(props: Props) {
           pageNum,
           keyword: keyword || undefined,
           linkIds: linkIds.length > 0 ? linkIds : undefined,
+          pointIds: pointIds.length > 0 ? pointIds : undefined,
         }
         if (target.type === 'device') {
           query.stationId = target.stationId
@@ -109,7 +114,7 @@ export function PointBindingDrawer(props: Props) {
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, targetKey, settings, stationFilter, linkIdsKey, keyword, pageNum, pageSize, refreshTick])
+  }, [open, targetKey, settings, stationFilter, linkIdsKey, pointIdsKey, keyword, pageNum, pageSize, refreshTick])
 
   async function doUnbind(pointIds: string[], stationId?: string) {
     if (!target || pointIds.length === 0) return
@@ -380,6 +385,7 @@ export function PointBindingDrawer(props: Props) {
                     onChange={(value) => {
                       setStationFilter(value || '')
                       setLinkIds([])
+                      setPointIds([])
                       setPageNum(1)
                     }}
                     placeholder="选择场站"
@@ -393,11 +399,30 @@ export function PointBindingDrawer(props: Props) {
                   value={linkIds}
                   onChange={(value) => {
                     setLinkIds(Array.isArray(value) ? value.map(String) : value ? [String(value)] : [])
+                    setPointIds([])
                     setPageNum(1)
                   }}
                   mode="multiple"
                   placeholder={resolvedStationId ? '链路（可多选）' : '链路（先选场站）'}
                   style={{ width: 230 }}
+                  allowClear
+                />
+                <PointSelect
+                  settings={settings}
+                  stationId={resolvedStationId}
+                  allowAll={isBusinessType}
+                  linkIds={linkIds}
+                  deviceIds={target?.type === 'device' && target.deviceId ? [target.deviceId] : undefined}
+                  businessType={isBusinessType ? target?.code : undefined}
+                  value={pointIds}
+                  onChange={(value) => {
+                    setPointIds((Array.isArray(value) ? value : value ? [value] : []).slice(0, 200))
+                    setPageNum(1)
+                  }}
+                  mode="multiple"
+                  maxCount={200}
+                  placeholder="点位（可多选）"
+                  style={{ width: 240 }}
                   allowClear
                 />
                 <Input.Search

@@ -157,7 +157,7 @@ export function LinksPage(props: Props) {
             style={{ width: 300 }}
           />
           <Button type="primary" icon={<SearchOutlined />} onClick={() => void query(1)} loading={loading}>
-            查询链路
+            查询
           </Button>
         </Space>
       </Card>
@@ -195,7 +195,7 @@ export function LinksPage(props: Props) {
               void query(page, size || pageSize)
             },
           }}
-          locale={{ emptyText: '点击「查询链路」加载目录' }}
+          locale={{ emptyText: '点击「查询」加载目录' }}
           scroll={{ x: 1000 }}
         />
       </Card>

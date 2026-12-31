@@ -416,7 +416,7 @@ export function SqlConsolePage(props: Props) {
               />
               <Space wrap>
                 <Button type="primary" icon={<PlayCircleOutlined />} onClick={() => void executeQuery()} loading={loading}>
-                  执行查询
+                  查询
                 </Button>
                 <Button icon={<DeleteOutlined />} onClick={() => { setHistory([]); localStorage.removeItem(HISTORY_KEY); message.success('历史记录已清空') }}>
                   清空历史

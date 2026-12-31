@@ -210,7 +210,7 @@ export function RecordsPage(props: Props) {
     },
   })
 
-  // 条件变更：只清空当前游标与结果，必须由用户点击「查询记录」再查询。
+  // 条件变更：只清空当前游标与结果，必须由用户点击「查询」再查询。
   const patchFilter = (tabId: string, patch: Partial<TabData>) => {
     const cur = tabData.get(tabId)
     if (!cur) return
@@ -834,7 +834,7 @@ export function RecordsPage(props: Props) {
               loading={pager.loading}
               disabled={data.pointType === undefined || !data.startTime.isBefore(data.endTime)}
             >
-              查询记录
+              查询
             </Button>
             <Select
               value={data.desc ? 'desc' : 'asc'}

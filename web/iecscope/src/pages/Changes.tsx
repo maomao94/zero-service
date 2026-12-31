@@ -371,7 +371,7 @@ export function ChangesPage(props: Props) {
       <Card size="small" style={{ marginBottom: 16 }}>
         <Space wrap>
           <Button type="primary" icon={<SwapOutlined />} onClick={runQuery} loading={pager.loading}>
-            查询变位
+            查询
           </Button>
           <Select
             value={desc ? 'desc' : 'asc'}
@@ -401,7 +401,7 @@ export function ChangesPage(props: Props) {
           rowKey={(record, index) => `${record.pointId}-${record.ts}-${index}`}
           loading={pager.loading}
           pagination={false}
-          locale={{ emptyText: '选择离散状态点位类型与时间范围后查询变位记录' }}
+          locale={{ emptyText: '选择离散状态点位类型与时间范围后点击「查询」' }}
           scroll={{ x: 2100 }}
           size="small"
         />
