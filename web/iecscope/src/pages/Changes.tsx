@@ -19,6 +19,9 @@ import {
   TimeRangePicker,
   CursorPagination,
   FilterField,
+  BindingHashSelect,
+  MAX_BINDING_HASHES,
+  bindingHashError,
   FILTER_COL,
   FILTER_COL_WIDE,
   FILTER_COL_FULL,
@@ -40,6 +43,7 @@ interface ChangeQuerySnapshot {
     pointIds?: string[]
     deviceIds?: string[]
     businessTypes?: string[]
+    bindingHashes?: string[]
   }
   startTime: string
   endTime: string
@@ -77,6 +81,7 @@ export function ChangesPage(props: Props) {
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('')
   const [pointIds, setPointIds] = useState<string[]>([])
+  const [bindingHashes, setBindingHashes] = useState<string[]>([])
   const [startTime, setStartTime] = useState(() => dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(() => dayjs().endOf('day'))
   const [desc, setDesc] = useState(true)
@@ -123,6 +128,11 @@ export function ChangesPage(props: Props) {
       message.error('开始时间必须早于结束时间')
       return
     }
+    const hashErr = bindingHashError(bindingHashes)
+    if (hashErr) {
+      message.error(hashErr)
+      return
+    }
     pagers.run('changes', {
       pointType,
       scope: {
@@ -131,6 +141,7 @@ export function ChangesPage(props: Props) {
         deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
         businessTypes: businessType ? [businessType] : undefined,
         pointIds: pointIds.length > 0 ? pointIds : undefined,
+        bindingHashes: bindingHashes.length > 0 ? bindingHashes : undefined,
       },
       startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
       endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
@@ -358,6 +369,15 @@ export function ChangesPage(props: Props) {
                   placeholder={pointType === undefined ? '先选择点位类型' : '不选则查询该类型全部点位'}
                   style={{ width: '100%' }}
                   disabled={pointType === undefined}
+                />
+              </FilterField>
+            </Col>
+            <Col {...FILTER_COL_WIDE}>
+              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                <BindingHashSelect
+                  value={bindingHashes}
+                  onChange={setBindingHashes}
+                  style={{ width: '100%' }}
                 />
               </FilterField>
             </Col>

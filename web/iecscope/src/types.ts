@@ -210,6 +210,8 @@ export interface Scope {
   pointIds?: string[]
   deviceIds?: string[]
   businessTypes?: string[]
+  /** 绑定指纹多选过滤，精确匹配 tag_binding_hash。 */
+  bindingHashes?: string[]
 }
 
 export interface Downsample {
@@ -826,6 +828,7 @@ export interface QueryLatestReq {
 }
 
 export interface QuerySeriesReq {
+  pointType?: PointType
   pointId: string
   startTime?: string
   endTime?: string
@@ -833,6 +836,8 @@ export interface QuerySeriesReq {
   pageToken?: string
   desc?: boolean
   downsample?: Downsample
+  /** 绑定指纹多选过滤，最多 100 个；精确匹配 tag_binding_hash。 */
+  bindingHashes?: string[]
 }
 
 // ValueRange 主值数值区间：上下界各自可选，未传表示该侧不限。

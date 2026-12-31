@@ -67,7 +67,7 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	if err != nil {
 		return nil, err
 	}
-	bindingHashes, err := normalizeRecordBindingHashes(in.GetBindingHashes())
+	bindingHashes, err := normalizeBindingHashes(in.GetBindingHashes())
 	if err != nil {
 		return nil, err
 	}
@@ -354,33 +354,6 @@ func normalizeRecordBusinessTypes(businessTypes []string) ([]string, error) {
 		}
 		seen[businessType] = struct{}{}
 		out = append(out, businessType)
-	}
-	return out, nil
-}
-
-// normalizeRecordBindingHashes 校验并去重绑定指纹过滤集合。
-func normalizeRecordBindingHashes(bindingHashes []string) ([]string, error) {
-	if len(bindingHashes) == 0 {
-		return nil, nil
-	}
-	if len(bindingHashes) > maxRecordsBindingHashes {
-		return nil, paramRange("bindingHashes 最多 %d 个", maxRecordsBindingHashes)
-	}
-	seen := make(map[string]struct{}, len(bindingHashes))
-	out := make([]string, 0, len(bindingHashes))
-	for _, hash := range bindingHashes {
-		hash = strings.TrimSpace(hash)
-		if hash == "" {
-			continue
-		}
-		if !util.ValidBindingHash(hash) {
-			return nil, paramInvalid("bindingHashes 含非法绑定指纹: %s", hash)
-		}
-		if _, ok := seen[hash]; ok {
-			continue
-		}
-		seen[hash] = struct{}{}
-		out = append(out, hash)
 	}
 	return out, nil
 }

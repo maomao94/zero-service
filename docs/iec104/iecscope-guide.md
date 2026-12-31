@@ -205,9 +205,9 @@
 >
 > **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
-> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`（`QueryPointAnalogStats` 的 point_ids 为可选，为空时按 scope 范围过滤且需至少一个站点/链路/设备/业务类型条件）；全部统计接口（含聚合级 `QueryConsumption`、`QueryAnalogStats`）也支持可选携带 `scope.point_ids` 作为点位子集过滤。
+> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`（`QueryPointAnalogStats` 的 point_ids 为可选，为空时按 scope 范围过滤且需至少一个站点/链路/设备/业务类型/绑定指纹条件）；全部统计接口（含聚合级 `QueryConsumption`、`QueryAnalogStats`）也支持可选携带 `scope.point_ids` 作为点位子集过滤。
 >
-> **binding_hashes 规则**：`QueryRecords` 支持顶层 `binding_hashes`（最多 100 个，51 位规范绑定指纹），按 `tag_binding_hash` 精确过滤，用于只查看某个当前或历史指纹版本的数据；不传表示不按指纹限制。
+> **binding_hashes 规则**：`Scope.binding_hashes`（供 `QueryLatest`、`QueryChanges`、`QuerySinglePointAlarmEvents` 与全部统计接口使用）、`QueryRecords.binding_hashes` 和 `QuerySeries.binding_hashes` 均支持多选绑定指纹（最多 100 个，51 位规范绑定指纹），按 `tag_binding_hash` 精确过滤，用于只查看某个当前或历史指纹版本的数据；不传表示不按指纹限制。`QueryLatest` 在关系库点位目录上按 `binding_hash` 过滤，其余时序查询在 TDengine 查询条件中追加 `tag_binding_hash IN (...)`。
 >
 > **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——0 为未指定（`UNSPECIFIED`），有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `pointType` 为必填 int32 编号；省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 
@@ -785,7 +785,7 @@ PARTITION BY TBNAME;
 - `QueryConsumption`：累计量窗口差值（用电量等）聚合级统计，只查 `iec_integrated_totals`，无需传 `point_type`；
 - `QueryAnalogStats`：模拟量窗口均值/极值/首末值/条数聚合级统计，`point_type` 必须是三种模拟量之一；
 - `QueryPointConsumption`：累计量点位级统计，`scope.point_ids` 必填，每个绑定指纹版本子表每窗口一行；
-- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 可选（最多 200 个）；为空时必须至少指定站点/链路/设备/业务类型之一，按范围查询所有匹配点位，每个绑定指纹版本子表每窗口一行；与聚合级一样返回 `avg/max/min/first_value/last_value/delta/sample_count`，并带 `relation_binding_hash` / `tsdb_binding_hash` 区分当前与历史版本。
+- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 可选（最多 200 个）；为空时必须至少指定站点/链路/设备/业务类型/绑定指纹之一，按范围查询所有匹配点位，每个绑定指纹版本子表每窗口一行；与聚合级一样返回 `avg/max/min/first_value/last_value/delta/sample_count`，并带 `relation_binding_hash` / `tsdb_binding_hash` 区分当前与历史版本。
 
 聚合级接口支持可选携带 `scope.point_ids`（最多 200 个）作为点位子集过滤，分组维度只支持 `NONE/STATION/LINK/DEVICE`；
 需要按点位粒度逐点位输出时使用对应的点位级接口。

@@ -44,8 +44,8 @@ const (
 	maxRecordsPageSize     = 1000
 	// maxRecordsPointIDs 原始记录单次查询允许指定的点位上限。
 	maxRecordsPointIDs = 200
-	// maxRecordsBindingHashes 原始记录单次查询允许指定的绑定指纹上限。
-	maxRecordsBindingHashes = 100
+	// maxBindingHashes 单次查询允许指定的绑定指纹上限（Scope 与 QueryRecords 共用）。
+	maxBindingHashes = 100
 	// maxRecordCOTValues / maxCOTValue 原始记录传送原因过滤上限与合法取值范围（0~47）。
 	maxRecordCOTValues = 64
 	maxCOTValue        = 47
@@ -164,6 +164,8 @@ type scopeFilter struct {
 	deviceIDs []string
 	// businessTypes 业务类型编码多选。
 	businessTypes []string
+	// bindingHashes 绑定指纹多选过滤，精确匹配 tag_binding_hash。
+	bindingHashes []string
 }
 
 // parseScope 校验并解析业务过滤范围。
@@ -258,7 +260,40 @@ func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
 		filter.businessTypes = append(filter.businessTypes, businessType)
 	}
 
+	bindingHashes, err := normalizeBindingHashes(scope.GetBindingHashes())
+	if err != nil {
+		return filter, err
+	}
+	filter.bindingHashes = bindingHashes
+
 	return filter, nil
+}
+
+// normalizeBindingHashes 校验并去重绑定指纹过滤集合。
+func normalizeBindingHashes(bindingHashes []string) ([]string, error) {
+	if len(bindingHashes) == 0 {
+		return nil, nil
+	}
+	if len(bindingHashes) > maxBindingHashes {
+		return nil, paramRange("bindingHashes 最多 %d 个", maxBindingHashes)
+	}
+	seen := make(map[string]struct{}, len(bindingHashes))
+	out := make([]string, 0, len(bindingHashes))
+	for _, hash := range bindingHashes {
+		hash = strings.TrimSpace(hash)
+		if hash == "" {
+			continue
+		}
+		if !util.ValidBindingHash(hash) {
+			return nil, paramInvalid("bindingHashes 含非法绑定指纹: %s", hash)
+		}
+		if _, ok := seen[hash]; ok {
+			continue
+		}
+		seen[hash] = struct{}{}
+		out = append(out, hash)
+	}
+	return out, nil
 }
 
 // isAnalogPointType 判断是否为模拟量点位类型（对应原始超表上建有完整 TSMA 的三类）。
@@ -309,7 +344,7 @@ func (f scopeFilter) hasRangeFilter() bool {
 	if f.stationID != "" {
 		return true
 	}
-	return len(f.linkIDs) > 0 || len(f.deviceIDs) > 0 || len(f.businessTypes) > 0
+	return len(f.linkIDs) > 0 || len(f.deviceIDs) > 0 || len(f.businessTypes) > 0 || len(f.bindingHashes) > 0
 }
 
 // apply 把过滤条件追加到 goqu 数据集。
@@ -328,6 +363,9 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 	}
 	if len(f.businessTypes) > 0 {
 		ds = ds.Where(goqu.C("tag_business_type").In(f.businessTypes))
+	}
+	if len(f.bindingHashes) > 0 {
+		ds = ds.Where(goqu.C("tag_binding_hash").In(f.bindingHashes))
 	}
 	return ds
 }

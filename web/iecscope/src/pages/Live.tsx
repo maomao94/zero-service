@@ -20,6 +20,9 @@ import {
   ResizableTitle,
   CursorPagination,
   FilterField,
+  BindingHashSelect,
+  MAX_BINDING_HASHES,
+  bindingHashError,
   FILTER_COL,
   FILTER_COL_WIDE,
 } from '../components'
@@ -48,6 +51,7 @@ interface TabData {
   pointIds: string[]
   deviceIds: string[]
   businessTypes: string[]
+  bindingHashes: string[]
   // 勾选后仅查询未绑定设备的点位，与设备多选互斥。
   onlyUnboundDevice: boolean
 }
@@ -59,6 +63,7 @@ interface LatestQuerySnapshot {
     pointIds?: string[]
     deviceIds?: string[]
     businessTypes?: string[]
+    bindingHashes?: string[]
   }
   pointType: PointType
   pageSize: number
@@ -177,6 +182,7 @@ export function LivePage(props: Props) {
       pointIds: [],
       deviceIds: [],
       businessTypes: [],
+      bindingHashes: [],
       onlyUnboundDevice: false,
     }
   }
@@ -229,6 +235,11 @@ export function LivePage(props: Props) {
       message.error('请先选择点位类型')
       return
     }
+    const hashErr = bindingHashError(data.bindingHashes)
+    if (hashErr) {
+      message.error(hashErr)
+      return
+    }
     const snapshot: LatestQuerySnapshot = {
       scope: {
         stationId: data.stationId || undefined,
@@ -240,6 +251,7 @@ export function LivePage(props: Props) {
             ? data.deviceIds
             : undefined,
         businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
+        bindingHashes: data.bindingHashes.length > 0 ? data.bindingHashes : undefined,
       },
       pointType: data.pointType,
       pageSize: data.pageSize,
@@ -600,6 +612,15 @@ export function LivePage(props: Props) {
                     }}
                     placeholder={data.pointType === undefined ? '先选择点位类型' : '不选则查询该类型全部点位'}
                     disabled={data.pointType === undefined}
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL_WIDE}>
+                <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                  <BindingHashSelect
+                    value={data.bindingHashes}
+                    onChange={(list) => patchFilter(tabId, { bindingHashes: list })}
                     style={{ width: '100%' }}
                   />
                 </FilterField>

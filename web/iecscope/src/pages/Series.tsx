@@ -24,7 +24,7 @@ import { useChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { AggregateFunc, PointType, PointValueType, resolvePointValueType } from '../types'
 import type { SeriesPoint } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_FULL } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, ResizableTable, CursorPagination, FilterField, BindingHashSelect, MAX_BINDING_HASHES, bindingHashError, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import {
   SERIES_INTERVALS,
@@ -54,6 +54,7 @@ interface QuerySnapshot {
   pointType: number
   mode: DownsampleMode
   pointIds: string[]
+  bindingHashes: string[]
   startTime: string
   endTime: string
   downsample?: { interval: string; func: number }
@@ -166,6 +167,7 @@ export function SeriesPage(props: Props) {
   // 点位类型必选：后端按类型直接定位超表与主值列，不再反查点位所属超表。
   const [pointType, setPointType] = useState<number | undefined>(undefined)
   const [pointIds, setPointIds] = useState<string[]>([])
+  const [bindingHashes, setBindingHashes] = useState<string[]>([])
   // 默认查询当天全天，与 Records / Stats 页面保持一致的“当天 00:00:00 ~ 23:59:59”。
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
@@ -193,6 +195,7 @@ export function SeriesPage(props: Props) {
         pageToken: pageToken || undefined,
         desc: false,
         downsample: snap.downsample,
+        bindingHashes: snap.bindingHashes.length > 0 ? snap.bindingHashes : undefined,
       },
       { signal },
     )
@@ -351,6 +354,11 @@ export function SeriesPage(props: Props) {
       message.error('开始时间必须早于结束时间')
       return null
     }
+    const hashErr = bindingHashError(bindingHashes)
+    if (hashErr) {
+      message.error(hashErr)
+      return null
+    }
     let downsample: { interval: string; func: number } | undefined
     let intervalLabel = '原始数据'
     if (runMode === 'auto') {
@@ -372,6 +380,7 @@ export function SeriesPage(props: Props) {
       pointType,
       mode: runMode,
       pointIds: [...pointIds],
+      bindingHashes: [...bindingHashes],
       startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
       endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
       downsample,
@@ -633,6 +642,18 @@ export function SeriesPage(props: Props) {
                   maxCount={MAX_COMPARE_POINTS}
                   disabled={pointType === undefined}
                   placeholder={pointType === undefined ? '先选择点位类型' : '选择点位（最多 5 个）'}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
+            <Col {...FILTER_COL_WIDE}>
+              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                <BindingHashSelect
+                  value={bindingHashes}
+                  onChange={(list) => {
+                    resetResults()
+                    setBindingHashes(list)
+                  }}
                   style={{ width: '100%' }}
                 />
               </FilterField>
