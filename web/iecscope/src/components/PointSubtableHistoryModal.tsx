@@ -19,13 +19,15 @@ interface Props {
   onClose: () => void
 }
 
-const PAGE_SIZE = 200
+const DEFAULT_PAGE_SIZE = 20
 
-// 历史指纹子表弹窗：按 point_id 查询时序库中该点位存在的所有绑定指纹子表。
+// 历史指纹子表弹窗：按 point_id 分页查询时序库中该点位存在的绑定指纹子表。
 export function PointSubtableHistoryModal({ settings, record, onClose }: Props) {
   const [data, setData] = useState<ListPointSubtablesRes | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [refreshKey, setRefreshKey] = useState(0)
   const [detailTarget, setDetailTarget] = useState<{ record: PointMappingItem; bindingHash: string } | null>(null)
   const [clearRow, setClearRow] = useState<PointSubtableInfo | null>(null)
@@ -38,6 +40,8 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
   useEffect(() => {
     setData(null)
     setError('')
+    setPageNum(1)
+    setPageSize(DEFAULT_PAGE_SIZE)
   }, [pointId, stable])
 
   useEffect(() => {
@@ -50,25 +54,20 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
     setError('')
     void (async () => {
       try {
-        // 历史子表数量通常很少，逐页拉取全部结果，弹窗内不再分页。
-        const all: PointSubtableInfo[] = []
-        let total = 0
-        let pageNum = 1
-        for (;;) {
-          const res = await invoke<ListPointSubtablesRes>(settings, 'iecscope.listPointSubtables', {
-            pointId,
-            stable: stable || undefined,
-            pageNum,
-            pageSize: PAGE_SIZE,
-          })
-          if (cancelled) return
-          const pageItems = res.items ?? []
-          all.push(...pageItems)
-          total = Number(res.total ?? 0) || 0
-          if (pageItems.length === 0 || all.length >= total) break
-          pageNum += 1
+        const res = await invoke<ListPointSubtablesRes>(settings, 'iecscope.listPointSubtables', {
+          pointId,
+          stable: stable || undefined,
+          pageNum,
+          pageSize,
+        })
+        if (cancelled) return
+        const items = res.items ?? []
+        const total = Number(res.total ?? 0) || 0
+        if (pageNum > 1 && items.length === 0 && total > 0) {
+          setPageNum(Math.max(1, Math.ceil(total / pageSize)))
+          return
         }
-        if (!cancelled) setData({ items: all, total })
+        setData({ items, total })
       } catch (err) {
         if (!cancelled) {
           setData(null)
@@ -81,7 +80,7 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
     return () => {
       cancelled = true
     }
-  }, [settings, record, pointId, stable, refreshKey])
+  }, [settings, record, pointId, stable, pageNum, pageSize, refreshKey])
 
   async function handleClear(row: PointSubtableInfo) {
     setActionSubmitting(true)
@@ -293,7 +292,23 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
                 dataSource={data?.items ?? []}
                 scroll={{ x: 1420 }}
                 locale={{ emptyText: '该点位暂无历史指纹子表' }}
-                pagination={false}
+                pagination={{
+                  current: pageNum,
+                  pageSize,
+                  total,
+                  showSizeChanger: true,
+                  showQuickJumper: true,
+                  pageSizeOptions: ['20', '50', '100', '200'],
+                  showTotal: (count) => `共 ${count} 个子表`,
+                  onChange: (nextPage, nextSize) => {
+                    if (nextSize !== pageSize) {
+                      setPageSize(nextSize)
+                      setPageNum(1)
+                    } else {
+                      setPageNum(nextPage)
+                    }
+                  },
+                }}
               />
             )}
           </Space>

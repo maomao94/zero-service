@@ -16,6 +16,9 @@ import (
 // singlePointAlarmEventStable 单点告警事件超表名，由 iec_stream_alarm_event_single_point 流写入。
 const singlePointAlarmEventStable = "iec_alarm_event_single_point"
 
+// maxSinglePointAlarmMsgIDs 单次单点告警查询允许指定的消息 ID 上限。
+const maxSinglePointAlarmMsgIDs = 200
+
 // QuerySinglePointAlarmEventsLogic 单点告警事件查询。
 type QuerySinglePointAlarmEventsLogic struct {
 	ctx    context.Context
@@ -63,6 +66,10 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 	if err != nil {
 		return nil, err
 	}
+	msgIDs, err := normalizeSinglePointAlarmMsgIDs(in.GetMsgIds())
+	if err != nil {
+		return nil, err
+	}
 
 	query := l.svcCtx.DB.From(singlePointAlarmEventStable).Select(append(pointTags(),
 		goqu.C("ts"),
@@ -80,6 +87,9 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 	)...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
+	if len(msgIDs) > 0 {
+		query = query.Where(goqu.C("msg_id").In(msgIDs))
+	}
 	if in.IoaValue != nil {
 		if *in.IoaValue {
 			query = query.Where(goqu.L("ioa_value = TRUE"))
@@ -200,6 +210,30 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		Events:        events,
 		NextPageToken: nextPageToken,
 	}, nil
+}
+
+// normalizeSinglePointAlarmMsgIDs 校验、去重单点告警查询的消息 ID 过滤集合。
+func normalizeSinglePointAlarmMsgIDs(values []string) ([]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	if len(values) > maxSinglePointAlarmMsgIDs {
+		return nil, paramRange("msgIds 最多 %d 个", maxSinglePointAlarmMsgIDs)
+	}
+	seen := make(map[string]struct{}, len(values))
+	out := make([]string, 0, len(values))
+	for _, raw := range values {
+		msgID := strings.TrimSpace(raw)
+		if msgID == "" {
+			continue
+		}
+		if _, ok := seen[msgID]; ok {
+			continue
+		}
+		seen[msgID] = struct{}{}
+		out = append(out, msgID)
+	}
+	return out, nil
 }
 
 // alarmDeviceID 返回告警事件设备 ID：优先使用关系库点位映射，映射缺失时回退时序库 tag_device_id。
