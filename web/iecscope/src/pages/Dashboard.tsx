@@ -336,6 +336,13 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
                 }}
                 style={{ width: 230 }}
               />
+              <Button
+                icon={<ReloadOutlined />}
+                loading={alarmLoading}
+                onClick={() => void loadAlarms(alarmStationId, alarmGranularity, alarmRange)}
+              >
+                刷新
+              </Button>
               <Segmented
                 value={alarmGranularity}
                 onChange={(value) => {
