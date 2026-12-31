@@ -25,44 +25,45 @@ interface DashboardOverview {
   topStations?: StationItem[]
 }
 
-type AlarmTrendGranularity = 'day' | 'month' | 'quarter' | 'year'
+type AlarmTrendGranularity = 'hour' | 'day' | 'month' | 'quarter' | 'year'
 
-// 告警趋势时间粒度：日默认当前整月，月/季度默认今年，年默认近五年，并允许自定义时间范围。
+// 告警趋势时间粒度：时默认今日，日默认当前整月，月/季度默认今年，年默认近五年，并允许自定义时间范围。
 // 季度为前端展示粒度，请求后端复用月粒度（按月返回后在页面汇总为季度）。
 const ALARM_TREND_CONFIG: Record<
   AlarmTrendGranularity,
   {
     granularity: number
-    granularityLabel: string
     rangeLabel: string
     startOf: (now: Dayjs) => Dayjs
     endOf: (now: Dayjs) => Dayjs
   }
 > = {
+  hour: {
+    granularity: 1,
+    rangeLabel: '今日',
+    startOf: (now) => now.startOf('day'),
+    endOf: (now) => now.endOf('day'),
+  },
   day: {
     granularity: 2,
-    granularityLabel: '按日',
     rangeLabel: '本月',
     startOf: (now) => now.startOf('month'),
     endOf: (now) => now.endOf('month'),
   },
   month: {
     granularity: 3,
-    granularityLabel: '按月',
     rangeLabel: '今年',
     startOf: (now) => now.startOf('year'),
     endOf: (now) => now.endOf('year'),
   },
   quarter: {
     granularity: 5,
-    granularityLabel: '按季度',
     rangeLabel: '今年',
     startOf: (now) => now.startOf('year'),
     endOf: (now) => now.endOf('year'),
   },
   year: {
     granularity: 4,
-    granularityLabel: '按年',
     rangeLabel: '近五年',
     startOf: (now) => now.startOf('year').subtract(4, 'year'),
     endOf: (now) => now.endOf('year'),
@@ -214,21 +215,30 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     ],
   }
 
-  const alarmTotal = alarmSamples.reduce((sum, sample) => sum + (Number(sample.count) || 0), 0)
   const alarmTrendConfig = ALARM_TREND_CONFIG[alarmGranularity]
   const defaultRange = defaultAlarmRange(alarmGranularity)
   const isDefaultAlarmRange =
     alarmRange[0].isSame(defaultRange[0], 'day') && alarmRange[1].isSame(defaultRange[1], 'day')
   const alarmRangeLabel = isDefaultAlarmRange ? alarmTrendConfig.rangeLabel : '自定义区间'
+  const alarmRangeDays = alarmRange[1].startOf('day').diff(alarmRange[0].startOf('day'), 'day') + 1
   const alarmQuarterYearCount = new Set(alarmSamples.map((sample) => sample.bucket.slice(0, 4))).size
-  const alarmBucketLabels = alarmSamples.map((sample) =>
-    alarmGranularity === 'quarter' && alarmQuarterYearCount <= 1 ? sample.bucket.slice(5) : sample.bucket,
-  )
+  const alarmHourMultiDay =
+    alarmSamples.length > 0 && alarmSamples.some((sample) => sample.bucket.slice(0, 10) !== alarmSamples[0].bucket.slice(0, 10))
+  const alarmBucketLabels = alarmSamples.map((sample) => {
+    if (alarmGranularity === 'quarter') {
+      return alarmQuarterYearCount <= 1 ? sample.bucket.slice(5) : sample.bucket
+    }
+    if (alarmGranularity === 'hour') {
+      return alarmHourMultiDay ? sample.bucket.slice(5, 16) : sample.bucket.slice(11, 16)
+    }
+    return sample.bucket
+  })
+  const alarmChartTitle = `${alarmRangeLabel}告警事件趋势（共 ${alarmRangeDays} 天）`
   const alarmChartOption = {
     color: chartTheme.palette,
     textStyle: { color: chartTheme.text2 },
     title: {
-      text: `${alarmRangeLabel}告警事件趋势（${alarmTrendConfig.granularityLabel}，共 ${alarmTotal.toLocaleString()} 条）`,
+      text: alarmChartTitle,
       left: 'center',
       top: 10,
       textStyle: { fontSize: 14, color: chartTheme.text },
@@ -352,6 +362,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
                   setAlarmRange(defaultAlarmRange(next))
                 }}
                 options={[
+                  { label: '时', value: 'hour' },
                   { label: '日', value: 'day' },
                   { label: '月', value: 'month' },
                   { label: '季度', value: 'quarter' },
