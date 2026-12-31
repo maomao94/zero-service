@@ -705,7 +705,7 @@ export function SeriesPage(props: Props) {
                   disabled={!planValid || pointIds.length === 0 || pointType === undefined}
                   block
                 >
-                  查询曲线
+                  查询
                 </Button>
               </div>
             </Col>
@@ -731,7 +731,7 @@ export function SeriesPage(props: Props) {
         </Card>
       ) : results.length === 0 ? (
         <Card>
-          <Empty description="选择站点、点位与时间范围后查询曲线" />
+          <Empty description="选择站点、点位与时间范围后点击「查询」" />
         </Card>
       ) : (
         <>

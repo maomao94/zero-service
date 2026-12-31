@@ -1283,7 +1283,7 @@ export function StoragePage(props: Props) {
     setDropStreamTarget(null)
     setStreamActionKey('')
     // 进入页面及切换连接设置时初始化加载除数据指标外的全部接口，
-    // 数据指标（getStableDataMetrics）由超表统计表格的「查询数据量」按当前页或行内「统计」按需触发。
+    // 数据指标（getStableDataMetrics）由超表统计表格的「查询」按当前页或行内「统计」按需触发。
     void load()
     void loadCluster()
     void loadRuntime()
@@ -2607,7 +2607,7 @@ export function StoragePage(props: Props) {
       >
         {volume.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-3)' }}>
-            尚未统计数据行数，点击超表统计右上角「查询数据量」或逐行点击「统计」后生成行数对比图
+            尚未统计数据行数，点击超表统计右上角「查询」或逐行点击「统计」后生成行数对比图
           </div>
         ) : (
           <div
@@ -2664,7 +2664,7 @@ export function StoragePage(props: Props) {
         extra={
           <Space size={12}>
             <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
-              数据行数按需统计，点击「查询数据量」统计当前页超表，或行内「统计」单表触发
+              数据行数按需统计，点击「查询」统计当前页超表，或行内「统计」单表触发
             </span>
             <Tooltip title="统计当前页超表的数据行数与首末时间，需要扫描数据块，子表多时单表可达数秒">
               <Button
@@ -2674,7 +2674,7 @@ export function StoragePage(props: Props) {
                 disabled={currentPageStableNames.length === 0}
                 onClick={() => void refreshPageMetrics()}
               >
-                查询数据量
+                查询
               </Button>
             </Tooltip>
           </Space>

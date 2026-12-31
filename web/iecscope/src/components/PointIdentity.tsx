@@ -1,6 +1,6 @@
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { CopyOutlined } from '@ant-design/icons'
-import { Tooltip } from 'antd'
+import { Tooltip, Typography } from 'antd'
 import { copyText } from '../lib/clipboard'
 import { CopyableText } from './CopyableText'
 
@@ -62,6 +62,25 @@ export function BindingHashChip({ value, className, tone = 'default' }: BindingH
         <CopyOutlined className="binding-hash-chip-icon" />
       </code>
     </Tooltip>
+  )
+}
+
+interface BindingHashValueProps {
+  value?: string
+  label?: string
+}
+
+// BindingHashValue 详情字段统一展示完整绑定指纹（与其它字段同样采用「字段名：完整值」规则），支持点击复制。
+export function BindingHashValue({ value, label = '绑定指纹' }: BindingHashValueProps) {
+  const hash = value?.trim()
+  if (!hash) return <>-</>
+  return (
+    <Typography.Text
+      copyable={{ text: hash, tooltips: [`复制${label}`, '已复制'] }}
+      style={{ fontFamily: 'var(--mono)', wordBreak: 'break-all' }}
+    >
+      {hash}
+    </Typography.Text>
   )
 }
 

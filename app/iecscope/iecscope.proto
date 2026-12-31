@@ -2800,7 +2800,7 @@ message PointSubtableInfo {
 
 // ListPointSubtablesRes 点位历史指纹子表列表响应。
 message ListPointSubtablesRes {
-  // 当前页子表信息，按超表名、子表名升序。
+  // 当前页子表信息，按子表创建时间倒序（新建子表在前）。
   repeated PointSubtableInfo items = 1 [json_name = "items"];
   // 满足条件的子表总数。
   int64 total = 2 [json_name = "total"];

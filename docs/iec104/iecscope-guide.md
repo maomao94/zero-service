@@ -1170,7 +1170,7 @@ INTERVAL(1n);
 {"pointId": "h1_1_9001"}
 ```
 
-请求参数：`pointId` 必填；`stable` 可选，为空时在所有内置超表中查询；`pageSize` 默认 20、最大 200；`pageNum` 从 1 开始。响应 `items` 按超表名、子表名升序返回该点位存在的历史版本子表（`table`、`stable`、`pointId`、`bindingHash`、`stationId`、`linkId`、`deviceId`、`businessType`），`total` 为总版本数。点位管理列表点击「历史指纹子表」按钮调用该接口，可逐版本查看并进入对应版本的子表结构与标签弹窗。
+请求参数：`pointId` 必填；`stable` 可选，为空时在所有内置超表中查询；`pageSize` 默认 20、最大 200；`pageNum` 从 1 开始。查询直接从 `ins_tables` 按子表名匹配点位范围并统计总数，再按 `create_time DESC, uid DESC, stable_name ASC, table_name ASC` 排序并通过 SQL `LIMIT/OFFSET` 分页（排序与分页均在数据库完成，禁止应用层排序切片）；分页结果再查询 `ins_tags` 补齐场站/链路/设备/业务类型等标签值，标签缺失时仍保留子表并从表名末尾兜底解析绑定指纹。响应 `items` 按子表创建时间倒序（新建子表在前）返回该点位存在的历史版本子表（`table`、`stable`、`pointId`、`bindingHash`、`stationId`、`linkId`、`deviceId`、`businessType`），`total` 为总版本数。点位管理列表点击「历史指纹子表」按钮调用该接口，可逐版本查看并进入对应版本的子表结构与标签弹窗。
 
 ### 10.4 TSMA 与流式计算运维接口
 

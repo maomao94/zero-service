@@ -9,7 +9,7 @@ import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { CopyableDetailValue, DetailCard, useDetailCard } from './DetailCard'
 import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
-import { BindingHashChip } from './PointIdentity'
+import { BindingHashValue } from './PointIdentity'
 
 type MatchMode = 'fuzzy' | 'exact'
 
@@ -249,7 +249,10 @@ export function PointSelect(props: PointSelectProps) {
                   rect: event.currentTarget.getBoundingClientRect(),
                   content: (
                     <div>
-                      <div><strong>点位ID：</strong><CopyableDetailValue text={p.pointId} label="点位ID" /> <BindingHashChip value={p.bindingHash} /></div>
+                      <div><strong>点位ID：</strong><CopyableDetailValue text={p.pointId} label="点位ID" /></div>
+                      {p.bindingHash ? (
+                        <div><strong>绑定指纹：</strong><BindingHashValue value={p.bindingHash} /></div>
+                      ) : null}
                       <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
                       <div><strong>所属站点：</strong>{p.stationId}</div>
                       <div><strong>所属链路：</strong>{p.linkKey}</div>
@@ -293,6 +296,20 @@ export function PointSelect(props: PointSelectProps) {
                     }}
                   >
                     {p.pointName}
+                  </div>
+                ) : null}
+                {p.bindingHash ? (
+                  <div
+                    style={{
+                      fontFamily: 'var(--mono)',
+                      fontSize: 11,
+                      lineHeight: '16px',
+                      color: 'var(--text-3)',
+                      whiteSpace: 'normal',
+                      wordBreak: 'break-all',
+                    }}
+                  >
+                    绑定指纹：{p.bindingHash}
                   </div>
                 ) : null}
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>

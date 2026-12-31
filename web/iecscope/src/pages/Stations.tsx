@@ -169,7 +169,7 @@ export function StationsPage(props: Props) {
             onPressEnter={() => void query(1)}
           />
           <Button type="primary" icon={<SearchOutlined />} onClick={() => void query(1)} loading={loading}>
-            查询场站
+            查询
           </Button>
         </Space>
       </Card>
@@ -217,7 +217,7 @@ export function StationsPage(props: Props) {
               void query(page, size || pageSize)
             },
           }}
-          locale={{ emptyText: '点击「查询场站」加载目录' }}
+          locale={{ emptyText: '点击「查询」加载目录' }}
           scroll={{ x: 800 }}
         />
       </Card>

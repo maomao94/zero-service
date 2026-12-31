@@ -14397,7 +14397,7 @@ func (x *PointSubtableInfo) GetBusinessType() string {
 // ListPointSubtablesRes 点位历史指纹子表列表响应。
 type ListPointSubtablesRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// 当前页子表信息，按超表名、子表名升序。
+	// 当前页子表信息，按子表创建时间倒序（新建子表在前）。
 	Items []*PointSubtableInfo `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
 	// 满足条件的子表总数。
 	Total         int64 `protobuf:"varint,2,opt,name=total,proto3" json:"total,omitempty"`

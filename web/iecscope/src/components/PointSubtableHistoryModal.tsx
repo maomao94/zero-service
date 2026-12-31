@@ -6,7 +6,8 @@ import type { Settings } from '../lib/api'
 import { displayUnassigned } from '../lib/format'
 import type { ListPointSubtablesRes, PointMappingItem, PointSubtableInfo } from '../types'
 import { pointTypeStable } from '../types'
-import { BindingHashChip, PointIdentity } from './PointIdentity'
+import { BindingHashChip, BindingHashValue } from './PointIdentity'
+import { CopyableText } from './CopyableText'
 import { PointSubtableModal } from './PointSubtableModal'
 import { EllipsisText } from './EllipsisText'
 
@@ -163,10 +164,14 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
         {record && (
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <div>
-              <Space size={6} wrap>
+              <div>
                 <strong>点位ID：</strong>
-                {pointId ? <PointIdentity pointId={pointId} bindingHash={record.bindingHash} /> : '-'}
-              </Space>
+                {pointId ? <CopyableText text={pointId} label="点位ID" /> : '-'}
+              </div>
+              <div style={{ marginTop: 4 }}>
+                <strong>绑定指纹：</strong>
+                <BindingHashValue value={record.bindingHash} />
+              </div>
               <div style={{ marginTop: 6, color: 'var(--text-2)', fontSize: 13 }}>
                 点位名称：{record.pointName || '-'} · 时序库中共有 {total} 个绑定指纹子表
               </div>

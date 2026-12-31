@@ -7,7 +7,7 @@ import type { Settings } from '../lib/api'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, PointTypeMultiSelect, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, PointSubtableHistoryModal, PointAddressCheckTag, PointIdentity, BindingHashChip, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, PointTypeMultiSelect, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, PointSubtableHistoryModal, PointAddressCheckTag, PointIdentity, BindingHashValue, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -703,7 +703,7 @@ export function PointsPage(props: Props) {
           </Space>
           <Space>
             <Button type="primary" icon={<SearchOutlined />} onClick={() => void query(1)} loading={loading}>
-              查询点位
+              查询
             </Button>
             <Button icon={<ReloadOutlined />} onClick={resetFilters}>
               重置
@@ -758,7 +758,7 @@ export function PointsPage(props: Props) {
               void query(page, size || pageSize)
             },
           }}
-          locale={{ emptyText: '暂无数据。请选择场站或输入筛选条件后点击「查询点位」' }}
+          locale={{ emptyText: '暂无数据。请选择场站或输入筛选条件后点击「查询」' }}
           scroll={{ x: 1600 }}
         />
       </Card>
@@ -841,7 +841,8 @@ export function PointsPage(props: Props) {
           )}
           {editMode && (
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px', marginBottom: 16 }}>
-              <div><strong>点位ID:</strong> {currentRecord?.pointId} <BindingHashChip value={currentRecord?.bindingHash} /></div>
+              <div><strong>点位ID:</strong> {currentRecord?.pointId}</div>
+              <div><strong>绑定指纹:</strong> <BindingHashValue value={currentRecord?.bindingHash} /></div>
               <div><strong>场站:</strong> {currentRecord?.stationId}</div>
               <div><strong>链路业务键:</strong> {currentRecord?.linkKey}</div>
               <div><strong>COA:</strong> {currentRecord?.coa} / <strong>IOA:</strong> {currentRecord?.ioa}</div>
@@ -991,7 +992,8 @@ export function PointsPage(props: Props) {
         {deleteRecord && (
           <>
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
-              <div><strong>点位ID:</strong> {deleteRecord.pointId} <BindingHashChip value={deleteRecord.bindingHash} /></div>
+              <div><strong>点位ID:</strong> {deleteRecord.pointId}</div>
+              <div><strong>绑定指纹:</strong> <BindingHashValue value={deleteRecord.bindingHash} /></div>
               <div><strong>点位类型:</strong> {pointTypeLabel(deleteRecord.pointType)}</div>
               <div><strong>所属超表:</strong> {deleteStable ? <code>{deleteStable}</code> : '无法确定（点位类型未指定）'}</div>
               <div><strong>场站:</strong> {deleteRecord.stationId}</div>
@@ -1035,7 +1037,8 @@ export function PointsPage(props: Props) {
         {clearRecord && (
           <>
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
-              <div><strong>点位ID:</strong> {clearRecord.pointId} <BindingHashChip value={clearRecord.bindingHash} /></div>
+              <div><strong>点位ID:</strong> {clearRecord.pointId}</div>
+              <div><strong>绑定指纹:</strong> <BindingHashValue value={clearRecord.bindingHash} /></div>
               <div><strong>点位类型:</strong> {pointTypeLabel(clearRecord.pointType)}</div>
               <div><strong>所属超表:</strong> {clearStable ? <code>{clearStable}</code> : '无法确定（点位类型未指定）'}</div>
               <div><strong>场站:</strong> {clearRecord.stationId}</div>
@@ -1079,7 +1082,8 @@ export function PointsPage(props: Props) {
         {mappingDeleteRecord && (
           <>
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
-              <div><strong>点位ID:</strong> {mappingDeleteRecord.pointId || '-'} <BindingHashChip value={mappingDeleteRecord.bindingHash} /></div>
+              <div><strong>点位ID:</strong> {mappingDeleteRecord.pointId || '-'}</div>
+              <div><strong>绑定指纹:</strong> <BindingHashValue value={mappingDeleteRecord.bindingHash} /></div>
               <div><strong>点位名称:</strong> {mappingDeleteRecord.pointName || '-'}</div>
               <div><strong>场站:</strong> {mappingDeleteRecord.stationId}</div>
               <div><strong>链路业务键:</strong> {mappingDeleteRecord.linkKey}</div>
