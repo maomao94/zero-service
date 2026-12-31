@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Descriptions, Modal, Space, Spin, Table, Typography } from 'antd'
+import { Alert, Descriptions, Modal, Space, Spin, Table, Tag, Tooltip, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -29,6 +29,8 @@ interface DescribePointSubtableRes {
 interface Props {
   settings: Settings
   record: PointMappingItem | null
+  /** 指定要查看的子表指纹版本；缺省使用关系库当前绑定指纹。 */
+  subtableBindingHash?: string
   onClose: () => void
 }
 
@@ -47,7 +49,8 @@ export function PointSubtableModal(props: Props) {
 
   const stable = record ? pointTypeStable(record.pointType) : ''
   const pointId = record?.pointId || ''
-  const bindingHash = record?.bindingHash || ''
+  const relationBindingHash = (record?.bindingHash || '').trim()
+  const bindingHash = (props.subtableBindingHash || relationBindingHash).trim()
   const addressCheck = record ? checkPointAddress(record.pointId, record.coa, record.ioa) : null
 
   useEffect(() => {
@@ -99,6 +102,33 @@ export function PointSubtableModal(props: Props) {
 
   const rows = useMemo<SubtableTag[]>(() => data?.tags ?? [], [data])
 
+  // 关系库当前映射对应的期望 tag 值，用于发现人为改库或历史版本差异。
+  const expectedTagValues = useMemo(() => {
+    const expected = new Map<string, string>()
+    if (!record) return expected
+    expected.set('tag_station', expectedTagValue(record.stationId))
+    expected.set('tag_link_id', expectedTagValue(record.linkId))
+    expected.set('tag_point_id', expectedTagValue(record.pointId))
+    expected.set('tag_binding_hash', expectedTagValue(record.bindingHash))
+    expected.set('tag_device_id', expectedTagValue(record.deviceId))
+    expected.set('tag_business_type', expectedTagValue(record.businessType))
+    return expected
+  }, [record])
+
+  const tagMismatches = useMemo(() => {
+    const mismatches: Array<{ name: string; actual: string; expected: string }> = []
+    for (const row of rows) {
+      const expected = expectedTagValues.get(row.name)
+      if (expected === undefined) continue
+      const actual = expectedTagValue(row.value)
+      if (actual !== expected) {
+        mismatches.push({ name: row.name, actual: row.value || UNASSIGNED_CODE, expected })
+      }
+    }
+    return mismatches
+  }, [rows, expectedTagValues])
+  const mismatchMap = useMemo(() => new Map(tagMismatches.map((item) => [item.name, item])), [tagMismatches])
+
   const columns: ColumnsType<SubtableTag> = [
     {
       title: '标签名',
@@ -111,8 +141,24 @@ export function PointSubtableModal(props: Props) {
       title: '当前 tag 值',
       dataIndex: 'value',
       key: 'value',
-      width: 190,
-      render: (value: string) => <code>{value || '-'}</code>,
+      width: 230,
+      render: (value: string, row: SubtableTag) => {
+        const mismatch = mismatchMap.get(row.name)
+        return (
+          <Space size={4} wrap>
+            <code style={mismatch ? { color: 'var(--ant-color-error, #ff4d4f)', fontWeight: 600 } : undefined}>
+              {value || '-'}
+            </code>
+            {mismatch && (
+              <Tooltip title={`关系库当前值：${mismatch.expected}`}>
+                <Tag color="error" style={{ marginInlineEnd: 0 }}>
+                  与关系库不一致
+                </Tag>
+              </Tooltip>
+            )}
+          </Space>
+        )
+      },
     },
     {
       title: '说明',
@@ -150,10 +196,20 @@ export function PointSubtableModal(props: Props) {
               },
               {
                 key: 'bindingHash',
-                label: '绑定指纹',
+                label: props.subtableBindingHash ? '查看版本绑定指纹' : '绑定指纹',
                 span: 2,
-                children: <BindingHashValue value={record.bindingHash} />,
+                children: <BindingHashValue value={bindingHash} />,
               },
+              ...(props.subtableBindingHash && bindingHash !== relationBindingHash
+                ? [
+                    {
+                      key: 'relationBindingHash',
+                      label: '关系库绑定指纹',
+                      span: 2,
+                      children: <BindingHashValue value={record.bindingHash} />,
+                    },
+                  ]
+                : []),
               { key: 'pointName', label: '点位名称', children: record.pointName || '-', span: 2 },
               { key: 'pointType', label: '点位类型', children: record.pointType ? pointTypeLabel(record.pointType) : '-' },
               { key: 'stable', label: '所属超表', children: <code>{stable || '-'}</code> },
@@ -216,6 +272,16 @@ export function PointSubtableModal(props: Props) {
           )}
           {!loading && !error && data?.existed && (
             <>
+              {tagMismatches.length > 0 && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message={`TDengine 标签与关系库存在 ${tagMismatches.length} 处不一致`}
+                  description={tagMismatches
+                    .map((item) => `${item.name}：当前 ${item.actual}，关系库 ${item.expected}`)
+                    .join('；')}
+                />
+              )}
               <Table<SubtableTag>
                 rowKey="name"
                 size="small"
