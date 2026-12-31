@@ -149,20 +149,6 @@ export function SinglePointAlarmsPage(props: Props) {
       render: (value?: string) => value ? <span style={{ whiteSpace: 'nowrap' }}>{value}</span> : '-',
     },
     {
-      title: '消息ID',
-      dataIndex: 'msgId',
-      key: 'msgId',
-      width: 220,
-      render: (value?: string) => (value ? <EllipsisText text={value} label="消息ID" /> : '-'),
-    },
-    {
-      title: '追踪ID',
-      dataIndex: 'traceId',
-      key: 'traceId',
-      width: 220,
-      render: (value?: string) => (value ? <EllipsisText text={value} label="追踪ID" /> : '-'),
-    },
-    {
       title: '告警值',
       dataIndex: 'ioaValue',
       key: 'ioaValue',
@@ -304,6 +290,20 @@ export function SinglePointAlarmsPage(props: Props) {
         if (value === undefined || value === null) return '-'
         return `${value} ${cotLabel(value)}`
       },
+    },
+    {
+      title: '消息ID',
+      dataIndex: 'msgId',
+      key: 'msgId',
+      width: 220,
+      render: (value?: string) => (value ? <EllipsisText text={value} label="消息ID" /> : '-'),
+    },
+    {
+      title: '追踪ID',
+      dataIndex: 'traceId',
+      key: 'traceId',
+      width: 220,
+      render: (value?: string) => (value ? <EllipsisText text={value} label="追踪ID" /> : '-'),
     },
     {
       title: '操作',
