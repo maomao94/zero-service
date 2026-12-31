@@ -32,6 +32,13 @@ func TestQuerySinglePointAlarmEventsValidations(t *testing.T) {
 	}); err == nil {
 		t.Fatal("非法 pageToken 应返回错误")
 	}
+	if _, err := l.QuerySinglePointAlarmEvents(&iecscope.QuerySinglePointAlarmEventsReq{
+		StartTime: "2026-12-30 00:00:00",
+		EndTime:   "2026-12-31 00:00:00",
+		MsgIds:    make([]string, maxSinglePointAlarmMsgIDs+1),
+	}); err == nil {
+		t.Fatal("msgIds 超上限应返回错误")
+	}
 }
 
 // TestAlarmDeviceID 校验设备 ID 优先取关系库映射，映射缺失时回退时序库 tag。

@@ -669,6 +669,7 @@ LIMIT <page_size + 1>;
 - `scope` 支持 `station_id`、`link_ids`、`point_ids`、`device_ids`、`business_types`
 - `page_size` 默认 100、最大 1000，`page_token` 为下一页游标，`desc` 控制倒序/正序
 - `ioa_value` 可选：`true` 仅动作/合（1），`false` 仅复归/分（0），未传返回全部
+- `msg_ids` 可选：消息 ID 多选过滤，最多 200 个，按 `msg_id` 精确匹配，空集合表示不过滤
 - 返回字段：`ts`、`station_id`、`link_id`、`point_id`、`point_name`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`business_type`、`ioa_value`、`qds`、`ov`、`bl`、`sb`、`nt`、`iv`、`qds_desc`、`cot`、`body_raw`、`msg_id`、`trace_id`、`relation_binding_hash`、`tsdb_binding_hash`；点位/设备名称、设备类型与 coa/ioa 由关系库映射回填，设备 ID 以关系库映射优先、映射缺失回退时序 tag；映射缺失时回退解析 `point_id`
 
 ## 7. 运维统计

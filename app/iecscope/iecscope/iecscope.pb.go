@@ -5197,7 +5197,9 @@ type QuerySinglePointAlarmEventsReq struct {
 	// 是否按时间倒序。
 	Desc bool `protobuf:"varint,6,opt,name=desc,proto3" json:"desc,omitempty"`
 	// 告警值筛选：未传表示全部；true 仅动作/合（1），false 仅复归/分（0）。
-	IoaValue      *bool `protobuf:"varint,7,opt,name=ioa_value,json=ioaValue,proto3,oneof" json:"ioa_value,omitempty"`
+	IoaValue *bool `protobuf:"varint,7,opt,name=ioa_value,json=ioaValue,proto3,oneof" json:"ioa_value,omitempty"`
+	// 消息 ID 多选过滤，最多 200 个；按 msg_id 精确匹配，空集合表示不过滤。
+	MsgIds        []string `protobuf:"bytes,8,rep,name=msg_ids,json=msgIds,proto3" json:"msg_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5279,6 +5281,13 @@ func (x *QuerySinglePointAlarmEventsReq) GetIoaValue() bool {
 		return *x.IoaValue
 	}
 	return false
+}
+
+func (x *QuerySinglePointAlarmEventsReq) GetMsgIds() []string {
+	if x != nil {
+		return x.MsgIds
+	}
+	return nil
 }
 
 // SinglePointAlarmEvent 单条单点告警事件记录（ioa_value 布尔告警）。
@@ -15927,7 +15936,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x11tsdb_binding_hash\x18\x11 \x01(\tR\x0ftsdbBindingHash\"j\n" +
 	"\x0fQueryChangesRes\x12/\n" +
 	"\achanges\x18\x01 \x03(\v2\x15.iecscope.PointChangeR\achanges\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x81\x02\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x9a\x02\n" +
 	"\x1eQuerySinglePointAlarmEventsReq\x12%\n" +
 	"\x05scope\x18\x01 \x01(\v2\x0f.iecscope.ScopeR\x05scope\x12\x1d\n" +
 	"\n" +
@@ -15937,7 +15946,8 @@ const file_iecscope_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x12\n" +
 	"\x04desc\x18\x06 \x01(\bR\x04desc\x12 \n" +
-	"\tioa_value\x18\a \x01(\bH\x00R\bioaValue\x88\x01\x01B\f\n" +
+	"\tioa_value\x18\a \x01(\bH\x00R\bioaValue\x88\x01\x01\x12\x17\n" +
+	"\amsg_ids\x18\b \x03(\tR\x06msgIdsB\f\n" +
 	"\n" +
 	"_ioa_value\"\x9a\x05\n" +
 	"\x15SinglePointAlarmEvent\x12\x0e\n" +

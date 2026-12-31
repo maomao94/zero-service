@@ -1180,6 +1180,8 @@ message QuerySinglePointAlarmEventsReq {
   bool desc = 6 [json_name = "desc"];
   // 告警值筛选：未传表示全部；true 仅动作/合（1），false 仅复归/分（0）。
   optional bool ioa_value = 7 [json_name = "ioaValue"];
+  // 消息 ID 多选过滤，最多 200 个；按 msg_id 精确匹配，空集合表示不过滤。
+  repeated string msg_ids = 8 [json_name = "msgIds"];
 }
 
 // SinglePointAlarmEvent 单条单点告警事件记录（ioa_value 布尔告警）。

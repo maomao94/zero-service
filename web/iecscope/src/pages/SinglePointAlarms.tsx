@@ -53,13 +53,16 @@ interface SinglePointAlarmQuerySnapshot {
   pageSize: number
   desc: boolean
   ioaValue?: boolean
+  msgIds?: string[]
 }
 
 const DEFAULT_PAGE_SIZE = 100
 const MAX_POINT_IDS = 200
+const MAX_MSG_IDS = 200
 const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 
 const boolLabel = (value?: boolean) => (value ? '是' : '否')
+const normalizeMsgIdList = (values: string[]) => Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)))
 
 export function SinglePointAlarmsPage(props: Props) {
   const [stationId, setStationId] = useState('')
@@ -68,6 +71,7 @@ export function SinglePointAlarmsPage(props: Props) {
   const [businessType, setBusinessType] = useState('alarm')
   const [pointIds, setPointIds] = useState<string[]>([])
   const [bindingHashes, setBindingHashes] = useState<string[]>([])
+  const [msgIds, setMsgIds] = useState<string[]>([])
   const [startTime, setStartTime] = useState(() => dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(() => dayjs().endOf('day'))
   const [desc, setDesc] = useState(true)
@@ -119,6 +123,11 @@ export function SinglePointAlarmsPage(props: Props) {
       message.error(hashErr)
       return
     }
+    const normalizedMsgIds = normalizeMsgIdList(msgIds)
+    if (normalizedMsgIds.length > MAX_MSG_IDS) {
+      message.error(`消息ID最多 ${MAX_MSG_IDS} 个`)
+      return
+    }
     let ioaValue: boolean | undefined
     if (valueFilter === 'action') ioaValue = true
     if (valueFilter === 'recover') ioaValue = false
@@ -136,6 +145,7 @@ export function SinglePointAlarmsPage(props: Props) {
       pageSize,
       desc,
       ioaValue,
+      msgIds: normalizedMsgIds.length > 0 ? normalizedMsgIds : undefined,
     })
   }
 
@@ -448,6 +458,26 @@ export function SinglePointAlarmsPage(props: Props) {
                 <BindingHashSelect
                   value={bindingHashes}
                   onChange={setBindingHashes}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
+            <Col {...FILTER_COL_WIDE}>
+              <FilterField label="消息ID" hint={`最多 ${MAX_MSG_IDS} 个；按 msg_id 精确匹配`}>
+                <Select
+                  mode="tags"
+                  allowClear
+                  showArrow={false}
+                  value={msgIds}
+                  tokenSeparators={[',', '，', ' ', '\n', '\t']}
+                  onChange={(values: string[]) => {
+                    const normalized = normalizeMsgIdList(values)
+                    if (normalized.length > MAX_MSG_IDS) {
+                      message.warning(`消息ID最多 ${MAX_MSG_IDS} 个，已保留前 ${MAX_MSG_IDS} 个`)
+                    }
+                    setMsgIds(normalized.slice(0, MAX_MSG_IDS))
+                  }}
+                  placeholder="输入或粘贴消息ID，回车添加，可多选"
                   style={{ width: '100%' }}
                 />
               </FilterField>
