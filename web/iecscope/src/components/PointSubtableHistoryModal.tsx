@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Modal, Space, Table, Tag, message } from 'antd'
+import { Alert, Button, Modal, Space, Table, Tag, Tooltip, message } from 'antd'
+import { ClearOutlined, DeleteColumnOutlined, TagsOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
@@ -26,7 +27,7 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
-  const [detailRecord, setDetailRecord] = useState<PointMappingItem | null>(null)
+  const [detailTarget, setDetailTarget] = useState<{ record: PointMappingItem; bindingHash: string } | null>(null)
   const [clearRow, setClearRow] = useState<PointSubtableInfo | null>(null)
   const [deleteRow, setDeleteRow] = useState<PointSubtableInfo | null>(null)
   const [actionSubmitting, setActionSubmitting] = useState(false)
@@ -212,38 +213,47 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
     {
       title: '操作',
       key: 'actions',
-      width: 220,
+      width: 120,
       fixed: 'right',
-      render: (_, row) => (
-        <Space size={4}>
-          <Button
-            type="link"
-            size="small"
-            disabled={!row.stable || !row.pointId || !row.bindingHash}
-            onClick={() => record && setDetailRecord({ ...record, bindingHash: row.bindingHash })}
-          >
-            结构与标签
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
-            disabled={!row.stable || !row.pointId || !row.bindingHash}
-            onClick={() => setClearRow(row)}
-          >
-            清理数据
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            danger
-            disabled={!row.stable || !row.pointId || !row.bindingHash}
-            onClick={() => setDeleteRow(row)}
-          >
-            删除子表
-          </Button>
-        </Space>
-      ),
+      render: (_, row) => {
+        const actionDisabled = !row.stable || !row.pointId || !row.bindingHash
+        return (
+          <Space size={4}>
+            <Tooltip title="查看子表的字段和标签">
+              <Button
+                type="text"
+                size="small"
+                aria-label="子表结构与标签"
+                icon={<TagsOutlined />}
+                disabled={actionDisabled}
+                onClick={() => record && setDetailTarget({ record, bindingHash: row.bindingHash })}
+              />
+            </Tooltip>
+            <Tooltip title="清空该子表的历史数据（保留子表结构和标签）">
+              <Button
+                type="text"
+                size="small"
+                danger
+                aria-label="清理数据"
+                icon={<ClearOutlined />}
+                disabled={actionDisabled}
+                onClick={() => setClearRow(row)}
+              />
+            </Tooltip>
+            <Tooltip title="删除该子表及全部历史数据">
+              <Button
+                type="text"
+                size="small"
+                danger
+                aria-label="删除子表"
+                icon={<DeleteColumnOutlined />}
+                disabled={actionDisabled}
+                onClick={() => setDeleteRow(row)}
+              />
+            </Tooltip>
+          </Space>
+        )
+      },
     },
   ]
 
@@ -345,8 +355,9 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
       </DangerConfirmModal>
       <PointSubtableModal
         settings={settings}
-        record={detailRecord}
-        onClose={() => setDetailRecord(null)}
+        record={detailTarget?.record ?? null}
+        subtableBindingHash={detailTarget?.bindingHash}
+        onClose={() => setDetailTarget(null)}
       />
     </>
   )
