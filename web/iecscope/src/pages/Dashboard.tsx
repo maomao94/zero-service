@@ -312,14 +312,14 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
       </Row>
 
       {/* 图表 */}
-      <Row gutter={16} style={{ marginBottom: 24 }}>
-        <Col xs={24} xl={12}>
-          <Card>
-            <ReactECharts option={stationChartOption} style={{ height: '340px' }} />
+      <Row gutter={16} align="stretch" style={{ marginBottom: 24 }}>
+        <Col xs={24} xl={12} style={{ display: 'flex' }}>
+          <Card style={{ width: '100%', height: '100%' }}>
+            <ReactECharts option={stationChartOption} style={{ height: 420 }} />
           </Card>
         </Col>
-        <Col xs={24} xl={12}>
-          <Card>
+        <Col xs={24} xl={12} style={{ display: 'flex' }}>
+          <Card style={{ width: '100%', height: '100%' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
               <span style={{ color: 'var(--text-2)', fontSize: 13 }}>场站</span>
               <StationSelect
