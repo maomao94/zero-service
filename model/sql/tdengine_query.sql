@@ -4,8 +4,10 @@
 -- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
 --
 -- 使用约定：
---   1. 点位维度 = 子表（TBNAME），一个点位一张子表；tag_point_id 是点位全局唯一标识
---      （<linkId>_<coa>_<ioa>，明文十进制）。
+--   1. 时序序列维度 = 绑定指纹版本子表（TBNAME）：一个 binding_hash 对应一张子表，
+--      子表名 <prefix>_<point_id>_<binding_hash>，其中 point_id = <linkId>_<coa>_<ioa>
+--      （明文十进制）。同一个 point_id 可能因设备/业务类型变化产生多张不同指纹子表，
+--      tag_point_id 不是子表唯一键；排序/分页/聚合需带 tag_binding_hash 或直接按 TBNAME 分区。
 --   2. 尖括号 <...> 为占位符，执行前替换为实际值。
 --   3. TDengine 会话默认 UTC：裸时间字面量按 UTC 解释，而客户端/页面常按 +08:00 展示，
 --      两者容易差 8 小时。推荐用相对时间 NOW - 1h；写绝对时间时带偏移，
@@ -27,13 +29,13 @@
 --     coa/ioa 不再作为独立 tag 落库，可由 tag_point_id（<linkId>_<coa>_<ioa>）解析；
 --     如需按 coa/ioa 反查，先在关系库 iec_device_point_mapping 定位 point_id。
 SELECT DISTINCT TBNAME AS table_name,
-       tag_station, tag_link_id, tag_point_id
+       tag_station, tag_link_id, tag_point_id, tag_binding_hash
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>';
 
 -- 1.2 只知道 point_id 时，按超表逐个反查（没有跨超表统一视图，按点位类型选一张表）
 SELECT DISTINCT TBNAME AS table_name,
-       tag_station, tag_link_id, tag_point_id
+       tag_station, tag_link_id, tag_point_id, tag_binding_hash
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>';
 
@@ -42,51 +44,53 @@ WHERE tag_point_id = '<point_id>';
 -- ---------------------------------------------------------------------------
 
 -- 2.1 按 point_id + 绝对时间范围查明细（注意时间带 +08:00 偏移）
-SELECT ts, ioa_value, qds, ov, bl, sb, nt, iv, asdu, asdu_type_id, body_time
+SELECT ts, tag_binding_hash, ioa_value, qds, ov, bl, sb, nt, iv, asdu, asdu_type_id, body_time
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '2026-12-03 00:00:00+08:00'
   AND ts <  '2026-12-04 00:00:00+08:00'
-ORDER BY ts ASC
+ORDER BY ts ASC, tag_binding_hash ASC
 LIMIT 1000;
 
 -- 2.2 按 coa + ioa 查询：先在关系库点表定位 point_id
 --     SELECT point_id FROM iec_device_point_mapping
 --     WHERE link_id = '<link_id>' AND coa = <coa> AND ioa = <ioa>;
 --     再用 point_id 查时序库（相对时间）
-SELECT ts, ioa_value, qds, nt, iv
+SELECT ts, tag_binding_hash, ioa_value, qds, nt, iv
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
-ORDER BY ts DESC
+ORDER BY ts DESC, tag_binding_hash DESC
 LIMIT 200;
 
 -- 2.3 某个点位最新 N 条
-SELECT ts, ioa_value, qds, nt, iv
+SELECT ts, tag_binding_hash, ioa_value, qds, nt, iv
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
-ORDER BY ts DESC
+ORDER BY ts DESC, tag_binding_hash DESC
 LIMIT 100;
 
--- 2.4 分页（游标方式）：把上一页最后一条的 ts 填到 <last_ts>
-SELECT ts, ioa_value, qds, nt, iv
+-- 2.4 分页（游标方式）：把上一页最后一条的 (ts, tag_binding_hash) 填到占位符
+SELECT ts, tag_binding_hash, ioa_value, qds, nt, iv
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
-  AND ts < '<last_ts>'
-ORDER BY ts DESC
+  AND (ts < '<last_ts>' OR (ts = '<last_ts>' AND tag_binding_hash < '<last_binding_hash>'))
+ORDER BY ts DESC, tag_binding_hash DESC
 LIMIT 100;
 
--- 2.5 时间窗口统计：条数、最值、均值（数值型点位）
-SELECT COUNT(*) AS data_cnt,
+-- 2.5 时间窗口统计：按指纹版本统计条数、最值、均值（数值型点位）
+SELECT tag_binding_hash,
+       COUNT(*) AS data_cnt,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
        MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
-  AND ts >= NOW - 1d;
+  AND ts >= NOW - 1d
+GROUP BY TBNAME;
 
--- 2.6 按分钟聚合（数值型点位）
-SELECT _wstart AS ts,
+-- 2.6 按分钟聚合（数值型点位，按指纹版本子表分区）
+SELECT tag_point_id, tag_binding_hash, _wstart AS ts,
        COUNT(*) AS data_cnt,
        AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
        MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
@@ -94,43 +98,47 @@ SELECT _wstart AS ts,
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
+PARTITION BY TBNAME
 INTERVAL(1m);
 
 -- 2.7 相邻数据变化量（数值型点位，必须 PARTITION BY TBNAME）
-SELECT TBNAME, ts, ioa_value, DIFF(CAST(ioa_value AS DOUBLE)) AS delta
+SELECT TBNAME, tag_binding_hash, ts, ioa_value, DIFF(CAST(ioa_value AS DOUBLE)) AS delta
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
 PARTITION BY TBNAME;
 
 -- 2.8 开关量变位历史（单点表直接按时间取，客户端比较相邻值即可）
-SELECT ts, ioa_value, qds, nt, iv, asdu, asdu_type_id
+SELECT ts, tag_binding_hash, ioa_value, qds, nt, iv, asdu, asdu_type_id
 FROM iec104.iec_single_point
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
-ORDER BY ts ASC
+ORDER BY ts ASC, tag_binding_hash ASC
 LIMIT 1000;
 
 -- ---------------------------------------------------------------------------
 -- 3. 最新数据
 -- ---------------------------------------------------------------------------
 
--- 3.1 单个点位最新一行（整行字段）
+-- 3.1 单个点位最新一行（整行字段）；当前绑定版本可带关系库映射 binding_hash
 SELECT LAST_ROW(*)
 FROM iec104.iec_measured_value_float
-WHERE tag_point_id = '<point_id>';
+WHERE tag_point_id = '<point_id>'
+  AND tag_binding_hash = '<binding_hash>';
 
 -- 3.2 单个点位最新值（按需取列）
-SELECT LAST_ROW(ts)        AS last_ts,
-       LAST_ROW(ioa_value) AS last_value,
-       LAST_ROW(qds)       AS qds,
-       LAST_ROW(nt)        AS nt,
-       LAST_ROW(iv)        AS iv
+SELECT LAST_ROW(ts)             AS last_ts,
+       LAST_ROW(tag_binding_hash) AS binding_hash,
+       LAST_ROW(ioa_value)        AS last_value,
+       LAST_ROW(qds)              AS qds,
+       LAST_ROW(nt)               AS nt,
+       LAST_ROW(iv)               AS iv
 FROM iec104.iec_measured_value_float
-WHERE tag_point_id = '<point_id>';
+WHERE tag_point_id = '<point_id>'
+  AND tag_binding_hash = '<binding_hash>';
 
 -- 3.3 一组点位的最新数据（同类型，按 point_id 列举）
-SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id,
+SELECT TBNAME AS table_name, tag_point_id, tag_binding_hash, tag_station, tag_link_id,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
 FROM iec104.iec_measured_value_float
@@ -140,7 +148,7 @@ PARTITION BY TBNAME
 ORDER BY last_ts DESC;
 
 -- 3.4 某个站点下所有点位的最新数据（按点位最新时间倒序）
-SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id,
+SELECT TBNAME AS table_name, tag_point_id, tag_binding_hash, tag_station, tag_link_id,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
 FROM iec104.iec_measured_value_float
@@ -148,8 +156,8 @@ WHERE tag_station = '<station>'
 PARTITION BY TBNAME
 ORDER BY last_ts DESC;
 
--- 3.5 某种类型全部点位的最新数据（结果行数 = 点位数，慎用于大表）
-SELECT TBNAME AS table_name, tag_point_id, tag_station, tag_link_id,
+-- 3.5 某种类型全部子表的最新数据（结果行数 = 指纹版本子表数，慎用于大表）
+SELECT TBNAME AS table_name, tag_point_id, tag_binding_hash, tag_station, tag_link_id,
        LAST_ROW(ts)        AS last_ts,
        LAST_ROW(ioa_value) AS last_value
 FROM iec104.iec_measured_value_float
@@ -159,7 +167,7 @@ ORDER BY last_ts DESC;
 -- 3.6 跨类型一组点位的最新数据：统一列用 CAST 成 VARCHAR，并补中文类型名
 --     各分支的 WHERE 按实际点位替换；值列不同（counter_reading / event / oci / scd）。
 SELECT '单点信息' AS type_name, TBNAME AS table_name,
-       tag_point_id, tag_station,
+       tag_point_id, tag_binding_hash, tag_station,
        LAST_ROW(ts) AS last_ts,
        CAST(LAST_ROW(ioa_value) AS VARCHAR(64)) AS last_value
 FROM iec104.iec_single_point
@@ -167,7 +175,7 @@ WHERE tag_station = '<station>' AND tag_point_id IN ('<point_id1>', '<point_id2>
 PARTITION BY TBNAME
 UNION ALL
 SELECT '短浮点遥测值', TBNAME,
-       tag_point_id, tag_station,
+       tag_point_id, tag_binding_hash, tag_station,
        LAST_ROW(ts),
        CAST(LAST_ROW(ioa_value) AS VARCHAR(64))
 FROM iec104.iec_measured_value_float
@@ -175,7 +183,7 @@ WHERE tag_station = '<station>' AND tag_point_id IN ('<point_id3>', '<point_id4>
 PARTITION BY TBNAME
 UNION ALL
 SELECT '累计量', TBNAME,
-       tag_point_id, tag_station,
+       tag_point_id, tag_binding_hash, tag_station,
        LAST_ROW(ts),
        CAST(LAST_ROW(counter_reading) AS VARCHAR(64))
 FROM iec104.iec_integrated_totals
@@ -192,7 +200,7 @@ ORDER BY last_ts DESC;
 --   2. 一个分组（站点/线路/设备）每窗口一行，聚合跨多个点位。
 --   3. TDengine 3.x 的窗口子句（INTERVAL）不允许与 GROUP BY 一起使用，
 --      分组窗口聚合只能用 PARTITION BY tag（不能用 GROUP BY）。
---   4. 累计量差值分两层下推：内层 PARTITION BY TBNAME + INTERVAL 取每点位每窗口
+--   4. 累计量差值分两层下推：内层 PARTITION BY TBNAME + INTERVAL 取每个指纹版本每窗口
 --      首末值并计算差值与复位标记；外层按分组维度 GROUP BY 汇总（SUM/MAX），
 --      Go 侧只做结果映射与分页。
 -- 使用限制：
@@ -200,7 +208,7 @@ ORDER BY last_ts DESC;
 --   - QueryConsumption 点位数不超过 500（maxConsumptionPoints），且
 --     窗口数 * 点位数不超过 20000（maxEnergySamples）。
 --   - QueryAnalogStats 的分组窗口聚合在 DB 侧完成；point_count 另查两层
---     （PARTITION BY TBNAME INTERVAL + GROUP BY COUNT），Go 侧只做映射。
+--     （PARTITION BY TBNAME INTERVAL + GROUP BY COUNT），统计的是参与聚合的指纹版本序列数。
 
 -- 4.1 站点维度：某个站点每小时平均模拟量（电流/电压等）
 SELECT tag_station AS station_id,
@@ -216,11 +224,12 @@ WHERE tag_station = '<station>'
 PARTITION BY tag_station
 INTERVAL(1h);
 
--- 4.2 累计量：每个点位每天 FIRST/LAST（QueryConsumption 的内层子查询）
--- 注意：差值不能直接 GROUP BY，内层必须 PARTITION BY TBNAME 取每点位每窗口首末值；
+-- 4.2 累计量：每个绑定指纹版本每天 FIRST/LAST（QueryConsumption 的内层子查询）
+-- 注意：差值不能直接 GROUP BY，内层必须 PARTITION BY TBNAME 取每个指纹版本每窗口首末值；
 --       外层再按 (分组, 窗口) GROUP BY 汇总 SUM(LAST - FIRST)，并检查复位/进位/调整。
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
@@ -252,7 +261,8 @@ PARTITION BY tag_device_id
 INTERVAL(1d);
 
 -- 4.3b point_count 补充查询（DEVICE 分组）：TDengine 3.3 不支持
--- COUNT(DISTINCT TBNAME)，内层按 TBNAME 取每点位每窗口一行，外层 GROUP BY 去重计数。
+-- COUNT(DISTINCT ...)，内层按 TBNAME 取每个指纹版本每窗口一行，外层 GROUP BY + COUNT(*)
+-- 统计参与聚合的指纹序列数（不是去重点位数）。
 SELECT tag_device_id AS device_id,
        _wstart AS ts,
        COUNT(*) AS cnt
@@ -284,12 +294,14 @@ ORDER BY ts, station_id;
 --     作为无数据点位（dataCount=0、首末时间为空）返回。
 --   - 关系字段（点位名称/设备名称）按当前页 point_id / 时序 tag 批量 IN 查询补齐；关系库不存在时仍返回时序点位；
 --   - 站点/链路/设备/业务类型以时序库 tag 为准，不用关系库映射覆盖。
---   - ORDER BY 与 LIMIT 下推 TDengine，游标按 (排序键, point_id) keyset 翻页，允许 dataCount=0 / lastTs=0；
+--   - 每个指纹版本子表一行，返回和游标包含 binding_hash；ORDER BY 与 LIMIT 下推 TDengine，
+--     游标按 (排序键, point_id, binding_hash) keyset 翻页，允许 dataCount=0 / lastTs=0；
 --     最后上报排序用 COUNT(*)=0 区分无数据分组（LAST(ts)=NULL），按 count=0 单独分段处理游标。
 
 -- 窗口内点位聚合（含无数据零分组）
 SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
+       tag_binding_hash AS binding_hash,
        tag_station AS station_id,
        tag_link_id AS link_id,
        tag_device_id AS device_id,
@@ -302,12 +314,13 @@ WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
 GROUP BY TBNAME
-ORDER BY data_count DESC, tag_point_id ASC
+ORDER BY data_count DESC, tag_point_id ASC, tag_binding_hash ASC
 LIMIT 201;
 
 -- 断流过滤（有数据但最后上报早于指定时间）
 SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
+       tag_binding_hash AS binding_hash,
        COUNT(*) AS data_count,
        LAST(ts) AS last_ts
 FROM iec104.iec_measured_value_float
@@ -316,7 +329,7 @@ WHERE tag_station = '<station>'
   AND ts <= '2026-12-10 12:00:00+08:00'
 GROUP BY TBNAME
 HAVING LAST(ts) < '2026-12-10 11:00:00'
-ORDER BY last_ts ASC, tag_point_id ASC
+ORDER BY last_ts ASC, tag_point_id ASC, tag_binding_hash ASC
 LIMIT 201;
 
 -- 4.5.1 当前页点位的最新值（必须与 last_ts 同一时间窗口）
@@ -324,6 +337,7 @@ LIMIT 201;
 -- 否则历史区间会出现「窗口 last_ts + 全局最新值」的错位组合。
 SELECT TBNAME AS table_name,
        tag_point_id AS point_id,
+       tag_binding_hash AS binding_hash,
        tag_station AS station_id,
        tag_link_id AS link_id,
        tag_device_id AS device_id,
@@ -332,6 +346,7 @@ SELECT TBNAME AS table_name,
        LAST_ROW(ioa_value)   AS last_value
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
+  AND tag_binding_hash IN ('<binding_hash1>', '<binding_hash2>')
   AND ts >= '2026-12-09 12:00:00+08:00'
   AND ts <= '2026-12-10 12:00:00+08:00'
 PARTITION BY TBNAME;
@@ -339,11 +354,11 @@ PARTITION BY TBNAME;
 -- ---------------------------------------------------------------------------
 -- 5. 点位级统计（PARTITION BY TBNAME + INTERVAL）
 -- ---------------------------------------------------------------------------
--- 场景：列举指定点位集合（≤200 个），每点位每窗口独立统计。
+-- 场景：列举指定点位集合（≤200 个），按指纹版本子表独立统计。
 -- 特点：
---   1. 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行。
+--   1. 使用 PARTITION BY TBNAME + INTERVAL，每个指纹版本每窗口一行。
 --   2. 聚合在数据库侧完成，Go 侧只做格式映射和分页。
---   3. 结果行数 = 点位数 * 窗口数，前端可直接展示点位级曲线。
+--   3. 结果行数 = 参与统计的 (point_id, binding_hash) 版本数 * 窗口数，前端可直接展示点位级曲线。
 --   4. 窗口聚合不能用 GROUP BY：TDengine 3.x 的 INTERVAL 不允许与 GROUP BY 组合。
 -- 使用限制：
 --   - point_ids 最多 200 个（maxPointIDs），服务端自动去重。
@@ -353,6 +368,7 @@ PARTITION BY TBNAME;
 -- 单个点位的差值 = LAST - FIRST；复位/进位/调整标记在 Go 侧检查。
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
@@ -372,6 +388,7 @@ INTERVAL(1d);
 
 -- 5.2 模拟量点位级统计：每点位每小时平均/最大/最小值
 SELECT tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
@@ -390,7 +407,7 @@ INTERVAL(1h);
 
 -- 5.3 点位级统计的分页
 -- QueryPointConsumption / QueryPointAnalogStats 已把排序与分页下推到 SQL：
--- ORDER BY _wstart, <分组列> LIMIT pageSize+1 [OFFSET n]，
+-- ORDER BY _wstart, point_id, binding_hash LIMIT pageSize+1 [OFFSET n]，
 -- Go 侧只裁剪 LIMIT 多取的探测行，不做内存排序与切片。
 
 -- ---------------------------------------------------------------------------
@@ -471,17 +488,17 @@ INTERVAL(1y);
 -- | 维度       | 语法                              | 结果行数                   | 适用场景                       |
 -- |------------|-----------------------------------|----------------------------|--------------------------------|
 -- | 聚合级     | PARTITION BY tag + INTERVAL       | 分组数 * 窗口数            | 站点/线路/设备能耗汇总         |
--- | 点位级     | PARTITION BY TBNAME + INTERVAL    | 点位数 * 窗口数            | 指定点位集合的独立统计曲线     |
+-- | 点位级     | PARTITION BY TBNAME + INTERVAL    | 指纹版本数 * 窗口数        | 指定点位集合的独立统计曲线     |
 --
 -- 语法说明：TDengine 3.x 的窗口子句（INTERVAL）不允许与 GROUP BY 一起使用，
 --   分组窗口聚合只能用 PARTITION BY tag（聚合级）或 PARTITION BY TBNAME（点位级）。
--- 累计量差值分两层下推：内层按点位取 FIRST/LAST，外层 GROUP BY 汇总；
---   点位级接口直接返回每点位差值。
+-- 累计量差值分两层下推：内层按绑定指纹版本取 FIRST/LAST，外层 GROUP BY 汇总；
+--   点位级接口直接返回每个指纹版本差值。
 --
 -- 接口映射：
 --   - QueryConsumption / QueryAnalogStats：聚合级，支持 NONE/STATION/LINK/DEVICE 分组，
 --     不接受 scope.point_ids。
---   - QueryPointConsumption / QueryPointAnalogStats：点位级，每点位每窗口一行，
+--   - QueryPointConsumption / QueryPointAnalogStats：点位级，每个指纹版本每窗口一行，
 --     scope.point_ids 必填且最多 200 个。
 --   - QueryCountStats：按 HOUR/DAY/MONTH/YEAR 统计记录条数，支持
 --     NONE/STATION/LINK/POINT/DEVICE 分组；各粒度均单层窗口 SQL 直接聚合，

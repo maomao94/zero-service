@@ -8,8 +8,8 @@
 -- 命名约定：原始超表 iec_*；结果超表 iec_stat_*；流 iec_stream_*；TSMA iec_tsma_*。
 --
 -- 使用前必读：
---   1. 禁止直接在当前 12 张 iec_* 原始超表上创建 TSMA；本文件的 TSMA 全部建在
---      流自动生成的预聚合结果超表上，结果表标签集合仅包含不可变维度。
+--   1. 本文件的 TSMA 全部建在流自动生成的预聚合结果超表上；原始超表不做 TSMA。
+--      结果表标签包含不可变维度 tag_station、tag_link_id、tag_point_id、tag_binding_hash。
 --   2. 执行前需先执行 tdengine_stream.sql 创建对应结果超表，并等待 FILL_HISTORY_FIRST
 --      回填完成后再创建 TSMA；结果超表不存在时 CREATE TSMA 会失败。
 --   3. TSMA 查询会透明改写为读取预计算结果，需确保连接开启 querySmaOptimize=1：

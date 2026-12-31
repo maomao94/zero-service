@@ -29,6 +29,8 @@ type changeRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码。
 	BusinessType string `db:"business_type"`
+	// BindingHash 子表绑定指纹。
+	BindingHash string `db:"binding_hash"`
 	// PointValue 当前主值。
 	PointValue any `db:"point_value"`
 	// PrevValue 上一条记录主值。
@@ -49,6 +51,8 @@ type singlePointAlarmEventRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码。
 	BusinessType string `db:"business_type"`
+	// BindingHash 子表绑定指纹。
+	BindingHash string `db:"binding_hash"`
 	// Ts 告警事件时间。
 	Ts time.Time `db:"ts"`
 	// MsgID 原始消息 ID。
@@ -80,6 +84,8 @@ type pointRecordRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
+	// BindingHash 子表绑定指纹。
+	BindingHash string `db:"binding_hash"`
 
 	// Ts 记录时间；QueryLatest 为 LAST_ROW(ts)。
 	Ts time.Time `db:"ts"`
@@ -189,18 +195,12 @@ type pointRecordRow struct {
 	Ext5 any `db:"ext_5"`
 }
 
-// stableRow information_schema.ins_tags 查询结果。
-type stableRow struct {
-	// 点位实际所在的超表名，用于反查 pointTypeInfo。
-	StableName string `db:"stable_name"`
-}
-
 // statRow 目录、点位统计、能效、计数统计的联合结果结构。
 //
 // 各接口按需选择列，未查询列为 nil；标签列由落库侧保证非空。
 // 数值/时间/布尔列统一用 any 承接，兼容 TDengine 不同返回类型与 NULL。
 type statRow struct {
-	// TableName 子表名，GROUP BY TBNAME 后的点位唯一表标识。
+	// TableName 子表名（兼容字段，业务 SQL 不再按 TBNAME 分组）。
 	TableName string `db:"table_name"`
 	// StationID 业务站点标识。
 	StationID string `db:"station_id"`
@@ -212,6 +212,8 @@ type statRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
+	// BindingHash 子表绑定指纹。
+	BindingHash string `db:"binding_hash"`
 
 	// PointCount 点位数。
 	PointCount any `db:"point_count"`
@@ -249,4 +251,8 @@ type statRow struct {
 	Max any `db:"max_value"`
 	// Min 模拟量窗口最小值。
 	Min any `db:"min_value"`
+}
+
+func pointBindingKey(pointID, bindingHash string) string {
+	return pointID + "\x00" + bindingHash
 }

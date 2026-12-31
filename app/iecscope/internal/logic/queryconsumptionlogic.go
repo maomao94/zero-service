@@ -123,7 +123,7 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 
 // collect 两层下推采集累计量窗口差值（TDengine 3.3.8.8 真库验证通过）。
 //
-// 内层 PARTITION BY TBNAME + INTERVAL 每点位每窗口一行，计算 LAST-FIRST 差值
+// 内层 PARTITION BY TBNAME + INTERVAL 每指纹版本每窗口一行，计算 LAST-FIRST 差值
 // 与复位标记（差值为负、进位、人工调整）；外层按分组维度 GROUP BY 汇总：
 // 复位点位的差值不计入（delta * (1 - is_reset)），任意点位复位则整组标记
 // counter_reset（MAX(is_reset)），去重点位数由 COUNT(*) 直接得出（内层每点位

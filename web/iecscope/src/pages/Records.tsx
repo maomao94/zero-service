@@ -15,8 +15,8 @@ import {
   PointSelect,
   PointTypeSelect,
   BusinessTypeSelect,
-  CopyableText,
   EllipsisText,
+  PointIdentity,
   ColumnTitle,
   TimeRangePicker,
   ResizableTitle,
@@ -364,15 +364,14 @@ export function RecordsPage(props: Props) {
       },
     })
 
-    // 点位ID（固定）：截断时悬浮看全文，点击复制
+    // 点位ID（固定）：绑定指纹紧邻展示，悬浮看全文，点击复制
     columns.push({
       title: '点位ID',
       dataIndex: 'pointId',
       key: 'pointId',
-      width: 260,
+      width: 380,
       fixed: 'left',
-      ellipsis: true,
-      render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
+      render: (value?: string, record?: PointRecord) => (value || record?.relationBindingHash || record?.tsdbBindingHash ? <PointIdentity pointId={value} relationBindingHash={record?.relationBindingHash} tsdbBindingHash={record?.tsdbBindingHash} /> : '-'),
     })
 
     // 点位名称：关系库维护，改名后历史记录按当前名称展示。

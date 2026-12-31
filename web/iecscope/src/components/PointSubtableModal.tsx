@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Descriptions, Modal, Space, Spin, Table, Tag, Typography } from 'antd'
+import { Alert, Descriptions, Modal, Space, Spin, Table, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { UNASSIGNED_CODE } from '../lib/format'
 import { checkPointAddress, pointAddressDescription } from '../lib/pointAddress'
 import { PointAddressCheckTag } from './PointAddressCheckTag'
+import { BindingHashChip } from './PointIdentity'
 import { pointTypeLabel, pointTypeStable } from '../types'
 import type { PointMappingItem } from '../types'
 
@@ -25,11 +26,6 @@ interface DescribePointSubtableRes {
   ddl: string
 }
 
-interface TagRow extends SubtableTag {
-  expected?: string
-  synced?: boolean
-}
-
 interface Props {
   settings: Settings
   record: PointMappingItem | null
@@ -41,8 +37,8 @@ function expectedTagValue(value?: string): string {
   return trimmed || UNASSIGNED_CODE
 }
 
-// 点位子表结构与标签弹窗：直接调用 iecscope 查看 TDengine 子表实际 tag 值，
-// 并与关系库当前映射对比，用于确认标签是否已同步。
+// 点位子表结构与标签弹窗：直接调用 iecscope 查看 TDengine 子表实际 tag 值与 DDL。
+// TAG 在子表创建时固定写入，设备/业务类型变化会生成新的绑定指纹子表。
 export function PointSubtableModal(props: Props) {
   const { settings, record, onClose } = props
   const [loading, setLoading] = useState(false)
@@ -51,6 +47,7 @@ export function PointSubtableModal(props: Props) {
 
   const stable = record ? pointTypeStable(record.pointType) : ''
   const pointId = record?.pointId || ''
+  const bindingHash = record?.bindingHash || ''
   const addressCheck = record ? checkPointAddress(record.pointId, record.coa, record.ioa) : null
 
   useEffect(() => {
@@ -70,6 +67,11 @@ export function PointSubtableModal(props: Props) {
       setError('该点位类型未指定或未建模，无法确定所属超表')
       return
     }
+    if (!bindingHash) {
+      setData(null)
+      setError('该点位缺少绑定指纹，无法定位子表')
+      return
+    }
     let cancelled = false
     setLoading(true)
     setError('')
@@ -78,6 +80,7 @@ export function PointSubtableModal(props: Props) {
         const res = await invoke<DescribePointSubtableRes>(settings, 'iecscope.describePointSubtable', {
           stable,
           pointId,
+          bindingHash,
         })
         if (!cancelled) setData(res)
       } catch (err) {
@@ -92,27 +95,11 @@ export function PointSubtableModal(props: Props) {
     return () => {
       cancelled = true
     }
-  }, [record, pointId, stable, settings])
+  }, [record, pointId, stable, bindingHash, settings])
 
-  const rows = useMemo<TagRow[]>(() => {
-    if (!data || !record) return []
-    const expectedByName: Record<string, string> = {
-      tag_device_id: expectedTagValue(record.deviceId),
-      tag_business_type: expectedTagValue(record.businessType),
-    }
-    return (data.tags ?? []).map((tag) => {
-      const expected = expectedByName[tag.name]
-      return {
-        ...tag,
-        expected,
-        synced: expected === undefined ? undefined : tag.value === expected,
-      }
-    })
-  }, [data, record])
+  const rows = useMemo<SubtableTag[]>(() => data?.tags ?? [], [data])
 
-  const hasUnsynced = rows.some((row) => row.synced === false)
-
-  const columns: ColumnsType<TagRow> = [
+  const columns: ColumnsType<SubtableTag> = [
     {
       title: '标签名',
       dataIndex: 'name',
@@ -128,26 +115,10 @@ export function PointSubtableModal(props: Props) {
       render: (value: string) => <code>{value || '-'}</code>,
     },
     {
-      title: '关系库映射值',
-      dataIndex: 'expected',
-      key: 'expected',
-      width: 190,
-      render: (value?: string) => (value ? <code>{value}</code> : '-'),
-    },
-    {
       title: '说明',
       dataIndex: 'comment',
       key: 'comment',
       render: (value?: string) => value || '-',
-    },
-    {
-      title: '同步状态',
-      key: 'synced',
-      width: 110,
-      render: (_, row) => {
-        if (row.synced === undefined) return '-'
-        return row.synced ? <Tag color="green">已同步</Tag> : <Tag color="orange">未同步</Tag>
-      },
     },
   ]
 
@@ -171,9 +142,10 @@ export function PointSubtableModal(props: Props) {
                 label: '点位ID',
                 span: 2,
                 children: (
-                  <Space size={4}>
+                  <Space size={6} wrap>
                     <code>{record.pointId || '-'}</code>
                     <PointAddressCheckTag pointId={record.pointId} coa={record.coa} ioa={record.ioa} />
+                    <BindingHashChip value={record.bindingHash} />
                   </Space>
                 ),
               },
@@ -239,17 +211,7 @@ export function PointSubtableModal(props: Props) {
           )}
           {!loading && !error && data?.existed && (
             <>
-              {hasUnsynced ? (
-                <Alert
-                  type="warning"
-                  showIcon
-                  message="子表标签与关系库映射不一致"
-                  description="可勾选该点位后点击「批量同步标签」重试，或重新保存点位触发自动同步。"
-                />
-              ) : (
-                <Alert type="success" showIcon message="设备与业务类型标签已与关系库映射一致" />
-              )}
-              <Table<TagRow>
+              <Table<SubtableTag>
                 rowKey="name"
                 size="small"
                 pagination={false}

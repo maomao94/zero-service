@@ -103,7 +103,7 @@ message QueryAnalogStatsReq {
 | `5`（DEVICE） | 按业务设备分组 | 每窗口 × 每设备 1 条 |
 
 空值或 0 等价于 `1`（NONE）。`QueryConsumption` / `QueryAnalogStats` 不支持 `4`（POINT）；
-点位粒度请使用 `QueryPointConsumption` / `QueryPointAnalogStats`，固定每点位每窗口一行。
+点位粒度请使用 `QueryPointConsumption` / `QueryPointAnalogStats`，固定每个绑定指纹版本子表每窗口一行（同一点位多绑定版本分别成行）。
 `4`（POINT）仅在 `QueryCountStats` 中有效。
 
 ### 3.6 page_size / page_token
@@ -175,7 +175,7 @@ message AnalogSample {
 | `first_value` / `last_value` | 窗口内第一条/最后一条非空记录的主值（FIRST/LAST，两个模拟量接口都返回） | 没有数据时为 0 |
 | `delta` | 窗口首尾差 `last_value - first_value`（两个模拟量接口都返回） | 没有数据时为 0 |
 | `sample_count` | 参与统计的记录条数 | 没有数据时为 0（但通常不会返回该窗口） |
-| `point_count` | 参与统计的去重点位数 | 没有数据时为 0 |
+| `point_count` | 参与统计的绑定指纹版本序列数（同一点位多绑定版本各计一条） | 没有数据时为 0 |
 | `counter_reset` | 窗口内累计量是否复位/溢出（仅 `QueryConsumption`） | 没有累计量数据时为 false |
 
 > `avg/max/min` 为 0 有两种可能：真实值就是 0，或者窗口内没有模拟量数据。需要区分时看 `sample_count` 是否为 0，或结合 `point_count`。
@@ -226,10 +226,10 @@ delta = last - first   -- 窗口首尾差
 | `max` | 组内 `max` 的最大值 |
 | `min` | 组内 `min` 的最小值 |
 | `sample_count` | 组内样本数求和 |
-| `point_count` | 组内去重点位数 |
+| `point_count` | 组内参与聚合的绑定指纹版本序列数（内层每版本每窗口一行） |
 | `counter_reset` | 组内任一复位即为 true（`MAX(is_reset)`） |
 
-聚合级 `QueryConsumption` 的汇总在 TDengine 外层 SQL 完成；聚合级 `QueryAnalogStats` 的均值/极值/条数由数据库窗口直接计算。点位级接口每点位每窗口一行，其中累计量差值与复位标记在 Go 侧按当前页行计算。
+聚合级 `QueryConsumption` 的汇总在 TDengine 外层 SQL 完成；聚合级 `QueryAnalogStats` 的均值/极值/条数由数据库窗口直接计算。点位级接口每个绑定指纹版本每窗口一行，其中累计量差值与复位标记在 Go 侧按当前页行计算，返回 `relation_binding_hash` / `tsdb_binding_hash` 区分当前与历史版本。
 
 ## 6. 分组维度与点位级返回示例
 
@@ -358,10 +358,10 @@ delta = last - first   -- 窗口首尾差
 ### 9.1 累计量（QueryConsumption / QueryPointConsumption）
 
 聚合级 `QueryConsumption` 使用**两层查询**整体下推（TDengine 3.3.8.8 真库验证）：
-内层每点位每窗口算差值与复位标记，外层按分组维度汇总并下推排序分页：
+内层每个绑定指纹版本每窗口算差值与复位标记，外层按分组维度汇总并下推排序分页：
 
 ```sql
--- 内层：每点位每窗口的差值与复位标记
+-- 内层：每个绑定指纹版本每窗口的差值与复位标记
 SELECT tag_point_id AS point_id,
        tag_station  AS station_id,
        _wstart AS ts,
@@ -391,15 +391,15 @@ ORDER BY ts, tag_station
 LIMIT 501 OFFSET 0;
 ```
 
-- 复位点位差值不计入（`delta * (1 - is_reset)`），任意点位复位则整组 `counter_reset`（`MAX(is_reset)`）；
-- 去重点位数由 `COUNT(*)` 直接得出（内层每点位每窗口恰一行）；
+- 复位序列差值不计入（`delta * (1 - is_reset)`），任意序列复位则整组 `counter_reset`（`MAX(is_reset)`）；
+- `point_count` 由 `COUNT(*)` 直接得出（内层每个绑定指纹版本每窗口恰一行，统计的是参与聚合的指纹序列数，不是去重点位数）；
 - `INTERVAL(Nd)`：整天窗口（含 `INTERVAL(1d)`）按连接时区（Asia/Shanghai）本地零点对齐；
 - 非整天固定窗口用 `INTERVAL(<微秒>u, 偏移量)` 对齐上海本地零点网格；偏移量 = `(W - (8h mod W)) mod W`；
 - 时间边界统一输出上海墙钟文本（`yyyy-MM-dd HH:mm:ss.xxxxxx`），不带时区偏移，
   由连接 DSN 的 `timezone=Asia%2FShanghai` 决定会话时区；
-- `QueryPointConsumption` 保持单层：`PARTITION BY TBNAME + INTERVAL` 取每点位每窗口的
+- `QueryPointConsumption` 保持单层：`PARTITION BY TBNAME + INTERVAL` 取每个绑定指纹版本每窗口的
   首末值，差值与复位标记在 Go 侧按当前页行计算；排序分页同样下推
-  （`ORDER BY _wstart, tag_point_id + LIMIT pageSize+1 OFFSET offset`），
+  （`ORDER BY _wstart, tag_point_id, tag_binding_hash + LIMIT pageSize+1 OFFSET offset`），
   并额外追加 `tag_point_id IN (...)`；`QueryConsumption` 携带 `scope.point_ids` 时内层同样追加 `tag_point_id IN (...)` 作为点位子集过滤。
 
 ### 9.2 聚合级模拟量（QueryAnalogStats）
@@ -423,8 +423,8 @@ INTERVAL(1h);
 并 `PARTITION BY tag_device_id`；设备名称由服务按 `(station, device_id)` 从关系库回填，不在 SQL 内查询。点位级接口的点位名称同样由服务按 `point_id` 从关系库 `iec_device_point_mapping` 回填；聚合级接口没有 `point_id`，`point_name` 返回空字符串。
 
 `point_count` 因 TDengine 3.3 不支持 `COUNT(DISTINCT ...)`，单独用两层查询计算：
-内层 `PARTITION BY TBNAME INTERVAL` 取每点位每窗口一行，外层按分组维度
-`GROUP BY + COUNT(*)` 即为去重点位数，中间行不出库：
+内层 `PARTITION BY TBNAME INTERVAL` 取每个绑定指纹版本每窗口一行，外层按分组维度
+`GROUP BY + COUNT(*)` 统计参与聚合的指纹序列数（不是去重点位数），中间行不出库：
 
 ```sql
 SELECT tag_station AS station_id,
@@ -443,7 +443,9 @@ FROM (
 ### 9.3 点位级模拟量（QueryPointAnalogStats）
 
 ```sql
-SELECT tag_point_id      AS point_id,
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
@@ -468,9 +470,9 @@ INTERVAL(1h);
 
 聚合级接口的窗口聚合、分组汇总、排序与分页已整体下推 TDengine：
 
-- `QueryConsumption`：内层 `PARTITION BY TBNAME` 算每点位每窗口 `LAST - FIRST` 与 `is_reset`，外层按分组列 `GROUP BY` 汇总；
+- `QueryConsumption`：内层 `PARTITION BY TBNAME` 算每个绑定指纹版本每窗口 `LAST - FIRST` 与 `is_reset`，外层按分组列 `GROUP BY` 汇总；
 - `QueryAnalogStats`：`PARTITION BY tag + INTERVAL` 直接计算 `AVG/MAX/MIN/FIRST/LAST/COUNT`，`delta` 在 Go 侧按 `last - first` 计算；`point_count` 由独立的两层查询补齐；
-- 点位级接口：`PARTITION BY TBNAME + INTERVAL` 直接返回每点位每窗口一行，`QueryPointConsumption` 的差值与复位标记由服务按当前页行计算，`QueryPointAnalogStats` 的均值/极值是数据库窗口聚合结果。
+- 点位级接口：`PARTITION BY TBNAME + INTERVAL` 直接返回每个绑定指纹版本每窗口一行，`QueryPointConsumption` 的差值与复位标记由服务按当前页行计算，`QueryPointAnalogStats` 的均值/极值是数据库窗口聚合结果；两者均带 `relation_binding_hash` / `tsdb_binding_hash`。
 
 ```text
 -- QueryPointConsumption 当前页每行（Go 侧计算）：

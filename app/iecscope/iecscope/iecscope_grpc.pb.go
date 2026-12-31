@@ -74,8 +74,8 @@ const (
 	IecScope_StopStream_FullMethodName                  = "/iecscope.IecScope/StopStream"
 	IecScope_StartStream_FullMethodName                 = "/iecscope.IecScope/StartStream"
 	IecScope_DropStream_FullMethodName                  = "/iecscope.IecScope/DropStream"
-	IecScope_SyncPointMappingTags_FullMethodName        = "/iecscope.IecScope/SyncPointMappingTags"
 	IecScope_DescribePointSubtable_FullMethodName       = "/iecscope.IecScope/DescribePointSubtable"
+	IecScope_ListPointSubtables_FullMethodName          = "/iecscope.IecScope/ListPointSubtables"
 )
 
 // IecScopeClient is the client API for IecScope service.
@@ -132,9 +132,9 @@ type IecScopeClient interface {
 	QueryRecords(ctx context.Context, in *QueryRecordsReq, opts ...grpc.CallOption) (*QueryRecordsRes, error)
 	// 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
 	QueryChanges(ctx context.Context, in *QueryChangesReq, opts ...grpc.CallOption) (*QueryChangesRes, error)
-	// 单点告警事件查询：直接查询单点遥信原始超表 iec_single_point，
-	// 固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
-	// 按 (ts, point_id) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
+	// 单点告警事件查询：查询流计算生成的告警事件超表 iec_alarm_event_single_point，
+	// 流内固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
+	// 按 (ts, binding_hash) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
 	QuerySinglePointAlarmEvents(ctx context.Context, in *QuerySinglePointAlarmEventsReq, opts ...grpc.CallOption) (*QuerySinglePointAlarmEventsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
@@ -245,13 +245,11 @@ type IecScopeClient interface {
 	// 删除后不能通过 START STREAM 恢复；流不存在时按幂等成功返回；
 	// 操作结果通过 gRPC 错误返回，成功无响应字段，仅限内部运维，禁止通过开放网关对外暴露。
 	DropStream(ctx context.Context, in *DropStreamReq, opts ...grpc.CallOption) (*DropStreamRes, error)
-	// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
-	// tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
-	// 供前端在点位映射手工变更成功后按用户确认调用。
-	SyncPointMappingTags(ctx context.Context, in *SyncPointMappingTagsReq, opts ...grpc.CallOption) (*SyncPointMappingTagsRes, error)
-	// 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
-	// 供前端查看 TDengine 子表标签是否已同步。
+	// 点位子表详情：按超表名 + 点位 ID + 绑定指纹返回子表是否存在、标签当前值与 DDL。
 	DescribePointSubtable(ctx context.Context, in *DescribePointSubtableReq, opts ...grpc.CallOption) (*DescribePointSubtableRes, error)
+	// 点位历史指纹子表列表：按 point_id（可限定超表）查询时序库中该点位存在的
+	// 绑定指纹子表，返回子表名、所属超表、绑定指纹与标签信息；常规分页。
+	ListPointSubtables(ctx context.Context, in *ListPointSubtablesReq, opts ...grpc.CallOption) (*ListPointSubtablesRes, error)
 }
 
 type iecScopeClient struct {
@@ -812,20 +810,20 @@ func (c *iecScopeClient) DropStream(ctx context.Context, in *DropStreamReq, opts
 	return out, nil
 }
 
-func (c *iecScopeClient) SyncPointMappingTags(ctx context.Context, in *SyncPointMappingTagsReq, opts ...grpc.CallOption) (*SyncPointMappingTagsRes, error) {
+func (c *iecScopeClient) DescribePointSubtable(ctx context.Context, in *DescribePointSubtableReq, opts ...grpc.CallOption) (*DescribePointSubtableRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(SyncPointMappingTagsRes)
-	err := c.cc.Invoke(ctx, IecScope_SyncPointMappingTags_FullMethodName, in, out, cOpts...)
+	out := new(DescribePointSubtableRes)
+	err := c.cc.Invoke(ctx, IecScope_DescribePointSubtable_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-func (c *iecScopeClient) DescribePointSubtable(ctx context.Context, in *DescribePointSubtableReq, opts ...grpc.CallOption) (*DescribePointSubtableRes, error) {
+func (c *iecScopeClient) ListPointSubtables(ctx context.Context, in *ListPointSubtablesReq, opts ...grpc.CallOption) (*ListPointSubtablesRes, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DescribePointSubtableRes)
-	err := c.cc.Invoke(ctx, IecScope_DescribePointSubtable_FullMethodName, in, out, cOpts...)
+	out := new(ListPointSubtablesRes)
+	err := c.cc.Invoke(ctx, IecScope_ListPointSubtables_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -886,9 +884,9 @@ type IecScopeServer interface {
 	QueryRecords(context.Context, *QueryRecordsReq) (*QueryRecordsRes, error)
 	// 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
 	QueryChanges(context.Context, *QueryChangesReq) (*QueryChangesRes, error)
-	// 单点告警事件查询：直接查询单点遥信原始超表 iec_single_point，
-	// 固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
-	// 按 (ts, point_id) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
+	// 单点告警事件查询：查询流计算生成的告警事件超表 iec_alarm_event_single_point，
+	// 流内固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
+	// 按 (ts, binding_hash) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
 	QuerySinglePointAlarmEvents(context.Context, *QuerySinglePointAlarmEventsReq) (*QuerySinglePointAlarmEventsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
@@ -999,13 +997,11 @@ type IecScopeServer interface {
 	// 删除后不能通过 START STREAM 恢复；流不存在时按幂等成功返回；
 	// 操作结果通过 gRPC 错误返回，成功无响应字段，仅限内部运维，禁止通过开放网关对外暴露。
 	DropStream(context.Context, *DropStreamReq) (*DropStreamRes, error)
-	// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
-	// tag_device_id / tag_business_type；未落库或类型未知的点位跳过。
-	// 供前端在点位映射手工变更成功后按用户确认调用。
-	SyncPointMappingTags(context.Context, *SyncPointMappingTagsReq) (*SyncPointMappingTagsRes, error)
-	// 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
-	// 供前端查看 TDengine 子表标签是否已同步。
+	// 点位子表详情：按超表名 + 点位 ID + 绑定指纹返回子表是否存在、标签当前值与 DDL。
 	DescribePointSubtable(context.Context, *DescribePointSubtableReq) (*DescribePointSubtableRes, error)
+	// 点位历史指纹子表列表：按 point_id（可限定超表）查询时序库中该点位存在的
+	// 绑定指纹子表，返回子表名、所属超表、绑定指纹与标签信息；常规分页。
+	ListPointSubtables(context.Context, *ListPointSubtablesReq) (*ListPointSubtablesRes, error)
 	mustEmbedUnimplementedIecScopeServer()
 }
 
@@ -1181,11 +1177,11 @@ func (UnimplementedIecScopeServer) StartStream(context.Context, *StartStreamReq)
 func (UnimplementedIecScopeServer) DropStream(context.Context, *DropStreamReq) (*DropStreamRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method DropStream not implemented")
 }
-func (UnimplementedIecScopeServer) SyncPointMappingTags(context.Context, *SyncPointMappingTagsReq) (*SyncPointMappingTagsRes, error) {
-	return nil, status.Error(codes.Unimplemented, "method SyncPointMappingTags not implemented")
-}
 func (UnimplementedIecScopeServer) DescribePointSubtable(context.Context, *DescribePointSubtableReq) (*DescribePointSubtableRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method DescribePointSubtable not implemented")
+}
+func (UnimplementedIecScopeServer) ListPointSubtables(context.Context, *ListPointSubtablesReq) (*ListPointSubtablesRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListPointSubtables not implemented")
 }
 func (UnimplementedIecScopeServer) mustEmbedUnimplementedIecScopeServer() {}
 func (UnimplementedIecScopeServer) testEmbeddedByValue()                  {}
@@ -2198,24 +2194,6 @@ func _IecScope_DropStream_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
-func _IecScope_SyncPointMappingTags_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(SyncPointMappingTagsReq)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(IecScopeServer).SyncPointMappingTags(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: IecScope_SyncPointMappingTags_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(IecScopeServer).SyncPointMappingTags(ctx, req.(*SyncPointMappingTagsReq))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _IecScope_DescribePointSubtable_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DescribePointSubtableReq)
 	if err := dec(in); err != nil {
@@ -2230,6 +2208,24 @@ func _IecScope_DescribePointSubtable_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).DescribePointSubtable(ctx, req.(*DescribePointSubtableReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_ListPointSubtables_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListPointSubtablesReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).ListPointSubtables(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_ListPointSubtables_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).ListPointSubtables(ctx, req.(*ListPointSubtablesReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2462,12 +2458,12 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _IecScope_DropStream_Handler,
 		},
 		{
-			MethodName: "SyncPointMappingTags",
-			Handler:    _IecScope_SyncPointMappingTags_Handler,
-		},
-		{
 			MethodName: "DescribePointSubtable",
 			Handler:    _IecScope_DescribePointSubtable_Handler,
+		},
+		{
+			MethodName: "ListPointSubtables",
+			Handler:    _IecScope_ListPointSubtables_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

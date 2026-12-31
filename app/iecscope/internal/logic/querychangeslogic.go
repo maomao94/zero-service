@@ -97,7 +97,7 @@ func (l *QueryChangesLogic) QueryChanges(in *iecscope.QueryChangesReq) (*iecscop
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.PointID)
+		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.BindingHash)
 		if err != nil {
 			return nil, err
 		}
@@ -114,13 +114,14 @@ func (l *QueryChangesLogic) queryChanges(info pointTypeInfo, filter scopeFilter,
 	innerCols := []any{
 		goqu.C("ts"),
 		goqu.C("tag_point_id").As("point_id"),
+		goqu.C("tag_binding_hash").As("binding_hash"),
 		goqu.C("tag_station").As("station_id"),
 		goqu.C("tag_link_id").As("link_id"),
 		goqu.C("tag_device_id").As("device_id"),
 		goqu.C("tag_business_type").As("business_type"),
 		goqu.C(info.valueColumn).As("point_value"),
-		goqu.L(fmt.Sprintf("LAG(%s) OVER (PARTITION BY tag_point_id ORDER BY ts)", info.valueColumn)).As("prev_value"),
-		goqu.L("LAG(ts) OVER (PARTITION BY tag_point_id ORDER BY ts)").As("prev_ts"),
+		goqu.L(fmt.Sprintf("LAG(%s) OVER (PARTITION BY TBNAME ORDER BY ts)", info.valueColumn)).As("prev_value"),
+		goqu.L("LAG(ts) OVER (PARTITION BY TBNAME ORDER BY ts)").As("prev_ts"),
 	}
 	inner := l.svcCtx.DB.From(info.stable).Select(innerCols...)
 	inner = filter.apply(inner)
@@ -135,6 +136,7 @@ func (l *QueryChangesLogic) queryChanges(info pointTypeInfo, filter scopeFilter,
 			goqu.C("ts"),
 			goqu.C("prev_ts"),
 			goqu.C("point_id"),
+			goqu.C("binding_hash"),
 			goqu.C("station_id"),
 			goqu.C("link_id"),
 			goqu.C("device_id"),
@@ -150,9 +152,9 @@ func (l *QueryChangesLogic) queryChanges(info pointTypeInfo, filter scopeFilter,
 		outer = outer.Where(changeKeysetWhere(cursor, desc))
 	}
 	if desc {
-		outer = outer.Order(goqu.C("ts").Desc(), goqu.C("point_id").Desc())
+		outer = outer.Order(goqu.C("ts").Desc(), goqu.C("binding_hash").Desc())
 	} else {
-		outer = outer.Order(goqu.C("ts").Asc(), goqu.C("point_id").Asc())
+		outer = outer.Order(goqu.C("ts").Asc(), goqu.C("binding_hash").Asc())
 	}
 	outer = outer.Limit(uint(pageSize + 1))
 
@@ -177,18 +179,18 @@ func supportsChangePointType(pointType PointType) bool {
 	}
 }
 
-// changeKeysetWhere 构造 (ts, point_id) 复合键的下一页条件，排序方向与 ORDER BY 一致。
+// changeKeysetWhere 构造 (ts, binding_hash) 复合键的下一页条件，排序方向与 ORDER BY 一致。
 func changeKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
 	ts := carbonx.FormatUnixMicro(cursor.Ts)
 	if desc {
 		return goqu.Or(
 			goqu.C("ts").Lt(ts),
-			goqu.And(goqu.C("ts").Eq(ts), goqu.C("point_id").Lt(cursor.PointID)),
+			goqu.And(goqu.C("ts").Eq(ts), goqu.C("binding_hash").Lt(cursor.BindingHash)),
 		)
 	}
 	return goqu.Or(
 		goqu.C("ts").Gt(ts),
-		goqu.And(goqu.C("ts").Eq(ts), goqu.C("point_id").Gt(cursor.PointID)),
+		goqu.And(goqu.C("ts").Eq(ts), goqu.C("binding_hash").Gt(cursor.BindingHash)),
 	)
 }
 
@@ -201,19 +203,21 @@ func toPointChange(row changeRow, info pointTypeInfo, mapping *model.IecDevicePo
 		pointName = mapping.PointName.String
 	}
 	return &iecscope.PointChange{
-		PointId:      row.PointID,
-		PointName:    pointName,
-		StationId:    row.StationID,
-		LinkId:       row.LinkID,
-		Coa:          coa,
-		Ioa:          ioa,
-		DeviceId:     row.DeviceID,
-		BusinessType: row.BusinessType,
-		Ts:           formatMicroTime(row.Ts),
-		PrevTs:       formatMicroTime(valueTime(row.PrevTs)),
-		PrevValue:    valueFloat(row.PrevValue),
-		Value:        valueFloat(row.PointValue),
-		ValueType:    info.valueType,
+		PointId:             row.PointID,
+		PointName:           pointName,
+		StationId:           row.StationID,
+		LinkId:              row.LinkID,
+		Coa:                 coa,
+		Ioa:                 ioa,
+		DeviceId:            row.DeviceID,
+		BusinessType:        row.BusinessType,
+		RelationBindingHash: mappingBindingHash(mapping),
+		TsdbBindingHash:     row.BindingHash,
+		Ts:                  formatMicroTime(row.Ts),
+		PrevTs:              formatMicroTime(valueTime(row.PrevTs)),
+		PrevValue:           valueFloat(row.PrevValue),
+		Value:               valueFloat(row.PointValue),
+		ValueType:           info.valueType,
 	}
 }
 

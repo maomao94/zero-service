@@ -169,6 +169,7 @@ func buildPointMappingItems(rows []model.IecDevicePointMapping) []*iecscope.Poin
 			Ext4:         pm.Ext4,
 			Ext5:         pm.Ext5,
 			DeviceType:   deviceType,
+			BindingHash:  m.BindingHash,
 		})
 	}
 	return items

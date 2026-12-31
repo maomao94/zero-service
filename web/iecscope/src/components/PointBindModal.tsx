@@ -34,6 +34,7 @@ import { ResizableTable } from './ResizableTable'
 import { LinkSelect } from './LinkSelect'
 import { PointSubtableModal } from './PointSubtableModal'
 import { PointAddressCheckTag } from './PointAddressCheckTag'
+import { PointIdentity } from './PointIdentity'
 import { PointTypeMultiSelect } from './PointTypeSelect'
 
 interface Props {
@@ -274,15 +275,19 @@ export function PointBindModal(props: Props) {
       title: '点位ID',
       dataIndex: 'pointId',
       key: 'pointId',
-      width: 210,
+      width: 250,
       render: (text?: string, record?: PointMappingItem) =>
-        text ? (
-          <Space size={4} style={{ maxWidth: '100%' }}>
-            <PointAddressCheckTag pointId={text} coa={record?.coa} ioa={record?.ioa} />
-            <EllipsisText text={text} label="点位ID">
-              <code style={{ color: 'var(--accent)' }}>{text}</code>
-            </EllipsisText>
-          </Space>
+        text || record?.bindingHash ? (
+          <PointIdentity
+            pointId={text}
+            bindingHash={record?.bindingHash}
+            leading={text ? <PointAddressCheckTag pointId={text} coa={record?.coa} ioa={record?.ioa} /> : undefined}
+            pointIdContent={text ? (
+              <EllipsisText text={text} label="点位ID">
+                <code style={{ color: 'var(--accent)' }}>{text}</code>
+              </EllipsisText>
+            ) : undefined}
+          />
         ) : (
           '-'
         ),

@@ -2,7 +2,6 @@ package logic
 
 import (
 	"context"
-	"fmt"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
@@ -76,26 +75,38 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 		return &iecscope.QueryLatestRes{NextPageToken: nextPageToken}, nil
 	}
 
-	ids := make([]string, 0, len(points))
-	for _, point := range points {
-		ids = append(ids, point.GetPointId())
-	}
-	selects := append(pointTags(), pointColumnsForLatest(info)...)
-	query := l.svcCtx.DB.From(info.stable).
-		Select(selects...).
-		Where(goqu.C("tag_point_id").In(ids))
-
-	var rows []pointRecordRow
-	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows); err != nil {
-		return nil, dbError(err)
+	hashes := make([]string, 0, len(mappingRows))
+	for i := range mappingRows {
+		hashes = append(hashes, mappingRows[i].BindingHash)
 	}
 	mappingByID := make(map[string]*model.IecDevicePointMapping, len(mappingRows))
 	for i := range mappingRows {
 		mappingByID[mappingRows[i].PointId] = &mappingRows[i]
 	}
-	records := make(map[string]*iecscope.PointRecord, len(rows))
+	records := make(map[string]*iecscope.PointRecord, len(mappingRows))
+	selects := append(pointTags(), pointColumnsForLatest(info)...)
+	query := l.svcCtx.DB.From(info.stable).
+		Select(selects...).
+		Where(goqu.C("tag_binding_hash").In(hashes))
+
+	var rows []pointRecordRow
+	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, tsdbx.PartitionByTBNameClause, &rows); err != nil {
+		return nil, dbError(err)
+	}
 	for _, row := range rows {
-		records[row.PointID] = toPointRecord(row, info, mappingByID[row.PointID])
+		mapping := mappingByID[row.PointID]
+		record := toPointRecord(row, info, mapping)
+		if mapping != nil {
+			record.DeviceId = mapping.DeviceId
+			if record.DeviceId == "" {
+				record.DeviceId = util.Unassigned
+			}
+			record.BusinessType = mapping.BusinessType
+			if record.BusinessType == "" {
+				record.BusinessType = util.Unassigned
+			}
+		}
+		records[row.PointID] = record
 	}
 
 	items := make([]*iecscope.LatestItem, 0, len(points))
@@ -141,34 +152,6 @@ func pointItemFromMapping(mapping *model.IecDevicePointMapping, info pointTypeIn
 		DeviceId:     deviceID,
 		DeviceName:   deviceName,
 		BusinessType: businessType,
+		BindingHash:  mapping.BindingHash,
 	}
-}
-
-// resolvePointInfo 根据 point_id 反查所属点位类型。
-//
-// 点位元数据存在于落库标签中，通过 information_schema 定位一次，
-// 避免对 13 张稳定表逐个探测。未落库过的点位返回 ok=false。
-func resolvePointInfo(ctx context.Context, db *tsdbx.DB, pointID string) (pointTypeInfo, bool, error) {
-	query := db.SelectFrom("information_schema.ins_tags").
-		Select(goqu.C("stable_name")).
-		Where(
-			goqu.C("db_name").Eq(db.DBName()),
-			goqu.C("tag_name").Eq("tag_point_id"),
-			goqu.C("tag_value").Eq(pointID),
-		).
-		Limit(2)
-	var rows []stableRow
-	if err := db.ScanStructs(ctx, query, &rows); err != nil {
-		return pointTypeInfo{}, false, err
-	}
-	if len(rows) == 0 {
-		return pointTypeInfo{}, false, nil
-	}
-	if len(rows) > 1 {
-		// point_id 不含类型信息，同一 (linkId, coa, ioa) 变更业务类型会在多张超表出现同一
-		// tag_point_id；静默取首行会导致曲线在两张表间翻转，显式报错优于静默错数据。
-		return pointTypeInfo{}, false, fmt.Errorf("pointId %s 命中多张超表，点位类型存在歧义，请检查点位配置", pointID)
-	}
-	info, ok := pointTypeInfoByStable[rows[0].StableName]
-	return info, ok, nil
 }

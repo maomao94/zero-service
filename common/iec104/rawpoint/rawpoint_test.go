@@ -71,8 +71,8 @@ func TestSchemasMatchDDL(t *testing.T) {
 		if schema.Columns[0].Name != "ts" {
 			t.Fatalf("%s: first column must be ts, got %q", schema.Stable, schema.Columns[0].Name)
 		}
-		if len(schema.Tags) != 5 {
-			t.Fatalf("%s: got %d tags, want 5", schema.Stable, len(schema.Tags))
+		if len(schema.Tags) != 6 {
+			t.Fatalf("%s: got %d tags, want 6", schema.Stable, len(schema.Tags))
 		}
 	}
 
@@ -121,12 +121,14 @@ func TestFromMsgBodyTags(t *testing.T) {
 	if !ok {
 		t.Fatal("expected point")
 	}
-	if len(point.Tags) != 5 {
-		t.Fatalf("got %d tags, want 5", len(point.Tags))
+	if len(point.Tags) != 6 {
+		t.Fatalf("got %d tags, want 6", len(point.Tags))
 	}
-	// COT 现在是数据列，不再是 tag，检查 device/business_type tags
-	if point.Tags[3] != "device-1" || point.Tags[4] != "telemetry" {
-		t.Fatalf("unexpected device tags: %#v", point.Tags[3:])
+	pointID := util.PointID(testLinkID, 1, 100)
+	// COT 现在是数据列，不再是 tag，检查 binding_hash/device/business_type tags
+	wantHash := util.BindingHash(pointID, "device-1", "telemetry")
+	if point.Tags[3] != wantHash || point.Tags[4] != "device-1" || point.Tags[5] != "telemetry" {
+		t.Fatalf("unexpected binding/device tags: %#v, want hash %q", point.Tags[3:], wantHash)
 	}
 
 	m.Pm = nil
@@ -134,8 +136,9 @@ func TestFromMsgBodyTags(t *testing.T) {
 	if !ok {
 		t.Fatal("expected point without mapping")
 	}
-	if point.Tags[3] != util.Unassigned || point.Tags[4] != util.Unassigned {
-		t.Fatalf("unmapped tags should be %q, got %#v", util.Unassigned, point.Tags[3:])
+	wantUnassignedHash := util.BindingHash(pointID, util.Unassigned, util.Unassigned)
+	if point.Tags[3] != wantUnassignedHash || point.Tags[4] != util.Unassigned || point.Tags[5] != util.Unassigned {
+		t.Fatalf("unmapped tags should be hash %q and %q, got %#v", wantUnassignedHash, util.Unassigned, point.Tags[3:])
 	}
 }
 
@@ -299,7 +302,9 @@ func TestFromMsgBodyRoutesByDataType(t *testing.T) {
 			if point.Stable != c.stable {
 				t.Fatalf("stable: got %q, want %q", point.Stable, c.stable)
 			}
-			if want := c.prefix + "_" + testLinkID + "_1_100"; point.Table != want {
+			pointID := util.PointID(testLinkID, 1, 100)
+			want := TableName(c.prefix, pointID, util.BindingHash(pointID, util.Unassigned, util.Unassigned))
+			if point.Table != want {
 				t.Fatalf("table: got %q, want %q", point.Table, want)
 			}
 			schema := schemaByStable(t, c.stable)
@@ -444,8 +449,8 @@ func TestFromMsgBodyInvalidDeviceIDFallsBackUnassigned(t *testing.T) {
 	if !ok {
 		t.Fatal("expected point")
 	}
-	if point.Tags[3] != util.Unassigned {
-		t.Fatalf("device tag = %q, want %q", point.Tags[3], util.Unassigned)
+	if point.Tags[4] != util.Unassigned {
+		t.Fatalf("device tag = %q, want %q", point.Tags[4], util.Unassigned)
 	}
 }
 
@@ -465,14 +470,19 @@ func TestFromMsgBodyAcceptsComputedPointID(t *testing.T) {
 	}
 }
 
-func TestTableNameRejectsInvalidLinkID(t *testing.T) {
-	if got := TableName(PrefixSinglePoint, "", 1, 100); got != "" {
-		t.Fatalf("TableName with empty linkID = %q, want empty", got)
+func TestTableNameRejectsInvalidInput(t *testing.T) {
+	pointID := util.PointID(testLinkID, 1, 100)
+	hash := util.BindingHash(pointID, util.Unassigned, util.Unassigned)
+	if got := TableName("", pointID, hash); got != "" {
+		t.Fatalf("TableName with empty prefix = %q, want empty", got)
 	}
-	if got := TableName(PrefixSinglePoint, "not-valid", 1, 100); got != "" {
-		t.Fatalf("TableName with invalid linkID = %q, want empty", got)
+	if got := TableName(PrefixSinglePoint, "not-valid", hash); got != "" {
+		t.Fatalf("TableName with invalid pointID = %q, want empty", got)
 	}
-	if got, want := TableName(PrefixSinglePoint, testLinkID, 1, 100), PrefixSinglePoint+"_"+testLinkID+"_1_100"; got != want {
+	if got := TableName(PrefixSinglePoint, pointID, "bad"); got != "" {
+		t.Fatalf("TableName with invalid binding hash = %q, want empty", got)
+	}
+	if got, want := TableName(PrefixSinglePoint, pointID, hash), PrefixSinglePoint+"_"+pointID+"_"+hash; got != want {
 		t.Fatalf("TableName = %q, want %q", got, want)
 	}
 }
@@ -482,17 +492,22 @@ func TestPointTable(t *testing.T) {
 	if pointID == "" {
 		t.Fatal("test point id is empty")
 	}
-	if got, ok := PointTable(StableSinglePoint, pointID); !ok || got != PrefixSinglePoint+"_"+pointID {
-		t.Fatalf("PointTable = %q, %v; want %q, true", got, ok, PrefixSinglePoint+"_"+pointID)
+	hash := util.BindingHash(pointID, util.Unassigned, util.Unassigned)
+	want := PrefixSinglePoint + "_" + pointID + "_" + hash
+	if got, ok := PointTable(StableSinglePoint, pointID, hash); !ok || got != want {
+		t.Fatalf("PointTable = %q, %v; want %q, true", got, ok, want)
 	}
-	if _, ok := PointTable("iec_unknown", pointID); ok {
+	if _, ok := PointTable("iec_unknown", pointID, hash); ok {
 		t.Fatal("unknown stable should be rejected")
 	}
-	if _, ok := PointTable("not_a_stable", pointID); ok {
+	if _, ok := PointTable("not_a_stable", pointID, hash); ok {
 		t.Fatal("unknown stable should be rejected")
 	}
-	if _, ok := PointTable(StableSinglePoint, "bad-point-id"); ok {
+	if _, ok := PointTable(StableSinglePoint, "bad-point-id", hash); ok {
 		t.Fatal("invalid point id should be rejected")
+	}
+	if _, ok := PointTable(StableSinglePoint, pointID, "bad"); ok {
+		t.Fatal("invalid binding hash should be rejected")
 	}
 }
 

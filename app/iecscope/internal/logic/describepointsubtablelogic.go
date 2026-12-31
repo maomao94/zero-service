@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/iec104/rawpoint"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
 
 	"github.com/doug-martin/goqu/v9"
@@ -49,9 +50,19 @@ func (l *DescribePointSubtableLogic) DescribePointSubtable(in *iecscope.Describe
 	if pointID == "" {
 		return nil, paramMissing("point_id 不能为空")
 	}
-	table, ok := rawpoint.PointTable(stable, pointID)
-	if !ok {
+	if !util.ValidPointID(pointID) {
 		return nil, paramInvalid("point_id 不合法: %s", pointID)
+	}
+	bindingHash := strings.TrimSpace(in.GetBindingHash())
+	if bindingHash == "" {
+		return nil, paramMissing("binding_hash 不能为空")
+	}
+	if !util.ValidBindingHash(bindingHash) {
+		return nil, paramInvalid("binding_hash 不合法: %s", bindingHash)
+	}
+	table, ok := rawpoint.PointTable(stable, pointID, bindingHash)
+	if !ok {
+		return nil, paramInvalid("point_id 或 binding_hash 不合法")
 	}
 
 	res := &iecscope.DescribePointSubtableRes{

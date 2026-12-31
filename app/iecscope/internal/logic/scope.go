@@ -449,13 +449,13 @@ func decodeTimeToken(token string) (int64, error) {
 type recordCursor struct {
 	// Ts 上一页最后一条记录的时间，Unix 微秒。
 	Ts int64 `json:"ts"`
-	// PointID 上一页最后一条记录的点位 ID。
-	PointID string `json:"pid"`
+	// BindingHash 上一页最后一条记录的绑定指纹，指纹本身包含 point_id，可唯一定位版本子表。
+	BindingHash string `json:"bh"`
 }
 
 // encodeRecordCursor 编码原始记录游标。
-func encodeRecordCursor(ts int64, pointID string) (string, error) {
-	raw, err := json.Marshal(recordCursor{Ts: ts, PointID: pointID})
+func encodeRecordCursor(ts int64, bindingHash string) (string, error) {
+	raw, err := json.Marshal(recordCursor{Ts: ts, BindingHash: bindingHash})
 	if err != nil {
 		return "", fmt.Errorf("encode record cursor: %w", err)
 	}
@@ -475,7 +475,7 @@ func decodeRecordCursor(token string) (recordCursor, error) {
 	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
 		return recordCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
-	if cursor.Ts <= 0 || !util.ValidPointID(cursor.PointID) {
+	if cursor.Ts <= 0 || !util.ValidBindingHash(cursor.BindingHash) {
 		return recordCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	return cursor, nil
@@ -486,7 +486,7 @@ func decodeRecordCursor(token string) (recordCursor, error) {
 // 游标是 (排序键, point_id) 的复合键，不是单一 data_count / last_ts：
 //   - data_count、last_ts 都可能大量重复（同一窗口内可能有数千个点位
 //     data_count 相同），单字段不具备唯一性；
-//   - point_id 在结果集中唯一（GROUP BY TBNAME，一个点位一行），
+//   - point_id 在结果集中唯一（GROUP BY tag_point_id，一个点位一行），
 //     与排序键组成严格有序且唯一的元组，保证翻页不重复、不遗漏。
 //
 // 因此四种排序分别使用：
@@ -495,10 +495,11 @@ func decodeRecordCursor(token string) (recordCursor, error) {
 //   - last_ts ASC         → 游标 = (last_ts, point_id)
 //   - last_ts DESC        → 游标 = (last_ts, point_id)
 type pointStatsCursor struct {
-	Order     PointStatsOrder `json:"order"`
-	DataCount int64           `json:"dc,omitempty"`
-	LastTs    int64           `json:"lt,omitempty"` // Unix 微秒
-	PointID   string          `json:"pid"`
+	Order       PointStatsOrder `json:"order"`
+	DataCount   int64           `json:"dc,omitempty"`
+	LastTs      int64           `json:"lt,omitempty"` // Unix 微秒
+	PointID     string          `json:"pid"`
+	BindingHash string          `json:"bh"`
 }
 
 // encodePointStatsCursor 编码点位统计游标。
@@ -523,12 +524,12 @@ func decodePointStatsCursor(token string) (pointStatsCursor, error) {
 	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
-	// 非空游标必须携带 point_id：它是复合游标的唯一兜底键。
-	if cursor.PointID == "" {
+	// 非空游标必须携带 point_id 与 binding_hash：二者组成指纹版本唯一键。
+	if cursor.PointID == "" || cursor.BindingHash == "" {
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
-	// 校验 point_id 必须合法
-	if !util.ValidPointID(cursor.PointID) {
+	// 校验 point_id 与 binding_hash 必须合法
+	if !util.ValidPointID(cursor.PointID) || !util.ValidBindingHash(cursor.BindingHash) {
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	// 校验游标字段与排序方式匹配，避免构造出的残缺游标导致重复/漏页。
@@ -556,69 +557,54 @@ func buildPointStatsKeysetWhere(cursor pointStatsCursor) goqu.Expression {
 	if cursor.PointID == "" {
 		return nil // 首页，无游标
 	}
-	// 默认按 point_id 升序：WHERE tag_point_id > cursor
-	return goqu.C("tag_point_id").Gt(cursor.PointID)
+	return goqu.Or(
+		goqu.C("tag_point_id").Gt(cursor.PointID),
+		goqu.And(
+			goqu.C("tag_point_id").Eq(cursor.PointID),
+			goqu.C("tag_binding_hash").Gt(cursor.BindingHash),
+		),
+	)
 }
 
 // buildPointStatsKeysetHaving 构建基于聚合列的 keyset HAVING 条件（用于非默认排序）。
-//
-// 游标是 (排序键, point_id) 的复合键：data_count、last_ts 都可能并列，
-// 单字段不唯一，必须用 point_id 兜底，构成严格有序且唯一的分页键。
-// TDengine 的 HAVING 不支持引用 SELECT 别名，必须直接写聚合表达式；
-// 无数据分组 COUNT(*)=0 且 LAST(ts) 为 NULL，TDengine 按 last_ts ASC 时 NULL 在前、
-// DESC 时 NULL 在后，这里用 COUNT(*)=0 区分无数据分组，避免对 NULL 做比较。
 func buildPointStatsKeysetHaving(cursor pointStatsCursor, order PointStatsOrder) goqu.Expression {
 	if cursor.PointID == "" {
 		return nil // 首页，无游标
 	}
-
+	pointGreater := goqu.Or(
+		goqu.C("tag_point_id").Gt(cursor.PointID),
+		goqu.And(
+			goqu.C("tag_point_id").Eq(cursor.PointID),
+			goqu.C("tag_binding_hash").Gt(cursor.BindingHash),
+		),
+	)
 	switch order {
 	case PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
-		// 按数据量降序：HAVING (COUNT(*) < cursor) OR (COUNT(*) = cursor AND tag_point_id > cursor)
 		return goqu.Or(
 			goqu.L("COUNT(*) < ?", cursor.DataCount),
-			goqu.And(
-				goqu.L("COUNT(*) = ?", cursor.DataCount),
-				goqu.C("tag_point_id").Gt(cursor.PointID),
-			),
+			goqu.And(goqu.L("COUNT(*) = ?", cursor.DataCount), pointGreater),
 		)
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
 		if cursor.LastTs == 0 {
-			// 上一页最后一条是无数据点位：下一页继续无数据点位，或进入有数据点位阶段。
 			return goqu.Or(
-				goqu.And(
-					goqu.L("COUNT(*) = 0"),
-					goqu.C("tag_point_id").Gt(cursor.PointID),
-				),
+				goqu.And(goqu.L("COUNT(*) = 0"), pointGreater),
 				goqu.L("COUNT(*) > 0"),
 			)
 		}
-		// 按最后时间升序：有数据分组按 last_ts 比较；NULL 分组比较不成立，不会重复出现。
 		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
 			goqu.L("LAST(ts) > ?", lastTs),
-			goqu.And(
-				goqu.L("LAST(ts) = ?", lastTs),
-				goqu.C("tag_point_id").Gt(cursor.PointID),
-			),
+			goqu.And(goqu.L("LAST(ts) = ?", lastTs), pointGreater),
 		)
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
 		if cursor.LastTs == 0 {
-			// 上一页最后一条是无数据点位：仅继续后续无数据点位。
-			return goqu.And(
-				goqu.L("COUNT(*) = 0"),
-				goqu.C("tag_point_id").Gt(cursor.PointID),
-			)
+			return goqu.And(goqu.L("COUNT(*) = 0"), pointGreater)
 		}
-		// 按最后时间降序：有数据点位继续按 last_ts 倒序，并包含后续整段无数据点位。
 		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
 			goqu.L("COUNT(*) = 0"),
 			goqu.L("LAST(ts) < ?", lastTs),
-			goqu.And(
-				goqu.L("LAST(ts) = ?", lastTs),
-				goqu.C("tag_point_id").Gt(cursor.PointID),
-			),
+			goqu.And(goqu.L("LAST(ts) = ?", lastTs), pointGreater),
 		)
 	default:
 		return nil

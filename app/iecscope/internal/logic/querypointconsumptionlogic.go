@@ -124,18 +124,20 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 			consumption = delta
 		}
 		samples = append(samples, &iecscope.ConsumptionSample{
-			Ts:           formatSecondTime(valueTime(row.Ts)),
-			StationId:    row.StationID,
-			LinkId:       row.LinkID,
-			PointId:      row.PointID,
-			Consumption:  consumption,
-			SampleCount:  valueInt64(row.SampleCount),
-			PointCount:   1,
-			CounterReset: reset,
-			DeviceId:     row.DeviceID,
-			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
-			BusinessType: row.BusinessType,
-			PointName:    pointMetas[row.PointID].PointName.String,
+			Ts:                  formatSecondTime(valueTime(row.Ts)),
+			StationId:           row.StationID,
+			LinkId:              row.LinkID,
+			PointId:             row.PointID,
+			RelationBindingHash: mappingBindingHash(mappingPtr(pointMetas, row.PointID)),
+			TsdbBindingHash:     row.BindingHash,
+			Consumption:         consumption,
+			SampleCount:         valueInt64(row.SampleCount),
+			PointCount:          1,
+			CounterReset:        reset,
+			DeviceId:            row.DeviceID,
+			DeviceName:          devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
+			BusinessType:        row.BusinessType,
+			PointName:           pointMetas[row.PointID].PointName.String,
 		})
 	}
 	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
@@ -147,7 +149,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 
 // collect 按点位粒度采集每个点位每个窗口的累计量首末值。
 //
-// 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行，聚合在数据库侧完成；
+// 使用 PARTITION BY TBNAME，每个绑定指纹版本子表每窗口一行，聚合在数据库侧完成；
 // 排序与分页同样下推 TDengine（TDengine 3.3.8.8 实测窗口聚合带 ORDER BY 时
 // LIMIT/OFFSET 全局生效），Go 侧只拿当前页数据，不做内存排序与切片。
 func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
@@ -164,7 +166,7 @@ func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFil
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PageSuffix(
 		tsdbx.PartitionByTBNameClause+" "+energyIntervalClause(interval),
-		[]string{"point_id"}, pageSize, offset)
+		[]string{"point_id", "binding_hash"}, pageSize, offset)
 	var rows []statRow
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)

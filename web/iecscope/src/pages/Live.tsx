@@ -14,8 +14,8 @@ import {
   PointSelect,
   BusinessTypeSelect,
   PointTypeSelect,
-  CopyableText,
   EllipsisText,
+  PointIdentity,
   ColumnTitle,
   ResizableTitle,
   CursorPagination,
@@ -324,16 +324,19 @@ export function LivePage(props: Props) {
       },
     })
 
-    // 点位ID（固定）：关系库映射优先，时序库无记录时仍展示。
+    // 点位ID（固定）：关系库映射优先，时序库无记录时仍展示；绑定指纹紧邻点位ID展示。
     columns.push({
       title: '点位ID',
       key: 'pointId',
-      width: 260,
+      width: 380,
       fixed: 'left',
-      ellipsis: true,
       render: (_, item) => {
         const value = item.point?.pointId || item.record?.pointId
-        return value ? <CopyableText text={value} label="点位ID" /> : '-'
+        const relationBindingHash = item.record?.relationBindingHash || item.point?.bindingHash || ''
+        const tsdbBindingHash = item.record?.tsdbBindingHash || ''
+        return value || relationBindingHash || tsdbBindingHash
+          ? <PointIdentity pointId={value} relationBindingHash={relationBindingHash} tsdbBindingHash={tsdbBindingHash} />
+          : '-'
       },
     })
 
@@ -790,7 +793,7 @@ export function LivePage(props: Props) {
                   </div>
                 ))}
                 <div className="snapshot-mismatch-panel-hint">
-                  可在点位管理 / 设备管理中勾选该点位执行「批量同步标签」，刷新时序库 tag。
+                  时序库标签在子表创建时写入并保持不变；如不一致请检查点位映射历史与数据写入归属。
                 </div>
               </div>
             )}

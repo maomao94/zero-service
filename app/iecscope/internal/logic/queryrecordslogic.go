@@ -96,12 +96,12 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	selects := append(pointTags(), pointColumnsForRecords(info)...)
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
-		Order(goqu.C("ts").Asc(), goqu.C("tag_point_id").Asc()).
+		Order(goqu.C("ts").Asc(), goqu.C("tag_binding_hash").Asc()).
 		Limit(uint(pageSize + 1))
 	if in.GetDesc() {
 		query = l.svcCtx.DB.From(info.stable).
 			Select(selects...).
-			Order(goqu.C("ts").Desc(), goqu.C("tag_point_id").Desc()).
+			Order(goqu.C("ts").Desc(), goqu.C("tag_binding_hash").Desc()).
 			Limit(uint(pageSize + 1))
 	}
 	query = applyTimeRange(query, start, end)
@@ -199,7 +199,7 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.PointID)
+		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.BindingHash)
 		if err != nil {
 			return nil, err
 		}
@@ -351,10 +351,10 @@ func normalizeRecordBusinessTypes(businessTypes []string) ([]string, error) {
 	return out, nil
 }
 
-// recordKeysetWhere 构造 (ts, point_id) 复合键的下一页条件。
+// recordKeysetWhere 构造 (ts, binding_hash) 复合键的下一页条件。
 //
-// 多点位查询时同一采集周期的多条记录 ts 完全相同，只用 ts 会跳过其余点位，
-// 因此第二排序键必须是点位 ID，且比较方向与 ORDER BY 一致。
+// 多条记录 ts 可能完全相同，只用 ts 会跳过同时间的其他记录，
+// 因此第二排序键必须是绑定指纹，且比较方向与 ORDER BY 一致。
 func recordKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
 	// 游标是 Unix 微秒，必须按业务时区格式化：驱动按 DSN 的 timezone 写库，
 	// 直接用本地时区格式化会在非上海时区的部署机上整体平移。
@@ -362,12 +362,12 @@ func recordKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
 	if desc {
 		return goqu.Or(
 			goqu.C("ts").Lt(ts),
-			goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_point_id").Lt(cursor.PointID)),
+			goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_binding_hash").Lt(cursor.BindingHash)),
 		)
 	}
 	return goqu.Or(
 		goqu.C("ts").Gt(ts),
-		goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_point_id").Gt(cursor.PointID)),
+		goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_binding_hash").Gt(cursor.BindingHash)),
 	)
 }
 

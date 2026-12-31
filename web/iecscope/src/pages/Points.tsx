@@ -1,14 +1,13 @@
 import React, { useState } from 'react'
 import { Card, Button, Input, Space, Select, message, Modal, Form, InputNumber, Radio, Tooltip, Alert, Checkbox } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, TagsOutlined, SyncOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, ClearOutlined, DeleteRowOutlined, DeleteColumnOutlined, EyeOutlined, TagsOutlined, HistoryOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
-import { syncPointMappingTags } from '../lib/pointTagSync'
 import type { CreateExportTaskRes, PointMappingItem } from '../types'
 import { LedgerType, PointType, pointTypeLabel, pointTypeStable } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, PointTypeMultiSelect, CopyableText, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, PointAddressCheckTag, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, BusinessTypeSelect, PointTypeSelect, PointTypeMultiSelect, EllipsisText, DangerConfirmModal, PointMappingDetailModal, PointSubtableModal, PointSubtableHistoryModal, PointAddressCheckTag, PointIdentity, BindingHashChip, ResizableTable } from '../components'
 
 interface Props {
   settings: Settings
@@ -42,6 +41,7 @@ export function PointsPage(props: Props) {
   const [currentRecord, setCurrentRecord] = useState<PointMappingItem | null>(null)
   const [detailRecord, setDetailRecord] = useState<PointMappingItem | null>(null)
   const [subtableRecord, setSubtableRecord] = useState<PointMappingItem | null>(null)
+  const [historyRecord, setHistoryRecord] = useState<PointMappingItem | null>(null)
   const [form] = Form.useForm()
   // 弹窗内场站是动态字段，getFieldValue 不会触发重渲染；用 useWatch 保证切换场站后设备/链路下拉同步刷新。
   const watchedStation = Form.useWatch('station', form)
@@ -57,9 +57,6 @@ export function PointsPage(props: Props) {
   const [clearRecord, setClearRecord] = useState<PointMappingItem | null>(null)
   const [clearSubmitting, setClearSubmitting] = useState(false)
   const clearStable = clearRecord ? pointTypeStable(clearRecord.pointType) : ''
-
-  // 批量同步 TDengine 子表标签状态
-  const [syncingTags, setSyncingTags] = useState(false)
 
   // 删除点位状态（关系库真删除，保留时序库子表结构与历史数据）
   const [mappingDeleteRecord, setMappingDeleteRecord] = useState<PointMappingItem | null>(null)
@@ -259,34 +256,6 @@ export function PointsPage(props: Props) {
     })
   }
 
-  // 批量同步勾选点位的 TDengine 子表标签：按关系库当前映射刷新，未落库或类型未知的点位跳过。
-  function batchSyncTags() {
-    if (selectedRowKeys.length === 0) {
-      message.warning('请先选择要同步标签的点位')
-      return
-    }
-    const pointIds = selectedRowKeys.map(String)
-    Modal.confirm({
-      title: '确认同步时序标签',
-      content: `将按关系库当前映射刷新所选 ${pointIds.length} 个点位已落库 TDengine 子表的设备与业务类型标签；未落库或点位类型未知的点位会自动跳过。`,
-      okText: '同步标签',
-      cancelText: '取消',
-      onOk: async () => {
-        setSyncingTags(true)
-        try {
-          const res = await syncPointMappingTags(props.settings, pointIds)
-          message.success(`时序标签同步完成：更新 ${res.synced} 个，跳过 ${res.skipped} 个`)
-          setSelectedRowKeys([])
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : String(error)
-          message.error(`时序标签同步失败: ${msg}`)
-        } finally {
-          setSyncingTags(false)
-        }
-      },
-    })
-  }
-
   // 打开删除子表确认弹窗：超表由点位类型自动推导。
   function openDeleteSubtable(record: PointMappingItem) {
     setDeleteRecord(record)
@@ -309,6 +278,7 @@ export function PointsPage(props: Props) {
         {
           stable: deleteStable,
           pointId: record.pointId,
+          bindingHash: record.bindingHash ?? '',
         }
       )
       if (res.existed) {
@@ -340,6 +310,7 @@ export function PointsPage(props: Props) {
       }>(props.settings, 'iecscope.clearPointSubtable', {
         stable: clearStable,
         pointId: record.pointId,
+        bindingHash: record.bindingHash ?? '',
       })
       if (!res.existed) {
         message.warning(`${res.table} 不存在，无需清空（幂等成功）`)
@@ -425,15 +396,15 @@ export function PointsPage(props: Props) {
       title: '点位ID',
       dataIndex: 'pointId',
       key: 'pointId',
-      width: 260,
+      width: 380,
       fixed: 'left',
-      ellipsis: true,
       render: (value?: string, record?: PointMappingItem) =>
-        value ? (
-          <Space size={4} style={{ maxWidth: '100%' }}>
-            <PointAddressCheckTag pointId={value} coa={record?.coa} ioa={record?.ioa} />
-            <CopyableText text={value} label="点位ID" />
-          </Space>
+        value || record?.bindingHash ? (
+          <PointIdentity
+            pointId={value}
+            bindingHash={record?.bindingHash}
+            leading={value ? <PointAddressCheckTag pointId={value} coa={record?.coa} ioa={record?.ioa} /> : undefined}
+          />
         ) : (
           '-'
         ),
@@ -553,11 +524,21 @@ export function PointsPage(props: Props) {
     {
       title: '操作',
       key: 'action',
-      width: 220,
+      width: 252,
       fixed: 'right',
       render: (_, record) => (
         <Space size={4}>
-          <Tooltip title="子表结构与标签">
+          <Tooltip title="查看该点位的历史指纹子表（分页）">
+            <Button
+              type="text"
+              aria-label="历史指纹子表"
+              size="small"
+              icon={<HistoryOutlined />}
+              disabled={!record.pointId}
+              onClick={() => setHistoryRecord(record)}
+            />
+          </Tooltip>
+          <Tooltip title="查看该点位当前子表的结构、TAG 与建表语句">
             <Button
               type="text"
               aria-label="子表结构与标签"
@@ -566,7 +547,7 @@ export function PointsPage(props: Props) {
               onClick={() => setSubtableRecord(record)}
             />
           </Tooltip>
-          <Tooltip title="编辑">
+          <Tooltip title="编辑点位配置">
             <Button
               type="text"
               aria-label="编辑"
@@ -575,7 +556,7 @@ export function PointsPage(props: Props) {
               onClick={() => openEditModal(record)}
             />
           </Tooltip>
-          <Tooltip title="详情">
+          <Tooltip title="查看点位详情">
             <Button
               type="text"
               aria-label="详情"
@@ -584,7 +565,7 @@ export function PointsPage(props: Props) {
               onClick={() => setDetailRecord(record)}
             />
           </Tooltip>
-          <Tooltip title={record.pointId ? '清空点位子表数据（保留子表结构与标签）' : '该点位缺少点位 ID，无法定位子表'}>
+          <Tooltip title={record.pointId ? '清空该点位的历史数据（不删除点位配置，保留子表结构和 TAG）' : '该点位缺少点位 ID，无法定位子表'}>
             <Button
               type="text"
               aria-label="清空数据"
@@ -595,7 +576,7 @@ export function PointsPage(props: Props) {
               onClick={() => openClearSubtable(record)}
             />
           </Tooltip>
-          <Tooltip title="删除点位（仅删关系库记录，保留时序库子表结构与数据）">
+          <Tooltip title="删除点位配置（仅删除关系库记录，保留时序库子表和历史数据）">
             <Button
               type="text"
               aria-label="删除点位"
@@ -605,7 +586,7 @@ export function PointsPage(props: Props) {
               onClick={() => setMappingDeleteRecord(record)}
             />
           </Tooltip>
-          <Tooltip title={record.pointId ? '删除点位子表（删除时序库子表结构及全部数据）' : '该点位缺少点位 ID，无法定位子表'}>
+          <Tooltip title={record.pointId ? '删除时序子表（同时删除子表结构、TAG 和全部历史数据）' : '该点位缺少点位 ID，无法定位子表'}>
             <Button
               type="text"
               aria-label="删除点表"
@@ -631,7 +612,7 @@ export function PointsPage(props: Props) {
       <div style={{ marginBottom: 24 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>点位管理</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          查询关系库点位配置信息（点位归属、业务类型），支持新增、编辑、删除点位、批量清空缓存、批量同步时序标签与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
+          查询关系库点位配置信息（点位归属、业务类型），支持新增、编辑、删除点位、批量清空缓存、查看历史指纹子表与删除时序子表。单次最多返回 200 条，建议使用筛选条件精确查询
         </p>
       </div>
 
@@ -737,16 +718,6 @@ export function PointsPage(props: Props) {
             >
               批量清空缓存 ({selectedRowKeys.length})
             </Button>
-            <Tooltip title="按关系库当前映射刷新勾选点位已落库 TDengine 子表的设备与业务类型标签">
-              <Button
-                icon={<SyncOutlined />}
-                onClick={batchSyncTags}
-                disabled={selectedRowKeys.length === 0}
-                loading={syncingTags}
-              >
-                批量同步标签 ({selectedRowKeys.length})
-              </Button>
-            </Tooltip>
             <Button
               icon={<UploadOutlined />}
               onClick={() => props.onOpenImport?.(LedgerType.POINT)}
@@ -870,7 +841,7 @@ export function PointsPage(props: Props) {
           )}
           {editMode && (
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px', marginBottom: 16 }}>
-              <div><strong>点位ID:</strong> {currentRecord?.pointId}</div>
+              <div><strong>点位ID:</strong> {currentRecord?.pointId} <BindingHashChip value={currentRecord?.bindingHash} /></div>
               <div><strong>场站:</strong> {currentRecord?.stationId}</div>
               <div><strong>链路业务键:</strong> {currentRecord?.linkKey}</div>
               <div><strong>COA:</strong> {currentRecord?.coa} / <strong>IOA:</strong> {currentRecord?.ioa}</div>
@@ -990,19 +961,28 @@ export function PointsPage(props: Props) {
         onClose={() => setSubtableRecord(null)}
       />
 
+      {/* 历史指纹子表对话框 */}
+      <PointSubtableHistoryModal
+        settings={props.settings}
+        record={historyRecord}
+        onClose={() => setHistoryRecord(null)}
+      />
+
       {/* 删除点位子表确认对话框 */}
       <DangerConfirmModal
         open={!!deleteRecord}
-        title="删除点位子表"
+        title="删除时序子表"
+        alertMessage="将删除时序子表和其中的全部历史数据，操作不可恢复"
         warning={
           <>
-            将删除点位 <code>{deleteRecord?.pointId}</code> {deleteStable ? <>在超表 <code>{deleteStable}</code> 下</> : ''}的子表及其全部历史数据，删除后不可恢复。
-            写入侧已支持按需自动重建子表，删除后无需重启服务。
+            将删除点位 <code>{deleteRecord?.pointId}</code> {deleteStable ? <>在超表 <code>{deleteStable}</code> 下的</> : '对应的'}整个时序子表，
+            该子表的表结构、TAG 和全部历史数据都会永久删除；关系库中的点位配置不受影响。
+            后续该点位有新数据上报时会重新创建子表，无需重启服务。
           </>
         }
         target={deleteRecord?.pointId ?? ''}
         targetLabel="点位 ID"
-        okText="删除子表"
+        okText="确认删除时序子表"
         loading={deleteSubmitting}
         okDisabled={!deleteStable}
         onOk={deletePointSubtable}
@@ -1011,7 +991,7 @@ export function PointsPage(props: Props) {
         {deleteRecord && (
           <>
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
-              <div><strong>点位ID:</strong> {deleteRecord.pointId}</div>
+              <div><strong>点位ID:</strong> {deleteRecord.pointId} <BindingHashChip value={deleteRecord.bindingHash} /></div>
               <div><strong>点位类型:</strong> {pointTypeLabel(deleteRecord.pointType)}</div>
               <div><strong>所属超表:</strong> {deleteStable ? <code>{deleteStable}</code> : '无法确定（点位类型未指定）'}</div>
               <div><strong>场站:</strong> {deleteRecord.stationId}</div>
@@ -1019,7 +999,7 @@ export function PointsPage(props: Props) {
               <div><strong>COA:</strong> {deleteRecord.coa} / <strong>IOA:</strong> {deleteRecord.ioa}</div>
             </div>
             <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
-              系统已根据点位类型自动匹配所属超表，子表名由超表前缀 + 点位 ID 生成。
+              系统按点位类型确定所属超表；该操作只删除时序库中的子表，不会删除关系库点位配置。
             </div>
             {!deleteStable && (
               <Alert
@@ -1036,16 +1016,17 @@ export function PointsPage(props: Props) {
       {/* 清空点位子表数据确认对话框 */}
       <DangerConfirmModal
         open={!!clearRecord}
-        title="清空点位子表数据"
+        title="清空点位历史数据"
+        alertMessage="将删除该点位子表中的全部历史数据，操作不可恢复"
         warning={
           <>
-            将清空点位 <code>{clearRecord?.pointId}</code> {clearStable ? <>在超表 <code>{clearStable}</code> 下</> : ''}的子表数据，保留子表结构与标签。
-            删除后不可恢复。
+            将删除点位 <code>{clearRecord?.pointId}</code> {clearStable ? <>在超表 <code>{clearStable}</code> 下的</> : '对应的'}时序子表中的全部历史数据。
+            关系库中的点位配置、子表表结构和 TAG 都会保留；清空后新上报的数据仍会写入这张子表。数据删除后不可恢复。
           </>
         }
         target={clearRecord?.pointId ?? ''}
         targetLabel="点位 ID"
-        okText="清空数据"
+        okText="确认清空历史数据"
         loading={clearSubmitting}
         okDisabled={!clearStable}
         onOk={clearPointSubtable}
@@ -1054,7 +1035,7 @@ export function PointsPage(props: Props) {
         {clearRecord && (
           <>
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
-              <div><strong>点位ID:</strong> {clearRecord.pointId}</div>
+              <div><strong>点位ID:</strong> {clearRecord.pointId} <BindingHashChip value={clearRecord.bindingHash} /></div>
               <div><strong>点位类型:</strong> {pointTypeLabel(clearRecord.pointType)}</div>
               <div><strong>所属超表:</strong> {clearStable ? <code>{clearStable}</code> : '无法确定（点位类型未指定）'}</div>
               <div><strong>场站:</strong> {clearRecord.stationId}</div>
@@ -1062,7 +1043,7 @@ export function PointsPage(props: Props) {
               <div><strong>COA:</strong> {clearRecord.coa} / <strong>IOA:</strong> {clearRecord.ioa}</div>
             </div>
             <div style={{ color: 'var(--text-3)', fontSize: 12, marginTop: 12 }}>
-              系统已根据点位类型自动匹配所属超表，仅清空该点位子表内的数据，不删除子表结构与标签。
+              只清空时序库中的历史数据，不会删除关系库点位配置，也不会删除子表结构和 TAG。
             </div>
             {!clearStable && (
               <Alert
@@ -1079,16 +1060,18 @@ export function PointsPage(props: Props) {
       {/* 删除点位确认对话框 */}
       <DangerConfirmModal
         open={!!mappingDeleteRecord}
-        title="删除点位"
+        title="删除点位配置"
+        alertMessage="将删除关系库中的点位配置，操作不可恢复"
         warning={
           <>
-            将从关系库真删除点位 <code>{mappingDeleteRecord?.pointId || mappingDeleteRecord?.id}</code> 的记录，
-            保留时序库子表结构与历史数据；点位后续重新上报时会自动重新初始化点位。删除后不可恢复。
+            将从关系库中删除点位 <code>{mappingDeleteRecord?.pointId || mappingDeleteRecord?.id}</code> 的配置记录，
+            点位名称、设备绑定、业务类型等配置信息会一起删除。时序库中的子表、TAG 和历史数据不会被删除；
+            后续该点位重新上报时会按新映射重新创建点位配置。
           </>
         }
         target={mappingDeleteRecord?.pointId || mappingDeleteRecord?.id || ''}
         targetLabel={mappingDeleteRecord?.pointId ? '点位 ID' : '记录 ID'}
-        okText="删除点位"
+        okText="确认删除点位配置"
         loading={mappingDeleteSubmitting}
         onOk={deletePointMapping}
         onCancel={() => setMappingDeleteRecord(null)}
@@ -1096,7 +1079,7 @@ export function PointsPage(props: Props) {
         {mappingDeleteRecord && (
           <>
             <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
-              <div><strong>点位ID:</strong> {mappingDeleteRecord.pointId || '-'}</div>
+              <div><strong>点位ID:</strong> {mappingDeleteRecord.pointId || '-'} <BindingHashChip value={mappingDeleteRecord.bindingHash} /></div>
               <div><strong>点位名称:</strong> {mappingDeleteRecord.pointName || '-'}</div>
               <div><strong>场站:</strong> {mappingDeleteRecord.stationId}</div>
               <div><strong>链路业务键:</strong> {mappingDeleteRecord.linkKey}</div>
@@ -1106,8 +1089,8 @@ export function PointsPage(props: Props) {
               type="info"
               showIcon
               style={{ marginTop: 12 }}
-              message="不会删除时序库数据"
-              description="该操作只删除关系库点位记录；如只需清理历史数据，请使用「清空数据」或「删除点表」。"
+              message="时序库历史数据不受影响"
+              description="此操作只删除关系库点位配置。如需清理历史数据，请使用「清空历史数据」；如需删除子表、TAG 和历史数据，请使用「删除时序子表」。"
             />
           </>
         )}

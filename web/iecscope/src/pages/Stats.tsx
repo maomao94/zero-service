@@ -26,7 +26,7 @@ import type { ChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel, resolvePointValueType } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, StatWindowControl, GranularityControl, EllipsisText, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, StatWindowControl, GranularityControl, EllipsisText, PointIdentity, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -111,6 +111,8 @@ interface SampleRowBase {
   deviceId: string
   deviceName: string
   pointId: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 interface LoadedInfo {
@@ -1357,7 +1359,7 @@ export function StatsPage(props: Props) {
   ]
 
   const pointColumns: ColumnsType<PointStat> = [
-    { title: '点位 ID', dataIndex: 'pointId', fixed: 'left', width: 250, render: (value: string) => <code style={{ fontSize: 12 }}>{value}</code> },
+    { title: '点位 ID', dataIndex: 'pointId', fixed: 'left', width: 380, render: (value: string, row: PointStat) => (value || row.relationBindingHash || row.tsdbBindingHash ? <PointIdentity pointId={value} relationBindingHash={row.relationBindingHash} tsdbBindingHash={row.tsdbBindingHash} /> : '-') },
     { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') },
     { title: '类型', dataIndex: 'pointType', width: 130, render: (value: number) => pointTypeLabel(value) },
     { title: '场站', dataIndex: 'stationId', width: 110 },
@@ -1381,7 +1383,12 @@ export function StatsPage(props: Props) {
     const linkColumn = { title: '链路', dataIndex: 'linkId', width: 160, render: (value: string) => value || '-' }
     const deviceColumn = { title: '设备', key: 'device', width: 200, render: (_: unknown, row: T) => deviceLabel(row) }
     const businessColumn = { title: '业务类型', dataIndex: 'businessType', width: 130, render: (value: string) => businessTypeLabel(value) }
-    const pointIdColumn = { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') }
+    const pointIdColumn = {
+      title: '点位 ID',
+      dataIndex: 'pointId',
+      width: 380,
+      render: (value: string, row: T) => (value || row.relationBindingHash || row.tsdbBindingHash ? <PointIdentity pointId={value} relationBindingHash={row.relationBindingHash} tsdbBindingHash={row.tsdbBindingHash} /> : '-'),
+    }
     const pointNameColumn = { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') }
     if (pointLevel) {
       columns.push(stationColumn, linkColumn, deviceColumn, businessColumn, pointIdColumn, pointNameColumn)
@@ -1458,18 +1465,18 @@ export function StatsPage(props: Props) {
         downloadCsv(`type-stats-${stamp}.csv`, ['点位类型', '点位总数', '活跃点位', '数据量', '首次上报', '最近上报'], typeStats.map((row) => [pointTypeLabel(row.pointType), num(row.pointCount), num(row.activePointCount), num(row.dataCount), row.firstTs, row.lastTs]))
         break
       case 'point':
-        downloadCsv(`point-stats-${stamp}.csv`, ['点位ID', '类型', '场站', '链路', '设备', '业务类型', '数据量', '窗口最新值', '窗口最近上报', '窗口首次上报'], pointStats.map((row) => [row.pointId, pointTypeLabel(row.pointType), row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), num(row.dataCount), row.dataCount > 0 ? formatPointValue(row.lastValue, row.lastValueType) : '-', row.lastTs, row.firstTs]))
+        downloadCsv(`point-stats-${stamp}.csv`, ['点位ID', '关系库指纹', '时序库指纹', '类型', '场站', '链路', '设备', '业务类型', '数据量', '窗口最新值', '窗口最近上报', '窗口首次上报'], pointStats.map((row) => [row.pointId, row.relationBindingHash ?? '', row.tsdbBindingHash ?? '', pointTypeLabel(row.pointType), row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), num(row.dataCount), row.dataCount > 0 ? formatPointValue(row.lastValue, row.lastValueType) : '-', row.lastTs, row.firstTs]))
         break
       case 'consumption':
       case 'pointConsumption': {
         const rows = tab === 'consumption' ? consumption : consumptionPoint
-        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '链路', '设备', '业务类型', '点位ID', '累计量差值', '样本数', '点位数', '复位'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, num(row.consumption), num(row.sampleCount), num(row.pointCount), row.counterReset ? '是' : '否']))
+        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '链路', '设备', '业务类型', '点位ID', '关系库指纹', '时序库指纹', '累计量差值', '样本数', '点位数', '复位'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, row.relationBindingHash ?? '', row.tsdbBindingHash ?? '', num(row.consumption), num(row.sampleCount), num(row.pointCount), row.counterReset ? '是' : '否']))
         break
       }
       case 'analog':
       case 'pointAnalog': {
         const rows = tab === 'analog' ? analog : analogPoint
-        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '链路', '设备', '业务类型', '点位ID', '均值', '最大值', '最小值', '首值', '末值', '首尾差', '样本数', '点位数'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, num(row.avg), num(row.max), num(row.min), num(row.firstValue), num(row.lastValue), num(row.delta), num(row.sampleCount), num(row.pointCount)]))
+        downloadCsv(`${tab}-${stamp}.csv`, ['时间窗口', '场站', '链路', '设备', '业务类型', '点位ID', '关系库指纹', '时序库指纹', '均值', '最大值', '最小值', '首值', '末值', '首尾差', '样本数', '点位数'], rows.map((row) => [row.ts, row.stationId, row.linkId, deviceLabel(row), businessTypeLabel(row.businessType), row.pointId, row.relationBindingHash ?? '', row.tsdbBindingHash ?? '', num(row.avg), num(row.max), num(row.min), num(row.firstValue), num(row.lastValue), num(row.delta), num(row.sampleCount), num(row.pointCount)]))
         break
       }
       case 'count':
@@ -1537,7 +1544,7 @@ export function StatsPage(props: Props) {
     tab === 'type' ? (
       <ResizableTable columns={typeColumns} dataSource={typeStats} rowKey={(row) => row.pointType} loading={loadingKey === 'type'} pagination={{ defaultPageSize: 20, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '点击「开始统计」后展示类型统计' }} scroll={{ x: 900 }} />
     ) : tab === 'point' ? (
-      <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey="pointId" loading={pointPager.loading} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
+      <ResizableTable columns={pointColumns} dataSource={pointStats} rowKey={(row, index) => `${row.pointId}-${row.tsdbBindingHash ?? ''}-${index}`} loading={pointPager.loading} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 2200 }} />
     ) : tab === 'consumption' ? (
       <ResizableTable columns={consumptionColumns} dataSource={sliceEnergyRows('consumption', consumption)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'consumption'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointConsumption' ? (

@@ -110,6 +110,7 @@ func toPbDevicePointMapping(m *model.IecDevicePointMapping) *ieccaller.PbDeviceP
 		Ext3:         m.Ext3.String,
 		Ext4:         m.Ext4.String,
 		Ext5:         m.Ext5.String,
+		BindingHash:  m.BindingHash,
 	}
 }
 

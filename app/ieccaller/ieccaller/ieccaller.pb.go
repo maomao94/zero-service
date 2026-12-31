@@ -1627,23 +1627,25 @@ type PbDevicePointMapping struct {
 	Station    string `protobuf:"bytes,7,opt,name=station,proto3" json:"station,omitempty"`
 	LinkId     string `protobuf:"bytes,8,opt,name=link_id,json=linkId,proto3" json:"link_id,omitempty"`
 	PointId    string `protobuf:"bytes,9,opt,name=point_id,json=pointId,proto3" json:"point_id,omitempty"`
-	Coa        int64  `protobuf:"varint,10,opt,name=coa,proto3" json:"coa,omitempty"`
-	Ioa        int64  `protobuf:"varint,11,opt,name=ioa,proto3" json:"ioa,omitempty"`
-	DeviceId   string `protobuf:"bytes,12,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	DeviceName string `protobuf:"bytes,13,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
+	// 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))。
+	BindingHash string `protobuf:"bytes,10,opt,name=binding_hash,json=bindingHash,proto3" json:"binding_hash,omitempty"`
+	Coa         int64  `protobuf:"varint,11,opt,name=coa,proto3" json:"coa,omitempty"`
+	Ioa         int64  `protobuf:"varint,12,opt,name=ioa,proto3" json:"ioa,omitempty"`
+	DeviceId    string `protobuf:"bytes,13,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	DeviceName  string `protobuf:"bytes,14,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 点位名称，来自 iec_device_point_mapping.point_name；未配置为空。
-	PointName string `protobuf:"bytes,14,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
+	PointName string `protobuf:"bytes,15,opt,name=point_name,json=pointName,proto3" json:"point_name,omitempty"`
 	// 业务类型编码，来自 iec_business_type.code。
-	BusinessType string `protobuf:"bytes,15,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType string `protobuf:"bytes,16,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// 点位类型，与消息体 pointType 同一套编号；0 表示未指定。
-	PointType     int32  `protobuf:"varint,16,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
-	Ext1          string `protobuf:"bytes,17,opt,name=ext1,proto3" json:"ext1,omitempty"`
-	Ext2          string `protobuf:"bytes,18,opt,name=ext2,proto3" json:"ext2,omitempty"`
-	Ext3          string `protobuf:"bytes,19,opt,name=ext3,proto3" json:"ext3,omitempty"`
-	Ext4          string `protobuf:"bytes,20,opt,name=ext4,proto3" json:"ext4,omitempty"`
-	Ext5          string `protobuf:"bytes,21,opt,name=ext5,proto3" json:"ext5,omitempty"`
-	EnablePush    int32  `protobuf:"varint,22,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
-	Description   string `protobuf:"bytes,23,opt,name=description,proto3" json:"description,omitempty"`
+	PointType     int32  `protobuf:"varint,17,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
+	Ext1          string `protobuf:"bytes,18,opt,name=ext1,proto3" json:"ext1,omitempty"`
+	Ext2          string `protobuf:"bytes,19,opt,name=ext2,proto3" json:"ext2,omitempty"`
+	Ext3          string `protobuf:"bytes,20,opt,name=ext3,proto3" json:"ext3,omitempty"`
+	Ext4          string `protobuf:"bytes,21,opt,name=ext4,proto3" json:"ext4,omitempty"`
+	Ext5          string `protobuf:"bytes,22,opt,name=ext5,proto3" json:"ext5,omitempty"`
+	EnablePush    int32  `protobuf:"varint,23,opt,name=enable_push,json=enablePush,proto3" json:"enable_push,omitempty"`
+	Description   string `protobuf:"bytes,24,opt,name=description,proto3" json:"description,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1737,6 +1739,13 @@ func (x *PbDevicePointMapping) GetLinkId() string {
 func (x *PbDevicePointMapping) GetPointId() string {
 	if x != nil {
 		return x.PointId
+	}
+	return ""
+}
+
+func (x *PbDevicePointMapping) GetBindingHash() string {
+	if x != nil {
+		return x.BindingHash
 	}
 	return ""
 }
@@ -5056,7 +5065,7 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\x03coa\x18\x03 \x01(\rR\x03coa\x12\x10\n" +
 	"\x03ioa\x18\x04 \x01(\rR\x03ioa\x12\x14\n" +
 	"\x05value\x18\x05 \x01(\x04R\x05value\x12\x1b\n" +
-	"\twith_time\x18\x06 \x01(\bR\bwithTime\"\x81\x05\n" +
+	"\twith_time\x18\x06 \x01(\bR\bwithTime\"\xa4\x05\n" +
 	"\x14PbDevicePointMapping\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcreate_time\x18\x02 \x01(\tR\n" +
@@ -5070,26 +5079,27 @@ const file_ieccaller_proto_rawDesc = "" +
 	"\tdept_code\x18\x06 \x01(\tR\bdeptCode\x12\x18\n" +
 	"\astation\x18\a \x01(\tR\astation\x12\x17\n" +
 	"\alink_id\x18\b \x01(\tR\x06linkId\x12\x19\n" +
-	"\bpoint_id\x18\t \x01(\tR\apointId\x12\x10\n" +
-	"\x03coa\x18\n" +
-	" \x01(\x03R\x03coa\x12\x10\n" +
-	"\x03ioa\x18\v \x01(\x03R\x03ioa\x12\x1b\n" +
-	"\tdevice_id\x18\f \x01(\tR\bdeviceId\x12\x1f\n" +
-	"\vdevice_name\x18\r \x01(\tR\n" +
+	"\bpoint_id\x18\t \x01(\tR\apointId\x12!\n" +
+	"\fbinding_hash\x18\n" +
+	" \x01(\tR\vbindingHash\x12\x10\n" +
+	"\x03coa\x18\v \x01(\x03R\x03coa\x12\x10\n" +
+	"\x03ioa\x18\f \x01(\x03R\x03ioa\x12\x1b\n" +
+	"\tdevice_id\x18\r \x01(\tR\bdeviceId\x12\x1f\n" +
+	"\vdevice_name\x18\x0e \x01(\tR\n" +
 	"deviceName\x12\x1d\n" +
 	"\n" +
-	"point_name\x18\x0e \x01(\tR\tpointName\x12#\n" +
-	"\rbusiness_type\x18\x0f \x01(\tR\fbusinessType\x12\x1d\n" +
+	"point_name\x18\x0f \x01(\tR\tpointName\x12#\n" +
+	"\rbusiness_type\x18\x10 \x01(\tR\fbusinessType\x12\x1d\n" +
 	"\n" +
-	"point_type\x18\x10 \x01(\x05R\tpointType\x12\x12\n" +
-	"\x04ext1\x18\x11 \x01(\tR\x04ext1\x12\x12\n" +
-	"\x04ext2\x18\x12 \x01(\tR\x04ext2\x12\x12\n" +
-	"\x04ext3\x18\x13 \x01(\tR\x04ext3\x12\x12\n" +
-	"\x04ext4\x18\x14 \x01(\tR\x04ext4\x12\x12\n" +
-	"\x04ext5\x18\x15 \x01(\tR\x04ext5\x12\x1f\n" +
-	"\venable_push\x18\x16 \x01(\x05R\n" +
+	"point_type\x18\x11 \x01(\x05R\tpointType\x12\x12\n" +
+	"\x04ext1\x18\x12 \x01(\tR\x04ext1\x12\x12\n" +
+	"\x04ext2\x18\x13 \x01(\tR\x04ext2\x12\x12\n" +
+	"\x04ext3\x18\x14 \x01(\tR\x04ext3\x12\x12\n" +
+	"\x04ext4\x18\x15 \x01(\tR\x04ext4\x12\x12\n" +
+	"\x04ext5\x18\x16 \x01(\tR\x04ext5\x12\x1f\n" +
+	"\venable_push\x18\x17 \x01(\x05R\n" +
 	"enablePush\x12 \n" +
-	"\vdescription\x18\x17 \x01(\tR\vdescription\"*\n" +
+	"\vdescription\x18\x18 \x01(\tR\vdescription\"*\n" +
 	"\x18QueryPointMappingByIdReq\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"U\n" +
 	"\x18QueryPointMappingByIdRes\x129\n" +

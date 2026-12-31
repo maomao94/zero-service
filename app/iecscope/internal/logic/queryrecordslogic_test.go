@@ -167,7 +167,8 @@ func TestBuildRecordValueFilterDoublePointSQL(t *testing.T) {
 
 // TestRecordKeysetWhereDirection 校验复合游标在正序/倒序下的比较方向。
 func TestRecordKeysetWhereDirection(t *testing.T) {
-	cursor := recordCursor{Ts: 1700000000000000, PointID: "h1_1_1"}
+	hash := util.BindingHash("h1_1_1", "__unassigned__", "__unassigned__")
+	cursor := recordCursor{Ts: 1700000000000000, BindingHash: hash}
 
 	ascSQL, _, err := goqu.From("iec_measured_value_float").Select(goqu.L("1")).
 		Where(recordKeysetWhere(cursor, false)).ToSQL()
@@ -190,7 +191,8 @@ func TestRecordKeysetWhereDirection(t *testing.T) {
 
 // TestRecordCursorRoundTrip 校验游标编解码与残缺游标拒绝。
 func TestRecordCursorRoundTrip(t *testing.T) {
-	token, err := encodeRecordCursor(1700000000000000, "h1_1_1")
+	hash := util.BindingHash("h1_1_1", "__unassigned__", "__unassigned__")
+	token, err := encodeRecordCursor(1700000000000000, hash)
 	if err != nil {
 		t.Fatalf("encodeRecordCursor: %v", err)
 	}
@@ -198,13 +200,13 @@ func TestRecordCursorRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decodeRecordCursor: %v", err)
 	}
-	if cursor.Ts != 1700000000000000 || cursor.PointID != "h1_1_1" {
+	if cursor.Ts != 1700000000000000 || cursor.BindingHash != hash {
 		t.Fatalf("游标 = %+v", cursor)
 	}
 	if _, err := decodeRecordCursor("not-a-token"); err == nil {
 		t.Fatal("非法游标应返回分页错误")
 	}
-	badToken, err := encodeRecordCursor(0, "h1_1_1")
+	badToken, err := encodeRecordCursor(0, hash)
 	if err != nil {
 		t.Fatalf("encodeRecordCursor: %v", err)
 	}

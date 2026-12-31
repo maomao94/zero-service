@@ -108,16 +108,19 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 	}
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
-
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
 	for _, row := range rows {
 		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
 	}
 	var devices map[model.DeviceKey]model.IecDevice
 	if len(filter.pointIDs) == 0 {
-		// 范围查询：点位名称与设备名称互不依赖，查完行后并发回填。
 		pointIDs := make([]string, 0, len(rows))
+		seenIDs := make(map[string]struct{}, len(rows))
 		for _, row := range rows {
+			if _, ok := seenIDs[row.PointID]; ok {
+				continue
+			}
+			seenIDs[row.PointID] = struct{}{}
 			pointIDs = append(pointIDs, row.PointID)
 		}
 		var (
@@ -135,6 +138,9 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 				}
 			},
 			func() {
+				if len(deviceKeys) == 0 {
+					return
+				}
 				devices, deviceErr = l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
 				if deviceErr != nil {
 					logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
@@ -142,6 +148,7 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 			},
 		)
 	} else {
+		var err error
 		devices, err = l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
 		if err != nil {
 			logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", err)
@@ -160,22 +167,24 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 			lastValue = 0
 		}
 		samples = append(samples, &iecscope.AnalogSample{
-			Ts:           formatSecondTime(ts),
-			StationId:    row.StationID,
-			LinkId:       row.LinkID,
-			PointId:      row.PointID,
-			Avg:          avg,
-			Max:          valueFloat(row.Max),
-			Min:          valueFloat(row.Min),
-			FirstValue:   firstValue,
-			LastValue:    lastValue,
-			Delta:        lastValue - firstValue,
-			SampleCount:  count,
-			PointCount:   1,
-			DeviceId:     row.DeviceID,
-			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
-			BusinessType: row.BusinessType,
-			PointName:    pointMetas[row.PointID].PointName.String,
+			Ts:                  formatSecondTime(ts),
+			StationId:           row.StationID,
+			LinkId:              row.LinkID,
+			PointId:             row.PointID,
+			RelationBindingHash: mappingBindingHash(mappingPtr(pointMetas, row.PointID)),
+			TsdbBindingHash:     row.BindingHash,
+			Avg:                 avg,
+			Max:                 valueFloat(row.Max),
+			Min:                 valueFloat(row.Min),
+			FirstValue:          firstValue,
+			LastValue:           lastValue,
+			Delta:               lastValue - firstValue,
+			SampleCount:         count,
+			PointCount:          1,
+			DeviceId:            row.DeviceID,
+			DeviceName:          devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
+			BusinessType:        row.BusinessType,
+			PointName:           pointMetas[row.PointID].PointName.String,
 		})
 	}
 	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
@@ -187,17 +196,12 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 
 // collect 按点位粒度采集每个点位每个窗口的均值/极值/条数。
 //
-// 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行，聚合在数据库侧完成；
+// 使用 PARTITION BY TBNAME，每个绑定指纹版本子表每窗口一行，聚合在数据库侧完成；
 // 排序与分页同样下推 TDengine（TDengine 3.3.8.8 实测窗口聚合带 ORDER BY 时
 // LIMIT/OFFSET 全局生效），Go 侧只拿当前页数据，不做内存排序与切片。
 func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
 	col := info.valueColumn
-	selects := []any{
-		goqu.C("tag_point_id").As("point_id"),
-		goqu.C("tag_station").As("station_id"),
-		goqu.C("tag_link_id").As("link_id"),
-		goqu.C("tag_device_id").As("device_id"),
-		goqu.C("tag_business_type").As("business_type"),
+	selects := append(pointTags(),
 		tsdbx.WStart().As("ts"),
 		goqu.L(fmt.Sprintf("AVG(CAST(%s AS DOUBLE))", col)).As("avg_value"),
 		goqu.L(fmt.Sprintf("MAX(CAST(%s AS DOUBLE))", col)).As("max_value"),
@@ -205,13 +209,13 @@ func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFil
 		goqu.L(fmt.Sprintf("FIRST(CAST(%s AS DOUBLE))", col)).As("first_value"),
 		goqu.L(fmt.Sprintf("LAST(CAST(%s AS DOUBLE))", col)).As("last_value"),
 		goqu.L(fmt.Sprintf("COUNT(%s)", col)).As("sample_count"),
-	}
+	)
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PageSuffix(
 		tsdbx.PartitionByTBNameClause+" "+energyIntervalClause(interval),
-		[]string{"point_id"}, pageSize, offset)
+		[]string{"point_id", "binding_hash"}, pageSize, offset)
 	var rows []statRow
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)

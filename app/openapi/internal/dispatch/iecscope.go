@@ -59,8 +59,8 @@ const (
 	MethodIecScopeStopStream                  = "iecscope.stopStream"
 	MethodIecScopeStartStream                 = "iecscope.startStream"
 	MethodIecScopeDropStream                  = "iecscope.dropStream"
-	MethodIecScopeSyncPointMappingTags        = "iecscope.syncPointMappingTags"
 	MethodIecScopeDescribePointSubtable       = "iecscope.describePointSubtable"
+	MethodIecScopeListPointSubtables          = "iecscope.listPointSubtables"
 )
 
 func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
@@ -120,7 +120,7 @@ func iecscopeRoutes(client iecscope.IecScopeClient) map[string]Handler {
 		MethodIecScopeStopStream:                  relay(client.StopStream),
 		MethodIecScopeStartStream:                 relay(client.StartStream),
 		MethodIecScopeDropStream:                  relay(client.DropStream),
-		MethodIecScopeSyncPointMappingTags:        relay(client.SyncPointMappingTags),
 		MethodIecScopeDescribePointSubtable:       relay(client.DescribePointSubtable),
+		MethodIecScopeListPointSubtables:          relay(client.ListPointSubtables),
 	}
 }

@@ -8,30 +8,33 @@
 -- 命名约定：原始超表 iec_*；结果超表 iec_stat_*；流 iec_stream_*；TSMA iec_tsma_*。
 --
 -- 使用前必读：
---   1. 常规统计流只允许按不可变标签分组/过滤：tag_station、tag_link_id、tag_point_id、tbname。
---      常规流禁止引用 tag_device_id / tag_business_type，
---      这两个标签会被 tagsync 通过 ALTER TABLE ... SET TAG 修改，
---      引用后会阻止标签同步（Col/Tag referenced by stream）。
---      单点告警列表直接查询原始超表 iec_single_point
---      （固定 cot=3 AND tag_business_type='alarm'），不建告警流和告警事件超表。
---   2. 流定义不支持 ALTER STREAM；修改窗口、分组或聚合 SQL 必须 DROP STREAM 后重建。
+--   1. 所有原始超表 TAG 均不可变（设备/业务类型变化通过新 binding_hash 生成新子表），
+--      流可以安全引用 tag_station、tag_link_id、tag_point_id、tag_binding_hash、
+--      tag_device_id、tag_business_type、tbname，不再有 ALTER TABLE ... SET TAG 阻断问题。
+--   2. 时序序列维度 = 指纹版本子表，统计流按
+--      tag_station, tag_link_id, tag_point_id, tag_binding_hash 分区，
+--      结果超表 TAG 同步携带 tag_binding_hash。
+--      单点告警流从 iec_single_point 写入独立告警事件超表 iec_alarm_event_single_point。
+--   3. 流定义不支持 ALTER STREAM；修改窗口、分组或聚合 SQL 必须 DROP STREAM 后重建。
 --      DROP STREAM 只删除流定义与任务，输出表和历史结果保留，需要重新生成时需同步清理输出表。
---   3. 建议由 CREATE STREAM ... INTO <输出超表> 自动创建输出超表，本文件不预先建结果表；
+--   4. 建议由 CREATE STREAM ... INTO <输出超表> 自动创建输出超表，本文件不预先建结果表；
 --      TDengine 3.4.4.2 实测预建同名结果表时可能报 Out table cols type mismatch。
---   4. STREAM_OPTIONS(FILL_HISTORY_FIRST) 会把创建前的历史数据回填进结果表；
+--   5. STREAM_OPTIONS(FILL_HISTORY_FIRST) 会把创建前的历史数据回填进结果表；
 --      3.4.4.2 未提供 ARCHIVE SELECT / RECALCULATE STREAM，修改定义后需重新回填或按需重建。
---   5. 设备维度、业务类型筛选请在查询侧通过关系库 iec_device_point_mapping 汇总，
---      不要写进流定义或结果表 TAG。
+--   6. 设备维度、业务类型筛选请在查询侧通过关系库 iec_device_point_mapping 汇总；
+--      告警事件流按固定标签筛选 cot=3 AND tag_business_type='alarm'。
 --
 -- 清理 / 修改参考（按需执行，均为会停流或丢历史结果的运维操作）：
 --   DROP STREAM IF EXISTS iec_stream_measured_float_1h;
 --   DROP STREAM IF EXISTS iec_stream_integrated_totals_1h;
 --   DROP STREAM IF EXISTS iec_stream_single_point_1h;
 --   DROP STREAM IF EXISTS iec_stream_double_point_1h;
+--   DROP STREAM IF EXISTS iec_stream_alarm_event_single_point;
 --   DROP STABLE IF EXISTS iec_stat_measured_float_hourly;
 --   DROP STABLE IF EXISTS iec_stat_integrated_totals_count_hourly;
 --   DROP STABLE IF EXISTS iec_stat_single_point_hourly;
 --   DROP STABLE IF EXISTS iec_stat_double_point_hourly;
+--   DROP STABLE IF EXISTS iec_alarm_event_single_point;
 -- 说明：DROP STREAM 不删除输出表；若结果超表上已建 TSMA，需先按 tdengine_tsma.sql
 --       删除对应 TSMA，再删除结果超表。
 
@@ -43,12 +46,12 @@ USE iec104;
 --      ts TIMESTAMP,
 --      sample_count BIGINT, sum_value DOUBLE, avg_value DOUBLE,
 --      min_value DOUBLE, max_value DOUBLE, first_value DOUBLE, last_value DOUBLE
---    TAGS (tag_station VARCHAR(64), tag_link_id VARCHAR(64), tag_point_id VARCHAR(80))
+--    TAGS (tag_station VARCHAR(64), tag_link_id VARCHAR(64), tag_point_id VARCHAR(80), tag_binding_hash VARCHAR(64))
 -- ===========================================================================
 CREATE STREAM IF NOT EXISTS iec_stream_measured_float_1h
   INTERVAL(1h) SLIDING(1h)
   FROM iec_measured_value_float
-  PARTITION BY tag_station, tag_link_id, tag_point_id
+  PARTITION BY tag_station, tag_link_id, tag_point_id, tag_binding_hash
   STREAM_OPTIONS(FILL_HISTORY_FIRST)
   INTO iec_stat_measured_float_hourly
   AS
@@ -64,6 +67,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_measured_float_1h
     WHERE tag_station = %%1
       AND tag_link_id = %%2
       AND tag_point_id = %%3
+      AND tag_binding_hash = %%4
       AND ts >= _twstart
       AND ts < _twend;
 
@@ -73,7 +77,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_measured_float_1h
 CREATE STREAM IF NOT EXISTS iec_stream_integrated_totals_1h
   INTERVAL(1h) SLIDING(1h)
   FROM iec_integrated_totals
-  PARTITION BY tag_station, tag_link_id, tag_point_id
+  PARTITION BY tag_station, tag_link_id, tag_point_id, tag_binding_hash
   STREAM_OPTIONS(FILL_HISTORY_FIRST)
   INTO iec_stat_integrated_totals_count_hourly
   AS
@@ -83,6 +87,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_integrated_totals_1h
     WHERE tag_station = %%1
       AND tag_link_id = %%2
       AND tag_point_id = %%3
+      AND tag_binding_hash = %%4
       AND ts >= _twstart
       AND ts < _twend;
 
@@ -92,7 +97,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_integrated_totals_1h
 CREATE STREAM IF NOT EXISTS iec_stream_single_point_1h
   INTERVAL(1h) SLIDING(1h)
   FROM iec_single_point
-  PARTITION BY tag_station, tag_link_id, tag_point_id
+  PARTITION BY tag_station, tag_link_id, tag_point_id, tag_binding_hash
   STREAM_OPTIONS(FILL_HISTORY_FIRST)
   INTO iec_stat_single_point_hourly
   AS
@@ -102,6 +107,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_single_point_1h
     WHERE tag_station = %%1
       AND tag_link_id = %%2
       AND tag_point_id = %%3
+      AND tag_binding_hash = %%4
       AND ts >= _twstart
       AND ts < _twend;
 
@@ -111,7 +117,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_single_point_1h
 CREATE STREAM IF NOT EXISTS iec_stream_double_point_1h
   INTERVAL(1h) SLIDING(1h)
   FROM iec_double_point
-  PARTITION BY tag_station, tag_link_id, tag_point_id
+  PARTITION BY tag_station, tag_link_id, tag_point_id, tag_binding_hash
   STREAM_OPTIONS(FILL_HISTORY_FIRST)
   INTO iec_stat_double_point_hourly
   AS
@@ -121,26 +127,62 @@ CREATE STREAM IF NOT EXISTS iec_stream_double_point_1h
     WHERE tag_station = %%1
       AND tag_link_id = %%2
       AND tag_point_id = %%3
+      AND tag_binding_hash = %%4
       AND ts >= _twstart
       AND ts < _twend;
 
 -- ===========================================================================
--- 5. 查询前检查（只读）
+-- 5. 单点告警事件：告警点位 + 突发/自发（cot=3），单点 0/1 两个值都入库
+-- ---------------------------------------------------------------------------
+-- 所有 TAG 不可变，流可安全引用 tag_business_type / tag_device_id / tag_binding_hash。
+-- cot=3 表示突发/自发（Spontaneous），单点两个值都写入告警事件超表：
+--   ioa_value=true（1）表示告警动作/合，false（0）表示告警复归/分。
+-- 输出超表 iec_alarm_event_single_point 保留绑定指纹 TAG，查询按指纹版本分页。
 -- ===========================================================================
--- 5.1 查看流状态与回填进度
+CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
+  COUNT_WINDOW(1)
+  FROM iec_single_point
+  PARTITION BY tbname, tag_station, tag_link_id, tag_point_id, tag_binding_hash, tag_device_id, tag_business_type
+  STREAM_OPTIONS(PRE_FILTER(cot = 3 AND tag_business_type = 'alarm'))
+  INTO iec_alarm_event_single_point
+  OUTPUT_SUBTABLE(CONCAT('alarm_event_', tbname))
+  (ts, msg_id, trace_id, ioa_value, qds, cot)
+  TAGS (
+    tag_station VARCHAR(64) AS tag_station,
+    tag_link_id VARCHAR(64) AS tag_link_id,
+    tag_point_id VARCHAR(80) AS tag_point_id,
+    tag_binding_hash VARCHAR(64) AS tag_binding_hash,
+    tag_device_id VARCHAR(64) AS tag_device_id,
+    tag_business_type VARCHAR(64) AS tag_business_type
+  )
+  AS
+    SELECT ts, msg_id, trace_id, ioa_value, qds, cot
+    FROM %%trows;
+
+-- ===========================================================================
+-- 6. 查询前检查（只读）
+-- ===========================================================================
+-- 6.1 查看流状态与回填进度
 -- SELECT stream_name, status, message, history_progress_pct, realtime_lag_ms,
 --        input_rows_per_sec_1m, output_rows_per_sec_1m
 -- FROM information_schema.ins_streams
 -- ORDER BY stream_name;
 
--- 5.2 查看小时结果表（先等 FILL_HISTORY_FIRST 完成）
+-- 6.2 查看小时结果表（先等 FILL_HISTORY_FIRST 完成）
 -- SELECT ts, sample_count, sum_value, avg_value, min_value, max_value, first_value, last_value,
---        tag_station, tag_link_id, tag_point_id
+--        tag_station, tag_link_id, tag_point_id, tag_binding_hash
 -- FROM iec_stat_measured_float_hourly
 -- ORDER BY ts DESC
 -- LIMIT 20;
 
--- 5.3 其他结果表计数检查
+-- 6.3 其他结果表计数检查
 -- SELECT COUNT(*) AS cnt FROM iec_stat_integrated_totals_count_hourly;
 -- SELECT COUNT(*) AS cnt FROM iec_stat_single_point_hourly;
 -- SELECT COUNT(*) AS cnt FROM iec_stat_double_point_hourly;
+--
+-- 6.4 单点告警事件超表检查
+-- SELECT ts, msg_id, trace_id, ioa_value, qds, cot, tag_station, tag_link_id, tag_point_id,
+--        tag_binding_hash, tag_device_id, tag_business_type
+-- FROM iec_alarm_event_single_point
+-- ORDER BY ts DESC
+-- LIMIT 20;

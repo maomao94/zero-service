@@ -379,6 +379,7 @@ func newPointMappingRecord(id string, now time.Time, operator string, row PointI
 		"link_key":      row.LinkKey,
 		"link_id":       row.LinkID,
 		"point_id":      pointID,
+		"binding_hash":  util.BindingHash(pointID, row.DeviceID, row.BusinessType),
 		"coa":           row.Coa,
 		"ioa":           row.Ioa,
 		"device_id":     row.DeviceID,
@@ -557,6 +558,9 @@ var pointImportUpdateColumns = []batchUpdateColumn[pointImportUpdate]{
 	{name: "station", value: func(update pointImportUpdate) any { return update.Row.Station }},
 	{name: "link_key", value: func(update pointImportUpdate) any { return update.Row.LinkKey }},
 	{name: "point_id", value: func(update pointImportUpdate) any { return update.PointID }},
+	{name: "binding_hash", value: func(update pointImportUpdate) any {
+		return util.BindingHash(update.PointID, update.Row.DeviceID, update.Row.BusinessType)
+	}},
 	{name: "device_id", value: func(update pointImportUpdate) any { return update.Row.DeviceID }},
 	{name: "business_type", value: func(update pointImportUpdate) any { return update.Row.BusinessType }},
 	{name: "point_type", value: func(update pointImportUpdate) any { return update.PointType }},

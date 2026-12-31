@@ -203,6 +203,7 @@ device_123/alarm/M_SP_NA_1
 | `link_key` | string | 链路业务键，必填非空，用户手动维护的稳定身份锚点；首次收到该点位 ASDU 时由采集侧从首条 ASDU 的 `linkKey` 补建映射。 |
 | `link_id` | string | 链路技术标识，必填，`h + base36(link_key)`；由 `link_key` 派生，不再由 host/port 计算。 |
 | `point_id` | string | 点位全局唯一标识，格式 `<linkId>_<coa>_<ioa>`；由地址自动推导，必填非空（NOT NULL）。 |
+| `binding_hash` | string | 点位语义绑定指纹：`b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))`，固定 51 字符；创建与更新映射（含批量绑定/解绑）时由 `common/iec104/util.BindingHash` 自动重算，用于绑定台账与时序库子表路由（子表名 `<前缀>_<point_id>_<binding_hash>`、TAG `tag_binding_hash` 同源）。`point_name`、`enable_push` 等变化不影响指纹。 |
 | `coa` | int | IEC 104 公共地址。 |
 | `ioa` | int | IEC 104 信息对象地址。 |
 | `device_id` | string | 映射到 `pm.deviceId`，同时落 TDengine `tag_device_id`；未配置时统一补为 `__unassigned__`。非保留值须为 1~64 字节合法 UTF-8，不能包含空白、`/`、`+`、`#`、`{`、`}` 及控制字符；入站消费侧遇到非法 `pm.deviceId` 会回落 `__unassigned__`。 |
@@ -213,7 +214,7 @@ device_123/alarm/M_SP_NA_1
 | `description` | string | 点位描述信息。 |
 | `ext_1` 至 `ext_5` | string | 映射到 `pm.ext1` 至 `pm.ext5`。 |
 
-唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
+唯一索引为 `UNIQUE(link_id, coa, ioa)`，并保留 `UNIQUE(point_id)` 与 `UNIQUE(binding_hash)`；同一条链路、公共地址、信息对象地址只能绑定一条映射。
 `device_id` 不唯一，允许多个 `point_id`（可以来自不同链路）归到同一个设备。
 
 业务侧维护 `link_key`（或显式 `link_id`）/ `coa` / `ioa` / `device_id` / `point_name` / `business_type`，`link_id` 与 `point_id` 由应用自动推导；`station` / `link_key` / `link_id` / `point_id` 为必填非空字段。从站 `host` / `port` 已移至独立链路表 `iec_link`（由 `ieccaller` 按 `IecServerConfig` 自动同步，以 `link_id` 唯一标识、`link_key` 为业务键），点位映射表不再保存 `host`/`port`，也不参与标识计算。首次收到某点位监视方向 ASDU 且 `AutoCreatePoint=true` 时，ieccaller 会补建一条 `enable_push=1` 的映射（初始化后可直接推送，后续可人工关闭），`device_id` / `business_type` 默认补为 `__unassigned__`、`point_name` 为空，并将当前 ASDU 的 `pointType` 写入 `point_type`；已存在行不会被覆盖。关闭 `AutoCreatePoint`（默认 true）或控制/系统类 ASDU（如总召唤、对时）不会自动建点。推送前会先校验当前 ASDU 的 `pointType` 必须合法（监视方向且与 `asduTypeId` 推导值一致）；已存在点位若 `point_type=0` 会幂等回填为当前类型后继续推送，非 `0` 且与当前 `pointType` 不一致则忽略本次推送并打印 error 日志。

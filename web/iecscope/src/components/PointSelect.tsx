@@ -9,6 +9,7 @@ import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { DetailCard, useDetailCard } from './DetailCard'
 import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
+import { BindingHashChip } from './PointIdentity'
 
 type MatchMode = 'fuzzy' | 'exact'
 
@@ -250,7 +251,7 @@ export function PointSelect(props: PointSelectProps) {
                   copyLabel: '点位ID',
                   content: (
                     <div>
-                      <div><strong>点位ID：</strong>{p.pointId}</div>
+                      <div><strong>点位ID：</strong>{p.pointId} <BindingHashChip value={p.bindingHash} /></div>
                       <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
                       <div><strong>所属站点：</strong>{p.stationId}</div>
                       <div><strong>所属链路：</strong>{p.linkKey}</div>

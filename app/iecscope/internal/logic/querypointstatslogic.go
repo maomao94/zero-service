@@ -44,9 +44,9 @@ type pointStatRow struct {
 // QueryPointStats 在单一点位类型下统计每个点位的数据量、首末时间与最新值。
 //
 // 使用 keyset pagination（游标分页）实现稳定、高效的分页：
-//   - TDengine 按 TBNAME 分组并直接下推 ORDER BY + LIMIT pageSize+1（无 OFFSET）
+//   - TDengine 按 TBNAME（绑定指纹版本子表）分组并直接下推 ORDER BY + LIMIT pageSize+1（无 OFFSET）
 //   - 窗口内无数据的子表返回 COUNT(*)=0 的零分组，同样作为无数据点位参与排序和翻页
-//   - 游标携带上一页最后一条的排序键值（data_count/last_ts）+ point_id，允许排序键为 0
+//   - 游标携带上一页最后一条的排序键值（data_count/last_ts）+ point_id + binding_hash，允许排序键为 0
 //
 // 关系字段仅作展示补齐：点位名称/设备名称按当前页时序点位 ID 批量 IN 查询关系库，
 // 关系库中不存在该时序点位时不补齐，但点位仍正常返回；
@@ -90,8 +90,8 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	}
 
 	selects := []any{
-		tsdbx.TBName().As("table_name"),
 		goqu.C("tag_point_id").As("point_id"),
+		goqu.C("tag_binding_hash").As("binding_hash"),
 		goqu.C("tag_station").As("station_id"),
 		goqu.C("tag_link_id").As("link_id"),
 		goqu.C("tag_device_id").As("device_id"),
@@ -133,13 +133,13 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 
 	switch order {
 	case PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
-		query = query.Order(goqu.C("data_count").Desc(), goqu.C("tag_point_id").Asc())
+		query = query.Order(goqu.C("data_count").Desc(), goqu.C("tag_point_id").Asc(), goqu.C("tag_binding_hash").Asc())
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
-		query = query.Order(goqu.C("last_ts").Asc(), goqu.C("tag_point_id").Asc())
+		query = query.Order(goqu.C("last_ts").Asc(), goqu.C("tag_point_id").Asc(), goqu.C("tag_binding_hash").Asc())
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
-		query = query.Order(goqu.C("last_ts").Desc(), goqu.C("tag_point_id").Asc())
+		query = query.Order(goqu.C("last_ts").Desc(), goqu.C("tag_point_id").Asc(), goqu.C("tag_binding_hash").Asc())
 	default:
-		query = query.Order(goqu.C("tag_point_id").Asc())
+		query = query.Order(goqu.C("tag_point_id").Asc(), goqu.C("tag_binding_hash").Asc())
 	}
 	// LIMIT pageSize+1 用于探测是否还有下一页；使用 keyset pagination，无需 OFFSET。
 	query = query.Limit(uint(pageSize + 1))
@@ -158,15 +158,16 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 			first: first,
 			last:  last,
 			stat: &iecscope.PointStat{
-				PointId:      row.PointID,
-				StationId:    row.StationID,
-				LinkId:       row.LinkID,
-				DeviceId:     row.DeviceID,
-				BusinessType: row.BusinessType,
-				PointType:    info.pointType,
-				DataCount:    valueInt64(row.DataCount),
-				FirstTs:      formatSecondTime(first),
-				LastTs:       formatSecondTime(last),
+				PointId:         row.PointID,
+				StationId:       row.StationID,
+				LinkId:          row.LinkID,
+				DeviceId:        row.DeviceID,
+				BusinessType:    row.BusinessType,
+				PointType:       info.pointType,
+				TsdbBindingHash: row.BindingHash,
+				DataCount:       valueInt64(row.DataCount),
+				FirstTs:         formatSecondTime(first),
+				LastTs:          formatSecondTime(last),
 			},
 		})
 	}
@@ -183,10 +184,11 @@ func (l *QueryPointStatsLogic) QueryPointStats(in *iecscope.QueryPointStatsReq) 
 	if hasMore && len(page) > 0 {
 		lastRow := page[len(page)-1]
 		nextCursor := pointStatsCursor{
-			Order:     order,
-			DataCount: lastRow.stat.DataCount,
-			LastTs:    pointStatsLastMicro(lastRow.last),
-			PointID:   lastRow.stat.PointId,
+			Order:       order,
+			DataCount:   lastRow.stat.DataCount,
+			LastTs:      pointStatsLastMicro(lastRow.last),
+			PointID:     lastRow.stat.PointId,
+			BindingHash: lastRow.stat.TsdbBindingHash,
 		}
 		var err error
 		nextPageToken, err = encodePointStatsCursor(nextCursor)
@@ -223,23 +225,40 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 	}
 	info := rows[0].info
 	ids := make([]string, 0, len(rows))
+	hashes := make([]string, 0, len(rows))
+	seenIDs := make(map[string]struct{}, len(rows))
+	seenHashes := make(map[string]struct{}, len(rows))
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
+	seenDevices := make(map[model.DeviceKey]struct{}, len(rows))
 	for _, row := range rows {
-		ids = append(ids, row.stat.GetPointId())
-		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.stat.GetStationId(), DeviceId: row.stat.GetDeviceId()})
+		pointID := row.stat.GetPointId()
+		if _, ok := seenIDs[pointID]; !ok {
+			seenIDs[pointID] = struct{}{}
+			ids = append(ids, pointID)
+		}
+		hash := row.stat.GetTsdbBindingHash()
+		if _, ok := seenHashes[hash]; !ok {
+			seenHashes[hash] = struct{}{}
+			hashes = append(hashes, hash)
+		}
+		key := model.DeviceKey{Station: row.stat.GetStationId(), DeviceId: row.stat.GetDeviceId()}
+		if key.DeviceId == "" {
+			continue
+		}
+		if _, ok := seenDevices[key]; !ok {
+			seenDevices[key] = struct{}{}
+			deviceKeys = append(deviceKeys, key)
+		}
 	}
-	selects := append(pointTags(),
-		tsdbx.LastRow("ts").As("last_ts"),
-	)
+	selects := append(pointTags(), tsdbx.LastRow("ts").As("last_ts"))
 	if info.valueColumn != "" {
 		selects = append(selects, tsdbx.LastRow(info.valueColumn).As("last_value"))
 	}
 	query := svcCtx.DB.From(info.stable).
 		Select(selects...).
-		Where(goqu.C("tag_point_id").In(ids))
+		Where(goqu.C("tag_binding_hash").In(hashes))
 	query = applyTimeRange(query, start, end)
 
-	// 最新值、点位名称与设备名称互不依赖，并发查询；名称查询失败不影响主流程。
 	var (
 		result       []statRow
 		scanErr      error
@@ -259,36 +278,36 @@ func fillLastValues(ctx context.Context, svcCtx *svc.ServiceContext, rows []poin
 			}
 		},
 		func() {
+			if len(deviceKeys) == 0 || svcCtx.IecDeviceStore == nil {
+				return
+			}
 			devices, deviceErr = svcCtx.IecDeviceStore.FindByKeys(ctx, deviceKeys)
 			if deviceErr != nil {
 				logx.WithContext(ctx).Errorf("fill last values | 查询设备名称失败, reason: %s", deviceErr.Error())
 			}
 		},
 	)
-	// 点位名称只存关系库，即使时序库无数据也照常返回；关系库不存在该点位时保持为空。
-	for _, item := range rows {
-		if mapping, ok := pointMetas[item.stat.GetPointId()]; ok {
-			item.stat.PointName = mapping.PointName.String
-		}
-	}
 	if scanErr != nil {
 		logx.WithContext(ctx).Errorf("fill last values | 最新值补齐查询失败, reason: %s", scanErr.Error())
-		return
 	}
-	byID := make(map[string]statRow, len(result))
+	byKey := make(map[string]statRow, len(result))
 	for _, row := range result {
-		byID[row.PointID] = row
+		byKey[pointBindingKey(row.PointID, row.BindingHash)] = row
 	}
-	for _, item := range rows {
-		if row, ok := byID[item.stat.GetPointId()]; ok {
-			item.stat.DeviceId = row.DeviceID
-			item.stat.BusinessType = row.BusinessType
+	for i := range rows {
+		item := &rows[i]
+		if mapping, ok := pointMetas[item.stat.GetPointId()]; ok {
+			item.stat.PointName = mapping.PointName.String
+			item.stat.RelationBindingHash = mappingBindingHash(&mapping)
+		}
+		if row, ok := byKey[pointBindingKey(item.stat.GetPointId(), item.stat.GetTsdbBindingHash())]; ok {
 			if info.valueColumn != "" {
 				item.stat.LastValue = valueFloat(row.LastValue)
 			}
 			item.stat.LastValueType = info.valueType
 		}
-		if device, ok := devices[model.DeviceKey{Station: item.stat.GetStationId(), DeviceId: item.stat.GetDeviceId()}]; ok {
+		key := model.DeviceKey{Station: item.stat.GetStationId(), DeviceId: item.stat.GetDeviceId()}
+		if device, ok := devices[key]; ok {
 			item.stat.DeviceName = device.DeviceName
 		}
 	}
