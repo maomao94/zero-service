@@ -54,6 +54,9 @@ interface Props {
 }
 
 type TabKey = 'type' | 'point' | 'consumption' | 'pointConsumption' | 'analog' | 'pointAnalog' | 'count' | 'alarm'
+
+// 统计 Tab 专有筛选项统一按三列栅格排列，保证各 Tab 查询区域纵向对齐。
+const STATS_FILTER_COL = { xs: 24, sm: 12, lg: 8 } as const
 type EnergyTabKey = 'consumption' | 'pointConsumption' | 'analog' | 'pointAnalog'
 
 interface TablePagingState {
@@ -1233,6 +1236,7 @@ export function StatsPage(props: Props) {
     if (props.stationId) scope.stationId = props.stationId
     if (props.linkId) scope.linkIds = [props.linkId]
     if (deviceIds.length > 0) scope.deviceIds = deviceIds
+    if (businessTypes.length > 0) scope.businessTypes = businessTypes
     if (bindingHashes.length > 0) scope.bindingHashes = bindingHashes
     if (pointIds.length > 0) scope.pointIds = pointIds
     const ioaValue = alarmValueFilter === 'all' ? undefined : alarmValueFilter === 'action'
@@ -1824,11 +1828,20 @@ export function StatsPage(props: Props) {
                 />
               </FilterField>
             </Col>
+            <Col {...FILTER_COL_WIDE}>
+              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                <BindingHashSelect
+                  value={bindingHashes}
+                  onChange={setBindingHashes}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
 
             {(tab === 'type' || tab === 'point') && (
               <>
                 {tab === 'point' && (
-                  <Col {...FILTER_COL}>
+                  <Col {...STATS_FILTER_COL}>
                     <FilterField label="点位类型">
                       <PointTypeSelect
                         value={pointTypeStats}
@@ -1842,14 +1855,14 @@ export function StatsPage(props: Props) {
                   </Col>
                 )}
                 {tab === 'point' && (
-                  <Col {...FILTER_COL}>
+                  <Col {...STATS_FILTER_COL}>
                     <FilterField label="排序方式">
                       <Select value={pointOrder} onChange={setPointOrder} options={POINT_ORDERS} style={{ width: '100%' }} />
                     </FilterField>
                   </Col>
                 )}
                 {tab === 'point' && (
-                  <Col {...FILTER_COL}>
+                  <Col {...STATS_FILTER_COL}>
                     <FilterField label="断流过滤" hint="最近上报早于该时间">
                       <DatePicker
                         showTime
@@ -1864,7 +1877,7 @@ export function StatsPage(props: Props) {
                   </Col>
                 )}
                 {tab === 'type' && (
-                  <Col {...FILTER_COL}>
+                  <Col {...STATS_FILTER_COL}>
                     <FilterField label="活跃判定窗口" hint="相对当前时间">
                       <TimeWindowSelect value={activeWindow} onChange={setActiveWindow} options={ACTIVITY_WINDOWS} style={{ width: '100%' }} />
                     </FilterField>
@@ -1876,7 +1889,7 @@ export function StatsPage(props: Props) {
             {(tab === 'consumption' || tab === 'analog') && (
               <>
                 {tab === 'analog' && (
-                  <Col {...FILTER_COL}>
+                  <Col {...STATS_FILTER_COL}>
                     <FilterField label="模拟量类型">
                       <PointTypeSelect
                         value={pointTypeAnalog}
@@ -1890,7 +1903,7 @@ export function StatsPage(props: Props) {
                     </FilterField>
                   </Col>
                 )}
-                <Col {...FILTER_COL}>
+                <Col {...STATS_FILTER_COL}>
                   <FilterField label="聚合维度">
                     <Select
                       value={tab === 'consumption' ? groupConsumption : groupAnalog}
@@ -1900,7 +1913,7 @@ export function StatsPage(props: Props) {
                     />
                   </FilterField>
                 </Col>
-                <Col {...FILTER_COL}>
+                <Col {...STATS_FILTER_COL}>
                   <FilterField label="统计窗口" hint="自动规划或手动指定聚合窗口">
                     <StatWindowControl
                       mode={intervalMode}
@@ -1917,7 +1930,7 @@ export function StatsPage(props: Props) {
             {(tab === 'pointConsumption' || tab === 'pointAnalog') && (
               <>
                 {tab === 'pointAnalog' && (
-                  <Col {...FILTER_COL}>
+                  <Col {...STATS_FILTER_COL}>
                     <FilterField label="模拟量类型">
                       <PointTypeSelect
                         value={pointTypeAnalog}
@@ -1931,7 +1944,7 @@ export function StatsPage(props: Props) {
                     </FilterField>
                   </Col>
                 )}
-                <Col {...FILTER_COL}>
+                <Col {...STATS_FILTER_COL}>
                   <FilterField label="统计窗口" hint="自动规划或手动指定聚合窗口">
                     <StatWindowControl
                       mode={intervalMode}
@@ -1947,7 +1960,7 @@ export function StatsPage(props: Props) {
 
             {tab === 'count' && (
               <>
-                <Col {...FILTER_COL}>
+                <Col {...STATS_FILTER_COL}>
                   <FilterField label="点位类型">
                     <PointTypeSelect
                       value={pointTypeCount}
@@ -1959,13 +1972,13 @@ export function StatsPage(props: Props) {
                     />
                   </FilterField>
                 </Col>
-                <Col {...FILTER_COL}>
+                <Col {...STATS_FILTER_COL}>
                   <FilterField label="分组维度">
                     <Select value={groupCount} onChange={setGroupCount} options={GROUP_COUNT} style={{ width: '100%' }} />
                   </FilterField>
                 </Col>
-                <Col {...FILTER_COL}>
-                  <FilterField label="时间粒度" hint="按小时/天/月/季度/年汇总记录数（季度由前端汇总月粒度结果）">
+                <Col {...STATS_FILTER_COL}>
+                  <FilterField label="时间粒度" hint="按小时/天/月/季度/年汇总">
                     <GranularityControl
                       mode={granularityMode}
                       onModeChange={setGranularityMode}
@@ -1979,7 +1992,7 @@ export function StatsPage(props: Props) {
 
             {tab === 'alarm' && (
               <>
-                <Col {...FILTER_COL}>
+                <Col {...STATS_FILTER_COL}>
                   <FilterField label="告警值">
                     <Select
                       value={alarmValueFilter}
@@ -1993,13 +2006,13 @@ export function StatsPage(props: Props) {
                     />
                   </FilterField>
                 </Col>
-                <Col {...FILTER_COL}>
+                <Col {...STATS_FILTER_COL}>
                   <FilterField label="分组维度">
                     <Select value={groupAlarm} onChange={setGroupAlarm} options={GROUP_COUNT} style={{ width: '100%' }} />
                   </FilterField>
                 </Col>
-                <Col {...FILTER_COL}>
-                  <FilterField label="时间粒度" hint="按小时/天/月/季度/年汇总告警事件数（季度由前端汇总月粒度结果）">
+                <Col {...STATS_FILTER_COL}>
+                  <FilterField label="时间粒度" hint="按小时/天/月/季度/年汇总">
                     <GranularityControl
                       mode={granularityMode}
                       onModeChange={setGranularityMode}
@@ -2010,16 +2023,6 @@ export function StatsPage(props: Props) {
                 </Col>
               </>
             )}
-
-            <Col {...FILTER_COL_WIDE}>
-              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
-                <BindingHashSelect
-                  value={bindingHashes}
-                  onChange={setBindingHashes}
-                  style={{ width: '100%' }}
-                />
-              </FilterField>
-            </Col>
 
             <Col {...FILTER_COL_FULL}>
               <TimeRangePicker
