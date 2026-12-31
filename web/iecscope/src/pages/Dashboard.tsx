@@ -215,11 +215,6 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     ],
   }
 
-  const alarmTrendConfig = ALARM_TREND_CONFIG[alarmGranularity]
-  const defaultRange = defaultAlarmRange(alarmGranularity)
-  const isDefaultAlarmRange =
-    alarmRange[0].isSame(defaultRange[0], 'day') && alarmRange[1].isSame(defaultRange[1], 'day')
-  const alarmRangeLabel = isDefaultAlarmRange ? alarmTrendConfig.rangeLabel : '自定义区间'
   const alarmRangeDays = alarmRange[1].startOf('day').diff(alarmRange[0].startOf('day'), 'day') + 1
   const alarmQuarterYearCount = new Set(alarmSamples.map((sample) => sample.bucket.slice(0, 4))).size
   const alarmHourMultiDay =
@@ -233,7 +228,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     }
     return sample.bucket
   })
-  const alarmChartTitle = `${alarmRangeLabel}告警事件趋势（共 ${alarmRangeDays} 天）`
+  const alarmChartTitle = `告警事件趋势（共 ${alarmRangeDays} 天）`
   const alarmChartOption = {
     color: chartTheme.palette,
     textStyle: { color: chartTheme.text2 },
@@ -376,7 +371,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
                 <ReactECharts option={alarmChartOption} style={{ height: '300px' }} />
               ) : (
                 <div style={{ height: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-3)' }}>
-                  暂无{alarmRangeLabel}告警事件数据
+                  暂无告警事件数据
                 </div>
               )}
             </Spin>
