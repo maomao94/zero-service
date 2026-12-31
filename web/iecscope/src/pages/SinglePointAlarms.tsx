@@ -6,7 +6,7 @@ import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { SinglePointAlarmEvent } from '../types'
-import { PointType } from '../types'
+import { PointType, qualityLabel } from '../types'
 import {
   StationSelect,
   LinkSelect,
@@ -241,8 +241,19 @@ export function SinglePointAlarmsPage(props: Props) {
       title: '品质描述字',
       dataIndex: 'qds',
       key: 'qds',
-      width: 100,
-      align: 'right',
+      width: 140,
+      render: (value: number | undefined, record?: SinglePointAlarmEvent) => {
+        if (value === undefined || value === null) return '-'
+        const label = qualityLabel(
+          value,
+          Boolean(record?.ov),
+          Boolean(record?.bl),
+          Boolean(record?.sb),
+          Boolean(record?.nt),
+          Boolean(record?.iv),
+        )
+        return <span title={record?.qdsDesc || `QDS=${value}`}>{label}</span>
+      },
     },
     {
       title: '传送原因',

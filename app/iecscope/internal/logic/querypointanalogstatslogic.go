@@ -201,13 +201,14 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 // LIMIT/OFFSET 全局生效），Go 侧只拿当前页数据，不做内存排序与切片。
 func (l *QueryPointAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
 	col := info.valueColumn
+	// 直接对原始列聚合，不加 CAST，保证与原始超表上的 TSMA 函数定义精确匹配。
 	selects := append(pointTags(),
 		tsdbx.WStart().As("ts"),
-		goqu.L(fmt.Sprintf("AVG(CAST(%s AS DOUBLE))", col)).As("avg_value"),
-		goqu.L(fmt.Sprintf("MAX(CAST(%s AS DOUBLE))", col)).As("max_value"),
-		goqu.L(fmt.Sprintf("MIN(CAST(%s AS DOUBLE))", col)).As("min_value"),
-		goqu.L(fmt.Sprintf("FIRST(CAST(%s AS DOUBLE))", col)).As("first_value"),
-		goqu.L(fmt.Sprintf("LAST(CAST(%s AS DOUBLE))", col)).As("last_value"),
+		goqu.L(fmt.Sprintf("AVG(%s)", col)).As("avg_value"),
+		goqu.L(fmt.Sprintf("MAX(%s)", col)).As("max_value"),
+		goqu.L(fmt.Sprintf("MIN(%s)", col)).As("min_value"),
+		goqu.L(fmt.Sprintf("FIRST(%s)", col)).As("first_value"),
+		goqu.L(fmt.Sprintf("LAST(%s)", col)).As("last_value"),
 		goqu.L(fmt.Sprintf("COUNT(%s)", col)).As("sample_count"),
 	)
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)

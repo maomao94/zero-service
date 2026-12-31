@@ -207,6 +207,8 @@
 >
 > **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`（`QueryPointAnalogStats` 的 point_ids 为可选，为空时按 scope 范围过滤且需至少一个站点/链路/设备/业务类型条件）；全部统计接口（含聚合级 `QueryConsumption`、`QueryAnalogStats`）也支持可选携带 `scope.point_ids` 作为点位子集过滤。
 >
+> **binding_hashes 规则**：`QueryRecords` 支持顶层 `binding_hashes`（最多 100 个，51 位规范绑定指纹），按 `tag_binding_hash` 精确过滤，用于只查看某个当前或历史指纹版本的数据；不传表示不按指纹限制。
+>
 > **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——0 为未指定（`UNSPECIFIED`），有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `pointType` 为必填 int32 编号；省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 
 ## 4. 目录类接口
@@ -550,7 +552,7 @@ LIMIT <page_size + 1>;
 
 ```sql
 SELECT _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS point_value
+       AVG(ioa_value) AS point_value
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '<start_time>'
@@ -560,7 +562,7 @@ ORDER BY _wstart ASC
 LIMIT <page_size + 1>;
 ```
 
-- `COUNT` 不做 CAST，其余函数统一 `CAST(... AS DOUBLE)`，兼容 BOOL/整型/浮点；
+- `COUNT` 不做 CAST；三类模拟量（`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT`）其余聚合函数也不做 CAST，直接作用在 `ioa_value` 上以命中原始超表 TSMA，非模拟量仍统一 `CAST(... AS DOUBLE)` 兼容 BOOL 等类型；
 - 24h 及整天窗口使用自然日 `INTERVAL(Nd)`，按连接时区（Asia/Shanghai）本地零点对齐；非整天固定窗口通过 `interval_offset` 对齐上海本地零点网格；固定时长 `INTERVAL(24h)` 仍按 UTC 对齐，不能替代自然日单位；
 - 原始点正序游标为 `ts + 1µs`，倒序为 `ts - 1µs`；
 - 降采样正序游标为 `窗口起点 + interval`，倒序为 `窗口起点 - 1µs`（先排除已返回窗口，再由 INTERVAL 重新对齐），避免跳过或截断紧邻窗口。
@@ -665,7 +667,7 @@ LIMIT <page_size + 1>;
 - `scope` 支持 `station_id`、`link_ids`、`point_ids`、`device_ids`、`business_types`
 - `page_size` 默认 100、最大 1000，`page_token` 为下一页游标，`desc` 控制倒序/正序
 - `ioa_value` 可选：`true` 仅动作/合（1），`false` 仅复归/分（0），未传返回全部
-- 返回字段：`ts`、`station_id`、`link_id`、`point_id`、`point_name`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`business_type`、`ioa_value`、`qds`、`cot`、`msg_id`、`trace_id`、`relation_binding_hash`、`tsdb_binding_hash`；点位/设备名称、设备类型与 coa/ioa 由关系库映射回填，设备 ID 以关系库映射优先、映射缺失回退时序 tag；映射缺失时回退解析 `point_id`
+- 返回字段：`ts`、`station_id`、`link_id`、`point_id`、`point_name`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`business_type`、`ioa_value`、`qds`、`ov`、`bl`、`sb`、`nt`、`iv`、`qds_desc`、`cot`、`msg_id`、`trace_id`、`relation_binding_hash`、`tsdb_binding_hash`；点位/设备名称、设备类型与 coa/ioa 由关系库映射回填，设备 ID 以关系库映射优先、映射缺失回退时序 tag；映射缺失时回退解析 `point_id`
 
 ## 7. 运维统计
 
@@ -826,8 +828,8 @@ SELECT tag_point_id  AS point_id,
        LAST(counter_reading) - FIRST(counter_reading) AS delta,
        COUNT(*)      AS cnt,
        CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
-              OR MAX(CAST(has_carry AS INT)) > 0
-              OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
+              OR MAX(has_carry) > 0
+              OR MAX(is_adjusted) > 0 THEN 1 ELSE 0 END AS is_reset
 FROM iec104.iec_integrated_totals
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
@@ -861,9 +863,9 @@ NONE/STATION/LINK/DEVICE 分组已下推为 `PARTITION BY tag + INTERVAL`，数�
 -- group_by=STATION 示例
 SELECT tag_station AS station_id,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       AVG(ioa_value) AS avg_value,
+       MAX(ioa_value) AS max_value,
+       MIN(ioa_value) AS min_value,
        COUNT(ioa_value) AS sample_count
 FROM iec104.iec_measured_value_float
 WHERE ts >= '<start_time>'
@@ -894,9 +896,9 @@ SELECT TBNAME            AS table_name,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        _wstart           AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       AVG(ioa_value) AS avg_value,
+       MAX(ioa_value) AS max_value,
+       MIN(ioa_value) AS min_value,
        COUNT(ioa_value)                AS sample_count,
        1                               AS point_count
 FROM iec104.iec_measured_value_float
@@ -1188,7 +1190,8 @@ INTERVAL(1n);
 - TDengine 不支持 `ALTER STREAM` / `ALTER TSMA`，修改窗口、聚合函数或流定义需先删除再重建；
 - `ins_streams` 同时包含 TSMA 后台计算创建的内部流（SQL 以 `CREATE TSMA` 开头或与 TSMA 的 `stream_name` 对应），前端标记为「TSMA 内部流」并禁用直接启停/删除，应通过删除对应 TSMA 管理；
 - 参数校验失败返回 `100021`（缺少必要参数）或 `100022`（参数不合法），TDengine 查询/变更失败统一包装为 `100050`（数据库错误）；变更类接口成功无响应业务字段，失败通过 gRPC 错误返回；
-- IEC104 原始超表的所有 TAG（含 `tag_device_id` / `tag_business_type` / `tag_binding_hash`）创建后均不可变，绑定变化通过新 `binding_hash` 子表落地；流与 TSMA 可引用全部标签，不再存在 `ALTER TABLE ... SET TAG` 标签同步阻断问题。
+- IEC104 原始超表的所有 TAG（含 `tag_device_id` / `tag_business_type` / `tag_binding_hash`）创建后均不可变，绑定变化通过新 `binding_hash` 子表落地；流与 TSMA 可引用全部标签，不再存在 `ALTER TABLE ... SET TAG` 标签同步阻断问题；
+- TSMA 直接建在原始超表上（定义见 `model/sql/tdengine_tsma.sql`），统一按 `1h` 预聚合，可被当前统计查询的 `1h/1d/1n/1y` 等窗口复用；查询聚合列不得额外包 `CAST`（模拟量 `AVG/MAX/MIN/FIRST/LAST/SUM/COUNT` 与累计量 `MAX(has_carry)/MAX(is_adjusted)` 均直接作用原始列），否则无法透明命中；`COUNT(*)` 匹配 TSMA 中的 `COUNT(ts)`；`querySmaOptimize=1` 为 LOCAL 会话参数，连接建立时自动开启，也可在 `taos.cfg` 中配置默认值。
 
 
 ## 11. 典型场景组合

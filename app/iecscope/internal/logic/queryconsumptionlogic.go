@@ -132,8 +132,9 @@ func (l *QueryConsumptionLogic) QueryConsumption(in *iecscope.QueryConsumptionRe
 // 时间等条件由 goqu 默认渲染内联转义（无占位符），内层 SQL 可安全拼接
 // TDengine 专有子句后作为外层子查询来源。
 func (l *QueryConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, group EnergyGroup, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
+	// 布尔标记直接 MAX，不做 CAST，保证与原始超表上的 TSMA 函数定义精确匹配。
 	resetCase := "CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0 " +
-		"OR MAX(CAST(has_carry AS INT)) > 0 OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END"
+		"OR MAX(has_carry) > 0 OR MAX(is_adjusted) > 0 THEN 1 ELSE 0 END"
 	innerCols := []any{goqu.C("tag_point_id")}
 	switch group {
 	case EnergyGroup_ENERGY_GROUP_STATION:

@@ -99,7 +99,7 @@ export function PointSubtableHistoryModal({ settings, record, onClose }: Props) 
             <BindingHashChip value={value} tone={currentHash ? (isCurrent ? 'current' : 'history') : 'default'} />
             {currentHash ? (
               <Tag color={isCurrent ? 'blue' : 'orange'} style={{ marginInlineEnd: 0 }}>
-                {isCurrent ? '当前' : '历史'}
+                {isCurrent ? '当前' : '旧指纹'}
               </Tag>
             ) : null}
           </Space>

@@ -177,13 +177,14 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group EnergyGroup, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
 	col := info.valueColumn
 	// 通用聚合列：AVG/MAX/MIN 跳过 NULL，COUNT(值列) 保持口径一致。
+	// 直接对原始列聚合，不加 CAST，保证与原始超表上的 TSMA 函数定义精确匹配。
 	aggCols := []any{
 		tsdbx.WStart().As("ts"),
-		goqu.L(fmt.Sprintf("AVG(CAST(%s AS DOUBLE))", col)).As("avg_value"),
-		goqu.L(fmt.Sprintf("MAX(CAST(%s AS DOUBLE))", col)).As("max_value"),
-		goqu.L(fmt.Sprintf("MIN(CAST(%s AS DOUBLE))", col)).As("min_value"),
-		goqu.L(fmt.Sprintf("FIRST(CAST(%s AS DOUBLE))", col)).As("first_value"),
-		goqu.L(fmt.Sprintf("LAST(CAST(%s AS DOUBLE))", col)).As("last_value"),
+		goqu.L(fmt.Sprintf("AVG(%s)", col)).As("avg_value"),
+		goqu.L(fmt.Sprintf("MAX(%s)", col)).As("max_value"),
+		goqu.L(fmt.Sprintf("MIN(%s)", col)).As("min_value"),
+		goqu.L(fmt.Sprintf("FIRST(%s)", col)).As("first_value"),
+		goqu.L(fmt.Sprintf("LAST(%s)", col)).As("last_value"),
 		goqu.L(fmt.Sprintf("COUNT(%s)", col)).As("sample_count"),
 	}
 

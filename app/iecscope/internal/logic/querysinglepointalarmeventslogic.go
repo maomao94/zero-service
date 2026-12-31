@@ -70,6 +70,12 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		goqu.C("trace_id"),
 		goqu.C("ioa_value"),
 		goqu.C("qds"),
+		goqu.C("ov"),
+		goqu.C("bl"),
+		goqu.C("sb"),
+		goqu.C("nt"),
+		goqu.C("iv"),
+		goqu.C("body_raw"),
 		goqu.C("cot"),
 	)...)
 	query = filter.apply(query)
@@ -153,6 +159,7 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		}
 		deviceID := deviceIDsByPoint[row.PointID]
 		device := devices[model.DeviceKey{Station: row.StationID, DeviceId: deviceID}]
+		derived := parseRecordDerived(valueString(row.BodyRaw))
 		events = append(events, &iecscope.SinglePointAlarmEvent{
 			Ts:                  formatMicroTime(row.Ts),
 			MsgId:               valueString(row.MsgID),
@@ -171,6 +178,12 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 			TsdbBindingHash:     row.BindingHash,
 			IoaValue:            valueBool(row.IoaValue),
 			Qds:                 int32(valueInt64(row.Qds)),
+			Ov:                  valueBool(row.Ov),
+			Bl:                  valueBool(row.Bl),
+			Sb:                  valueBool(row.Sb),
+			Nt:                  valueBool(row.Nt),
+			Iv:                  valueBool(row.Iv),
+			QdsDesc:             derived.qdsDesc,
 			Cot:                 int32(valueInt64(row.Cot)),
 		})
 	}

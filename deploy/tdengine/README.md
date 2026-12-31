@@ -149,6 +149,7 @@ TaosDB:
 
 说明：
 - **部署硬性要求：所有 TDengine 连接必须显式指定上海时区 `timezone=Asia%2FShanghai`**（自然时间单位窗口、`TO_CHAR` 等时区语义依赖连接时区）；部署后需确认 `SELECT TIMEZONE();` 返回 `Asia/Shanghai`
+- **TSMA 查询优化开关**：`querySmaOptimize` 默认值为 0，且是 LOCAL 会话参数；应用 `common/dbx` 在每条新连接建立后自动执行 `ALTER LOCAL 'querySmaOptimize' '1'`。为覆盖连接池重连场景，建议同时在 taosAdapter 读取的 `/etc/taos/taos.cfg` 增加 `querySmaOptimize 1`，并在部署后用 `SHOW VARIABLES;` 确认会话值为 1；TSMA 定义见 `model/sql/tdengine_tsma.sql`
 - **自然时间窗口要求 TDengine >= 3.4.2**：`INTERVAL(1d/1n/1y)` 按连接时区对齐本地自然日/月/年边界，不再使用 `INTERVAL(1d, 16h)` 手工偏移
 - DSN 统一使用 `taos://user:pass@host:6041/db?...` 前缀，`dbx` 内部转换为 driver-go v3 `taosWS` 驱动（WebSocket 6041）
 - 配置原则：**driver-go 原生支持的参数优先写在 URL；DSN 不支持的连接池参数才用配置项**

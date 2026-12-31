@@ -6,7 +6,7 @@ import { displayUnassigned } from '../lib/format'
 import type { PointMappingItem, PointType } from '../types'
 import { pointTypeColor, pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
-import { DetailCard, useDetailCard } from './DetailCard'
+import { CopyableDetailValue, DetailCard, useDetailCard } from './DetailCard'
 import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 import { BindingHashChip } from './PointIdentity'
@@ -247,11 +247,9 @@ export function PointSelect(props: PointSelectProps) {
               onMouseEnter={(event) => {
                 detailCard.show({
                   rect: event.currentTarget.getBoundingClientRect(),
-                  copyText: p.pointId,
-                  copyLabel: '点位ID',
                   content: (
                     <div>
-                      <div><strong>点位ID：</strong>{p.pointId} <BindingHashChip value={p.bindingHash} /></div>
+                      <div><strong>点位ID：</strong><CopyableDetailValue text={p.pointId} label="点位ID" /> <BindingHashChip value={p.bindingHash} /></div>
                       <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
                       <div><strong>所属站点：</strong>{p.stationId}</div>
                       <div><strong>所属链路：</strong>{p.linkKey}</div>

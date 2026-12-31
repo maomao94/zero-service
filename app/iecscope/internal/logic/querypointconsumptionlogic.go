@@ -158,8 +158,9 @@ func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFil
 		goqu.L("FIRST(counter_reading)").As("first_value"),
 		goqu.L("LAST(counter_reading)").As("last_value"),
 		goqu.L("COUNT(*)").As("sample_count"),
-		goqu.L("MAX(CAST(has_carry AS INT))").As("has_carry"),
-		goqu.L("MAX(CAST(is_adjusted AS INT))").As("is_adjusted"),
+		// 布尔标记直接 MAX，不做 CAST，保证与原始超表上的 TSMA 函数定义精确匹配。
+		goqu.L("MAX(has_carry)").As("has_carry"),
+		goqu.L("MAX(is_adjusted)").As("is_adjusted"),
 	)
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)

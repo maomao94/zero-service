@@ -6,8 +6,23 @@ import type { ReactNode } from 'react'
 export interface DetailCardState {
   content: ReactNode
   rect: DOMRect
-  copyText?: string
-  copyLabel?: string
+}
+
+interface CopyableDetailValueProps {
+  text: string
+  label: string
+}
+
+/** 详情卡内联值：紧贴字段值展示复制图标，避免在卡片底部重复展示同一字段。 */
+export function CopyableDetailValue({ text, label }: CopyableDetailValueProps) {
+  return (
+    <Typography.Text
+      copyable={{ text, tooltips: [`复制${label}`, '已复制'] }}
+      style={{ wordBreak: 'break-all' }}
+    >
+      {text}
+    </Typography.Text>
+  )
 }
 
 /**
@@ -80,16 +95,6 @@ export function DetailCard({ state, onMouseEnter, onMouseLeave }: Props) {
       }}
     >
       {state.content}
-      {state.copyText && (
-        <div style={{ marginTop: 6 }}>
-          <Typography.Text
-            copyable={{ text: state.copyText, tooltips: [`复制${state.copyLabel || '内容'}`, '已复制'] }}
-            style={{ wordBreak: 'break-all', fontSize: 12 }}
-          >
-            {state.copyText}
-          </Typography.Text>
-        </div>
-      )}
     </div>,
     document.body,
   )

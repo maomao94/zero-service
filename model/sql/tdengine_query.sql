@@ -81,9 +81,9 @@ LIMIT 100;
 -- 2.5 时间窗口统计：按指纹版本统计条数、最值、均值（数值型点位）
 SELECT tag_binding_hash,
        COUNT(*) AS data_cnt,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value
+       MIN(ioa_value) AS min_value,
+       MAX(ioa_value) AS max_value,
+       AVG(ioa_value) AS avg_value
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1d
@@ -92,9 +92,9 @@ GROUP BY TBNAME;
 -- 2.6 按分钟聚合（数值型点位，按指纹版本子表分区）
 SELECT tag_point_id, tag_binding_hash, _wstart AS ts,
        COUNT(*) AS data_cnt,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value
+       AVG(ioa_value) AS avg_value,
+       MIN(ioa_value) AS min_value,
+       MAX(ioa_value) AS max_value
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
@@ -102,7 +102,7 @@ PARTITION BY TBNAME
 INTERVAL(1m);
 
 -- 2.7 相邻数据变化量（数值型点位，必须 PARTITION BY TBNAME）
-SELECT TBNAME, tag_binding_hash, ts, ioa_value, DIFF(CAST(ioa_value AS DOUBLE)) AS delta
+SELECT TBNAME, tag_binding_hash, ts, ioa_value, DIFF(ioa_value) AS delta
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= NOW - 1h
@@ -194,6 +194,9 @@ ORDER BY last_ts DESC;
 -- ---------------------------------------------------------------------------
 -- 4. 聚合级统计（PARTITION BY tag + INTERVAL）
 -- ---------------------------------------------------------------------------
+-- TSMA 匹配说明：聚合列直接写原始列，不加 CAST；查询窗口为 1h 的整数倍
+-- （含 1d/1n/1y 与带 offset 的固定窗口）时，可透明命中原始超表上的 TSMA
+-- （见 tdengine_tsma.sql）；改动聚合表达式时需同步调整 TSMA 定义。
 -- 场景：站点/线路/设备维度的周期性能耗/电量统计，点位数可能很多，需要汇总。
 -- 特点：
 --   1. 使用 PARTITION BY tag_station / tag_link_id / tag_device_id + INTERVAL。
@@ -213,9 +216,9 @@ ORDER BY last_ts DESC;
 -- 4.1 站点维度：某个站点每小时平均模拟量（电流/电压等）
 SELECT tag_station AS station_id,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       AVG(ioa_value) AS avg_value,
+       MAX(ioa_value) AS max_value,
+       MIN(ioa_value) AS min_value,
        COUNT(ioa_value) AS sample_count
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
@@ -238,8 +241,8 @@ SELECT TBNAME            AS table_name,
        FIRST(counter_reading)        AS first_value,
        LAST(counter_reading)         AS last_value,
        COUNT(*)                      AS sample_count,
-       MAX(CAST(has_carry AS INT))   AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted
+       MAX(has_carry)   AS has_carry,
+       MAX(is_adjusted) AS is_adjusted
 FROM iec104.iec_integrated_totals
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-01 00:00:00+08:00'
@@ -251,7 +254,7 @@ INTERVAL(1d);  -- 自然日按连接时区（Asia/Shanghai）本地零点对齐
 SELECT tag_device_id AS device_id,
        MAX(tag_business_type) AS business_type,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_power,
+       AVG(ioa_value) AS avg_power,
        COUNT(ioa_value) AS sample_count
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
@@ -277,7 +280,7 @@ INTERVAL(1d);
 -- 多站点对比可分批请求，或在 WHERE 中用 IN 条件一次查询多个站点。
 SELECT tag_station AS station_id,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value
+       AVG(ioa_value) AS avg_value
 FROM iec104.iec_measured_value_float
 WHERE tag_station IN ('<station1>', '<station2>')
   AND ts >= NOW - 7d
@@ -377,8 +380,8 @@ SELECT TBNAME            AS table_name,
        FIRST(counter_reading)        AS first_value,
        LAST(counter_reading)         AS last_value,
        COUNT(*)                      AS sample_count,
-       MAX(CAST(has_carry AS INT))   AS has_carry,
-       MAX(CAST(is_adjusted AS INT)) AS is_adjusted
+       MAX(has_carry)   AS has_carry,
+       MAX(is_adjusted) AS is_adjusted
 FROM iec104.iec_integrated_totals
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>', '<point_id3>')
   AND ts >= '2026-12-01 00:00:00+08:00'
@@ -394,9 +397,9 @@ SELECT tag_point_id      AS point_id,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       AVG(ioa_value) AS avg_value,
+       MAX(ioa_value) AS max_value,
+       MIN(ioa_value) AS min_value,
        COUNT(ioa_value)               AS sample_count
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')

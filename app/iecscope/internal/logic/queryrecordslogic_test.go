@@ -215,6 +215,31 @@ func TestRecordCursorRoundTrip(t *testing.T) {
 	}
 }
 
+// TestNormalizeRecordBindingHashes 校验绑定指纹过滤按规范编码校验、去重与去空格。
+func TestNormalizeRecordBindingHashes(t *testing.T) {
+	hash := util.BindingHash("h1_1_1", "device-1", "alarm")
+	if hash == "" {
+		t.Fatal("测试指纹生成失败")
+	}
+	got, err := normalizeRecordBindingHashes([]string{" " + hash + " ", hash, ""})
+	if err != nil {
+		t.Fatalf("normalizeRecordBindingHashes: %v", err)
+	}
+	if len(got) != 1 || got[0] != hash {
+		t.Fatalf("去重/去空格结果 = %v", got)
+	}
+	if _, err := normalizeRecordBindingHashes([]string{"not-a-binding-hash"}); err == nil {
+		t.Fatal("非法绑定指纹应返回参数错误")
+	}
+	tooMany := make([]string, maxRecordsBindingHashes+1)
+	for i := range tooMany {
+		tooMany[i] = hash
+	}
+	if _, err := normalizeRecordBindingHashes(tooMany); err == nil {
+		t.Fatal("超过绑定指纹上限应返回参数错误")
+	}
+}
+
 // TestNormalizeRecordCOTs 校验传送原因过滤的范围校验与去重。
 func TestNormalizeRecordCOTs(t *testing.T) {
 	got, err := normalizeRecordCOTs([]int32{3, 20, 3})
