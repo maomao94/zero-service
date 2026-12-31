@@ -44,6 +44,8 @@ const (
 	maxRecordsPageSize     = 1000
 	// maxRecordsPointIDs 原始记录单次查询允许指定的点位上限。
 	maxRecordsPointIDs = 200
+	// maxRecordsBindingHashes 原始记录单次查询允许指定的绑定指纹上限。
+	maxRecordsBindingHashes = 100
 	// maxRecordCOTValues / maxCOTValue 原始记录传送原因过滤上限与合法取值范围（0~47）。
 	maxRecordCOTValues = 64
 	maxCOTValue        = 47
@@ -257,6 +259,18 @@ func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
 	}
 
 	return filter, nil
+}
+
+// isAnalogPointType 判断是否为模拟量点位类型（对应原始超表上建有完整 TSMA 的三类）。
+func isAnalogPointType(pointType PointType) bool {
+	switch pointType {
+	case PointType_POINT_TYPE_MEASURED_SCALED,
+		PointType_POINT_TYPE_MEASURED_NORMAL,
+		PointType_POINT_TYPE_MEASURED_FLOAT:
+		return true
+	default:
+		return false
+	}
 }
 
 // parsePointType 解析点位类型，数据类查询一次只允许一种业务模型。

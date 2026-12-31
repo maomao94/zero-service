@@ -368,8 +368,8 @@ SELECT tag_point_id AS point_id,
        LAST(counter_reading) - FIRST(counter_reading) AS delta,
        COUNT(*) AS cnt,
        CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
-              OR MAX(CAST(has_carry AS INT)) > 0
-              OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
+              OR MAX(has_carry) > 0
+              OR MAX(is_adjusted) > 0 THEN 1 ELSE 0 END AS is_reset
 FROM iec104.iec_integrated_totals
 WHERE ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'
@@ -408,9 +408,9 @@ LIMIT 501 OFFSET 0;
 -- group_by=STATION；LINK 追加 tag_link_id，DEVICE 改用 tag_device_id
 SELECT tag_station AS station_id,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       AVG(ioa_value) AS avg_value,
+       MAX(ioa_value) AS max_value,
+       MIN(ioa_value) AS min_value,
        COUNT(ioa_value)               AS sample_count
 FROM iec104.iec_measured_value_float
 WHERE ts >= '2026-12-01 00:00:00'
@@ -451,11 +451,11 @@ SELECT TBNAME            AS table_name,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE))   AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE))   AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE))   AS min_value,
-       FIRST(CAST(ioa_value AS DOUBLE)) AS first_value,
-       LAST(CAST(ioa_value AS DOUBLE))  AS last_value,
+       AVG(ioa_value)   AS avg_value,
+       MAX(ioa_value)   AS max_value,
+       MIN(ioa_value)   AS min_value,
+       FIRST(ioa_value) AS first_value,
+       LAST(ioa_value)  AS last_value,
        COUNT(ioa_value)                 AS sample_count,
        1                              AS point_count
 FROM iec104.iec_measured_value_float

@@ -875,6 +875,8 @@ export interface QueryRecordsReq {
   businessTypes?: string[]
   /** 业务设备标识多选过滤，最多 100 个；按 tag_device_id 过滤。 */
   deviceIds?: string[]
+  /** 绑定指纹多选过滤，最多 100 个；精确匹配 tag_binding_hash。 */
+  bindingHashes?: string[]
 }
 
 export interface QueryTypeStatsReq {
@@ -1122,6 +1124,12 @@ export interface SinglePointAlarmEvent {
   businessType: string
   ioaValue: boolean
   qds: number
+  ov: boolean
+  bl: boolean
+  sb: boolean
+  nt: boolean
+  iv: boolean
+  qdsDesc: string
   cot: number
   relationBindingHash?: string
   tsdbBindingHash?: string

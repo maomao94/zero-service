@@ -1074,6 +1074,8 @@ message QueryRecordsReq {
   repeated string business_types = 12 [json_name = "businessTypes"];
   // 业务设备标识多选过滤，可选，最多 100 个；按 tag_device_id 过滤。
   repeated string device_ids = 13 [json_name = "deviceIds"];
+  // 绑定指纹多选过滤，可选，最多 100 个；精确匹配 tag_binding_hash，用于只看某个当前/历史指纹版本的数据。
+  repeated string binding_hashes = 14 [json_name = "bindingHashes"];
 }
 
 // QueryRecordsRes 原始记录查询响应。
@@ -1196,19 +1198,31 @@ message SinglePointAlarmEvent {
   // 业务设备名称，来自关系库 iec_device；未配置为空。
   string device_name = 11 [json_name = "deviceName"];
   // 业务设备类型，来自关系库 iec_device.device_type；空串表示未分类。
-  string device_type = 16 [json_name = "deviceType"];
+  string device_type = 12 [json_name = "deviceType"];
   // 业务类型编码，固定为 alarm（兼容前端展示）。
-  string business_type = 12 [json_name = "businessType"];
+  string business_type = 13 [json_name = "businessType"];
   // 告警值：true=动作/合（1），false=复归/分（0）。
-  bool ioa_value = 13 [json_name = "ioaValue"];
+  bool ioa_value = 14 [json_name = "ioaValue"];
   // 品质描述字原始值。
-  int32 qds = 14 [json_name = "qds"];
+  int32 qds = 15 [json_name = "qds"];
+  // 品质描述字符串，取自 body_raw 的 qdsDesc（采集侧计算，查询层不重算）。
+  string qds_desc = 16 [json_name = "qdsDesc"];
+  // 品质位：溢出（Overflow）。
+  bool ov = 17 [json_name = "ov"];
+  // 品质位：闭锁（Blocked）。
+  bool bl = 18 [json_name = "bl"];
+  // 品质位：取代（Substituted）。
+  bool sb = 19 [json_name = "sb"];
+  // 品质位：非当前值（NotTopical）。
+  bool nt = 20 [json_name = "nt"];
+  // 品质位：无效（Invalid）。
+  bool iv = 21 [json_name = "iv"];
   // 传送原因原始值，3=突发/自发。
-  int32 cot = 15 [json_name = "cot"];
+  int32 cot = 22 [json_name = "cot"];
   // 关系库当前绑定指纹，来自 iec_device_point_mapping.binding_hash；映射缺失为空。
-  string relation_binding_hash = 17 [json_name = "relationBindingHash"];
+  string relation_binding_hash = 23 [json_name = "relationBindingHash"];
   // 时序库告警事件所属绑定指纹，来自 tag_binding_hash；与关系库指纹不同表示历史版本。
-  string tsdb_binding_hash = 19 [json_name = "tsdbBindingHash"];
+  string tsdb_binding_hash = 24 [json_name = "tsdbBindingHash"];
 }
 
 // QuerySinglePointAlarmEventsRes 单点告警事件查询响应。

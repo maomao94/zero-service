@@ -63,6 +63,18 @@ type singlePointAlarmEventRow struct {
 	IoaValue any `db:"ioa_value"`
 	// Qds 品质描述字。
 	Qds any `db:"qds"`
+	// Ov 溢出标志。
+	Ov any `db:"ov"`
+	// Bl 闭锁标志。
+	Bl any `db:"bl"`
+	// Sb 取代标志。
+	Sb any `db:"sb"`
+	// Nt 非当前值标志。
+	Nt any `db:"nt"`
+	// Iv 无效标志。
+	Iv any `db:"iv"`
+	// BodyRaw 原始 body JSON，用于解析 qdsDesc 等派生字段。
+	BodyRaw any `db:"body_raw"`
 	// Cot 传送原因。
 	Cot any `db:"cot"`
 }

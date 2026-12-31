@@ -68,6 +68,8 @@ interface TabData {
   rangeMinExclusive: boolean
   rangeMax: number | null
   rangeMaxExclusive: boolean
+  // 绑定指纹过滤：精确匹配时序库 tag_binding_hash，空表示不按指纹限制。
+  bindingHashes: string[]
   // 传送原因多选过滤，空表示全部。
   cots: number[]
 }
@@ -80,6 +82,7 @@ interface QuerySnapshot {
   linkIds?: string[]
   businessTypes?: string[]
   deviceIds?: string[]
+  bindingHashes?: string[]
   startTime: string
   endTime: string
   pageSize: number
@@ -95,6 +98,9 @@ interface TabInfo {
 
 const DEFAULT_PAGE_SIZE = 50
 const MAX_POINT_IDS = 200
+const MAX_BINDING_HASHES = 100
+// 绑定指纹固定 51 位：b + 50 位小写 base36，与后端 util.ValidBindingHash 一致。
+const BINDING_HASH_PATTERN = /^b[0-9a-z]{50}$/
 const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 
 // 主值可做数值区间的类型，与后端 supportsValueRange 保持一致。
@@ -153,6 +159,7 @@ function buildQuerySnapshot(data: TabData): QuerySnapshot {
       : data.deviceIds.length > 0
         ? data.deviceIds
         : undefined,
+    bindingHashes: data.bindingHashes.length > 0 ? data.bindingHashes : undefined,
     startTime: data.startTime.format('YYYY-MM-DD HH:mm:ss'),
     endTime: data.endTime.format('YYYY-MM-DD HH:mm:ss'),
     pageSize: data.pageSize,
@@ -237,6 +244,7 @@ export function RecordsPage(props: Props) {
       rangeMinExclusive: false,
       rangeMax: null,
       rangeMaxExclusive: false,
+      bindingHashes: [],
       cots: [],
     }
   }
@@ -294,6 +302,17 @@ export function RecordsPage(props: Props) {
       message.error('开始时间必须早于结束时间')
       return
     }
+    if (data.bindingHashes.length > 0) {
+      if (data.bindingHashes.length > MAX_BINDING_HASHES) {
+        message.error(`绑定指纹最多 ${MAX_BINDING_HASHES} 个`)
+        return
+      }
+      const invalid = data.bindingHashes.find((hash) => !BINDING_HASH_PATTERN.test(hash))
+      if (invalid) {
+        message.error(`绑定指纹格式不正确：${invalid}（需为 51 位 b 开头的 base36 编码）`)
+        return
+      }
+    }
     if (RANGE_POINT_TYPES.has(data.pointType)) {
       const rangeErr = rangeFilterError(data)
       if (rangeErr) {
@@ -325,6 +344,7 @@ export function RecordsPage(props: Props) {
       rangeMinExclusive: false,
       rangeMax: null,
       rangeMaxExclusive: false,
+      bindingHashes: [],
     })
   }
 
@@ -634,6 +654,24 @@ export function RecordsPage(props: Props) {
                   />
                 </FilterField>
               </Col>
+              <Col {...FILTER_COL_WIDE}>
+                <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                  <Select
+                    mode="tags"
+                    allowClear
+                    value={data.bindingHashes}
+                    tokenSeparators={[',', ' ', '\n']}
+                    onChange={(vals: string[]) => {
+                      const list = Array.from(
+                        new Set(vals.map((item) => item.trim()).filter(Boolean)),
+                      )
+                      patchFilter(tabId, { bindingHashes: list })
+                    }}
+                    placeholder="粘贴完整指纹（51 位），回车添加，可多选"
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
               <Col {...FILTER_COL}>
                 <FilterField label="传送原因">
                   <Select
@@ -844,7 +882,7 @@ export function RecordsPage(props: Props) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-            每个 Tab 是一组独立查询条件：先选点位类型，再选场站/链路/业务类型，可指定多个点位或查询该类型下全部点位；支持主值三态/双点状态/开闭区间筛选与时间游标分页。
+            每个 Tab 是一组独立查询条件：先选点位类型，再选场站/链路/业务类型，可指定多个点位或查询该类型下全部点位；支持绑定指纹、主值三态/双点状态/开闭区间筛选与时间游标分页。
           </p>
         </div>
         <Button type="primary" ghost icon={<PlusOutlined />} onClick={addTab} style={{ flexShrink: 0 }}>

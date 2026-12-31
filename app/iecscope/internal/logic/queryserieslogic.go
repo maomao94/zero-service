@@ -113,7 +113,13 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		alias := "point_value"
 		fnExpr := fmt.Sprintf("COUNT(%s)", info.valueColumn)
 		if fn != "COUNT" {
-			fnExpr = fmt.Sprintf("%s(CAST(%s AS DOUBLE))", fn, info.valueColumn)
+			// 模拟量原始列直接聚合，避免 CAST 阻断 TSMA 命中；非模拟量保持 CAST
+			// 兼容 BOOL 等类型在不同聚合函数下的输入转换。
+			if isAnalogPointType(info.pointType) {
+				fnExpr = fmt.Sprintf("%s(%s)", fn, info.valueColumn)
+			} else {
+				fnExpr = fmt.Sprintf("%s(CAST(%s AS DOUBLE))", fn, info.valueColumn)
+			}
 		}
 		valueExpr := goqu.L(fmt.Sprintf("%s AS %s", fnExpr, alias))
 		query := l.svcCtx.DB.From(info.stable).

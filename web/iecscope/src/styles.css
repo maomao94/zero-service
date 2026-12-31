@@ -1845,9 +1845,17 @@ code, .mono {
 /* 点位身份：点位 ID 与绑定指纹紧邻展示，窄列自动换行，指纹悬浮/点击可复制完整值 */
 .point-identity {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.point-identity-id {
+  display: inline-flex;
   align-items: center;
-  gap: 4px 6px;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
 }
@@ -1855,17 +1863,18 @@ code, .mono {
 .binding-hash-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
   max-width: 100%;
+  height: 18px;
   padding: 0 5px;
   border: 1px solid var(--border);
   border-radius: 4px;
-  background: var(--bg-surface);
+  background: var(--bg-hover);
   color: var(--text-2);
   font-family: var(--mono);
   font-size: 10.5px;
-  line-height: 18px;
+  line-height: 16px;
   cursor: copy;
   user-select: none;
 }
@@ -1886,21 +1895,22 @@ code, .mono {
 }
 
 .binding-hash-chip--current {
-  border-color: rgba(22, 119, 255, 0.35);
+  border-color: rgba(22, 119, 255, 0.28);
+  background: rgba(22, 119, 255, 0.07);
   color: var(--accent-strong);
 }
 
 .binding-hash-chip--history {
-  border-color: rgba(250, 173, 20, 0.65);
-  background: rgba(250, 173, 20, 0.1);
-  color: #d48806;
+  border-color: rgba(212, 136, 6, 0.35);
+  background: rgba(250, 173, 20, 0.12);
+  color: #ad6800;
 }
 
 .binding-hash-pair {
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   min-width: 0;
   max-width: 100%;
 }
@@ -1908,24 +1918,28 @@ code, .mono {
 .binding-hash-pair-item {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
   max-width: 100%;
 }
 
 .binding-hash-pair-label {
   flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 3px;
   font-size: 10px;
-  line-height: 18px;
+  line-height: 16px;
   white-space: nowrap;
 }
 
 .binding-hash-pair-label--current {
+  background: rgba(22, 119, 255, 0.1);
   color: var(--accent-strong);
 }
 
 .binding-hash-pair-label--history {
-  color: #d48806;
+  background: rgba(250, 173, 20, 0.2);
+  color: #ad6800;
 }
 
 .binding-hash-chip:hover,

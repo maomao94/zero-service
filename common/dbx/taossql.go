@@ -1,12 +1,14 @@
 package dbx
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"strings"
 	"time"
 
-	_ "github.com/taosdata/driver-go/v3/taosWS"
+	"github.com/taosdata/driver-go/v3/taosWS"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
 )
@@ -14,6 +16,10 @@ import (
 const (
 	taosScheme     = "taos://"
 	taosDriverName = "taosWS"
+
+	// taosEnableSmaOptimizeSQL 每个新连接开启 TSMA 查询透明优化；
+	// querySmaOptimize 是 LOCAL 会话参数，TDengine 默认值为 0。
+	taosEnableSmaOptimizeSQL = "ALTER LOCAL 'querySmaOptimize' '1'"
 
 	defaultTaosMaxOpenConns    = 16
 	defaultTaosMaxIdleConns    = 4
@@ -101,8 +107,9 @@ func NewTaosWithConf(conf TaosConf, opts ...sqlx.SqlOption) sqlx.SqlConn {
 	dsn, err := ParseTaosDSN(conf.DataSource)
 	logx.Must(err)
 
-	db, err := sql.Open(taosDriverName, dsn)
+	base, err := (taosWS.TDengineDriver{}).OpenConnector(dsn)
 	logx.Must(err)
+	db := sql.OpenDB(taosSmaOptimizeConnector{Connector: base})
 	// 以下 4 个是 database/sql 连接池参数，driver-go DSN 不支持，只能通过 SetXxx 设置。
 	// MaxOpenConns 最大打开连接数，默认 16。
 	db.SetMaxOpenConns(intOrDefault(conf.MaxOpenConns, defaultTaosMaxOpenConns))
@@ -114,6 +121,28 @@ func NewTaosWithConf(conf TaosConf, opts ...sqlx.SqlOption) sqlx.SqlConn {
 	db.SetConnMaxIdleTime(durationOrDefault(conf.ConnMaxIdleTime, defaultTaosConnMaxIdleTime))
 
 	return sqlx.NewSqlConnFromDB(db, opts...)
+}
+
+// taosSmaOptimizeConnector 在每条新 TDengine 连接建立后开启 TSMA 查询优化。
+// querySmaOptimize 仅对当前会话生效，连接池新建连接时需要重新设置；
+// 设置失败不阻断连接建立，只记录错误，避免旧版本或受限账号导致服务不可用。
+type taosSmaOptimizeConnector struct {
+	driver.Connector
+}
+
+func (c taosSmaOptimizeConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.Connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	execer, ok := conn.(driver.ExecerContext)
+	if !ok {
+		return conn, nil
+	}
+	if _, err := execer.ExecContext(ctx, taosEnableSmaOptimizeSQL, nil); err != nil {
+		logx.WithContext(ctx).Errorf("enable tsma querySmaOptimize failed | 开启 TSMA 查询优化失败, error: %v", err)
+	}
+	return conn, nil
 }
 
 func intOrDefault(value, def int) int {

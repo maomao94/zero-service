@@ -3,7 +3,7 @@
 --   tdengine.sql          原始 12 张 IEC 104 超表 DDL
 --   tdengine_query.sql    业务只读查询
 --   tdengine_ops.sql      运维只读查询
---   tdengine_tsma.sql     结果超表上的 TSMA 二级预聚合
+--   tdengine_tsma.sql     原始超表上的 TSMA 物化聚合（与流结果表无依赖）
 -- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
 -- 命名约定：原始超表 iec_*；结果超表 iec_stat_*；流 iec_stream_*；TSMA iec_tsma_*。
 --
@@ -35,8 +35,8 @@
 --   DROP STABLE IF EXISTS iec_stat_single_point_hourly;
 --   DROP STABLE IF EXISTS iec_stat_double_point_hourly;
 --   DROP STABLE IF EXISTS iec_alarm_event_single_point;
--- 说明：DROP STREAM 不删除输出表；若结果超表上已建 TSMA，需先按 tdengine_tsma.sql
---       删除对应 TSMA，再删除结果超表。
+-- 说明：DROP STREAM 不删除输出表；TSMA 直接建在原始超表上（见 tdengine_tsma.sql），
+--       与流结果超表无依赖关系。
 
 USE iec104;
 
@@ -138,6 +138,9 @@ CREATE STREAM IF NOT EXISTS iec_stream_double_point_1h
 -- cot=3 表示突发/自发（Spontaneous），单点两个值都写入告警事件超表：
 --   ioa_value=true（1）表示告警动作/合，false（0）表示告警复归/分。
 -- 输出超表 iec_alarm_event_single_point 保留绑定指纹 TAG，查询按指纹版本分页。
+-- 输出列同时保留品质描述字原始值 qds 与解析后的品质位 ov/bl/sb/nt/iv，
+-- 以及原始 body_raw（供查询层解析 qdsDesc 等派生字段，口径与原始单点超表一致）。
+-- 修改输出列需 DROP STREAM 与 DROP STABLE 后重建（ALTER STREAM 不支持改列结构）。
 -- ===========================================================================
 CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
   COUNT_WINDOW(1)
@@ -146,7 +149,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
   STREAM_OPTIONS(PRE_FILTER(cot = 3 AND tag_business_type = 'alarm'))
   INTO iec_alarm_event_single_point
   OUTPUT_SUBTABLE(CONCAT('alarm_event_', tbname))
-  (ts, msg_id, trace_id, ioa_value, qds, cot)
+  (ts, msg_id, trace_id, ioa_value, qds, ov, bl, sb, nt, iv, body_raw, cot)
   TAGS (
     tag_station VARCHAR(64) AS tag_station,
     tag_link_id VARCHAR(64) AS tag_link_id,
@@ -156,7 +159,7 @@ CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
     tag_business_type VARCHAR(64) AS tag_business_type
   )
   AS
-    SELECT ts, msg_id, trace_id, ioa_value, qds, cot
+    SELECT ts, msg_id, trace_id, ioa_value, qds, ov, bl, sb, nt, iv, body_raw, cot
     FROM %%trows;
 
 -- ===========================================================================

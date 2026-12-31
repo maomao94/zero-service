@@ -4630,7 +4630,9 @@ type QueryRecordsReq struct {
 	// 业务类型编码多选过滤，可选，最多 50 个；按 tag_business_type 过滤。
 	BusinessTypes []string `protobuf:"bytes,12,rep,name=business_types,json=businessTypes,proto3" json:"business_types,omitempty"`
 	// 业务设备标识多选过滤，可选，最多 100 个；按 tag_device_id 过滤。
-	DeviceIds     []string `protobuf:"bytes,13,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
+	DeviceIds []string `protobuf:"bytes,13,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
+	// 绑定指纹多选过滤，可选，最多 100 个；精确匹配 tag_binding_hash，用于只看某个当前/历史指纹版本的数据。
+	BindingHashes []string `protobuf:"bytes,14,rep,name=binding_hashes,json=bindingHashes,proto3" json:"binding_hashes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4752,6 +4754,13 @@ func (x *QueryRecordsReq) GetBusinessTypes() []string {
 func (x *QueryRecordsReq) GetDeviceIds() []string {
 	if x != nil {
 		return x.DeviceIds
+	}
+	return nil
+}
+
+func (x *QueryRecordsReq) GetBindingHashes() []string {
+	if x != nil {
+		return x.BindingHashes
 	}
 	return nil
 }
@@ -5280,19 +5289,31 @@ type SinglePointAlarmEvent struct {
 	// 业务设备名称，来自关系库 iec_device；未配置为空。
 	DeviceName string `protobuf:"bytes,11,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务设备类型，来自关系库 iec_device.device_type；空串表示未分类。
-	DeviceType string `protobuf:"bytes,16,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
+	DeviceType string `protobuf:"bytes,12,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
 	// 业务类型编码，固定为 alarm（兼容前端展示）。
-	BusinessType string `protobuf:"bytes,12,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
+	BusinessType string `protobuf:"bytes,13,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
 	// 告警值：true=动作/合（1），false=复归/分（0）。
-	IoaValue bool `protobuf:"varint,13,opt,name=ioa_value,json=ioaValue,proto3" json:"ioa_value,omitempty"`
+	IoaValue bool `protobuf:"varint,14,opt,name=ioa_value,json=ioaValue,proto3" json:"ioa_value,omitempty"`
 	// 品质描述字原始值。
-	Qds int32 `protobuf:"varint,14,opt,name=qds,proto3" json:"qds,omitempty"`
+	Qds int32 `protobuf:"varint,15,opt,name=qds,proto3" json:"qds,omitempty"`
+	// 品质描述字符串，取自 body_raw 的 qdsDesc（采集侧计算，查询层不重算）。
+	QdsDesc string `protobuf:"bytes,16,opt,name=qds_desc,json=qdsDesc,proto3" json:"qds_desc,omitempty"`
+	// 品质位：溢出（Overflow）。
+	Ov bool `protobuf:"varint,17,opt,name=ov,proto3" json:"ov,omitempty"`
+	// 品质位：闭锁（Blocked）。
+	Bl bool `protobuf:"varint,18,opt,name=bl,proto3" json:"bl,omitempty"`
+	// 品质位：取代（Substituted）。
+	Sb bool `protobuf:"varint,19,opt,name=sb,proto3" json:"sb,omitempty"`
+	// 品质位：非当前值（NotTopical）。
+	Nt bool `protobuf:"varint,20,opt,name=nt,proto3" json:"nt,omitempty"`
+	// 品质位：无效（Invalid）。
+	Iv bool `protobuf:"varint,21,opt,name=iv,proto3" json:"iv,omitempty"`
 	// 传送原因原始值，3=突发/自发。
-	Cot int32 `protobuf:"varint,15,opt,name=cot,proto3" json:"cot,omitempty"`
+	Cot int32 `protobuf:"varint,22,opt,name=cot,proto3" json:"cot,omitempty"`
 	// 关系库当前绑定指纹，来自 iec_device_point_mapping.binding_hash；映射缺失为空。
-	RelationBindingHash string `protobuf:"bytes,17,opt,name=relation_binding_hash,json=relationBindingHash,proto3" json:"relation_binding_hash,omitempty"`
+	RelationBindingHash string `protobuf:"bytes,23,opt,name=relation_binding_hash,json=relationBindingHash,proto3" json:"relation_binding_hash,omitempty"`
 	// 时序库告警事件所属绑定指纹，来自 tag_binding_hash；与关系库指纹不同表示历史版本。
-	TsdbBindingHash string `protobuf:"bytes,19,opt,name=tsdb_binding_hash,json=tsdbBindingHash,proto3" json:"tsdb_binding_hash,omitempty"`
+	TsdbBindingHash string `protobuf:"bytes,24,opt,name=tsdb_binding_hash,json=tsdbBindingHash,proto3" json:"tsdb_binding_hash,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -5430,6 +5451,48 @@ func (x *SinglePointAlarmEvent) GetQds() int32 {
 		return x.Qds
 	}
 	return 0
+}
+
+func (x *SinglePointAlarmEvent) GetQdsDesc() string {
+	if x != nil {
+		return x.QdsDesc
+	}
+	return ""
+}
+
+func (x *SinglePointAlarmEvent) GetOv() bool {
+	if x != nil {
+		return x.Ov
+	}
+	return false
+}
+
+func (x *SinglePointAlarmEvent) GetBl() bool {
+	if x != nil {
+		return x.Bl
+	}
+	return false
+}
+
+func (x *SinglePointAlarmEvent) GetSb() bool {
+	if x != nil {
+		return x.Sb
+	}
+	return false
+}
+
+func (x *SinglePointAlarmEvent) GetNt() bool {
+	if x != nil {
+		return x.Nt
+	}
+	return false
+}
+
+func (x *SinglePointAlarmEvent) GetIv() bool {
+	if x != nil {
+		return x.Iv
+	}
+	return false
 }
 
 func (x *SinglePointAlarmEvent) GetCot() int32 {
@@ -15633,7 +15696,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\n" +
 	"bool_value\x18\x02 \x01(\bH\x00R\tboolValue\x88\x01\x01\x12.\n" +
 	"\x13double_point_values\x18\x03 \x03(\rR\x11doublePointValuesB\r\n" +
-	"\v_bool_value\"\xa5\x03\n" +
+	"\v_bool_value\"\xcc\x03\n" +
 	"\x0fQueryRecordsReq\x12\x1d\n" +
 	"\n" +
 	"point_type\x18\x01 \x01(\x05R\tpointType\x12\x1b\n" +
@@ -15653,7 +15716,8 @@ const file_iecscope_proto_rawDesc = "" +
 	"\blink_ids\x18\v \x03(\tR\alinkIds\x12%\n" +
 	"\x0ebusiness_types\x18\f \x03(\tR\rbusinessTypes\x12\x1d\n" +
 	"\n" +
-	"device_ids\x18\r \x03(\tR\tdeviceIds\"j\n" +
+	"device_ids\x18\r \x03(\tR\tdeviceIds\x12%\n" +
+	"\x0ebinding_hashes\x18\x0e \x03(\tR\rbindingHashes\"j\n" +
 	"\x0fQueryRecordsRes\x12/\n" +
 	"\arecords\x18\x01 \x03(\v2\x15.iecscope.PointRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xe1\x01\n" +
@@ -15705,7 +15769,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04desc\x18\x06 \x01(\bR\x04desc\x12 \n" +
 	"\tioa_value\x18\a \x01(\bH\x00R\bioaValue\x88\x01\x01B\f\n" +
 	"\n" +
-	"_ioa_value\"\x94\x04\n" +
+	"_ioa_value\"\xff\x04\n" +
 	"\x15SinglePointAlarmEvent\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x15\n" +
 	"\x06msg_id\x18\x02 \x01(\tR\x05msgId\x12\x19\n" +
@@ -15722,14 +15786,20 @@ const file_iecscope_proto_rawDesc = "" +
 	" \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\v \x01(\tR\n" +
 	"deviceName\x12\x1f\n" +
-	"\vdevice_type\x18\x10 \x01(\tR\n" +
+	"\vdevice_type\x18\f \x01(\tR\n" +
 	"deviceType\x12#\n" +
-	"\rbusiness_type\x18\f \x01(\tR\fbusinessType\x12\x1b\n" +
-	"\tioa_value\x18\r \x01(\bR\bioaValue\x12\x10\n" +
-	"\x03qds\x18\x0e \x01(\x05R\x03qds\x12\x10\n" +
-	"\x03cot\x18\x0f \x01(\x05R\x03cot\x122\n" +
-	"\x15relation_binding_hash\x18\x11 \x01(\tR\x13relationBindingHash\x12*\n" +
-	"\x11tsdb_binding_hash\x18\x13 \x01(\tR\x0ftsdbBindingHash\"\x81\x01\n" +
+	"\rbusiness_type\x18\r \x01(\tR\fbusinessType\x12\x1b\n" +
+	"\tioa_value\x18\x0e \x01(\bR\bioaValue\x12\x10\n" +
+	"\x03qds\x18\x0f \x01(\x05R\x03qds\x12\x19\n" +
+	"\bqds_desc\x18\x10 \x01(\tR\aqdsDesc\x12\x0e\n" +
+	"\x02ov\x18\x11 \x01(\bR\x02ov\x12\x0e\n" +
+	"\x02bl\x18\x12 \x01(\bR\x02bl\x12\x0e\n" +
+	"\x02sb\x18\x13 \x01(\bR\x02sb\x12\x0e\n" +
+	"\x02nt\x18\x14 \x01(\bR\x02nt\x12\x0e\n" +
+	"\x02iv\x18\x15 \x01(\bR\x02iv\x12\x10\n" +
+	"\x03cot\x18\x16 \x01(\x05R\x03cot\x122\n" +
+	"\x15relation_binding_hash\x18\x17 \x01(\tR\x13relationBindingHash\x12*\n" +
+	"\x11tsdb_binding_hash\x18\x18 \x01(\tR\x0ftsdbBindingHash\"\x81\x01\n" +
 	"\x1eQuerySinglePointAlarmEventsRes\x127\n" +
 	"\x06events\x18\x01 \x03(\v2\x1f.iecscope.SinglePointAlarmEventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xba\x01\n" +

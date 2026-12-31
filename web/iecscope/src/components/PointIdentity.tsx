@@ -6,17 +6,24 @@ import { CopyableText } from './CopyableText'
 
 type BindingHashTone = 'default' | 'current' | 'history'
 
+// 指纹固定 51 位，表格内只展示可辨识的前缀，完整值悬浮查看、点击复制。
+const HASH_PREVIEW_LENGTH = 10
+
+function shortHash(hash: string) {
+  return hash.length > HASH_PREVIEW_LENGTH ? `${hash.slice(0, HASH_PREVIEW_LENGTH)}…` : hash
+}
+
 interface BindingHashChipProps {
   value?: string
   className?: string
   tone?: BindingHashTone
 }
 
-// BindingHashChip 以紧凑等宽标签展示绑定指纹；点击复制完整指纹，空间不足时悬浮查看全文。
+// BindingHashChip 以紧凑等宽标签展示绑定指纹；表格只显示短前缀，悬浮看全文，点击复制完整指纹。
 export function BindingHashChip({ value, className, tone = 'default' }: BindingHashChipProps) {
   const hash = value?.trim()
   if (!hash) return null
-  const toneLabel = tone === 'current' ? '关系库当前指纹' : tone === 'history' ? '时序库历史指纹' : '绑定指纹'
+  const toneLabel = tone === 'current' ? '当前指纹' : tone === 'history' ? '旧指纹（当前指纹已变更）' : '绑定指纹'
   const classNames = [
     'binding-hash-chip',
     tone === 'current' ? 'binding-hash-chip--current' : '',
@@ -25,15 +32,24 @@ export function BindingHashChip({ value, className, tone = 'default' }: BindingH
   ].filter(Boolean).join(' ')
   const copy = (event: ReactMouseEvent | ReactKeyboardEvent) => {
     event.stopPropagation()
-    void copyText(hash, tone === 'history' ? '时序库历史指纹' : tone === 'current' ? '关系库当前指纹' : '绑定指纹')
+    void copyText(hash, tone === 'history' ? '旧指纹' : tone === 'current' ? '当前指纹' : '绑定指纹')
   }
   return (
-    <Tooltip title={`${toneLabel}：${hash}（点击复制）`} mouseEnterDelay={0.3}>
+    <Tooltip
+      title={
+        <span style={{ wordBreak: 'break-all' }}>
+          {toneLabel}：{hash}
+          <br />
+          点击复制
+        </span>
+      }
+      mouseEnterDelay={0.3}
+    >
       <code
         className={classNames}
         role="button"
         tabIndex={0}
-        aria-label="绑定指纹"
+        aria-label={`${toneLabel} ${hash}`}
         onClick={copy}
         onKeyDown={(event) => {
           if (event.key === 'Enter' || event.key === ' ') {
@@ -42,7 +58,7 @@ export function BindingHashChip({ value, className, tone = 'default' }: BindingH
           }
         }}
       >
-        <span className="binding-hash-chip-text">{hash}</span>
+        <span className="binding-hash-chip-text">{shortHash(hash)}</span>
         <CopyOutlined className="binding-hash-chip-icon" />
       </code>
     </Tooltip>
@@ -84,8 +100,12 @@ export function PointIdentity({
   if (!id && !pointIdContent && !single && !relation && !tsdb) return <>-</>
   return (
     <span className="point-identity">
-      {leading}
-      {pointIdContent ?? (id ? <CopyableText text={id} label={pointIdLabel} /> : null)}
+      {leading || pointIdContent || id ? (
+        <span className="point-identity-id">
+          {leading}
+          {pointIdContent ?? (id ? <CopyableText text={id} label={pointIdLabel} /> : null)}
+        </span>
+      ) : null}
       {differs ? (
         <span className="binding-hash-pair">
           <span className="binding-hash-pair-item">
@@ -93,7 +113,7 @@ export function PointIdentity({
             <BindingHashChip value={relation} tone="current" />
           </span>
           <span className="binding-hash-pair-item">
-            <span className="binding-hash-pair-label binding-hash-pair-label--history">历史</span>
+            <span className="binding-hash-pair-label binding-hash-pair-label--history">旧指纹</span>
             <BindingHashChip value={tsdb} tone="history" />
           </span>
         </span>

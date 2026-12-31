@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
-import { DetailCard, useDetailCard } from './DetailCard'
+import { CopyableDetailValue, DetailCard, useDetailCard } from './DetailCard'
 import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
@@ -162,11 +162,9 @@ export function LinkSelect(props: LinkSelectProps) {
               onMouseEnter={(event) => {
                 detailCard.show({
                   rect: event.currentTarget.getBoundingClientRect(),
-                  copyText: linkLabel(link),
-                  copyLabel: '链路业务键',
                   content: (
                     <div>
-                      <div><strong>链路业务键：</strong>{link.linkKey}</div>
+                      <div><strong>链路业务键：</strong><CopyableDetailValue text={linkLabel(link)} label="链路业务键" /></div>
                       <div><strong>链路技术标识：</strong>{link.linkId}</div>
                       <div><strong>所属场站：</strong>{link.stationId}</div>
                       <div><strong>从站地址：</strong>{endpoint || '暂无'}</div>

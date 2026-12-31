@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem } from '../types'
-import { DetailCard, useDetailCard } from './DetailCard'
+import { CopyableDetailValue, DetailCard, useDetailCard } from './DetailCard'
 import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
@@ -191,11 +191,9 @@ export function DeviceSelect(props: DeviceSelectProps) {
               onMouseEnter={(event) => {
                 detailCard.show({
                   rect: event.currentTarget.getBoundingClientRect(),
-                  copyText: d.deviceId,
-                  copyLabel: '设备ID',
                   content: (
                     <div>
-                      <div><strong>设备ID：</strong>{d.deviceId}</div>
+                      <div><strong>设备ID：</strong><CopyableDetailValue text={d.deviceId} label="设备ID" /></div>
                       <div><strong>设备名称：</strong>{hasName ? d.deviceName : '-'}</div>
                       <div><strong>设备类型：</strong>{d.deviceType || '-'}</div>
                       <div><strong>所属站点：</strong>{d.stationId}</div>
