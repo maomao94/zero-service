@@ -181,7 +181,7 @@ export function PointsPage(props: Props) {
         pointType: values.pointType,
         enablePush: values.enablePush,
         description: values.description || undefined,
-        deptCode: values.deptCode || undefined,
+        deptCode: values.deptCode.trim(),
         ext1: values.ext1 || undefined,
         ext2: values.ext2 || undefined,
         ext3: values.ext3 || undefined,
@@ -204,6 +204,7 @@ export function PointsPage(props: Props) {
     try {
       await invoke(props.settings, 'iecscope.updatePointMapping', {
         id: String(currentRecord.id),
+        deptCode: values.deptCode.trim(),
         // 整条表单提交：编辑区字段全部显式传值，留空传空串清空/恢复未分配。
         pointName: values.pointName || '',
         deviceId: values.deviceId || '',
@@ -376,6 +377,7 @@ export function PointsPage(props: Props) {
     setEditMode(true)
     setCurrentRecord(record)
     form.setFieldsValue({
+      deptCode: record.deptCode,
       pointName: record.pointName || '',
       deviceId: record.deviceId === UNASSIGNED_CODE ? '' : record.deviceId,
       businessType: record.businessType === UNASSIGNED_CODE ? '' : record.businessType,
@@ -933,14 +935,16 @@ export function PointsPage(props: Props) {
           >
             <Input placeholder="可选" maxLength={64} />
           </Form.Item>
-          {!editMode && (
-            <Form.Item
-              label="机构代码（可选）"
-              name="deptCode"
-            >
-              <Input placeholder="可选" />
-            </Form.Item>
-          )}
+          <Form.Item
+            label="机构编码"
+            name="deptCode"
+            rules={[
+              { required: true, whitespace: true, message: '请输入机构编码' },
+              { max: 64, transform: (value: string) => value?.trim(), message: '机构编码长度不能超过64个字符' },
+            ]}
+          >
+            <Input placeholder="请输入机构编码" />
+          </Form.Item>
         </Form>
       </Modal>
 

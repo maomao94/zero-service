@@ -49,17 +49,19 @@ func TestParseDeviceLedgerValidation(t *testing.T) {
 	}
 }
 
-func TestParseDeviceLedgerAllowsEmptyDeptCode(t *testing.T) {
-	csvText := "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,\n"
-	rows, skipped, err := ParseDeviceLedger("device.csv", []byte(csvText), 100)
-	if err != nil {
-		t.Fatalf("ParseDeviceLedger: %v", err)
-	}
-	if skipped != 0 || len(rows) != 1 {
-		t.Fatalf("rows=%d skipped=%d, want 1/0", len(rows), skipped)
-	}
-	if rows[0].Station != "S1" || rows[0].DeviceID != "D1" || rows[0].DeptCode != "" {
-		t.Fatalf("rows = %+v", rows)
+func TestLedgerRequiresDeptCode(t *testing.T) {
+	for _, suffix := range []string{"", ",   ", "," + strings.Repeat("部", 65)} {
+		header := ""
+		if suffix != "" {
+			header = ",机构编码"
+		}
+		_, _, deviceErr := ParseDeviceLedger("d.csv", []byte("场站,设备ID,设备名称,设备类型"+header+"\nS1,D1,设备1,一次设备"+suffix), 100)
+		_, _, pointErr := ParsePointLedger("p.csv", []byte("场站,链路业务键,COA,IOA,点位类型"+header+"\nS1,link-1,1,101,1"+suffix), 100)
+		for _, err := range []error{deviceErr, pointErr} {
+			if err == nil || !strings.Contains(err.Error(), "机构编码") {
+				t.Fatalf("suffix %q: %v", suffix, err)
+			}
+		}
 	}
 }
 
@@ -115,8 +117,8 @@ func TestParsePointLedgerCSV(t *testing.T) {
 }
 
 func TestParsePointLedgerRejectsBlankPointType(t *testing.T) {
-	header := "场站,链路业务键,COA,IOA,点位类型\n"
-	row := "S1,link-1,1,101,\n"
+	header := "场站,链路业务键,COA,IOA,点位类型,机构编码\n"
+	row := "S1,link-1,1,101,,dept-1\n"
 	var (
 		valid  []PointImportRow
 		issues []importx.Issue
@@ -243,16 +245,16 @@ func TestScanDeviceLedgerFileCSVAndXLSX(t *testing.T) {
 		return rows
 	}
 
-	utf8CSV := "\ufeff场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,\"设备\n多行\",一次设备,\n"
+	utf8CSV := "\ufeff场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,\"设备\n多行\",一次设备,dept-1\n"
 	if err := os.WriteFile(filepath.Join(dir, "ledger"), []byte(utf8CSV), 0o644); err != nil {
 		t.Fatalf("write utf8 csv: %v", err)
 	}
 	rows := scanFile("设备台账.csv")
-	if len(rows) != 1 || rows[0].DeviceID != "D1" || rows[0].DeviceName != "设备\n多行" || rows[0].DeviceType != "一次设备" || rows[0].DeptCode != "" {
+	if len(rows) != 1 || rows[0].DeviceID != "D1" || rows[0].DeviceName != "设备\n多行" || rows[0].DeviceType != "一次设备" || rows[0].DeptCode != "dept-1" {
 		t.Fatalf("utf8 csv rows = %+v", rows)
 	}
 
-	gbCSV, err := simplifiedchinese.GB18030.NewEncoder().Bytes([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D2,设备2,一次设备,\n"))
+	gbCSV, err := simplifiedchinese.GB18030.NewEncoder().Bytes([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D2,设备2,一次设备,dept-1\n"))
 	if err != nil {
 		t.Fatalf("encode GB18030: %v", err)
 	}
@@ -422,7 +424,7 @@ func TestParseLedgerHeadersIgnoreRequiredMarker(t *testing.T) {
 	if skipped != 0 || len(deviceRows) != 1 || deviceRows[0].DeviceName != "设备1" {
 		t.Fatalf("device rows=%+v skipped=%d", deviceRows, skipped)
 	}
-	pointCSV := "场站*,链路业务键*,COA*,IOA*,点位类型*,设备ID\nS1,link-1,1,101,1,dev-1\n"
+	pointCSV := "场站*,链路业务键*,COA*,IOA*,点位类型*,设备ID,机构编码*\nS1,link-1,1,101,1,dev-1,dept-1\n"
 	pointRows, skipped, err := ParsePointLedger("point.csv", []byte(pointCSV), 100)
 	if err != nil {
 		t.Fatalf("ParsePointLedger with required marks: %v", err)
@@ -519,7 +521,7 @@ func parseDropListFormula(formula string) []string {
 }
 
 func TestParsePointLedgerAcceptsLegacyLinkKeyHeader(t *testing.T) {
-	csvText := "场站,装置业务键,COA,IOA,点位类型\nS1,link-1,1,101,1\n"
+	csvText := "场站,装置业务键,COA,IOA,点位类型,机构编码\nS1,link-1,1,101,1,dept-1\n"
 	rows, skipped, err := ParsePointLedger("历史模板.csv", []byte(csvText), 100)
 	if err != nil {
 		t.Fatalf("ParsePointLedger legacy header: %v", err)

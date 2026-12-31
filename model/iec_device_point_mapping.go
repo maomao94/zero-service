@@ -1015,7 +1015,7 @@ func (s *DevicePointMappingStore) Create(ctx context.Context, mapping *IecDevice
 	return mapping, nil
 }
 
-// Update 更新点位映射；只允许更新 device_id/business_type/point_name/enable_push/description/ext*。
+// Update 更新点位映射；只允许更新 dept_code/device_id/business_type/point_type/point_name/enable_push/description/ext*。
 // station/link_key/link_id/coa/ioa 是业务唯一键，不允许修改；host/port 归链路表维护，不在点位接口更新。
 func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates map[string]any) (*IecDevicePointMapping, error) {
 	var mapping IecDevicePointMapping
@@ -1026,6 +1026,7 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 
 	// 只允许更新指定字段
 	allowedFields := map[string]bool{
+		"dept_code": true,
 		"device_id": true, "business_type": true, "point_type": true, "point_name": true, "enable_push": true, "description": true,
 		"ext_1": true, "ext_2": true, "ext_3": true, "ext_4": true, "ext_5": true, "update_user": true,
 	}

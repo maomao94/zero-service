@@ -36,6 +36,10 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 
 	// 参数验证
 	// 验证必填参数
+	deptCode := strings.TrimSpace(in.GetDeptCode())
+	if err := validateDeptCode(deptCode); err != nil {
+		return nil, err
+	}
 	station := strings.TrimSpace(in.GetStation())
 	linkKey := strings.TrimSpace(in.GetLinkKey())
 	coa := in.GetCoa()
@@ -127,7 +131,7 @@ func (l *CreatePointMappingLogic) CreatePointMapping(in *ieccaller.CreatePointMa
 		Ext3:         sql.NullString{String: strings.TrimSpace(in.GetExt3()), Valid: in.GetExt3() != ""},
 		Ext4:         sql.NullString{String: strings.TrimSpace(in.GetExt4()), Valid: in.GetExt4() != ""},
 		Ext5:         sql.NullString{String: strings.TrimSpace(in.GetExt5()), Valid: in.GetExt5() != ""},
-		DeptCode:     strings.TrimSpace(in.GetDeptCode()),
+		DeptCode:     deptCode,
 	}
 
 	// 调用 model 层创建

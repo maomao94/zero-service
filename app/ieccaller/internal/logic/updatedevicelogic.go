@@ -44,7 +44,11 @@ func (l *UpdateDeviceLogic) UpdateDevice(in *ieccaller.UpdateDeviceReq) (*ieccal
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "%s", err.Error())
 	}
 
-	device, err := store.Update(l.ctx, id, in.GetDeviceName(), deviceType, in.GetDeptCode(), currentOperator(l.ctx))
+	deptCode := strings.TrimSpace(in.GetDeptCode())
+	if err := validateDeptCode(deptCode); err != nil {
+		return nil, err
+	}
+	device, err := store.Update(l.ctx, id, in.GetDeviceName(), deviceType, deptCode, currentOperator(l.ctx))
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, errx.NewErrorByPbCode(extproto.Code__1_00_BIZ, "设备不存在")
