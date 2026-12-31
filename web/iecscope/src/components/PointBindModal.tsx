@@ -445,6 +445,14 @@ export function PointBindModal(props: Props) {
                 setPageNum(1)
               }}
             />
+            <PointTypeMultiPicker
+              value={pointTypes}
+              onChange={(value) => {
+                setPointTypes(value)
+                setPointIds([])
+                setPageNum(1)
+              }}
+            />
             <PointSelect
               settings={settings}
               stationId={lockedStationId || undefined}
@@ -458,16 +466,8 @@ export function PointBindModal(props: Props) {
               mode="multiple"
               maxCount={POINT_BIND_BATCH_LIMIT}
               placeholder="点位（可多选）"
-              style={{ width: 230 }}
+              style={{ width: 210 }}
               allowClear
-            />
-            <PointTypeMultiPicker
-              value={pointTypes}
-              onChange={(value) => {
-                setPointTypes(value)
-                setPointIds([])
-                setPageNum(1)
-              }}
             />
             <Input.Search
               placeholder="点位ID / 点位名称 / 设备关键词"
@@ -483,7 +483,7 @@ export function PointBindModal(props: Props) {
                 }
               }}
               onSearch={handleSearch}
-              style={{ width: 320 }}
+              style={{ width: 300 }}
             />
           </Space>
           <Space wrap size={[12, 8]} align="center">
@@ -606,7 +606,7 @@ function PointTypeMultiPicker(props: {
       value={props.value}
       onChange={props.onChange}
       placeholder="点位类型（可多选）"
-      style={{ width: 210 }}
+      style={{ width: 200 }}
       allowClear
       maxCount={20}
     />
