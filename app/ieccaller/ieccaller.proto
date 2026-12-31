@@ -253,23 +253,25 @@ message PbDevicePointMapping {
   string station = 7 [json_name = "station"];
   string link_id = 8 [json_name = "linkId"];
   string point_id = 9 [json_name = "pointId"];
-  int64 coa = 10 [json_name = "coa"];
-  int64 ioa = 11 [json_name = "ioa"];
-  string device_id = 12 [json_name = "deviceId"];
-  string device_name = 13 [json_name = "deviceName"];
+  // 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))。
+  string binding_hash = 10 [json_name = "bindingHash"];
+  int64 coa = 11 [json_name = "coa"];
+  int64 ioa = 12 [json_name = "ioa"];
+  string device_id = 13 [json_name = "deviceId"];
+  string device_name = 14 [json_name = "deviceName"];
   // 点位名称，来自 iec_device_point_mapping.point_name；未配置为空。
-  string point_name = 14 [json_name = "pointName"];
+  string point_name = 15 [json_name = "pointName"];
   // 业务类型编码，来自 iec_business_type.code。
-  string business_type = 15 [json_name = "businessType"];
+  string business_type = 16 [json_name = "businessType"];
   // 点位类型，与消息体 pointType 同一套编号；0 表示未指定。
-  int32 point_type = 16 [json_name = "pointType"];
-  string ext1 = 17 [json_name = "ext1"];
-  string ext2 = 18 [json_name = "ext2"];
-  string ext3 = 19 [json_name = "ext3"];
-  string ext4 = 20 [json_name = "ext4"];
-  string ext5 = 21 [json_name = "ext5"];
-  int32 enable_push = 22 [json_name = "enablePush"];
-  string description = 23 [json_name = "description"];
+  int32 point_type = 17 [json_name = "pointType"];
+  string ext1 = 18 [json_name = "ext1"];
+  string ext2 = 19 [json_name = "ext2"];
+  string ext3 = 20 [json_name = "ext3"];
+  string ext4 = 21 [json_name = "ext4"];
+  string ext5 = 22 [json_name = "ext5"];
+  int32 enable_push = 23 [json_name = "enablePush"];
+  string description = 24 [json_name = "description"];
 }
 
 message QueryPointMappingByIdReq {

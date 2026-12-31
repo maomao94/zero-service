@@ -8,6 +8,7 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/carbonx"
+	"zero-service/common/iec104/util"
 	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
@@ -78,14 +79,15 @@ func TestQueryChangesRequiresTimeRange(t *testing.T) {
 
 // TestChangeKeysetWhereSQL 校验翻页条件与排序方向一致，且第二排序键为 point_id。
 func TestChangeKeysetWhereSQL(t *testing.T) {
-	cursor := recordCursor{Ts: 1764518520000000, PointID: "h1_1_1001"}
+	hash := util.BindingHash("h1_1_1001", "__unassigned__", "__unassigned__")
+	cursor := recordCursor{Ts: 1764518520000000, BindingHash: hash}
 
 	ascSQL, _, err := goqu.From("changes").Select(goqu.L("1")).
 		Where(changeKeysetWhere(cursor, false)).ToSQL()
 	if err != nil {
 		t.Fatalf("asc ToSQL: %v", err)
 	}
-	if !strings.Contains(ascSQL, `"ts" >`) || !strings.Contains(ascSQL, `"point_id" > 'h1_1_1001'`) {
+	if !strings.Contains(ascSQL, `"ts" >`) || !strings.Contains(ascSQL, `"binding_hash" >`) {
 		t.Fatalf("升序游标 SQL 不符合预期: %s", ascSQL)
 	}
 
@@ -94,7 +96,7 @@ func TestChangeKeysetWhereSQL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("desc ToSQL: %v", err)
 	}
-	if !strings.Contains(descSQL, `"ts" <`) || !strings.Contains(descSQL, `"point_id" < 'h1_1_1001'`) {
+	if !strings.Contains(descSQL, `"ts" <`) || !strings.Contains(descSQL, `"binding_hash" <`) {
 		t.Fatalf("降序游标 SQL 不符合预期: %s", descSQL)
 	}
 }

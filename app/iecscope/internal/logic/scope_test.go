@@ -63,6 +63,7 @@ func TestTokenRoundTrip(t *testing.T) {
 
 	// 测试点位统计游标编解码（各种排序方式）
 	validPointID := util.PointID("h123", 1, 1)
+	validBindingHash := util.BindingHash(validPointID, util.Unassigned, util.Unassigned)
 	testCases := []struct {
 		name   string
 		cursor pointStatsCursor
@@ -70,32 +71,36 @@ func TestTokenRoundTrip(t *testing.T) {
 		{
 			name: "default_point_id_order",
 			cursor: pointStatsCursor{
-				Order:   PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
-				PointID: validPointID,
+				Order:       PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+				PointID:     validPointID,
+				BindingHash: validBindingHash,
 			},
 		},
 		{
 			name: "data_count_desc_order",
 			cursor: pointStatsCursor{
-				Order:     PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
-				DataCount: 1000,
-				PointID:   validPointID,
+				Order:       PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+				DataCount:   1000,
+				PointID:     validPointID,
+				BindingHash: validBindingHash,
 			},
 		},
 		{
 			name: "last_ts_asc_order",
 			cursor: pointStatsCursor{
-				Order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
-				LastTs:  1700000000000000,
-				PointID: validPointID,
+				Order:       PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+				LastTs:      1700000000000000,
+				PointID:     validPointID,
+				BindingHash: validBindingHash,
 			},
 		},
 		{
 			name: "last_ts_desc_order",
 			cursor: pointStatsCursor{
-				Order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
-				LastTs:  1700000000000000,
-				PointID: validPointID,
+				Order:       PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
+				LastTs:      1700000000000000,
+				PointID:     validPointID,
+				BindingHash: validBindingHash,
 			},
 		},
 	}
@@ -119,8 +124,8 @@ func TestTokenRoundTrip(t *testing.T) {
 			if decoded.LastTs != tc.cursor.LastTs {
 				t.Errorf("LastTs = %d, want %d", decoded.LastTs, tc.cursor.LastTs)
 			}
-			if decoded.PointID != tc.cursor.PointID {
-				t.Errorf("PointID = %s, want %s", decoded.PointID, tc.cursor.PointID)
+			if decoded.PointID != tc.cursor.PointID || decoded.BindingHash != tc.cursor.BindingHash {
+				t.Errorf("cursor = %+v, want %+v", decoded, tc.cursor)
 			}
 		})
 	}
@@ -141,8 +146,9 @@ func TestTokenRoundTrip(t *testing.T) {
 
 	// 测试非法 point_id 的游标
 	invalidCursor := pointStatsCursor{
-		Order:   PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
-		PointID: "invalid point id",
+		Order:       PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+		PointID:     "invalid point id",
+		BindingHash: validBindingHash,
 	}
 	invalidToken, _ := encodePointStatsCursor(invalidCursor)
 	if _, err := decodePointStatsCursor(invalidToken); err == nil {

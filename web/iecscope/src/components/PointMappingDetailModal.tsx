@@ -2,6 +2,7 @@ import { Alert, Descriptions, Modal, Space } from 'antd'
 import { formatDisplayTime, UNASSIGNED_CODE, displayUnassigned } from '../lib/format'
 import { checkPointAddress, pointAddressDescription } from '../lib/pointAddress'
 import { PointAddressCheckTag } from './PointAddressCheckTag'
+import { BindingHashChip } from './PointIdentity'
 import { pointTypeLabel } from '../types'
 import type { PointMappingItem } from '../types'
 
@@ -49,9 +50,10 @@ export function PointMappingDetailModal(props: Props) {
               label: '点位ID',
               span: 2,
               children: (
-                <Space size={4}>
+                <Space size={6} wrap>
                   <code>{record.pointId || '-'}</code>
                   <PointAddressCheckTag pointId={record.pointId} coa={record.coa} ioa={record.ioa} />
+                  <BindingHashChip value={record.bindingHash} />
                 </Space>
               ),
             },

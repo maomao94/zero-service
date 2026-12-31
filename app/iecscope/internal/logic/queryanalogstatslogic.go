@@ -35,7 +35,7 @@ func NewQueryAnalogStatsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 //
 // NONE/STATION/LINK/DEVICE 分组直接下推 TDengine（PARTITION BY tag + INTERVAL），
 // 均值/极值/条数均是线性可下推聚合，无需 Go 侧二次聚合；point_count 因
-// TDengine 3.3 不支持 COUNT(DISTINCT TBNAME)，单独用 PARTITION BY TBNAME
+// TDengine 3.3 不支持 COUNT(DISTINCT tag_point_id)，单独按 tag_point_id 分区
 // 统计去重点位数。
 func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsReq) (*iecscope.QueryAnalogStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
@@ -225,8 +225,8 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 // collectPointCounts 统计每个分组每个窗口的去重点位数。
 //
 // TDengine 3.3 不支持 COUNT(DISTINCT ...)（TBNAME 与 tag 列均报错），改为两层
-// 查询：内层 PARTITION BY TBNAME + INTERVAL 每点位每窗口一行，外层按分组维度
-// GROUP BY + COUNT(*) 即为去重点位数（TDengine 3.3.8.8 真库验证通过）。
+// 查询：内层 PARTITION BY TBNAME + INTERVAL 每指纹版本每窗口一行，外层按分组维度
+// GROUP BY + COUNT(*) 统计参与统计的指纹序列数（TDengine 3.3.8.8 真库验证通过）。
 // 内层窗口查询必须携带至少一个聚合函数（否则报 No valid function in window
 // query），这里附加 COUNT(*)，其值不参与 point_count 计算。
 // 内层中间行不出库，外层结果为 分组数 × 窗口数 行。

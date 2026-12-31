@@ -26,7 +26,7 @@ func NewUnbindBusinessTypePointsLogic(ctx context.Context, svcCtx *svc.ServiceCo
 	}
 }
 
-// 点位维护：批量解绑业务类型，经 iecscope 调用 ieccaller 落关系库后自动同步已落库子表标签。
+// 点位维护：批量解绑业务类型，经 iecscope 调用 ieccaller 落关系库。
 func (l *UnbindBusinessTypePointsLogic) UnbindBusinessTypePoints(in *iecscope.UnbindBusinessTypePointsReq) (*iecscope.UnbindBusinessTypePointsRes, error) {
 	client := l.svcCtx.IecCallerClient
 	if _, err := client.UnbindBusinessTypePoints(l.ctx, &ieccaller.UnbindBusinessTypePointsReq{
@@ -37,22 +37,13 @@ func (l *UnbindBusinessTypePointsLogic) UnbindBusinessTypePoints(in *iecscope.Un
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_RPC, err, "批量解绑业务类型点位失败")
 	}
 	pointIDs := in.GetPointIds()
-	var synced, skipped int32
-	if len(pointIDs) > 0 && l.svcCtx.PointTagSyncer != nil {
-		result, syncErr := l.svcCtx.PointTagSyncer.Sync(l.ctx, pointIDs)
-		synced, skipped = result.Synced, result.Skipped
-		if syncErr != nil {
-			l.Errorf("sync point mapping tags after unbind business type failed | 点位映射标签同步失败, point_count=%d, synced=%d, skipped=%d, error=%v",
-				len(pointIDs), result.Synced, result.Skipped, syncErr)
-		}
-	}
 	if len(pointIDs) > 0 {
 		if _, err := client.ClearPointMappingCache(l.ctx, &ieccaller.ClearPointMappingCacheReq{
 			Keys: pointIDs,
 		}); err != nil {
-			l.Errorf("clear point mapping cache after tag sync failed | 标签同步后清除点位映射缓存失败, point_count=%d, error=%v",
+			l.Errorf("clear point mapping cache failed | 清除点位映射缓存失败, point_count=%d, error=%v",
 				len(pointIDs), err)
 		}
 	}
-	return &iecscope.UnbindBusinessTypePointsRes{Synced: synced, Skipped: skipped}, nil
+	return &iecscope.UnbindBusinessTypePointsRes{}, nil
 }

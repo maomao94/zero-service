@@ -42,10 +42,13 @@ type IecDevicePointMapping struct {
 	UpdateUser string `gorm:"column:update_user;size:64;default:'';comment:更新人" json:"update_user"`
 	DeptCode   string `gorm:"column:dept_code;size:64;default:'';comment:机构code" json:"dept_code"`
 
-	Station      string `gorm:"column:station;size:64;not null;index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;index:idx_iec_device_point_mapping_export_order,priority:1;comment:业务站点标识，必填，仅用于筛选" json:"station"`
-	LinkKey      string `gorm:"column:link_key;size:64;not null;index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;index:idx_iec_device_point_mapping_export_order,priority:2;comment:链路业务键，必填，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
-	LinkId       string `gorm:"column:link_id;size:64;not null;uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;index:idx_iec_device_point_mapping_station_binding,priority:3;comment:链路技术标识，必填，由 link_key 派生：h + base36(link_key)" json:"link_id"`
-	PointId      string `gorm:"column:point_id;size:80;not null;uniqueIndex:uk_iec_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
+	Station string `gorm:"column:station;size:64;not null;index:idx_iec_device_point_mapping_station;index:idx_iec_device_point_mapping_station_binding,priority:1;index:idx_iec_device_point_mapping_export_order,priority:1;comment:业务站点标识，必填，仅用于筛选" json:"station"`
+	LinkKey string `gorm:"column:link_key;size:64;not null;index:idx_iec_device_point_mapping_link_key;index:idx_iec_device_point_mapping_station_binding,priority:2;index:idx_iec_device_point_mapping_export_order,priority:2;comment:链路业务键，必填，用户手动维护的稳定身份锚点，host/port 变更不变" json:"link_key"`
+	LinkId  string `gorm:"column:link_id;size:64;not null;uniqueIndex:uk_iec_device_point_mapping_addr,priority:1;index:idx_iec_device_point_mapping_link_id;index:idx_iec_device_point_mapping_station_binding,priority:3;comment:链路技术标识，必填，由 link_key 派生：h + base36(link_key)" json:"link_id"`
+	PointId string `gorm:"column:point_id;size:80;not null;uniqueIndex:uk_iec_device_point_mapping_point_id;comment:点位全局唯一标识" json:"point_id"`
+	// BindingHash 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))。
+	// 由 util.BindingHash 统一生成，绑定关系变化时随映射行一起更新，用于绑定台账与后续时序子表路由。
+	BindingHash  string `gorm:"column:binding_hash;size:64;not null;uniqueIndex:uk_iec_device_point_mapping_binding_hash;comment:点位语义绑定指纹，由 point_id/device_id/business_type 派生" json:"binding_hash"`
 	Coa          int    `gorm:"column:coa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:2;index:idx_iec_device_point_mapping_export_order,priority:3;comment:与 TDengine coa 对应" json:"coa"`
 	Ioa          int    `gorm:"column:ioa;not null;default:0;uniqueIndex:uk_iec_device_point_mapping_addr,priority:3;index:idx_iec_device_point_mapping_export_order,priority:4;comment:与 TDengine ioa 对应" json:"ioa"`
 	DeviceId     string `gorm:"column:device_id;size:64;not null;default:'__unassigned__';index:idx_iec_device_point_mapping_device_id;index:idx_iec_device_point_mapping_station_binding,priority:4;comment:设备编号/ID，未配置时落 __unassigned__" json:"device_id"`
@@ -107,7 +110,19 @@ func (m *IecDevicePointMapping) BeforeCreate(tx *gorm.DB) error {
 	if !util.ValidPointID(m.PointId) {
 		return fmt.Errorf("iec_device_point_mapping: point_id 不合法: %q", m.PointId)
 	}
+	m.applyBindingHash()
+	if m.BindingHash == "" {
+		return fmt.Errorf("iec_device_point_mapping: binding_hash 生成失败: point_id=%q", m.PointId)
+	}
 	return nil
+}
+
+// applyBindingHash 按当前语义绑定字段重新生成绑定指纹。
+func (m *IecDevicePointMapping) applyBindingHash() {
+	if m == nil {
+		return
+	}
+	m.BindingHash = util.BindingHash(m.PointId, m.DeviceId, m.BusinessType)
 }
 
 func validateMappingHost(host string) error {
@@ -541,10 +556,53 @@ func (s *DevicePointMappingStore) BatchUpdateByPointIDs(ctx context.Context, sta
 	if len(filtered) == 0 {
 		return 0, nil
 	}
-	res := s.db.WithContext(ctx).Model(&IecDevicePointMapping{}).
+	// 指纹由 point_id + device_id + business_type 派生，不同点位无法共用同一个指纹，
+	// 因此先取出目标行再逐条重算并写入。
+	var rows []IecDevicePointMapping
+	if err := s.db.WithContext(ctx).
 		Where("station = ? AND point_id IN ?", station, pointIDs).
-		Updates(filtered)
-	return res.RowsAffected, res.Error
+		Find(&rows).Error; err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+
+	var affected int64
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for i := range rows {
+			row := rows[i]
+			rowUpdates := make(map[string]any, len(filtered)+1)
+			for k, v := range filtered {
+				rowUpdates[k] = v
+			}
+			deviceID := row.DeviceId
+			if value, ok := filtered["device_id"].(string); ok {
+				deviceID = value
+			}
+			businessType := row.BusinessType
+			if value, ok := filtered["business_type"].(string); ok {
+				businessType = value
+			}
+			bindingHash := util.BindingHash(row.PointId, deviceID, businessType)
+			if bindingHash == "" {
+				return fmt.Errorf("iec_device_point_mapping: binding_hash 生成失败: point_id=%q", row.PointId)
+			}
+			rowUpdates["binding_hash"] = bindingHash
+			res := tx.Model(&IecDevicePointMapping{}).
+				Where("id = ?", row.Id).
+				Updates(rowUpdates)
+			if res.Error != nil {
+				return res.Error
+			}
+			affected += res.RowsAffected
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return affected, nil
 }
 
 // StationStat 站点目录聚合：链路数与点位数（关系库口径）。
@@ -990,9 +1048,33 @@ func (s *DevicePointMappingStore) Update(ctx context.Context, id string, updates
 		}
 		filtered["device_id"] = deviceID
 	}
+	if rawBusinessType, ok := filtered["business_type"]; ok {
+		businessType, ok := rawBusinessType.(string)
+		if !ok {
+			return nil, fmt.Errorf("iec_device_point_mapping: business_type 必须为字符串")
+		}
+		filtered["business_type"] = strings.TrimSpace(businessType)
+	}
 
-	if len(filtered) == 0 {
-		return &mapping, nil // 无可更新字段
+	// 按合并后的语义绑定字段重算指纹：仅改名/备注等展示字段时指纹保持不变；
+	// 设备或业务类型变化时随同一次更新写入新指纹。
+	deviceID := mapping.DeviceId
+	if value, ok := filtered["device_id"].(string); ok {
+		deviceID = value
+	}
+	businessType := mapping.BusinessType
+	if value, ok := filtered["business_type"].(string); ok {
+		businessType = value
+	}
+	bindingHash := util.BindingHash(mapping.PointId, deviceID, businessType)
+	if bindingHash == "" {
+		return nil, fmt.Errorf("iec_device_point_mapping: binding_hash 生成失败: point_id=%q", mapping.PointId)
+	}
+	filtered["binding_hash"] = bindingHash
+
+	if len(filtered) == 1 && filtered["binding_hash"] == mapping.BindingHash {
+		// 没有实际变更字段，直接返回原记录。
+		return &mapping, nil
 	}
 
 	// Model 不传入已 Preload Device 的 mapping，避免 GORM 联动改写关联设备表；

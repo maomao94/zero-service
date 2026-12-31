@@ -8,9 +8,7 @@ import (
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
-	"zero-service/app/iecscope/internal/tagsync"
 	"zero-service/common/iec104/util"
-	"zero-service/model"
 
 	"google.golang.org/grpc"
 )
@@ -42,27 +40,18 @@ func (f *fakePointMappingCaller) BindDevicePoints(_ context.Context, in *ieccall
 	return &ieccaller.BindDevicePointsRes{}, f.bindErr
 }
 
-func newPointMutationTestContext(pointID string, caller *fakePointMappingCaller) (*svc.ServiceContext, *logicTestTagStore) {
-	tagStore := &logicTestTagStore{
-		existing: map[string]bool{"iec_measured_value_float\x00mf_" + pointID: true},
-	}
-	svcCtx := &svc.ServiceContext{
-		IecCallerClient: caller,
-		PointTagSyncer: tagsync.NewSyncer(&logicTestMappingFinder{rows: []model.IecDevicePointMapping{
-			{PointId: pointID, PointType: 7, DeviceId: "D1", BusinessType: "telemetry"},
-		}}, tagStore),
-	}
-	return svcCtx, tagStore
+func newPointMutationTestContext(caller *fakePointMappingCaller) *svc.ServiceContext {
+	return &svc.ServiceContext{IecCallerClient: caller}
 }
 
-func TestUpdatePointMappingProxiesIecCallerAndSyncsTags(t *testing.T) {
+func TestUpdatePointMappingProxiesIecCallerAndClearsCache(t *testing.T) {
 	pointID := util.PointID("h1", 1, 9001)
 	caller := &fakePointMappingCaller{
 		updateRes: &ieccaller.UpdatePointMappingRes{
 			Mapping: &ieccaller.PbDevicePointMapping{PointId: pointID},
 		},
 	}
-	svcCtx, tagStore := newPointMutationTestContext(pointID, caller)
+	svcCtx := newPointMutationTestContext(caller)
 	res, err := NewUpdatePointMappingLogic(context.Background(), svcCtx).UpdatePointMapping(&iecscope.UpdatePointMappingReq{
 		Id:           "id-1",
 		DeviceId:     "D1",
@@ -76,22 +65,18 @@ func TestUpdatePointMappingProxiesIecCallerAndSyncsTags(t *testing.T) {
 		caller.updateReq.GetBusinessType() != "telemetry" || caller.updateReq.GetPointType() != 2 {
 		t.Fatalf("forwarded request = %+v", caller.updateReq)
 	}
-	if res.GetPointId() != pointID || res.GetSynced() != 1 || res.GetSkipped() != 0 {
-		t.Fatalf("res = %+v, want pointId and synced=1", res)
-	}
-	tags := tagStore.altered["mf_"+pointID]
-	if len(tags) != 2 || tags[0].Value != "D1" || tags[1].Value != "telemetry" {
-		t.Fatalf("altered tags = %+v", tags)
+	if res.GetPointId() != pointID {
+		t.Fatalf("res = %+v, want pointId %s", res, pointID)
 	}
 	if len(caller.clearKeys) != 1 || len(caller.clearKeys[0]) != 1 || caller.clearKeys[0][0] != pointID {
 		t.Fatalf("clear cache keys = %+v, want [%s]", caller.clearKeys, pointID)
 	}
 }
 
-func TestBindDevicePointsProxiesAndSkipsSyncOnUpstreamError(t *testing.T) {
+func TestBindDevicePointsProxiesAndSkipsCacheClearOnUpstreamError(t *testing.T) {
 	pointID := util.PointID("h1", 1, 9002)
 	caller := &fakePointMappingCaller{}
-	svcCtx, tagStore := newPointMutationTestContext(pointID, caller)
+	svcCtx := newPointMutationTestContext(caller)
 	if _, err := NewBindDevicePointsLogic(context.Background(), svcCtx).BindDevicePoints(&iecscope.BindDevicePointsReq{
 		Station:  "S1",
 		DeviceId: "D1",
@@ -101,9 +86,6 @@ func TestBindDevicePointsProxiesAndSkipsSyncOnUpstreamError(t *testing.T) {
 	}
 	if caller.bindReq.GetDeviceId() != "D1" || len(caller.bindReq.GetPointIds()) != 1 {
 		t.Fatalf("forwarded bind request = %+v", caller.bindReq)
-	}
-	if len(tagStore.altered["mf_"+pointID]) != 2 {
-		t.Fatalf("altered tags = %+v, want sync after bind", tagStore.altered)
 	}
 	if len(caller.clearKeys) != 1 || len(caller.clearKeys[0]) != 1 || caller.clearKeys[0][0] != pointID {
 		t.Fatalf("clear cache keys = %+v, want [%s]", caller.clearKeys, pointID)

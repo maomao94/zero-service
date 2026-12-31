@@ -12,9 +12,10 @@
 --      共 12 张。
 --   2. 不按 asduTypeId 建表：NA/TA/TB 只是时标变体，body 结构相同，
 --      同一点位必须落在同一张表，用 asdu_type_id 列区分。
---   3. 子表按点位维度生成：<prefix>_<linkId>_<coa>_<ioa>。
---      linkId = h + base36(link_key)，由用户手动配置的 link_key 派生；link_key 是链路稳定身份锚点，
---      host/port 变更不影响 linkId。station 是业务标签，不参与唯一键，同一站点可以有多条从站链路。
+--   3. 子表按“点位 + 绑定指纹”生成：<prefix>_<point_id>_<binding_hash>。
+--      point_id = <linkId>_<coa>_<ioa>；linkId = h + base36(link_key)，由用户手动配置的 link_key 派生；
+--      binding_hash = b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))。
+--      同一语义绑定复用同一子表，绑定变化生成新子表且旧子表 TAG 不再修改。
 --      TDengine 表名是库级唯一，不同超表下不能重名，因此每张表有独立前缀。
 --   4. 只落协议层字段，不做业务归类；展示型派生字段不落库：
 --      qdsDesc、qdpDesc、nva 均可由原始字段派生，需要时从 qds/qdp/value 计算，
@@ -51,6 +52,9 @@
 --   tag_station  业务站点标识，来自 IecServerConfig[].Station，可重复
 --   tag_link_id  链路技术标识，由 NewClient 根据 link_key 计算：h + base36(link_key)
 --   tag_point_id 点位全局唯一标识，格式：<linkId>_<coa>_<ioa>（明文十进制）
+--   tag_binding_hash 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+--   tag_device_id 业务设备标识，未匹配写 __unassigned__
+--   tag_business_type 业务类型编码，未匹配写 __unassigned__
 --
 -- 列名与 facade/streamevent/rawpoint 包的 Schema 定义保持一致
 -- （INSERT 已显式列出列名），新增或调整列时两处需同步。
@@ -113,6 +117,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_single_point (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -155,6 +161,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_double_point (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -199,6 +207,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_step_position (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -243,6 +253,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_bit_string32 (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -286,6 +298,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_normal (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -328,6 +342,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_scaled (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -370,6 +386,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_measured_value_float (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -415,6 +433,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_integrated_totals (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -461,6 +481,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_event_of_protection_equipment (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -514,6 +536,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_start_events_of_protection_equipme
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -567,6 +591,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_output_circuit_info (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -614,6 +640,8 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point_with_scd (
   tag_link_id  VARCHAR(64),
   -- 点位全局唯一标识：<linkId>_<coa>_<ioa>（明文十进制）
   tag_point_id VARCHAR(80),
+  -- 点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))
+  tag_binding_hash  VARCHAR(64),
   -- 业务设备标识，来自 iec_device_point_mapping.device_id，未匹配写 __unassigned__
   tag_device_id     VARCHAR(64),
   -- 业务类型编码，来自 iec_device_point_mapping.business_type，未匹配写 __unassigned__
@@ -621,6 +649,7 @@ CREATE STABLE IF NOT EXISTS iec104.iec_packed_single_point_with_scd (
 );
 
 -- 本版本不兼容旧表结构：
+--   新增 tag_binding_hash TAG；子表名改为 <prefix>_<point_id>_<binding_hash>。
 --   已移除全部超表的 device_name 列，以及 tag_coa / tag_ioa 两个 TAG
 --   （coa/ioa 由 tag_point_id 解析，关系库 iec_device_point_mapping 仍保留 coa/ioa）。
 --   直接 DROP 12 张 iec_* 超表后重新执行本文件即可；如需保留历史数据，请自行按新结构迁移。

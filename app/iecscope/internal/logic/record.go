@@ -2,6 +2,7 @@ package logic
 
 import (
 	"encoding/json"
+	"strings"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/iec104/asdutype"
@@ -15,8 +16,8 @@ import (
 // pointTags 返回点位标签选择列。
 func pointTags() []any {
 	return []any{
-		tsdbx.TBName().As("table_name"),
 		goqu.C("tag_point_id").As("point_id"),
+		goqu.C("tag_binding_hash").As("binding_hash"),
 		goqu.C("tag_station").As("station_id"),
 		goqu.C("tag_link_id").As("link_id"),
 		goqu.C("tag_device_id").As("device_id"),
@@ -25,7 +26,7 @@ func pointTags() []any {
 }
 
 // pointColumnsForLatest 返回查询最新记录的列（使用 LAST_ROW() 函数）。
-// 配合 PARTITION BY TBNAME 子句，可一次查询获取多个点位的最新记录。
+// 配合 PARTITION BY TBNAME 子句，先取每个绑定版本子表的最新记录。
 func pointColumnsForLatest(info pointTypeInfo) []any {
 	return buildPointColumns(info, true)
 }
@@ -264,22 +265,41 @@ func resolvePointAddress(pointID string, mapping *model.IecDevicePointMapping) (
 
 // toPointRecord 把一条记录行转换为点位记录。
 // mapping 为关系库映射行（含 coa/ioa），为 nil 时从 point_id 解析地址。
+// mappingPtr 从按点位 ID 索引的映射表中取映射指针，不存在返回 nil。
+func mappingPtr(mappings map[string]model.IecDevicePointMapping, pointID string) *model.IecDevicePointMapping {
+	mapping, ok := mappings[pointID]
+	if !ok {
+		return nil
+	}
+	return &mapping
+}
+
+// mappingBindingHash 返回关系库当前映射的绑定指纹；映射缺失或为空时返回空串。
+func mappingBindingHash(mapping *model.IecDevicePointMapping) string {
+	if mapping == nil {
+		return ""
+	}
+	return strings.TrimSpace(mapping.BindingHash)
+}
+
 func toPointRecord(row pointRecordRow, info pointTypeInfo, mapping *model.IecDevicePointMapping) *iecscope.PointRecord {
 	coa, ioa := resolvePointAddress(row.PointID, mapping)
 	record := &iecscope.PointRecord{
-		Ts:           formatMicroTime(row.Ts),
-		PointId:      row.PointID,
-		StationId:    row.StationID,
-		LinkId:       row.LinkID,
-		DeviceId:     row.DeviceID,
-		PointType:    info.pointType,
-		Asdu:         valueString(row.Asdu),
-		AsduTypeId:   valueInt32(row.AsduTypeID),
-		Cot:          valueInt32(row.Cot),
-		BodyTime:     valueString(row.BodyTime),
-		Coa:          coa,
-		Ioa:          ioa,
-		BusinessType: row.BusinessType,
+		Ts:                  formatMicroTime(row.Ts),
+		PointId:             row.PointID,
+		StationId:           row.StationID,
+		LinkId:              row.LinkID,
+		DeviceId:            row.DeviceID,
+		PointType:           info.pointType,
+		Asdu:                valueString(row.Asdu),
+		AsduTypeId:          valueInt32(row.AsduTypeID),
+		Cot:                 valueInt32(row.Cot),
+		BodyTime:            valueString(row.BodyTime),
+		Coa:                 coa,
+		Ioa:                 ioa,
+		BusinessType:        row.BusinessType,
+		RelationBindingHash: mappingBindingHash(mapping),
+		TsdbBindingHash:     row.BindingHash,
 	}
 	bodyRaw := valueString(row.BodyRaw)
 	fillRecordBody(record, row, info, parseRecordDerived(bodyRaw))

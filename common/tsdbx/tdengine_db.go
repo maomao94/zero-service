@@ -374,7 +374,7 @@ func DayIntervalClause() string {
 	return "INTERVAL(1d)"
 }
 
-// PartitionByTBNameClause 按子表分区，用于 LAST_ROW 逐点位聚合。
+// PartitionByTBNameClause 按子表分区，用于 LAST_ROW 逐指纹版本子表聚合。
 const PartitionByTBNameClause = "PARTITION BY TBNAME"
 
 // normalizeValue 把驱动返回的字节切片统一成字符串。

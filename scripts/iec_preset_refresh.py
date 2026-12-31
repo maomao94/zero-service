@@ -19,12 +19,16 @@ Examples:
     --config scripts/iec_preset.local.json \
     --station 330KV --link-key 330kv-link-1
 
-  # refresh another station from scratch (clear old station rows first)
+  # refresh relation mapping for the current 330KV link only
   python3 scripts/iec_preset_refresh.py \
     --config scripts/iec_preset.local.json \
-    --station 220KV --link-key 220kv-link-1 \
-    --voltages 220,110,35,10 --line-counts 30,54,60,96 \
-    --cleanup-station
+    --station 330KV --link-key 330kv-link-1 \
+    --cleanup-link
+
+  # prune only stale binding-version subtables for the target link
+  python3 scripts/iec_preset_refresh.py \
+    --config scripts/iec_preset.local.json \
+    --prune-stale-subtables
 
 Environment fallback: IEC_PRESET_CONFIG, IEC_PRESET_LINK_HOST, DB_TYPE,
 DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME (or MYSQL_* / PG*),
@@ -43,7 +47,7 @@ import sys
 import tempfile
 import time
 import urllib.request
-from collections import Counter
+from collections import Counter, defaultdict
 
 try:
     import iec_preset_seed as preset
@@ -88,7 +92,7 @@ def tdengine_subtables(target, db):
     res = tdengine_query(
         target,
         f"SELECT table_name FROM information_schema.ins_tables "
-        f"WHERE db_name='{db}' AND stable_name IS NOT NULL",
+        f"WHERE db_name={preset.sql_quote(db)} AND stable_name IS NOT NULL",
     )
     names = []
     for row in res.get("data") or []:
@@ -97,16 +101,33 @@ def tdengine_subtables(target, db):
     return sorted(set(names))
 
 
-def reset_tdengine_subtables(target, db, batch_size=200):
+def tdengine_subtable_tags(target, db, tags=None):
+    """Return table_name -> {tag_name: tag_value} for the requested tag columns."""
+    wanted = tags or ("tag_point_id", "tag_binding_hash", "tag_device_id", "tag_business_type")
+    in_clause = ", ".join(preset.sql_quote(name) for name in wanted)
+    res = tdengine_query(
+        target,
+        "SELECT table_name, tag_name, tag_value FROM information_schema.ins_tags "
+        f"WHERE db_name={preset.sql_quote(db)} AND tag_name IN ({in_clause})",
+        timeout=180,
+    )
+    out = defaultdict(dict)
+    for row in res.get("data") or []:
+        if not row or len(row) < 3:
+            continue
+        table_name, tag_name, tag_value = str(row[0]), str(row[1]), "" if row[2] is None else str(row[2])
+        out[table_name][tag_name] = tag_value
+    return out
+
+
+def drop_tdengine_subtables(target, db, tables, batch_size=200):
     user, password, host, port = parse_tdengine_target(target)
-    before = tdengine_subtables(target, db)
-    print(f"[TDengine {host}:{port}] before subtables={len(before)}")
-    if not before:
+    if not tables:
         return 0, 0
     ok = 0
     failed = 0
-    for start in range(0, len(before), batch_size):
-        batch = before[start:start + batch_size]
+    for start in range(0, len(tables), batch_size):
+        batch = tables[start:start + batch_size]
         joined = ", ".join(f"{db}.{name}" for name in batch)
         try:
             tdengine_query(target, f"DROP TABLE IF EXISTS {joined}", timeout=180)
@@ -114,9 +135,81 @@ def reset_tdengine_subtables(target, db, batch_size=200):
         except Exception as exc:  # keep dropping remaining batches
             failed += len(batch)
             print(f"[TDengine {host}:{port}] batch failed ({len(batch)}): {exc}", file=sys.stderr)
-    after = tdengine_subtables(target, db)
-    print(f"[TDengine {host}:{port}] drop ok={ok} failed={failed} after subtables={len(after)}")
     return ok, failed
+
+
+def reset_tdengine_subtables(target, db, batch_size=200):
+    user, password, host, port = parse_tdengine_target(target)
+    before = tdengine_subtables(target, db)
+    print(f"[TDengine {host}:{port}] reset all subtables: before={len(before)}")
+    if not before:
+        return 0, 0
+    ok, failed = drop_tdengine_subtables(target, db, before, batch_size)
+    after = tdengine_subtables(target, db)
+    print(f"[TDengine {host}:{port}] reset all subtables: drop ok={ok} failed={failed} after={len(after)}")
+    return ok, failed
+
+
+def stale_subtables(target, db, expected_by_point, tags_by_table=None):
+    """Find subtables whose semantic binding tags no longer match current relation mappings.
+
+    Only subtables whose tag_point_id belongs to the target preset are considered,
+    so other links/stations in the same TDengine database are left untouched.
+    """
+    tags_by_table = tags_by_table if tags_by_table is not None else tdengine_subtable_tags(target, db)
+    stale = []
+    current = 0
+    foreign = 0
+    for table_name, tags in tags_by_table.items():
+        point_id = tags.get("tag_point_id", "")
+        expected = expected_by_point.get(point_id)
+        if expected is None:
+            foreign += 1
+            continue
+        want = (expected["binding_hash"], expected["device_id"], expected["business_type"])
+        got = (
+            tags.get("tag_binding_hash", ""),
+            tags.get("tag_device_id", ""),
+            tags.get("tag_business_type", ""),
+        )
+        if got != want:
+            stale.append(table_name)
+        else:
+            current += 1
+    print(
+        f"[TDengine] subtables tagged={len(tags_by_table)} current={current} "
+        f"stale={len(stale)} foreign_or_ignored={foreign}"
+    )
+    return stale
+
+
+def prune_stale_subtables(target, db, expected_by_point, batch_size=200):
+    user, password, host, port = parse_tdengine_target(target)
+    tags_by_table = tdengine_subtable_tags(target, db)
+    stale = stale_subtables(target, db, expected_by_point, tags_by_table)
+    if not stale:
+        print(f"[TDengine {host}:{port}] no stale subtables to prune")
+        return 0, 0
+    sample = ", ".join(stale[:3])
+    print(f"[TDengine {host}:{port}] pruning {len(stale)} stale subtables (e.g. {sample})")
+    ok, failed = drop_tdengine_subtables(target, db, stale, batch_size)
+    print(f"[TDengine {host}:{port}] prune stale subtables: drop ok={ok} failed={failed}")
+    return ok, failed
+
+
+def verify_tdengine(target, db, expected_by_point):
+    user, password, host, port = parse_tdengine_target(target)
+    tags_by_table = tdengine_subtable_tags(target, db)
+    stale = stale_subtables(target, db, expected_by_point, tags_by_table)
+    unassigned = sum(
+        1 for tags in tags_by_table.values()
+        if tags.get("tag_device_id") == preset.UNASSIGNED or tags.get("tag_business_type") == preset.UNASSIGNED
+    )
+    print(
+        f"[TDengine {host}:{port}] verify subtables={len(tags_by_table)} "
+        f"stale_for_target={len(stale)} tags_with_unassigned={unassigned}"
+    )
+    return stale
 
 
 def split_sql_statements(sql_text):
@@ -181,24 +274,58 @@ def split_sql_statements(sql_text):
     return statements
 
 
-def verify_relational(refresh_cursor, db_type, station, link_key):
+def verify_relational(refresh_cursor, db_type, station, link_key, expected_by_point=None):
     refresh_cursor.execute(
         "SELECT COUNT(*) FROM iec_link WHERE is_deleted=0 AND station=%s AND link_key=%s",
         (station, link_key),
     )
     print(f"[{db_type}] refreshed links count={refresh_cursor.fetchone()[0]}")
     refresh_cursor.execute(
-        "SELECT COUNT(*), COUNT(DISTINCT m.point_name), "
-        "SUM(CASE WHEN m.device_id='__unassigned__' THEN 1 ELSE 0 END), "
-        "SUM(CASE WHEN m.business_type='__unassigned__' THEN 1 ELSE 0 END) "
-        "FROM iec_device_point_mapping m "
-        "JOIN iec_link l ON l.link_id=m.link_id AND l.is_deleted=0 "
-        "WHERE m.is_deleted=0 AND m.station=%s AND m.link_key=%s",
+        "SELECT point_id, point_name, device_id, business_type, binding_hash "
+        "FROM iec_device_point_mapping "
+        "WHERE is_deleted=0 AND station=%s AND link_key=%s",
         (station, link_key),
     )
-    row = refresh_cursor.fetchone()
-    print(f"[{db_type}] refreshed mappings total={row[0]} unique_names={row[1]} "
-          f"unassigned_device={row[2] or 0} unassigned_business={row[3] or 0}")
+    rows = refresh_cursor.fetchall()
+    names = set()
+    unassigned_device = 0
+    unassigned_business = 0
+    bad_binding_hash = 0
+    by_point_id = {}
+    for point_id, point_name, device_id, business_type, binding_hash in rows:
+        names.add(point_name)
+        by_point_id[point_id] = (device_id, business_type, binding_hash)
+        if device_id == preset.UNASSIGNED:
+            unassigned_device += 1
+        if business_type == preset.UNASSIGNED:
+            unassigned_business += 1
+        if binding_hash != preset.binding_hash(point_id, device_id, business_type):
+            bad_binding_hash += 1
+    missing_expected = []
+    extra_points = []
+    mismatch_expected = []
+    if expected_by_point is not None:
+        missing_expected = [pid for pid in expected_by_point if pid not in by_point_id]
+        extra_points = [pid for pid in by_point_id if pid not in expected_by_point]
+        for point_id, (device_id, business_type, binding_hash) in by_point_id.items():
+            expected = expected_by_point.get(point_id)
+            if not expected:
+                continue
+            want = (expected["device_id"], expected["business_type"], expected["binding_hash"])
+            if (device_id, business_type, binding_hash) != want:
+                mismatch_expected.append(point_id)
+    print(f"[{db_type}] refreshed mappings total={len(rows)} "
+          f"unique_names={len(names)} unassigned_device={unassigned_device} "
+          f"unassigned_business={unassigned_business} bad_binding_hash={bad_binding_hash} "
+          f"mismatch_expected={len(mismatch_expected)} "
+          f"missing_expected={len(missing_expected)} extra={len(extra_points)}")
+    if bad_binding_hash or missing_expected or mismatch_expected:
+        raise RuntimeError(
+            f"[{db_type}] 点位映射校验失败: bad_binding_hash={bad_binding_hash}, "
+            f"mismatch_expected={len(mismatch_expected)}, "
+            f"missing_expected={len(missing_expected)}, "
+            f"sample_missing={missing_expected[:3]}, sample_mismatch={mismatch_expected[:3]}"
+        )
     refresh_cursor.execute(
         "SELECT COUNT(*) FROM iec_device WHERE is_deleted=0 AND station=%s",
         (station,),
@@ -206,7 +333,7 @@ def verify_relational(refresh_cursor, db_type, station, link_key):
     print(f"[{db_type}] refreshed devices count={refresh_cursor.fetchone()[0]}")
 
 
-def apply_relational(args, sql_text):
+def apply_relational(args, sql_text, expected_by_point=None):
     missing = [name for name in ("db_host", "db_user", "db_name") if not getattr(args, name)]
     if args.db_password is None:
         missing.append("db_password")
@@ -239,7 +366,7 @@ def apply_relational(args, sql_text):
             with conn.cursor() as cur:
                 for statement in split_sql_statements(sql_text):
                     cur.execute(statement)
-                verify_relational(cur, db_label, args.station, args.link_key)
+                verify_relational(cur, db_label, args.station, args.link_key, expected_by_point)
         finally:
             conn.close()
         return
@@ -265,7 +392,7 @@ def apply_relational(args, sql_text):
                 pass
         conn.commit()
         with conn.cursor() as cur:
-            verify_relational(cur, "MySQL", args.station, args.link_key)
+            verify_relational(cur, "MySQL", args.station, args.link_key, expected_by_point)
     except Exception:
         conn.rollback()
         raise
@@ -328,7 +455,7 @@ def main():
     parser.add_argument("--config", default=pre_args.config,
                         help="本地 JSON 配置文件（放置 IP/账号/密码/数据库等连接信息，不入库）")
     parser.add_argument("--station", default=pick("station", default="330KV"),
-                        help="业务站点标识，如 330KV / 220KV")
+                        help="业务站点标识（默认 330KV）")
     parser.add_argument("--link-key", default=pick("link_key", default="330kv-link-1"),
                         help="从站链路稳定业务键")
     parser.add_argument("--link-id", default=pick("link_id", default=""),
@@ -379,12 +506,19 @@ def main():
                         help="TDengine 目标数据库名（通过配置/环境变量传入）")
     parser.add_argument("--subtable-batch-size", type=int, default=200)
 
-    parser.add_argument("--cleanup-station", action="store_true",
-                        help="执行 SQL 前先删除目标 station 的既有设备与点位映射（用于彻底重建）")
+    parser.add_argument("--cleanup-link", "--cleanup-station", dest="cleanup_link",
+                        action="store_true",
+                        help="执行 SQL 前删除目标链路+COA 的既有点位映射（不删除设备、不影响其他链路）")
     parser.add_argument("--sql-out", default=pick("sql_out", default=""),
                         help="可选，保存生成的 SQL 文件")
     parser.add_argument("--dry-run", action="store_true", help="只生成并校验，不执行数据库/时序库变更")
-    parser.add_argument("--skip-subtables", action="store_true", help="跳过 TDengine 子表清理")
+    td_group = parser.add_mutually_exclusive_group()
+    td_group.add_argument("--prune-stale-subtables", action="store_true",
+                          help="只删除目标点位在当前关系库绑定指纹下已过期的 TDengine 子表")
+    td_group.add_argument("--reset-subtables", action="store_true",
+                          help="删除目标 TDengine 库全部子表（危险，原行为，请谨慎使用）")
+    parser.add_argument("--skip-subtables", action="store_true",
+                        help="跳过全部 TDengine 子表读/写（兼容旧参数，默认即不主动删除）")
     args = parser.parse_args()
 
     if (not args.dry_run or args.sql_out) and not args.link_host:
@@ -404,6 +538,20 @@ def main():
     bt_dist = Counter(p[3] for p in points)
     dt_dist = Counter(d[1] for d in devices.values())
     link_id = args.link_id or preset.link_id_from_key(args.link_key)
+    expected_by_point = {}
+    for ioa, name, device_id, business_type, point_type in points:
+        point_id = f"{link_id}_{args.coa}_{ioa}"
+        binding_hash = preset.binding_hash(point_id, device_id, business_type)
+        if not binding_hash:
+            raise RuntimeError(f"binding_hash 生成失败: point_id={point_id!r}")
+        expected_by_point[point_id] = {
+            "ioa": ioa,
+            "point_name": name,
+            "device_id": device_id,
+            "business_type": business_type,
+            "point_type": point_type,
+            "binding_hash": binding_hash,
+        }
     print(f"target station={args.station} link_key={args.link_key} link_id={link_id} "
           f"points={len(points)} devices={len(devices)} business_types={dict(bt_dist)} "
           f"device_types={dict(dt_dist)}")
@@ -419,8 +567,13 @@ def main():
         return
 
     targets = collect_tdengine_targets(cfg, args.tdengine)
-    if not args.skip_subtables and targets and not args.tdengine_db:
+    td_mutation = args.prune_stale_subtables or args.reset_subtables
+    if args.skip_subtables and td_mutation:
+        parser.error("--skip-subtables 不能与 --prune-stale-subtables / --reset-subtables 同时使用")
+    if td_mutation and targets and not args.tdengine_db:
         parser.error("缺少 --tdengine-db，请通过 --config、命令行或 TDENGINE_DB 配置")
+    if td_mutation and not targets:
+        print("TDengine targets not provided; skip subtable cleanup", file=sys.stderr)
 
     tmp_sql = None
     try:
@@ -437,28 +590,36 @@ def main():
         print(f"sql generated: {sql_path}")
         with open(sql_path, "r", encoding="utf-8") as f:
             sql_text = f.read()
-        if args.cleanup_station:
-            station_sql = preset.sql_quote(args.station)
+        if args.cleanup_link:
+            link_id_sql = preset.sql_quote(link_id)
             encoding_line = (
                 "SET client_encoding = 'UTF8';\n" if args.db_type in ("postgres", "opengauss")
                 else "SET NAMES utf8mb4;\n"
             )
+            # 仅清理目标链路+COA 的点位映射，避免误删同站其他链路/设备。
             sql_text = (
                 encoding_line
-                + f"DELETE FROM iec_device_point_mapping WHERE station = {station_sql};\n"
-                + f"DELETE FROM iec_device WHERE station = {station_sql};\n"
+                + "DELETE FROM iec_device_point_mapping "
+                + f"WHERE link_id = {link_id_sql} AND coa = {args.coa};\n"
                 + sql_text
             )
 
-        apply_relational(args, sql_text)
-        print("提示：如刷新的是已运行链路，请重启 ieccaller 或调用 ClearPointMappingCache 清缓存，再清理子表重建 TAG。")
+        apply_relational(args, sql_text, expected_by_point)
+        print("提示：如刷新的是已运行链路，请重启 ieccaller 或调用 ClearPointMappingCache 清缓存。")
 
-        if not args.skip_subtables:
-            if targets:
-                for target in targets:
+        if args.skip_subtables:
+            print("skip-subtables: skip TDengine check/cleanup")
+        elif targets and args.tdengine_db:
+            for target in targets:
+                if args.reset_subtables:
                     reset_tdengine_subtables(target, args.tdengine_db, args.subtable_batch_size)
-            else:
-                print("TDengine targets not provided; skip subtable reset", file=sys.stderr)
+                elif args.prune_stale_subtables:
+                    prune_stale_subtables(target, args.tdengine_db, expected_by_point, args.subtable_batch_size)
+                else:
+                    print("TDengine subtable cleanup not requested; use --prune-stale-subtables or --reset-subtables to modify subtables", file=sys.stderr)
+                verify_tdengine(target, args.tdengine_db, expected_by_point)
+        else:
+            print("TDengine targets not provided; skip TDengine operations", file=sys.stderr)
         print("refresh completed successfully")
     finally:
         if tmp_sql and os.path.exists(tmp_sql):

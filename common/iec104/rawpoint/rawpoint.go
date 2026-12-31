@@ -98,14 +98,16 @@ var (
 		{Name: "ext_4", Kind: tsdbx.KindString, Comment: "点位映射扩展字段4"},
 		{Name: "ext_5", Kind: tsdbx.KindString, Comment: "点位映射扩展字段5"},
 	}
-	// 标签列：点位维度 + 设备/业务维度，所有超表一致。
+	// 标签列：点位维度 + 绑定指纹 + 设备/业务维度，所有超表一致。
 	// tag_station 是业务站点分组；tag_link_id 是链路技术标识（由 link_key 派生）；
 	// tag_point_id 是 <linkId>_<coa>_<ioa> 的明文点位标识，coa/ioa 由该标识解析，不单独建 tag；
+	// tag_binding_hash 是点位语义绑定指纹，与子表名后缀同源；
 	// tag_device_id / tag_business_type 未匹配时统一写 __unassigned__。
 	stableTags = []tsdbx.Column{
 		{Name: "tag_station", Kind: tsdbx.KindString, Comment: "业务站点标识，来自 IecServerConfig[].Station"},
 		{Name: "tag_link_id", Kind: tsdbx.KindString, Comment: "链路技术标识，由 link_key 派生：h + base36(link_key)"},
 		{Name: "tag_point_id", Kind: tsdbx.KindString, Comment: "点位全局唯一标识：<linkId>_<coa>_<ioa>"},
+		{Name: "tag_binding_hash", Kind: tsdbx.KindString, Comment: "点位语义绑定指纹：b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))"},
 		{Name: "tag_device_id", Kind: tsdbx.KindString, Comment: "业务设备标识，未匹配写 __unassigned__"},
 		{Name: "tag_business_type", Kind: tsdbx.KindString, Comment: "业务类型编码，未匹配写 __unassigned__"},
 	}
@@ -359,23 +361,28 @@ func SchemaOf(stable string) (tsdbx.Schema, bool) {
 	return schema, ok
 }
 
-// TableName 生成子表名：<prefix>_<linkId>_<coa>_<ioa>（明文十进制）。
-// 链路维度使用 link_id（由 link_key 派生），station 不参与子表名，避免同一站点多链路时撞表。
-func TableName(prefix, linkID string, coa uint32, ioa int64) string {
-	if !util.ValidLinkID(linkID) {
+// TableName 生成子表名：<prefix>_<point_id>_<binding_hash>。
+// point_id 为 <linkId>_<coa>_<ioa> 明文标识，binding_hash 为点位语义绑定指纹；
+// 同一语义绑定复用同一子表，绑定变化时 hash 变化生成新子表，旧子表保持不变。
+func TableName(prefix, pointID, bindingHash string) string {
+	if prefix == "" || !util.ValidPointID(pointID) || !util.ValidBindingHash(bindingHash) {
 		return ""
 	}
-	return fmt.Sprintf("%s_%s_%d_%d", prefix, linkID, coa, ioa)
+	return fmt.Sprintf("%s_%s_%s", prefix, pointID, bindingHash)
 }
 
-// PointTable 返回点位在指定超表中的子表名：<超表前缀>_<point_id>。
-// stable 未知或 point_id 非法时 ok=false，避免调用方拿外部输入拼出裸 SQL。
-func PointTable(stable, pointID string) (string, bool) {
+// PointTable 返回点位在指定超表中的子表名：<超表前缀>_<point_id>_<binding_hash>。
+// stable 未知、point_id 或 binding_hash 非法时 ok=false，避免调用方拿外部输入拼出裸 SQL。
+func PointTable(stable, pointID, bindingHash string) (string, bool) {
 	spec, ok := specByStable[stable]
-	if !ok || !util.ValidPointID(pointID) {
+	if !ok {
 		return "", false
 	}
-	return spec.prefix + "_" + pointID, true
+	table := TableName(spec.prefix, pointID, bindingHash)
+	if table == "" {
+		return "", false
+	}
+	return table, true
 }
 
 // Stable 返回点位所在超表名与主值列，供查询侧按 point_type 定位数据。
@@ -478,14 +485,20 @@ func fromMsgBody(m *streamevent.MsgBody) (tsdbx.Point, error) {
 	values = append(values, spec.buildValues(bodyMap)...)
 	values = append(values, tailValues(m)...)
 
-	table := TableName(spec.prefix, linkID, m.Coa, ioa)
+	deviceID := resolveDeviceID(m)
+	businessType := resolveBusinessType(m)
+	bindingHash := util.BindingHash(pointID, deviceID, businessType)
+	if bindingHash == "" {
+		return tsdbx.Point{}, fmt.Errorf("build binding hash failed (pointId=%q deviceId=%q businessType=%q)", pointID, deviceID, businessType)
+	}
+	table := TableName(spec.prefix, pointID, bindingHash)
 	if table == "" {
-		return tsdbx.Point{}, fmt.Errorf("build table name failed (linkId=%q coa=%d ioa=%d)", linkID, m.Coa, ioa)
+		return tsdbx.Point{}, fmt.Errorf("build table name failed (pointId=%q bindingHash=%q)", pointID, bindingHash)
 	}
 	return tsdbx.Point{
 		Stable: spec.stable,
 		Table:  table,
-		Tags:   []any{station, linkID, pointID, resolveDeviceID(m), resolveBusinessType(m)},
+		Tags:   []any{station, linkID, pointID, bindingHash, deviceID, businessType},
 		Values: values,
 	}, nil
 }

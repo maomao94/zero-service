@@ -291,6 +291,7 @@ export interface PointItem {
   deviceName: string
   pointName: string
   businessType: string
+  bindingHash?: string
 }
 
 // PointMappingItem 点位管理行（关系库映射，不含时序最新值）。
@@ -305,6 +306,7 @@ export interface PointMappingItem {
   linkKey: string
   linkId: string
   pointId: string
+  bindingHash?: string
   coa: number
   ioa: number
   deviceId: string
@@ -544,6 +546,8 @@ export interface PointRecord {
   deviceName: string
   pointName: string
   businessType: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 
   // ==== oneof body 分支（JSON 中只会出现其中一个）====
   singlePoint?: SinglePointInfo
@@ -603,6 +607,8 @@ export interface PointStat {
   deviceName: string
   pointName: string
   businessType: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 export interface ConsumptionSample {
@@ -618,6 +624,8 @@ export interface ConsumptionSample {
   deviceName: string
   pointName: string
   businessType: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 export interface AnalogSample {
@@ -637,6 +645,8 @@ export interface AnalogSample {
   deviceName: string
   pointName: string
   businessType: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 export interface CountSample {
@@ -998,10 +1008,6 @@ export interface ClearStableDataReq {
   stable: string
 }
 
-export interface SyncPointMappingTagsReq {
-  pointIds: string[]
-}
-
 
 // ========================================
 // 响应类型
@@ -1075,11 +1081,29 @@ export interface PointChange {
   prevValue: number
   value: number
   valueType: PointValueType
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 export interface QueryChangesRes {
   changes: PointChange[]
   nextPageToken: string
+}
+
+export interface PointSubtableInfo {
+  table: string
+  stable: string
+  pointId: string
+  bindingHash: string
+  stationId: string
+  linkId: string
+  deviceId: string
+  businessType: string
+}
+
+export interface ListPointSubtablesRes {
+  items: PointSubtableInfo[]
+  total: number
 }
 
 export interface SinglePointAlarmEvent {
@@ -1099,6 +1123,8 @@ export interface SinglePointAlarmEvent {
   ioaValue: boolean
   qds: number
   cot: number
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 export interface QuerySinglePointAlarmEventsRes {
@@ -1173,11 +1199,6 @@ export interface ClearPointSubtableRes {
 export interface ClearStableDataRes {
   stable: string
   deletedRows: number
-}
-
-export interface SyncPointMappingTagsRes {
-  synced: number
-  skipped: number
 }
 
 

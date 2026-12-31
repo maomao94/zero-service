@@ -10,11 +10,11 @@ import { PointType } from '../types'
 import {
   StationSelect,
   LinkSelect,
-  BusinessTypeSelect,
+  AlarmBusinessTypeSelect,
   DeviceSelect,
   PointSelect,
-  CopyableText,
   EllipsisText,
+  PointIdentity,
   TimeRangePicker,
   CursorPagination,
   FilterField,
@@ -67,7 +67,7 @@ export function SinglePointAlarmsPage(props: Props) {
   const [stationId, setStationId] = useState('')
   const [linkIds, setLinkIds] = useState<string[]>([])
   const [deviceIds, setDeviceIds] = useState<string[]>([])
-  const [businessType, setBusinessType] = useState('')
+  const [businessType, setBusinessType] = useState('alarm')
   const [pointIds, setPointIds] = useState<string[]>([])
   const [startTime, setStartTime] = useState(() => dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(() => dayjs().endOf('day'))
@@ -178,8 +178,8 @@ export function SinglePointAlarmsPage(props: Props) {
       title: '点位ID',
       dataIndex: 'pointId',
       key: 'pointId',
-      width: 260,
-      render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
+      width: 380,
+      render: (value?: string, record?: SinglePointAlarmEvent) => (value || record?.relationBindingHash || record?.tsdbBindingHash ? <PointIdentity pointId={value} relationBindingHash={record?.relationBindingHash} tsdbBindingHash={record?.tsdbBindingHash} /> : '-'),
     },
     {
       title: '场站',
@@ -262,7 +262,7 @@ export function SinglePointAlarmsPage(props: Props) {
       <div style={{ marginBottom: 20 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>单点告警管理</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          查询单点原始记录中业务类型为 alarm 且传送原因为突发（cot=3）的告警事件，展示单点动作（1/合）与复归（0/分）事件，采用游标分页翻页。
+          查询告警事件超表中业务类型为 alarm 且传送原因为突发（cot=3）的单点告警事件，展示动作（1/合）与复归（0/分）事件；按 (ts, binding_hash) 游标分页翻页。
         </p>
       </div>
 
@@ -302,15 +302,13 @@ export function SinglePointAlarmsPage(props: Props) {
               </FilterField>
             </Col>
             <Col {...FILTER_COL}>
-              <FilterField label="业务类型">
-                <BusinessTypeSelect
-                  settings={props.settings}
+              <FilterField label="告警业务类型">
+                <AlarmBusinessTypeSelect
                   value={businessType}
                   onChange={(value) => {
-                    setBusinessType(typeof value === 'string' ? value : '')
+                    setBusinessType(value)
                     setPointIds([])
                   }}
-                  placeholder="按业务类型筛选"
                   style={{ width: '100%' }}
                 />
               </FilterField>
@@ -358,8 +356,8 @@ export function SinglePointAlarmsPage(props: Props) {
                   style={{ width: '100%' }}
                   options={[
                     { label: '全部', value: 'all' },
-                    { label: '1（动作/合）', value: 'action' },
-                    { label: '0（复归/分）', value: 'recover' },
+                    { label: '是（动作/合）', value: 'action' },
+                    { label: '否（复归/分）', value: 'recover' },
                   ]}
                 />
               </FilterField>

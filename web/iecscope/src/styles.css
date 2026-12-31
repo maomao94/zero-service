@@ -1842,6 +1842,104 @@ code, .mono {
   color: var(--accent);
 }
 
+/* 点位身份：点位 ID 与绑定指纹紧邻展示，窄列自动换行，指纹悬浮/点击可复制完整值 */
+.point-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.binding-hash-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-surface);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 18px;
+  cursor: copy;
+  user-select: none;
+}
+
+.binding-hash-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.binding-hash-chip-icon {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--text-3);
+  opacity: 0.55;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+.binding-hash-chip--current {
+  border-color: rgba(22, 119, 255, 0.35);
+  color: var(--accent-strong);
+}
+
+.binding-hash-chip--history {
+  border-color: rgba(250, 173, 20, 0.65);
+  background: rgba(250, 173, 20, 0.1);
+  color: #d48806;
+}
+
+.binding-hash-pair {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.binding-hash-pair-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.binding-hash-pair-label {
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.binding-hash-pair-label--current {
+  color: var(--accent-strong);
+}
+
+.binding-hash-pair-label--history {
+  color: #d48806;
+}
+
+.binding-hash-chip:hover,
+.binding-hash-chip:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.binding-hash-chip:hover .binding-hash-chip-icon,
+.binding-hash-chip:focus-visible .binding-hash-chip-icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
 /* 固定列与滚动区分隔线，横向滚动时也能看清固定区域边界 */
 .fixed-left-table .ant-table-cell-fix-start-shadow {
   border-right: 1px solid var(--border);

@@ -7,12 +7,14 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/dbx"
-	"zero-service/common/iec104/rawpoint"
 	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
 )
+
+// singlePointAlarmEventStable 单点告警事件超表名，由 iec_stream_alarm_event_single_point 流写入。
+const singlePointAlarmEventStable = "iec_alarm_event_single_point"
 
 // QuerySinglePointAlarmEventsLogic 单点告警事件查询。
 type QuerySinglePointAlarmEventsLogic struct {
@@ -30,10 +32,10 @@ func NewQuerySinglePointAlarmEventsLogic(ctx context.Context, svcCtx *svc.Servic
 	}
 }
 
-// QuerySinglePointAlarmEvents 查询单点告警事件，按 (ts, point_id) 复合游标分页。
+// QuerySinglePointAlarmEvents 查询单点告警事件，按 (ts, binding_hash) 复合游标分页。
 //
-// 直接查询单点遥信原始超表 iec_single_point，固定过滤 cot=3（突发/自发）且
-// tag_business_type='alarm'，不依赖告警流或事件超表；ioa_value=true 动作/合，
+// 查询流计算生成的告警事件超表 iec_alarm_event_single_point；流内已固定过滤
+// cot=3（突发/自发）且 tag_business_type='alarm'；ioa_value=true 动作/合，
 // false 复归/分，未筛选时两个值都返回。
 // 时间范围必填，支持 scope 范围过滤、时间排序与 ioa_value 状态筛选。
 // coa/ioa 以关系库映射为准，映射缺失时回退解析 point_id；点位与设备名称按当前页补齐。
@@ -62,7 +64,7 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		return nil, err
 	}
 
-	query := l.svcCtx.DB.From(rawpoint.StableSinglePoint).Select(append(pointTags(),
+	query := l.svcCtx.DB.From(singlePointAlarmEventStable).Select(append(pointTags(),
 		goqu.C("ts"),
 		goqu.C("msg_id"),
 		goqu.C("trace_id"),
@@ -70,9 +72,6 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		goqu.C("qds"),
 		goqu.C("cot"),
 	)...)
-	// 单点告警口径固定为突发/自发（cot=3）且业务类型为 alarm；
-	// tag_business_type 由 tagsync 随关系库映射同步，标签可变且不阻塞。
-	query = query.Where(goqu.C("cot").Eq(3), goqu.C("tag_business_type").Eq("alarm"))
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	if in.IoaValue != nil {
@@ -86,9 +85,9 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		query = query.Where(recordKeysetWhere(cursor, in.GetDesc()))
 	}
 	if in.GetDesc() {
-		query = query.Order(goqu.C("ts").Desc(), goqu.C("tag_point_id").Desc())
+		query = query.Order(goqu.C("ts").Desc(), goqu.C("tag_binding_hash").Desc())
 	} else {
-		query = query.Order(goqu.C("ts").Asc(), goqu.C("tag_point_id").Asc())
+		query = query.Order(goqu.C("ts").Asc(), goqu.C("tag_binding_hash").Asc())
 	}
 	query = query.Limit(uint(pageSize + 1))
 
@@ -155,28 +154,30 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		deviceID := deviceIDsByPoint[row.PointID]
 		device := devices[model.DeviceKey{Station: row.StationID, DeviceId: deviceID}]
 		events = append(events, &iecscope.SinglePointAlarmEvent{
-			Ts:           formatMicroTime(row.Ts),
-			MsgId:        valueString(row.MsgID),
-			TraceId:      valueString(row.TraceID),
-			StationId:    row.StationID,
-			LinkId:       row.LinkID,
-			PointId:      row.PointID,
-			PointName:    pointName,
-			Coa:          coa,
-			Ioa:          ioa,
-			DeviceId:     deviceID,
-			DeviceName:   device.DeviceName,
-			DeviceType:   device.DeviceType,
-			BusinessType: row.BusinessType,
-			IoaValue:     valueBool(row.IoaValue),
-			Qds:          int32(valueInt64(row.Qds)),
-			Cot:          int32(valueInt64(row.Cot)),
+			Ts:                  formatMicroTime(row.Ts),
+			MsgId:               valueString(row.MsgID),
+			TraceId:             valueString(row.TraceID),
+			StationId:           row.StationID,
+			LinkId:              row.LinkID,
+			PointId:             row.PointID,
+			PointName:           pointName,
+			Coa:                 coa,
+			Ioa:                 ioa,
+			DeviceId:            deviceID,
+			DeviceName:          device.DeviceName,
+			DeviceType:          device.DeviceType,
+			BusinessType:        row.BusinessType,
+			RelationBindingHash: mappingBindingHash(mapping),
+			TsdbBindingHash:     row.BindingHash,
+			IoaValue:            valueBool(row.IoaValue),
+			Qds:                 int32(valueInt64(row.Qds)),
+			Cot:                 int32(valueInt64(row.Cot)),
 		})
 	}
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.PointID)
+		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.BindingHash)
 		if err != nil {
 			return nil, err
 		}
