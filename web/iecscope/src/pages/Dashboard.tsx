@@ -27,7 +27,7 @@ interface DashboardOverview {
 
 type AlarmTrendGranularity = 'day' | 'month' | 'quarter' | 'year'
 
-// 告警趋势时间粒度：日默认近 30 天且可自定义时间范围，月默认近一年，季度默认近一年，年默认近五年。
+// 告警趋势时间粒度：日默认当前整月，月/季度默认今年，年默认近五年，并允许自定义时间范围。
 // 季度为前端展示粒度，请求后端复用月粒度（按月返回后在页面汇总为季度）。
 const ALARM_TREND_CONFIG: Record<
   AlarmTrendGranularity,
@@ -36,42 +36,43 @@ const ALARM_TREND_CONFIG: Record<
     granularityLabel: string
     rangeLabel: string
     startOf: (now: Dayjs) => Dayjs
+    endOf: (now: Dayjs) => Dayjs
   }
 > = {
   day: {
     granularity: 2,
     granularityLabel: '按日',
-    rangeLabel: '近30天',
-    startOf: (now) => now.startOf('day').subtract(29, 'day'),
+    rangeLabel: '本月',
+    startOf: (now) => now.startOf('month'),
+    endOf: (now) => now.endOf('month'),
   },
   month: {
     granularity: 3,
     granularityLabel: '按月',
-    rangeLabel: '近一年',
-    startOf: (now) => now.startOf('month').subtract(11, 'month'),
+    rangeLabel: '今年',
+    startOf: (now) => now.startOf('year'),
+    endOf: (now) => now.endOf('year'),
   },
   quarter: {
     granularity: 5,
     granularityLabel: '按季度',
-    rangeLabel: '近一年',
-    startOf: (now) => startOfQuarter(now).subtract(9, 'month'),
+    rangeLabel: '今年',
+    startOf: (now) => now.startOf('year'),
+    endOf: (now) => now.endOf('year'),
   },
   year: {
     granularity: 4,
     granularityLabel: '按年',
     rangeLabel: '近五年',
     startOf: (now) => now.startOf('year').subtract(4, 'year'),
+    endOf: (now) => now.endOf('year'),
   },
-}
-
-function startOfQuarter(now: Dayjs): Dayjs {
-  const month = Math.floor(now.month() / 3) * 3
-  return now.startOf('year').add(month, 'month')
 }
 
 function defaultAlarmRange(granularity: AlarmTrendGranularity): [Dayjs, Dayjs] {
   const now = dayjs()
-  return [ALARM_TREND_CONFIG[granularity].startOf(now), now]
+  const config = ALARM_TREND_CONFIG[granularity]
+  return [config.startOf(now), config.endOf(now)]
 }
 
 export function Dashboard({ settings, onNavigate, onError }: Props) {
