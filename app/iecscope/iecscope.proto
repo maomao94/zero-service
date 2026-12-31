@@ -195,6 +195,8 @@ message Scope {
   repeated string device_ids = 4 [json_name = "deviceIds"];
   // 业务类型编码多选，最多 50 个；空表示不按业务类型过滤。
   repeated string business_types = 5 [json_name = "businessTypes"];
+  // 绑定指纹多选过滤，可选，最多 100 个；精确匹配 tag_binding_hash，空表示不按指纹过滤。
+  repeated string binding_hashes = 6 [json_name = "bindingHashes"];
 }
 
 // PointItem 点位元数据。
@@ -998,6 +1000,8 @@ message QuerySeriesReq {
   //
   // 示例：interval="5m" func=AVG 表示每5分钟窗口取平均值。
   Downsample downsample = 8 [json_name = "downsample"];
+  // 绑定指纹多选过滤，可选，最多 100 个；精确匹配 tag_binding_hash，空表示不按指纹过滤。
+  repeated string binding_hashes = 9 [json_name = "bindingHashes"];
 }
 
 // QuerySeriesRes 单点位曲线响应。

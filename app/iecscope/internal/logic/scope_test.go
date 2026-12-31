@@ -195,6 +195,27 @@ func TestParseScopeValidation(t *testing.T) {
 	if len(deduped.pointIDs) != 2 || deduped.pointIDs[0] != firstPoint || deduped.pointIDs[1] != secondPoint {
 		t.Fatalf("pointIDs = %#v, want deduplicated order", deduped.pointIDs)
 	}
+	hash := util.BindingHash(firstPoint, util.Unassigned, util.Unassigned)
+	filterWithHash, err := parseScope(&iecscope.Scope{BindingHashes: []string{" " + hash + " ", hash, ""}})
+	if err != nil {
+		t.Fatalf("parseScope(binding hashes) error = %v", err)
+	}
+	if len(filterWithHash.bindingHashes) != 1 || filterWithHash.bindingHashes[0] != hash {
+		t.Fatalf("bindingHashes = %#v, want [%s]", filterWithHash.bindingHashes, hash)
+	}
+	if !filterWithHash.hasRangeFilter() {
+		t.Fatal("仅绑定指纹过滤应识别为范围条件")
+	}
+	if _, err := parseScope(&iecscope.Scope{BindingHashes: []string{"not-a-binding-hash"}}); err == nil {
+		t.Fatal("parseScope() error = nil for invalid binding hash")
+	}
+	tooManyHashes := make([]string, maxBindingHashes+1)
+	for i := range tooManyHashes {
+		tooManyHashes[i] = hash
+	}
+	if _, err := parseScope(&iecscope.Scope{BindingHashes: tooManyHashes}); err == nil {
+		t.Fatal("parseScope() error = nil for too many binding hashes")
+	}
 	if _, err := parseScope(&iecscope.Scope{}); err != nil {
 		t.Fatalf("parseScope(empty) error = %v", err)
 	}

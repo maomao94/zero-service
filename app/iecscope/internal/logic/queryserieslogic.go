@@ -47,6 +47,10 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 	if info.valueColumn == "" {
 		return nil, paramInvalid("pointType 不支持 UNKNOWN，无法确定主值列")
 	}
+	bindingHashes, err := normalizeBindingHashes(in.GetBindingHashes())
+	if err != nil {
+		return nil, err
+	}
 	start, err := parseTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
@@ -83,6 +87,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 				Order(goqu.C("ts").Desc()).
 				Limit(uint(pageSize + 1))
 		}
+		query = applySeriesBindingHashes(query, bindingHashes)
 		query = applyTimeRange(query, start, end)
 		if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 			return nil, dbError(err)
@@ -125,6 +130,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		query := l.svcCtx.DB.From(info.stable).
 			Select(tsdbx.WStart().As("ts"), valueExpr).
 			Where(goqu.C("tag_point_id").Eq(pointID))
+		query = applySeriesBindingHashes(query, bindingHashes)
 		query = applyTimeRange(query, start, end)
 		suffix := energyIntervalClause(interval)
 		if in.GetDesc() {
@@ -158,6 +164,14 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		Points:        points,
 		NextPageToken: nextPageToken,
 	}, nil
+}
+
+// applySeriesBindingHashes 按绑定指纹多选过滤曲线查询。
+func applySeriesBindingHashes(query *goqu.SelectDataset, bindingHashes []string) *goqu.SelectDataset {
+	if len(bindingHashes) > 0 {
+		query = query.Where(goqu.C("tag_binding_hash").In(bindingHashes))
+	}
+	return query
 }
 
 // seriesValueExpression 返回主值表达式，未知类型固定为 0。

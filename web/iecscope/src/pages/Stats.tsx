@@ -26,7 +26,7 @@ import type { ChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { PointType, pointTypeLabel, resolvePointValueType } from '../types'
 import type { TypeStat, PointStat, ConsumptionSample, AnalogSample, CountSample } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, StatWindowControl, GranularityControl, EllipsisText, PointIdentity, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, BusinessTypeSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, StatWindowControl, GranularityControl, EllipsisText, PointIdentity, ResizableTable, CursorPagination, FilterField, BindingHashSelect, MAX_BINDING_HASHES, bindingHashError, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { UNASSIGNED_CODE } from '../lib/format'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
@@ -737,6 +737,7 @@ export function StatsPage(props: Props) {
 
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessTypes, setBusinessTypes] = useState<string[]>([])
+  const [bindingHashes, setBindingHashes] = useState<string[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
   const [pointOrder, setPointOrder] = useState(1)
   const [staleBefore, setStaleBefore] = useState<Dayjs | null>(null)
@@ -827,6 +828,7 @@ export function StatsPage(props: Props) {
     pointIds,
     deviceIds,
     businessTypes,
+    bindingHashes,
     pointPageSize,
     intervalMode,
     intervalGo,
@@ -874,6 +876,15 @@ export function StatsPage(props: Props) {
     return true
   }
 
+  function checkBindingHashes(): boolean {
+    const hashErr = bindingHashError(bindingHashes)
+    if (hashErr) {
+      message.error(hashErr)
+      return false
+    }
+    return bindingHashes.length <= MAX_BINDING_HASHES
+  }
+
   function checkPointIds(required: boolean): boolean {
     if (!required) return true
     if (pointIds.length === 0) {
@@ -899,6 +910,7 @@ export function StatsPage(props: Props) {
     if (props.linkId) scope.linkIds = [props.linkId]
     if (deviceIds.length > 0) scope.deviceIds = deviceIds
     if (businessTypes.length > 0) scope.businessTypes = businessTypes
+    if (bindingHashes.length > 0) scope.bindingHashes = bindingHashes
     return scope
   }
 
@@ -1113,9 +1125,9 @@ export function StatsPage(props: Props) {
       message.error('点位数量不能超过 200 个')
       return
     }
-    const hasRange = Boolean(props.stationId || props.linkId || deviceIds.length > 0 || businessTypes.length > 0)
+    const hasRange = Boolean(props.stationId || props.linkId || deviceIds.length > 0 || businessTypes.length > 0 || bindingHashes.length > 0)
     if (pointIds.length === 0 && !hasRange) {
-      message.warning('请选择点位，或至少选择场站/链路/设备/业务类型作为范围条件')
+      message.warning('请选择点位，或至少选择场站/链路/设备/业务类型/绑定指纹作为范围条件')
       return
     }
     if (!intervalPlan.ok) {
@@ -1131,6 +1143,7 @@ export function StatsPage(props: Props) {
       if (deviceIds.length > 0) scope.deviceIds = deviceIds
       if (businessTypes.length > 0) scope.businessTypes = businessTypes
     }
+    if (bindingHashes.length > 0) scope.bindingHashes = bindingHashes
     await runEnergyQuery<AnalogSample>(
       'pointAnalog',
       'iecscope.queryPointAnalogStats',
@@ -1196,6 +1209,7 @@ export function StatsPage(props: Props) {
   }
 
   function runActive() {
+    if (!checkBindingHashes()) return
     switch (tab) {
       case 'type':
         void queryTypeStats()
@@ -1642,6 +1656,15 @@ export function StatsPage(props: Props) {
                   }}
                   mode="multiple"
                   placeholder="按业务类型筛选"
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
+            <Col {...FILTER_COL_WIDE}>
+              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                <BindingHashSelect
+                  value={bindingHashes}
+                  onChange={setBindingHashes}
                   style={{ width: '100%' }}
                 />
               </FilterField>

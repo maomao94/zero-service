@@ -40,6 +40,8 @@ type Scope struct {
 	DeviceIds []string `protobuf:"bytes,4,rep,name=device_ids,json=deviceIds,proto3" json:"device_ids,omitempty"`
 	// 业务类型编码多选，最多 50 个；空表示不按业务类型过滤。
 	BusinessTypes []string `protobuf:"bytes,5,rep,name=business_types,json=businessTypes,proto3" json:"business_types,omitempty"`
+	// 绑定指纹多选过滤，可选，最多 100 个；精确匹配 tag_binding_hash，空表示不按指纹过滤。
+	BindingHashes []string `protobuf:"bytes,6,rep,name=binding_hashes,json=bindingHashes,proto3" json:"binding_hashes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -105,6 +107,13 @@ func (x *Scope) GetDeviceIds() []string {
 func (x *Scope) GetBusinessTypes() []string {
 	if x != nil {
 		return x.BusinessTypes
+	}
+	return nil
+}
+
+func (x *Scope) GetBindingHashes() []string {
+	if x != nil {
+		return x.BindingHashes
 	}
 	return nil
 }
@@ -4296,7 +4305,9 @@ type QuerySeriesReq struct {
 	// - 指定 interval 和 func 时：按窗口聚合返回，大幅减少数据点数量，适合长时间范围曲线展示。
 	//
 	// 示例：interval="5m" func=AVG 表示每5分钟窗口取平均值。
-	Downsample    *Downsample `protobuf:"bytes,8,opt,name=downsample,proto3" json:"downsample,omitempty"`
+	Downsample *Downsample `protobuf:"bytes,8,opt,name=downsample,proto3" json:"downsample,omitempty"`
+	// 绑定指纹多选过滤，可选，最多 100 个；精确匹配 tag_binding_hash，空表示不按指纹过滤。
+	BindingHashes []string `protobuf:"bytes,9,rep,name=binding_hashes,json=bindingHashes,proto3" json:"binding_hashes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4383,6 +4394,13 @@ func (x *QuerySeriesReq) GetDesc() bool {
 func (x *QuerySeriesReq) GetDownsample() *Downsample {
 	if x != nil {
 		return x.Downsample
+	}
+	return nil
+}
+
+func (x *QuerySeriesReq) GetBindingHashes() []string {
+	if x != nil {
+		return x.BindingHashes
 	}
 	return nil
 }
@@ -15267,7 +15285,7 @@ var File_iecscope_proto protoreflect.FileDescriptor
 
 const file_iecscope_proto_rawDesc = "" +
 	"\n" +
-	"\x0eiecscope.proto\x12\biecscope\"\xa4\x01\n" +
+	"\x0eiecscope.proto\x12\biecscope\"\xcb\x01\n" +
 	"\x05Scope\x12\x1d\n" +
 	"\n" +
 	"station_id\x18\x01 \x01(\tR\tstationId\x12\x19\n" +
@@ -15275,7 +15293,8 @@ const file_iecscope_proto_rawDesc = "" +
 	"\tpoint_ids\x18\x03 \x03(\tR\bpointIds\x12\x1d\n" +
 	"\n" +
 	"device_ids\x18\x04 \x03(\tR\tdeviceIds\x12%\n" +
-	"\x0ebusiness_types\x18\x05 \x03(\tR\rbusinessTypes\"\xe5\x02\n" +
+	"\x0ebusiness_types\x18\x05 \x03(\tR\rbusinessTypes\x12%\n" +
+	"\x0ebinding_hashes\x18\x06 \x03(\tR\rbindingHashes\"\xe5\x02\n" +
 	"\tPointItem\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12!\n" +
 	"\fbinding_hash\x18\x02 \x01(\tR\vbindingHash\x12\x1d\n" +
@@ -15662,7 +15681,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x01R\x05value\x12\x1d\n" +
 	"\n" +
-	"value_type\x18\x03 \x01(\x05R\tvalueType\"\x8a\x02\n" +
+	"value_type\x18\x03 \x01(\x05R\tvalueType\"\xb1\x02\n" +
 	"\x0eQuerySeriesReq\x12\x1d\n" +
 	"\n" +
 	"point_type\x18\x01 \x01(\x05R\tpointType\x12\x19\n" +
@@ -15676,7 +15695,8 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x04desc\x18\a \x01(\bR\x04desc\x124\n" +
 	"\n" +
 	"downsample\x18\b \x01(\v2\x14.iecscope.DownsampleR\n" +
-	"downsample\"\x82\x01\n" +
+	"downsample\x12%\n" +
+	"\x0ebinding_hashes\x18\t \x03(\tR\rbindingHashes\"\x82\x01\n" +
 	"\x0eQuerySeriesRes\x12\x19\n" +
 	"\bpoint_id\x18\x01 \x01(\tR\apointId\x12-\n" +
 	"\x06points\x18\x02 \x03(\v2\x15.iecscope.SeriesPointR\x06points\x12&\n" +

@@ -45,7 +45,7 @@ func (l *QueryPointAnalogStatsLogic) QueryPointAnalogStats(in *iecscope.QueryPoi
 		return nil, paramRange("scope.point_ids 最多 %d 个", maxPointIDs)
 	}
 	if len(filter.pointIDs) == 0 && !filter.hasRangeFilter() {
-		return nil, paramMissing("scope.point_ids 为空时必须至少指定站点/链路/设备/业务类型过滤条件")
+		return nil, paramMissing("scope.point_ids 为空时必须至少指定站点/链路/设备/业务类型/绑定指纹过滤条件")
 	}
 	info, err := parseAnalogPointType(in.GetPointType())
 	if err != nil {

@@ -63,6 +63,7 @@ func (l *QueryLatestLogic) QueryLatest(in *iecscope.QueryLatestReq) (*iecscope.Q
 		DeviceIds:     filter.deviceIDs,
 		BusinessTypes: filter.businessTypes,
 		PointTypes:    []int{int(info.pointType)},
+		BindingHashes: filter.bindingHashes,
 	}, pageSize, cursor, queryLatestPointCursorPrefix)
 	if err != nil {
 		return nil, dbError(err)

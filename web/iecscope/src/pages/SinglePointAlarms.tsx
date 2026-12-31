@@ -18,6 +18,9 @@ import {
   TimeRangePicker,
   CursorPagination,
   FilterField,
+  BindingHashSelect,
+  MAX_BINDING_HASHES,
+  bindingHashError,
   FILTER_COL,
   FILTER_COL_WIDE,
   FILTER_COL_FULL,
@@ -38,6 +41,7 @@ interface SinglePointAlarmQuerySnapshot {
     pointIds?: string[]
     deviceIds?: string[]
     businessTypes?: string[]
+    bindingHashes?: string[]
   }
   startTime: string
   endTime: string
@@ -69,6 +73,7 @@ export function SinglePointAlarmsPage(props: Props) {
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessType, setBusinessType] = useState('alarm')
   const [pointIds, setPointIds] = useState<string[]>([])
+  const [bindingHashes, setBindingHashes] = useState<string[]>([])
   const [startTime, setStartTime] = useState(() => dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(() => dayjs().endOf('day'))
   const [desc, setDesc] = useState(true)
@@ -112,6 +117,11 @@ export function SinglePointAlarmsPage(props: Props) {
       message.error('开始时间必须早于结束时间')
       return
     }
+    const hashErr = bindingHashError(bindingHashes)
+    if (hashErr) {
+      message.error(hashErr)
+      return
+    }
     let ioaValue: boolean | undefined
     if (valueFilter === 'action') ioaValue = true
     if (valueFilter === 'recover') ioaValue = false
@@ -122,6 +132,7 @@ export function SinglePointAlarmsPage(props: Props) {
         deviceIds: deviceIds.length > 0 ? deviceIds : undefined,
         businessTypes: businessType ? [businessType] : undefined,
         pointIds: pointIds.length > 0 ? pointIds : undefined,
+        bindingHashes: bindingHashes.length > 0 ? bindingHashes : undefined,
       },
       startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
       endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
@@ -370,6 +381,15 @@ export function SinglePointAlarmsPage(props: Props) {
                     { label: '是（动作/合）', value: 'action' },
                     { label: '否（复归/分）', value: 'recover' },
                   ]}
+                />
+              </FilterField>
+            </Col>
+            <Col {...FILTER_COL_WIDE}>
+              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                <BindingHashSelect
+                  value={bindingHashes}
+                  onChange={setBindingHashes}
+                  style={{ width: '100%' }}
                 />
               </FilterField>
             </Col>

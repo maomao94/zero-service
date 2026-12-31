@@ -208,6 +208,8 @@ type DevicePointMappingFilter struct {
 	PointIds []string
 	// PointTypes 点位类型多选，空表示不过滤。
 	PointTypes []int
+	// BindingHashes 绑定指纹多选，空表示不过滤。
+	BindingHashes []string
 }
 
 type DevicePointMappingStore struct {
@@ -376,6 +378,9 @@ func applyPointMappingFilter(db *gorm.DB, filter DevicePointMappingFilter) *gorm
 	}
 	if len(filter.PointTypes) > 0 {
 		db = db.Where("point_type IN ?", filter.PointTypes)
+	}
+	if len(filter.BindingHashes) > 0 {
+		db = db.Where("binding_hash IN ?", filter.BindingHashes)
 	}
 	if filter.DeptCode != "" {
 		db = db.Where("dept_code = ?", filter.DeptCode)
