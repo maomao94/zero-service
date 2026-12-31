@@ -1675,6 +1675,49 @@ export function StatsPage(props: Props) {
       />
     ) : null
 
+  // 查询区域统一规范：基础范围（场站/链路/设备/业务类型）→ 点位 ID → Tab 专有筛选 → 绑定指纹 → 时间范围。
+  const pointIdRequired =
+    tab === 'pointConsumption' ||
+    (tab === 'count' && groupCount === 4) ||
+    (tab === 'alarm' && groupAlarm === 4)
+  let pointIdHint = '可选，最多 200 个；与其他筛选条件独立组合'
+  let pointIdPlaceholder = '选择或输入点位 ID'
+  let pointIdTypes: PointType[] | undefined
+  switch (tab) {
+    case 'point':
+      pointIdTypes = [pointTypeStats as PointType]
+      pointIdPlaceholder = '选择或输入该类型点位 ID'
+      break
+    case 'consumption':
+      pointIdTypes = [PointType.COUNTER]
+      pointIdPlaceholder = '选择或输入累计量点位 ID'
+      break
+    case 'pointConsumption':
+      pointIdTypes = [PointType.COUNTER]
+      pointIdHint = '最多 200 个，仅累计量类型'
+      pointIdPlaceholder = '选择或输入累计量点位 ID'
+      break
+    case 'analog':
+      pointIdTypes = [pointTypeAnalog as PointType]
+      pointIdPlaceholder = '选择或输入当前类型点位 ID'
+      break
+    case 'pointAnalog':
+      pointIdTypes = [pointTypeAnalog as PointType]
+      pointIdHint = '可选，最多 200 个；留空则按场站/链路/设备/业务类型范围查询当前模拟量类型'
+      pointIdPlaceholder = '选择或输入当前类型点位 ID（可留空按范围查询）'
+      break
+    case 'count':
+      pointIdTypes = [pointTypeCount as PointType]
+      pointIdHint = groupCount === 4 ? '按点位分组时必填，最多 200 个' : '可选，最多 200 个；与其他筛选条件独立组合'
+      pointIdPlaceholder = groupCount === 4 ? '选择或输入该类型点位 ID' : '选择或输入点位 ID（可选）'
+      break
+    case 'alarm':
+      pointIdTypes = [PointType.SINGLE_POINT]
+      pointIdHint = groupAlarm === 4 ? '按点位分组时必填，最多 200 个' : '可选，最多 200 个；仅单点遥信点位'
+      pointIdPlaceholder = groupAlarm === 4 ? '选择或输入单点告警点位 ID' : '选择或输入点位 ID（可选）'
+      break
+  }
+
   return (
     <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 16 }}>
@@ -1765,10 +1808,18 @@ export function StatsPage(props: Props) {
               </FilterField>
             </Col>
             <Col {...FILTER_COL_WIDE}>
-              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
-                <BindingHashSelect
-                  value={bindingHashes}
-                  onChange={setBindingHashes}
+              <FilterField label="点位 ID" required={pointIdRequired} hint={pointIdHint}>
+                <PointSelect
+                  settings={props.settings}
+                  stationId={props.stationId}
+                  linkIds={props.linkId ? [props.linkId] : []}
+                  deviceIds={deviceIds}
+                  pointTypes={pointIdTypes}
+                  value={pointIds}
+                  onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                  mode="tags"
+                  maxCount={200}
+                  placeholder={pointIdPlaceholder}
                   style={{ width: '100%' }}
                 />
               </FilterField>
@@ -1819,23 +1870,6 @@ export function StatsPage(props: Props) {
                     </FilterField>
                   </Col>
                 )}
-                <Col {...FILTER_COL_WIDE}>
-                  <FilterField label="点位 ID" hint="可选，最多 200 个；与其他筛选条件独立组合">
-                    <PointSelect
-                      settings={props.settings}
-                      stationId={props.stationId}
-                      linkIds={props.linkId ? [props.linkId] : []}
-                      deviceIds={deviceIds}
-                      pointTypes={tab === 'point' ? [pointTypeStats as PointType] : undefined}
-                      value={pointIds}
-                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                      mode="tags"
-                      maxCount={200}
-                      placeholder={tab === 'point' ? '选择或输入该类型点位 ID' : '选择或输入点位 ID'}
-                      style={{ width: '100%' }}
-                    />
-                  </FilterField>
-                </Col>
               </>
             )}
 
@@ -1877,23 +1911,6 @@ export function StatsPage(props: Props) {
                     />
                   </FilterField>
                 </Col>
-                <Col {...FILTER_COL_WIDE}>
-                  <FilterField label="点位 ID" hint="可选，最多 200 个；与其他筛选条件独立组合">
-                    <PointSelect
-                      settings={props.settings}
-                      stationId={props.stationId}
-                      linkIds={props.linkId ? [props.linkId] : []}
-                      deviceIds={deviceIds}
-                      pointTypes={tab === 'consumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
-                      value={pointIds}
-                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                      mode="tags"
-                      maxCount={200}
-                      placeholder={tab === 'consumption' ? '选择或输入累计量点位 ID' : '选择或输入当前类型点位 ID'}
-                      style={{ width: '100%' }}
-                    />
-                  </FilterField>
-                </Col>
               </>
             )}
 
@@ -1922,31 +1939,6 @@ export function StatsPage(props: Props) {
                       value={intervalMode === 'auto' ? autoIntervalPlan.choice?.go : intervalGo}
                       onChange={setIntervalGo}
                       options={STATS_INTERVALS}
-                    />
-                  </FilterField>
-                </Col>
-                <Col {...FILTER_COL_WIDE}>
-                  <FilterField
-                    label="点位 ID"
-                    required={tab === 'pointConsumption'}
-                    hint={
-                      tab === 'pointConsumption'
-                        ? '最多 200 个，仅累计量类型'
-                        : '可选，最多 200 个；留空则按场站/链路/设备/业务类型范围查询当前模拟量类型'
-                    }
-                  >
-                    <PointSelect
-                      settings={props.settings}
-                      stationId={props.stationId}
-                      linkIds={props.linkId ? [props.linkId] : []}
-                      deviceIds={deviceIds}
-                      pointTypes={tab === 'pointConsumption' ? [PointType.COUNTER] : [pointTypeAnalog as PointType]}
-                      value={pointIds}
-                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                      mode="tags"
-                      maxCount={200}
-                      placeholder={tab === 'pointConsumption' ? '选择或输入累计量点位 ID' : '选择或输入当前类型点位 ID（可留空按范围查询）'}
-                      style={{ width: '100%' }}
                     />
                   </FilterField>
                 </Col>
@@ -1982,32 +1974,25 @@ export function StatsPage(props: Props) {
                     />
                   </FilterField>
                 </Col>
-                <Col {...FILTER_COL_WIDE}>
-                  <FilterField
-                    label="点位 ID"
-                    required={groupCount === 4}
-                    hint={groupCount === 4 ? '按点位分组时必填，最多 200 个' : '可选，最多 200 个；与其他筛选条件独立组合'}
-                  >
-                    <PointSelect
-                      settings={props.settings}
-                      stationId={props.stationId}
-                      linkIds={props.linkId ? [props.linkId] : []}
-                      deviceIds={deviceIds}
-                      pointTypes={[pointTypeCount as PointType]}
-                      value={pointIds}
-                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                      mode="tags"
-                      maxCount={200}
-                      placeholder={groupCount === 4 ? '选择或输入该类型点位 ID' : '选择或输入点位 ID（可选）'}
-                      style={{ width: '100%' }}
-                    />
-                  </FilterField>
-                </Col>
               </>
             )}
 
             {tab === 'alarm' && (
               <>
+                <Col {...FILTER_COL}>
+                  <FilterField label="告警值">
+                    <Select
+                      value={alarmValueFilter}
+                      onChange={setAlarmValueFilter}
+                      style={{ width: '100%' }}
+                      options={[
+                        { label: '全部', value: 'all' },
+                        { label: '是（动作/合）', value: 'action' },
+                        { label: '否（复归/分）', value: 'recover' },
+                      ]}
+                    />
+                  </FilterField>
+                </Col>
                 <Col {...FILTER_COL}>
                   <FilterField label="分组维度">
                     <Select value={groupAlarm} onChange={setGroupAlarm} options={GROUP_COUNT} style={{ width: '100%' }} />
@@ -2023,43 +2008,18 @@ export function StatsPage(props: Props) {
                     />
                   </FilterField>
                 </Col>
-                <Col {...FILTER_COL}>
-                  <FilterField label="告警值">
-                    <Select
-                      value={alarmValueFilter}
-                      onChange={setAlarmValueFilter}
-                      style={{ width: '100%' }}
-                      options={[
-                        { label: '全部（动作+复归）', value: 'all' },
-                        { label: '动作/合（1）', value: 'action' },
-                        { label: '复归/分（0）', value: 'recover' },
-                      ]}
-                    />
-                  </FilterField>
-                </Col>
-                <Col {...FILTER_COL_WIDE}>
-                  <FilterField
-                    label="点位 ID"
-                    required={groupAlarm === 4}
-                    hint={groupAlarm === 4 ? '按点位分组时必填，最多 200 个' : '可选，最多 200 个；仅单点遥信点位'}
-                  >
-                    <PointSelect
-                      settings={props.settings}
-                      stationId={props.stationId}
-                      linkIds={props.linkId ? [props.linkId] : []}
-                      deviceIds={deviceIds}
-                      pointTypes={[PointType.SINGLE_POINT]}
-                      value={pointIds}
-                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
-                      mode="tags"
-                      maxCount={200}
-                      placeholder={groupAlarm === 4 ? '选择或输入单点告警点位 ID' : '选择或输入点位 ID（可选）'}
-                      style={{ width: '100%' }}
-                    />
-                  </FilterField>
-                </Col>
               </>
             )}
+
+            <Col {...FILTER_COL_WIDE}>
+              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                <BindingHashSelect
+                  value={bindingHashes}
+                  onChange={setBindingHashes}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
 
             <Col {...FILTER_COL_FULL}>
               <TimeRangePicker
