@@ -371,6 +371,8 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 }
 
 // applyTimeRange 把时间范围追加到 goqu 数据集，零值表示不限。
+// 这里按传入时间精确比较（含微秒），用于已解析的请求边界与分页游标边界；
+// 请求 endTime 的整秒闭区间语义由 parseEndTimeParam 统一归一化。
 func applyTimeRange(ds *goqu.SelectDataset, start, end time.Time) *goqu.SelectDataset {
 	if !start.IsZero() {
 		ds = ds.Where(goqu.C("ts").Gte(formatMicroTime(start)))
@@ -398,6 +400,29 @@ func parseTimeParam(name, value string) (time.Time, error) {
 		return time.Time{}, paramInvalid("%s 格式应为 yyyy-MM-dd HH:mm:ss", name)
 	}
 	return parsed, nil
+}
+
+// parseStartTimeParam 解析请求起点时间，按整秒下界从该秒 .000000 起（含）。
+// 与 parseEndTimeParam 配对使用，明确区分起点/终点语义；空字符串仍返回零值表示不限。
+func parseStartTimeParam(name, value string) (time.Time, error) {
+	parsed, err := parseTimeParam(name, value)
+	if err != nil || parsed.IsZero() {
+		return parsed, err
+	}
+	return parsed.Truncate(time.Second), nil
+}
+
+// parseEndTimeParam 解析请求终点时间，保留“按整秒闭区间包含”的语义。
+//
+// 请求时间只有秒精度（yyyy-MM-dd HH:mm:ss），而时序库记录为微秒精度；
+// endTime=23:59:59 必须包含该秒内 23:59:59.000001~23:59:59.999999 的记录，
+// 因此这里把终点扩展到该秒最后一微秒。空字符串仍返回零值表示不限。
+func parseEndTimeParam(name, value string) (time.Time, error) {
+	parsed, err := parseTimeParam(name, value)
+	if err != nil || parsed.IsZero() {
+		return parsed, err
+	}
+	return parsed.Add(time.Second - time.Microsecond), nil
 }
 
 // parseDurationParam 解析请求时长参数，空字符串使用默认值。

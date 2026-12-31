@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Button, Card, Col, Row, Select, Space, Table, Tag, message } from 'antd'
-import { AlertOutlined } from '@ant-design/icons'
+import { Button, Card, Col, Modal, Row, Select, Space, Table, Tag, Tooltip, message } from 'antd'
+import { AlertOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { SinglePointAlarmEvent } from '../types'
-import { PointType, qualityLabel } from '../types'
+import { PointType } from '../types'
 import {
   StationSelect,
   LinkSelect,
@@ -15,6 +15,8 @@ import {
   PointSelect,
   EllipsisText,
   PointIdentity,
+  ColumnTitle,
+  ResizableTitle,
   TimeRangePicker,
   CursorPagination,
   FilterField,
@@ -27,7 +29,10 @@ import {
 } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
-import { displayUnassigned } from '../lib/format'
+import { useCotDict } from '../hooks/useCotDict'
+import { useResizableColumns } from '../hooks/useResizableColumns'
+import { copyText } from '../lib/clipboard'
+import { displayUnassigned, formatDetailForDisplay } from '../lib/format'
 
 interface Props {
   settings: Settings
@@ -52,20 +57,9 @@ interface SinglePointAlarmQuerySnapshot {
 
 const DEFAULT_PAGE_SIZE = 100
 const MAX_POINT_IDS = 200
+const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 
-const COT_LABELS: Record<number, string> = {
-  1: '周期/循环',
-  2: '背景扫描',
-  3: '突发/自发',
-  4: '初始化',
-  5: '请求/被请求',
-  6: '激活',
-  7: '激活确认',
-  8: '停止激活',
-  9: '停止激活确认',
-  10: '激活终止',
-  20: '响应站召唤',
-}
+const boolLabel = (value?: boolean) => (value ? '是' : '否')
 
 export function SinglePointAlarmsPage(props: Props) {
   const [stationId, setStationId] = useState('')
@@ -79,7 +73,10 @@ export function SinglePointAlarmsPage(props: Props) {
   const [desc, setDesc] = useState(true)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [valueFilter, setValueFilter] = useState<'all' | 'action' | 'recover'>('all')
+  const [selected, setSelected] = useState<SinglePointAlarmEvent | null>(null)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
+  const { cotLabel } = useCotDict(props.settings, props.onError)
+  const { withResizableColumns } = useResizableColumns()
 
   const pagers = useCursorQueries<SinglePointAlarmEvent, SinglePointAlarmQuerySnapshot>({
     queryKey: (params, pageToken, requestId) => [
@@ -249,35 +246,97 @@ export function SinglePointAlarmsPage(props: Props) {
       align: 'right',
     },
     {
-      title: '品质描述字',
+      title: <ColumnTitle label="品质字" field="qds" />,
       dataIndex: 'qds',
       key: 'qds',
-      width: 140,
-      render: (value: number | undefined, record?: SinglePointAlarmEvent) => {
-        if (value === undefined || value === null) return '-'
-        const label = qualityLabel(
-          value,
-          Boolean(record?.ov),
-          Boolean(record?.bl),
-          Boolean(record?.sb),
-          Boolean(record?.nt),
-          Boolean(record?.iv),
-        )
-        return <span title={record?.qdsDesc || `QDS=${value}`}>{label}</span>
-      },
+      width: 100,
+      align: 'right',
+      render: (value?: number) => (value === undefined || value === null ? '-' : value),
     },
     {
-      title: '传送原因',
+      title: <ColumnTitle label="品质描述" field="qdsDesc" />,
+      dataIndex: 'qdsDesc',
+      key: 'qdsDesc',
+      width: 200,
+      render: (value?: string) => (value ? <EllipsisText text={value} label="品质描述" /> : '-'),
+    },
+    {
+      title: <ColumnTitle label="溢出" field="ov" />,
+      dataIndex: 'ov',
+      key: 'ov',
+      width: 90,
+      render: (value?: boolean) => boolLabel(value),
+    },
+    {
+      title: <ColumnTitle label="闭锁" field="bl" />,
+      dataIndex: 'bl',
+      key: 'bl',
+      width: 90,
+      render: (value?: boolean) => boolLabel(value),
+    },
+    {
+      title: <ColumnTitle label="取代" field="sb" />,
+      dataIndex: 'sb',
+      key: 'sb',
+      width: 90,
+      render: (value?: boolean) => boolLabel(value),
+    },
+    {
+      title: <ColumnTitle label="非当前值" field="nt" />,
+      dataIndex: 'nt',
+      key: 'nt',
+      width: 100,
+      render: (value?: boolean) => boolLabel(value),
+    },
+    {
+      title: <ColumnTitle label="无效" field="iv" />,
+      dataIndex: 'iv',
+      key: 'iv',
+      width: 90,
+      render: (value?: boolean) => boolLabel(value),
+    },
+    {
+      title: <ColumnTitle label="传送原因" field="cot" />,
       dataIndex: 'cot',
       key: 'cot',
       width: 160,
       render: (value?: number) => {
-        const code = Number(value) || 0
-        const label = COT_LABELS[code]
-        return label ? `${code}（${label}）` : String(code)
+        if (value === undefined || value === null) return '-'
+        return `${value} ${cotLabel(value)}`
       },
     },
+    {
+      title: '操作',
+      key: 'action',
+      width: 96,
+      fixed: 'right',
+      render: (_, record) => (
+        <Space size={4}>
+          <Tooltip title="查看详情">
+            <Button
+              type="text"
+              aria-label="详情"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => setSelected(record)}
+            />
+          </Tooltip>
+          <Tooltip title="复制 bodyRaw">
+            <Button
+              type="text"
+              aria-label="复制 bodyRaw"
+              size="small"
+              icon={<CopyOutlined />}
+              disabled={!record.bodyRaw}
+              onClick={() => void copyText(record.bodyRaw, 'bodyRaw')}
+            />
+          </Tooltip>
+        </Space>
+      ),
+    },
   ]
+
+  const { columns: resizableColumns, totalWidth } = withResizableColumns(columns)
 
   return (
     <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
@@ -428,16 +487,56 @@ export function SinglePointAlarmsPage(props: Props) {
 
       <Card>
         <Table
-          columns={columns}
+          className="fixed-left-table"
+          components={TABLE_COMPONENTS}
+          columns={resizableColumns}
           dataSource={pager.items}
           rowKey={(record, index) => `${record.pointId}-${record.ts}-${index}`}
           loading={pager.loading}
           pagination={false}
           locale={{ emptyText: '选择时间范围后点击「查询」' }}
-          scroll={{ x: 2300 }}
+          scroll={{ x: totalWidth }}
           size="small"
         />
       </Card>
+
+      {/* 详情弹窗 */}
+      <Modal
+        title="记录详情"
+        open={!!selected}
+        onCancel={() => setSelected(null)}
+        footer={null}
+        width={900}
+      >
+        {selected && (
+          <div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <h4 style={{ margin: 0 }}>记录内容</h4>
+              <Space size={8}>
+                <Button
+                  size="small"
+                  icon={<CopyOutlined />}
+                  disabled={!selected.bodyRaw}
+                  onClick={() => void copyText(selected.bodyRaw, 'bodyRaw')}
+                >
+                  复制 bodyRaw
+                </Button>
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<CopyOutlined />}
+                  onClick={() => void copyText(JSON.stringify(formatDetailForDisplay(selected), null, 2), '记录详情 JSON')}
+                >
+                  复制 JSON
+                </Button>
+              </Space>
+            </div>
+            <pre style={{ background: 'var(--bg-hover)', padding: '16px', borderRadius: '4px', overflow: 'auto', maxHeight: '600px', margin: 0 }}>
+              {JSON.stringify(formatDetailForDisplay(selected), null, 2)}
+            </pre>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

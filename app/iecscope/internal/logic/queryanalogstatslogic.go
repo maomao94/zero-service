@@ -46,11 +46,11 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	if err != nil {
 		return nil, err
 	}
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}

@@ -74,7 +74,7 @@ message QueryAnalogStatsReq {
 
 - 格式：`yyyy-MM-dd HH:mm:ss`，时区固定 Asia/Shanghai；
 - **必填**，不能为空；任一为空返回参数错误；
-- 统计窗口是 `[start_time, end_time]`。
+- 统计窗口是 `[start_time, end_time]`；请求时间按整秒闭区间解释，`end_time=23:59:59` 等价包含该秒 `.000000~.999999` 全部微秒记录。
 
 ### 3.3 interval
 

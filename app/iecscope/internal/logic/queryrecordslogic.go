@@ -76,11 +76,11 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 		return nil, paramMissing("未指定 pointIds 时必须指定 startTime 和 endTime")
 	}
 
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}

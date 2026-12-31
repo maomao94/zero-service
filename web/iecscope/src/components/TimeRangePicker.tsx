@@ -10,7 +10,8 @@ import { RangePresets, matchCalendarPresetKey } from './RangePresets'
 
 const { RangePicker } = DatePicker
 
-// 与后端 parseTimeParam 约定一致：统一 yyyy-MM-dd HH:mm:ss。
+// 与后端 parseTimeParam / parseEndTimeParam 约定一致：统一 yyyy-MM-dd HH:mm:ss；
+// endTime 按整秒闭区间由后端扩展到该秒 .999999，前端展示保持秒级。
 export const REQUEST_TIME_FORMAT = 'YYYY-MM-DD HH:mm:ss'
 
 export interface TimeRangePickerProps {

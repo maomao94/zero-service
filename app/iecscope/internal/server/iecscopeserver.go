@@ -131,6 +131,12 @@ func (s *IecScopeServer) QuerySinglePointAlarmEvents(ctx context.Context, in *ie
 	return l.QuerySinglePointAlarmEvents(in)
 }
 
+// 单点告警计数统计：按时间粒度与分组维度统计告警事件超表 iec_alarm_event_single_point
+func (s *IecScopeServer) QuerySinglePointAlarmCountStats(ctx context.Context, in *iecscope.QuerySinglePointAlarmCountStatsReq) (*iecscope.QuerySinglePointAlarmCountStatsRes, error) {
+	l := logic.NewQuerySinglePointAlarmCountStatsLogic(ctx, s.svcCtx)
+	return l.QuerySinglePointAlarmCountStats(in)
+}
+
 // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 func (s *IecScopeServer) QueryTypeStats(ctx context.Context, in *iecscope.QueryTypeStatsReq) (*iecscope.QueryTypeStatsRes, error) {
 	l := logic.NewQueryTypeStatsLogic(ctx, s.svcCtx)

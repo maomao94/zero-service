@@ -53,7 +53,7 @@ const PAGE_TOKEN_FIELDS: MethodField[] = [
 
 const WINDOW_FIELDS: MethodField[] = [
   field('startTime', 'string', '统计窗口起点，yyyy-MM-dd HH:mm:ss；是否必填随接口而定', true),
-  field('endTime', 'string', '统计窗口终点，yyyy-MM-dd HH:mm:ss；是否必填随接口而定', true),
+  field('endTime', 'string', '统计窗口终点，yyyy-MM-dd HH:mm:ss；按整秒闭区间包含该秒内全部微秒记录；是否必填随接口而定', true),
   field('interval', 'string', '统计粒度，Go duration 文本，最小 1m；整天窗口按本地零点对齐'),
 ]
 
@@ -361,6 +361,33 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('samples[].count', 'int64', '记录条数'),
     ],
     ['groupBy=POINT 时 scope.pointIds 必填且最多 200 个。'],
+  ),
+  method(
+    'iecscope-data',
+    'QuerySinglePointAlarmCountStats',
+    '单点告警计数统计',
+    '直接查询告警事件超表，按时间粒度统计窗口内单点告警事件条数，支持按场站/链路/设备/点位分组。',
+    {
+      scope: { stationId: '330KV' },
+      startTime: '2026-01-01 00:00:00',
+      endTime: '2026-12-31 23:59:59',
+      granularity: 3,
+      groupBy: 1,
+    },
+    [
+      ...SCOPE_FIELDS,
+      field('startTime', 'string', '统计窗口起点，yyyy-MM-dd HH:mm:ss', true),
+      field('endTime', 'string', '统计窗口终点，yyyy-MM-dd HH:mm:ss', true),
+      field('granularity', 'int32', '时间粒度编号：1 小时、2 天、3 月、4 年，按 Asia/Shanghai 对齐', true),
+      field('groupBy', 'int32', GROUP_BY_NOTE),
+      field('ioaValue', 'bool', '告警值筛选：不传=全部，true=动作/合（1），false=复归/分（0）'),
+    ],
+    [
+      field('samples', 'CountSample[]', '告警事件计数时间桶，无数据桶 count=0，按时间升序'),
+      field('samples[].bucket', 'string', '时间桶标签'),
+      field('samples[].count', 'int64', '告警事件条数'),
+    ],
+    ['固定查询告警事件超表 iec_alarm_event_single_point（cot=3 且业务类型 alarm）；groupBy=POINT 时 scope.pointIds 必填且最多 200 个。'],
   ),
 
   // ---------------- 统计 ----------------

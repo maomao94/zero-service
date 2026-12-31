@@ -52,7 +52,7 @@ interface Props {
   onError: (message: string) => void
 }
 
-type TabKey = 'type' | 'point' | 'consumption' | 'pointConsumption' | 'analog' | 'pointAnalog' | 'count'
+type TabKey = 'type' | 'point' | 'consumption' | 'pointConsumption' | 'analog' | 'pointAnalog' | 'count' | 'alarm'
 type EnergyTabKey = 'consumption' | 'pointConsumption' | 'analog' | 'pointAnalog'
 
 interface TablePagingState {
@@ -72,6 +72,7 @@ const TABS: Array<{ label: string; value: TabKey }> = [
   { label: '模拟量（聚合）', value: 'analog' },
   { label: '模拟量（点位级）', value: 'pointAnalog' },
   { label: '计数统计', value: 'count' },
+  { label: '告警统计', value: 'alarm' },
 ]
 
 // 聚合维度枚举值与 proto EnergyGroup 对齐。
@@ -734,6 +735,9 @@ export function StatsPage(props: Props) {
   const [groupCount, setGroupCount] = useState(1)
   // 结果展示只使用最近一次后端查询实际请求的分组维度，修改下拉条件不会在前端重聚合旧结果。
   const [appliedGroupCount, setAppliedGroupCount] = useState(1)
+  const [groupAlarm, setGroupAlarm] = useState(1)
+  const [appliedGroupAlarm, setAppliedGroupAlarm] = useState(1)
+  const [alarmValueFilter, setAlarmValueFilter] = useState<'all' | 'action' | 'recover'>('all')
 
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessTypes, setBusinessTypes] = useState<string[]>([])
@@ -748,6 +752,7 @@ export function StatsPage(props: Props) {
   const [analog, setAnalog] = useState<AnalogSample[]>([])
   const [analogPoint, setAnalogPoint] = useState<AnalogSample[]>([])
   const [countStats, setCountStats] = useState<CountSample[]>([])
+  const [alarmCountStats, setAlarmCountStats] = useState<CountSample[]>([])
 
   const [loadingKey, setLoadingKey] = useState('')
   const [loadedInfo, setLoadedInfo] = useState<Partial<Record<TabKey, LoadedInfo>>>({})
@@ -841,7 +846,7 @@ export function StatsPage(props: Props) {
 
   const spanMs = Math.max(0, endTime.diff(startTime))
   const requiresInterval = tab === 'consumption' || tab === 'pointConsumption' || tab === 'analog' || tab === 'pointAnalog'
-  const requiresGranularity = tab === 'count'
+  const requiresGranularity = tab === 'count' || tab === 'alarm'
 
   const autoIntervalPlan = useMemo(() => planStatsInterval(spanMs), [spanMs])
   const manualIntervalPlan = useMemo(
@@ -1208,6 +1213,61 @@ export function StatsPage(props: Props) {
     }
   }
 
+  // ---------- 告警统计（单点告警事件超表计数，不分页） ----------
+  async function queryAlarmCountStats() {
+    if (!checkRange()) return
+    if (groupAlarm === 4 && !checkPointIds(true)) return
+    if (!granularityPlan.ok) {
+      message.error(granularityPlan.reason ?? '时间粒度不满足接口限制')
+      return
+    }
+    const effectiveGranularity = granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity
+    const scope: Record<string, unknown> = {}
+    if (props.stationId) scope.stationId = props.stationId
+    if (props.linkId) scope.linkIds = [props.linkId]
+    if (deviceIds.length > 0) scope.deviceIds = deviceIds
+    if (bindingHashes.length > 0) scope.bindingHashes = bindingHashes
+    if (pointIds.length > 0) scope.pointIds = pointIds
+    const ioaValue = alarmValueFilter === 'all' ? undefined : alarmValueFilter === 'action'
+
+    const runId = ++requestSeq.current
+    requestAbort.current?.abort()
+    const controller = new AbortController()
+    requestAbort.current = controller
+    setLoadingKey('alarm')
+    setAlarmCountStats([])
+    clearLoaded('alarm')
+    try {
+      const res = await invoke<{ samples: CountSample[] }>(
+        props.settings,
+        'iecscope.querySinglePointAlarmCountStats',
+        {
+          scope,
+          ...timeParams(),
+          granularity: effectiveGranularity,
+          groupBy: groupAlarm,
+          ioaValue,
+        },
+        { signal: controller.signal },
+      )
+      if (runId !== requestSeq.current) return
+      const samples = res.samples ?? []
+      setAlarmCountStats(samples)
+      setAppliedGroupAlarm(groupAlarm)
+      markLoaded('alarm', true, 1, samples.length)
+      message.success(`统计完成，共 ${samples.length} 条记录`)
+      props.onError('')
+    } catch (error) {
+      if (runId !== requestSeq.current) return
+      showError(error)
+    } finally {
+      if (runId === requestSeq.current) {
+        requestAbort.current = null
+        setLoadingKey('')
+      }
+    }
+  }
+
   function runActive() {
     if (!checkBindingHashes()) return
     switch (tab) {
@@ -1231,6 +1291,9 @@ export function StatsPage(props: Props) {
         break
       case 'count':
         void queryCountStats()
+        break
+      case 'alarm':
+        void queryAlarmCountStats()
         break
     }
   }
@@ -1312,10 +1375,26 @@ export function StatsPage(props: Props) {
     return { buckets: buckets.size, groups: groups.size, total }
   }, [countStats, appliedGroupCount])
 
+  const alarmSummary = useMemo(() => {
+    const buckets = new Set<string>()
+    const groups = new Set<string>()
+    let total = 0
+    for (const row of alarmCountStats) {
+      buckets.add(row.bucket)
+      groups.add(groupKeyOf(row, appliedGroupAlarm))
+      total += num(row.count)
+    }
+    return { buckets: buckets.size, groups: groups.size, total }
+  }, [alarmCountStats, appliedGroupAlarm])
+
   // 计数统计表格默认时间倒序展示，最新时间桶在最上方；图表绘制时内部仍按时间升序。
   const countTableRows = useMemo(
     () => [...countStats].sort((a, b) => b.ts.localeCompare(a.ts)),
     [countStats],
+  )
+  const alarmTableRows = useMemo(
+    () => [...alarmCountStats].sort((a, b) => b.ts.localeCompare(a.ts)),
+    [alarmCountStats],
   )
 
   // ---------- 图表 ----------
@@ -1337,10 +1416,11 @@ export function StatsPage(props: Props) {
         return analogPoint.length > 0 ? buildAnalogChart(analogPoint, 4, chartTheme) : null
       case 'count':
         return countStats.length > 0 ? buildCountChart(countStats, appliedGroupCount, chartTheme) : null
+      case 'alarm':
       default:
-        return null
+        return alarmCountStats.length > 0 ? buildCountChart(alarmCountStats, appliedGroupAlarm, chartTheme) : null
     }
-  }, [tab, typeStats, consumption, consumptionPoint, analog, analogPoint, countStats, appliedGroupConsumption, appliedGroupAnalog, appliedGroupCount, pointStats, chartTheme])
+  }, [tab, typeStats, consumption, consumptionPoint, analog, analogPoint, countStats, alarmCountStats, appliedGroupConsumption, appliedGroupAnalog, appliedGroupCount, appliedGroupAlarm, pointStats, chartTheme])
 
   // 图表分组数（超过 12 时按累计值只展示前 12 个）。
   const chartGroupCount = useMemo(() => {
@@ -1357,10 +1437,12 @@ export function StatsPage(props: Props) {
         return new Set(analogPoint.map((row) => groupKeyOf(row, 4))).size
       case 'count':
         return countSummary.groups
+      case 'alarm':
+        return alarmSummary.groups
       default:
         return 0
     }
-  }, [tab, pointStats, consumption, consumptionPoint, analog, analogPoint, appliedGroupConsumption, appliedGroupAnalog, countSummary.groups])
+  }, [tab, pointStats, consumption, consumptionPoint, analog, analogPoint, appliedGroupConsumption, appliedGroupAnalog, countSummary.groups, alarmSummary.groups])
 
   // ---------- 表格列 ----------
   const typeColumns: ColumnsType<TypeStat> = [
@@ -1441,6 +1523,7 @@ export function StatsPage(props: Props) {
     { title: '点位数', dataIndex: 'pointCount', width: 100, align: 'right', render: fmtInt },
   ]
 
+  const countGroupForColumns = tab === 'alarm' ? appliedGroupAlarm : appliedGroupCount
   const countColumns: ColumnsType<CountSample> = (() => {
     const columns: ColumnsType<CountSample> = [
       { title: '时间桶', dataIndex: 'bucket', width: 170 },
@@ -1463,11 +1546,11 @@ export function StatsPage(props: Props) {
     }
     const pointIdColumn = { title: '点位 ID', dataIndex: 'pointId', width: 240, render: (value: string) => (value ? <code style={{ fontSize: 12 }}>{value}</code> : '-') }
     const pointNameColumn = { title: '点位名称', dataIndex: 'pointName', width: 260, render: (value: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '') }
-    if (appliedGroupCount === 2) columns.push(stationColumn)
-    else if (appliedGroupCount === 3) columns.push(stationColumn, linkColumn)
-    else if (appliedGroupCount === 4) columns.push(stationColumn, linkColumn, deviceIdColumn, deviceNameColumn, pointIdColumn, pointNameColumn)
-    else if (appliedGroupCount === 5) columns.push(stationColumn, deviceColumn)
-    columns.push({ title: '记录条数', dataIndex: 'count', width: 120, align: 'right', render: fmtInt })
+    if (countGroupForColumns === 2) columns.push(stationColumn)
+    else if (countGroupForColumns === 3) columns.push(stationColumn, linkColumn)
+    else if (countGroupForColumns === 4) columns.push(stationColumn, linkColumn, deviceIdColumn, deviceNameColumn, pointIdColumn, pointNameColumn)
+    else if (countGroupForColumns === 5) columns.push(stationColumn, deviceColumn)
+    columns.push({ title: tab === 'alarm' ? '告警事件数' : '记录条数', dataIndex: 'count', width: 120, align: 'right', render: fmtInt })
     return columns
   })()
 
@@ -1496,6 +1579,9 @@ export function StatsPage(props: Props) {
       case 'count':
         downloadCsv(`count-stats-${stamp}.csv`, ['时间桶', '时间戳', '场站', '链路', '设备', '点位ID', '记录条数'], countTableRows.map((row) => [row.bucket, row.ts, row.stationId, row.linkId, deviceLabel(row), row.pointId, num(row.count)]))
         break
+      case 'alarm':
+        downloadCsv(`alarm-count-stats-${stamp}.csv`, ['时间桶', '时间戳', '场站', '链路', '设备', '点位ID', '告警事件数'], alarmTableRows.map((row) => [row.bucket, row.ts, row.stationId, row.linkId, deviceLabel(row), row.pointId, num(row.count)]))
+        break
     }
   }
 
@@ -1512,7 +1598,9 @@ export function StatsPage(props: Props) {
               ? analog.length
               : tab === 'pointAnalog'
                 ? analogPoint.length
-                : countStats.length
+                : tab === 'alarm'
+                  ? alarmCountStats.length
+                  : countStats.length
 
   const activeInfo = loadedInfo[tab]
   const activeIncomplete = !!activeInfo && !activeInfo.complete
@@ -1567,16 +1655,24 @@ export function StatsPage(props: Props) {
       <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('analog', analog)} rowKey={(row, index) => `${row.ts}-${row.stationId}-${row.linkId}-${row.deviceId}-${index}`} loading={loadingKey === 'analog'} pagination={false} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
     ) : tab === 'pointAnalog' ? (
       <ResizableTable columns={analogColumns} dataSource={sliceEnergyRows('pointAnalog', analogPoint)} rowKey={(row, index) => `${row.ts}-${row.pointId}-${index}`} loading={loadingKey === 'pointAnalog'} pagination={false} locale={{ emptyText: '选择点位后点击「开始统计」' }} scroll={{ x: 1700 }} />
-    ) : (
-      <ResizableTable columns={countColumns} dataSource={countTableRows} rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`} loading={loadingKey === 'count'} pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }} locale={{ emptyText: '选择条件后点击「开始统计」' }} scroll={{ x: 1700 }} />
-    )
+    ) : tab === 'count' || tab === 'alarm' ? (
+      <ResizableTable
+        columns={countColumns}
+        dataSource={tab === 'alarm' ? alarmTableRows : countTableRows}
+        rowKey={(row, index) => `${row.bucket}-${row.stationId}-${row.linkId}-${row.deviceId}-${row.pointId}-${index}`}
+        loading={loadingKey === tab}
+        pagination={{ defaultPageSize: 50, showSizeChanger: true, showTotal: (total) => `共 ${total} 行` }}
+        locale={{ emptyText: '选择条件后点击「开始统计」' }}
+        scroll={{ x: 1700 }}
+      />
+    ) : null
 
   return (
     <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 16 }}>
         <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>统计分析</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          按类型、点位、累计量、模拟量与记录数多维统计；窗口自动适配后端上限，累计量/模拟量分页渐进渲染，表格按页查看。
+          按类型、点位、累计量、模拟量、记录数与告警事件多维统计；窗口自动适配后端上限，累计量/模拟量分页渐进渲染，表格按页查看。
         </p>
       </div>
 
@@ -1902,6 +1998,61 @@ export function StatsPage(props: Props) {
               </>
             )}
 
+            {tab === 'alarm' && (
+              <>
+                <Col {...FILTER_COL}>
+                  <FilterField label="分组维度">
+                    <Select value={groupAlarm} onChange={setGroupAlarm} options={GROUP_COUNT} style={{ width: '100%' }} />
+                  </FilterField>
+                </Col>
+                <Col {...FILTER_COL}>
+                  <FilterField label="时间粒度" hint="按小时/天/月/年汇总告警事件数">
+                    <GranularityControl
+                      mode={granularityMode}
+                      onModeChange={setGranularityMode}
+                      value={granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity}
+                      onChange={setGranularity}
+                    />
+                  </FilterField>
+                </Col>
+                <Col {...FILTER_COL}>
+                  <FilterField label="告警值">
+                    <Select
+                      value={alarmValueFilter}
+                      onChange={setAlarmValueFilter}
+                      style={{ width: '100%' }}
+                      options={[
+                        { label: '全部（动作+复归）', value: 'all' },
+                        { label: '动作/合（1）', value: 'action' },
+                        { label: '复归/分（0）', value: 'recover' },
+                      ]}
+                    />
+                  </FilterField>
+                </Col>
+                <Col {...FILTER_COL_WIDE}>
+                  <FilterField
+                    label="点位 ID"
+                    required={groupAlarm === 4}
+                    hint={groupAlarm === 4 ? '按点位分组时必填，最多 200 个' : '可选，最多 200 个；仅单点遥信点位'}
+                  >
+                    <PointSelect
+                      settings={props.settings}
+                      stationId={props.stationId}
+                      linkIds={props.linkId ? [props.linkId] : []}
+                      deviceIds={deviceIds}
+                      pointTypes={[PointType.SINGLE_POINT]}
+                      value={pointIds}
+                      onChange={(value) => setPointIds(Array.isArray(value) ? value : value ? [value] : [])}
+                      mode="tags"
+                      maxCount={200}
+                      placeholder={groupAlarm === 4 ? '选择或输入单点告警点位 ID' : '选择或输入点位 ID（可选）'}
+                      style={{ width: '100%' }}
+                    />
+                  </FilterField>
+                </Col>
+              </>
+            )}
+
             <Col {...FILTER_COL_FULL}>
               <TimeRangePicker
                 start={startTime}
@@ -1932,7 +2083,9 @@ export function StatsPage(props: Props) {
               description={
                 requiresInterval
                   ? '累计量/模拟量统计接口：窗口最小 1 分钟（档位与曲线降采样一致，支持天级窗口）；前端分页拉取完整结果，图表最多展示 12 个分组，表格按页查看。'
-                  : '计数统计接口：按小时/天/月/年粒度返回完整时间桶；图表最多展示 12 个分组，表格按页查看。'
+                  : tab === 'alarm'
+                    ? '单点告警统计接口：直接查询告警事件超表，按小时/天/月/年粒度返回完整时间桶（无数据桶为 0）；图表最多展示 12 个分组，表格按页查看。'
+                    : '计数统计接口：按小时/天/月/年粒度返回完整时间桶；图表最多展示 12 个分组，表格按页查看。'
               }
             />
           )}
@@ -2035,16 +2188,16 @@ export function StatsPage(props: Props) {
                   </Col>
                 </>
               )}
-              {tab === 'count' && (
+              {(tab === 'count' || tab === 'alarm') && (
                 <>
                   <Col xs={12} md={8}>
-                    <Statistic title="记录条数合计" value={countSummary.total} />
+                    <Statistic title={tab === 'alarm' ? '告警事件数合计' : '记录条数合计'} value={tab === 'alarm' ? alarmSummary.total : countSummary.total} />
                   </Col>
                   <Col xs={12} md={8}>
-                    <Statistic title="时间桶数量" value={countSummary.buckets} />
+                    <Statistic title="时间桶数量" value={tab === 'alarm' ? alarmSummary.buckets : countSummary.buckets} />
                   </Col>
                   <Col xs={12} md={8}>
-                    <Statistic title="分组数量" value={countSummary.groups} />
+                    <Statistic title="分组数量" value={tab === 'alarm' ? alarmSummary.groups : countSummary.groups} />
                   </Col>
                 </>
               )}

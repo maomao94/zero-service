@@ -44,11 +44,11 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 	if err != nil {
 		return nil, err
 	}
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}
@@ -185,6 +185,7 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 			Iv:                  valueBool(row.Iv),
 			QdsDesc:             derived.qdsDesc,
 			Cot:                 int32(valueInt64(row.Cot)),
+			BodyRaw:             valueString(row.BodyRaw),
 		})
 	}
 	nextPageToken := ""

@@ -17,6 +17,8 @@ option java_outer_classname = "IecScopeProto";
 //
 // 时间约定（统一使用 Asia/Shanghai 时区）：
 //   - 请求时间：yyyy-MM-dd HH:mm:ss，空字符串表示不限；
+//   - 请求时间按整秒闭区间解释：start_time 从该秒 .000000 起（含），
+//     end_time 覆盖到该秒 .999999（含该秒内全部微秒记录），服务端统一按此归一化；
 //   - 数据点时间 ts：yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；
 //   - 统计与展示时间 first_ts / last_ts：yyyy-MM-dd HH:mm:ss；
 //   - 时长（active_window、downsample.interval、energy.interval）：
@@ -61,6 +63,9 @@ service IecScope {
   // 流内固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
   // 按 (ts, binding_hash) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
   rpc QuerySinglePointAlarmEvents(QuerySinglePointAlarmEventsReq) returns (QuerySinglePointAlarmEventsRes);
+  // 单点告警计数统计：按时间粒度与分组维度统计告警事件超表 iec_alarm_event_single_point
+  // 内的告警事件条数（按年/月/日/时补零铺满时间桶），支持场站/链路/设备/点位分组与 scope 过滤。
+  rpc QuerySinglePointAlarmCountStats(QuerySinglePointAlarmCountStatsReq) returns (QuerySinglePointAlarmCountStatsRes);
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
   // 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryTypeStats(QueryTypeStatsReq) returns (QueryTypeStatsRes);
@@ -1227,6 +1232,8 @@ message SinglePointAlarmEvent {
   string relation_binding_hash = 23 [json_name = "relationBindingHash"];
   // 时序库告警事件所属绑定指纹，来自 tag_binding_hash；与关系库指纹不同表示历史版本。
   string tsdb_binding_hash = 24 [json_name = "tsdbBindingHash"];
+  // 完整协议 body JSON（采集侧原始报文，含派生字段），来自时序库 body_raw 列。
+  string body_raw = 25 [json_name = "bodyRaw"];
 }
 
 // QuerySinglePointAlarmEventsRes 单点告警事件查询响应。
@@ -1235,6 +1242,32 @@ message QuerySinglePointAlarmEventsRes {
   repeated SinglePointAlarmEvent events = 1 [json_name = "events"];
   // 下一页游标，为空表示没有更多。
   string next_page_token = 2 [json_name = "nextPageToken"];
+}
+
+// QuerySinglePointAlarmCountStatsReq 单点告警计数统计请求。
+//
+// 直接查询告警事件超表 iec_alarm_event_single_point（流内已过滤 cot=3 且
+// tag_business_type='alarm'），按时间粒度统计窗口内告警事件条数；
+// 返回结构复用 CountSample，时间桶按 [start_time, end_time] 完整铺满（无数据桶 count=0）。
+message QuerySinglePointAlarmCountStatsReq {
+  // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
+  Scope scope = 1 [json_name = "scope"];
+  // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
+  string start_time = 2 [json_name = "startTime"];
+  // 统计窗口终点，yyyy-MM-dd HH:mm:ss，必填。
+  string end_time = 3 [json_name = "endTime"];
+  // 时间粒度原始编号：0 未指定（非法），1 小时（HOUR），2 天（DAY），3 月（MONTH），4 年（YEAR）。
+  int32 granularity = 4 [json_name = "granularity"];
+  // 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），4 按点位（POINT，需配合 scope.point_ids），5 按业务设备（DEVICE）。
+  int32 group_by = 5 [json_name = "groupBy"];
+  // 告警值筛选：未传表示全部；true 仅动作/合（1），false 仅复归/分（0）。
+  optional bool ioa_value = 6 [json_name = "ioaValue"];
+}
+
+// QuerySinglePointAlarmCountStatsRes 单点告警计数统计响应。
+message QuerySinglePointAlarmCountStatsRes {
+  // 统计结果，时间桶完整铺满（无数据桶 count=0），按时间桶升序排列。
+  repeated CountSample samples = 1 [json_name = "samples"];
 }
 
 // QueryTypeStatsReq 类型统计请求。
