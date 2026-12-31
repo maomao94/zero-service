@@ -1136,6 +1136,7 @@ export interface SinglePointAlarmEvent {
   iv: boolean
   qdsDesc: string
   cot: number
+  bodyRaw: string
   relationBindingHash?: string
   tsdbBindingHash?: string
 }
@@ -1143,6 +1144,19 @@ export interface SinglePointAlarmEvent {
 export interface QuerySinglePointAlarmEventsRes {
   events: SinglePointAlarmEvent[]
   nextPageToken: string
+}
+
+export interface QuerySinglePointAlarmCountStatsReq {
+  scope?: Scope
+  startTime: string
+  endTime: string
+  granularity: TimeGranularity
+  groupBy?: EnergyGroup
+  ioaValue?: boolean
+}
+
+export interface QuerySinglePointAlarmCountStatsRes {
+  samples: CountSample[]
 }
 
 export interface QueryTypeStatsRes {

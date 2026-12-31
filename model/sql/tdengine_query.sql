@@ -315,7 +315,7 @@ SELECT TBNAME AS table_name,
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
-  AND ts <= '2026-12-10 12:00:00+08:00'
+  AND ts <  '2026-12-10 12:00:01+08:00'
 GROUP BY TBNAME
 ORDER BY data_count DESC, tag_point_id ASC, tag_binding_hash ASC
 LIMIT 201;
@@ -329,7 +329,7 @@ SELECT TBNAME AS table_name,
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '2026-12-09 12:00:00+08:00'
-  AND ts <= '2026-12-10 12:00:00+08:00'
+  AND ts <  '2026-12-10 12:00:01+08:00'
 GROUP BY TBNAME
 HAVING LAST(ts) < '2026-12-10 11:00:00'
 ORDER BY last_ts ASC, tag_point_id ASC, tag_binding_hash ASC
@@ -351,7 +351,7 @@ FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
   AND tag_binding_hash IN ('<binding_hash1>', '<binding_hash2>')
   AND ts >= '2026-12-09 12:00:00+08:00'
-  AND ts <= '2026-12-10 12:00:00+08:00'
+  AND ts <  '2026-12-10 12:00:01+08:00'
 PARTITION BY TBNAME;
 
 -- ---------------------------------------------------------------------------
@@ -425,14 +425,14 @@ INTERVAL(1h);
 SELECT _wstart AS ts, COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '2026-12-04 00:00:00+08:00'
-  AND ts <= '2026-12-04 23:59:59+08:00'
+  AND ts <  '2026-12-05 00:00:00+08:00'
 INTERVAL(1h);
 
 -- group_by=STATION
 SELECT tag_station AS station_id, _wstart AS ts, COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '2026-12-04 00:00:00+08:00'
-  AND ts <= '2026-12-04 23:59:59+08:00'
+  AND ts <  '2026-12-05 00:00:00+08:00'
 PARTITION BY tag_station
 INTERVAL(1h);
 
@@ -441,7 +441,7 @@ SELECT tag_station AS station_id, tag_link_id AS link_id,
        _wstart AS ts, COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '2026-12-04 00:00:00+08:00'
-  AND ts <= '2026-12-04 23:59:59+08:00'
+  AND ts <  '2026-12-05 00:00:00+08:00'
 PARTITION BY tag_station, tag_link_id
 INTERVAL(1h);
 
@@ -451,7 +451,7 @@ SELECT tag_point_id AS point_id, tag_station AS station_id, tag_link_id AS link_
 FROM iec104.iec_single_point
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
   AND ts >= '2026-12-04 00:00:00+08:00'
-  AND ts <= '2026-12-04 23:59:59+08:00'
+  AND ts <  '2026-12-05 00:00:00+08:00'
 PARTITION BY tag_point_id, tag_station, tag_link_id
 INTERVAL(1h);
 
@@ -460,7 +460,7 @@ SELECT tag_device_id AS device_id,
        _wstart AS ts, COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '2026-12-04 00:00:00+08:00'
-  AND ts <= '2026-12-04 23:59:59+08:00'
+  AND ts <  '2026-12-05 00:00:00+08:00'
 PARTITION BY tag_device_id
 INTERVAL(1h);
 
@@ -471,7 +471,7 @@ SELECT tag_station AS station_id,
        COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '2026-11-01 00:00:00+08:00'
-  AND ts <= '2026-12-31 23:59:59+08:00'
+  AND ts <  '2027-01-01 00:00:00+08:00'
 PARTITION BY tag_station
 INTERVAL(1n);
 
@@ -481,7 +481,7 @@ SELECT tag_station AS station_id,
        COUNT(*) AS cnt
 FROM iec104.iec_single_point
 WHERE ts >= '2025-01-01 00:00:00+08:00'
-  AND ts <= '2026-12-31 23:59:59+08:00'
+  AND ts <  '2027-01-01 00:00:00+08:00'
 PARTITION BY tag_station
 INTERVAL(1y);
 

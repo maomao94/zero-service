@@ -19,63 +19,64 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	IecScope_ListStations_FullMethodName                = "/iecscope.IecScope/ListStations"
-	IecScope_GetDashboardOverview_FullMethodName        = "/iecscope.IecScope/GetDashboardOverview"
-	IecScope_ListLinks_FullMethodName                   = "/iecscope.IecScope/ListLinks"
-	IecScope_GetStationDetail_FullMethodName            = "/iecscope.IecScope/GetStationDetail"
-	IecScope_GetLinkDetail_FullMethodName               = "/iecscope.IecScope/GetLinkDetail"
-	IecScope_ListPoints_FullMethodName                  = "/iecscope.IecScope/ListPoints"
-	IecScope_ListPointsByCursor_FullMethodName          = "/iecscope.IecScope/ListPointsByCursor"
-	IecScope_CreatePointMapping_FullMethodName          = "/iecscope.IecScope/CreatePointMapping"
-	IecScope_UpdatePointMapping_FullMethodName          = "/iecscope.IecScope/UpdatePointMapping"
-	IecScope_BindDevicePoints_FullMethodName            = "/iecscope.IecScope/BindDevicePoints"
-	IecScope_UnbindDevicePoints_FullMethodName          = "/iecscope.IecScope/UnbindDevicePoints"
-	IecScope_BindBusinessTypePoints_FullMethodName      = "/iecscope.IecScope/BindBusinessTypePoints"
-	IecScope_UnbindBusinessTypePoints_FullMethodName    = "/iecscope.IecScope/UnbindBusinessTypePoints"
-	IecScope_QueryLatest_FullMethodName                 = "/iecscope.IecScope/QueryLatest"
-	IecScope_QuerySeries_FullMethodName                 = "/iecscope.IecScope/QuerySeries"
-	IecScope_QueryRecords_FullMethodName                = "/iecscope.IecScope/QueryRecords"
-	IecScope_QueryChanges_FullMethodName                = "/iecscope.IecScope/QueryChanges"
-	IecScope_QuerySinglePointAlarmEvents_FullMethodName = "/iecscope.IecScope/QuerySinglePointAlarmEvents"
-	IecScope_QueryTypeStats_FullMethodName              = "/iecscope.IecScope/QueryTypeStats"
-	IecScope_QueryPointStats_FullMethodName             = "/iecscope.IecScope/QueryPointStats"
-	IecScope_QueryConsumption_FullMethodName            = "/iecscope.IecScope/QueryConsumption"
-	IecScope_QueryPointConsumption_FullMethodName       = "/iecscope.IecScope/QueryPointConsumption"
-	IecScope_QueryAnalogStats_FullMethodName            = "/iecscope.IecScope/QueryAnalogStats"
-	IecScope_QueryPointAnalogStats_FullMethodName       = "/iecscope.IecScope/QueryPointAnalogStats"
-	IecScope_QueryCountStats_FullMethodName             = "/iecscope.IecScope/QueryCountStats"
-	IecScope_QueryRaw_FullMethodName                    = "/iecscope.IecScope/QueryRaw"
-	IecScope_GetDataDictionary_FullMethodName           = "/iecscope.IecScope/GetDataDictionary"
-	IecScope_ListBusinessTypes_FullMethodName           = "/iecscope.IecScope/ListBusinessTypes"
-	IecScope_ListDevices_FullMethodName                 = "/iecscope.IecScope/ListDevices"
-	IecScope_ListDevicesByCursor_FullMethodName         = "/iecscope.IecScope/ListDevicesByCursor"
-	IecScope_CreateImportTask_FullMethodName            = "/iecscope.IecScope/CreateImportTask"
-	IecScope_ListImportTasks_FullMethodName             = "/iecscope.IecScope/ListImportTasks"
-	IecScope_StopImportTask_FullMethodName              = "/iecscope.IecScope/StopImportTask"
-	IecScope_CreateExportTask_FullMethodName            = "/iecscope.IecScope/CreateExportTask"
-	IecScope_ListExportTasks_FullMethodName             = "/iecscope.IecScope/ListExportTasks"
-	IecScope_StopExportTask_FullMethodName              = "/iecscope.IecScope/StopExportTask"
-	IecScope_ListTables_FullMethodName                  = "/iecscope.IecScope/ListTables"
-	IecScope_DescribeTable_FullMethodName               = "/iecscope.IecScope/DescribeTable"
-	IecScope_GetStorageStats_FullMethodName             = "/iecscope.IecScope/GetStorageStats"
-	IecScope_ListStableStats_FullMethodName             = "/iecscope.IecScope/ListStableStats"
-	IecScope_GetStableDataMetrics_FullMethodName        = "/iecscope.IecScope/GetStableDataMetrics"
-	IecScope_GetClusterStats_FullMethodName             = "/iecscope.IecScope/GetClusterStats"
-	IecScope_GetWriteStats_FullMethodName               = "/iecscope.IecScope/GetWriteStats"
-	IecScope_GetQueryStats_FullMethodName               = "/iecscope.IecScope/GetQueryStats"
-	IecScope_ListRunningQueries_FullMethodName          = "/iecscope.IecScope/ListRunningQueries"
-	IecScope_ListStorageApps_FullMethodName             = "/iecscope.IecScope/ListStorageApps"
-	IecScope_DeletePointSubtable_FullMethodName         = "/iecscope.IecScope/DeletePointSubtable"
-	IecScope_ClearPointSubtable_FullMethodName          = "/iecscope.IecScope/ClearPointSubtable"
-	IecScope_ClearStableData_FullMethodName             = "/iecscope.IecScope/ClearStableData"
-	IecScope_ListTsmas_FullMethodName                   = "/iecscope.IecScope/ListTsmas"
-	IecScope_DropTsma_FullMethodName                    = "/iecscope.IecScope/DropTsma"
-	IecScope_ListStreams_FullMethodName                 = "/iecscope.IecScope/ListStreams"
-	IecScope_StopStream_FullMethodName                  = "/iecscope.IecScope/StopStream"
-	IecScope_StartStream_FullMethodName                 = "/iecscope.IecScope/StartStream"
-	IecScope_DropStream_FullMethodName                  = "/iecscope.IecScope/DropStream"
-	IecScope_DescribePointSubtable_FullMethodName       = "/iecscope.IecScope/DescribePointSubtable"
-	IecScope_ListPointSubtables_FullMethodName          = "/iecscope.IecScope/ListPointSubtables"
+	IecScope_ListStations_FullMethodName                    = "/iecscope.IecScope/ListStations"
+	IecScope_GetDashboardOverview_FullMethodName            = "/iecscope.IecScope/GetDashboardOverview"
+	IecScope_ListLinks_FullMethodName                       = "/iecscope.IecScope/ListLinks"
+	IecScope_GetStationDetail_FullMethodName                = "/iecscope.IecScope/GetStationDetail"
+	IecScope_GetLinkDetail_FullMethodName                   = "/iecscope.IecScope/GetLinkDetail"
+	IecScope_ListPoints_FullMethodName                      = "/iecscope.IecScope/ListPoints"
+	IecScope_ListPointsByCursor_FullMethodName              = "/iecscope.IecScope/ListPointsByCursor"
+	IecScope_CreatePointMapping_FullMethodName              = "/iecscope.IecScope/CreatePointMapping"
+	IecScope_UpdatePointMapping_FullMethodName              = "/iecscope.IecScope/UpdatePointMapping"
+	IecScope_BindDevicePoints_FullMethodName                = "/iecscope.IecScope/BindDevicePoints"
+	IecScope_UnbindDevicePoints_FullMethodName              = "/iecscope.IecScope/UnbindDevicePoints"
+	IecScope_BindBusinessTypePoints_FullMethodName          = "/iecscope.IecScope/BindBusinessTypePoints"
+	IecScope_UnbindBusinessTypePoints_FullMethodName        = "/iecscope.IecScope/UnbindBusinessTypePoints"
+	IecScope_QueryLatest_FullMethodName                     = "/iecscope.IecScope/QueryLatest"
+	IecScope_QuerySeries_FullMethodName                     = "/iecscope.IecScope/QuerySeries"
+	IecScope_QueryRecords_FullMethodName                    = "/iecscope.IecScope/QueryRecords"
+	IecScope_QueryChanges_FullMethodName                    = "/iecscope.IecScope/QueryChanges"
+	IecScope_QuerySinglePointAlarmEvents_FullMethodName     = "/iecscope.IecScope/QuerySinglePointAlarmEvents"
+	IecScope_QuerySinglePointAlarmCountStats_FullMethodName = "/iecscope.IecScope/QuerySinglePointAlarmCountStats"
+	IecScope_QueryTypeStats_FullMethodName                  = "/iecscope.IecScope/QueryTypeStats"
+	IecScope_QueryPointStats_FullMethodName                 = "/iecscope.IecScope/QueryPointStats"
+	IecScope_QueryConsumption_FullMethodName                = "/iecscope.IecScope/QueryConsumption"
+	IecScope_QueryPointConsumption_FullMethodName           = "/iecscope.IecScope/QueryPointConsumption"
+	IecScope_QueryAnalogStats_FullMethodName                = "/iecscope.IecScope/QueryAnalogStats"
+	IecScope_QueryPointAnalogStats_FullMethodName           = "/iecscope.IecScope/QueryPointAnalogStats"
+	IecScope_QueryCountStats_FullMethodName                 = "/iecscope.IecScope/QueryCountStats"
+	IecScope_QueryRaw_FullMethodName                        = "/iecscope.IecScope/QueryRaw"
+	IecScope_GetDataDictionary_FullMethodName               = "/iecscope.IecScope/GetDataDictionary"
+	IecScope_ListBusinessTypes_FullMethodName               = "/iecscope.IecScope/ListBusinessTypes"
+	IecScope_ListDevices_FullMethodName                     = "/iecscope.IecScope/ListDevices"
+	IecScope_ListDevicesByCursor_FullMethodName             = "/iecscope.IecScope/ListDevicesByCursor"
+	IecScope_CreateImportTask_FullMethodName                = "/iecscope.IecScope/CreateImportTask"
+	IecScope_ListImportTasks_FullMethodName                 = "/iecscope.IecScope/ListImportTasks"
+	IecScope_StopImportTask_FullMethodName                  = "/iecscope.IecScope/StopImportTask"
+	IecScope_CreateExportTask_FullMethodName                = "/iecscope.IecScope/CreateExportTask"
+	IecScope_ListExportTasks_FullMethodName                 = "/iecscope.IecScope/ListExportTasks"
+	IecScope_StopExportTask_FullMethodName                  = "/iecscope.IecScope/StopExportTask"
+	IecScope_ListTables_FullMethodName                      = "/iecscope.IecScope/ListTables"
+	IecScope_DescribeTable_FullMethodName                   = "/iecscope.IecScope/DescribeTable"
+	IecScope_GetStorageStats_FullMethodName                 = "/iecscope.IecScope/GetStorageStats"
+	IecScope_ListStableStats_FullMethodName                 = "/iecscope.IecScope/ListStableStats"
+	IecScope_GetStableDataMetrics_FullMethodName            = "/iecscope.IecScope/GetStableDataMetrics"
+	IecScope_GetClusterStats_FullMethodName                 = "/iecscope.IecScope/GetClusterStats"
+	IecScope_GetWriteStats_FullMethodName                   = "/iecscope.IecScope/GetWriteStats"
+	IecScope_GetQueryStats_FullMethodName                   = "/iecscope.IecScope/GetQueryStats"
+	IecScope_ListRunningQueries_FullMethodName              = "/iecscope.IecScope/ListRunningQueries"
+	IecScope_ListStorageApps_FullMethodName                 = "/iecscope.IecScope/ListStorageApps"
+	IecScope_DeletePointSubtable_FullMethodName             = "/iecscope.IecScope/DeletePointSubtable"
+	IecScope_ClearPointSubtable_FullMethodName              = "/iecscope.IecScope/ClearPointSubtable"
+	IecScope_ClearStableData_FullMethodName                 = "/iecscope.IecScope/ClearStableData"
+	IecScope_ListTsmas_FullMethodName                       = "/iecscope.IecScope/ListTsmas"
+	IecScope_DropTsma_FullMethodName                        = "/iecscope.IecScope/DropTsma"
+	IecScope_ListStreams_FullMethodName                     = "/iecscope.IecScope/ListStreams"
+	IecScope_StopStream_FullMethodName                      = "/iecscope.IecScope/StopStream"
+	IecScope_StartStream_FullMethodName                     = "/iecscope.IecScope/StartStream"
+	IecScope_DropStream_FullMethodName                      = "/iecscope.IecScope/DropStream"
+	IecScope_DescribePointSubtable_FullMethodName           = "/iecscope.IecScope/DescribePointSubtable"
+	IecScope_ListPointSubtables_FullMethodName              = "/iecscope.IecScope/ListPointSubtables"
 )
 
 // IecScopeClient is the client API for IecScope service.
@@ -92,6 +93,8 @@ const (
 //
 // 时间约定（统一使用 Asia/Shanghai 时区）：
 //   - 请求时间：yyyy-MM-dd HH:mm:ss，空字符串表示不限；
+//   - 请求时间按整秒闭区间解释：start_time 从该秒 .000000 起（含），
+//     end_time 覆盖到该秒 .999999（含该秒内全部微秒记录），服务端统一按此归一化；
 //   - 数据点时间 ts：yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；
 //   - 统计与展示时间 first_ts / last_ts：yyyy-MM-dd HH:mm:ss；
 //   - 时长（active_window、downsample.interval、energy.interval）：
@@ -136,6 +139,9 @@ type IecScopeClient interface {
 	// 流内固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
 	// 按 (ts, binding_hash) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
 	QuerySinglePointAlarmEvents(ctx context.Context, in *QuerySinglePointAlarmEventsReq, opts ...grpc.CallOption) (*QuerySinglePointAlarmEventsRes, error)
+	// 单点告警计数统计：按时间粒度与分组维度统计告警事件超表 iec_alarm_event_single_point
+	// 内的告警事件条数（按年/月/日/时补零铺满时间桶），支持场站/链路/设备/点位分组与 scope 过滤。
+	QuerySinglePointAlarmCountStats(ctx context.Context, in *QuerySinglePointAlarmCountStatsReq, opts ...grpc.CallOption) (*QuerySinglePointAlarmCountStatsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(ctx context.Context, in *QueryTypeStatsReq, opts ...grpc.CallOption) (*QueryTypeStatsRes, error)
@@ -434,6 +440,16 @@ func (c *iecScopeClient) QuerySinglePointAlarmEvents(ctx context.Context, in *Qu
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(QuerySinglePointAlarmEventsRes)
 	err := c.cc.Invoke(ctx, IecScope_QuerySinglePointAlarmEvents_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *iecScopeClient) QuerySinglePointAlarmCountStats(ctx context.Context, in *QuerySinglePointAlarmCountStatsReq, opts ...grpc.CallOption) (*QuerySinglePointAlarmCountStatsRes, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(QuerySinglePointAlarmCountStatsRes)
+	err := c.cc.Invoke(ctx, IecScope_QuerySinglePointAlarmCountStats_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -844,6 +860,8 @@ func (c *iecScopeClient) ListPointSubtables(ctx context.Context, in *ListPointSu
 //
 // 时间约定（统一使用 Asia/Shanghai 时区）：
 //   - 请求时间：yyyy-MM-dd HH:mm:ss，空字符串表示不限；
+//   - 请求时间按整秒闭区间解释：start_time 从该秒 .000000 起（含），
+//     end_time 覆盖到该秒 .999999（含该秒内全部微秒记录），服务端统一按此归一化；
 //   - 数据点时间 ts：yyyy-MM-dd HH:mm:ss.SSSSSS（微秒精度）；
 //   - 统计与展示时间 first_ts / last_ts：yyyy-MM-dd HH:mm:ss；
 //   - 时长（active_window、downsample.interval、energy.interval）：
@@ -888,6 +906,9 @@ type IecScopeServer interface {
 	// 流内固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
 	// 按 (ts, binding_hash) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
 	QuerySinglePointAlarmEvents(context.Context, *QuerySinglePointAlarmEventsReq) (*QuerySinglePointAlarmEventsRes, error)
+	// 单点告警计数统计：按时间粒度与分组维度统计告警事件超表 iec_alarm_event_single_point
+	// 内的告警事件条数（按年/月/日/时补零铺满时间桶），支持场站/链路/设备/点位分组与 scope 过滤。
+	QuerySinglePointAlarmCountStats(context.Context, *QuerySinglePointAlarmCountStatsReq) (*QuerySinglePointAlarmCountStatsRes, error)
 	// 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 	// 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
 	QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error)
@@ -1065,6 +1086,9 @@ func (UnimplementedIecScopeServer) QueryChanges(context.Context, *QueryChangesRe
 }
 func (UnimplementedIecScopeServer) QuerySinglePointAlarmEvents(context.Context, *QuerySinglePointAlarmEventsReq) (*QuerySinglePointAlarmEventsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QuerySinglePointAlarmEvents not implemented")
+}
+func (UnimplementedIecScopeServer) QuerySinglePointAlarmCountStats(context.Context, *QuerySinglePointAlarmCountStatsReq) (*QuerySinglePointAlarmCountStatsRes, error) {
+	return nil, status.Error(codes.Unimplemented, "method QuerySinglePointAlarmCountStats not implemented")
 }
 func (UnimplementedIecScopeServer) QueryTypeStats(context.Context, *QueryTypeStatsReq) (*QueryTypeStatsRes, error) {
 	return nil, status.Error(codes.Unimplemented, "method QueryTypeStats not implemented")
@@ -1524,6 +1548,24 @@ func _IecScope_QuerySinglePointAlarmEvents_Handler(srv interface{}, ctx context.
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(IecScopeServer).QuerySinglePointAlarmEvents(ctx, req.(*QuerySinglePointAlarmEventsReq))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _IecScope_QuerySinglePointAlarmCountStats_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(QuerySinglePointAlarmCountStatsReq)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(IecScopeServer).QuerySinglePointAlarmCountStats(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: IecScope_QuerySinglePointAlarmCountStats_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(IecScopeServer).QuerySinglePointAlarmCountStats(ctx, req.(*QuerySinglePointAlarmCountStatsReq))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -2308,6 +2350,10 @@ var IecScope_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "QuerySinglePointAlarmEvents",
 			Handler:    _IecScope_QuerySinglePointAlarmEvents_Handler,
+		},
+		{
+			MethodName: "QuerySinglePointAlarmCountStats",
+			Handler:    _IecScope_QuerySinglePointAlarmCountStats_Handler,
 		},
 		{
 			MethodName: "QueryTypeStats",

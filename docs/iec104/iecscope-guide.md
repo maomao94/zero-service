@@ -39,6 +39,7 @@
 
 - 时区固定 **Asia/Shanghai**，请求里不传时区；
 - 请求时间为空字符串表示不限；
+- **时间范围按整秒闭区间解释**：`start_time` 从该秒 `.000000` 起（含）；`end_time` 覆盖到该秒 `.999999`（含该秒内全部微秒记录）。例如 `end_time=2026-12-31 23:59:59` 会包含 `2026-12-31 23:59:59.123456`，避免秒级入参漏掉亚秒数据；分页游标边界仍按微秒精确比较；
 - 数据点保留微秒，避免同一秒多条记录无法区分。
 
 ### 2.2 分页与整体返回
@@ -163,6 +164,7 @@
 | `QueryRecords` | 按点位类型查询单/多点位原始记录明细 | 排查、审计、回放 |
 | `QueryChanges` | 按离散状态点位类型查询时间窗内主值变化记录（旧值→新值） | 遥信变位、事件回溯 |
 | `QuerySinglePointAlarmEvents` | 查询告警事件超表 `iec_alarm_event_single_point` 中流内已过滤 `cot=3` 且 `tag_business_type='alarm'` 的告警事件，按 `(ts, binding_hash)` 游标分页 | 单点告警、告警事件回溯 |
+| `QuerySinglePointAlarmCountStats` | 按年/月/日/时统计告警事件超表记录条数，支持场站/链路/设备/点位分组与告警值过滤 | 状态概览近一年告警趋势、告警统计 |
 | `QueryTypeStats` | 每种类型多少点位、多少数据、多少活跃 | 运维总览 |
 | `QueryPointStats` | 每个点位多少数据、首末时间、最新值、断流 | 点表体检、TopN |
 | `QueryConsumption` | 累计量窗口差值（用电量），按站/链路/设备汇总 | 能效分析、用电日报 |
@@ -667,7 +669,7 @@ LIMIT <page_size + 1>;
 - `scope` 支持 `station_id`、`link_ids`、`point_ids`、`device_ids`、`business_types`
 - `page_size` 默认 100、最大 1000，`page_token` 为下一页游标，`desc` 控制倒序/正序
 - `ioa_value` 可选：`true` 仅动作/合（1），`false` 仅复归/分（0），未传返回全部
-- 返回字段：`ts`、`station_id`、`link_id`、`point_id`、`point_name`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`business_type`、`ioa_value`、`qds`、`ov`、`bl`、`sb`、`nt`、`iv`、`qds_desc`、`cot`、`msg_id`、`trace_id`、`relation_binding_hash`、`tsdb_binding_hash`；点位/设备名称、设备类型与 coa/ioa 由关系库映射回填，设备 ID 以关系库映射优先、映射缺失回退时序 tag；映射缺失时回退解析 `point_id`
+- 返回字段：`ts`、`station_id`、`link_id`、`point_id`、`point_name`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`business_type`、`ioa_value`、`qds`、`ov`、`bl`、`sb`、`nt`、`iv`、`qds_desc`、`cot`、`body_raw`、`msg_id`、`trace_id`、`relation_binding_hash`、`tsdb_binding_hash`；点位/设备名称、设备类型与 coa/ioa 由关系库映射回填，设备 ID 以关系库映射优先、映射缺失回退时序 tag；映射缺失时回退解析 `point_id`
 
 ## 7. 运维统计
 
@@ -1002,6 +1004,18 @@ PARTITION BY tag_station
 INTERVAL(1n);
 ```
 
+### 8.6 QuerySinglePointAlarmCountStats：单点告警计数统计
+
+直接查询告警事件超表 `iec_alarm_event_single_point`（流内已固定过滤 `cot=3` 且 `tag_business_type='alarm'`），避免在原始单点遥信表上叠加 `cot=3` 扫描无关数据。请求字段与 `QueryCountStats` 对齐，但无需 `point_type`：
+
+- `scope` 支持场站/链路/设备/业务类型/点位/绑定指纹过滤；`group_by=POINT` 时 `scope.point_ids` 必填且最多 200 个
+- `start_time` / `end_time` 必填；`granularity` 支持 `HOUR` / `DAY` / `MONTH` / `YEAR`
+- `group_by` 支持 `NONE` / `STATION`（场站）/ `LINK`（装置）/ `DEVICE`（设备）/ `POINT`（点表点位）
+- `ioa_value` 可选：未传统计动作与复归全部事件；`true` 仅动作/合（1），`false` 仅复归/分（0）
+- 返回复用 `CountSample`，按 `[start_time, end_time]` 补零铺满时间桶，不分页；点位名称/设备名称由关系库回填
+
+查询 SQL 与 `QueryCountStats` 相同的 `PARTITION BY tag + INTERVAL` 下推模板，仅将表名替换为 `iec_alarm_event_single_point` 且 `COUNT(*)` 命中 `iec_tsma_alarm_event_single_point_1h`（`COUNT(ts)`，1h 窗口，见 `model/sql/tdengine_tsma.sql`）。带 `ioa_value` 过滤时因 TSMA 未按该列维度聚合，TDengine 会回退直查告警事件表。
+
 ## 9. 自定义 SQL（仅内部）
 
 > `QueryRaw` 默认关闭（`RawQueryEnabled=false`），只允许内部运维/数据开发使用；生产环境必须保持关闭，并通过网关访问控制限制可调用应用。
@@ -1191,7 +1205,7 @@ INTERVAL(1n);
 - `ins_streams` 同时包含 TSMA 后台计算创建的内部流（SQL 以 `CREATE TSMA` 开头或与 TSMA 的 `stream_name` 对应），前端标记为「TSMA 内部流」并禁用直接启停/删除，应通过删除对应 TSMA 管理；
 - 参数校验失败返回 `100021`（缺少必要参数）或 `100022`（参数不合法），TDengine 查询/变更失败统一包装为 `100050`（数据库错误）；变更类接口成功无响应业务字段，失败通过 gRPC 错误返回；
 - IEC104 原始超表的所有 TAG（含 `tag_device_id` / `tag_business_type` / `tag_binding_hash`）创建后均不可变，绑定变化通过新 `binding_hash` 子表落地；流与 TSMA 可引用全部标签，不再存在 `ALTER TABLE ... SET TAG` 标签同步阻断问题；
-- TSMA 直接建在原始超表上（定义见 `model/sql/tdengine_tsma.sql`），统一按 `1h` 预聚合，可被当前统计查询的 `1h/1d/1n/1y` 等窗口复用；查询聚合列不得额外包 `CAST`（模拟量 `AVG/MAX/MIN/FIRST/LAST/SUM/COUNT` 与累计量 `MAX(has_carry)/MAX(is_adjusted)` 均直接作用原始列），否则无法透明命中；`COUNT(*)` 匹配 TSMA 中的 `COUNT(ts)`；`querySmaOptimize=1` 为 LOCAL 会话参数，连接建立时自动开启，也可在 `taos.cfg` 中配置默认值。
+- TSMA 直接建在原始超表上（定义见 `model/sql/tdengine_tsma.sql`），统一按 `1h` 预聚合，可被当前统计查询的 `1h/1d/1n/1y` 等窗口复用；告警事件超表使用独立 TSMA `iec_tsma_alarm_event_single_point_1h`（`COUNT(ts)`），服务 `QuerySinglePointAlarmCountStats`；查询聚合列不得额外包 `CAST`（模拟量 `AVG/MAX/MIN/FIRST/LAST/SUM/COUNT` 与累计量 `MAX(has_carry)/MAX(is_adjusted)` 均直接作用原始列），否则无法透明命中；`COUNT(*)` 匹配 TSMA 中的 `COUNT(ts)`；`querySmaOptimize=1` 为 LOCAL 会话参数，连接建立时自动开启，也可在 `taos.cfg` 中配置默认值。
 
 
 ## 11. 典型场景组合

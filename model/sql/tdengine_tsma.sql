@@ -20,13 +20,15 @@
 --      偏移)/1d/7d/30d/1n/1y 窗口查询及 PARTITION BY tag / PARTITION BY TBNAME
 --      透明复用（按 TSMA 预聚合结果再汇总），因此无需为天/月/年重复建 TSMA；
 --      AVG 汇总按样本数加权，结果与直查原始表一致。
---   4. 本文件默认创建 6 个 TSMA（maxTsmaNum 默认 10）。优先覆盖主流量类型：
+--   4. 本文件默认创建 7 个 TSMA（maxTsmaNum 默认 10）。优先覆盖主流量类型：
 --      - 三张模拟量原始表：QueryAnalogStats / QueryPointAnalogStats / QuerySeries 降采样
 --        及 QueryCountStats；
 --      - 累计量原始表：QueryConsumption / QueryPointConsumption 及 QueryCountStats；
---      - 单点、双点遥信原始表：QueryCountStats。
+--      - 单点、双点遥信原始表：QueryCountStats；
+--      - 单点告警事件超表：QuerySinglePointAlarmCountStats（该表由 tdengine_stream.sql 的
+--        告警流自动创建，需先创建告警流再执行本文件对应 TSMA）。
 --      其余 6 张低频/事件类原始表的计数统计仍走原始表查询；如后续实测有需要，
---      可按同样 COUNT(ts) 模板在剩余 4 个配额内按需追加。
+--      可按同样 COUNT(ts) 模板在剩余 3 个配额内按需追加。
 --   5. TSMA 为后台流增量物化，创建后会异步回填历史数据。上线切查询前必须确认
 --      关联流回填完成且实时延迟稳定；否则新建 TSMA 或历史数据回填期间可能查不到
 --      尚未进入物化结果的数据（EXPLAIN 也可能暂不选择 TSMA）。
@@ -52,6 +54,7 @@
 --   DROP TSMA IF EXISTS iec_tsma_integrated_totals_1h;
 --   DROP TSMA IF EXISTS iec_tsma_single_point_1h;
 --   DROP TSMA IF EXISTS iec_tsma_double_point_1h;
+--   DROP TSMA IF EXISTS iec_tsma_alarm_event_single_point_1h;
 
 USE iec104;
 
@@ -112,14 +115,23 @@ CREATE TSMA iec_tsma_double_point_1h
   INTERVAL(1h);
 
 -- ===========================================================================
--- 7. 查询前检查（只读 / 会话参数）
+-- 7. 单点告警事件超表：告警计数统计（COUNT(*) 复用 COUNT(ts)）
+--    前提：iec_alarm_event_single_point 已由 tdengine_stream.sql 告警流创建。
 -- ===========================================================================
--- 7.1 查看 TSMA 定义与后台流状态
+CREATE TSMA iec_tsma_alarm_event_single_point_1h
+  ON iec_alarm_event_single_point
+  FUNCTION(COUNT(ts))
+  INTERVAL(1h);
+
+-- ===========================================================================
+-- 8. 查询前检查（只读 / 会话参数）
+-- ===========================================================================
+-- 8.1 查看 TSMA 定义与后台流状态
 -- SELECT tsma_name, table_name, target_stb, stream_name, interval, func_list
 -- FROM information_schema.ins_tsmas
 -- ORDER BY tsma_name;
 --
--- 7.2 等待 TSMA 历史回填完成并追平实时写入（status 正常、延迟稳定后再切流量）
+-- 8.2 等待 TSMA 历史回填完成并追平实时写入（status 正常、延迟稳定后再切流量）
 -- SELECT stream_name, status, message, history_progress_pct, realtime_lag_ms
 -- FROM information_schema.ins_streams
 -- WHERE stream_name IN (
@@ -128,11 +140,12 @@ CREATE TSMA iec_tsma_double_point_1h
 --   'iec_tsma_measured_normal_1h',
 --   'iec_tsma_integrated_totals_1h',
 --   'iec_tsma_single_point_1h',
---   'iec_tsma_double_point_1h'
+--   'iec_tsma_double_point_1h',
+--   'iec_tsma_alarm_event_single_point_1h'
 -- )
 -- ORDER BY stream_name;
 --
--- 7.3 开启 TSMA 查询优化并确认执行计划命中隐藏结果超表（应出现
+-- 8.3 开启 TSMA 查询优化并确认执行计划命中隐藏结果超表（应出现
 --     Table Scan on tsma_*_tsma_res_stb_，而不是原始超表）：
 -- ALTER LOCAL 'querySmaOptimize' '1';
 -- EXPLAIN SELECT tag_station AS station_id, _wstart AS ts,
@@ -145,6 +158,6 @@ CREATE TSMA iec_tsma_double_point_1h
 -- PARTITION BY tag_station
 -- INTERVAL(1d);
 --
--- 7.4 关闭 TSMA 优化做直查对照（确认预聚合结果与原始表一致）：
+-- 8.4 关闭 TSMA 优化做直查对照（确认预聚合结果与原始表一致）：
 -- ALTER LOCAL 'querySmaOptimize' '0';
 -- 再执行与 7.3 相同的 SELECT（去掉 EXPLAIN），对比结果后恢复为 '1'。
