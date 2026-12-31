@@ -11,7 +11,7 @@ import {
   unbindPointsFromTarget,
 } from '../lib/pointBinding'
 import type { PointBindTarget } from '../lib/pointBinding'
-import type { PointMappingItem } from '../types'
+import type { PointMappingItem, PointType } from '../types'
 import { pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { EllipsisText } from './EllipsisText'
@@ -19,6 +19,7 @@ import { ResizableTable } from './ResizableTable'
 import { StationSelect } from './StationSelect'
 import { LinkSelect } from './LinkSelect'
 import { PointSelect } from './PointSelect'
+import { PointTypeMultiSelect } from './PointTypeSelect'
 import { PointBindModal } from './PointBindModal'
 import { PointMappingDetailModal } from './PointMappingDetailModal'
 import { PointSubtableModal } from './PointSubtableModal'
@@ -42,6 +43,7 @@ export function PointBindingDrawer(props: Props) {
 
   const [stationFilter, setStationFilter] = useState('')
   const [linkIds, setLinkIds] = useState<string[]>([])
+  const [pointTypes, setPointTypes] = useState<number[]>([])
   const [pointIds, setPointIds] = useState<string[]>([])
   const [searchInput, setSearchInput] = useState('')
   const [keyword, setKeyword] = useState('')
@@ -59,6 +61,7 @@ export function PointBindingDrawer(props: Props) {
   const requestSeq = useRef(0)
 
   const linkIdsKey = linkIds.join(',')
+  const pointTypesKey = pointTypes.join(',')
   const pointIdsKey = pointIds.join(',')
 
   // 打开/切换目标时重置筛选、分页与勾选。
@@ -66,6 +69,7 @@ export function PointBindingDrawer(props: Props) {
     if (!open) return
     setStationFilter('')
     setLinkIds([])
+    setPointTypes([])
     setPointIds([])
     setSearchInput('')
     setKeyword('')
@@ -87,6 +91,7 @@ export function PointBindingDrawer(props: Props) {
           pageNum,
           keyword: keyword || undefined,
           linkIds: linkIds.length > 0 ? linkIds : undefined,
+          pointTypes: pointTypes.length > 0 ? pointTypes : undefined,
           pointIds: pointIds.length > 0 ? pointIds : undefined,
         }
         if (target.type === 'device') {
@@ -114,7 +119,7 @@ export function PointBindingDrawer(props: Props) {
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, targetKey, settings, stationFilter, linkIdsKey, pointIdsKey, keyword, pageNum, pageSize, refreshTick])
+  }, [open, targetKey, settings, stationFilter, linkIdsKey, pointTypesKey, pointIdsKey, keyword, pageNum, pageSize, refreshTick])
 
   async function doUnbind(pointIds: string[], stationId?: string) {
     if (!target || pointIds.length === 0) return
@@ -390,7 +395,7 @@ export function PointBindingDrawer(props: Props) {
                       setPageNum(1)
                     }}
                     placeholder="选择场站"
-                    style={{ width: 180 }}
+                    style={{ width: 150 }}
                     allowClear
                   />
                 )}
@@ -405,14 +410,27 @@ export function PointBindingDrawer(props: Props) {
                   }}
                   mode="multiple"
                   placeholder={resolvedStationId ? '链路（可多选）' : '链路（先选场站）'}
-                  style={{ width: 230 }}
+                  style={{ width: 190 }}
                   allowClear
+                />
+                <PointTypeMultiSelect
+                  value={pointTypes}
+                  onChange={(value) => {
+                    setPointTypes(value)
+                    setPointIds([])
+                    setPageNum(1)
+                  }}
+                  placeholder="点位类型（可多选）"
+                  style={{ width: 190 }}
+                  allowClear
+                  maxCount={20}
                 />
                 <PointSelect
                   settings={settings}
                   stationId={resolvedStationId}
                   allowAll={isBusinessType}
                   linkIds={linkIds}
+                  pointTypes={pointTypes as PointType[]}
                   deviceIds={target?.type === 'device' && target.deviceId ? [target.deviceId] : undefined}
                   businessType={isBusinessType ? target?.code : undefined}
                   value={pointIds}
@@ -423,7 +441,7 @@ export function PointBindingDrawer(props: Props) {
                   mode="multiple"
                   maxCount={200}
                   placeholder="点位（可多选）"
-                  style={{ width: 240 }}
+                  style={{ width: 210 }}
                   allowClear
                 />
                 <Input.Search
@@ -440,7 +458,7 @@ export function PointBindingDrawer(props: Props) {
                     }
                   }}
                   onSearch={handleSearch}
-                  style={{ width: 260 }}
+                  style={{ width: 230 }}
                 />
               </Space>
               <Space wrap>
