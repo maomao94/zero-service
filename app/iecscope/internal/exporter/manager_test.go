@@ -216,6 +216,7 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		Ioa:        102,
 		PointId:    util.PointID(linkID, 1, 102),
 		PointType:  1,
+		DeptCode:   "dept-2",
 		EnablePush: 1,
 	}
 	if err := db.Create(mappingA).Error; err != nil {
@@ -256,7 +257,7 @@ func TestManagerExportsDeviceAndPointLedgers(t *testing.T) {
 		t.Fatalf("exported point A raw values = %+v", a.RawValues)
 	}
 	b := byIoa[102]
-	if b.DeviceID != util.Unassigned || b.BusinessType != util.Unassigned || b.PointType != 1 || b.EnablePush == nil || *b.EnablePush != 1 {
+	if b.DeptCode != "dept-2" || b.DeviceID != util.Unassigned || b.BusinessType != util.Unassigned || b.PointType != 1 || b.EnablePush == nil || *b.EnablePush != 1 {
 		t.Fatalf("exported point B = %+v", b)
 	}
 	if len(b.RawValues) != 16 || b.RawValues[4] != "" || b.RawValues[5] != util.Unassigned {

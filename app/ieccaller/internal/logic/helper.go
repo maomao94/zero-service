@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
 	"zero-service/app/ieccaller/ieccaller"
 	"zero-service/app/ieccaller/internal/svc"
@@ -17,6 +18,17 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 	"gorm.io/gorm"
 )
+
+// validateDeptCode 校验设备和点位共用的机构编码，调用前先去除首尾空白。
+func validateDeptCode(code string) error {
+	if code == "" {
+		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "deptCode 机构编码不能为空")
+	}
+	if !utf8.ValidString(code) || utf8.RuneCountInString(code) > 64 {
+		return errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_INVALID, "deptCode 机构编码必须为合法 UTF-8 文本且不超过 64 个字符")
+	}
+	return nil
+}
 
 // validateBusinessTypeForPointMapping 校验点位映射使用的业务类型编码。
 // 留空或 __unassigned__ 表示未分配，允许直接通过；其余编码必须格式合法、

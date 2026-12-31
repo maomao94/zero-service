@@ -73,7 +73,7 @@ func TestImportDevicesCreatesUpdatesAndRestores(t *testing.T) {
 	}
 	created, updated, err = store.importDevices(ctx, []DeviceImportRow{
 		{Station: "S1", DeviceID: "D1", DeviceName: "设备1-新", DeptCode: "dept-9"},
-		{Station: "S2", DeviceID: "D1", DeviceName: "跨站同名", DeptCode: ""},
+		{Station: "S2", DeviceID: "D1", DeviceName: "跨站同名", DeptCode: "dept-2"},
 	}, "user_1", nil)
 	if err != nil {
 		t.Fatalf("ImportDevices upsert: %v", err)
@@ -95,22 +95,22 @@ func TestImportDevicesCreatesUpdatesAndRestores(t *testing.T) {
 		t.Fatal("restored device still marked deleted")
 	}
 
-	// 机构编码选填：更新时为空应写入空串而非 NULL，且能正常回读。
+	// 更新已有设备时同步变更机构编码。
 	created, updated, err = store.importDevices(ctx, []DeviceImportRow{
-		{Station: "S1", DeviceID: "D1", DeviceName: "设备1-无机构", DeptCode: ""},
+		{Station: "S1", DeviceID: "D1", DeviceName: "设备1-变更机构", DeptCode: "dept-3"},
 	}, "user_2", nil)
 	if err != nil {
-		t.Fatalf("ImportDevices clear dept: %v", err)
+		t.Fatalf("ImportDevices change dept: %v", err)
 	}
 	if created != 0 || updated != 1 {
-		t.Fatalf("clear dept counts = (%d,%d), want (0,1)", created, updated)
+		t.Fatalf("change dept counts = (%d,%d), want (0,1)", created, updated)
 	}
-	cleared, err := queryStore.FindOneByID(ctx, device.Id)
+	changed, err := queryStore.FindOneByID(ctx, device.Id)
 	if err != nil {
-		t.Fatalf("find cleared device: %v", err)
+		t.Fatalf("find changed device: %v", err)
 	}
-	if cleared.DeviceName != "设备1-无机构" || cleared.DeptCode != "" || cleared.UpdateUser != "user_2" {
-		t.Fatalf("cleared device = %+v", cleared)
+	if changed.DeviceName != "设备1-变更机构" || changed.DeptCode != "dept-3" || changed.UpdateUser != "user_2" {
+		t.Fatalf("changed device = %+v", changed)
 	}
 }
 

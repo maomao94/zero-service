@@ -215,7 +215,7 @@ export function DevicesPage(props: Props) {
         deviceId: values.deviceId,
         deviceName: values.deviceName,
         deviceType: values.deviceType?.trim() || '',
-        deptCode: values.deptCode || '',
+        deptCode: values.deptCode.trim(),
       })
       message.success('创建成功')
       setModalVisible(false)
@@ -234,7 +234,7 @@ export function DevicesPage(props: Props) {
         id: values.id,
         deviceName: values.deviceName,
         deviceType: values.deviceType?.trim() || '',
-        deptCode: values.deptCode || '',
+        deptCode: values.deptCode.trim(),
       })
       message.success('更新成功')
       setModalVisible(false)
@@ -685,9 +685,12 @@ export function DevicesPage(props: Props) {
           <Form.Item
             label="机构编码"
             name="deptCode"
-            rules={[{ max: 64, message: '机构编码长度不能超过64个字符' }]}
+            rules={[
+              { required: true, whitespace: true, message: '请输入机构编码' },
+              { max: 64, transform: (value: string) => value?.trim(), message: '机构编码长度不能超过64个字符' },
+            ]}
           >
-            <Input placeholder="机构编码（可选）" />
+            <Input placeholder="请输入机构编码" />
           </Form.Item>
         </Form>
       </Modal>

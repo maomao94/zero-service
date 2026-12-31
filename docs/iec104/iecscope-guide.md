@@ -441,8 +441,8 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 
 | 接口 | 请求要点 | 说明 |
 | --- | --- | --- |
-| `CreatePointMapping` | `station`、`linkKey`、`coa`（1~65535）、`ioa`（0~16777215）必填；`deviceId`、`pointName`、`businessType`、`enablePush`（前端必传 0/1）、`description`、`deptCode`、`ext1`~`ext5` 可选 | 按 `(link_id, coa, ioa)` 创建映射，`link_id` / `point_id` / `binding_hash` 自动推导；`linkKey` 必须在链路表 `iec_link` 中存在且归属同场站；`deviceId` 非 `__unassigned__` 时必须在同场站设备表中存在，`businessType` 非 `__unassigned__` 时必须已配置且启用 |
-| `UpdatePointMapping` | `id` 必填；整条表单提交 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5`；`enablePush` 不传保持原值 | 留空字段清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`；`deviceId` / `businessType` 非未分配时分别校验同场站设备存在、业务类型已配置且启用；停推用 `enablePush=0`；设备或业务类型变化时同步更新 `binding_hash` |
+| `CreatePointMapping` | `deptCode`、`pointType`、`station`、`linkKey`、`coa`（1~65535）、`ioa`（0~16777215）必填；`deviceId`、`pointName`、`businessType`、`enablePush`（前端必传 0/1）、`description`、`ext1`~`ext5` 可选 | 按 `(link_id, coa, ioa)` 创建映射，`link_id` / `point_id` / `binding_hash` 自动推导；`linkKey` 必须在链路表 `iec_link` 中存在且归属同场站；`deviceId` 非 `__unassigned__` 时必须在同场站设备表中存在，`businessType` 非 `__unassigned__` 时必须已配置且启用 |
+| `UpdatePointMapping` | `id`、`deptCode`、`pointType` 必填；整条表单提交 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5`；`enablePush` 不传保持原值 | 留空字段清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`；`deviceId` / `businessType` 非未分配时分别校验同场站设备存在、业务类型已配置且启用；停推用 `enablePush=0`；设备或业务类型变化时同步更新 `binding_hash` |
 | `BindDevicePoints` | `station`、`deviceId`、`pointIds`（最多 200 个） | 仅未绑定设备的点位可绑定，点位与设备必须属于同一场站；更新 `device_id` 并重算 `binding_hash` |
 | `UnbindDevicePoints` | `station`、`deviceId`、`pointIds`（最多 200 个） | 需全部当前绑定到该设备；解绑后 `device_id` 恢复 `__unassigned__` 并重算 `binding_hash` |
 | `BindBusinessTypePoints` | `station`、`businessType`、`pointIds`（最多 200 个） | 仅未绑定业务类型的点位可绑定；业务类型必须已配置且启用，重算 `binding_hash` |
@@ -1266,8 +1266,9 @@ INTERVAL(1n);
 2. 调用 `CreateImportTask`，传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`device` / `point`）。`url` 必须为 `http/https` 绝对下载地址；接口立即返回 `ImportTaskItem`（初始 `pending`），任务在接收请求的 `iecscope` 实例内后台执行，统一流式下载到共享卷后再解析；单实例并发上限由 `Import.MaxConcurrent` 控制（默认 5），达到上限时创建接口直接返回业务错误并保留失败任务及原因，不排队等待，可稍后再创建任务。
 3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`pending` / `running` / `succeeded` / `failed` / `stopped`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `running` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
 
-- 设备台账必填列：`场站`、`设备ID`、`设备名称`、`设备类型`；`机构编码` 选填。`设备类型` 为业务自定义自由文本（如一次设备、二次装置、在线监测装置、采集网关、传感器等，最长 64 字符），不限制具体枚举值。按 `(station, device_id)` upsert，软删除设备自动恢复。
-- 点表台账必填列：`场站`、`链路业务键`、`COA`、`IOA`、`点位类型`；可选列：`点位名称`、`设备ID`、`业务类型编码`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属同一场站（从站 IP/端口由链路表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型` 必填（1~12 或中文别名），`允许推送` 留空保留已有值（新增默认 1）；`COA` 有效范围为 `1~65535`。点表导入模板不包含设备名称、设备类型列，设备信息以 `设备ID` 关联设备台账为准。
+- 设备和点位新增、更新、台账导入均须填写机构编码（去除首尾空白后 1~64 个字符）。更新时必须传入 `deptCode`，即使机构未变也须传原值。导入缺少机构编码列或单元格为空时，对应行不写库，行号、原始值和原因写入问题明细文件。
+- 设备台账必填列：`场站`、`设备ID`、`设备名称`、`设备类型`、`机构编码`。`设备类型` 为业务自定义自由文本（如一次设备、二次装置、在线监测装置、采集网关、传感器等，最长 64 字符），不限制具体枚举值。按 `(station, device_id)` upsert，软删除设备自动恢复。
+- 点表台账必填列：`场站`、`链路业务键`、`COA`、`IOA`、`点位类型`、`机构编码`；可选列：`点位名称`、`设备ID`、`业务类型编码`、`允许推送`、`备注`、`扩展1`~`扩展5`。按 `(link_id, coa, ioa)` upsert；`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属同一场站（从站 IP/端口由链路表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型` 必填（1~12 或中文别名），`允许推送` 留空保留已有值（新增默认 1）；`COA` 有效范围为 `1~65535`。点表导入模板不包含设备名称、设备类型列，设备信息以 `设备ID` 关联设备台账为准。
 - 点表台账的业务类型编码（除 `__unassigned__` 外）必须在 `iec_business_type` 中已配置且启用；设备ID 非未分配时必须在同场站设备表中存在。
 - 支持 `.xlsx` 与 `.csv`（UTF-8 / GB18030），XLSX 使用 excelize 流式读取第一个工作表；下载后按行流式解析、每 500 行批量 upsert，不一次性载入整表行数据；同文件内重复业务键按最后一行覆盖并计入 `skipped`。
 - 单行解析失败或点表设备/业务类型校验失败会跳过该行并计入 `ignored`，问题行按模板列 + `行号` + `错误原因` 写入问题明细 `.xlsx`；任务成功后 `error_file_path` 为相对路径（如 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-error.xlsx`，无忽略行时为空），前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址，再访问返回的 `url` 下载。问题文件写入与 `opengtw` 相同的映射卷（顶层 `RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/imports`），部署时需给 `iecscope` 容器挂载与 `opengtw` `File.RootPath` 相同的宿主机目录。
@@ -1292,7 +1293,7 @@ INTERVAL(1n);
 | 设备ID | 为空；等于保留值 `__unassigned__`；超过 64 字节或包含上述非法字符 |
 | 设备名称 | 为空；超过 128 字符；非合法 UTF-8 |
 | 设备类型 | 为空；超过 64 字符；非合法 UTF-8；包含控制字符 |
-| 机构编码 | 超过 64 字符；非合法 UTF-8 |
+| 机构编码 | 空白；超过 64 字符；非合法 UTF-8 |
 
 **点表台账（`point`）**
 
@@ -1306,7 +1307,7 @@ INTERVAL(1n);
 | 业务类型编码 | 非空且非 `__unassigned__` 时超过 64 字符或非合法 UTF-8；或编码在 `iec_business_type` 中未配置、未启用 |
 | 点位名称 | 超过 128 字符；非合法 UTF-8 |
 | 备注 | 超过 256 字符；非合法 UTF-8 |
-| 机构编码 / 扩展1~5 | 超过 64 字符；非合法 UTF-8 |
+| 机构编码 / 扩展1~5 | 机构编码为空；超过 64 字符；非合法 UTF-8 |
 | 点位类型 | 为空、非 `1~12` 的整数且无法识别别名 |
 | 允许推送 | 非 `1/0`、`true/false`、`是/否`、`允许/不允许`、`开启/关闭` 等受支持取值（留空保留已有值/默认 1） |
 
@@ -1314,7 +1315,7 @@ INTERVAL(1n);
 
 - 全空行直接跳过，不计入 `ignored` 也不写入问题明细；全部数据行都校验失败时任务仍可标记成功，仅 `ignored` 计数并输出问题明细文件。
 - 同文件内重复业务键（设备表 `场站 + 设备ID`、点表 `link_id + COA + IOA`）保留最后一行，其余行计入 `skipped`，不写入问题明细。
-- 文件结构错误（非 `.xlsx`/`.csv`、XLSX 损坏、前 10 个非空行内找不到有效表头或缺少必填列、没有有效数据行、超过 `Import.MaxRows`、CSV 格式或编码无法识别）、问题明细文件写入/保存失败或数据库写入失败会使任务失败，不生成问题明细文件；无论数据库错误还是文件结构/解析错误，都只回滚当前失败批次，此前已提交批次的数据与统计保留，可通过重新导入同一文件幂等补齐。
+- 文件结构错误（非 `.xlsx`/`.csv`、XLSX 损坏、前 10 个非空行内找不到有效表头或缺少机构编码以外的必填列、没有有效数据行、超过 `Import.MaxRows`、CSV 格式或编码无法识别）、问题明细文件写入/保存失败或数据库写入失败会使任务失败，不生成问题明细文件；无论数据库错误还是文件结构/解析错误，都只回滚当前失败批次，此前已提交批次的数据与统计保留，可通过重新导入同一文件幂等补齐。
 
 ## 14. 下载中心接口
 

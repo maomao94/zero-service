@@ -218,7 +218,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	// 点表台账：引用已存在设备，验证 enable_push=0 与点位类型落库。
 	pointHeader := "场站,链路业务键,COA,IOA,设备ID,点位名称,业务类型编码,点位类型,允许推送,备注,扩展1,扩展2,扩展3,扩展4,扩展5,机构编码\n"
 	pointRows := "S1,link-1,1,101,D1,点位1,telemetry,7,0,备注,alarm,,,,,dept-1\n" +
-		"S1,link-1,2,102,,点位2,,1,1,,,,,,,\n"
+		"S1,link-1,2,102,,点位2,,1,1,,,,,,,dept-1\n"
 	pointSource := putFile("/point.csv", pointHeader+pointRows)
 	pointTask := &model.IecImportTask{
 		CreateUser:     "app_import",
@@ -250,8 +250,8 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 
 	// 点位引用不存在设备：忽略该行并生成问题明细，不影响有效行写入。
 	missingDeviceSource := putFile("/point-missing-device.csv", pointHeader+
-		"S1,link-2,1,201,D404,点位X,telemetry,7,,,,,,,,\n"+
-		"S1,link-2,1,202,D1,点位有效,telemetry,1,,,,,,,,\n")
+		"S1,link-2,1,201,D404,点位X,telemetry,7,,,,,,,,dept-1\n"+
+		"S1,link-2,1,202,D1,点位有效,telemetry,1,,,,,,,,dept-1\n")
 	ignoredDeviceTask := &model.IecImportTask{
 		CreateUser:     "app_import",
 		LedgerType:     model.ImportLedgerTypePoint,
@@ -287,7 +287,7 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	}
 	// 业务类型必须来自已配置且启用的业务类型字典；非法行忽略且导出问题文件。
 	invalidTypeSource := putFile("/point-invalid-business-type.csv", pointHeader+
-		"S1,link-3,1,301,,非法业务类型点位,not-configured,1,,,,,,,,\n")
+		"S1,link-3,1,301,,非法业务类型点位,not-configured,1,,,,,,,,dept-1\n")
 	invalidTypeTask := &model.IecImportTask{
 		CreateUser:     "app_import",
 		LedgerType:     model.ImportLedgerTypePoint,
@@ -337,6 +337,36 @@ func TestManagerImportsDeviceAndPointLedgers(t *testing.T) {
 	if len(errorRows) != 2 || errorRows[1].Cells[0] != "2" || !strings.Contains(strings.Join(errorRows[1].Cells, "|"), "设备ID") {
 		t.Fatalf("mixed device error file rows = %+v", errorRows)
 	}
+
+	// 已有设备和点位缺机构时不能被覆盖，整列缺失也必须产出可下载的错误明细。
+	for _, tc := range []struct {
+		name   string
+		ledger string
+		data   string
+		marker string
+	}{
+		{"device-dept.csv", model.ImportLedgerTypeDevice, "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,无机构设备,一次设备,  \n", "无机构设备"},
+		{"point-dept.csv", model.ImportLedgerTypePoint, "场站,链路业务键,COA,IOA,点位类型,点位名称\nS1,link-1,1,101,7,无机构点位\n", "无机构点位"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			task := &model.IecImportTask{CreateUser: "app_import", LedgerType: tc.ledger, FileName: tc.name, FileUrl: server.URL + "/" + tc.name, SourceFilePath: putFile("/"+tc.name, tc.data)}
+			if err := taskStore.Create(ctx, task); err != nil {
+				t.Fatal(err)
+			}
+			if err := manager.Enqueue(task.Id); err != nil {
+				t.Fatal(err)
+			}
+			result := waitImportTask(t, taskStore, task.Id)
+			if result.Status != model.ImportTaskStatusSucceeded || result.Ignored != 1 || result.Updated != 0 || result.Created != 0 || !result.ErrorFilePath.Valid {
+				t.Fatalf("invalid dept task: %+v", result)
+			}
+			rows := readImportErrorFile(t, root, result.ErrorFilePath.String)
+			if len(rows) != 2 || rows[1].Cells[0] != "2" || !strings.Contains(strings.Join(rows[1].Cells, "|"), tc.marker) || !strings.Contains(strings.Join(rows[1].Cells, "|"), "机构编码不能为空") {
+				t.Fatalf("unexpected error file: %+v", rows)
+			}
+		})
+	}
+
 }
 
 type fakeCacheClearer struct {
@@ -487,7 +517,7 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 		case "/device.csv":
 			_, _ = w.Write([]byte("场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\nS1,D2,设备2,一次设备,dept-2\n"))
 		case "/point.csv":
-			_, _ = w.Write([]byte("场站,链路业务键,COA,IOA,点位类型\nS1,link-1,1,101,1\n"))
+			_, _ = w.Write([]byte("场站,链路业务键,COA,IOA,点位类型,机构编码\nS1,link-1,1,101,1,dept-1\n"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -495,7 +525,7 @@ func TestManagerClearsPointMappingCacheForDeviceAndPointImports(t *testing.T) {
 	defer server.Close()
 	root := t.TempDir()
 	deviceSource := writeImportSourceFile(t, root, "device.csv", "场站,设备ID,设备名称,设备类型,机构编码\nS1,D1,设备1,一次设备,dept-1\nS1,D2,设备2,一次设备,dept-2\n")
-	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,链路业务键,COA,IOA,点位类型\nS1,link-1,1,101,1\n")
+	pointSource := writeImportSourceFile(t, root, "point.csv", "场站,链路业务键,COA,IOA,点位类型,机构编码\nS1,link-1,1,101,1,dept-1\n")
 	manager, err := NewManager(config.ImportConfig{
 		PathPrefix:      "iecscope/test/import",
 		MaxFileBytes:    1 << 20,

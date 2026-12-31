@@ -31,6 +31,7 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *iecscope.UpdatePointMap
 	client := l.svcCtx.IecCallerClient
 	res, err := client.UpdatePointMapping(l.ctx, &ieccaller.UpdatePointMappingReq{
 		Id:           in.GetId(),
+		DeptCode:     in.GetDeptCode(),
 		DeviceId:     in.GetDeviceId(),
 		PointName:    in.GetPointName(),
 		BusinessType: in.GetBusinessType(),

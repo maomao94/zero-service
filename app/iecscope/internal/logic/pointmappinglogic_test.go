@@ -52,8 +52,10 @@ func TestUpdatePointMappingProxiesIecCallerAndClearsCache(t *testing.T) {
 		},
 	}
 	svcCtx := newPointMutationTestContext(caller)
+	dept := "dept-A"
 	res, err := NewUpdatePointMappingLogic(context.Background(), svcCtx).UpdatePointMapping(&iecscope.UpdatePointMappingReq{
 		Id:           "id-1",
+		DeptCode:     dept,
 		DeviceId:     "D1",
 		BusinessType: "telemetry",
 		PointType:    2,
@@ -61,7 +63,7 @@ func TestUpdatePointMappingProxiesIecCallerAndClearsCache(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdatePointMapping: %v", err)
 	}
-	if caller.updateReq.GetId() != "id-1" || caller.updateReq.GetDeviceId() != "D1" ||
+	if caller.updateReq.GetDeptCode() != dept || caller.updateReq.GetId() != "id-1" || caller.updateReq.GetDeviceId() != "D1" ||
 		caller.updateReq.GetBusinessType() != "telemetry" || caller.updateReq.GetPointType() != 2 {
 		t.Fatalf("forwarded request = %+v", caller.updateReq)
 	}

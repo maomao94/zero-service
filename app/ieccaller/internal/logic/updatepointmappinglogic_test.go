@@ -48,6 +48,7 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 		t.Fatalf("device after create = %v, err = %v", devices, err)
 	}
 	mapping, err := store.Create(ctx, &model.IecDevicePointMapping{
+		DeptCode:     "old-dept",
 		Station:      "S1",
 		LinkKey:      "link-1",
 		Coa:          1,
@@ -74,6 +75,7 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 	zeros := int32(0)
 	res, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
 		Id:         mapping.Id,
+		DeptCode:   "old-dept",
 		EnablePush: &zeros,
 		PointType:  7,
 	})
@@ -112,6 +114,9 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 		persisted.Ext3.String != "" || persisted.Ext4.String != "" || persisted.Ext5.String != "" {
 		t.Fatalf("persisted fields not cleared: %+v", persisted)
 	}
+	if persisted.DeptCode != "old-dept" {
+		t.Fatal("unexpected persisted deptCode")
+	}
 	if persisted.PointType != 7 {
 		t.Fatalf("persisted PointType = %d, want 7", persisted.PointType)
 	}
@@ -121,9 +126,15 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("create business type: %v", err)
 	}
+	for _, dept := range []string{"", "  ", strings.Repeat("部", 65)} {
+		if _, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{Id: mapping.Id, PointType: 7, DeptCode: dept}); err == nil || !strings.Contains(err.Error(), "deptCode") {
+			t.Fatalf("invalid deptCode: %v", err)
+		}
+	}
 	ones := int32(1)
 	filled, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
 		Id:           mapping.Id,
+		DeptCode:     " new-dept ",
 		DeviceId:     "dev-1",
 		BusinessType: "biz-1",
 		PointName:    "新名称",
@@ -136,7 +147,7 @@ func TestUpdatePointMappingClearsBlankFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UpdatePointMapping fill error = %v", err)
 	}
-	if filled.GetMapping().GetExt1() != "normal" || filled.GetMapping().GetExt5() != "tail" ||
+	if filled.GetMapping().GetDeptCode() != "new-dept" || filled.GetMapping().GetExt1() != "normal" || filled.GetMapping().GetExt5() != "tail" ||
 		filled.GetMapping().GetPointName() != "新名称" || filled.GetMapping().GetDescription() != "新备注" ||
 		filled.GetMapping().GetPointType() != 3 {
 		t.Fatalf("filled mapping = %+v", filled.GetMapping())
@@ -168,6 +179,7 @@ func TestUpdatePointMappingValidatesBusinessType(t *testing.T) {
 
 	update := func(businessType string) (*ieccaller.UpdatePointMappingRes, error) {
 		return NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
+			DeptCode:     "dept-A",
 			Id:           mapping.Id,
 			BusinessType: businessType,
 			PointType:    1,
@@ -222,6 +234,7 @@ func TestUpdatePointMappingValidatesPointType(t *testing.T) {
 
 	for _, invalid := range []int32{0, 13, 21, -1} {
 		if _, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
+			DeptCode:  "dept-A",
 			Id:        mapping.Id,
 			PointType: invalid,
 		}); err == nil || !strings.Contains(err.Error(), "pointType") {
@@ -230,6 +243,7 @@ func TestUpdatePointMappingValidatesPointType(t *testing.T) {
 	}
 
 	res, err := NewUpdatePointMappingLogic(ctx, &svcCtx).UpdatePointMapping(&ieccaller.UpdatePointMappingReq{
+		DeptCode:  "dept-A",
 		Id:        mapping.Id,
 		PointType: 7,
 	})

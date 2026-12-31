@@ -31,6 +31,10 @@ func NewCreateDeviceLogic(ctx context.Context, svcCtx *svc.ServiceContext) *Crea
 // 设备维护：创建（station + device_id 站点内唯一）
 func (l *CreateDeviceLogic) CreateDevice(in *ieccaller.CreateDeviceReq) (*ieccaller.CreateDeviceRes, error) {
 	store := l.svcCtx.IecDeviceStore
+	deptCode := strings.TrimSpace(in.GetDeptCode())
+	if err := validateDeptCode(deptCode); err != nil {
+		return nil, err
+	}
 	station := strings.TrimSpace(in.GetStation())
 	deviceID := strings.TrimSpace(in.GetDeviceId())
 	if station == "" {
@@ -65,7 +69,7 @@ func (l *CreateDeviceLogic) CreateDevice(in *ieccaller.CreateDeviceReq) (*ieccal
 		DeviceId:   deviceID,
 		DeviceName: strings.TrimSpace(in.GetDeviceName()),
 		DeviceType: deviceType,
-		DeptCode:   strings.TrimSpace(in.GetDeptCode()),
+		DeptCode:   deptCode,
 	})
 	if err != nil {
 		return nil, errx.NewErrorByPbCodeWrap(extproto.Code__1_00_BIZ, err, "创建设备失败，station 下 deviceId 可能已存在")
