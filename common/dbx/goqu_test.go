@@ -114,6 +114,22 @@ func TestGoquDialectForGorm(t *testing.T) {
 	}
 }
 
+func TestTaosDialectLikeWithoutBinary(t *testing.T) {
+	ds := goqu.Dialect(string(DatabaseTypeTAOS)).
+		From("information_schema.ins_tables").
+		Where(goqu.C("table_name").Like(`%\_h1\_1\_100\_%`))
+	sql, _, err := ds.ToSQL()
+	if err != nil {
+		t.Fatalf("ToSQL error: %v", err)
+	}
+	if strings.Contains(sql, "BINARY") {
+		t.Fatalf("tdengine sql should not contain BINARY: %s", sql)
+	}
+	if !strings.Contains(sql, "LIKE '%") {
+		t.Fatalf("tdengine sql should use LIKE: %s", sql)
+	}
+}
+
 func TestGoquExpressionSQLUsesQuestionPlaceholders(t *testing.T) {
 	expr := goqu.Case().Value(goqu.C("id")).When("id1", "v1").Else(goqu.C("name"))
 	sql, args, err := GoquExpressionSQL(nil, expr)

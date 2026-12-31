@@ -54,11 +54,13 @@ export const ACTIVITY_WINDOWS: IntervalChoice[] = [
   { label: '1 小时', ms: 1 * HOUR, go: '1h' },
 ]
 
-// GRANULARITIES 计数统计时间粒度，值与 proto TimeGranularity 一致。
+// GRANULARITIES 计数统计时间粒度，小时/天/月/年值与 proto TimeGranularity 一致；
+// 季度为前端展示粒度，请求后端时复用月粒度并在前端汇总。
 export const GRANULARITIES = [
   { label: '小时', value: 1 },
   { label: '天', value: 2 },
   { label: '月', value: 3 },
+  { label: '季度', value: 5 },
   { label: '年', value: 4 },
 ] as const
 

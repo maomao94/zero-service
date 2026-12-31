@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Drawer, Input, Modal, Popconfirm, Space, Tag, Tooltip, message } from 'antd'
-import { DeleteOutlined, EyeOutlined, PlusOutlined, ReloadOutlined, TagsOutlined } from '@ant-design/icons'
+import { DeleteOutlined, EyeOutlined, PlusOutlined, TagsOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import { formatDisplayTime } from '../lib/format'
@@ -179,6 +179,7 @@ export function PointBindingDrawer(props: Props) {
     setSearchInput(value)
     setKeyword(value.trim())
     setPageNum(1)
+    setRefreshTick((tick) => tick + 1)
   }
 
   const isBusinessType = target?.type === 'businessType'
@@ -426,8 +427,9 @@ export function PointBindingDrawer(props: Props) {
                   allowClear
                 />
                 <Input.Search
-                  placeholder="点位ID / 点位名称关键词"
+                  placeholder="点位ID / 点位名称 / 设备关键词"
                   allowClear
+                  enterButton="查询"
                   value={searchInput}
                   onChange={(e) => {
                     const value = e.target.value
@@ -438,15 +440,8 @@ export function PointBindingDrawer(props: Props) {
                     }
                   }}
                   onSearch={handleSearch}
-                  style={{ width: 230 }}
+                  style={{ width: 260 }}
                 />
-                <Button
-                  icon={<ReloadOutlined />}
-                  loading={loading}
-                  onClick={() => setRefreshTick((tick) => tick + 1)}
-                >
-                  刷新
-                </Button>
               </Space>
               <Space wrap>
                 <Button

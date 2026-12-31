@@ -42,6 +42,7 @@ import {
   validateCountGranularity,
   validateStatsIntervalChoice,
 } from '../lib/timeWindow'
+import { aggregateCountSamplesToQuarter, backendGranularityFor, isQuarterGranularity } from '../lib/quarter'
 
 interface Props {
   settings: Settings
@@ -539,11 +540,12 @@ function buildAnalogChart<T extends SampleRowBase & { avg: number; max: number; 
   return { ...option, yAxis: chartValueAxis({ type: 'value', name: '值', scale: true }, theme) }
 }
 
-type CountBucketGranularity = 'hour' | 'day' | 'month' | 'year'
+type CountBucketGranularity = 'hour' | 'day' | 'month' | 'quarter' | 'year'
 
 function inferCountBucketGranularity(rows: Array<{ bucket: string }>): CountBucketGranularity {
   const sample = rows.find((row) => row.bucket)?.bucket ?? ''
   if (/^\d{4}$/.test(sample)) return 'year'
+  if (/^\d{4}-Q[1-4]$/.test(sample)) return 'quarter'
   if (/^\d{4}-\d{2}$/.test(sample)) return 'month'
   if (/^\d{4}-\d{2}-\d{2}$/.test(sample)) return 'day'
   return 'hour'
@@ -553,6 +555,8 @@ function formatCountBucketAxisLabel(bucket: string, granularity: CountBucketGran
   switch (granularity) {
     case 'year':
       return bucket
+    case 'quarter':
+      return multiYear ? bucket : bucket.slice(5)
     case 'month':
       return bucket
     case 'day':
@@ -564,7 +568,7 @@ function formatCountBucketAxisLabel(bucket: string, granularity: CountBucketGran
   }
 }
 
-// buildCountChart 按时间粒度生成计数图表：日/月/年与少量分组优先柱状图，
+// buildCountChart 按时间粒度生成计数图表：日/月/季度/年与少量分组优先柱状图，
 // 长序列用折线并启用缩放，横轴标签按粒度精简，避免时间轴默认刻度过密。
 function buildCountChart<T extends SampleRowBase & { count: number; bucket: string }>(rows: T[], group: number, theme: ChartTheme): EChartsOption {
   const granularity = inferCountBucketGranularity(rows)
@@ -592,7 +596,7 @@ function buildCountChart<T extends SampleRowBase & { count: number; bucket: stri
   const useBar = buckets.length <= 31 && (entries.length <= 6 || buckets.length <= 2)
   const showZoom = !useBar && buckets.length > 31
   const rotate = granularity === 'hour' || buckets.length > 16 ? 30 : 0
-  const multiYear = granularity === 'day' && new Set(buckets.map((bucket) => bucket.slice(0, 4))).size > 1
+  const multiYear = (granularity === 'day' || granularity === 'quarter') && new Set(buckets.map((bucket) => bucket.slice(0, 4))).size > 1
 
   const series = entries.map((entry) =>
     useBar
@@ -1171,7 +1175,8 @@ export function StatsPage(props: Props) {
       message.error(granularityPlan.reason ?? '时间粒度不满足接口限制')
       return
     }
-    const effectiveGranularity = granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity
+    const selectedGranularity = granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity
+    const effectiveGranularity = backendGranularityFor(selectedGranularity)
     const scope = scopeBase()
     if (pointIds.length > 0) scope.pointIds = pointIds
 
@@ -1196,7 +1201,8 @@ export function StatsPage(props: Props) {
         { signal: controller.signal },
       )
       if (runId !== requestSeq.current) return
-      const samples = res.samples ?? []
+      const rawSamples = res.samples ?? []
+      const samples = isQuarterGranularity(selectedGranularity) ? aggregateCountSamplesToQuarter(rawSamples) : rawSamples
       setCountStats(samples)
       setAppliedGroupCount(groupCount)
       markLoaded('count', true, 1, samples.length)
@@ -1221,7 +1227,8 @@ export function StatsPage(props: Props) {
       message.error(granularityPlan.reason ?? '时间粒度不满足接口限制')
       return
     }
-    const effectiveGranularity = granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity
+    const selectedGranularity = granularityMode === 'auto' ? autoGranularityPlan.granularity : granularity
+    const effectiveGranularity = backendGranularityFor(selectedGranularity)
     const scope: Record<string, unknown> = {}
     if (props.stationId) scope.stationId = props.stationId
     if (props.linkId) scope.linkIds = [props.linkId]
@@ -1251,7 +1258,8 @@ export function StatsPage(props: Props) {
         { signal: controller.signal },
       )
       if (runId !== requestSeq.current) return
-      const samples = res.samples ?? []
+      const rawSamples = res.samples ?? []
+      const samples = isQuarterGranularity(selectedGranularity) ? aggregateCountSamplesToQuarter(rawSamples) : rawSamples
       setAlarmCountStats(samples)
       setAppliedGroupAlarm(groupAlarm)
       markLoaded('alarm', true, 1, samples.length)
@@ -1965,7 +1973,7 @@ export function StatsPage(props: Props) {
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL}>
-                  <FilterField label="时间粒度" hint="按小时/天/月/年汇总记录数">
+                  <FilterField label="时间粒度" hint="按小时/天/月/季度/年汇总记录数（季度由前端汇总月粒度结果）">
                     <GranularityControl
                       mode={granularityMode}
                       onModeChange={setGranularityMode}
@@ -2006,7 +2014,7 @@ export function StatsPage(props: Props) {
                   </FilterField>
                 </Col>
                 <Col {...FILTER_COL}>
-                  <FilterField label="时间粒度" hint="按小时/天/月/年汇总告警事件数">
+                  <FilterField label="时间粒度" hint="按小时/天/月/季度/年汇总告警事件数（季度由前端汇总月粒度结果）">
                     <GranularityControl
                       mode={granularityMode}
                       onModeChange={setGranularityMode}
@@ -2084,8 +2092,8 @@ export function StatsPage(props: Props) {
                 requiresInterval
                   ? '累计量/模拟量统计接口：窗口最小 1 分钟（档位与曲线降采样一致，支持天级窗口）；前端分页拉取完整结果，图表最多展示 12 个分组，表格按页查看。'
                   : tab === 'alarm'
-                    ? '单点告警统计接口：直接查询告警事件超表，按小时/天/月/年粒度返回完整时间桶（无数据桶为 0）；图表最多展示 12 个分组，表格按页查看。'
-                    : '计数统计接口：按小时/天/月/年粒度返回完整时间桶；图表最多展示 12 个分组，表格按页查看。'
+                    ? '单点告警统计接口：直接查询告警事件超表，按小时/天/月/年粒度返回完整时间桶（无数据桶为 0）；季度由前端按月粒度结果汇总；图表最多展示 12 个分组，表格按页查看。'
+                    : '计数统计接口：按小时/天/月/年粒度返回完整时间桶；季度由前端按月粒度结果汇总；图表最多展示 12 个分组，表格按页查看。'
               }
             />
           )}

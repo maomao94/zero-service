@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { Card, Statistic, Button, Row, Col, Spin, Space } from 'antd'
+import { Card, Statistic, Button, Row, Col, Spin, Space, Segmented, DatePicker } from 'antd'
 import { ReloadOutlined, ThunderboltOutlined, LineChartOutlined, BarChartOutlined } from '@ant-design/icons'
 import ReactECharts from 'echarts-for-react'
 import dayjs from 'dayjs'
+import type { Dayjs } from 'dayjs'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { CountSample, StationItem } from '../types'
 import { useChartTheme } from '../hooks/useTheme'
 import { StationSelect } from '../components'
+import { aggregateCountSamplesToQuarter, backendGranularityFor, isQuarterGranularity } from '../lib/quarter'
 
 interface Props {
   settings: Settings
@@ -23,6 +25,55 @@ interface DashboardOverview {
   topStations?: StationItem[]
 }
 
+type AlarmTrendGranularity = 'day' | 'month' | 'quarter' | 'year'
+
+// 告警趋势时间粒度：日默认近 30 天且可自定义时间范围，月默认近一年，季度默认近一年，年默认近五年。
+// 季度为前端展示粒度，请求后端复用月粒度（按月返回后在页面汇总为季度）。
+const ALARM_TREND_CONFIG: Record<
+  AlarmTrendGranularity,
+  {
+    granularity: number
+    granularityLabel: string
+    rangeLabel: string
+    startOf: (now: Dayjs) => Dayjs
+  }
+> = {
+  day: {
+    granularity: 2,
+    granularityLabel: '按日',
+    rangeLabel: '近30天',
+    startOf: (now) => now.startOf('day').subtract(29, 'day'),
+  },
+  month: {
+    granularity: 3,
+    granularityLabel: '按月',
+    rangeLabel: '近一年',
+    startOf: (now) => now.startOf('month').subtract(11, 'month'),
+  },
+  quarter: {
+    granularity: 5,
+    granularityLabel: '按季度',
+    rangeLabel: '近一年',
+    startOf: (now) => startOfQuarter(now).subtract(9, 'month'),
+  },
+  year: {
+    granularity: 4,
+    granularityLabel: '按年',
+    rangeLabel: '近五年',
+    startOf: (now) => now.startOf('year').subtract(4, 'year'),
+  },
+}
+
+function startOfQuarter(now: Dayjs): Dayjs {
+  const month = Math.floor(now.month() / 3) * 3
+  return now.startOf('year').add(month, 'month')
+}
+
+function defaultAlarmRange(granularity: AlarmTrendGranularity): [Dayjs, Dayjs] {
+  const now = dayjs()
+  return [ALARM_TREND_CONFIG[granularity].startOf(now), now]
+}
+
 export function Dashboard({ settings, onNavigate, onError }: Props) {
   const chartTheme = useChartTheme()
   const [loading, setLoading] = useState(true)
@@ -30,14 +81,22 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   const [alarmSamples, setAlarmSamples] = useState<CountSample[]>([])
   const [alarmLoading, setAlarmLoading] = useState(false)
   const [alarmStationId, setAlarmStationId] = useState('')
+  const [alarmGranularity, setAlarmGranularity] = useState<AlarmTrendGranularity>('month')
+  const [alarmRange, setAlarmRange] = useState<[Dayjs, Dayjs]>(() => defaultAlarmRange('month'))
+  const alarmRangeStart = alarmRange[0].valueOf()
+  const alarmRangeEnd = alarmRange[1].valueOf()
   const alarmSeq = useRef(0)
   const [loadedAt, setLoadedAt] = useState('')
 
-  async function loadAlarms(stationId: string) {
+  async function loadAlarms(
+    stationId: string,
+    granularity: AlarmTrendGranularity = alarmGranularity,
+    range: [Dayjs, Dayjs] = alarmRange,
+  ) {
     const seq = ++alarmSeq.current
-    const now = dayjs()
-    const alarmStart = now.startOf('month').subtract(11, 'month').format('YYYY-MM-DD HH:mm:ss')
-    const alarmEnd = now.format('YYYY-MM-DD HH:mm:ss')
+    const trendConfig = ALARM_TREND_CONFIG[granularity]
+    const alarmStart = range[0].format('YYYY-MM-DD HH:mm:ss')
+    const alarmEnd = range[1].format('YYYY-MM-DD HH:mm:ss')
     const scope: Record<string, unknown> = {}
     if (stationId) scope.stationId = stationId
     setAlarmLoading(true)
@@ -46,11 +105,16 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
         scope,
         startTime: alarmStart,
         endTime: alarmEnd,
-        granularity: 3,
+        granularity: backendGranularityFor(trendConfig.granularity),
         groupBy: 1,
       })
       if (seq !== alarmSeq.current) return
-      setAlarmSamples(res.samples ?? [])
+      const rawSamples = res.samples ?? []
+      setAlarmSamples(
+        isQuarterGranularity(trendConfig.granularity)
+          ? aggregateCountSamplesToQuarter(rawSamples)
+          : rawSamples,
+      )
     } catch (error) {
       if (seq !== alarmSeq.current) return
       setAlarmSamples([])
@@ -80,9 +144,9 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   }, [settings])
 
   useEffect(() => {
-    void loadAlarms(alarmStationId)
+    void loadAlarms(alarmStationId, alarmGranularity, alarmRange)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings, alarmStationId])
+  }, [settings, alarmStationId, alarmGranularity, alarmRangeStart, alarmRangeEnd])
 
   if (loading) {
     return (
@@ -150,11 +214,20 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
   }
 
   const alarmTotal = alarmSamples.reduce((sum, sample) => sum + (Number(sample.count) || 0), 0)
+  const alarmTrendConfig = ALARM_TREND_CONFIG[alarmGranularity]
+  const defaultRange = defaultAlarmRange(alarmGranularity)
+  const isDefaultAlarmRange =
+    alarmRange[0].isSame(defaultRange[0], 'day') && alarmRange[1].isSame(defaultRange[1], 'day')
+  const alarmRangeLabel = isDefaultAlarmRange ? alarmTrendConfig.rangeLabel : '自定义区间'
+  const alarmQuarterYearCount = new Set(alarmSamples.map((sample) => sample.bucket.slice(0, 4))).size
+  const alarmBucketLabels = alarmSamples.map((sample) =>
+    alarmGranularity === 'quarter' && alarmQuarterYearCount <= 1 ? sample.bucket.slice(5) : sample.bucket,
+  )
   const alarmChartOption = {
     color: chartTheme.palette,
     textStyle: { color: chartTheme.text2 },
     title: {
-      text: `近一年告警事件趋势（按月，共 ${alarmTotal.toLocaleString()} 条）`,
+      text: `${alarmRangeLabel}告警事件趋势（${alarmTrendConfig.granularityLabel}，共 ${alarmTotal.toLocaleString()} 条）`,
       left: 'center',
       top: 10,
       textStyle: { fontSize: 14, color: chartTheme.text },
@@ -170,7 +243,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     grid: { left: 70, right: 20, bottom: 50, top: 50 },
     xAxis: {
       type: 'category',
-      data: alarmSamples.map((sample) => sample.bucket),
+      data: alarmBucketLabels,
       axisLine: { lineStyle: { color: chartTheme.axisLine } },
       axisTick: { lineStyle: { color: chartTheme.axisLine } },
       axisLabel: { rotate: 30, fontSize: 11, color: chartTheme.text3 },
@@ -203,7 +276,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
             IEC 104 场站链路实时监控{loadedAt ? ` · 更新于 ${loadedAt}` : ''}
           </p>
         </div>
-        <Button type="primary" icon={<ReloadOutlined />} onClick={() => { void load(); void loadAlarms(alarmStationId) }} loading={loading}>
+        <Button type="primary" icon={<ReloadOutlined />} onClick={() => { void load(); void loadAlarms(alarmStationId, alarmGranularity, alarmRange) }} loading={loading}>
           刷新
         </Button>
       </div>
@@ -241,14 +314,42 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
         </Col>
         <Col xs={24} xl={12}>
           <Card>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
               <span style={{ color: 'var(--text-2)', fontSize: 13 }}>场站</span>
               <StationSelect
                 settings={settings}
                 value={alarmStationId}
                 onChange={(value) => setAlarmStationId(value ?? '')}
                 placeholder="全部场站"
-                style={{ width: 240 }}
+                style={{ width: 190 }}
+              />
+              <span style={{ color: 'var(--text-2)', fontSize: 13, marginLeft: 4 }}>时间</span>
+              <DatePicker.RangePicker
+                value={alarmRange}
+                allowClear={false}
+                format="YYYY-MM-DD"
+                onChange={(values) => {
+                  const start = values?.[0]
+                  const end = values?.[1]
+                  if (!start || !end) return
+                  setAlarmRange([start.startOf('day'), end.endOf('day')])
+                }}
+                style={{ width: 230 }}
+              />
+              <Segmented
+                value={alarmGranularity}
+                onChange={(value) => {
+                  const next = value as AlarmTrendGranularity
+                  setAlarmGranularity(next)
+                  setAlarmRange(defaultAlarmRange(next))
+                }}
+                options={[
+                  { label: '日', value: 'day' },
+                  { label: '月', value: 'month' },
+                  { label: '季度', value: 'quarter' },
+                  { label: '年', value: 'year' },
+                ]}
+                style={{ marginLeft: 'auto' }}
               />
             </div>
             <Spin spinning={alarmLoading}>
@@ -256,7 +357,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
                 <ReactECharts option={alarmChartOption} style={{ height: '300px' }} />
               ) : (
                 <div style={{ height: '300px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-3)' }}>
-                  暂无近一年告警事件数据
+                  暂无{alarmRangeLabel}告警事件数据
                 </div>
               )}
             </Spin>
