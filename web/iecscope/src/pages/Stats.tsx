@@ -312,8 +312,7 @@ function buildTypeChart(rows: TypeStat[], theme: ChartTheme): EChartsOption {
         radius: ['42%', '68%'],
         center: ['38%', '50%'],
         avoidLabelOverlap: true,
-        padAngle: 2,
-        itemStyle: { borderRadius: 6, borderColor: theme.tooltipBg, borderWidth: 2 },
+        itemStyle: { borderRadius: 6 },
         label: { show: false },
         labelLine: { show: false },
         emphasis: {
