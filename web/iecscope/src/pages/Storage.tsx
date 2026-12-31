@@ -8,6 +8,7 @@ import {
   Card,
   Col,
   Descriptions,
+  Modal,
   Row,
   Segmented,
   Space,
@@ -25,6 +26,8 @@ import {
   CloudUploadOutlined,
   DatabaseOutlined,
   DeleteOutlined,
+  PauseCircleOutlined,
+  PlayCircleOutlined,
   ReloadOutlined,
   SearchOutlined,
   ThunderboltOutlined,
@@ -254,6 +257,55 @@ interface ListStorageAppsRes {
   total?: number
 }
 
+// StorageTsma 物化聚合（TSMA）定义元数据，对应 information_schema.ins_tsmas。
+interface StorageTsma {
+  tsmaName: string
+  dbName: string
+  tableName: string
+  targetDb: string
+  targetStable: string
+  streamName: string
+  createTime: string
+  interval: string
+  createSql: string
+  funcList: string
+  streamStatus: string
+  realtimeLagMs: number
+}
+
+interface ListTsmasRes {
+  items?: StorageTsma[]
+  total?: number
+  sampledAt?: string
+}
+
+// StorageStream 流式计算定义与运行状态，对应 information_schema.ins_streams。
+interface StorageStream {
+  streamName: string
+  dbName: string
+  createTime: string
+  streamId: string
+  sql: string
+  status: string
+  snodeLeader: number
+  snodeReplica: number
+  message: string
+  externalSources: number
+  realtimeLagMs: number
+  inputRowsPerSec1m: number
+  outputRowsPerSec1m: number
+  runnerResultLatencyAvg1mMs: number
+  historyProgressPct: number
+  timezone: string
+  firstDayOfWeek: number
+}
+
+interface ListStreamsRes {
+  items?: StorageStream[]
+  total?: number
+  sampledAt?: string
+}
+
 interface RuntimeWindowRate {
   insertRequestsPerSecond: number
   insertRowsPerSecond: number
@@ -317,6 +369,8 @@ const RATE_SNAPSHOT_KEEP_MS = RATE_WINDOW_MS + 2 * RATE_REFRESH_MS
 const RATE_HISTORY_WINDOW_MS = 30 * 60 * 1000
 const DEFAULT_RUNNING_PAGE_SIZE = 10
 const DEFAULT_APPS_PAGE_SIZE = 20
+const DEFAULT_TSMA_PAGE_SIZE = 10
+const DEFAULT_STREAM_PAGE_SIZE = 10
 const STORAGE_PAGE_SIZE_OPTIONS = [10, 20, 50, 100, 200, 500]
 const DEFAULT_RATE_ZOOM = { start: 0, end: 100 }
 interface RateZoom {
@@ -459,6 +513,22 @@ function formatRateMetric(value: number | string | undefined, metric: RateMetric
   const num = Number(value) || 0
   if (metric.bytes) return formatByteRate(num)
   return formatRate(num, metric.unit)
+}
+
+function streamStatusColor(status: string | undefined): string {
+  const value = String(status ?? '').toLowerCase()
+  if (value === 'running' || value === 'ready') return 'green'
+  if (value === 'stopped' || value === 'stop') return 'default'
+  if (value.includes('fail') || value.includes('error')) return 'red'
+  if (value.includes('stop') || value.includes('pend')) return 'orange'
+  return 'blue'
+}
+
+// isTsmaInternalStream 判断流是否由 TSMA 后台计算创建：
+// 系统表中这类流 SQL 以 CREATE TSMA / CREATE RECURSIVE TSMA 开头，或与 TSMA.stream_name 对应。
+function isTsmaInternalStream(stream: StorageStream, tsmaStreamNames: Set<string>): boolean {
+  if (tsmaStreamNames.has(stream.streamName)) return true
+  return /^\s*CREATE\s+(?:RECURSIVE\s+)?TSMA\b/i.test(stream.sql || '')
 }
 
 // hasCounterRollback 判断两次相邻采样间累计值是否回退（客户端应用重启会清零累计计数）。
@@ -766,6 +836,8 @@ export function StoragePage(props: Props) {
   const clusterSeqRef = useRef(0)
   const runtimeSeqRef = useRef(0)
   const appsSeqRef = useRef(0)
+  const tsmaSeqRef = useRef(0)
+  const streamSeqRef = useRef(0)
   const runtimeInFlightRef = useRef(false)
   const rateZoomRef = useRef<RateZoom>({ ...DEFAULT_RATE_ZOOM })
   const [rateZoomTick, setRateZoomTick] = useState(0)
@@ -816,6 +888,27 @@ export function StoragePage(props: Props) {
   const [appsLoading, setAppsLoading] = useState(false)
   const [appsError, setAppsError] = useState('')
   const [appsLoaded, setAppsLoaded] = useState(false)
+
+  const [tsmas, setTsmas] = useState<StorageTsma[]>([])
+  const [tsmaTotal, setTsmaTotal] = useState(0)
+  const [tsmaPage, setTsmaPage] = useState(1)
+  const [tsmaPageSize, setTsmaPageSize] = useState(DEFAULT_TSMA_PAGE_SIZE)
+  const [tsmaLoading, setTsmaLoading] = useState(false)
+  const [tsmaError, setTsmaError] = useState('')
+  const [tsmaSampledAt, setTsmaSampledAt] = useState('')
+  const [dropTsmaTarget, setDropTsmaTarget] = useState<StorageTsma | null>(null)
+  const [dropTsmaLoading, setDropTsmaLoading] = useState(false)
+
+  const [streams, setStreams] = useState<StorageStream[]>([])
+  const [streamTotal, setStreamTotal] = useState(0)
+  const [streamPage, setStreamPage] = useState(1)
+  const [streamPageSize, setStreamPageSize] = useState(DEFAULT_STREAM_PAGE_SIZE)
+  const [streamLoading, setStreamLoading] = useState(false)
+  const [streamError, setStreamError] = useState('')
+  const [streamSampledAt, setStreamSampledAt] = useState('')
+  const [dropStreamTarget, setDropStreamTarget] = useState<StorageStream | null>(null)
+  const [dropStreamLoading, setDropStreamLoading] = useState(false)
+  const [streamActionKey, setStreamActionKey] = useState('')
 
   // 存储场景：容量概览与超表明细分别独立接口并行加载；数据指标由超表统计表格按当前页按钮触发。
   async function load() {
@@ -953,6 +1046,119 @@ export function StoragePage(props: Props) {
     }
   }
 
+  // 场景五：物化聚合（TSMA）元数据列表，常规分页读取 information_schema.ins_tsmas 并关联后台流状态。
+  async function loadTsmas(pageNum = tsmaPage, size = tsmaPageSize) {
+    const seq = ++tsmaSeqRef.current
+    setTsmaLoading(true)
+    try {
+      const res = await invoke<ListTsmasRes>(props.settings, 'iecscope.listTsmas', {
+        pageSize: size,
+        pageNum,
+      })
+      if (seq !== tsmaSeqRef.current) return
+      setTsmas(res.items ?? [])
+      setTsmaTotal(Number(res.total) || 0)
+      setTsmaPage(pageNum)
+      setTsmaPageSize(size)
+      setTsmaSampledAt(res.sampledAt ?? '')
+      setTsmaError('')
+    } catch (error) {
+      if (seq !== tsmaSeqRef.current) return
+      setTsmaError(describeError(error))
+    } finally {
+      if (seq === tsmaSeqRef.current) setTsmaLoading(false)
+    }
+  }
+
+  // 场景六：流式计算元数据列表，常规分页读取 information_schema.ins_streams。
+  async function loadStreams(pageNum = streamPage, size = streamPageSize) {
+    const seq = ++streamSeqRef.current
+    setStreamLoading(true)
+    try {
+      const res = await invoke<ListStreamsRes>(props.settings, 'iecscope.listStreams', {
+        pageSize: size,
+        pageNum,
+      })
+      if (seq !== streamSeqRef.current) return
+      setStreams(res.items ?? [])
+      setStreamTotal(Number(res.total) || 0)
+      setStreamPage(pageNum)
+      setStreamPageSize(size)
+      setStreamSampledAt(res.sampledAt ?? '')
+      setStreamError('')
+    } catch (error) {
+      if (seq !== streamSeqRef.current) return
+      setStreamError(describeError(error))
+    } finally {
+      if (seq === streamSeqRef.current) setStreamLoading(false)
+    }
+  }
+
+  // 删除 TSMA：会同时删除隐藏结果超表与预聚合结果，按用户输入名称二次确认。
+  async function dropTsma() {
+    const target = dropTsmaTarget
+    if (!target) return
+    setDropTsmaLoading(true)
+    try {
+      await invoke(props.settings, 'iecscope.dropTsma', { tsmaName: target.tsmaName })
+      message.success(`已删除 TSMA ${target.tsmaName}`)
+      setDropTsmaTarget(null)
+      void loadTsmas(1, tsmaPageSize)
+      void loadStreams()
+    } catch (error) {
+      message.error(`删除 TSMA 失败：${describeError(error)}`)
+    } finally {
+      setDropTsmaLoading(false)
+    }
+  }
+
+  // 停止/启动流计算：STOP 保留定义与进度，START 从保存进度继续消费。
+  function confirmStreamLifecycle(stream: StorageStream, action: 'stop' | 'start') {
+    const isStop = action === 'stop'
+    Modal.confirm({
+      title: isStop ? '停止流式计算' : '启动流式计算',
+      content: isStop
+        ? `将执行 STOP STREAM ${stream.streamName}，暂停流处理但保留流定义、已处理进度与已写入结果，后续可重新启动。`
+        : `将执行 START STREAM ${stream.streamName}，从保存的进度继续消费；暂停期间写入的数据会作为历史数据处理。`,
+      okText: isStop ? '停止' : '启动',
+      okButtonProps: isStop ? { danger: true } : undefined,
+      cancelText: '取消',
+      onOk: async () => {
+        const key = `${action}:${stream.streamName}`
+        setStreamActionKey(key)
+        try {
+          await invoke(props.settings, isStop ? 'iecscope.stopStream' : 'iecscope.startStream', {
+            streamName: stream.streamName,
+          })
+          message.success(`${isStop ? '已停止' : '已启动'}流 ${stream.streamName}`)
+          void loadStreams()
+        } catch (error) {
+          message.error(`${isStop ? '停止' : '启动'}流失败：${describeError(error)}`)
+        } finally {
+          setStreamActionKey('')
+        }
+      },
+    })
+  }
+
+  // 删除流：仅删除流定义与处理任务，输出表和已写入历史保留；删除后不能 START 恢复。
+  async function dropStream() {
+    const target = dropStreamTarget
+    if (!target) return
+    setDropStreamLoading(true)
+    try {
+      await invoke(props.settings, 'iecscope.dropStream', { streamName: target.streamName })
+      message.success(`已删除流 ${target.streamName}（输出表与历史数据保留）`)
+      setDropStreamTarget(null)
+      void loadStreams(1, streamPageSize)
+      void loadTsmas()
+    } catch (error) {
+      message.error(`删除流失败：${describeError(error)}`)
+    } finally {
+      setDropStreamLoading(false)
+    }
+  }
+
   // 当前超表统计分页对应的超表名集合，用于按页触发数据指标统计。
   function getCurrentPageStableNames() {
     const totalPages = Math.max(1, Math.ceil(stables.length / stablePageSize))
@@ -1061,13 +1267,30 @@ export function StoragePage(props: Props) {
     setAppsPageSize(DEFAULT_APPS_PAGE_SIZE)
     setAppsError('')
     setAppsLoaded(false)
+    setTsmas([])
+    setTsmaTotal(0)
+    setTsmaPage(1)
+    setTsmaPageSize(DEFAULT_TSMA_PAGE_SIZE)
+    setTsmaError('')
+    setTsmaSampledAt('')
+    setDropTsmaTarget(null)
+    setStreams([])
+    setStreamTotal(0)
+    setStreamPage(1)
+    setStreamPageSize(DEFAULT_STREAM_PAGE_SIZE)
+    setStreamError('')
+    setStreamSampledAt('')
+    setDropStreamTarget(null)
+    setStreamActionKey('')
     // 进入页面及切换连接设置时初始化加载除数据指标外的全部接口，
-    // 数据指标（getStableDataMetrics）由超表统计表格的「查询数据量」按当前页或行内「统计」按需触发。
+    // 数据指标（getStableDataMetrics）由超表统计表格的「查询」按当前页或行内「统计」按需触发。
     void load()
     void loadCluster()
     void loadRuntime()
     loadRunningQueries(DEFAULT_RUNNING_PAGE_SIZE)
     void loadApps(1, DEFAULT_APPS_PAGE_SIZE)
+    void loadTsmas(1, DEFAULT_TSMA_PAGE_SIZE)
+    void loadStreams(1, DEFAULT_STREAM_PAGE_SIZE)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.settings])
 
@@ -1178,6 +1401,9 @@ export function StoragePage(props: Props) {
   const dnodes = cluster?.dnodes ?? []
   const mnodes = cluster?.mnodes ?? []
   const vgroups = clusterData.vgroups ?? []
+  const tsmaStreamNames = new Set(tsmas.map((item) => item.streamName).filter(Boolean))
+  const runningStreamCount = streams.filter((item) => String(item.status).toLowerCase() === 'running').length
+  const stoppedStreamCount = streams.filter((item) => String(item.status).toLowerCase() === 'stopped').length
   const clusterDnodeReady = dnodes.filter((node) => String(node.status).toLowerCase() === 'ready').length
   const clusterMnodeReady = mnodes.filter((node) => String(node.status).toLowerCase() === 'ready').length
   const dnodeReady = clusterDnodeReady
@@ -1516,6 +1742,219 @@ export function StoragePage(props: Props) {
     },
   ]
 
+  const tsmaColumns: ColumnsType<StorageTsma> = [
+    {
+      title: 'TSMA 名称',
+      dataIndex: 'tsmaName',
+      key: 'tsmaName',
+      width: 190,
+      render: (value: string) => <code>{value || '-'}</code>,
+    },
+    {
+      title: '源表',
+      dataIndex: 'tableName',
+      key: 'tableName',
+      width: 220,
+      render: (value: string) => <code>{value || '-'}</code>,
+    },
+    {
+      title: '目标超表',
+      key: 'targetStable',
+      width: 220,
+      render: (_, item) => (
+        <Tooltip title={item.targetDb ? `${item.targetDb}.${item.targetStable}` : item.targetStable}>
+          <code>{item.targetStable || '-'}</code>
+        </Tooltip>
+      ),
+    },
+    {
+      title: '聚合窗口',
+      dataIndex: 'interval',
+      key: 'interval',
+      width: 100,
+      render: (value: string) => value || '-',
+    },
+    {
+      title: '函数列表',
+      dataIndex: 'funcList',
+      key: 'funcList',
+      width: 200,
+      render: (value: string) => (
+        <Tooltip title={value}>
+          <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{value || '-'}</span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: '关联流',
+      key: 'stream',
+      width: 190,
+      render: (_, item) => (
+        <Space direction="vertical" size={0}>
+          <code>{item.streamName || '-'}</code>
+          {item.streamStatus ? (
+            <Space size={6}>
+              <Tag color={streamStatusColor(item.streamStatus)}>{item.streamStatus}</Tag>
+              {Number(item.realtimeLagMs) > 0 && (
+                <span style={{ color: 'var(--text-3)', fontSize: 12 }}>延迟 {formatDurationMs(item.realtimeLagMs)}</span>
+              )}
+            </Space>
+          ) : (
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>未匹配到流</span>
+          )}
+        </Space>
+      ),
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'createTime',
+      key: 'createTime',
+      width: 170,
+      render: (value: string) => formatDisplayTime(value),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 90,
+      render: (_, item) => (
+        <Tooltip title="删除 TSMA（同时删除隐藏结果超表与预聚合结果）">
+          <Button
+            type="text"
+            aria-label="删除 TSMA"
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            onClick={() => setDropTsmaTarget(item)}
+          />
+        </Tooltip>
+      ),
+    },
+  ]
+
+  const streamColumns: ColumnsType<StorageStream> = [
+    {
+      title: '流名称',
+      dataIndex: 'streamName',
+      key: 'streamName',
+      width: 210,
+      render: (value: string, item) => {
+        const internal = isTsmaInternalStream(item, tsmaStreamNames)
+        return (
+          <Space size={6}>
+            <code>{value || '-'}</code>
+            {internal && (
+              <Tooltip title="由 TSMA 后台计算创建，请通过删除对应 TSMA 管理">
+                <Tag color="purple">TSMA 内部流</Tag>
+              </Tooltip>
+            )}
+          </Space>
+        )
+      },
+    },
+    {
+      title: '状态',
+      dataIndex: 'status',
+      key: 'status',
+      width: 110,
+      render: (value: string) => <Tag color={streamStatusColor(value)}>{value || '-'}</Tag>,
+    },
+    {
+      title: '实时延迟',
+      dataIndex: 'realtimeLagMs',
+      key: 'realtimeLagMs',
+      width: 110,
+      sorter: (a, b) => Number(a.realtimeLagMs) - Number(b.realtimeLagMs),
+      render: (value: number) => (Number(value) > 0 ? formatDurationMs(value) : '-'),
+    },
+    {
+      title: '输入行速率',
+      dataIndex: 'inputRowsPerSec1m',
+      key: 'inputRowsPerSec1m',
+      width: 120,
+      sorter: (a, b) => Number(a.inputRowsPerSec1m) - Number(b.inputRowsPerSec1m),
+      render: (value: number) => formatRate(value, '行/s'),
+    },
+    {
+      title: '输出行速率',
+      dataIndex: 'outputRowsPerSec1m',
+      key: 'outputRowsPerSec1m',
+      width: 120,
+      sorter: (a, b) => Number(a.outputRowsPerSec1m) - Number(b.outputRowsPerSec1m),
+      render: (value: number) => formatRate(value, '行/s'),
+    },
+    {
+      title: '历史进度',
+      dataIndex: 'historyProgressPct',
+      key: 'historyProgressPct',
+      width: 100,
+      render: (value: number) => `${Math.min(100, Math.max(0, Number(value) || 0))}%`,
+    },
+    {
+      title: '创建时间',
+      dataIndex: 'createTime',
+      key: 'createTime',
+      width: 170,
+      render: (value: string) => formatDisplayTime(value),
+    },
+    {
+      title: 'SQL',
+      dataIndex: 'sql',
+      key: 'sql',
+      width: 340,
+      render: (value: string) => (
+        <Tooltip title={value}>
+          <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{value || '-'}</span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: '消息',
+      dataIndex: 'message',
+      key: 'message',
+      width: 180,
+      render: (value: string) => (
+        <Tooltip title={value}>
+          <span style={{ fontSize: 12 }}>{value || '-'}</span>
+        </Tooltip>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 140,
+      render: (_, item) => {
+        const internal = isTsmaInternalStream(item, tsmaStreamNames)
+        const running = String(item.status).toLowerCase() === 'running'
+        return (
+          <Space size={4}>
+            <Tooltip title={internal ? 'TSMA 内部流请通过删除对应 TSMA 管理' : running ? '停止流（保留定义、进度与结果）' : '启动流（从保存进度继续消费）'}>
+              <Button
+                type="text"
+                aria-label={running ? '停止流' : '启动流'}
+                size="small"
+                disabled={internal}
+                loading={streamActionKey === `${running ? 'stop' : 'start'}:${item.streamName}`}
+                icon={running ? <PauseCircleOutlined /> : <PlayCircleOutlined />}
+                onClick={() => confirmStreamLifecycle(item, running ? 'stop' : 'start')}
+              />
+            </Tooltip>
+            <Tooltip title={internal ? 'TSMA 内部流请通过删除对应 TSMA 管理' : '删除流定义（输出表与历史数据保留）'}>
+              <Button
+                type="text"
+                aria-label="删除流"
+                size="small"
+                danger
+                disabled={internal}
+                icon={<DeleteOutlined />}
+                onClick={() => setDropStreamTarget(item)}
+              />
+            </Tooltip>
+          </Space>
+        )
+      },
+    },
+  ]
+
   return (
     <div style={{ padding: 24, backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1526,7 +1965,16 @@ export function StoragePage(props: Props) {
             {loadedAt ? ` · 存储更新于 ${loadedAt}` : ''}
           </p>
         </div>
-        <Button type="primary" icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
+        <Button
+          type="primary"
+          icon={<ReloadOutlined />}
+          onClick={() => {
+            void load()
+            void loadTsmas()
+            void loadStreams()
+          }}
+          loading={loading || tsmaLoading || streamLoading}
+        >
           刷新存储
         </Button>
       </div>
@@ -1931,6 +2379,120 @@ export function StoragePage(props: Props) {
       </Card>
 
       <Card
+        title={`物化聚合 TSMA（${formatInt(tsmaTotal || tsmas.length)}）`}
+        style={{ marginBottom: 16 }}
+        extra={
+          <Space size={12}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
+              {tsmaError && !tsmaLoading
+                ? '加载失败'
+                : tsmaSampledAt
+                  ? `采样于 ${formatDisplayTime(tsmaSampledAt)}`
+                  : tsmaLoading
+                    ? '加载中'
+                    : '尚未加载'}
+            </span>
+            <Button size="small" icon={<ReloadOutlined />} loading={tsmaLoading} onClick={() => void loadTsmas()}>
+              刷新 TSMA
+            </Button>
+          </Space>
+        }
+      >
+        {tsmaError && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={`TSMA 加载失败：${tsmaError}`} />}
+        {tsmaLoading && tsmas.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-3)' }}>正在加载 TSMA 列表…</div>
+        ) : tsmas.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-3)' }}>当前数据库尚未创建 TSMA 物化聚合</div>
+        ) : (
+          <ResizableTable<StorageTsma>
+            rowKey="tsmaName"
+            size="small"
+            loading={tsmaLoading}
+            columns={tsmaColumns}
+            dataSource={tsmas}
+            pagination={{
+              current: tsmaPage,
+              pageSize: tsmaPageSize,
+              total: tsmaTotal,
+              showSizeChanger: true,
+              showQuickJumper: true,
+              showTotal: (total) => `共 ${formatInt(total)} 条`,
+              pageSizeOptions: STORAGE_PAGE_SIZE_OPTIONS.map(String),
+              onChange: (page, size) => {
+                const nextSize = size || tsmaPageSize
+                const nextPage = nextSize !== tsmaPageSize ? 1 : page
+                setTsmaPage(nextPage)
+                setTsmaPageSize(nextSize)
+                void loadTsmas(nextPage, nextSize)
+              },
+            }}
+            scroll={{ x: 1520 }}
+          />
+        )}
+      </Card>
+
+      <Card
+        title={`流式计算（${formatInt(streamTotal || streams.length)}）`}
+        style={{ marginBottom: 16 }}
+        extra={
+          <Space size={12}>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
+              运行中 {formatInt(runningStreamCount)} · 已停止 {formatInt(stoppedStreamCount)}
+            </span>
+            <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
+              {streamError && !streamLoading
+                ? '加载失败'
+                : streamSampledAt
+                  ? `采样于 ${formatDisplayTime(streamSampledAt)}`
+                  : streamLoading
+                    ? '加载中'
+                    : '尚未加载'}
+            </span>
+            <Button size="small" icon={<ReloadOutlined />} loading={streamLoading} onClick={() => void loadStreams()}>
+              刷新流
+            </Button>
+          </Space>
+        }
+      >
+        {streamError && <Alert type="error" showIcon style={{ marginBottom: 12 }} message={`流式计算加载失败：${streamError}`} />}
+        {streamLoading && streams.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-3)' }}>正在加载流式计算列表…</div>
+        ) : streams.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '24px 0', color: 'var(--text-3)' }}>当前数据库尚未创建流式计算</div>
+        ) : (
+          <>
+            <ResizableTable<StorageStream>
+              rowKey="streamName"
+              size="small"
+              loading={streamLoading}
+              columns={streamColumns}
+              dataSource={streams}
+              pagination={{
+                current: streamPage,
+                pageSize: streamPageSize,
+                total: streamTotal,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                showTotal: (total) => `共 ${formatInt(total)} 条`,
+                pageSizeOptions: STORAGE_PAGE_SIZE_OPTIONS.map(String),
+                onChange: (page, size) => {
+                  const nextSize = size || streamPageSize
+                  const nextPage = nextSize !== streamPageSize ? 1 : page
+                  setStreamPage(nextPage)
+                  setStreamPageSize(nextSize)
+                  void loadStreams(nextPage, nextSize)
+                },
+              }}
+              scroll={{ x: 1700 }}
+            />
+            <div style={{ marginTop: 12, color: 'var(--text-3)', fontSize: 12 }}>
+              流定义不支持 ALTER，修改窗口或聚合 SQL 需删除后重建；DROP 仅删除流定义与处理任务，输出表及已写入历史保留；STOP 保留定义与进度，可再 START 继续消费。
+            </div>
+          </>
+        )}
+      </Card>
+
+      <Card
         title={`接入应用明细（${formatInt(appsTotal)}）`}
         style={{ marginBottom: 16 }}
         extra={
@@ -2045,7 +2607,7 @@ export function StoragePage(props: Props) {
       >
         {volume.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-3)' }}>
-            尚未统计数据行数，点击超表统计右上角「查询数据量」或逐行点击「统计」后生成行数对比图
+            尚未统计数据行数，点击超表统计右上角「查询」或逐行点击「统计」后生成行数对比图
           </div>
         ) : (
           <div
@@ -2102,7 +2664,7 @@ export function StoragePage(props: Props) {
         extra={
           <Space size={12}>
             <span style={{ color: 'var(--text-3)', fontSize: 12 }}>
-              数据行数按需统计，点击「查询数据量」统计当前页超表，或行内「统计」单表触发
+              数据行数按需统计，点击「查询」统计当前页超表，或行内「统计」单表触发
             </span>
             <Tooltip title="统计当前页超表的数据行数与首末时间，需要扫描数据块，子表多时单表可达数秒">
               <Button
@@ -2112,7 +2674,7 @@ export function StoragePage(props: Props) {
                 disabled={currentPageStableNames.length === 0}
                 onClick={() => void refreshPageMetrics()}
               >
-                查询数据量
+                查询
               </Button>
             </Tooltip>
           </Space>
@@ -2168,6 +2730,60 @@ export function StoragePage(props: Props) {
                 ? formatInt(metricsMap[clearTarget.stable]?.rowCount)
                 : '未统计'}
             </div>
+          </div>
+        )}
+      </DangerConfirmModal>
+
+      {/* 删除 TSMA 确认对话框 */}
+      <DangerConfirmModal
+        open={!!dropTsmaTarget}
+        title="删除物化聚合 TSMA"
+        warning={
+          <>
+            将执行 <code>DROP TSMA {dropTsmaTarget?.tsmaName}</code>，同时删除对应隐藏结果超表及预聚合结果；
+            若存在基于该 TSMA 的递归子 TSMA，需先删除子 TSMA，否则 TDengine 会返回错误。源表数据不受影响，删除后不可恢复。
+          </>
+        }
+        target={dropTsmaTarget?.tsmaName ?? ''}
+        targetLabel="TSMA 名称"
+        okText="删除 TSMA"
+        loading={dropTsmaLoading}
+        onOk={dropTsma}
+        onCancel={() => setDropTsmaTarget(null)}
+      >
+        {dropTsmaTarget && (
+          <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
+            <div><strong>源表:</strong> {dropTsmaTarget.tableName || '-'}</div>
+            <div><strong>目标超表:</strong> {dropTsmaTarget.targetStable || '-'}</div>
+            <div><strong>聚合窗口:</strong> {dropTsmaTarget.interval || '-'}</div>
+            <div><strong>函数列表:</strong> {dropTsmaTarget.funcList || '-'}</div>
+            <div><strong>关联流:</strong> {dropTsmaTarget.streamName || '-'}</div>
+          </div>
+        )}
+      </DangerConfirmModal>
+
+      {/* 删除流确认对话框 */}
+      <DangerConfirmModal
+        open={!!dropStreamTarget}
+        title="删除流式计算"
+        warning={
+          <>
+            将执行 <code>DROP STREAM {dropStreamTarget?.streamName}</code>，仅删除流定义与处理任务，
+            <strong>输出表及已写入历史数据会保留</strong>；删除后不能通过 START STREAM 恢复，需重新 CREATE STREAM。
+          </>
+        }
+        target={dropStreamTarget?.streamName ?? ''}
+        targetLabel="流名称"
+        okText="删除流"
+        loading={dropStreamLoading}
+        onOk={dropStream}
+        onCancel={() => setDropStreamTarget(null)}
+      >
+        {dropStreamTarget && (
+          <div style={{ padding: '12px', background: 'var(--bg-hover)', borderRadius: '4px' }}>
+            <div><strong>状态:</strong> {dropStreamTarget.status || '-'}</div>
+            <div><strong>创建时间:</strong> {formatDisplayTime(dropStreamTarget.createTime)}</div>
+            <div><strong>SQL:</strong> <code>{dropStreamTarget.sql || '-'}</code></div>
           </div>
         )}
       </DangerConfirmModal>

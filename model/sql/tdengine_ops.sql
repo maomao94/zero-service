@@ -5,8 +5,9 @@
 -- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
 --
 -- 使用约定：
---   1. 点位维度 = 子表（TBNAME），一个点位一张子表；tag_point_id 是点位全局唯一标识
---      （<linkId>_<coa>_<ioa>，明文十进制）。所有统计默认按子表口径。
+--   1. 时序序列维度 = 绑定指纹版本子表（TBNAME），一个 binding_hash 对应一张子表；
+--      同一 point_id 可能因设备/业务类型变化对应多张版本子表，tag_point_id 不是子表唯一键。
+--      子表数 = 指纹版本数；点位数需按 tag_point_id 去重。
 --   2. 尖括号 <...> 为占位符，执行前替换为实际值。
 --   3. TDengine 会话默认 UTC：裸时间字面量按 UTC 解释，而客户端/页面常按 +08:00 展示，
 --      两者容易差 8 小时。推荐用相对时间 NOW - 1h；写绝对时间时带偏移，
@@ -45,13 +46,17 @@ UNION ALL SELECT 'iec_packed_single_point_with_scd',                      '带�
 -- 1. 点位数量统计
 -- ---------------------------------------------------------------------------
 
--- 1.1 全库总点位数（所有超表的子表总数）
-SELECT COUNT(*) AS point_count
+-- 1.1 全库总指纹版本子表数（不等同于唯一点位数；同一点位多绑定版本对应多张子表）
+SELECT COUNT(*) AS binding_version_count
 FROM information_schema.ins_tables
 WHERE db_name = 'iec104'
   AND stable_name IS NOT NULL;
 
--- 1.2 每种子表（每个超表）的点位数
+-- 1.1b 唯一点位数示例（以短浮点表为例，跨超表请按类型汇总或查关系库）
+SELECT COUNT(*) AS point_count
+FROM (SELECT DISTINCT tag_point_id FROM iec104.iec_measured_value_float);
+
+-- 1.2 每个超表的指纹版本子表数
 SELECT stable_name,
        CASE stable_name
            WHEN 'iec_single_point'                                THEN '单点遥信'
@@ -68,50 +73,50 @@ SELECT stable_name,
            WHEN 'iec_packed_single_point_with_scd'                THEN '带变位检出的成组单点信息'
            ELSE '未知超表'
        END AS type_name,
-       COUNT(*) AS point_count
+       COUNT(*) AS binding_version_count
 FROM information_schema.ins_tables
 WHERE db_name = 'iec104'
   AND stable_name IS NOT NULL
 GROUP BY stable_name
-ORDER BY point_count DESC;
+ORDER BY binding_version_count DESC;
 
--- 1.3 基于站点：每个站点的点位数
-SELECT tag_value AS station, COUNT(*) AS point_count
+-- 1.3 基于站点：每个站点的指纹版本子表数
+SELECT tag_value AS station, COUNT(*) AS binding_version_count
 FROM information_schema.ins_tags
 WHERE db_name = 'iec104'
   AND tag_name = 'tag_station'
 GROUP BY tag_value
-ORDER BY point_count DESC;
+ORDER BY binding_version_count DESC;
 
--- 1.4 基于站点 + 类型：每个站点每种超表的点位数
-SELECT stable_name, tag_value AS station, COUNT(*) AS point_count
+-- 1.4 基于站点 + 类型：每个站点每种超表的指纹版本子表数
+SELECT stable_name, tag_value AS station, COUNT(*) AS binding_version_count
 FROM information_schema.ins_tags
 WHERE db_name = 'iec104'
   AND tag_name = 'tag_station'
 GROUP BY stable_name, tag_value
-ORDER BY stable_name, point_count DESC;
+ORDER BY stable_name, binding_version_count DESC;
 
--- 1.5 基于链路：每条从站链路的点位数
-SELECT tag_value AS link_id, COUNT(*) AS point_count
+-- 1.5 基于链路：每条从站链路的指纹版本子表数
+SELECT tag_value AS link_id, COUNT(*) AS binding_version_count
 FROM information_schema.ins_tags
 WHERE db_name = 'iec104'
   AND tag_name = 'tag_link_id'
 GROUP BY tag_value
-ORDER BY point_count DESC;
+ORDER BY binding_version_count DESC;
 
--- 1.6 不依赖元数据表：直接按数据表的子表去重统计（以单点表为例）
+-- 1.6 不依赖元数据表：按点位去重统计（以单点表为例；多绑定版本仍算一个点位）
 SELECT tag_station, COUNT(*) AS point_count
-FROM (SELECT DISTINCT TBNAME, tag_station FROM iec104.iec_single_point)
+FROM (SELECT DISTINCT tag_point_id, tag_station FROM iec104.iec_single_point)
 GROUP BY tag_station
 ORDER BY point_count DESC;
 
--- 1.7 近期活跃点位数：最近 N 时间内有上报的点位，更贴近“现在有多少点在出数”
+-- 1.7 近期活跃点位数：最近 N 时间内有上报的点位（按 tag_point_id 去重，不按指纹版本）
 SELECT COUNT(*) AS active_point_count
-FROM (SELECT DISTINCT TBNAME FROM iec104.iec_measured_value_float WHERE ts >= NOW - 5m);
+FROM (SELECT DISTINCT tag_point_id FROM iec104.iec_measured_value_float WHERE ts >= NOW - 5m);
 
 -- 1.8 基于站点：各站点近期活跃点位数
 SELECT tag_station, COUNT(*) AS active_point_count
-FROM (SELECT DISTINCT TBNAME, tag_station FROM iec104.iec_measured_value_float WHERE ts >= NOW - 5m)
+FROM (SELECT DISTINCT tag_point_id, tag_station FROM iec104.iec_measured_value_float WHERE ts >= NOW - 5m)
 GROUP BY tag_station
 ORDER BY active_point_count DESC;
 
@@ -119,9 +124,9 @@ ORDER BY active_point_count DESC;
 -- 2. 数据量统计
 -- ---------------------------------------------------------------------------
 
--- 2.1 每个点位的数据条数（单张超表，结果行数 = 点位数；不要用 LIMIT 截断，见 2.5）
+-- 2.1 每个指纹版本子表的数据条数（结果行数 = 版本数；不要用 LIMIT 截断，见 2.5）
 SELECT TBNAME AS table_name,
-       tag_station, tag_link_id, tag_coa, tag_ioa, tag_point_id,
+       tag_station, tag_link_id, tag_point_id, tag_binding_hash,
        COUNT(*)  AS data_cnt,
        FIRST(ts) AS first_ts,
        LAST(ts)  AS last_ts
@@ -161,7 +166,7 @@ GROUP BY tag_station
 ORDER BY type_name, data_cnt DESC;
 
 -- 2.5 数据量 TopN 点位（必须带 ORDER BY，LIMIT 才是全局的）
-SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_ioa, tag_point_id,
+SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_point_id, tag_binding_hash,
        COUNT(*) AS data_cnt
 FROM iec104.iec_measured_value_float
 GROUP BY TBNAME
@@ -185,7 +190,7 @@ INTERVAL(1h);
 -- ---------------------------------------------------------------------------
 
 -- 3.1 超过 N 分钟没有新数据的点位（以短浮点表为例）
-SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_ioa, tag_point_id,
+SELECT TBNAME AS table_name, tag_station, tag_link_id, tag_point_id, tag_binding_hash,
        LAST_ROW(ts) AS last_ts
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
@@ -193,10 +198,11 @@ PARTITION BY TBNAME
 HAVING LAST_ROW(ts) < NOW - 5m
 ORDER BY last_ts ASC;
 
--- 3.2 点位唯一性检查：同一 point_id 是否落在多张子表（正常应无结果）
-SELECT tag_point_id, COUNT(*) AS table_cnt
-FROM (SELECT DISTINCT TBNAME, tag_point_id FROM iec104.iec_measured_value_float)
-GROUP BY tag_point_id
+-- 3.2 指纹版本唯一性检查：同一 (point_id, binding_hash) 不应落在多张子表（正常应无结果）
+-- 同一点位存在多张不同 tag_binding_hash 的子表属于正常多版本。
+SELECT tag_point_id, tag_binding_hash, COUNT(*) AS table_cnt
+FROM (SELECT DISTINCT TBNAME, tag_point_id, tag_binding_hash FROM iec104.iec_measured_value_float)
+GROUP BY tag_point_id, tag_binding_hash
 HAVING COUNT(*) > 1;
 
 -- 3.3 某个站点近 1 小时的数据规模（配合 1.3/2.3 核对点位与流量是否匹配）

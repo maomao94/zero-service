@@ -10,7 +10,6 @@ import (
 
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/zrpc"
-	"google.golang.org/grpc"
 )
 
 type ServiceContext struct {
@@ -25,23 +24,13 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	if len(c.StreamEventConf.Endpoints) > 0 || len(c.StreamEventConf.Target) > 0 {
 		streamEventCli = streamevent.NewStreamEventClient(zrpc.MustNewClient(c.StreamEventConf,
 			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-			// 添加最大消息配置
-			zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-				//grpc.MaxCallSendMsgSize(math.MaxInt32), // 发送最大2GB
-				grpc.MaxCallSendMsgSize(50*1024*1024), // 发送最大50MB
-				//grpc.MaxCallRecvMsgSize(100 * 1024 * 1024),  // 接收最大100MB
-			)),
+			zrpc.WithDialOption(grpcx.MaxMessageDialOption()),
 		).Conn())
 	}
 	if len(c.SocketPushConf.Endpoints) > 0 || len(c.SocketPushConf.Target) > 0 {
 		socketPushCli = socketpush.NewSocketPushClient(zrpc.MustNewClient(c.SocketPushConf,
 			zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-			// 添加最大消息配置
-			zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-				//grpc.MaxCallSendMsgSize(math.MaxInt32), // 发送最大2GB
-				grpc.MaxCallSendMsgSize(50*1024*1024), // 发送最大50MB
-				//grpc.MaxCallRecvMsgSize(100 * 1024 * 1024),  // 接收最大100MB
-			)),
+			zrpc.WithDialOption(grpcx.MaxMessageDialOption()),
 		).Conn())
 	}
 	mqttCLi := mqttx.MustNewClient(c.MqttConfig,

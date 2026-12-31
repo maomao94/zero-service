@@ -13,7 +13,6 @@ import (
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
-	"github.com/zeromicro/go-zero/core/mr"
 )
 
 // QueryAnalogStatsLogic 模拟量统计。
@@ -36,26 +35,22 @@ func NewQueryAnalogStatsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *
 //
 // NONE/STATION/LINK/DEVICE 分组直接下推 TDengine（PARTITION BY tag + INTERVAL），
 // 均值/极值/条数均是线性可下推聚合，无需 Go 侧二次聚合；point_count 因
-// TDengine 3.3 不支持 COUNT(DISTINCT TBNAME)，单独用 PARTITION BY TBNAME
+// TDengine 3.3 不支持 COUNT(DISTINCT tag_point_id)，单独按 tag_point_id 分区
 // 统计去重点位数。
 func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsReq) (*iecscope.QueryAnalogStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
 		return nil, err
 	}
-	// 聚合级接口不接受点位子集，点位粒度请使用 QueryPointAnalogStats。
-	if err := rejectPointIDs(filter, "QueryPointAnalogStats"); err != nil {
-		return nil, err
-	}
 	info, err := parseAnalogPointType(in.GetPointType())
 	if err != nil {
 		return nil, err
 	}
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}
@@ -77,9 +72,6 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	if group == EnergyGroup_ENERGY_GROUP_POINT {
 		return nil, paramInvalid("group_by=POINT 不支持，请改用 QueryPointAnalogStats 接口")
 	}
-	if err := validateStatsWindows(start, end, interval, group, 0); err != nil {
-		return nil, err
-	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
 	if err != nil {
 		return nil, err
@@ -88,30 +80,44 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 	if err != nil {
 		return nil, err
 	}
-	if offset > maxEnergyOffset {
-		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
-	}
 
-	// 聚合行与去重点位数来自两条独立查询，并发执行。
-	var (
-		rows        []statRow
-		pointCounts map[string]int64
-	)
-	if err := mr.Finish(
-		func() (err error) {
-			rows, err = l.collect(info, filter, group, start, end, interval, pageSize, offset)
-			return err
-		},
-		func() (err error) {
-			pointCounts, err = l.collectPointCounts(info, filter, group, start, end, interval)
-			return err
-		},
-	); err != nil {
+	rows, err := l.collect(info, filter, group, start, end, interval, pageSize, offset)
+	if err != nil {
 		return nil, err
 	}
 
 	// LIMIT 取 pageSize+1 用于探测下一页，多出的探测行不返回。
 	rows, hasMore := dbx.TrimProbeRows(rows, pageSize)
+	// point_count 只为当前页涉及的窗口补齐，避免每次把全部「分组 × 窗口」拉回 Go；
+	// 分页按 _wstart 升序，当前页窗口连续时只扫描这段更短的时间范围。
+	pointCounts := map[string]int64{}
+	if len(rows) > 0 {
+		innerStart, innerEnd := start, end
+		firstTs := valueTime(rows[0].Ts)
+		lastTs := valueTime(rows[len(rows)-1].Ts)
+		for _, row := range rows[1:] {
+			ts := valueTime(row.Ts)
+			if !ts.IsZero() && (firstTs.IsZero() || ts.Before(firstTs)) {
+				firstTs = ts
+			}
+			if !ts.IsZero() && (lastTs.IsZero() || ts.After(lastTs)) {
+				lastTs = ts
+			}
+		}
+		if !firstTs.IsZero() && firstTs.After(innerStart) {
+			innerStart = firstTs
+		}
+		if !lastTs.IsZero() {
+			pageEnd := lastTs.Add(interval)
+			if pageEnd.Before(innerEnd) {
+				innerEnd = pageEnd
+			}
+		}
+		pointCounts, err = l.collectPointCounts(info, filter, group, innerStart, innerEnd, interval)
+		if err != nil {
+			return nil, err
+		}
+	}
 	deviceKeys := make([]model.DeviceKey, 0, len(rows))
 	for _, row := range rows {
 		deviceKeys = append(deviceKeys, model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID})
@@ -130,8 +136,12 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 		deviceID := row.DeviceID
 		count := valueInt64(row.SampleCount)
 		avg := valueFloat(row.Avg)
+		firstValue := valueFloat(row.FirstValue)
+		lastValue := valueFloat(row.LastValue)
 		if count == 0 {
 			avg = 0
+			firstValue = 0
+			lastValue = 0
 		}
 		samples = append(samples, &iecscope.AnalogSample{
 			Ts:           formatSecondTime(ts),
@@ -141,6 +151,9 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 			Avg:          avg,
 			Max:          valueFloat(row.Max),
 			Min:          valueFloat(row.Min),
+			FirstValue:   firstValue,
+			LastValue:    lastValue,
+			Delta:        lastValue - firstValue,
 			SampleCount:  count,
 			PointCount:   pointCounts[energyKey(ts, stationID, linkID, pointID, deviceID)],
 			DeviceId:     deviceID,
@@ -164,11 +177,14 @@ func (l *QueryAnalogStatsLogic) QueryAnalogStats(in *iecscope.QueryAnalogStatsRe
 func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, group EnergyGroup, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
 	col := info.valueColumn
 	// 通用聚合列：AVG/MAX/MIN 跳过 NULL，COUNT(值列) 保持口径一致。
+	// 直接对原始列聚合，不加 CAST，保证与原始超表上的 TSMA 函数定义精确匹配。
 	aggCols := []any{
 		tsdbx.WStart().As("ts"),
-		goqu.L(fmt.Sprintf("AVG(CAST(%s AS DOUBLE))", col)).As("avg_value"),
-		goqu.L(fmt.Sprintf("MAX(CAST(%s AS DOUBLE))", col)).As("max_value"),
-		goqu.L(fmt.Sprintf("MIN(CAST(%s AS DOUBLE))", col)).As("min_value"),
+		goqu.L(fmt.Sprintf("AVG(%s)", col)).As("avg_value"),
+		goqu.L(fmt.Sprintf("MAX(%s)", col)).As("max_value"),
+		goqu.L(fmt.Sprintf("MIN(%s)", col)).As("min_value"),
+		goqu.L(fmt.Sprintf("FIRST(%s)", col)).As("first_value"),
+		goqu.L(fmt.Sprintf("LAST(%s)", col)).As("last_value"),
 		goqu.L(fmt.Sprintf("COUNT(%s)", col)).As("sample_count"),
 	}
 
@@ -210,11 +226,11 @@ func (l *QueryAnalogStatsLogic) collect(info pointTypeInfo, filter scopeFilter, 
 // collectPointCounts 统计每个分组每个窗口的去重点位数。
 //
 // TDengine 3.3 不支持 COUNT(DISTINCT ...)（TBNAME 与 tag 列均报错），改为两层
-// 查询：内层 PARTITION BY TBNAME + INTERVAL 每点位每窗口一行，外层按分组维度
-// GROUP BY + COUNT(*) 即为去重点位数（TDengine 3.3.8.8 真库验证通过）。
+// 查询：内层 PARTITION BY TBNAME + INTERVAL 每指纹版本每窗口一行，外层按分组维度
+// GROUP BY + COUNT(*) 统计参与统计的指纹序列数（TDengine 3.3.8.8 真库验证通过）。
 // 内层窗口查询必须携带至少一个聚合函数（否则报 No valid function in window
 // query），这里附加 COUNT(*)，其值不参与 point_count 计算。
-// 内层中间行不出库，外层结果为 分组数 × 窗口数 行，行数受 validateStatsWindows
+// 内层中间行不出库，外层结果为 分组数 × 窗口数 行。
 // 上限约束，整表拉回仅用于 PointCount 填充。
 func (l *QueryAnalogStatsLogic) collectPointCounts(info pointTypeInfo, filter scopeFilter, group EnergyGroup, start, end time.Time, interval time.Duration) (map[string]int64, error) {
 	innerCols := []any{goqu.C("tag_point_id")}

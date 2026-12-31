@@ -2,10 +2,13 @@ package logic
 
 import (
 	"encoding/json"
+	"strings"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/common/iec104/asdutype"
+	"zero-service/common/iec104/util"
 	"zero-service/common/tsdbx"
+	"zero-service/model"
 
 	"github.com/doug-martin/goqu/v9"
 )
@@ -13,19 +16,17 @@ import (
 // pointTags 返回点位标签选择列。
 func pointTags() []any {
 	return []any{
-		tsdbx.TBName().As("table_name"),
 		goqu.C("tag_point_id").As("point_id"),
+		goqu.C("tag_binding_hash").As("binding_hash"),
 		goqu.C("tag_station").As("station_id"),
 		goqu.C("tag_link_id").As("link_id"),
-		goqu.C("tag_coa").As("coa"),
-		goqu.C("tag_ioa").As("ioa"),
 		goqu.C("tag_device_id").As("device_id"),
 		goqu.C("tag_business_type").As("business_type"),
 	}
 }
 
 // pointColumnsForLatest 返回查询最新记录的列（使用 LAST_ROW() 函数）。
-// 配合 PARTITION BY TBNAME 子句，可一次查询获取多个点位的最新记录。
+// 配合 PARTITION BY TBNAME 子句，先取每个绑定版本子表的最新记录。
 func pointColumnsForLatest(info pointTypeInfo) []any {
 	return buildPointColumns(info, true)
 }
@@ -248,22 +249,57 @@ func (r pointRecordRow) qdp(info pointTypeInfo) qdpFields {
 	return fields
 }
 
+// resolvePointAddress 返回点位 104 公共地址与信息对象地址。
+// 时序库不再单独落 tag_coa/tag_ioa：有查询关系库补齐逻辑时以关系库映射行为准，
+// 映射缺失（如历史点位已删除）时回退解析 point_id；非法格式返回 0。
+func resolvePointAddress(pointID string, mapping *model.IecDevicePointMapping) (uint32, uint32) {
+	if mapping != nil {
+		return uint32(mapping.Coa), uint32(mapping.Ioa)
+	}
+	_, coa, ioa, ok := util.ParsePointID(pointID)
+	if !ok {
+		return 0, 0
+	}
+	return coa, uint32(ioa)
+}
+
 // toPointRecord 把一条记录行转换为点位记录。
-func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord {
+// mapping 为关系库映射行（含 coa/ioa），为 nil 时从 point_id 解析地址。
+// mappingPtr 从按点位 ID 索引的映射表中取映射指针，不存在返回 nil。
+func mappingPtr(mappings map[string]model.IecDevicePointMapping, pointID string) *model.IecDevicePointMapping {
+	mapping, ok := mappings[pointID]
+	if !ok {
+		return nil
+	}
+	return &mapping
+}
+
+// mappingBindingHash 返回关系库当前映射的绑定指纹；映射缺失或为空时返回空串。
+func mappingBindingHash(mapping *model.IecDevicePointMapping) string {
+	if mapping == nil {
+		return ""
+	}
+	return strings.TrimSpace(mapping.BindingHash)
+}
+
+func toPointRecord(row pointRecordRow, info pointTypeInfo, mapping *model.IecDevicePointMapping) *iecscope.PointRecord {
+	coa, ioa := resolvePointAddress(row.PointID, mapping)
 	record := &iecscope.PointRecord{
-		Ts:           formatMicroTime(row.Ts),
-		PointId:      row.PointID,
-		StationId:    row.StationID,
-		LinkId:       row.LinkID,
-		DeviceId:     row.DeviceID,
-		PointType:    info.pointType,
-		Asdu:         valueString(row.Asdu),
-		AsduTypeId:   valueInt32(row.AsduTypeID),
-		Cot:          valueInt32(row.Cot),
-		BodyTime:     valueString(row.BodyTime),
-		Coa:          valueUint32(row.Coa),
-		Ioa:          valueUint32(row.Ioa),
-		BusinessType: row.BusinessType,
+		Ts:                  formatMicroTime(row.Ts),
+		PointId:             row.PointID,
+		StationId:           row.StationID,
+		LinkId:              row.LinkID,
+		DeviceId:            row.DeviceID,
+		PointType:           info.pointType,
+		Asdu:                valueString(row.Asdu),
+		AsduTypeId:          valueInt32(row.AsduTypeID),
+		Cot:                 valueInt32(row.Cot),
+		BodyTime:            valueString(row.BodyTime),
+		Coa:                 coa,
+		Ioa:                 ioa,
+		BusinessType:        row.BusinessType,
+		RelationBindingHash: mappingBindingHash(mapping),
+		TsdbBindingHash:     row.BindingHash,
 	}
 	bodyRaw := valueString(row.BodyRaw)
 	fillRecordBody(record, row, info, parseRecordDerived(bodyRaw))
@@ -277,7 +313,7 @@ func toPointRecord(row pointRecordRow, info pointTypeInfo) *iecscope.PointRecord
 // qdsDesc、qdpDesc、nva、st/cd、bsi、gc/cl1/cl2/cl3、gs/sl1/sl2/sl3/sie/srd、res1~res4
 // 不参与查询层计算，ieccaller 推送时已经算好并写进 body，这里直接复用，查询层不重算。
 func fillRecordBody(record *iecscope.PointRecord, row pointRecordRow, info pointTypeInfo, derived recordDerived) {
-	ioa := valueUint32(row.Ioa)
+	ioa := record.GetIoa()
 	bodyTime := valueString(row.BodyTime)
 	switch info.dataType {
 	case asdutype.SinglePoint:

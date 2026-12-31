@@ -10,7 +10,8 @@
 站点 Station（tag_station）
   └── 链路 Link（tag_link_id，由 link_key 标识的采集链路）
         └── 点位 Point（tag_point_id，104 的 coa + ioa）
-              └── 业务设备 Device（tag_device_id，点位映射维护，未配置为 __unassigned__）
+              └── 绑定版本 BindingVersion（tag_binding_hash，点位 + 设备 + 业务类型派生；一张子表对应一个版本）
+                    ├── 业务设备 Device（tag_device_id，点位映射维护，未配置为 __unassigned__）
                     └── 业务类型 BusinessType（tag_business_type，点位映射维护，未配置为 __unassigned__）
 ```
 
@@ -19,10 +20,11 @@
 | 站点 | `station_id` | 是 | 业务站点，例如 `330KV` |
 | 链路 | `link_id` | 是 | 采集链路，一条链路对应一台从站/规约设备 |
 | 点位 | `point_id` | 是 | 全局唯一，格式 `<linkId>_<coa>_<ioa>`（明文十进制） |
+| 绑定指纹 | `binding_hash` | 是（TAG） | `b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))`，关系库映射 `binding_hash` 与子表 `tag_binding_hash` 同源 |
 | 业务设备 | `device_id` | 是（TAG） | 点位映射维护；未配置时为 `__unassigned__` |
 | 业务类型 | `business_type` | 是（TAG） | 业务类型编码；未配置时为 `__unassigned__` |
 
-所有统计以**点位**为最小单位，链路维度固定用 `link_id`，不要用 `device_id` 当链路数口径。
+所有统计以**点位**为最小单位，链路维度固定用 `link_id`，不要用 `device_id` 当链路数口径。时序库按**绑定指纹版本子表**存储：`binding_hash` 在子表创建时写入 TAG 且不再修改；同一 `point_id` 因设备或业务类型变化会生成新的绑定指纹子表，旧版本子表及历史数据保留。按子表（`TBNAME`）统计得到的是版本数，按 `tag_point_id` 去重才是点位数。
 
 ## 2. 通用约定
 
@@ -37,6 +39,7 @@
 
 - 时区固定 **Asia/Shanghai**，请求里不传时区；
 - 请求时间为空字符串表示不限；
+- **时间范围按整秒闭区间解释**：`start_time` 从该秒 `.000000` 起（含）；`end_time` 覆盖到该秒 `.999999`（含该秒内全部微秒记录）。例如 `end_time=2026-12-31 23:59:59` 会包含 `2026-12-31 23:59:59.123456`，避免秒级入参漏掉亚秒数据；分页游标边界仍按微秒精确比较；
 - 数据点保留微秒，避免同一秒多条记录无法区分。
 
 ### 2.2 分页与整体返回
@@ -58,10 +61,10 @@
 ### 2.4 TDengine SQL 通用写法
 
 - 库名 `iec104`，稳定表 `iec_*`，一次数据查询只查一张表；
-- 点位对应子表：`TBNAME` 是子表名，`tag_point_id` / `tag_station` / `tag_link_id` 是标签；
+- 点位对应子表：`TBNAME` 是绑定指纹版本子表名，格式 `<前缀>_<point_id>_<binding_hash>`；`tag_point_id` / `tag_binding_hash` / `tag_station` / `tag_link_id` / `tag_device_id` / `tag_business_type` 是标签；`tag_point_id` 不是子表唯一键，同一点位可能存在多张历史版本子表；
 - 常用语法：
-  - `GROUP BY TBNAME`：按点位聚合（不叠加 INTERVAL）；
-  - `PARTITION BY TBNAME`：按点位分区；
+  - `GROUP BY TBNAME`：按绑定指纹版本聚合（不叠加 INTERVAL）；需要点位数时按 `tag_point_id` 去重；
+  - `PARTITION BY TBNAME`：按绑定指纹版本分区；
   - `PARTITION BY tag_*`：按标签分区做窗口聚合；
   - `LAST_ROW(col)`：每个分区最后一行；
   - `INTERVAL(nu)`：按微秒窗口聚合；
@@ -74,12 +77,13 @@
 
 `QueryLatest`、`QueryRecords` 返回的 `PointRecord` 分两段：
 
-- **公共头**：所有点位类型都有——`ts`、`point_id`、`station_id`、`link_id`、`device_id`、`coa`、`ioa`、`cot`、`asdu`、`asdu_type_id`、`body_time`、`body_raw`、`point_type`、`device_name`、`business_type`、`point_name`；
+- **公共头**：所有点位类型都有——`ts`、`point_id`、`station_id`、`link_id`、`device_id`、`coa`、`ioa`、`cot`、`asdu`、`asdu_type_id`、`body_time`、`body_raw`、`point_type`、`device_name`、`business_type`、`point_name`、`relation_binding_hash`、`tsdb_binding_hash`；`relation_binding_hash` 来自关系库映射当前值（缺失为空），`tsdb_binding_hash` 来自时序记录所属 `tag_binding_hash`，两者不同表示该记录属于历史绑定版本；`PointChange`、`PointStat`、`ConsumptionSample`、`AnalogSample`、`SinglePointAlarmEvent` 同样返回这两个字段；
 - **`body`**：按 `point_type` 命中 12 个信息体之一，字段名、编号与 `facade/streamevent/streamevent.proto` 的同名 message **完全一致**（结构对等，便于一套代码解析推送报文与查询记录）。
 
 数据来源与派生口径：
 
 - **原始字段**（`ioa`、`value`、`qds`/`qdp`、品质位、`msec`、时标等）直接取自时序库落库列；
+- **地址字段 `coa` / `ioa` 以关系库映射行为准**（`QueryRecords` / `QueryChanges` / `QueryLatest` 按 `point_id` 批量回填）；映射缺失时回退解析 `point_id`（`<linkId>_<coa>_<ioa>`），时序库不再单独落 `tag_coa` / `tag_ioa`；
 - **设备名称**（`device_name`）不落时序库，按 `(station, device_id)` 从关系库 `iec_device` 批量回填；
 - **点位名称**（`point_name`）不落时序库，按 `point_id` 从关系库映射表 `iec_device_point_mapping` 批量回填；未配置时为空字符串；
 - **纯展示派生字段**（`qdsDesc`、`qdpDesc`、`nva`）不落时序库，从 `body_raw` 解析取用——ieccaller 推送时已经算好，查询层不重算，口径与推送报文天然一致；
@@ -151,19 +155,22 @@
 | `GetLinkDetail` | 单链路点位/设备/业务类型绑定计数 | 链路详情 |
 | `ListPoints` | 某个站/链路/设备下的点位映射（关系库口径，页码分页） | 点位管理、导出筛选 |
 | `ListPointsByCursor` | 同上筛选口径，按 `(station, link_key, coa, ioa, business_type, id)` 游标分页 | 点位下拉、滚动加载 |
-| `CreatePointMapping` / `UpdatePointMapping` | 创建 / 编辑点位映射（代理 ieccaller 并同步已落库子表标签） | 点位管理、点位新增/编辑 |
-| `BindDevicePoints` / `UnbindDevicePoints` | 批量绑定 / 解绑点位所属设备（并同步标签） | 设备管理、批量绑定 |
-| `BindBusinessTypePoints` / `UnbindBusinessTypePoints` | 批量绑定 / 解绑点位所属业务类型（并同步标签） | 业务类型管理、批量绑定 |
-| `SyncPointMappingTags` / `DescribePointSubtable` | 手动同步点位映射标签 / 查看子表结构与标签当前值 | 点位管理、标签排查 |
+| `CreatePointMapping` / `UpdatePointMapping` | 创建 / 编辑点位映射（代理 ieccaller，设备或业务类型变化时重算 `binding_hash`） | 点位管理、点位新增/编辑 |
+| `BindDevicePoints` / `UnbindDevicePoints` | 批量绑定 / 解绑点位所属设备（重算 `binding_hash`） | 设备管理、批量绑定 |
+| `BindBusinessTypePoints` / `UnbindBusinessTypePoints` | 批量绑定 / 解绑点位所属业务类型（重算 `binding_hash`） | 业务类型管理、批量绑定 |
+| `DescribePointSubtable` / `ListPointSubtables` | 查看当前绑定指纹子表结构与标签 / 查询点位全部历史指纹子表 | 点位管理、标签与历史版本排查 |
 | `QueryLatest` | 一批点位或一个链路当前最新值 | 实时监视、链路快照 |
 | `QuerySeries` | 单个点位的历史曲线/降采样曲线 | 趋势图、报表 |
 | `QueryRecords` | 按点位类型查询单/多点位原始记录明细 | 排查、审计、回放 |
+| `QueryChanges` | 按离散状态点位类型查询时间窗内主值变化记录（旧值→新值） | 遥信变位、事件回溯 |
+| `QuerySinglePointAlarmEvents` | 查询告警事件超表 `iec_alarm_event_single_point` 中流内已过滤 `cot=3` 且 `tag_business_type='alarm'` 的告警事件，按 `(ts, binding_hash)` 游标分页 | 单点告警、告警事件回溯 |
+| `QuerySinglePointAlarmCountStats` | 按年/月/日/时统计告警事件超表记录条数，支持场站/链路/设备/点位分组与告警值过滤 | 状态概览近一年告警趋势、告警统计 |
 | `QueryTypeStats` | 每种类型多少点位、多少数据、多少活跃 | 运维总览 |
 | `QueryPointStats` | 每个点位多少数据、首末时间、最新值、断流 | 点表体检、TopN |
 | `QueryConsumption` | 累计量窗口差值（用电量），按站/链路/设备汇总 | 能效分析、用电日报 |
-| `QueryPointConsumption` | 指定点位集合的累计量窗口差值，每点位每窗口一行 | 分项计量、重点回路 |
+| `QueryPointConsumption` | 指定点位集合的累计量窗口差值，每个绑定指纹版本每窗口一行 | 分项计量、重点回路 |
 | `QueryAnalogStats` | 模拟量窗口均值/极值/条数，按站/链路/设备汇总 | 能效分析、趋势报表 |
-| `QueryPointAnalogStats` | 指定点位集合的模拟量窗口均值/极值/条数 | 分项趋势、重点回路 |
+| `QueryPointAnalogStats` | 按指定点位集合或站点/链路/设备/业务类型范围统计模拟量窗口均值/极值/条数 | 分项趋势、重点回路、整站/整设备点位级统计 |
 | `QueryCountStats` | 按年/月/日/时统计窗口内记录条数（告警/事件计数） | 告警统计、事件报表 |
 | `QueryRaw` | 自定义只读 SQL（仅内部） | 运维排查、临时分析 |
 | `GetDataDictionary` | 点位类型/ASDU/品质/状态/命令等固定枚举 | 前端下拉、指令展示、枚举翻译 |
@@ -186,15 +193,23 @@
 | `GetQueryStats` | 连接数、请求量、慢查询与当前正在执行的 SQL/操作汇总 | 查询吞吐 |
 | `ListRunningQueries` | 当前正在执行的 SQL/操作与执行信息（游标分页，按执行时长从长到短；`perf_queries` 含写入、查询、删除等） | 慢 SQL/卡执行排查 |
 | `ListStorageApps` | perf_apps 每个接入应用的写入/查询明细（常规分页） | 接入应用排查 |
-| `DeletePointSubtable` | 按超表 + 点位删除单个子表及其数据 | 点位映射页「删除点表」 |
-| `ClearPointSubtable` | 清空单个点位子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
+| `DeletePointSubtable` | 按超表 + 点位 + 绑定指纹删除单个版本子表及其数据 | 点位映射页「删除点表」 |
+| `ClearPointSubtable` | 按超表 + 点位 + 绑定指纹清空单个版本子表数据，保留子表结构与标签 | 点位映射页「清空数据」 |
 | `ClearStableData` | 清空单张超表下全部子表数据，保留结构 | 存储运维页「清空数据」 |
+| `ListTsmas` | 查询当前库 TSMA 物化聚合定义、目标超表、关联流状态 | 存储运维页「物化聚合 TSMA」 |
+| `DropTsma` | 删除指定 TSMA（同时删除隐藏结果超表与预聚合结果） | 存储运维页「删除 TSMA」 |
+| `ListStreams` | 查询当前库流式计算定义、状态、延迟与吞吐 | 存储运维页「流式计算」 |
+| `StopStream` | 停止指定流，保留定义、进度与结果 | 存储运维页「停止流」 |
+| `StartStream` | 启动指定流，从保存进度继续消费 | 存储运维页「启动流」 |
+| `DropStream` | 删除指定流定义与任务，输出表和历史保留 | 存储运维页「删除流」 |
 
-> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints` 走关系库元数据口径，支持 `point_types` 多选过滤；`ListStations`、`ListLinks` 为聚合目录接口，不接受点位类型过滤。
+> **单类型规则**：`QueryLatest`、`QuerySeries`、`QueryRecords`、`QueryChanges`、`QueryPointStats`、`QueryAnalogStats`、`QueryPointAnalogStats`、`QueryCountStats` 必须指定单个 `point_type`，一次只查一种业务模型；`QuerySeries` 用 `point_id` 查单点位，`QueryRecords` 用 `point_ids` 查单/多点位（为空表示该类型全部点位，必须带起止时间）；`QueryConsumption` / `QueryPointConsumption` 只查累计量，同样无需 `point_type`；`ListPoints` 走关系库元数据口径，支持 `point_types` 多选过滤；`ListStations`、`ListLinks` 为聚合目录接口，不接受点位类型过滤。
 >
 > **device_ids / link_ids 规则**：`Scope` 使用 `link_ids`（最多 100 个）与 `device_ids`（最多 100 个）做多选过滤，均为数组；`ListPoints` 顶层为 `link_ids`（最多 200 个）与 `device_ids`（最多 100 个）；`ListDevices` 顶层为 `link_ids`（最多 200 个）、`point_ids`（最多 200 个）与 `device_ids`（最多 100 个）。
 >
-> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`；`QueryConsumption`、`QueryAnalogStats` 是聚合级接口，不接受 `point_ids`。
+> **point_ids 规则**：`ListPoints`、`ListDevices`、`QueryRecords` 使用顶层 `point_ids`（最多 200 个）；`QueryLatest`、`QueryPointConsumption`、`QueryPointAnalogStats` 以及 `QueryCountStats` 的 `group_by=POINT` 使用 `scope.point_ids`（`QueryPointAnalogStats` 的 point_ids 为可选，为空时按 scope 范围过滤且需至少一个站点/链路/设备/业务类型/绑定指纹条件）；全部统计接口（含聚合级 `QueryConsumption`、`QueryAnalogStats`）也支持可选携带 `scope.point_ids` 作为点位子集过滤。
+>
+> **binding_hashes 规则**：`Scope.binding_hashes`（供 `QueryLatest`、`QueryChanges`、`QuerySinglePointAlarmEvents` 与全部统计接口使用）、`QueryRecords.binding_hashes` 和 `QuerySeries.binding_hashes` 均支持多选绑定指纹（最多 100 个，51 位规范绑定指纹），按 `tag_binding_hash` 精确过滤，用于只查看某个当前或历史指纹版本的数据；不传表示不按指纹限制。`QueryLatest` 在关系库点位目录上按 `binding_hash` 过滤，其余时序查询在 TDengine 查询条件中追加 `tag_binding_hash IN (...)`。
 >
 > **point_type 编号**：与消息体 `pointType`（业务汇总分类）是**同一套编号**——0 为未指定（`UNSPECIFIED`），有效类型从 1 开始：单点 1 … 成组单点 12、未知 21。前端从推送消息、`ListTypeCh` 或数据字典拿到的数值可直接回传本服务查询参数。数据类接口的 `pointType` 为必填 int32 编号；省略或显式传 0 都会被服务端拒绝，不再按单点遥信兜底。
 
@@ -381,12 +396,14 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 
 **返回**
 
-`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`point_id`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段；`device_type` 来自 `iec_device.device_type`，设备未配置或未分类时为空；从站 `host` / `port` 属于链路表 `iec_link`，不在点位映射响应中返回。
+`PointMappingItem`：`id`、`create_time`、`update_time`、`station_id`、`link_key`、`link_id`、`point_id`、`binding_hash`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`point_name`、`business_type`、`point_type`、`enable_push`、`description`、`ext1`~`ext5` 等映射全量字段；`device_type` 来自 `iec_device.device_type`，设备未配置或未分类时为空；从站 `host` / `port` 属于链路表 `iec_link`，不在点位映射响应中返回。
 
 - `device_name` 来自设备表 `iec_device`，映射表不冗余存储；
 - `point_type` 来自映射表 `point_type`，0 表示未指定；首次收到该点位 ASDU 自动创建映射时写入；
 - `point_name` 来自映射表 `point_name`，未维护时为空字符串；目录接口直接取映射表，记录、实时与统计接口按 `point_id` 从关系库回填，聚合行没有 `point_id` 时为空；
 - `point_id` 必填非空（NOT NULL），由 `link_id + coa + ioa` 推导，格式 `<linkId>_<coa>_<ioa>`；
+- `binding_hash` 由 `point_id`、`device_id`、`business_type` 派生，后两者变化时关系库映射行与 `binding_hash` 一起更新，后续写入落入新的指纹子表；`point_name`、`enable_push` 等展示/推送字段变化不影响指纹；
+- 前端校验关系库 `coa` / `ioa` 与 `point_id` 编码地址是否一致（如手工改库导致漂移）：不一致时在点位管理列表、绑定点位列表、点位详情、子表结构与标签弹窗及实时快照中以橙色标签 / 告警提示标记；
 - 列表按 `station ASC, link_key ASC, coa ASC, ioa ASC, business_type ASC, id ASC` 排序，与点表台账导出顺序保持一致；
 - 响应同时返回 `total`、`page_num`、`page_size`，前端按常规页码分页即可。
 - 点位下拉等需要连续加载的场景使用 `ListPointsByCursor`：筛选参数与 `ListPoints` 相同，去掉 `page_num`，改为 `page_token`，响应只返回 `items` 与 `next_page_token`（不返回 `total`）。排序与 `ListPoints` 一致，按 `(station, link_key, coa, ioa, business_type, id)` keyset 翻页；`QueryLatest` 复用同一套关系库点位游标与排序实现。
@@ -396,7 +413,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 ```sql
 SELECT m.id, m.create_time, m.update_time,
        m.station AS station_id, m.link_key, m.link_id,
-       m.point_id, m.coa, m.ioa,
+       m.point_id, m.binding_hash, m.coa, m.ioa,
        m.device_id, d.device_name, m.point_name,
        m.business_type, m.point_type, m.enable_push, m.description,
        m.ext_1, m.ext_2, m.ext_3, m.ext_4, m.ext_5
@@ -420,23 +437,23 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 
 ### 4.4 点位映射维护接口
 
-点位新增/编辑、批量绑定/解绑设备、批量绑定/解绑业务类型统一由 `iecscope` 代理 `ieccaller` 落关系库；写库成功后自动调用本地 `PointTagSyncer` 刷新该点位已落库 TDengine 子表的 `tag_device_id` / `tag_business_type`，并在同步后调用 `ieccaller.ClearPointMappingCache` 清理对应点位映射缓存；响应返回 `synced`（成功刷新标签的已存在子表数）与 `skipped`（未落库、映射不存在或类型未知而跳过的点位数）。标签同步失败只记录 error 日志，不回滚已提交的关系库映射；前端无需在写入后再触发一次同步。未落库或类型未知的点位跳过；台账批量导入不自动触发标签同步，必要时使用 §10.3 的 `SyncPointMappingTags` 手动重试/批量同步。
+点位新增/编辑、批量绑定/解绑设备、批量绑定/解绑业务类型统一由 `iecscope` 代理 `ieccaller` 落关系库；写入时按合并后的 `point_id` / `device_id` / `business_type` 重算 `binding_hash`，随后调用 `ieccaller.ClearPointMappingCache` 清理对应点位映射缓存。TDengine 子表 TAG 创建后不可变，因此写接口不再刷新已落库子表标签、也不再返回 `synced` / `skipped`；绑定关系变化后新数据自动写入新的指纹子表，旧子表与历史数据保留。
 
 | 接口 | 请求要点 | 说明 |
 | --- | --- | --- |
-| `CreatePointMapping` | `station`、`linkKey`、`coa`（1~65535）、`ioa`（0~16777215）必填；`deviceId`、`pointName`、`businessType`、`enablePush`（前端必传 0/1）、`description`、`deptCode`、`ext1`~`ext5` 可选 | 按 `(link_id, coa, ioa)` 创建映射，`link_id` / `point_id` 自动推导；`linkKey` 必须在链路表 `iec_link` 中存在且归属同场站；`deviceId` 非 `__unassigned__` 时必须在同场站设备表中存在，`businessType` 非 `__unassigned__` 时必须已配置且启用 |
-| `UpdatePointMapping` | `id` 必填；整条表单提交 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5`；`enablePush` 不传保持原值 | 留空字段清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`；`deviceId` / `businessType` 非未分配时分别校验同场站设备存在、业务类型已配置且启用；停推用 `enablePush=0` |
-| `BindDevicePoints` | `station`、`deviceId`、`pointIds`（最多 200 个） | 仅未绑定设备的点位可绑定，点位与设备必须属于同一场站；更新 `device_id` 并同步标签 |
-| `UnbindDevicePoints` | `station`、`deviceId`、`pointIds`（最多 200 个） | 需全部当前绑定到该设备；解绑后 `device_id` 恢复 `__unassigned__` |
-| `BindBusinessTypePoints` | `station`、`businessType`、`pointIds`（最多 200 个） | 仅未绑定业务类型的点位可绑定；业务类型必须已配置且启用 |
-| `UnbindBusinessTypePoints` | `station`、`businessType`、`pointIds`（最多 200 个） | 需全部当前绑定到该业务类型；解绑后 `business_type` 恢复 `__unassigned__` |
+| `CreatePointMapping` | `deptCode`、`pointType`、`station`、`linkKey`、`coa`（1~65535）、`ioa`（0~16777215）必填；`deviceId`、`pointName`、`businessType`、`enablePush`（前端必传 0/1）、`description`、`ext1`~`ext5` 可选 | 按 `(link_id, coa, ioa)` 创建映射，`link_id` / `point_id` / `binding_hash` 自动推导；`linkKey` 必须在链路表 `iec_link` 中存在且归属同场站；`deviceId` 非 `__unassigned__` 时必须在同场站设备表中存在，`businessType` 非 `__unassigned__` 时必须已配置且启用 |
+| `UpdatePointMapping` | `id`、`deptCode`、`pointType` 必填；整条表单提交 `deviceId`、`pointName`、`businessType`、`description`、`ext1`~`ext5`；`enablePush` 不传保持原值 | 留空字段清空，`deviceId` / `businessType` 留空恢复 `__unassigned__`；`deviceId` / `businessType` 非未分配时分别校验同场站设备存在、业务类型已配置且启用；停推用 `enablePush=0`；设备或业务类型变化时同步更新 `binding_hash` |
+| `BindDevicePoints` | `station`、`deviceId`、`pointIds`（最多 200 个） | 仅未绑定设备的点位可绑定，点位与设备必须属于同一场站；更新 `device_id` 并重算 `binding_hash` |
+| `UnbindDevicePoints` | `station`、`deviceId`、`pointIds`（最多 200 个） | 需全部当前绑定到该设备；解绑后 `device_id` 恢复 `__unassigned__` 并重算 `binding_hash` |
+| `BindBusinessTypePoints` | `station`、`businessType`、`pointIds`（最多 200 个） | 仅未绑定业务类型的点位可绑定；业务类型必须已配置且启用，重算 `binding_hash` |
+| `UnbindBusinessTypePoints` | `station`、`businessType`、`pointIds`（最多 200 个） | 需全部当前绑定到该业务类型；解绑后 `business_type` 恢复 `__unassigned__` 并重算 `binding_hash` |
 
 ```json
 // CreatePointMapping / UpdatePointMapping 响应
-{"pointId": "h1jaznsxoz9hrdxfpc8h_1_2000", "synced": 1, "skipped": 0}
+{"pointId": "h1jaznsxoz9hrdxfpc8h_1_2000"}
 ```
 
-批量绑定/解绑返回 `synced` / `skipped`；未落库、类型未知或子表不存在时计入 `skipped`。
+批量绑定/解绑成功响应无业务字段，失败通过 gRPC 错误返回。
 
 ## 5. 实时数据
 
@@ -463,7 +480,7 @@ LIMIT <page_size> OFFSET (<page_num - 1) * <page_size>;
 `QueryLatest` 分两段执行：
 
 1. 先从关系库 `iec_device_point_mapping` 按 `(station, link_key, coa, ioa, business_type, id)` 自然顺序游标分页定位当页点位（过滤条件与 `ListPoints` 同口径，额外限定 `point_type`），避免在 TDengine 超表上按子表 tag 枚举全量点位；该排序与游标实现与 `ListPointsByCursor` 复用同一套代码；
-2. 再用当页点位 ID 一次批量查询 TDengine 最新记录，点位/设备名称直接取映射行与预加载设备，无需额外名称查询。
+2. 再用当页点位在关系库中的 `binding_hash` 一次批量查询 TDengine 最新记录（按 `tag_binding_hash IN (...)` 限定当前绑定版本子表），点位/设备名称直接取映射行与预加载设备，无需额外名称查询。
 
 关系库目录分页 SQL：
 
@@ -485,10 +502,9 @@ LIMIT 51;                       -- page_size + 1，用于判断是否有下一�
 ```sql
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        LAST_ROW(ts)           AS ts,
@@ -505,22 +521,22 @@ SELECT TBNAME            AS table_name,
        LAST_ROW(ext_1)        AS ext_1
        -- 其余普通列按超表 schema 逐个 LAST_ROW(col)
 FROM iec104.iec_measured_value_float
-WHERE tag_point_id IN ('<id1>', '<id2>')
+WHERE tag_binding_hash IN ('<binding_hash1>', '<binding_hash2>')
 PARTITION BY TBNAME;
 ```
 
 `body_raw` 与其他普通列一样始终选择：它既是原始报文，也是 `qdsDesc`/`qdpDesc`/`nva` 等展示型派生字段的来源。普通列按超表 schema 全部走 `LAST_ROW(col)`；
 `LAST_ROW + PARTITION BY TBNAME` 是 TDengine 按子表取最新行的标准写法，不要用逐点 `ORDER BY ts DESC LIMIT 1`。位串解析列（`bsi`、`st`/`cd`、`gs/sl1/sl2/sl3/sie/srd/res1/res2`、`gc/cl1/cl2/cl3/res1/res2/res3/res4`）也随普通列一并返回，列值为空时查询层回退 `body_raw`。
 
-> 点位目录以关系库映射表为准：关系库有映射但时序库尚无数据/子表的点位会被跳过，不阻塞本页返回；只在时序库存在 tag 但关系库没有映射的点位不再出现在结果中。`point_type` 按映射表字段过滤，导入台账与首个 ASDU 初始化映射时写入，`0` 表示未指定。
+> 点位目录以关系库映射表为准：只查询关系库 `point_id` 对应的当前 `binding_hash` 子表，当前绑定版本尚无数据/子表时 `record` 为空（历史版本子表数据不会混入当前最新快照）；只在时序库存在 tag 但关系库没有映射的点位不再出现在结果中。`point_type` 按映射表字段过滤，导入台账与首个 ASDU 初始化映射时写入，`0` 表示未指定。
 
-响应中 `items[].point` 与 `items[].record` 都带 `point_name`，由服务按 `point_id` 从关系库映射表回填。
+响应中 `items[].point` 带 `binding_hash`，`items[].point` 与 `items[].record` 都带 `point_name`，由服务按 `point_id` 从关系库映射表回填；`record` 另带 `relation_binding_hash` / `tsdb_binding_hash`。
 
 ## 6. 历史数据
 
 ### 6.1 QuerySeries：曲线
 
-`point_type` 必填，服务端按类型直接定位超表与主值列，不再反查 `information_schema`；`UNSPECIFIED`（0）与 `UNKNOWN` 类型显式拒绝，点位未落库或类型不匹配时按空结果返回。`point_id` 为单个点位。
+`point_type` 必填，服务端按类型直接定位超表与主值列，不再反查 `information_schema`；`UNSPECIFIED`（0）与 `UNKNOWN` 类型显式拒绝，点位未落库或类型不匹配时按空结果返回。`point_id` 为单个点位；查询按 `tag_point_id` 过滤，会包含该点位所有绑定版本子表的历史数据。
 
 **原始点**
 
@@ -538,7 +554,7 @@ LIMIT <page_size + 1>;
 
 ```sql
 SELECT _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS point_value
+       AVG(ioa_value) AS point_value
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id = '<point_id>'
   AND ts >= '<start_time>'
@@ -548,8 +564,8 @@ ORDER BY _wstart ASC
 LIMIT <page_size + 1>;
 ```
 
-- `COUNT` 不做 CAST，其余函数统一 `CAST(... AS DOUBLE)`，兼容 BOOL/整型/浮点；
-- 24h 窗口使用自然日 `INTERVAL(1d)`，按连接时区（Asia/Shanghai）本地零点对齐；固定时长 `INTERVAL(24h)` 仍按 UTC 对齐，不能替代；
+- `COUNT` 不做 CAST；三类模拟量（`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT`）其余聚合函数也不做 CAST，直接作用在 `ioa_value` 上以命中原始超表 TSMA，非模拟量仍统一 `CAST(... AS DOUBLE)` 兼容 BOOL 等类型；
+- 24h 及整天窗口使用自然日 `INTERVAL(Nd)`，按连接时区（Asia/Shanghai）本地零点对齐；非整天固定窗口通过 `interval_offset` 对齐上海本地零点网格；固定时长 `INTERVAL(24h)` 仍按 UTC 对齐，不能替代自然日单位；
 - 原始点正序游标为 `ts + 1µs`，倒序为 `ts - 1µs`；
 - 降采样正序游标为 `窗口起点 + interval`，倒序为 `窗口起点 - 1µs`（先排除已返回窗口，再由 INTERVAL 重新对齐），避免跳过或截断紧邻窗口。
 
@@ -558,10 +574,9 @@ LIMIT <page_size + 1>;
 ```sql
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        ts,
@@ -579,7 +594,7 @@ WHERE ts >= '<start_time>'
   AND tag_point_id IN ('<point_id_1>', '<point_id_2>')   -- point_ids 为空时省略
   AND cot IN (3, 20)                                      -- 传送原因多选，可选
   AND ioa_value > 0                                       -- 数值区间，可选
-ORDER BY ts DESC, tag_point_id DESC
+ORDER BY ts DESC, tag_binding_hash DESC
 LIMIT <page_size + 1>;
 ```
 
@@ -588,9 +603,10 @@ LIMIT <page_size + 1>;
 `station_id` 可选，按 `tag_station` 过滤；`link_ids` 可选，多选链路（最多 100 个）；`business_types` 可选，多选业务类型（最多 50 个）；三者在不指定点位时同样生效，把整类查询限定在指定范围内，避免跨站扫描。
 `cots` 可选，多选传送原因数值列表（取值 0~47，最多 64 个），空表示全部；选项与文案由前端字典自行定义。
 
-分页游标是 `(ts, point_id)` 复合键：多点位时同一采集周期的多条记录 `ts` 相同，
-只用 `ts` 做 keyset 会跳过同时间的其他点位。正序按 `ts ASC, tag_point_id ASC` 翻页，
-倒序按 `ts DESC, tag_point_id DESC`，`page_token` 仍是不透明游标，调用方原样回传即可。
+分页游标是 `(ts, binding_hash)` 复合键：同一采集周期或多绑定版本的记录 `ts` 可能相同，
+只用 `ts` 做 keyset 会跳过同时间的其他记录。正序按 `ts ASC, tag_binding_hash ASC` 翻页，
+倒序按 `ts DESC, tag_binding_hash DESC`，`page_token` 仍是不透明游标，调用方原样回传即可。
+返回记录的 `relation_binding_hash` 是关系库当前映射指纹，`tsdb_binding_hash` 是记录所属子表指纹；两者不同表示历史绑定版本数据。
 
 主值过滤 `value_filter`：
 
@@ -611,6 +627,51 @@ LIMIT <page_size + 1>;
 `pointType=10/11/12` 信息体中的对应布尔字段或字符串字段。
 返回的每条 `PointRecord` 都带 `point_name`，服务按本次结果行里的 `point_id` 从关系库批量回填。
 
+### 6.3 QueryChanges：变位查询
+
+仅支持离散状态类点位类型：单点遥信(1)、双点遥信(2)、步位置(5)、32位状态(6)、带变位检出的成组单点(12)；遥测/累计量等类型直接返回参数错误。`start_time`、`end_time` 必填，`scope` 支持站点/链路/设备/业务类型/点位过滤（point_ids 最多 200 个）。
+
+服务端按绑定指纹版本子表（`PARTITION BY TBNAME`）用 TDengine 窗口函数 `LAG` 取上一条记录，外层只保留 `prev_value IS NOT NULL AND prev_value <> point_value` 的行；窗口内每个版本子表的第一条记录只作基线不返回，变位以相邻两条记录的主值变化判定。
+
+```sql
+SELECT ts, prev_ts, point_id, binding_hash, station_id, link_id,
+       device_id, business_type, point_value, prev_value
+FROM (
+  SELECT ts,
+         tag_point_id      AS point_id,
+         tag_binding_hash  AS binding_hash,
+         tag_station       AS station_id,
+         tag_link_id       AS link_id,
+         tag_device_id     AS device_id,
+         tag_business_type AS business_type,
+         ioa_value         AS point_value,
+         LAG(ioa_value) OVER (PARTITION BY TBNAME ORDER BY ts) AS prev_value,
+         LAG(ts)        OVER (PARTITION BY TBNAME ORDER BY ts) AS prev_ts
+  FROM iec104.iec_single_point
+  WHERE ts >= '<start_time>' AND ts <= '<end_time>'
+    AND tag_station = '<station_id>'          -- 可选
+    AND tag_point_id IN ('<point_id_1>')       -- 可选
+) AS changes
+WHERE prev_value IS NOT NULL
+  AND prev_value <> point_value
+  AND (ts > '<cursor_ts>' OR (ts = '<cursor_ts>' AND binding_hash > '<cursor_binding_hash>'))
+ORDER BY ts DESC, binding_hash DESC
+LIMIT <page_size + 1>;
+```
+
+返回的 `PointChange` 包含变位时刻 `ts`、上一次时间 `prev_ts`、旧值 `prev_value`、新值 `value`（单点遥信为 0/1，双点为 0~3，其余为整数原始值）、`value_type`、`relation_binding_hash` / `tsdb_binding_hash` 以及点位/设备/站点/链路/业务类型元数据；`point_name` 与 `device_name` 从关系库回填。分页游标为 `(ts, binding_hash)` 复合键，支持 `desc` 倒序，`page_token` 原样回传即可。
+
+### 6.4 QuerySinglePointAlarmEvents：单点告警事件查询
+
+查询流计算生成的告警事件超表 `iec_alarm_event_single_point`，流内已固定过滤 `cot=3`（突发/自发）且 `tag_business_type='alarm'` 的突发单点 0/1 事件；所有 TAG 不可变，流可安全引用 `tag_business_type`、`tag_device_id` 与 `tag_binding_hash`。结果按 `(ts, binding_hash)` 复合游标分页：
+
+- `start_time` / `end_time` 必填，`yyyy-MM-dd HH:mm:ss`
+- `scope` 支持 `station_id`、`link_ids`、`point_ids`、`device_ids`、`business_types`
+- `page_size` 默认 100、最大 1000，`page_token` 为下一页游标，`desc` 控制倒序/正序
+- `ioa_value` 可选：`true` 仅动作/合（1），`false` 仅复归/分（0），未传返回全部
+- `msg_ids` 可选：消息 ID 多选过滤，最多 200 个，按 `msg_id` 精确匹配，空集合表示不过滤
+- 返回字段：`ts`、`station_id`、`link_id`、`point_id`、`point_name`、`coa`、`ioa`、`device_id`、`device_name`、`device_type`、`business_type`、`ioa_value`、`qds`、`ov`、`bl`、`sb`、`nt`、`iv`、`qds_desc`、`cot`、`body_raw`、`msg_id`、`trace_id`、`relation_binding_hash`、`tsdb_binding_hash`；点位/设备名称、设备类型与 coa/ioa 由关系库映射回填，设备 ID 以关系库映射优先、映射缺失回退时序 tag；映射缺失时回退解析 `point_id`
+
 ## 7. 运维统计
 
 统计结果中的 `device_name`、`point_name` 均由服务按结果行里的 `device_id` / `point_id` 从关系库批量回填，不依赖时序库冗余列；聚合维度没有 `point_id` 时 `point_name` 为空，`group_by=DEVICE` 时 `device_name` 才有值。
@@ -620,16 +681,16 @@ LIMIT <page_size + 1>;
 每种类型固定执行三组 SQL，输出最多 13 行，不分页：
 
 ```sql
--- 点位数
+-- 点位数（按 tag_point_id 去重，不按绑定指纹版本子表计数）
 SELECT COUNT(*) AS point_count
 FROM (
-  SELECT DISTINCT TBNAME FROM iec104.iec_single_point
+  SELECT DISTINCT tag_point_id FROM iec104.iec_single_point
 ) t;
 
--- 活跃点位数
+-- 活跃点位数（按 tag_point_id 去重）
 SELECT COUNT(*) AS active_point_count
 FROM (
-  SELECT DISTINCT TBNAME FROM iec104.iec_single_point
+  SELECT DISTINCT tag_point_id FROM iec104.iec_single_point
   WHERE ts >= '<now - active_window>'
 ) t;
 
@@ -646,11 +707,11 @@ WHERE ts >= '<start_time>'
 
 **能做什么**
 
-- 每个点位的数据条数、首末时间；
-- 无效记录数（`iv=true`）；
+- 每个绑定指纹版本子表的数据条数、首末时间（同一点位存在多个历史绑定版本时按版本分别返回）；
+- 窗口内无数据的时序版本子表（`dataCount=0`、首末时间为空）；
 - 最新值；
-- TopN 数据量点位；
-- 断流点位排查。
+- TopN 数据量版本子表；
+- 断流排查。
 
 **请求示例**
 
@@ -664,85 +725,57 @@ WHERE ts >= '<start_time>'
 }
 ```
 
-**SQL**
+**SQL 与合并口径**
 
-单类型、单表，使用 keyset 游标分页，游标与排序方式绑定：
+1. TDengine 按 `GROUP BY TBNAME` 聚合当前点位类型下的绑定指纹版本子表，保留 `COUNT(*)=0` 的无数据分组（不额外用 HAVING 过滤零分组），零分组在结果中 `dataCount=0`、首末时间为空；
+2. `ORDER BY` 与 `LIMIT pageSize+1` 直接下推 TDengine，游标按 `(排序键, point_id, binding_hash)` 做 keyset 过滤，允许排序键为 0：数据量倒序与最后上报时间排序均无需 OFFSET，性能不受翻页深度影响；
+3. 当前页版本的关系字段（点位名称、设备名称）仅按这批 `point_id` / 时序 tag 批量 IN 查询关系库补齐，并按 `(point_id, binding_hash)` 匹配当前页版本补齐最新值；关系库中不存在该时序点位时跳过补齐，但版本本身仍返回；站点/链路/设备/业务类型以时序库 tag 为准，不用关系库映射覆盖；
+4. 返回 `PointStat` 同时带 `relation_binding_hash` 与 `tsdb_binding_hash`（按 `GROUP BY TBNAME` 的版本记录为 `tsdb_binding_hash`），前端据此区分当前绑定版本与历史版本。
 
 ```sql
--- 首页：按数据量倒序
+-- TDengine 按绑定指纹版本子表聚合（窗口内无数据的子表返回 COUNT(*)=0）
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        COUNT(*) AS data_count,
        FIRST(ts) AS first_ts,
-       LAST(ts)  AS last_ts,
-       SUM(CASE WHEN iv THEN 1 ELSE 0 END) AS invalid_count
-       -- iec_integrated_totals 用 SUM(CASE WHEN is_invalid THEN 1 ELSE 0 END)
+       LAST(ts)  AS last_ts
 FROM iec104.iec_measured_value_float
 WHERE tag_station = '<station>'
   AND ts >= '<start_time>'
   AND ts <= '<end_time>'
 GROUP BY TBNAME
-ORDER BY data_count DESC, tag_point_id ASC
+ORDER BY data_count DESC, tag_point_id ASC, tag_binding_hash ASC
 LIMIT <page_size + 1>;
 ```
 
-下一页把上一页最后一行的排序值 + `point_id` 作为游标；`LIMIT page_size + 1` 多取一行只用于判断是否还有下一页。下面仅列出需要替换的 `HAVING` / `ORDER BY` 片段，`SELECT` / `FROM` / `WHERE` / `GROUP BY` 与首页一致：
+排序规则（无数据版本 `dataCount=0`、`lastTs=0`）：
 
-```sql
--- 按数据量倒序的下一页
-HAVING (COUNT(*) < <last_data_count>)
-    OR (COUNT(*) = <last_data_count> AND tag_point_id > '<last_point_id>')
-ORDER BY data_count DESC, tag_point_id ASC
-LIMIT <page_size + 1>;
+- 数据量倒序：`ORDER BY data_count DESC, tag_point_id ASC, tag_binding_hash ASC`
+- 最后上报升序：`ORDER BY last_ts ASC, tag_point_id ASC, tag_binding_hash ASC`
+- 最后上报倒序：`ORDER BY last_ts DESC, tag_point_id ASC, tag_binding_hash ASC`
+- 默认：`ORDER BY tag_point_id ASC, tag_binding_hash ASC`
 
--- 按最后上报升序（断流优先）的下一页
-HAVING (LAST(ts) > '<last_last_ts>')
-    OR (LAST(ts) = '<last_last_ts>' AND tag_point_id > '<last_point_id>')
-ORDER BY last_ts ASC, tag_point_id ASC
-LIMIT <page_size + 1>;
-
--- 按最后上报倒序的下一页
-HAVING (LAST(ts) < '<last_last_ts>')
-    OR (LAST(ts) = '<last_last_ts>' AND tag_point_id > '<last_point_id>')
-ORDER BY last_ts DESC, tag_point_id ASC
-LIMIT <page_size + 1>;
-```
-
-默认按 `point_id` 升序时，排序值是普通 TAG，可直接在 `WHERE` 上做 keyset（`tag_point_id > '<cursor>'`），不需要 `HAVING`，性能最好。
-
-> **断流排查不要传 start_time / end_time**：带时间窗查询时，窗口内没有数据的子表
-> 会产出 `COUNT=0、LAST=NULL` 的组，`NULL < last_ts_before` 恒为假，这些组会被
-> HAVING 直接剔除——**断流时间早于窗口起点的点位恰恰是最需要排查的对象，却不会
-> 出现在结果里**。断流排查请使用全历史 `LAST(ts)` 口径（不传时间窗），或先看 `QueryTypeStats` 的活跃点位，再单独查点位明细。
-
-排序规则：
-
-- 数据量倒序：`ORDER BY data_count DESC, tag_point_id ASC`
-- 最后上报升序：`ORDER BY last_ts ASC, tag_point_id ASC`
-- 最后上报倒序：`ORDER BY last_ts DESC, tag_point_id ASC`
-- 默认：`ORDER BY tag_point_id ASC`
-
-`tag_point_id` 是确定性 tie-break，避免同值点位在分页边界重复或遗漏；游标是 base64(JSON) 不透明串，不能跨排序方式复用，切换排序必须从首页开始。
+`tag_point_id` + `tag_binding_hash` 是确定性 tie-break，避免同值版本在分页边界重复或遗漏；游标是 base64(JSON) 不透明串，不能跨排序方式复用，切换排序必须从首页开始。
 
 当前页最新值：
 
 ```sql
 SELECT TBNAME            AS table_name,
        tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
-       tag_coa           AS coa,
-       tag_ioa           AS ioa,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        LAST_ROW(ts)          AS last_ts,
        LAST_ROW(ioa_value)   AS last_value   -- 值列按超表不同
 FROM iec104.iec_measured_value_float
-WHERE tag_point_id IN ('<id1>', '<id2>')
+WHERE tag_binding_hash IN ('<binding_hash1>', '<binding_hash2>')
 PARTITION BY TBNAME;
 ```
 
@@ -753,12 +786,12 @@ PARTITION BY TBNAME;
 窗口统计按业务拆成四个入口：
 
 - `QueryConsumption`：累计量窗口差值（用电量等）聚合级统计，只查 `iec_integrated_totals`，无需传 `point_type`；
-- `QueryAnalogStats`：模拟量窗口均值/极值/条数聚合级统计，`point_type` 必须是三种模拟量之一；
-- `QueryPointConsumption`：累计量点位级统计，`scope.point_ids` 必填，每点位每窗口一行；
-- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 必填，每点位每窗口一行。
+- `QueryAnalogStats`：模拟量窗口均值/极值/首末值/条数聚合级统计，`point_type` 必须是三种模拟量之一；
+- `QueryPointConsumption`：累计量点位级统计，`scope.point_ids` 必填，每个绑定指纹版本子表每窗口一行；
+- `QueryPointAnalogStats`：模拟量点位级统计，`scope.point_ids` 可选（最多 200 个）；为空时必须至少指定站点/链路/设备/业务类型/绑定指纹之一，按范围查询所有匹配点位，每个绑定指纹版本子表每窗口一行；与聚合级一样返回 `avg/max/min/first_value/last_value/delta/sample_count`，并带 `relation_binding_hash` / `tsdb_binding_hash` 区分当前与历史版本。
 
-聚合级接口不接受 `scope.point_ids`，分组维度只支持 `NONE/STATION/LINK/DEVICE`；
-需要按点位粒度统计时使用对应的点位级接口。
+聚合级接口支持可选携带 `scope.point_ids`（最多 200 个）作为点位子集过滤，分组维度只支持 `NONE/STATION/LINK/DEVICE`；
+需要按点位粒度逐点位输出时使用对应的点位级接口。
 
 ### 8.1 请求参数
 
@@ -766,46 +799,45 @@ PARTITION BY TBNAME;
 
 | 参数 | QueryConsumption | QueryAnalogStats |
 | --- | --- | --- |
-| `scope` | 站点/链路/设备/业务类型过滤；不接受 `point_ids` | 同左 |
+| `scope` | 站点/链路/设备/业务类型/点位 ID（可选，最多 200 个）过滤 | 同左 |
 | `point_type` | 无此字段（固定累计量） | 必填：`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT` |
 | `start_time` / `end_time` | 必填，统计窗口 | 必填 |
-| `interval` | 必填，粒度 `1m` ~ `24h`，24h 按本地零点对齐 | 同左 |
+| `interval` | 必填，粒度最小 `1m`（档位与曲线降采样一致，支持 7 天/30 天），整天窗口按本地零点对齐 | 同左 |
 | `group_by` | `NONE/STATION/LINK/DEVICE` | 同左 |
 | `page_size` / `page_token` | 分页，有限 offset（排序下推 TDengine，`ORDER BY _wstart, 分组列 + LIMIT pageSize+1 OFFSET offset`） | 同左 |
 
-**上限**：
-- 统计窗口数（`⌊(end-start)/interval⌋ + 1`，含首尾窗口）不能超过 2000。
-- `QueryConsumption` 额外受**点位数 ≤ 500** 的上限保护（上限详见 8.2）；`QueryAnalogStats` 分组下推数据库，无此限制。
-- 点位级接口 `scope.point_ids` 最多 200 个（自动去重），窗口数 × 点位数不能超过 20000，超出直接报参数越界。
+**参数约束**：
+- `interval` 最小 `1m`，不限制窗口数与时间跨度。
+- 点位级接口 `scope.point_ids` 最多 200 个（自动去重）。
+- 单页 `page_size` 最大 2000，通过 `page_token` 按 offset 分页拉取完整结果。
 
 ### 8.2 QueryConsumption 窗口 SQL
 
 累计量差值（`consumption = LAST - FIRST`）与复位检测通过**两层查询**整体下推 TDengine
-（3.3.8.8 真库验证）：内层 `PARTITION BY TBNAME` 取每点位每窗口的首末值并计算差值与
-复位标记；外层按 `group_by` 分组维度汇总——复位点位差值不计入（`delta * (1 - is_reset)`）、
-任意点位复位则整组标记 `counter_reset`（`MAX(is_reset)`）、去重点位数由 `COUNT(*)`
-直接得出（内层每点位每窗口恰一行）。外层排序与分页用 `ORDER BY + LIMIT pageSize+1
+（3.3.8.8 真库验证）：内层 `PARTITION BY TBNAME` 取每个绑定指纹版本每窗口的首末值并计算差值与
+复位标记；外层按 `group_by` 分组维度汇总——复位序列差值不计入（`delta * (1 - is_reset)`）、
+任意序列复位则整组标记 `counter_reset`（`MAX(is_reset)`）、`point_count` 由 `COUNT(*)`
+直接得出（内层每版本每窗口恰一行，统计的是参与聚合的指纹序列数，不是去重点位数）。外层排序与分页用 `ORDER BY + LIMIT pageSize+1
 OFFSET offset` 下推，Go 侧只拿当前页数据，不做内存聚合、排序与切片。
 
-内层仍按点位物化中间行（行数 = 点位数 × 窗口数），受**点位数 ≤ 500**与
-**窗口数 × 点位数 ≤ 20000** 上限保护（先 `SELECT COUNT(*) FROM (SELECT DISTINCT TBNAME ...)`
-校验），防止大站长周期请求在数据库侧产生海量中间行。
+内层仍按绑定指纹版本物化中间行（行数 = 版本数 × 窗口数），大站长周期细粒度请求会在
+数据库侧产生大量中间行，调用方应按需缩小范围或调大 `interval`。
 
 ```sql
--- 内层：每点位每窗口的差值与复位标记
+-- 内层：每个绑定指纹版本每窗口的差值与复位标记
 SELECT tag_point_id  AS point_id,
        tag_station   AS station_id,
        _wstart       AS ts,
        LAST(counter_reading) - FIRST(counter_reading) AS delta,
        COUNT(*)      AS cnt,
        CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
-              OR MAX(CAST(has_carry AS INT)) > 0
-              OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
+              OR MAX(has_carry) > 0
+              OR MAX(is_adjusted) > 0 THEN 1 ELSE 0 END AS is_reset
 FROM iec104.iec_integrated_totals
 WHERE ts >= '<start_time>'
   AND ts <= '<end_time>'
 PARTITION BY TBNAME
-INTERVAL(1h);  -- 24h 窗口用 INTERVAL(1d)，非整小时用 INTERVAL(<微秒>u)
+INTERVAL(1h);  -- 整天窗口用 INTERVAL(Nd)，非整天用 INTERVAL(<微秒>u)
 ```
 
 ```sql
@@ -828,15 +860,15 @@ LIMIT 501 OFFSET 0;
 
 NONE/STATION/LINK/DEVICE 分组已下推为 `PARTITION BY tag + INTERVAL`，数据库侧直接完成聚合，
 返回行数 = 分组数 × 窗口数；点位级 `QueryPointAnalogStats` 使用 `PARTITION BY TBNAME`，
-行数 = 点位数 × 窗口数：
+行数 = 绑定指纹版本数 × 窗口数：
 
 ```sql
 -- group_by=STATION 示例
 SELECT tag_station AS station_id,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       AVG(ioa_value) AS avg_value,
+       MAX(ioa_value) AS max_value,
+       MIN(ioa_value) AS min_value,
        COUNT(ioa_value) AS sample_count
 FROM iec104.iec_measured_value_float
 WHERE ts >= '<start_time>'
@@ -851,23 +883,25 @@ INTERVAL(1h);
 
 `avg` 为数据库原生窗口均值（等价于按样本数加权）。`point_count` 因 TDengine 3.3
 不支持 `COUNT(DISTINCT ...)`（TBNAME 与 tag 列均报错），由服务端单独用两层查询计算：
-内层 `PARTITION BY TBNAME INTERVAL` 取每点位每窗口一行，外层按分组维度
-`GROUP BY + COUNT(*)` 即为去重点位数，中间行不出库。
+内层 `PARTITION BY TBNAME INTERVAL` 取每个绑定指纹版本每窗口一行，外层按分组维度
+`GROUP BY + COUNT(*)` 统计参与聚合的指纹序列数（同一点位多绑定版本各计一条，不是去重点位数），中间行不出库。
 三种模拟量类型（`MEASURED_SCALED / MEASURED_NORMAL / MEASURED_FLOAT`）的值列均为
 `ioa_value`，仅稳定表不同（`iec_measured_value_scaled / iec_measured_value_normal / iec_measured_value_float`）。
 
-点位级接口 `QueryPointAnalogStats` 固定按点位分区，每点位每窗口一行，`point_count` 恒为 1：
+点位级接口 `QueryPointAnalogStats` 固定按绑定指纹版本子表分区（`PARTITION BY TBNAME`），每版本每窗口一行，`point_count` 恒为 1，返回 `relation_binding_hash` / `tsdb_binding_hash`：
 
 ```sql
-SELECT tag_point_id      AS point_id,
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        _wstart           AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       AVG(ioa_value) AS avg_value,
+       MAX(ioa_value) AS max_value,
+       MIN(ioa_value) AS min_value,
        COUNT(ioa_value)                AS sample_count,
        1                               AS point_count
 FROM iec104.iec_measured_value_float
@@ -880,8 +914,8 @@ INTERVAL(1h);
 ### 8.4 计算规则
 
 - 累计量：`consumption = last - first`；`last < first`、`has_carry` 或 `is_adjusted` 时丢弃该窗口差值并标记 `counter_reset`；`QueryConsumption` 受点位数上限 500 保护，先查点位数再执行；
-- 模拟量：聚合级 NONE/STATION/LINK/DEVICE 分组在数据库侧聚合（`PARTITION BY tag + INTERVAL`）；点位级 `QueryPointAnalogStats` 使用 `PARTITION BY TBNAME`；`avg` 为窗口原生均值，`max/min` 取极值；
-- 24h 使用 `INTERVAL(1d)`，按连接时区（Asia/Shanghai）本地零点对齐。
+- 模拟量：聚合级 NONE/STATION/LINK/DEVICE 分组在数据库侧聚合（`PARTITION BY tag + INTERVAL`）；点位级 `QueryPointAnalogStats` 使用 `PARTITION BY TBNAME` 按绑定指纹版本输出（同一点位多版本分别成行）；`avg` 为窗口原生均值，`max/min` 取极值；
+- 24h 使用 `INTERVAL(1d)`、其它整天窗口使用 `INTERVAL(Nd)`，按连接时区（Asia/Shanghai）本地零点对齐。
 
 ### 8.5 QueryCountStats：计数统计
 
@@ -897,7 +931,7 @@ INTERVAL(1h);
 | `start_time` / `end_time` | 必填，统计窗口 |
 | `granularity` | `HOUR` / `DAY` / `MONTH` / `YEAR` |
 | `group_by` | `NONE` / `STATION` / `LINK` / `POINT` / `DEVICE` |
-| 返回范围 | 整表返回，不分页：结果 = 分组数 × 完整时间桶数，行数受窗口数上限约束 |
+| 返回范围 | 整表返回，不分页：结果 = 分组数 × 完整时间桶数 |
 
 **时间桶补零**：返回结果按 `[start_time, end_time]` 完整铺满时间桶——无数据的桶也返回
 `count=0`，前端可直接画连续折线，无需自行补齐空桶。`group_by=NONE/POINT` 全量填充；
@@ -970,6 +1004,18 @@ WHERE ts >= '2026-11-01 00:00:00+08:00'
 PARTITION BY tag_station
 INTERVAL(1n);
 ```
+
+### 8.6 QuerySinglePointAlarmCountStats：单点告警计数统计
+
+直接查询告警事件超表 `iec_alarm_event_single_point`（流内已固定过滤 `cot=3` 且 `tag_business_type='alarm'`），避免在原始单点遥信表上叠加 `cot=3` 扫描无关数据。请求字段与 `QueryCountStats` 对齐，但无需 `point_type`：
+
+- `scope` 支持场站/链路/设备/业务类型/点位/绑定指纹过滤；`group_by=POINT` 时 `scope.point_ids` 必填且最多 200 个
+- `start_time` / `end_time` 必填；`granularity` 支持 `HOUR` / `DAY` / `MONTH` / `YEAR`
+- `group_by` 支持 `NONE` / `STATION`（场站）/ `LINK`（装置）/ `DEVICE`（设备）/ `POINT`（点表点位）
+- `ioa_value` 可选：未传统计动作与复归全部事件；`true` 仅动作/合（1），`false` 仅复归/分（0）
+- 返回复用 `CountSample`，按 `[start_time, end_time]` 补零铺满时间桶，不分页；点位名称/设备名称由关系库回填
+
+查询 SQL 与 `QueryCountStats` 相同的 `PARTITION BY tag + INTERVAL` 下推模板，仅将表名替换为 `iec_alarm_event_single_point` 且 `COUNT(*)` 命中 `iec_tsma_alarm_event_single_point_1h`（`COUNT(ts)`，1h 窗口，见 `model/sql/tdengine_tsma.sql`）。带 `ioa_value` 过滤时因 TSMA 未按该列维度聚合，TDengine 会回退直查告警事件表。
 
 ## 9. 自定义 SQL（仅内部）
 
@@ -1082,32 +1128,32 @@ INTERVAL(1n);
 | 单个点位子表 | `ClearPointSubtable` | `DeletePointSubtable` |
 | 整张超表 | `ClearStableData`（保留超表与子表结构） | - |
 
-**DeletePointSubtable：删除单个点位子表**
+**DeletePointSubtable：删除单个绑定指纹版本子表**
 
 ```json
-{"stable": "iec_single_point", "pointId": "h1jaznsxoz9hrdxfpc8i_1_18999"}
+{"stable": "iec_single_point", "pointId": "h1jaznsxoz9hrdxfpc8i_1_18999", "bindingHash": "<binding_hash>"}
 ```
 
 ```json
-{"stable": "iec_single_point", "pointId": "h1jaznsxoz9hrdxfpc8i_1_18999", "table": "sp_h1jaznsxoz9hrdxfpc8i_1_18999", "existed": true}
+{"stable": "iec_single_point", "pointId": "h1jaznsxoz9hrdxfpc8i_1_18999", "table": "sp_h1jaznsxoz9hrdxfpc8i_1_18999_<binding_hash>", "existed": true}
 ```
 
-- `stable` 必须属于内置超表目录；`point_id` 按 `<linkId>_<coa>_<ioa>` 校验；
-- 子表名由服务端按 `<超表前缀>_<point_id>` 生成，响应返回实际 `table`；
-- 只删除时序子表和其中的数据，不删除 `iec_device_point_mapping` 映射记录；
-- 子表不存在时按幂等成功返回 `existed=false`；后续采集继续上报时，TDengine 会按 `INSERT ... USING ... TAGS` 自动重建子表。
+- `stable` 必须属于内置超表目录；`pointId` 按 `<linkId>_<coa>_<ioa>` 校验；`bindingHash` 必填且须为合法绑定指纹，用于定位具体版本子表；
+- 子表名由服务端按 `<超表前缀>_<point_id>_<binding_hash>` 生成，响应返回实际 `table`；
+- 只删除指定版本时序子表和其中的数据，不删除 `iec_device_point_mapping` 映射记录，也不影响同一点位其他绑定版本子表；
+- 子表不存在时按幂等成功返回 `existed=false`；后续采集继续按同一绑定指纹上报时，TDengine 会按 `INSERT ... USING ... TAGS` 自动重建子表。
 
-**ClearPointSubtable：清空单个点位子表数据**
+**ClearPointSubtable：清空单个绑定指纹版本子表数据**
 
 ```json
-{"stable": "iec_single_point", "pointId": "h1_1_9001"}
+{"stable": "iec_single_point", "pointId": "h1_1_9001", "bindingHash": "<binding_hash>"}
 ```
 
 ```json
-{"stable": "iec_single_point", "pointId": "h1_1_9001", "table": "sp_h1_1_9001", "existed": true, "deletedRows": 320}
+{"stable": "iec_single_point", "pointId": "h1_1_9001", "table": "sp_h1_1_9001_<binding_hash>", "existed": true, "deletedRows": 320}
 ```
 
-- 执行单条 `DELETE FROM iec104.<子表>`，删除该点位子表内的全部数据；
+- 执行单条 `DELETE FROM iec104.<子表>`，删除该版本子表内的全部数据；
 - 保留子表结构与标签，映射配置不受影响；子表不存在时按幂等成功返回 `existed=false`、`deletedRows=0`。
 
 **ClearStableData：清空单张超表数据**
@@ -1120,31 +1166,47 @@ INTERVAL(1n);
 {"stable": "iec_single_point", "deletedRows": 63400}
 ```
 
-**DescribePointSubtable：查看点位子表结构与标签**
-
-```json
-{"stable": "iec_measured_value_float", "pointId": "h1_1_9001"}
-```
-
-响应包含 `database`、`stable`、`pointId`、`table`、`existed`、`tags`（按超表标签定义顺序返回 `name` / `value` / `comment`）与 `ddl`；子表未落库时 `existed=false`、`tags` 为空、`ddl` 为空。点位管理列表点击「子表结构与标签」按钮调用该接口，前端将 `tag_device_id` / `tag_business_type` 与关系库当前映射对比展示同步状态。
-
-**SyncPointMappingTags：同步点位映射标签**
-
-```json
-{"pointIds": ["h1_1_9001", "h1_1_9002"]}
-```
-
-```json
-{"synced": 1, "skipped": 1}
-```
-
-- 点位新增/编辑、批量绑定/解绑设备、绑定/解绑业务类型统一通过 `iecscope.createPointMapping` / `iecscope.updatePointMapping` / `iecscope.bindDevicePoints` / `iecscope.unbindDevicePoints` / `iecscope.bindBusinessTypePoints` / `iecscope.unbindBusinessTypePoints` 发起：`iecscope` 先经 `IecCallerConf` 调用 `ieccaller` 更新关系库映射，成功后直接调用本地 `PointTagSyncer` 同步已落库子表的 `tag_device_id` / `tag_business_type`，随后调用 `ieccaller.ClearPointMappingCache` 清理对应点位映射缓存，并返回 `synced` / `skipped`；身份仍由 `ieccaller` 按关系库当前映射维护。标签同步或缓存清理失败只记录 error 日志，不回滚已提交的关系库映射变更；
-- `SyncPointMappingTags` 保留为手动重试/批量同步接口，同步后调用 `ieccaller.ClearPointMappingCache` 清理对应点位映射缓存；前端点位管理可勾选多个点位点击「批量同步标签」触发；台账批量导入不自动触发标签同步，大数据导入前应由业务维护好点表，或未维护完成前关闭 `SkipUnassigned=true` 对应写入通道，避免未配置点位持续落库。
-
 - 执行单条 `DELETE FROM iec104.<stable>`，删除该超表下全部子表数据；
 - 保留超表、子表结构、标签和映射配置，采集侧无需重启即可继续写入；
 - `deleted_rows` 是 TDengine 返回的实际删除行数（`int64`）；
 - 与「批量清空缓存」不同：后者只清 ieccaller 进程内的点位映射缓存，不删除时序数据。
+
+**DescribePointSubtable：查看当前绑定指纹子表结构与标签**
+
+```json
+{"stable": "iec_measured_value_float", "pointId": "h1_1_9001", "bindingHash": "<binding_hash>"}
+```
+
+响应包含 `database`、`stable`、`pointId`、`table`、`existed`、`tags`（按超表标签定义顺序返回 `name` / `value` / `comment`）与 `ddl`；子表未落库时 `existed=false`、`tags` 为空、`ddl` 为空。TAG 在子表创建后不可变，弹窗展示实际标签值与 DDL，不再做关系库映射同步状态对比。
+
+**ListPointSubtables：查询点位历史指纹子表列表**
+
+```json
+{"pointId": "h1_1_9001"}
+```
+
+请求参数：`pointId` 必填；`stable` 可选，为空时在所有内置超表中查询；`pageSize` 默认 20、最大 200；`pageNum` 从 1 开始。查询直接从 `ins_tables` 按子表名匹配点位范围并统计总数，再按 `create_time DESC, uid DESC, stable_name ASC, table_name ASC` 排序并通过 SQL `LIMIT/OFFSET` 分页（排序与分页均在数据库完成，禁止应用层排序切片）；分页结果再查询 `ins_tags` 补齐场站/链路/设备/业务类型等标签值，标签缺失时仍保留子表并从表名末尾兜底解析绑定指纹。响应 `items` 按子表创建时间倒序（新建子表在前）返回该点位存在的历史版本子表（`table`、`stable`、`pointId`、`bindingHash`、`stationId`、`linkId`、`deviceId`、`businessType`），`total` 为总版本数。点位管理列表点击「历史指纹子表」按钮调用该接口，可逐版本查看并进入对应版本的子表结构与标签弹窗。
+
+### 10.4 TSMA 与流式计算运维接口
+
+存储运维页通过以下两组只读元数据接口与受控生命周期接口管理 TDengine 物化聚合（TSMA）和流式计算；接口仅查询 `information_schema` 元数据，不扫描原始超表或流输出表：
+
+| 接口 | 数据源 / SQL | 说明 |
+| --- | --- | --- |
+| `ListTsmas` | `information_schema.ins_tsmas` + `ins_streams` | 常规分页查询当前库 TSMA 定义（`page_size` 默认 10、最大 500，`page_num` 从 1 开始，返回 `total`），含源表、目标隐藏超表、聚合窗口、函数列表、创建 SQL，并按 `stream_name` 关联后台流状态与 `realtime_lag_ms`；按 `tsma_name` 升序 |
+| `DropTsma` | `DROP TSMA db.name` | 删除 TSMA 并同时删除隐藏结果超表及预聚合结果；存在递归子 TSMA 时需先删除子 TSMA；不存在时幂等成功，响应为空 |
+| `ListStreams` | `information_schema.ins_streams` | 常规分页查询当前库流名称、状态、SQL、SNode Leader/副本、实时延迟、近 1 分钟输入/输出行速率、历史进度与消息（`page_size` 默认 10、最大 500，`page_num` 从 1 开始，返回 `total`）；按 `stream_name` 升序 |
+| `StopStream` | `STOP STREAM IF EXISTS db.name` | 暂停流处理，保留流定义、处理进度与已写入结果，可再启动继续消费；响应为空 |
+| `StartStream` | `START STREAM IF EXISTS db.name` | 从保存的进度继续消费，暂停期间写入的数据按历史数据处理；响应为空 |
+| `DropStream` | `DROP STREAM IF EXISTS db.name` | 仅删除流定义与处理任务，输出表及已写入历史保留；删除后不能通过 `START STREAM` 恢复，只能重建；响应为空 |
+
+说明：
+
+- TDengine 不支持 `ALTER STREAM` / `ALTER TSMA`，修改窗口、聚合函数或流定义需先删除再重建；
+- `ins_streams` 同时包含 TSMA 后台计算创建的内部流（SQL 以 `CREATE TSMA` 开头或与 TSMA 的 `stream_name` 对应），前端标记为「TSMA 内部流」并禁用直接启停/删除，应通过删除对应 TSMA 管理；
+- 参数校验失败返回 `100021`（缺少必要参数）或 `100022`（参数不合法），TDengine 查询/变更失败统一包装为 `100050`（数据库错误）；变更类接口成功无响应业务字段，失败通过 gRPC 错误返回；
+- IEC104 原始超表的所有 TAG（含 `tag_device_id` / `tag_business_type` / `tag_binding_hash`）创建后均不可变，绑定变化通过新 `binding_hash` 子表落地；流与 TSMA 可引用全部标签，不再存在 `ALTER TABLE ... SET TAG` 标签同步阻断问题；
+- TSMA 直接建在原始超表上（定义见 `model/sql/tdengine_tsma.sql`），统一按 `1h` 预聚合，可被当前统计查询的 `1h/1d/1n/1y` 等窗口复用；告警事件超表使用独立 TSMA `iec_tsma_alarm_event_single_point_1h`（`COUNT(ts)`），服务 `QuerySinglePointAlarmCountStats`；查询聚合列不得额外包 `CAST`（模拟量 `AVG/MAX/MIN/FIRST/LAST/SUM/COUNT` 与累计量 `MAX(has_carry)/MAX(is_adjusted)` 均直接作用原始列），否则无法透明命中；`COUNT(*)` 匹配 TSMA 中的 `COUNT(ts)`；`querySmaOptimize=1` 为 LOCAL 会话参数，连接建立时自动开启，也可在 `taos.cfg` 中配置默认值。
 
 
 ## 11. 典型场景组合
@@ -1170,7 +1232,7 @@ INTERVAL(1n);
 ### 11.4 运维巡检
 
 1. `QueryTypeStats` 看整体规模与类型分布；
-2. `QueryPointStats(order=LAST_TS_ASC, lastTsBefore=...)` 找断流点位——**不要传 start_time / end_time**（时间窗内无数据的点位不会出现在结果里，见 §7.2 的说明）；
+2. `QueryPointStats(order=LAST_TS_ASC, lastTsBefore=...)` 找断流点位——窗口内无数据的时序点位会以 `dataCount=0`、首末时间为空返回；如需按全历史最近上报口径排查，可不传 `start_time / end_time`，见 §7.2；
 3. `QueryPointStats(order=DATA_COUNT_DESC)` 找异常高频点位；
 4. `ListLinks` 定位到具体链路。
 
@@ -1184,14 +1246,14 @@ INTERVAL(1n);
 ## 12. 性能与限制
 
 - `QueryTypeStats` 会跨点位类型查询，默认全类型时最多 12 张表，整体返回，建议页面层做短间隔刷新（如 30 秒）而非连发请求；`ListStations` / `ListLinks` 已改为关系库元数据口径，不再查询时序库；
-- `QueryLatest` 点位目录已改为关系库 `iec_device_point_mapping` 按 `(station, link_key, coa, ioa, point_id)` 多列游标分页（返回顺序与台账自然顺序一致），再按当页 `point_id IN (...) + LAST_ROW + PARTITION BY TBNAME` 批量查时序库；不再对超表做全量 tag 投影扫描，单页耗时不再随 TDengine 子表数量线性增长；
-- `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计窗口数上限 2000（按保守口径 +1 计）；点位级接口窗口数 × 点位数上限 20000，超出报参数越界；
-- **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按点位物化中间行（`QueryConsumption` 内层行数 = 点位数 × 窗口数，受点位数 ≤ 500 与窗口数 × 点位数 ≤ 20000 上限保护；`QueryAnalogStats` 的 `point_count` 辅助查询行数受窗口数上限约束），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/链路过滤或调大 interval；
-- `QuerySeries` 降采样 `interval` 最小 1s，窗口数上限 10000，超出报参数越界；
+- `QueryLatest` 点位目录已改为关系库 `iec_device_point_mapping` 按 `(station, link_key, coa, ioa, point_id)` 多列游标分页（返回顺序与台账自然顺序一致），再按当页关系库当前 `binding_hash IN (...) + LAST_ROW + PARTITION BY TBNAME` 批量查时序库；不再对超表做全量 tag 投影扫描，单页耗时不再随 TDengine 子表数量线性增长；
+- `QueryPointStats`、`QueryConsumption`、`QueryAnalogStats` 属于扫描型查询，必须带合理的时间范围；统计接口不再按窗口数、点位数或时间跨度做规模拦截，仅保留 `interval >= 1m`、单页 `pageSize` 上限等基础参数校验；
+- **`group_by=NONE/STATION/LINK` 的聚合已在数据库侧完成**：主查询排序分页下推，Go 侧只拿当前页；但内层/辅助查询仍可能按绑定指纹版本物化中间行（`QueryConsumption` 内层行数 = 版本数 × 窗口数），大范围 + 细粒度（如 1m × 33 小时）仍会给数据库带来扫描压力，请按站点/链路过滤或调大 interval；
+- `QuerySeries` 降采样 `interval` 最小 1s；单页 `pageSize` 上限 10000，总窗口数不设上限，由前端按 `nextPageToken` 游标分页拉取完整曲线；
 - `QueryRaw` 默认返回 500 行、超时 5s；上限 5000 行、30s，单元格裁剪上限 8000 字符（默认不裁剪），越界按上限执行；`sql` 单条最大 8KB；
 - 时区闭环依赖 DSN 携带 `timezone=Asia%2FShanghai`（模板已带）：漏配时驱动按进程本地时区返回时间戳，展示会整体平移 8 小时，部署清单需显式核对；
 - 曲线默认每页 2000 点、原始记录默认 100 条、点位统计默认 200 条、能效统计默认 500 条；
-- 点位未落库过数据时不会出现在时序查询与统计中，但会出现在 `ListPoints` 点位映射目录；未配置 `device_id` 的点位仍然正常返回；
+- 点位未落库过数据时不会出现在时序库查询结果中，但会出现在 `ListPoints` 点位映射目录；点位统计 `QueryPointStats` 按绑定指纹版本子表分组返回，窗口内无数据的子表以 `dataCount=0`、首末时间为空返回，关系字段仅按当前页点位 ID 批量 IN 查询补齐，关系库中不存在时仍返回版本本身；未配置 `device_id` 的点位仍然正常返回；
 - 控制方向（`C_*`）不落库，接口不提供控制数据查询。
 
 ## 13. 导入中心接口
@@ -1204,8 +1266,9 @@ INTERVAL(1n);
 2. 调用 `CreateImportTask`，传 `url`、`fileName`（可选，为空时尝试从 `url` 解析文件名）、`ledgerType`（`device` / `point`）。`url` 必须为 `http/https` 绝对下载地址；接口立即返回 `ImportTaskItem`（初始 `pending`），任务在接收请求的 `iecscope` 实例内后台执行，统一流式下载到共享卷后再解析；单实例并发上限由 `Import.MaxConcurrent` 控制（默认 5），达到上限时创建接口直接返回业务错误并保留失败任务及原因，不排队等待，可稍后再创建任务。
 3. 调用 `ListImportTasks` 按 `page_size` / `page_num` 分页查询状态（`pending` / `running` / `succeeded` / `failed` / `stopped`）、`total`、`created`、`updated`、`skipped`、`ignored`、`error_file_path` 与 `error_message`。导入全程单遍流式解析，不预先统计文件总行数；任务 `running` 时每批处理完成后刷新一次 `total`/`created`/`updated`/`skipped`/`ignored` 累计值，前端展示滚动进度条与已处理行数；任务结束时 `Finish` 写入最终统计，结束后的进度刷新不会覆盖终态。
 
-- 设备台账必填列：`场站`、`设备ID`、`设备名称`、`设备类型`；`机构编码` 选填。`设备类型` 为业务自定义自由文本（如一次设备、二次装置、在线监测装置、采集网关、传感器等，最长 64 字符），不限制具体枚举值。按 `(station, device_id)` upsert，软删除设备自动恢复。
-- 点表台账必填列：`场站`、`链路业务键`、`COA`、`IOA`、`点位类型`；可选列：`点位名称`、`设备ID`、`业务类型编码`、`允许推送`、`备注`、`扩展1`~`扩展5`、`机构编码`。按 `(link_id, coa, ioa)` upsert；`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属同一场站（从站 IP/端口由链路表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型` 必填（1~12 或中文别名），`允许推送` 留空保留已有值（新增默认 1）；`COA` 有效范围为 `1~65535`。点表导入模板不包含设备名称、设备类型列，设备信息以 `设备ID` 关联设备台账为准。
+- 设备和点位新增、更新、台账导入均须填写机构编码（去除首尾空白后 1~64 个字符）。更新时必须传入 `deptCode`，即使机构未变也须传原值。导入缺少机构编码列或单元格为空时，对应行不写库，行号、原始值和原因写入问题明细文件。
+- 设备台账必填列：`场站`、`设备ID`、`设备名称`、`设备类型`、`机构编码`。`设备类型` 为业务自定义自由文本（如一次设备、二次装置、在线监测装置、采集网关、传感器等，最长 64 字符），不限制具体枚举值。按 `(station, device_id)` upsert，软删除设备自动恢复。
+- 点表台账必填列：`场站`、`链路业务键`、`COA`、`IOA`、`点位类型`、`机构编码`；可选列：`点位名称`、`设备ID`、`业务类型编码`、`允许推送`、`备注`、`扩展1`~`扩展5`。按 `(link_id, coa, ioa)` upsert；`链路业务键` 对应的链路必须已在链路表 `iec_link` 中存在且归属同一场站（从站 IP/端口由链路表维护，点表台账不再包含这两列）；`设备ID` 非未分配时必须在同场站设备表中存在；`点位类型` 必填（1~12 或中文别名），`允许推送` 留空保留已有值（新增默认 1）；`COA` 有效范围为 `1~65535`。点表导入模板不包含设备名称、设备类型列，设备信息以 `设备ID` 关联设备台账为准。
 - 点表台账的业务类型编码（除 `__unassigned__` 外）必须在 `iec_business_type` 中已配置且启用；设备ID 非未分配时必须在同场站设备表中存在。
 - 支持 `.xlsx` 与 `.csv`（UTF-8 / GB18030），XLSX 使用 excelize 流式读取第一个工作表；下载后按行流式解析、每 500 行批量 upsert，不一次性载入整表行数据；同文件内重复业务键按最后一行覆盖并计入 `skipped`。
 - 单行解析失败或点表设备/业务类型校验失败会跳过该行并计入 `ignored`，问题行按模板列 + `行号` + `错误原因` 写入问题明细 `.xlsx`；任务成功后 `error_file_path` 为相对路径（如 `iecscope/tmp/imports/<yyyymmdd>/<taskId>-error.xlsx`，无忽略行时为空），前端凭该路径调用 opengtw `POST /v1/file/download-url` 申请带临时票据的下载地址，再访问返回的 `url` 下载。问题文件写入与 `opengtw` 相同的映射卷（顶层 `RootPath` 默认 `/opt/nfs`、`Import.PathPrefix` 默认 `iecscope/tmp/imports`），部署时需给 `iecscope` 容器挂载与 `opengtw` `File.RootPath` 相同的宿主机目录。
@@ -1230,7 +1293,7 @@ INTERVAL(1n);
 | 设备ID | 为空；等于保留值 `__unassigned__`；超过 64 字节或包含上述非法字符 |
 | 设备名称 | 为空；超过 128 字符；非合法 UTF-8 |
 | 设备类型 | 为空；超过 64 字符；非合法 UTF-8；包含控制字符 |
-| 机构编码 | 超过 64 字符；非合法 UTF-8 |
+| 机构编码 | 空白；超过 64 字符；非合法 UTF-8 |
 
 **点表台账（`point`）**
 
@@ -1244,7 +1307,7 @@ INTERVAL(1n);
 | 业务类型编码 | 非空且非 `__unassigned__` 时超过 64 字符或非合法 UTF-8；或编码在 `iec_business_type` 中未配置、未启用 |
 | 点位名称 | 超过 128 字符；非合法 UTF-8 |
 | 备注 | 超过 256 字符；非合法 UTF-8 |
-| 机构编码 / 扩展1~5 | 超过 64 字符；非合法 UTF-8 |
+| 机构编码 / 扩展1~5 | 机构编码为空；超过 64 字符；非合法 UTF-8 |
 | 点位类型 | 为空、非 `1~12` 的整数且无法识别别名 |
 | 允许推送 | 非 `1/0`、`true/false`、`是/否`、`允许/不允许`、`开启/关闭` 等受支持取值（留空保留已有值/默认 1） |
 
@@ -1252,7 +1315,7 @@ INTERVAL(1n);
 
 - 全空行直接跳过，不计入 `ignored` 也不写入问题明细；全部数据行都校验失败时任务仍可标记成功，仅 `ignored` 计数并输出问题明细文件。
 - 同文件内重复业务键（设备表 `场站 + 设备ID`、点表 `link_id + COA + IOA`）保留最后一行，其余行计入 `skipped`，不写入问题明细。
-- 文件结构错误（非 `.xlsx`/`.csv`、XLSX 损坏、前 10 个非空行内找不到有效表头或缺少必填列、没有有效数据行、超过 `Import.MaxRows`、CSV 格式或编码无法识别）、问题明细文件写入/保存失败或数据库写入失败会使任务失败，不生成问题明细文件；无论数据库错误还是文件结构/解析错误，都只回滚当前失败批次，此前已提交批次的数据与统计保留，可通过重新导入同一文件幂等补齐。
+- 文件结构错误（非 `.xlsx`/`.csv`、XLSX 损坏、前 10 个非空行内找不到有效表头或缺少机构编码以外的必填列、没有有效数据行、超过 `Import.MaxRows`、CSV 格式或编码无法识别）、问题明细文件写入/保存失败或数据库写入失败会使任务失败，不生成问题明细文件；无论数据库错误还是文件结构/解析错误，都只回滚当前失败批次，此前已提交批次的数据与统计保留，可通过重新导入同一文件幂等补齐。
 
 ## 14. 下载中心接口
 

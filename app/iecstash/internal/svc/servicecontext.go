@@ -3,7 +3,6 @@ package svc
 import (
 	"context"
 	"errors"
-	"math"
 	"time"
 	"zero-service/app/iecstash/internal/config"
 	"zero-service/common/executorx"
@@ -21,7 +20,6 @@ import (
 	"github.com/zeromicro/go-zero/core/stores/sqlx"
 	"github.com/zeromicro/go-zero/core/timex"
 	"github.com/zeromicro/go-zero/zrpc"
-	"google.golang.org/grpc"
 )
 
 // ServiceContext 持有已启用的 ASDU 落点队列。
@@ -127,10 +125,7 @@ func (s *ServiceContext) Close() {
 func newStreamEventClient(c zrpc.RpcClientConf) streamevent.StreamEventClient {
 	return streamevent.NewStreamEventClient(zrpc.MustNewClient(c,
 		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-		// 单批可达 1MB，放宽发送上限避免大报文被客户端截断。
-		zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-			grpc.MaxCallSendMsgSize(math.MaxInt32),
-		)),
+		zrpc.WithDialOption(grpcx.MaxMessageDialOption()),
 	).Conn())
 }
 

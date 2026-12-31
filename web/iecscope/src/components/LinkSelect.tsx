@@ -4,12 +4,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { LinkItem } from '../types'
-import { DetailPopover } from './DetailPopover'
+import { CopyableDetailValue, DetailCard, useDetailCard } from './DetailCard'
+import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface LinkSelectProps {
   settings: Settings
   stationId?: string
+  /** 允许场站为空时加载全部链路（筛选条件相互独立场景使用）。 */
+  allowAll?: boolean
   value?: string | string[]
   onChange?: (value: string | string[]) => void
   /** 选中链路后回传完整对象，便于展示/填充该链路的当前 IP、端口 */
@@ -45,6 +48,7 @@ function filterLink(input: string, option?: LinkOption) {
 const LINK_PAGE_SIZE = 20
 
 export function LinkSelect(props: LinkSelectProps) {
+  const detailCard = useDetailCard()
   const [links, setLinks] = useState<LinkItem[]>([])
   const [loading, setLoading] = useState(false)
   const loadingRef = useRef(false)
@@ -52,9 +56,11 @@ export function LinkSelect(props: LinkSelectProps) {
   const totalRef = useRef(0)
   const requestSeq = useRef(0)
 
+  const allowAll = props.allowAll === true
+
   const loadPage = useCallback(
     async (station: string, page: number, reset: boolean) => {
-      if (!station) {
+      if (!station && !allowAll) {
         requestSeq.current++
         pageRef.current = 1
         totalRef.current = 0
@@ -72,7 +78,7 @@ export function LinkSelect(props: LinkSelectProps) {
           props.settings,
           'iecscope.listLinks',
           {
-            stationId: station,
+            stationId: station || undefined,
             pageNum: page,
             pageSize: LINK_PAGE_SIZE,
           }
@@ -91,7 +97,7 @@ export function LinkSelect(props: LinkSelectProps) {
         }
       }
     },
-    [props.settings]
+    [allowAll, props.settings]
   )
 
   useEffect(() => {
@@ -100,9 +106,9 @@ export function LinkSelect(props: LinkSelectProps) {
 
   const handlePopupScroll = (event: React.UIEvent<HTMLDivElement>) => {
     const target = event.currentTarget
-    if (!props.stationId || loadingRef.current || links.length >= totalRef.current) return
+    if ((!props.stationId && !allowAll) || loadingRef.current || links.length >= totalRef.current) return
     if (target.scrollHeight - target.scrollTop - target.clientHeight <= 32) {
-      void loadPage(props.stationId, pageRef.current + 1, false)
+      void loadPage(props.stationId || '', pageRef.current + 1, false)
     }
   }
 
@@ -132,7 +138,7 @@ export function LinkSelect(props: LinkSelectProps) {
         showSearch={{ filterOption: filterLink }}
         loading={loading}
         onPopupScroll={handlePopupScroll}
-        disabled={props.disabled || !props.stationId}
+        disabled={props.disabled || (!allowAll && !props.stationId)}
         maxTagCount="responsive"
         maxTagPlaceholder={(omittedValues) => (
           <TagOverflowPopover
@@ -152,36 +158,45 @@ export function LinkSelect(props: LinkSelectProps) {
           const link = option.data.link
           const endpoint = linkEndpoint(link)
           return (
-            <DetailPopover
-              copyText={linkLabel(link)}
-              copyLabel="链路业务键"
-              content={
-                <div>
-                  <div><strong>链路业务键：</strong>{link.linkKey}</div>
-                  <div><strong>链路技术标识：</strong>{link.linkId}</div>
-                  <div><strong>所属场站：</strong>{link.stationId}</div>
-                  <div><strong>从站地址：</strong>{endpoint || '暂无'}</div>
-                  <div><strong>点位数：</strong>{link.pointCount}</div>
-                </div>
-              }
+            <div
+              onMouseEnter={(event) => {
+                detailCard.show({
+                  rect: event.currentTarget.getBoundingClientRect(),
+                  content: (
+                    <div>
+                      <div><strong>链路业务键：</strong><CopyableDetailValue text={linkLabel(link)} label="链路业务键" /></div>
+                      <div><strong>链路技术标识：</strong>{link.linkId}</div>
+                      <div><strong>所属场站：</strong>{link.stationId}</div>
+                      <div><strong>从站地址：</strong>{endpoint || '暂无'}</div>
+                      <div><strong>点位数：</strong>{link.pointCount}</div>
+                    </div>
+                  ),
+                })
+              }}
+              onMouseLeave={detailCard.scheduleHide}
+              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <div>{linkLabel(link)}</div>
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {link.stationId ? (
+                    <Tag color={OPTION_TAG_COLORS.station} style={OPTION_TAG_STYLE}>
+                      {link.stationId}
+                    </Tag>
+                  ) : null}
                   {endpoint && (
-                    <Tag color="purple" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    <Tag color={OPTION_TAG_COLORS.endpoint} style={OPTION_TAG_STYLE}>
                       {endpoint}
                     </Tag>
                   )}
-                  <Tag color="orange" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                  <Tag color={OPTION_TAG_COLORS.count} style={OPTION_TAG_STYLE}>
                     {link.pointCount} 点位
                   </Tag>
                 </div>
-              </div>
-            </DetailPopover>
+            </div>
           )
         }}
       />
+      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
     </>
   )
 }

@@ -63,7 +63,7 @@ message QueryAnalogStatsReq {
 | --- | --- | --- | --- |
 | `station_id` | 否 | 空 = 不按站点过滤 | `"330KV"` |
 | `link_ids` | 否 | 空 = 不按链路过滤；数组，最多 100 个 | `["h22msa3mecrphqy0nhjmcms"]` |
-| `point_ids` | 仅点位级接口 | 聚合级 `QueryConsumption` / `QueryAnalogStats` 不接受；点位级接口最多 200 个且必填 | `["h..._1001_2001"]` |
+| `point_ids` | 否 | 最多 200 个；聚合级 `QueryConsumption` / `QueryAnalogStats` 可选携带作为点位子集过滤；`QueryPointConsumption` 必填，`QueryPointAnalogStats` 可选（为空时需至少指定站点/链路/设备/业务类型之一） | `["h..._1001_2001"]` |
 | `device_ids` | 否 | 空 = 不按业务设备过滤；数组，最多 100 个 | `["d-001"]` |
 | `business_types` | 否 | 空 = 不按业务类型过滤 | `["energy"]` |
 | `point_type` | 仅 `QueryAnalogStats` / `QueryPointAnalogStats` 必填 | 累计量接口没有此字段 | `7`（短浮点遥测） |
@@ -74,26 +74,24 @@ message QueryAnalogStatsReq {
 
 - 格式：`yyyy-MM-dd HH:mm:ss`，时区固定 Asia/Shanghai；
 - **必填**，不能为空；任一为空返回参数错误；
-- 统计窗口是 `[start_time, end_time]`。
+- 统计窗口是 `[start_time, end_time]`；请求时间按整秒闭区间解释，`end_time=23:59:59` 等价包含该秒 `.000000~.999999` 全部微秒记录。
 
 ### 3.3 interval
 
-- 格式：Go duration 文本，例如 `1m`、`5m`、`1h`、`24h`；
-- **必填**，范围 `1m ~ 24h`；
-- `24h` 按本地零点对齐；其它粒度按自然粒度对齐；
+- 格式：Go duration 文本，例如 `1m`、`5m`、`1h`、`24h`、`168h`、`720h`；
+- **必填**，最小 `1m`，无上限（常用档位与曲线降采样一致，含 7 天/30 天）；
+- 整天窗口（24h 的整数倍）按自然日 `INTERVAL(Nd)` 在本地零点对齐；其它固定时长窗口通过 `interval_offset` 平移到上海本地零点网格（1m/5m/1h 等偏移量为 0，6h/12h 偏移量为 4h）；
 - 窗口数量按 `⌊(end_time - start_time) / interval⌋ + 1` 计算（含起止两端窗口）。
 
-### 3.4 上限保护
+### 3.4 参数约束
 
 没有 `metrics` 字段：接口按业务拆开后，累计量接口固定返回 `consumption/sample_count/counter_reset`，模拟量接口固定返回 `avg/max/min/sample_count`，调用方不再需要声明要算哪些指标。
 
-为防止大范围细粒度请求把窗口数放大到不可控，服务端直接拒绝以下请求：
+服务端仅保留基础参数约束，不再按窗口数、点位数或时间跨度做规模预判拦截：
 
-- 统计窗口数（`⌊(end_time - start_time) / interval⌋ + 1`，含首尾窗口）超过 **2000**；
-- `QueryConsumption` 范围内点位数超过 **500**；
-- 窗口数 × 点位数超过 **20000**（聚合级累计量与两个点位级接口都适用）。
-
-超出时缩小时间范围、按站点/链路/设备过滤或调大 `interval` 后重试。
+- `interval` 最小 `1m`；
+- 点位级接口 `scope.point_ids` 最多 200 个；
+- 单页 `page_size` 最大 2000，通过 `page_token` 继续分页拉取完整结果。
 
 ### 3.5 group_by
 
@@ -105,7 +103,7 @@ message QueryAnalogStatsReq {
 | `5`（DEVICE） | 按业务设备分组 | 每窗口 × 每设备 1 条 |
 
 空值或 0 等价于 `1`（NONE）。`QueryConsumption` / `QueryAnalogStats` 不支持 `4`（POINT）；
-点位粒度请使用 `QueryPointConsumption` / `QueryPointAnalogStats`，固定每点位每窗口一行。
+点位粒度请使用 `QueryPointConsumption` / `QueryPointAnalogStats`，固定每个绑定指纹版本子表每窗口一行（同一点位多绑定版本分别成行）。
 `4`（POINT）仅在 `QueryCountStats` 中有效。
 
 ### 3.6 page_size / page_token
@@ -119,7 +117,7 @@ message QueryAnalogStatsReq {
 ### 3.7 QueryCountStats 不分页
 
 `QueryCountStats` 无 `page_size` / `page_token` 字段：返回结果按 `[start_time, end_time]`
-补零铺满完整时间轴（行集由服务端构造），整体返回，行数受时间粒度窗口数上限约束。
+补零铺满完整时间轴（行集由服务端构造），整体返回。
 
 ## 4. 返回字段逐个说明
 
@@ -147,14 +145,17 @@ message AnalogSample {
   string link_id = 3;
   string point_id = 4;
   string point_name = 5;
-  double avg = 6;
-  double max = 7;
-  double min = 8;
-  int64 sample_count = 9;
-  int64 point_count = 10;
-  string device_id = 11;
-  string device_name = 12;
-  string business_type = 13;
+  string device_id = 6;
+  string device_name = 7;
+  string business_type = 8;
+  double avg = 9;
+  double max = 10;
+  double min = 11;
+  int64 sample_count = 12;
+  int64 point_count = 13;
+  double first_value = 14;
+  double last_value = 15;
+  double delta = 16;
 }
 ```
 
@@ -171,8 +172,10 @@ message AnalogSample {
 | `consumption` | 窗口用电量（累计量差值，仅 `QueryConsumption`） | 窗口内发生复位时该点位差值丢弃 |
 | `avg` | 窗口平均值（仅 `QueryAnalogStats`，按样本数加权） | 没有数据时为 0 |
 | `max` / `min` | 窗口最大/最小值（仅 `QueryAnalogStats`） | 没有数据时为 0 |
+| `first_value` / `last_value` | 窗口内第一条/最后一条非空记录的主值（FIRST/LAST，两个模拟量接口都返回） | 没有数据时为 0 |
+| `delta` | 窗口首尾差 `last_value - first_value`（两个模拟量接口都返回） | 没有数据时为 0 |
 | `sample_count` | 参与统计的记录条数 | 没有数据时为 0（但通常不会返回该窗口） |
-| `point_count` | 参与统计的去重点位数 | 没有数据时为 0 |
+| `point_count` | 参与统计的绑定指纹版本序列数（同一点位多绑定版本各计一条） | 没有数据时为 0 |
 | `counter_reset` | 窗口内累计量是否复位/溢出（仅 `QueryConsumption`） | 没有累计量数据时为 false |
 
 > `avg/max/min` 为 0 有两种可能：真实值就是 0，或者窗口内没有模拟量数据。需要区分时看 `sample_count` 是否为 0，或结合 `point_count`。
@@ -206,9 +209,12 @@ else:
 模拟量：
 
 ```text
-avg = AVG(value)
-max = MAX(value)
-min = MIN(value)
+avg   = AVG(value)
+max   = MAX(value)
+min   = MIN(value)
+first = FIRST(value)   -- 窗口内第一条非空记录
+last  = LAST(value)    -- 窗口内最后一条非空记录
+delta = last - first   -- 窗口首尾差
 ```
 
 ### 第 4 步：按 group_by 汇总
@@ -220,10 +226,10 @@ min = MIN(value)
 | `max` | 组内 `max` 的最大值 |
 | `min` | 组内 `min` 的最小值 |
 | `sample_count` | 组内样本数求和 |
-| `point_count` | 组内去重点位数 |
+| `point_count` | 组内参与聚合的绑定指纹版本序列数（内层每版本每窗口一行） |
 | `counter_reset` | 组内任一复位即为 true（`MAX(is_reset)`） |
 
-聚合级 `QueryConsumption` 的汇总在 TDengine 外层 SQL 完成；聚合级 `QueryAnalogStats` 的均值/极值/条数由数据库窗口直接计算。点位级接口每点位每窗口一行，其中累计量差值与复位标记在 Go 侧按当前页行计算。
+聚合级 `QueryConsumption` 的汇总在 TDengine 外层 SQL 完成；聚合级 `QueryAnalogStats` 的均值/极值/条数由数据库窗口直接计算。点位级接口每个绑定指纹版本每窗口一行，其中累计量差值与复位标记在 Go 侧按当前页行计算，返回 `relation_binding_hash` / `tsdb_binding_hash` 区分当前与历史版本。
 
 ## 6. 分组维度与点位级返回示例
 
@@ -352,18 +358,18 @@ min = MIN(value)
 ### 9.1 累计量（QueryConsumption / QueryPointConsumption）
 
 聚合级 `QueryConsumption` 使用**两层查询**整体下推（TDengine 3.3.8.8 真库验证）：
-内层每点位每窗口算差值与复位标记，外层按分组维度汇总并下推排序分页：
+内层每个绑定指纹版本每窗口算差值与复位标记，外层按分组维度汇总并下推排序分页：
 
 ```sql
--- 内层：每点位每窗口的差值与复位标记
+-- 内层：每个绑定指纹版本每窗口的差值与复位标记
 SELECT tag_point_id AS point_id,
        tag_station  AS station_id,
        _wstart AS ts,
        LAST(counter_reading) - FIRST(counter_reading) AS delta,
        COUNT(*) AS cnt,
        CASE WHEN LAST(counter_reading) - FIRST(counter_reading) < 0
-              OR MAX(CAST(has_carry AS INT)) > 0
-              OR MAX(CAST(is_adjusted AS INT)) > 0 THEN 1 ELSE 0 END AS is_reset
+              OR MAX(has_carry) > 0
+              OR MAX(is_adjusted) > 0 THEN 1 ELSE 0 END AS is_reset
 FROM iec104.iec_integrated_totals
 WHERE ts >= '2026-12-01 00:00:00'
   AND ts <= '2026-12-04 00:00:00'
@@ -385,16 +391,16 @@ ORDER BY ts, tag_station
 LIMIT 501 OFFSET 0;
 ```
 
-- 复位点位差值不计入（`delta * (1 - is_reset)`），任意点位复位则整组 `counter_reset`（`MAX(is_reset)`）；
-- 去重点位数由 `COUNT(*)` 直接得出（内层每点位每窗口恰一行）；
-- `INTERVAL(1d)`：自然日按连接时区（Asia/Shanghai）本地零点切天；
-- 小于 `24h` 的粒度用 `INTERVAL(<微秒>u)`；
+- 复位序列差值不计入（`delta * (1 - is_reset)`），任意序列复位则整组 `counter_reset`（`MAX(is_reset)`）；
+- `point_count` 由 `COUNT(*)` 直接得出（内层每个绑定指纹版本每窗口恰一行，统计的是参与聚合的指纹序列数，不是去重点位数）；
+- `INTERVAL(Nd)`：整天窗口（含 `INTERVAL(1d)`）按连接时区（Asia/Shanghai）本地零点对齐；
+- 非整天固定窗口用 `INTERVAL(<微秒>u, 偏移量)` 对齐上海本地零点网格；偏移量 = `(W - (8h mod W)) mod W`；
 - 时间边界统一输出上海墙钟文本（`yyyy-MM-dd HH:mm:ss.xxxxxx`），不带时区偏移，
   由连接 DSN 的 `timezone=Asia%2FShanghai` 决定会话时区；
-- `QueryPointConsumption` 保持单层：`PARTITION BY TBNAME + INTERVAL` 取每点位每窗口的
+- `QueryPointConsumption` 保持单层：`PARTITION BY TBNAME + INTERVAL` 取每个绑定指纹版本每窗口的
   首末值，差值与复位标记在 Go 侧按当前页行计算；排序分页同样下推
-  （`ORDER BY _wstart, tag_point_id + LIMIT pageSize+1 OFFSET offset`），
-  并额外追加 `tag_point_id IN (...)`；`QueryConsumption` 不接受 `point_ids`。
+  （`ORDER BY _wstart, tag_point_id, tag_binding_hash + LIMIT pageSize+1 OFFSET offset`），
+  并额外追加 `tag_point_id IN (...)`；`QueryConsumption` 携带 `scope.point_ids` 时内层同样追加 `tag_point_id IN (...)` 作为点位子集过滤。
 
 ### 9.2 聚合级模拟量（QueryAnalogStats）
 
@@ -402,9 +408,9 @@ LIMIT 501 OFFSET 0;
 -- group_by=STATION；LINK 追加 tag_link_id，DEVICE 改用 tag_device_id
 SELECT tag_station AS station_id,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
+       AVG(ioa_value) AS avg_value,
+       MAX(ioa_value) AS max_value,
+       MIN(ioa_value) AS min_value,
        COUNT(ioa_value)               AS sample_count
 FROM iec104.iec_measured_value_float
 WHERE ts >= '2026-12-01 00:00:00'
@@ -417,8 +423,8 @@ INTERVAL(1h);
 并 `PARTITION BY tag_device_id`；设备名称由服务按 `(station, device_id)` 从关系库回填，不在 SQL 内查询。点位级接口的点位名称同样由服务按 `point_id` 从关系库 `iec_device_point_mapping` 回填；聚合级接口没有 `point_id`，`point_name` 返回空字符串。
 
 `point_count` 因 TDengine 3.3 不支持 `COUNT(DISTINCT ...)`，单独用两层查询计算：
-内层 `PARTITION BY TBNAME INTERVAL` 取每点位每窗口一行，外层按分组维度
-`GROUP BY + COUNT(*)` 即为去重点位数，中间行不出库：
+内层 `PARTITION BY TBNAME INTERVAL` 取每个绑定指纹版本每窗口一行，外层按分组维度
+`GROUP BY + COUNT(*)` 统计参与聚合的指纹序列数（不是去重点位数），中间行不出库：
 
 ```sql
 SELECT tag_station AS station_id,
@@ -437,16 +443,20 @@ FROM (
 ### 9.3 点位级模拟量（QueryPointAnalogStats）
 
 ```sql
-SELECT tag_point_id      AS point_id,
+SELECT TBNAME            AS table_name,
+       tag_point_id      AS point_id,
+       tag_binding_hash  AS binding_hash,
        tag_station       AS station_id,
        tag_link_id       AS link_id,
        tag_device_id     AS device_id,
        tag_business_type AS business_type,
        _wstart AS ts,
-       AVG(CAST(ioa_value AS DOUBLE)) AS avg_value,
-       MAX(CAST(ioa_value AS DOUBLE)) AS max_value,
-       MIN(CAST(ioa_value AS DOUBLE)) AS min_value,
-       COUNT(ioa_value)               AS sample_count,
+       AVG(ioa_value)   AS avg_value,
+       MAX(ioa_value)   AS max_value,
+       MIN(ioa_value)   AS min_value,
+       FIRST(ioa_value) AS first_value,
+       LAST(ioa_value)  AS last_value,
+       COUNT(ioa_value)                 AS sample_count,
        1                              AS point_count
 FROM iec104.iec_measured_value_float
 WHERE tag_point_id IN ('<point_id1>', '<point_id2>')
@@ -460,9 +470,9 @@ INTERVAL(1h);
 
 聚合级接口的窗口聚合、分组汇总、排序与分页已整体下推 TDengine：
 
-- `QueryConsumption`：内层 `PARTITION BY TBNAME` 算每点位每窗口 `LAST - FIRST` 与 `is_reset`，外层按分组列 `GROUP BY` 汇总；
-- `QueryAnalogStats`：`PARTITION BY tag + INTERVAL` 直接计算 `AVG/MAX/MIN/COUNT`，`point_count` 由独立的两层查询补齐；
-- 点位级接口：`PARTITION BY TBNAME + INTERVAL` 直接返回每点位每窗口一行，`QueryPointConsumption` 的差值与复位标记由服务按当前页行计算，`QueryPointAnalogStats` 的均值/极值是数据库窗口聚合结果。
+- `QueryConsumption`：内层 `PARTITION BY TBNAME` 算每个绑定指纹版本每窗口 `LAST - FIRST` 与 `is_reset`，外层按分组列 `GROUP BY` 汇总；
+- `QueryAnalogStats`：`PARTITION BY tag + INTERVAL` 直接计算 `AVG/MAX/MIN/FIRST/LAST/COUNT`，`delta` 在 Go 侧按 `last - first` 计算；`point_count` 由独立的两层查询补齐；
+- 点位级接口：`PARTITION BY TBNAME + INTERVAL` 直接返回每个绑定指纹版本每窗口一行，`QueryPointConsumption` 的差值与复位标记由服务按当前页行计算，`QueryPointAnalogStats` 的均值/极值是数据库窗口聚合结果；两者均带 `relation_binding_hash` / `tsdb_binding_hash`。
 
 ```text
 -- QueryPointConsumption 当前页每行（Go 侧计算）：
@@ -487,7 +497,7 @@ A：真实值可能就是 0；也可能是模拟量点位在窗口内只有 0 �
 
 **Q：为什么天窗口从早上 8 点开始？**
 
-A：这是使用固定时长 `INTERVAL(24h)` 时的现象，它按 Unix epoch（UTC）对齐，在 Asia/Shanghai 下显示为 08:00。本接口对 `24h` 使用自然日 `INTERVAL(1d)`，在连接时区为 Asia/Shanghai 时从本地零点开始。
+A：这是使用固定时长 `INTERVAL(24h)` 时的现象，它按 Unix epoch（UTC）对齐，在 Asia/Shanghai 下显示为 08:00。本接口对整天窗口（24h 及其整数倍）使用自然日 `INTERVAL(Nd)`，在连接时区为 Asia/Shanghai 时从本地零点开始。
 
 **Q：为什么分组后的 `point_count` 比带电点位少？**
 

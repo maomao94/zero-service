@@ -15,8 +15,8 @@ import {
   PointSelect,
   PointTypeSelect,
   BusinessTypeSelect,
-  CopyableText,
   EllipsisText,
+  PointIdentity,
   ColumnTitle,
   TimeRangePicker,
   ResizableTitle,
@@ -68,6 +68,8 @@ interface TabData {
   rangeMinExclusive: boolean
   rangeMax: number | null
   rangeMaxExclusive: boolean
+  // 绑定指纹过滤：精确匹配时序库 tag_binding_hash，空表示不按指纹限制。
+  bindingHashes: string[]
   // 传送原因多选过滤，空表示全部。
   cots: number[]
 }
@@ -80,6 +82,7 @@ interface QuerySnapshot {
   linkIds?: string[]
   businessTypes?: string[]
   deviceIds?: string[]
+  bindingHashes?: string[]
   startTime: string
   endTime: string
   pageSize: number
@@ -95,6 +98,9 @@ interface TabInfo {
 
 const DEFAULT_PAGE_SIZE = 50
 const MAX_POINT_IDS = 200
+const MAX_BINDING_HASHES = 100
+// 绑定指纹固定 51 位：b + 50 位小写 base36，与后端 util.ValidBindingHash 一致。
+const BINDING_HASH_PATTERN = /^b[0-9a-z]{50}$/
 const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 
 // 主值可做数值区间的类型，与后端 supportsValueRange 保持一致。
@@ -153,6 +159,7 @@ function buildQuerySnapshot(data: TabData): QuerySnapshot {
       : data.deviceIds.length > 0
         ? data.deviceIds
         : undefined,
+    bindingHashes: data.bindingHashes.length > 0 ? data.bindingHashes : undefined,
     startTime: data.startTime.format('YYYY-MM-DD HH:mm:ss'),
     endTime: data.endTime.format('YYYY-MM-DD HH:mm:ss'),
     pageSize: data.pageSize,
@@ -203,7 +210,7 @@ export function RecordsPage(props: Props) {
     },
   })
 
-  // 条件变更：只清空当前游标与结果，必须由用户点击「查询记录」再查询。
+  // 条件变更：只清空当前游标与结果，必须由用户点击「查询」再查询。
   const patchFilter = (tabId: string, patch: Partial<TabData>) => {
     const cur = tabData.get(tabId)
     if (!cur) return
@@ -237,6 +244,7 @@ export function RecordsPage(props: Props) {
       rangeMinExclusive: false,
       rangeMax: null,
       rangeMaxExclusive: false,
+      bindingHashes: [],
       cots: [],
     }
   }
@@ -294,6 +302,17 @@ export function RecordsPage(props: Props) {
       message.error('开始时间必须早于结束时间')
       return
     }
+    if (data.bindingHashes.length > 0) {
+      if (data.bindingHashes.length > MAX_BINDING_HASHES) {
+        message.error(`绑定指纹最多 ${MAX_BINDING_HASHES} 个`)
+        return
+      }
+      const invalid = data.bindingHashes.find((hash) => !BINDING_HASH_PATTERN.test(hash))
+      if (invalid) {
+        message.error(`绑定指纹格式不正确：${invalid}（需为 51 位 b 开头的 base36 编码）`)
+        return
+      }
+    }
     if (RANGE_POINT_TYPES.has(data.pointType)) {
       const rangeErr = rangeFilterError(data)
       if (rangeErr) {
@@ -325,6 +344,7 @@ export function RecordsPage(props: Props) {
       rangeMinExclusive: false,
       rangeMax: null,
       rangeMaxExclusive: false,
+      bindingHashes: [],
     })
   }
 
@@ -364,15 +384,14 @@ export function RecordsPage(props: Props) {
       },
     })
 
-    // 点位ID（固定）：截断时悬浮看全文，点击复制
+    // 点位ID（固定）：绑定指纹紧邻展示，悬浮看全文，点击复制
     columns.push({
       title: '点位ID',
       dataIndex: 'pointId',
       key: 'pointId',
-      width: 260,
+      width: 380,
       fixed: 'left',
-      ellipsis: true,
-      render: (value?: string) => (value ? <CopyableText text={value} label="点位ID" /> : '-'),
+      render: (value?: string, record?: PointRecord) => (value || record?.relationBindingHash || record?.tsdbBindingHash ? <PointIdentity pointId={value} relationBindingHash={record?.relationBindingHash} tsdbBindingHash={record?.tsdbBindingHash} /> : '-'),
     })
 
     // 点位名称：关系库维护，改名后历史记录按当前名称展示。
@@ -553,7 +572,6 @@ export function RecordsPage(props: Props) {
     const isSinglePoint = data.pointType === PointType.SINGLE_POINT
     const isDoublePoint = data.pointType === PointType.DOUBLE_POINT
     const rangeError = supportsRange ? rangeFilterError(data) : undefined
-    const pointDeviceIds = data.onlyUnboundDevice ? [UNASSIGNED_CODE] : data.deviceIds
 
     return (
       <div>
@@ -577,12 +595,8 @@ export function RecordsPage(props: Props) {
                     settings={props.settings}
                     value={data.stationId}
                     onChange={(val) => {
-                      // 场站变化后原链路不再有效，清空链路与点位。
                       patchFilter(tabId, {
                         stationId: Array.isArray(val) ? val[0] || '' : val || '',
-                        linkIds: [],
-                        deviceIds: [],
-                        pointIds: [],
                       })
                     }}
                     style={{ width: '100%' }}
@@ -593,15 +607,13 @@ export function RecordsPage(props: Props) {
                 <FilterField label="链路">
                   <LinkSelect
                     settings={props.settings}
-                    stationId={data.stationId}
+                    allowAll
                     value={data.linkIds}
                     mode="multiple"
                     placeholder="选择链路（可多选）"
                     onChange={(val) => {
-                      // 链路变化后已选点位可能不属于这些链路，清空点位。
                       patchFilter(tabId, {
                         linkIds: Array.isArray(val) ? val : val ? [val] : [],
-                        pointIds: [],
                       })
                     }}
                     style={{ width: '100%' }}
@@ -614,10 +626,8 @@ export function RecordsPage(props: Props) {
                     settings={props.settings}
                     value={data.businessType}
                     onChange={(val) => {
-                      // 业务类型变化后已选点位可能不在新范围内，清空点位。
                       patchFilter(tabId, {
                         businessType: typeof val === 'string' ? val : '',
-                        pointIds: [],
                       })
                     }}
                     placeholder="按业务类型筛选点位"
@@ -629,11 +639,8 @@ export function RecordsPage(props: Props) {
                 <FilterField label="点位" hint="最多 200 个；不选则查该类型全部">
                   <PointSelect
                     settings={props.settings}
-                    stationId={data.stationId}
-                    linkIds={data.linkIds}
-                    deviceIds={pointDeviceIds.length > 0 ? pointDeviceIds : undefined}
+                    allowAll
                     pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
-                    businessType={data.businessType || undefined}
                     mode="multiple"
                     maxCount={MAX_POINT_IDS}
                     value={data.pointIds}
@@ -643,7 +650,25 @@ export function RecordsPage(props: Props) {
                     }}
                     placeholder={data.pointType === undefined ? '先选择点位类型' : '不选则查询该类型全部点位'}
                     style={{ width: '100%' }}
-                    disabled={!data.stationId || data.pointType === undefined}
+                    disabled={data.pointType === undefined}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL_WIDE}>
+                <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                  <Select
+                    mode="tags"
+                    allowClear
+                    value={data.bindingHashes}
+                    tokenSeparators={[',', ' ', '\n']}
+                    onChange={(vals: string[]) => {
+                      const list = Array.from(
+                        new Set(vals.map((item) => item.trim()).filter(Boolean)),
+                      )
+                      patchFilter(tabId, { bindingHashes: list })
+                    }}
+                    placeholder="粘贴完整指纹（51 位），回车添加，可多选"
+                    style={{ width: '100%' }}
                   />
                 </FilterField>
               </Col>
@@ -687,19 +712,18 @@ export function RecordsPage(props: Props) {
                 >
                   <DeviceSelect
                     settings={props.settings}
-                    stationId={data.stationId}
+                    allowAll
                     value={data.onlyUnboundDevice ? [] : data.deviceIds}
                     onChange={(val) =>
                       patchFilter(tabId, {
                         deviceIds: Array.isArray(val) ? val : val ? [val] : [],
-                        pointIds: [],
                       })
                     }
                     mode="multiple"
                     placeholder="选择设备（可多选）"
                     style={{ width: '100%' }}
                     allowClear
-                    disabled={data.onlyUnboundDevice || !data.stationId}
+                    disabled={data.onlyUnboundDevice}
                   />
                 </FilterField>
               </Col>
@@ -810,7 +834,7 @@ export function RecordsPage(props: Props) {
               loading={pager.loading}
               disabled={data.pointType === undefined || !data.startTime.isBefore(data.endTime)}
             >
-              查询记录
+              查询
             </Button>
             <Select
               value={data.desc ? 'desc' : 'asc'}
@@ -858,7 +882,7 @@ export function RecordsPage(props: Props) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>原始记录</h1>
           <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-            每个 Tab 是一组独立查询条件：先选点位类型，再选场站/链路/业务类型，可指定多个点位或查询该类型下全部点位；支持主值三态/双点状态/开闭区间筛选与时间游标分页。
+            每个 Tab 是一组独立查询条件：先选点位类型，再选场站/链路/业务类型，可指定多个点位或查询该类型下全部点位；支持绑定指纹、主值三态/双点状态/开闭区间筛选与时间游标分页。
           </p>
         </div>
         <Button type="primary" ghost icon={<PlusOutlined />} onClick={addTab} style={{ flexShrink: 0 }}>

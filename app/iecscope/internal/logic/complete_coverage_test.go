@@ -574,9 +574,9 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Skip("无点位数据")
 		}
 		pointID := points.GetItems()[0].GetPointId()
-		pointInfo, pointFound, pointErr := resolvePointInfo(ctx, svcCtx.DB, pointID)
-		if pointErr != nil || !pointFound {
-			t.Skipf("无法解析点位类型: %v", pointErr)
+		pointInfo, pointFound := pointTypeInfoByType[PointType(points.GetItems()[0].GetPointType())]
+		if !pointFound || pointInfo.valueColumn == "" {
+			t.Skip("无法解析点位类型")
 		}
 
 		// 正序分页查询
@@ -621,9 +621,9 @@ func TestCompleteCoverage(t *testing.T) {
 			t.Skip("无点位数据")
 		}
 		pointID := points.GetItems()[0].GetPointId()
-		pointInfo, pointFound, pointErr := resolvePointInfo(ctx, svcCtx.DB, pointID)
-		if pointErr != nil || !pointFound {
-			t.Skipf("无法解析点位类型: %v", pointErr)
+		pointInfo, pointFound := pointTypeInfoByType[PointType(points.GetItems()[0].GetPointType())]
+		if !pointFound || pointInfo.valueColumn == "" {
+			t.Skip("无法解析点位类型")
 		}
 
 		// 倒序分页查询

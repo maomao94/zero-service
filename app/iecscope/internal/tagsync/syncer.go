@@ -126,8 +126,8 @@ func normalizePointIDs(pointIDs []string) []string {
 	return out
 }
 
-// resolvePointTable 由映射 point_type 与 point_id 推导子表名；
-// 只接受监视方向已建模类型，未知类型返回 ok=false。
+// resolvePointTable 由映射 point_type、point_id 与绑定指纹推导子表名；
+// 只接受监视方向已建模类型，未知类型或指纹非法返回 ok=false。
 func resolvePointTable(row model.IecDevicePointMapping) (stable, table string, ok bool) {
 	dataType := asdutype.DataType(row.PointType)
 	if !asdutype.IsMonitoring(dataType) {
@@ -137,7 +137,12 @@ func resolvePointTable(row model.IecDevicePointMapping) (stable, table string, o
 	if !ok {
 		return "", "", false
 	}
-	table, ok = rawpoint.PointTable(stable, strings.TrimSpace(row.PointId))
+	pointID := strings.TrimSpace(row.PointId)
+	bindingHash := strings.TrimSpace(row.BindingHash)
+	if !util.ValidBindingHash(bindingHash) {
+		return "", "", false
+	}
+	table, ok = rawpoint.PointTable(stable, pointID, bindingHash)
 	if !ok {
 		return "", "", false
 	}

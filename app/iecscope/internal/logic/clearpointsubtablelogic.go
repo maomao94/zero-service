@@ -7,6 +7,7 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/iec104/rawpoint"
+	"zero-service/common/iec104/util"
 
 	"github.com/zeromicro/go-zero/core/logx"
 )
@@ -27,10 +28,10 @@ func NewClearPointSubtableLogic(ctx context.Context, svcCtx *svc.ServiceContext)
 	}
 }
 
-// ClearPointSubtable 按超表名 + point_id 执行 DELETE FROM <子表>，清空点位数据但保留子表结构与标签。
+// ClearPointSubtable 按超表名 + point_id + 绑定指纹执行 DELETE FROM <子表>，清空点位数据但保留子表结构与标签。
 //
-// 子表名由 rawpoint 统一生成：<超表前缀>_<point_id>，例如 iec_single_point 下
-// point_id=h1_1_9001 对应子表 sp_h1_1_9001。只允许清理内置超表目录中的子表，
+// 子表名由 rawpoint 统一生成：<超表前缀>_<point_id>_<binding_hash>；binding_hash
+// 必填，用于定位具体绑定版本子表。只允许清理内置超表目录中的子表，
 // 表不存在时按幂等成功返回 existed=false。
 func (l *ClearPointSubtableLogic) ClearPointSubtable(in *iecscope.ClearPointSubtableReq) (*iecscope.ClearPointSubtableRes, error) {
 	stable := strings.TrimSpace(in.GetStable())
@@ -44,9 +45,19 @@ func (l *ClearPointSubtableLogic) ClearPointSubtable(in *iecscope.ClearPointSubt
 	if pointID == "" {
 		return nil, paramMissing("point_id 不能为空")
 	}
-	table, ok := rawpoint.PointTable(stable, pointID)
-	if !ok {
+	if !util.ValidPointID(pointID) {
 		return nil, paramInvalid("point_id 不合法: %s", pointID)
+	}
+	bindingHash := strings.TrimSpace(in.GetBindingHash())
+	if bindingHash == "" {
+		return nil, paramMissing("binding_hash 不能为空")
+	}
+	if !util.ValidBindingHash(bindingHash) {
+		return nil, paramInvalid("binding_hash 不合法: %s", bindingHash)
+	}
+	table, ok := rawpoint.PointTable(stable, pointID, bindingHash)
+	if !ok {
+		return nil, paramInvalid("point_id 或 binding_hash 不合法")
 	}
 
 	existed, err := l.svcCtx.DB.SubtableExists(l.ctx, stable, table)

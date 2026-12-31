@@ -38,9 +38,11 @@ func (l *UpdatePointMappingLogic) UpdatePointMapping(in *ieccaller.UpdatePointMa
 		return nil, errx.NewErrorByPbCode(extproto.Code__1_00_PARAM_MISSING, "id 不能为空")
 	}
 
-	// 采集侧整条表单提交：所有可编辑字段（device_id/business_type/point_name/
-	// description/ext1~ext5）都整字段覆盖，留空即清空/恢复未分配默认值。
-	updates := make(map[string]any)
+	deptCode := strings.TrimSpace(in.GetDeptCode())
+	if err := validateDeptCode(deptCode); err != nil {
+		return nil, err
+	}
+	updates := map[string]any{"dept_code": deptCode}
 
 	// 设备留空时恢复 __unassigned__（取消设备绑定），支持未配置点位直接推送。
 	deviceID := strings.TrimSpace(in.GetDeviceId())

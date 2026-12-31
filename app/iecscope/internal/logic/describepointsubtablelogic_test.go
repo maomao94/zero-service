@@ -20,6 +20,8 @@ func TestDescribePointSubtableValidation(t *testing.T) {
 		{name: "unknown stable", req: &iecscope.DescribePointSubtableReq{Stable: "iec_not_exists"}, expect: "未知超表"},
 		{name: "empty point id", req: &iecscope.DescribePointSubtableReq{Stable: "iec_measured_value_float"}, expect: "point_id 不能为空"},
 		{name: "invalid point id", req: &iecscope.DescribePointSubtableReq{Stable: "iec_measured_value_float", PointId: "bad"}, expect: "point_id 不合法"},
+		{name: "missing binding hash", req: &iecscope.DescribePointSubtableReq{Stable: "iec_measured_value_float", PointId: "h1_1_9001"}, expect: "binding_hash 不能为空"},
+		{name: "invalid binding hash", req: &iecscope.DescribePointSubtableReq{Stable: "iec_measured_value_float", PointId: "h1_1_9001", BindingHash: "bad"}, expect: "binding_hash 不合法"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {

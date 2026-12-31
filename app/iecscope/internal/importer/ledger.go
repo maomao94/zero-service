@@ -25,7 +25,7 @@ var deviceLedgerColumns = []ledgerColumnSpec{
 	{field: "deviceId", display: "设备ID", required: true, aliases: []string{"设备ID", "设备编号", "deviceId", "device_id"}},
 	{field: "deviceName", display: "设备名称", required: true, aliases: []string{"设备名称", "设备名", "deviceName", "device_name"}},
 	{field: "deviceType", display: "设备类型", required: true, aliases: []string{"设备类型", "设备类别", "设备分类", "deviceType", "device_type"}},
-	{field: "deptCode", display: "机构编码", aliases: []string{"机构编码", "机构代码", "deptCode", "dept_code"}},
+	{field: "deptCode", display: "机构编码", required: true, aliases: []string{"机构编码", "机构代码", "deptCode", "dept_code"}},
 }
 
 var pointLedgerColumns = []ledgerColumnSpec{
@@ -44,7 +44,7 @@ var pointLedgerColumns = []ledgerColumnSpec{
 	{field: "ext3", display: "扩展3", aliases: []string{"扩展3", "ext3", "ext_3"}},
 	{field: "ext4", display: "扩展4", aliases: []string{"扩展4", "ext4", "ext_4"}},
 	{field: "ext5", display: "扩展5", aliases: []string{"扩展5", "ext5", "ext_5"}},
-	{field: "deptCode", display: "机构编码", aliases: []string{"机构编码", "机构代码", "deptCode", "dept_code"}},
+	{field: "deptCode", display: "机构编码", required: true, aliases: []string{"机构编码", "机构代码", "deptCode", "dept_code"}},
 }
 
 // ScanDeviceLedger 流式解析设备表台账（内存字节辅助入口）；单行校验失败交给 reject 跳过，文件结构错误返回 error。
@@ -230,6 +230,9 @@ func parseDeviceLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (Devi
 	if err := validateTextCell(rowNumber, "设备名称", deviceName, 128); err != nil {
 		return DeviceImportRow{}, err
 	}
+	if deptCode == "" {
+		return DeviceImportRow{}, rowError(rowNumber, "机构编码不能为空")
+	}
 	if err := validateTextCell(rowNumber, "机构编码", deptCode, 64); err != nil {
 		return DeviceImportRow{}, err
 	}
@@ -312,6 +315,9 @@ func parsePointLedgerRow(sheetRow ledgerSheetRow, headers map[string]int) (Point
 	}
 	if err := validateTextCell(rowNumber, "备注", description, 256); err != nil {
 		return PointImportRow{}, err
+	}
+	if deptCode == "" {
+		return PointImportRow{}, rowError(rowNumber, "机构编码不能为空")
 	}
 	if err := validateTextCell(rowNumber, "机构编码", deptCode, 64); err != nil {
 		return PointImportRow{}, err
@@ -437,7 +443,8 @@ func matchHeaderColumns(row ledgerSheetRow, aliasToField map[string]string) map[
 func missingRequiredColumns(columns map[string]int, specs []ledgerColumnSpec) []string {
 	var missing []string
 	for _, spec := range specs {
-		if !spec.required {
+		// 机构编码缺列时仍识别旧表头，按行拒绝以生成含行号和原始数据的问题文件。
+		if !spec.required || spec.field == "deptCode" {
 			continue
 		}
 		if _, ok := columns[spec.field]; !ok {

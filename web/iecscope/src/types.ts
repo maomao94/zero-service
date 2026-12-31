@@ -210,6 +210,8 @@ export interface Scope {
   pointIds?: string[]
   deviceIds?: string[]
   businessTypes?: string[]
+  /** 绑定指纹多选过滤，精确匹配 tag_binding_hash。 */
+  bindingHashes?: string[]
 }
 
 export interface Downsample {
@@ -291,6 +293,7 @@ export interface PointItem {
   deviceName: string
   pointName: string
   businessType: string
+  bindingHash?: string
 }
 
 // PointMappingItem 点位管理行（关系库映射，不含时序最新值）。
@@ -305,6 +308,7 @@ export interface PointMappingItem {
   linkKey: string
   linkId: string
   pointId: string
+  bindingHash?: string
   coa: number
   ioa: number
   deviceId: string
@@ -544,6 +548,8 @@ export interface PointRecord {
   deviceName: string
   pointName: string
   businessType: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 
   // ==== oneof body 分支（JSON 中只会出现其中一个）====
   singlePoint?: SinglePointInfo
@@ -596,7 +602,6 @@ export interface PointStat {
   deviceId: string
   pointType: PointType
   dataCount: number
-  invalidCount: number
   firstTs: string
   lastTs: string
   lastValue: number
@@ -604,6 +609,8 @@ export interface PointStat {
   deviceName: string
   pointName: string
   businessType: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 export interface ConsumptionSample {
@@ -619,6 +626,8 @@ export interface ConsumptionSample {
   deviceName: string
   pointName: string
   businessType: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 export interface AnalogSample {
@@ -629,12 +638,17 @@ export interface AnalogSample {
   avg: number
   max: number
   min: number
+  firstValue: number
+  lastValue: number
+  delta: number
   sampleCount: number
   pointCount: number
   deviceId: string
   deviceName: string
   pointName: string
   businessType: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
 }
 
 export interface CountSample {
@@ -814,6 +828,7 @@ export interface QueryLatestReq {
 }
 
 export interface QuerySeriesReq {
+  pointType?: PointType
   pointId: string
   startTime?: string
   endTime?: string
@@ -821,6 +836,8 @@ export interface QuerySeriesReq {
   pageToken?: string
   desc?: boolean
   downsample?: Downsample
+  /** 绑定指纹多选过滤，最多 100 个；精确匹配 tag_binding_hash。 */
+  bindingHashes?: string[]
 }
 
 // ValueRange 主值数值区间：上下界各自可选，未传表示该侧不限。
@@ -863,6 +880,8 @@ export interface QueryRecordsReq {
   businessTypes?: string[]
   /** 业务设备标识多选过滤，最多 100 个；按 tag_device_id 过滤。 */
   deviceIds?: string[]
+  /** 绑定指纹多选过滤，最多 100 个；精确匹配 tag_binding_hash。 */
+  bindingHashes?: string[]
 }
 
 export interface QueryTypeStatsReq {
@@ -996,10 +1015,6 @@ export interface ClearStableDataReq {
   stable: string
 }
 
-export interface SyncPointMappingTagsReq {
-  pointIds: string[]
-}
-
 
 // ========================================
 // 响应类型
@@ -1045,6 +1060,103 @@ export interface QuerySeriesRes {
 export interface QueryRecordsRes {
   records: PointRecord[]
   nextPageToken: string
+}
+
+export interface QueryChangesReq {
+  /** 点位类型，必填且只能为离散状态类。 */
+  pointType: PointType
+  scope?: Scope
+  startTime: string
+  endTime: string
+  pageSize?: number
+  pageToken?: string
+  desc?: boolean
+}
+
+export interface PointChange {
+  pointId: string
+  pointName: string
+  stationId: string
+  linkId: string
+  coa: number
+  ioa: number
+  deviceId: string
+  deviceName: string
+  businessType: string
+  ts: string
+  prevTs: string
+  prevValue: number
+  value: number
+  valueType: PointValueType
+  relationBindingHash?: string
+  tsdbBindingHash?: string
+}
+
+export interface QueryChangesRes {
+  changes: PointChange[]
+  nextPageToken: string
+}
+
+export interface PointSubtableInfo {
+  table: string
+  stable: string
+  pointId: string
+  bindingHash: string
+  stationId: string
+  linkId: string
+  deviceId: string
+  businessType: string
+}
+
+export interface ListPointSubtablesRes {
+  items: PointSubtableInfo[]
+  total: number
+}
+
+export interface SinglePointAlarmEvent {
+  ts: string
+  msgId: string
+  traceId: string
+  stationId: string
+  linkId: string
+  pointId: string
+  pointName: string
+  coa: number
+  ioa: number
+  deviceId: string
+  deviceName: string
+  deviceType: string
+  businessType: string
+  ioaValue: boolean
+  qds: number
+  ov: boolean
+  bl: boolean
+  sb: boolean
+  nt: boolean
+  iv: boolean
+  qdsDesc: string
+  cot: number
+  bodyRaw: string
+  relationBindingHash?: string
+  tsdbBindingHash?: string
+}
+
+export interface QuerySinglePointAlarmEventsRes {
+  events: SinglePointAlarmEvent[]
+  nextPageToken: string
+}
+
+export interface QuerySinglePointAlarmCountStatsReq {
+  scope?: Scope
+  startTime: string
+  endTime: string
+  granularity: TimeGranularity
+  groupBy?: EnergyGroup
+  ioaValue?: boolean
+}
+
+export interface QuerySinglePointAlarmCountStatsRes {
+  samples: CountSample[]
 }
 
 export interface QueryTypeStatsRes {
@@ -1114,11 +1226,6 @@ export interface ClearPointSubtableRes {
 export interface ClearStableDataRes {
   stable: string
   deletedRows: number
-}
-
-export interface SyncPointMappingTagsRes {
-  synced: number
-  skipped: number
 }
 
 

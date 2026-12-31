@@ -24,7 +24,7 @@ import { useChartTheme } from '../hooks/useTheme'
 import type { Settings } from '../lib/api'
 import { AggregateFunc, PointType, PointValueType, resolvePointValueType } from '../types'
 import type { SeriesPoint } from '../types'
-import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, ResizableTable, CursorPagination, FilterField, FILTER_COL, FILTER_COL_FULL } from '../components'
+import { StationSelect, LinkSelect, PointSelect, PointTypeSelect, TimeRangePicker, TimeWindowSelect, ResizableTable, CursorPagination, FilterField, BindingHashSelect, MAX_BINDING_HASHES, bindingHashError, FILTER_COL, FILTER_COL_WIDE, FILTER_COL_FULL } from '../components'
 import { useCursorQueries } from '../hooks/useCursorQueries'
 import {
   SERIES_INTERVALS,
@@ -47,12 +47,14 @@ interface SeriesResult {
   points: SeriesPoint[]
   nextToken: string
   error: string
+  loading?: boolean
 }
 
 interface QuerySnapshot {
   pointType: number
   mode: DownsampleMode
   pointIds: string[]
+  bindingHashes: string[]
   startTime: string
   endTime: string
   downsample?: { interval: string; func: number }
@@ -68,12 +70,10 @@ interface SeriesTableRow {
   valueType: number
 }
 
-// 降采样一次取完整区间：后端 maxSeriesPageSize 与 maxDownsampleWindows 均为 10000。
+// 降采样单页上限与后端 maxSeriesPageSize 一致；总窗口数由游标分页循环拉取完整。
 const SERIES_DOWNSAMPLE_PAGE_SIZE = 10000
 // 原始数据模式按页查看明细，单页控制在 2000 点，避免多点位时表格与图表过重。
 const SERIES_RAW_PAGE_SIZE = 2000
-// 后端降采样窗口上限。
-const SERIES_MAX_WINDOWS = 10000
 // 自动降采样的目标渲染点数。
 const SERIES_TARGET_POINTS = 2000
 const MAX_COMPARE_POINTS = 5
@@ -167,6 +167,7 @@ export function SeriesPage(props: Props) {
   // 点位类型必选：后端按类型直接定位超表与主值列，不再反查点位所属超表。
   const [pointType, setPointType] = useState<number | undefined>(undefined)
   const [pointIds, setPointIds] = useState<string[]>([])
+  const [bindingHashes, setBindingHashes] = useState<string[]>([])
   // 默认查询当天全天，与 Records / Stats 页面保持一致的“当天 00:00:00 ~ 23:59:59”。
   const [startTime, setStartTime] = useState(dayjs().startOf('day'))
   const [endTime, setEndTime] = useState(dayjs().endOf('day'))
@@ -194,6 +195,7 @@ export function SeriesPage(props: Props) {
         pageToken: pageToken || undefined,
         desc: false,
         downsample: snap.downsample,
+        bindingHashes: snap.bindingHashes.length > 0 ? snap.bindingHashes : undefined,
       },
       { signal },
     )
@@ -222,32 +224,56 @@ export function SeriesPage(props: Props) {
       pageToken,
       requestId,
     ],
-    queryFn: async (params, pageToken, signal) => {
+    queryFn: async (params, pageToken, signal, reportPartial) => {
       const rawMode = params.mode === 'raw'
       const tokens = parseRawCursorMap(pageToken)
       const hasPageToken = pageToken !== ''
-      const settled = await Promise.allSettled(
-        params.pointIds.map(async (pointId) => {
+      const items: SeriesResult[] = params.pointIds.map((pointId) => ({
+        pointId,
+        points: [],
+        nextToken: '',
+        error: '',
+        loading: true,
+      }))
+      const emitPartial = () => {
+        if (signal.aborted) return
+        reportPartial({ items: items.map((item) => ({ ...item })), nextPageToken: '', meta: { mode: params.mode } })
+      }
+      // 各点位独立并发请求，哪个先返回就先上报增量结果，避免等待最慢点位才渲染。
+      await Promise.all(
+        params.pointIds.map(async (pointId, index) => {
           // 原始数据翻页时，已无下一页的点位不再请求，直接返回空页。
           if (rawMode && hasPageToken && !(pointId in tokens)) {
-            return { pointId, points: [], nextPageToken: '' }
+            items[index] = { pointId, points: [], nextToken: '', error: '', loading: false }
+            emitPartial()
+            return
           }
-          const res = await fetchSeriesPage(params, pointId, tokens[pointId] ?? '', signal)
-          return { pointId, points: res.points, nextPageToken: res.nextPageToken }
+          try {
+            if (rawMode) {
+              const res = await fetchSeriesPage(params, pointId, tokens[pointId] ?? '', signal)
+              if (signal.aborted) return
+              items[index] = { pointId, points: res.points, nextToken: res.nextPageToken, error: '', loading: false }
+            } else {
+              // 降采样游标循环：单页最多 10000 个窗口，按 nextPageToken 拉取完整时间区间并逐页渐进渲染。
+              const points: SeriesPoint[] = []
+              let token = ''
+              while (true) {
+                const res = await fetchSeriesPage(params, pointId, token, signal)
+                if (signal.aborted) return
+                points.push(...res.points)
+                token = res.nextPageToken
+                items[index] = { pointId, points: [...points], nextToken: token, error: '', loading: Boolean(token) }
+                emitPartial()
+                if (!token) break
+              }
+            }
+          } catch (error) {
+            if (signal.aborted) throw error
+            items[index] = { pointId, points: items[index]?.points ?? [], nextToken: '', error: describeError(error), loading: false }
+          }
+          emitPartial()
         }),
       )
-      const items: SeriesResult[] = settled.map((item, index) => {
-        const pointId = params.pointIds[index]
-        if (item.status === 'rejected') {
-          return { pointId, points: [], nextToken: '', error: describeError(item.reason) }
-        }
-        return {
-          pointId,
-          points: item.value.points,
-          nextToken: item.value.nextPageToken,
-          error: '',
-        }
-      })
       let nextPageToken = ''
       if (rawMode) {
         const nextTokens: RawCursorMap = {}
@@ -303,7 +329,7 @@ export function SeriesPage(props: Props) {
   const autoPlan = useMemo(() => planSeriesDownsample(spanMs, SERIES_TARGET_POINTS), [spanMs])
   const manualChoice = intervalByGo(intervalGo) ?? SERIES_INTERVALS[4]
   const manualWindows = windowCount(spanMs, manualChoice.ms)
-  const manualValid = manualWindows > 0 && manualWindows <= SERIES_MAX_WINDOWS
+  const manualValid = manualWindows > 0
 
   const planValid = mode === 'raw' || (mode === 'auto' ? !!autoPlan : manualValid)
 
@@ -314,10 +340,7 @@ export function SeriesPage(props: Props) {
     }
     if (mode === 'auto') {
       if (!autoPlan) return '无法计算自动降采样窗口，请缩小时间范围'
-      return `自动降采样：跨度 ${formatSpan(spanMs)}，窗口 ${autoPlan.interval.label}，每点位约 ${autoPlan.windows.toLocaleString()} 点（窗口上限 ${SERIES_MAX_WINDOWS.toLocaleString()}）`
-    }
-    if (manualWindows > SERIES_MAX_WINDOWS) {
-      return `窗口数 ${manualWindows.toLocaleString()} 超过后端上限 ${SERIES_MAX_WINDOWS.toLocaleString()}，请调大窗口或缩小时间范围`
+      return `自动降采样：跨度 ${formatSpan(spanMs)}，窗口 ${autoPlan.interval.label}，每点位约 ${autoPlan.windows.toLocaleString()} 点`
     }
     return `手动降采样：跨度 ${formatSpan(spanMs)}，窗口 ${manualChoice.label}，每点位约 ${manualWindows.toLocaleString()} 点`
   }, [spanMs, mode, autoPlan, manualWindows, manualChoice])
@@ -331,6 +354,11 @@ export function SeriesPage(props: Props) {
       message.error('开始时间必须早于结束时间')
       return null
     }
+    const hashErr = bindingHashError(bindingHashes)
+    if (hashErr) {
+      message.error(hashErr)
+      return null
+    }
     let downsample: { interval: string; func: number } | undefined
     let intervalLabel = '原始数据'
     if (runMode === 'auto') {
@@ -342,7 +370,7 @@ export function SeriesPage(props: Props) {
       intervalLabel = autoPlan.interval.label
     } else if (runMode === 'manual') {
       if (!manualValid) {
-        message.error(`窗口数 ${manualWindows} 超过上限 ${SERIES_MAX_WINDOWS}，请调大窗口或缩小时间范围`)
+        message.error('开始时间必须早于结束时间')
         return null
       }
       downsample = { interval: manualChoice.go, func: aggFunc }
@@ -352,6 +380,7 @@ export function SeriesPage(props: Props) {
       pointType,
       mode: runMode,
       pointIds: [...pointIds],
+      bindingHashes: [...bindingHashes],
       startTime: startTime.format('YYYY-MM-DD HH:mm:ss'),
       endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
       downsample,
@@ -399,8 +428,10 @@ export function SeriesPage(props: Props) {
     const boolByName = new Map(
       results.map((result) => [result.pointId, result.points.length > 0 && result.points.every((point) => point.valueType === 1)]),
     )
-    const series: any[] = results
-      .filter((result) => result.points.length > 0)
+    const visibleResults = results.filter((result) => result.points.length > 0)
+    const maxSeriesPoints = visibleResults.reduce((max, result) => Math.max(max, result.points.length), 0)
+    const showZoom = maxSeriesPoints > 31
+    const series: any[] = visibleResults
       .map((result) => {
         const isBool = boolByName.get(result.pointId) ?? false
         const data = result.points
@@ -409,14 +440,18 @@ export function SeriesPage(props: Props) {
           .sort((a, b) => a[0] - b[0])
         return {
           name: result.pointId,
-          type: 'line',
+          type: 'line' as const,
           showSymbol: data.length <= 60,
-          symbolSize: 4,
+          symbol: 'circle' as const,
+          symbolSize: 5,
           smooth: isBool ? false : 0.12,
-          step: isBool ? 'end' : undefined,
-          sampling: isBool ? undefined : 'lttb',
+          step: isBool ? ('end' as const) : undefined,
+          sampling: isBool ? undefined : ('lttb' as const),
           large: data.length > 2000,
           largeThreshold: 2000,
+          lineStyle: { width: 2 },
+          areaStyle: visibleResults.length === 1 && !isBool ? { opacity: 0.1 } : undefined,
+          emphasis: { focus: 'series' as const },
           data,
         }
       })
@@ -432,7 +467,10 @@ export function SeriesPage(props: Props) {
         formatter: (params: unknown) => {
           const items = Array.isArray(params) ? params : [params]
           const first = items[0] as { axisValueLabel?: string; axisValue?: string | number } | undefined
-          const header = first?.axisValueLabel ?? (typeof first?.axisValue === 'number' ? dayjs(first.axisValue).format('YYYY-MM-DD HH:mm:ss') : '')
+          const header =
+            typeof first?.axisValue === 'number'
+              ? dayjs(first.axisValue).format('YYYY-MM-DD HH:mm:ss')
+              : first?.axisValueLabel ?? first?.axisValue ?? ''
           const lines = items.map((raw) => {
             const item = raw as { marker?: string; seriesName?: string; value?: [number, number] | number }
             const rawValue = Array.isArray(item.value) ? item.value[1] : item.value
@@ -442,12 +480,20 @@ export function SeriesPage(props: Props) {
           return [header, ...lines].join('<br/>')
         },
       },
-      legend: { type: 'scroll', top: 0, data: results.map((result) => result.pointId), textStyle: { color: chartTheme.legend } },
-      grid: { left: 64, right: 32, top: 48, bottom: 76 },
+      legend: {
+        type: 'scroll',
+        top: 0,
+        data: results.map((result) => result.pointId),
+        icon: 'roundRect',
+        itemWidth: 14,
+        itemHeight: 8,
+        textStyle: { color: chartTheme.legend },
+      },
+      grid: { left: 64, right: 32, top: 48, bottom: showZoom ? 76 : 36 },
       xAxis: {
         type: 'time',
         axisLine: { lineStyle: { color: chartTheme.axisLine } },
-        axisLabel: { rotate: 30, fontSize: 11, color: chartTheme.text3 },
+        axisLabel: { fontSize: 11, color: chartTheme.text3, hideOverlap: true },
         splitLine: { lineStyle: { color: chartTheme.splitLine } },
       },
       yAxis: allBool
@@ -469,26 +515,28 @@ export function SeriesPage(props: Props) {
             axisLabel: { color: chartTheme.text3 },
             splitLine: { lineStyle: { color: chartTheme.splitLine } },
           },
-      dataZoom: [
-        { type: 'inside', start: 0, end: 100 },
-        {
-          type: 'slider',
-          start: 0,
-          end: 100,
-          height: 20,
-          bottom: 16,
-          borderColor: chartTheme.axisLine,
-          backgroundColor: 'rgba(127, 127, 127, 0.08)',
-          textStyle: { color: chartTheme.text3 },
-          fillerColor: 'rgba(127, 127, 127, 0.12)',
-          dataBackground: {
-            lineStyle: { color: chartTheme.axisLine },
-            areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
-          },
-          handleStyle: { color: chartTheme.accent, borderColor: chartTheme.accent },
-          moveHandleStyle: { color: chartTheme.axisLine },
-        },
-      ],
+      dataZoom: showZoom
+        ? [
+            { type: 'inside', start: 0, end: 100 },
+            {
+              type: 'slider',
+              start: 0,
+              end: 100,
+              height: 16,
+              bottom: 12,
+              borderColor: chartTheme.axisLine,
+              backgroundColor: 'rgba(127, 127, 127, 0.08)',
+              textStyle: { color: chartTheme.text3 },
+              fillerColor: 'rgba(127, 127, 127, 0.12)',
+              dataBackground: {
+                lineStyle: { color: chartTheme.axisLine },
+                areaStyle: { color: 'rgba(127, 127, 127, 0.12)' },
+              },
+              handleStyle: { color: chartTheme.accent, borderColor: chartTheme.accent },
+              moveHandleStyle: { color: chartTheme.axisLine },
+            },
+          ]
+        : undefined,
       series,
     }
   }, [results, chartTheme])
@@ -513,6 +561,7 @@ export function SeriesPage(props: Props) {
 
   const totalPoints = results.reduce((sum, item) => sum + item.points.length, 0)
   const failedPoints = results.filter((item) => item.error)
+  const pendingPoints = results.filter((item) => item.loading)
   const isRawMode = snapshot?.mode === 'raw'
   const hasRawNext = isRawMode && seriesPager.hasNext
   const resultSpanMs = snapshot ? Math.max(0, dayjs(snapshot.endTime).diff(dayjs(snapshot.startTime))) : 0
@@ -591,8 +640,20 @@ export function SeriesPage(props: Props) {
                   }}
                   mode="multiple"
                   maxCount={MAX_COMPARE_POINTS}
-                  disabled={!stationId || pointType === undefined}
-                  placeholder={pointType === undefined ? '先选择点位类型' : !stationId ? '先选择场站' : '选择点位（最多 5 个）'}
+                  disabled={pointType === undefined}
+                  placeholder={pointType === undefined ? '先选择点位类型' : '选择点位（最多 5 个）'}
+                  style={{ width: '100%' }}
+                />
+              </FilterField>
+            </Col>
+            <Col {...FILTER_COL_WIDE}>
+              <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                <BindingHashSelect
+                  value={bindingHashes}
+                  onChange={(list) => {
+                    resetResults()
+                    setBindingHashes(list)
+                  }}
                   style={{ width: '100%' }}
                 />
               </FilterField>
@@ -627,15 +688,15 @@ export function SeriesPage(props: Props) {
             </Col>
             {mode === 'manual' && (
               <Col {...FILTER_COL}>
-                <FilterField label="降采样窗口">
-                  <Select
+                <FilterField label="降采样窗口" hint="手动模式每个窗口输出一个聚合点">
+                  <TimeWindowSelect
                     value={intervalGo}
                     onChange={(value) => {
                       resetResults()
                       setIntervalGo(value)
                     }}
                     style={{ width: '100%' }}
-                    options={SERIES_INTERVALS.map((item) => ({ label: item.label, value: item.go }))}
+                    options={SERIES_INTERVALS}
                   />
                 </FilterField>
               </Col>
@@ -665,7 +726,7 @@ export function SeriesPage(props: Props) {
                   disabled={!planValid || pointIds.length === 0 || pointType === undefined}
                   block
                 >
-                  查询曲线
+                  查询
                 </Button>
               </div>
             </Col>
@@ -691,10 +752,18 @@ export function SeriesPage(props: Props) {
         </Card>
       ) : results.length === 0 ? (
         <Card>
-          <Empty description="选择站点、点位与时间范围后查询曲线" />
+          <Empty description="选择站点、点位与时间范围后点击「查询」" />
         </Card>
       ) : (
-        <Spin spinning={loading} tip="正在加载分页数据...">
+        <>
+          {pendingPoints.length > 0 && (
+            <Alert
+              style={{ marginBottom: 16 }}
+              type="info"
+              showIcon
+              message={`正在加载 ${results.length} 个点位，已完成 ${results.length - pendingPoints.length} 个，结果将逐个渲染`}
+            />
+          )}
           <Row gutter={16} style={{ marginBottom: 16 }}>
             <Col xs={12} md={6}>
               <Card>
@@ -829,7 +898,7 @@ export function SeriesPage(props: Props) {
               ]}
             />
           </Card>
-        </Spin>
+        </>
       )}
     </div>
   )

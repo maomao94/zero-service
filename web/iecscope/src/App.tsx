@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert } from 'antd'
-import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, Upload as UploadIcon, Download as DownloadIcon, KeyRound, X } from 'lucide-react'
+import { Home, Building2, Link2, MapPin, MonitorSmartphone, Zap, TrendingUp, FileText, BarChart3, Terminal, BookOpen, Settings as SettingsIcon, Command, Tag, Database, Container, Upload as UploadIcon, Download as DownloadIcon, KeyRound, Repeat, Bell, X } from 'lucide-react'
 import { loadSettings, saveSettings } from './lib/storage'
 import type { Settings } from './lib/api'
 import { ThemeToggle } from './components/ThemeToggle'
@@ -13,6 +13,8 @@ import { DevicesPage } from './pages/Devices'
 import { LivePage } from './pages/Live'
 import { SeriesPage } from './pages/Series'
 import { RecordsPage } from './pages/Records'
+import { ChangesPage } from './pages/Changes'
+import { SinglePointAlarmsPage } from './pages/SinglePointAlarms'
 import { StatsPage } from './pages/Stats'
 import { SqlConsolePage } from './pages/SqlConsole'
 import { DictionaryPage } from './pages/Dictionary'
@@ -26,7 +28,7 @@ import { OpenGatewayKeysPage } from './pages/OpenGatewayKeys'
 import type { GatewayCredentialsPatch } from './components'
 import { LedgerType } from './types'
 
-type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports' | 'downloads' | 'live' | 'series' | 'records' | 'stats' | 'storage' | 'services' | 'keys' | 'sql' | 'dict' | 'commands' | 'businesstypes'
+type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports' | 'downloads' | 'live' | 'series' | 'records' | 'changes' | 'singlePointAlarms' | 'stats' | 'storage' | 'services' | 'keys' | 'sql' | 'dict' | 'commands' | 'businesstypes'
 
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
@@ -41,6 +43,8 @@ const NAV_ITEMS = [
   { key: 'live' as const, label: '实时快照', icon: Zap },
   { key: 'series' as const, label: '曲线分析', icon: TrendingUp },
   { key: 'records' as const, label: '原始记录', icon: FileText },
+  { key: 'changes' as const, label: '变位查询', icon: Repeat },
+  { key: 'singlePointAlarms' as const, label: '单点告警', icon: Bell },
   { key: 'stats' as const, label: '统计分析', icon: BarChart3 },
   { key: 'storage' as const, label: '存储运维', icon: Database },
   { key: 'services' as const, label: '服务管理', icon: Container },
@@ -173,10 +177,7 @@ export function App() {
           <LinksPage
             settings={settings}
             stationId={stationId}
-            onStationChange={(value) => {
-              setStationId(value)
-              setLinkId('')
-            }}
+            onStationChange={setStationId}
             onError={handleError}
             onOpenPoints={(station, link) => {
               setStationId(station)
@@ -217,10 +218,7 @@ export function App() {
             settings={settings}
             stationId={stationId}
             linkId={linkId}
-            onStationChange={(value) => {
-              setStationId(value)
-              setLinkId('')
-            }}
+            onStationChange={setStationId}
             onError={handleError}
             onOpenImport={(ledgerType) => {
               setImportPreset({ ledgerType, nonce: Date.now() })
@@ -245,6 +243,10 @@ export function App() {
         return <SeriesPage settings={settings} onError={handleError} />
       case 'records':
         return <RecordsPage settings={settings} onError={handleError} />
+      case 'changes':
+        return <ChangesPage settings={settings} onError={handleError} />
+      case 'singlePointAlarms':
+        return <SinglePointAlarmsPage settings={settings} onError={handleError} />
       case 'stats':
         return (
           <StatsPage

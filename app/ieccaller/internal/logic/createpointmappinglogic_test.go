@@ -16,6 +16,7 @@ func TestCreatePointMappingValidatesLinkAndRequiredFields(t *testing.T) {
 
 	req := func() *ieccaller.CreatePointMappingReq {
 		return &ieccaller.CreatePointMappingReq{
+			DeptCode:   " dept-A ",
 			Station:    "S1",
 			LinkKey:    "link-1",
 			Coa:        1,
@@ -37,11 +38,13 @@ func TestCreatePointMappingValidatesLinkAndRequiredFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreatePointMapping error = %v", err)
 	}
-	if res.GetMapping().GetStation() != "S1" || res.GetMapping().GetLinkId() != util.LinkIDFromKey("link-1") || res.GetMapping().GetPointType() != 1 {
+	if res.GetMapping().GetDeptCode() != "dept-A" || res.GetMapping().GetStation() != "S1" || res.GetMapping().GetLinkId() != util.LinkIDFromKey("link-1") || res.GetMapping().GetPointType() != 1 {
 		t.Fatalf("created mapping = %+v", res.GetMapping())
 	}
 
 	for name, mutate := range map[string]func(*ieccaller.CreatePointMappingReq){
+		"blank dept":            func(r *ieccaller.CreatePointMappingReq) { r.DeptCode = "  " },
+		"long dept":             func(r *ieccaller.CreatePointMappingReq) { r.DeptCode = strings.Repeat("部", 65) },
 		"invalid station hash":  func(r *ieccaller.CreatePointMappingReq) { r.Station = "S1#" },
 		"invalid station space": func(r *ieccaller.CreatePointMappingReq) { r.Station = "S 1" },
 		"invalid device id":     func(r *ieccaller.CreatePointMappingReq) { r.DeviceId = "dev#1" },
@@ -83,6 +86,7 @@ func TestCreatePointMappingValidatesBusinessType(t *testing.T) {
 
 	create := func(ioa int64, businessType string) (*ieccaller.CreatePointMappingRes, error) {
 		return NewCreatePointMappingLogic(ctx, &svcCtx).CreatePointMapping(&ieccaller.CreatePointMappingReq{
+			DeptCode:     " dept-A ",
 			Station:      "S1",
 			LinkKey:      "link-1",
 			Coa:          1,

@@ -53,9 +53,8 @@ func (g countGroup) sortKey() string {
 // 结果按 [start_time, end_time] 完整铺满时间桶：无数据的桶补零返回 count=0，
 // 前端可直接画连续折线。group_by=STATION/LINK/DEVICE 的分组由数据驱动，仅填充
 // 有数据的分组；group_by=NONE/POINT 全量填充。
-// 结果集 = 分组数 × 完整时间桶数，由补零逻辑构造，行数受 validateCountWindows
-// 上限约束，因此本接口不分页；输出按时间桶升序、分组按组键升序的构造序生成，
-// 顺序确定且无需对全量样本排序。
+// 结果集 = 分组数 × 完整时间桶数，由补零逻辑构造，因此本接口不分页；
+// 输出按时间桶升序、分组按组键升序的构造序生成，顺序确定且无需对全量样本排序。
 func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) (*iecscope.QueryCountStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
@@ -65,11 +64,11 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	if err != nil {
 		return nil, err
 	}
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}
@@ -87,13 +86,32 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	if group == EnergyGroup_ENERGY_GROUP_POINT && len(filter.pointIDs) == 0 {
 		return nil, paramMissing("group_by=POINT 时 scope.point_ids 必填")
 	}
-	if err := validateCountWindows(start, end, granularity, group, len(filter.pointIDs)); err != nil {
-		return nil, err
+	// 按点位分组统一从关系库点位映射补齐场站、链路、设备 ID 与点位名称。
+	// 映射查询只依赖请求中的 point_ids，可与 TDengine 聚合查询并行；补零点位没有
+	// 时序标签，与有数据的点位共用同一份映射。
+	var (
+		rows          []statRow
+		rowsErr       error
+		pointMappings map[string]model.IecDevicePointMapping
+		mappingErr    error
+	)
+	mr.FinishVoid(
+		func() {
+			rows, rowsErr = l.collect(info, filter, group, granularity, start, end)
+		},
+		func() {
+			if group != EnergyGroup_ENERGY_GROUP_POINT {
+				return
+			}
+			pointMappings, mappingErr = l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, filter.pointIDs)
+		},
+	)
+	if rowsErr != nil {
+		return nil, rowsErr
 	}
-
-	rows, err := l.collect(info, filter, group, granularity, start, end)
-	if err != nil {
-		return nil, err
+	if mappingErr != nil {
+		logx.WithContext(l.ctx).Errorf("load point mappings failed | 查询点位映射失败, error: %v", mappingErr)
+		pointMappings = nil
 	}
 
 	// 1) SQL 已按最终时间桶聚合，这里只建立索引并收集分组维度，不再累加。
@@ -113,56 +131,35 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 		}
 	}
 
-	// 设备名称、点位名称来自关系库；按分组去重后批量查询。
-	deviceKeys := make([]model.DeviceKey, 0, len(groups))
-	pointIDs := append([]string{}, filter.pointIDs...)
-	for _, g := range groups {
-		if g.deviceID != "" {
-			deviceKeys = append(deviceKeys, model.DeviceKey{Station: g.stationID, DeviceId: g.deviceID})
-		}
-		if g.pointID != "" {
-			pointIDs = append(pointIDs, g.pointID)
-		}
-	}
-	// 点位名称与设备名称互不依赖，并发查询关系库。
-	var (
-		pointNames   map[string]string
-		pointNameErr error
-		devices      map[model.DeviceKey]model.IecDevice
-		deviceErr    error
-	)
-	mr.FinishVoid(
-		func() {
-			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
-			if pointNameErr != nil {
-				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
-			}
-		},
-		func() {
-			devices, deviceErr = l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
-			if deviceErr != nil {
-				logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
-			}
-		},
-	)
-	for key, g := range groups {
-		if g.deviceID != "" {
-			g.deviceName = devices[model.DeviceKey{Station: g.stationID, DeviceId: g.deviceID}].DeviceName
-		}
-		if g.pointID != "" {
-			g.pointName = pointNames[g.pointID]
-		}
-		groups[key] = g
-	}
-
 	// 2) 补零：生成完整桶序列 × 分组，无数据桶 count=0。
 	buckets := countBuckets(start, end, granularity)
 	fillGroups := fillCountGroups(group, filter.pointIDs, groups)
-	// group_by=POINT 会按请求的 point_ids 逐个补零构造分组：窗口内没有时序数据的
-	// 点位也会出现在结果里（每桶 count=0）。这些点位仍能查到映射记录，名称照常回填。
 	for i := range fillGroups {
-		if fillGroups[i].pointName == "" && fillGroups[i].pointID != "" {
-			fillGroups[i].pointName = pointNames[fillGroups[i].pointID]
+		applyPointGroupMeta(&fillGroups[i], pointMappings)
+	}
+
+	// 按点位分组从映射拿到 device_id，与设备分组一起在此批量补齐设备名称。
+	deviceKeys := make([]model.DeviceKey, 0, len(fillGroups))
+	seenDeviceKeys := make(map[model.DeviceKey]struct{}, len(fillGroups))
+	for _, g := range fillGroups {
+		if g.deviceID == "" {
+			continue
+		}
+		key := model.DeviceKey{Station: g.stationID, DeviceId: g.deviceID}
+		if _, ok := seenDeviceKeys[key]; ok {
+			continue
+		}
+		seenDeviceKeys[key] = struct{}{}
+		deviceKeys = append(deviceKeys, key)
+	}
+	devices, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
+	if deviceErr != nil {
+		logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
+	}
+	for i := range fillGroups {
+		g := &fillGroups[i]
+		if g.deviceID != "" {
+			g.deviceName = devices[model.DeviceKey{Station: g.stationID, DeviceId: g.deviceID}].DeviceName
 		}
 	}
 	// 3) 按构造序生成：外层时间桶升序，内层分组按组键升序，与旧排序键
@@ -173,7 +170,12 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	samples := make([]*iecscope.CountSample, 0, len(buckets)*len(fillGroups))
 	for _, ts := range buckets {
 		for _, g := range fillGroups {
-			key := energyKey(ts, g.stationID, g.linkID, g.pointID, g.deviceID)
+			// 按点位分组的 device_id 只作展示字段，不参与聚合键；时序查询未按设备分组。
+			deviceKeyID := ""
+			if group == EnergyGroup_ENERGY_GROUP_DEVICE {
+				deviceKeyID = g.deviceID
+			}
+			key := energyKey(ts, g.stationID, g.linkID, g.pointID, deviceKeyID)
 			samples = append(samples, &iecscope.CountSample{
 				Ts:         formatSecondTime(ts),
 				Bucket:     formatBucketLabel(ts, granularity),
@@ -190,6 +192,30 @@ func (l *QueryCountStatsLogic) QueryCountStats(in *iecscope.QueryCountStatsReq) 
 	return &iecscope.QueryCountStatsRes{
 		Samples: samples,
 	}, nil
+}
+
+// applyPointGroupMeta 为按点位分组回填关系库中的场站、链路、设备与点位名称。
+// 时序数据驱动出的分组优先保留时序标签，仅补齐缺失的维度。
+func applyPointGroupMeta(g *countGroup, mappings map[string]model.IecDevicePointMapping) {
+	if g == nil || g.pointID == "" {
+		return
+	}
+	mapping, ok := mappings[g.pointID]
+	if !ok {
+		return
+	}
+	if g.stationID == "" {
+		g.stationID = mapping.Station
+	}
+	if g.linkID == "" {
+		g.linkID = mapping.LinkId
+	}
+	if g.deviceID == "" {
+		g.deviceID = mapping.DeviceId
+	}
+	if g.pointName == "" {
+		g.pointName = mapping.PointName.String
+	}
 }
 
 // fillCountGroups 确定补零要遍历的分组集合。

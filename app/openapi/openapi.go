@@ -38,6 +38,7 @@ func main() {
 		}
 	})
 	s.AddOptions(grpc.ChainUnaryInterceptor(grpcx.ServerFinalizeInterceptor))
+	s.AddOptions(grpcx.MaxMessageServerOptions()...)
 	s.AddUnaryInterceptors(grpcx.LoggerInterceptor)
 	defer s.Stop()
 	c.NacosConfig.MustRegisterGRPC(c.Name, c.ListenOn)

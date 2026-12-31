@@ -119,13 +119,31 @@ func (s *IecScopeServer) QueryRecords(ctx context.Context, in *iecscope.QueryRec
 	return l.QueryRecords(in)
 }
 
+// 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
+func (s *IecScopeServer) QueryChanges(ctx context.Context, in *iecscope.QueryChangesReq) (*iecscope.QueryChangesRes, error) {
+	l := logic.NewQueryChangesLogic(ctx, s.svcCtx)
+	return l.QueryChanges(in)
+}
+
+// 单点告警事件查询：查询流计算生成的告警事件超表 iec_alarm_event_single_point，
+func (s *IecScopeServer) QuerySinglePointAlarmEvents(ctx context.Context, in *iecscope.QuerySinglePointAlarmEventsReq) (*iecscope.QuerySinglePointAlarmEventsRes, error) {
+	l := logic.NewQuerySinglePointAlarmEventsLogic(ctx, s.svcCtx)
+	return l.QuerySinglePointAlarmEvents(in)
+}
+
+// 单点告警计数统计：按时间粒度与分组维度统计告警事件超表 iec_alarm_event_single_point
+func (s *IecScopeServer) QuerySinglePointAlarmCountStats(ctx context.Context, in *iecscope.QuerySinglePointAlarmCountStatsReq) (*iecscope.QuerySinglePointAlarmCountStatsRes, error) {
+	l := logic.NewQuerySinglePointAlarmCountStatsLogic(ctx, s.svcCtx)
+	return l.QuerySinglePointAlarmCountStats(in)
+}
+
 // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
 func (s *IecScopeServer) QueryTypeStats(ctx context.Context, in *iecscope.QueryTypeStatsReq) (*iecscope.QueryTypeStatsRes, error) {
 	l := logic.NewQueryTypeStatsLogic(ctx, s.svcCtx)
 	return l.QueryTypeStats(in)
 }
 
-// 点位统计：每个点位的数据量、首末时间、最新值与断流查询。
+// 点位统计：每个点位的数据量、首末时间、最新值与断流查询；
 func (s *IecScopeServer) QueryPointStats(ctx context.Context, in *iecscope.QueryPointStatsReq) (*iecscope.QueryPointStatsRes, error) {
 	l := logic.NewQueryPointStatsLogic(ctx, s.svcCtx)
 	return l.QueryPointStats(in)
@@ -305,14 +323,50 @@ func (s *IecScopeServer) ClearStableData(ctx context.Context, in *iecscope.Clear
 	return l.ClearStableData(in)
 }
 
-// 同步点位映射标签：按关系库当前 mapping 刷新已存在 TDengine 子表的
-func (s *IecScopeServer) SyncPointMappingTags(ctx context.Context, in *iecscope.SyncPointMappingTagsReq) (*iecscope.SyncPointMappingTagsRes, error) {
-	l := logic.NewSyncPointMappingTagsLogic(ctx, s.svcCtx)
-	return l.SyncPointMappingTags(in)
+// 物化聚合（TSMA）列表：查询当前库 information_schema.ins_tsmas，
+func (s *IecScopeServer) ListTsmas(ctx context.Context, in *iecscope.ListTsmasReq) (*iecscope.ListTsmasRes, error) {
+	l := logic.NewListTsmasLogic(ctx, s.svcCtx)
+	return l.ListTsmas(in)
 }
 
-// 点位子表详情：按超表名 + 点位 ID 返回子表是否存在、标签当前值与 DDL，
+// 删除物化聚合（TSMA）：按 TSMA 名称执行 DROP TSMA，同时删除对应隐藏结果超表及预聚合结果。
+func (s *IecScopeServer) DropTsma(ctx context.Context, in *iecscope.DropTsmaReq) (*iecscope.DropTsmaRes, error) {
+	l := logic.NewDropTsmaLogic(ctx, s.svcCtx)
+	return l.DropTsma(in)
+}
+
+// 流式计算列表：查询当前库 information_schema.ins_streams，
+func (s *IecScopeServer) ListStreams(ctx context.Context, in *iecscope.ListStreamsReq) (*iecscope.ListStreamsRes, error) {
+	l := logic.NewListStreamsLogic(ctx, s.svcCtx)
+	return l.ListStreams(in)
+}
+
+// 停止流式计算：执行 STOP STREAM，保留流定义、进度与已写入结果；可再次启动继续消费。
+func (s *IecScopeServer) StopStream(ctx context.Context, in *iecscope.StopStreamReq) (*iecscope.StopStreamRes, error) {
+	l := logic.NewStopStreamLogic(ctx, s.svcCtx)
+	return l.StopStream(in)
+}
+
+// 启动流式计算：执行 START STREAM，从保存的进度继续消费；
+func (s *IecScopeServer) StartStream(ctx context.Context, in *iecscope.StartStreamReq) (*iecscope.StartStreamRes, error) {
+	l := logic.NewStartStreamLogic(ctx, s.svcCtx)
+	return l.StartStream(in)
+}
+
+// 删除流式计算：执行 DROP STREAM，仅删除流定义与处理任务，输出表及已写入历史保留。
+func (s *IecScopeServer) DropStream(ctx context.Context, in *iecscope.DropStreamReq) (*iecscope.DropStreamRes, error) {
+	l := logic.NewDropStreamLogic(ctx, s.svcCtx)
+	return l.DropStream(in)
+}
+
+// 点位子表详情：按超表名 + 点位 ID + 绑定指纹返回子表是否存在、标签当前值与 DDL。
 func (s *IecScopeServer) DescribePointSubtable(ctx context.Context, in *iecscope.DescribePointSubtableReq) (*iecscope.DescribePointSubtableRes, error) {
 	l := logic.NewDescribePointSubtableLogic(ctx, s.svcCtx)
 	return l.DescribePointSubtable(in)
+}
+
+// 点位历史指纹子表列表：按 point_id（可限定超表）查询时序库中该点位存在的
+func (s *IecScopeServer) ListPointSubtables(ctx context.Context, in *iecscope.ListPointSubtablesReq) (*iecscope.ListPointSubtablesRes, error) {
+	l := logic.NewListPointSubtablesLogic(ctx, s.svcCtx)
+	return l.ListPointSubtables(in)
 }

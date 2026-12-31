@@ -1,7 +1,6 @@
 package svc
 
 import (
-	"math"
 	"time"
 
 	"zero-service/app/trigger/internal/config"
@@ -27,7 +26,6 @@ import (
 	"github.com/zeromicro/go-zero/core/stores/redis"
 	"github.com/zeromicro/go-zero/rest/httpc"
 	"github.com/zeromicro/go-zero/zrpc"
-	"google.golang.org/grpc"
 )
 
 const (
@@ -87,12 +85,7 @@ func NewServiceContext(c config.Config) *ServiceContext {
 	httpcSvc := netx.NewHTTPCService("trigger-httpc")
 	streamEventCli := streamevent.NewStreamEventClient(zrpc.MustNewClient(c.StreamEventConf,
 		zrpc.WithUnaryClientInterceptor(grpcx.UnaryMetadataInterceptor),
-		// 添加最大消息配置
-		zrpc.WithDialOption(grpc.WithDefaultCallOptions(
-			grpc.MaxCallSendMsgSize(math.MaxInt32), // 发送最大2GB
-			//grpc.MaxCallSendMsgSize(50 * 1024 * 1024),   // 发送最大50MB
-			//grpc.MaxCallRecvMsgSize(100 * 1024 * 1024),  // 接收最大100MB
-		)),
+		zrpc.WithDialOption(grpcx.MaxMessageDialOption()),
 	).Conn())
 	cronJobStore := cronjob.NewDBStore(db)
 	var socketPushCli socketpush.SocketPushClient

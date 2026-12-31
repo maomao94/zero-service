@@ -14,12 +14,15 @@ import {
   PointSelect,
   BusinessTypeSelect,
   PointTypeSelect,
-  CopyableText,
   EllipsisText,
+  PointIdentity,
   ColumnTitle,
   ResizableTitle,
   CursorPagination,
   FilterField,
+  BindingHashSelect,
+  MAX_BINDING_HASHES,
+  bindingHashError,
   FILTER_COL,
   FILTER_COL_WIDE,
 } from '../components'
@@ -30,6 +33,7 @@ import { displayUnassigned, formatDetailForDisplay, UNASSIGNED_CODE } from '../l
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 import { useAsduDict } from '../hooks/useAsduDict'
 import { copyText } from '../lib/clipboard'
+import { checkPointAddress } from '../lib/pointAddress'
 
 interface Props {
   settings: Settings
@@ -47,6 +51,7 @@ interface TabData {
   pointIds: string[]
   deviceIds: string[]
   businessTypes: string[]
+  bindingHashes: string[]
   // 勾选后仅查询未绑定设备的点位，与设备多选互斥。
   onlyUnboundDevice: boolean
 }
@@ -58,6 +63,7 @@ interface LatestQuerySnapshot {
     pointIds?: string[]
     deviceIds?: string[]
     businessTypes?: string[]
+    bindingHashes?: string[]
   }
   pointType: PointType
   pageSize: number
@@ -92,12 +98,25 @@ function getLatestTagMismatches(item: LatestItem): LatestTagMismatch[] {
   const pairs: Array<{ label: string; relation: unknown; tsdb: unknown; unassigned?: boolean }> = [
     { label: '场站', relation: point.stationId, tsdb: record.stationId },
     { label: '链路', relation: point.linkId, tsdb: record.linkId },
-    { label: '公共地址', relation: point.coa, tsdb: record.coa },
-    { label: '信息对象地址', relation: point.ioa, tsdb: record.ioa },
     { label: '设备ID', relation: point.deviceId, tsdb: record.deviceId, unassigned: true },
     { label: '业务类型', relation: point.businessType, tsdb: record.businessType, unassigned: true },
   ]
   const mismatches: LatestTagMismatch[] = []
+  // coa/ioa 已改由关系库映射回填，改校验关系库地址与 point_id（时序库 tag_point_id）编码是否一致。
+  const addressCheck = checkPointAddress(point.pointId, point.coa, point.ioa)
+  if (addressCheck.invalidFormat) {
+    mismatches.push({
+      label: '点位地址',
+      relation: `COA ${point.coa ?? '-'} / IOA ${point.ioa ?? '-'}`,
+      tsdb: `点位ID 格式异常：${point.pointId}`,
+    })
+  } else if (addressCheck.mismatch) {
+    mismatches.push({
+      label: '点位地址',
+      relation: `COA ${addressCheck.relationCoa} / IOA ${addressCheck.relationIoa}`,
+      tsdb: `点位ID 中 COA ${addressCheck.parsed?.coa} / IOA ${addressCheck.parsed?.ioa}`,
+    })
+  }
   for (const pair of pairs) {
     const relation = normalizeTagValue(pair.relation, pair.unassigned)
     const tsdb = normalizeTagValue(pair.tsdb, pair.unassigned)
@@ -163,6 +182,7 @@ export function LivePage(props: Props) {
       pointIds: [],
       deviceIds: [],
       businessTypes: [],
+      bindingHashes: [],
       onlyUnboundDevice: false,
     }
   }
@@ -215,6 +235,11 @@ export function LivePage(props: Props) {
       message.error('请先选择点位类型')
       return
     }
+    const hashErr = bindingHashError(data.bindingHashes)
+    if (hashErr) {
+      message.error(hashErr)
+      return
+    }
     const snapshot: LatestQuerySnapshot = {
       scope: {
         stationId: data.stationId || undefined,
@@ -226,6 +251,7 @@ export function LivePage(props: Props) {
             ? data.deviceIds
             : undefined,
         businessTypes: data.businessTypes.length > 0 ? data.businessTypes : undefined,
+        bindingHashes: data.bindingHashes.length > 0 ? data.bindingHashes : undefined,
       },
       pointType: data.pointType,
       pageSize: data.pageSize,
@@ -291,7 +317,7 @@ export function LivePage(props: Props) {
               <Tooltip
                 title={(
                   <div className="snapshot-mismatch-tooltip">
-                    <div className="snapshot-mismatch-tooltip-title">时序库 tag 与关系库映射不一致</div>
+                    <div className="snapshot-mismatch-tooltip-title">时序库 tag / 点位地址与关系库映射不一致</div>
                     {mismatches.map((mismatch) => (
                       <div key={mismatch.label} className="snapshot-mismatch-tooltip-row">
                         <span>{mismatch.label}</span>
@@ -302,7 +328,7 @@ export function LivePage(props: Props) {
                   </div>
                 )}
               >
-                <span className="snapshot-mismatch-badge">标签不一致</span>
+                <span className="snapshot-mismatch-badge">标签/地址不一致</span>
               </Tooltip>
             )}
           </span>
@@ -310,16 +336,19 @@ export function LivePage(props: Props) {
       },
     })
 
-    // 点位ID（固定）：关系库映射优先，时序库无记录时仍展示。
+    // 点位ID（固定）：关系库映射优先，时序库无记录时仍展示；绑定指纹紧邻点位ID展示。
     columns.push({
       title: '点位ID',
       key: 'pointId',
-      width: 260,
+      width: 380,
       fixed: 'left',
-      ellipsis: true,
       render: (_, item) => {
         const value = item.point?.pointId || item.record?.pointId
-        return value ? <CopyableText text={value} label="点位ID" /> : '-'
+        const relationBindingHash = item.record?.relationBindingHash || item.point?.bindingHash || ''
+        const tsdbBindingHash = item.record?.tsdbBindingHash || ''
+        return value || relationBindingHash || tsdbBindingHash
+          ? <PointIdentity pointId={value} relationBindingHash={relationBindingHash} tsdbBindingHash={tsdbBindingHash} />
+          : '-'
       },
     })
 
@@ -510,7 +539,6 @@ export function LivePage(props: Props) {
     // 未选类型时按未知类型渲染空列集合，避免列定义访问空类型。
     const columnType = data.pointType ?? PointType.UNKNOWN
     const { columns, totalWidth } = withResizableColumns(generateColumns(columnType))
-    const pointDeviceIds = data.onlyUnboundDevice ? [UNASSIGNED_CODE] : data.deviceIds
 
     return (
       <div>
@@ -535,9 +563,6 @@ export function LivePage(props: Props) {
                     value={data.stationId}
                     onChange={(val) => patchFilter(tabId, {
                       stationId: Array.isArray(val) ? val[0] || '' : val || '',
-                      linkIds: [],
-                      deviceIds: [],
-                      pointIds: [],
                     })}
                     style={{ width: '100%' }}
                   />
@@ -547,13 +572,12 @@ export function LivePage(props: Props) {
                 <FilterField label="链路">
                   <LinkSelect
                     settings={props.settings}
-                    stationId={data.stationId}
+                    allowAll
                     value={data.linkIds}
                     mode="multiple"
                     placeholder="选择链路（可多选）"
                     onChange={(val) => patchFilter(tabId, {
                       linkIds: Array.isArray(val) ? val : val ? [val] : [],
-                      pointIds: [],
                     })}
                     style={{ width: '100%' }}
                   />
@@ -566,7 +590,6 @@ export function LivePage(props: Props) {
                     value={data.businessTypes}
                     onChange={(val) => patchFilter(tabId, {
                       businessTypes: Array.isArray(val) ? val : val ? [val] : [],
-                      pointIds: [],
                     })}
                     mode="multiple"
                     placeholder="按业务类型筛选点位"
@@ -578,25 +601,26 @@ export function LivePage(props: Props) {
                 <FilterField label="点位" hint={`最多 ${MAX_POINT_IDS} 个；不选则查该类型全部`}>
                   <PointSelect
                     settings={props.settings}
-                    stationId={data.stationId}
-                    linkIds={data.linkIds}
-                    deviceIds={pointDeviceIds.length > 0 ? pointDeviceIds : undefined}
+                    allowAll
                     pointTypes={data.pointType === undefined ? undefined : [data.pointType]}
+                    mode="multiple"
+                    maxCount={MAX_POINT_IDS}
                     value={data.pointIds}
                     onChange={(val) => {
                       const list = Array.isArray(val) ? val : val ? [val] : []
                       patchFilter(tabId, { pointIds: list.slice(0, MAX_POINT_IDS) })
                     }}
-                    mode="multiple"
-                    maxCount={MAX_POINT_IDS}
-                    placeholder={
-                      data.pointType === undefined
-                        ? '先选择点位类型'
-                        : !data.stationId
-                          ? '先选择场站'
-                          : '不选则查询该类型全部点位'
-                    }
-                    disabled={!data.stationId || data.pointType === undefined}
+                    placeholder={data.pointType === undefined ? '先选择点位类型' : '不选则查询该类型全部点位'}
+                    disabled={data.pointType === undefined}
+                    style={{ width: '100%' }}
+                  />
+                </FilterField>
+              </Col>
+              <Col {...FILTER_COL_WIDE}>
+                <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
+                  <BindingHashSelect
+                    value={data.bindingHashes}
+                    onChange={(list) => patchFilter(tabId, { bindingHashes: list })}
                     style={{ width: '100%' }}
                   />
                 </FilterField>
@@ -613,7 +637,6 @@ export function LivePage(props: Props) {
                           patchFilter(tabId, {
                             onlyUnboundDevice: checked,
                             deviceIds: checked ? [] : data.deviceIds,
-                            pointIds: [],
                           })
                         }}
                       >
@@ -624,18 +647,16 @@ export function LivePage(props: Props) {
                 >
                   <DeviceSelect
                     settings={props.settings}
-                    stationId={data.stationId}
-                    linkIds={data.linkIds}
+                    allowAll
                     value={data.onlyUnboundDevice ? [] : data.deviceIds}
                     onChange={(val) => patchFilter(tabId, {
                       deviceIds: Array.isArray(val) ? val : val ? [val] : [],
-                      pointIds: [],
                     })}
                     mode="multiple"
                     placeholder="选择设备（可多选）"
                     style={{ width: '100%' }}
                     allowClear
-                    disabled={data.onlyUnboundDevice || !data.stationId}
+                    disabled={data.onlyUnboundDevice}
                   />
                 </FilterField>
               </Col>
@@ -784,7 +805,7 @@ export function LivePage(props: Props) {
 
             {getLatestTagMismatches(selected).length > 0 && (
               <div className="snapshot-mismatch-panel">
-                <div className="snapshot-mismatch-panel-title">时序库 tag 与关系库映射不一致</div>
+                <div className="snapshot-mismatch-panel-title">时序库 tag / 点位地址与关系库映射不一致</div>
                 {getLatestTagMismatches(selected).map((mismatch) => (
                   <div key={mismatch.label} className="snapshot-mismatch-tooltip-row">
                     <span>{mismatch.label}</span>
@@ -793,7 +814,7 @@ export function LivePage(props: Props) {
                   </div>
                 ))}
                 <div className="snapshot-mismatch-panel-hint">
-                  可在点位管理 / 设备管理中勾选该点位执行「批量同步标签」，刷新时序库 tag。
+                  时序库标签在子表创建时写入并保持不变；如不一致请检查点位映射历史与数据写入归属。
                 </div>
               </div>
             )}

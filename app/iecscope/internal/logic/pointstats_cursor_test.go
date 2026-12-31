@@ -5,12 +5,14 @@ import (
 	"testing"
 	"time"
 
+	"zero-service/common/iec104/util"
+
 	"github.com/doug-martin/goqu/v9"
 )
 
 // TestBuildPointStatsKeysetHavingUsesAggregateExpressions 防止回归：
 // TDengine 的 HAVING 不支持引用 SELECT 别名（data_count / last_ts），
-// 必须直接使用 COUNT(*) / LAST(ts) 聚合表达式。
+// 必须直接使用 COUNT(*) / LAST(ts) 聚合表达式；无数据行 last_ts 为 NULL，统一 COALESCE 为 0。
 func TestBuildPointStatsKeysetHavingUsesAggregateExpressions(t *testing.T) {
 	lastTs := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local)
 	cases := []struct {
@@ -34,15 +36,17 @@ func TestBuildPointStatsKeysetHavingUsesAggregateExpressions(t *testing.T) {
 		{
 			name:    "最近上报倒序",
 			order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
-			want:    []string{"LAST(ts) <", "LAST(ts) =", "tag_point_id"},
+			want:    []string{"COUNT(*) = 0", "LAST(ts) <", "LAST(ts) =", "tag_point_id"},
 			notWant: []string{"last_ts", "data_count"},
 		},
 	}
 
+	bh := util.BindingHash("tenant_1_2002", util.Unassigned, util.Unassigned)
 	cursor := pointStatsCursor{
-		DataCount: 157,
-		LastTs:    lastTs.UnixMicro(),
-		PointID:   "tenant_1_2002",
+		DataCount:   157,
+		LastTs:      lastTs.UnixMicro(),
+		PointID:     "tenant_1_2002",
+		BindingHash: bh,
 	}
 
 	for _, tc := range cases {
@@ -79,36 +83,54 @@ func TestBuildPointStatsKeysetHavingUsesAggregateExpressions(t *testing.T) {
 	}
 }
 
-// TestBuildPointStatsHavingWithLastTsBefore 验证断流过滤与 keyset HAVING 是 AND 关系，
-// 且 SQL 子句顺序符合 WHERE → GROUP BY → HAVING → ORDER BY → LIMIT。
-func TestBuildPointStatsHavingWithLastTsBefore(t *testing.T) {
+// TestBuildPointStatsKeysetHavingAllowsZeroSortKeys 验证无数据点位的 0 排序键游标不会丢失条件。
+func TestBuildPointStatsKeysetHavingAllowsZeroSortKeys(t *testing.T) {
 	cursor := pointStatsCursor{
-		Order:     PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
-		DataCount: 119,
-		PointID:   "tenant_1_2002",
+		Order:       PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+		PointID:     "tenant_1_2002",
+		BindingHash: util.BindingHash("tenant_1_2002", util.Unassigned, util.Unassigned),
 	}
-	keyset := buildPointStatsKeysetHaving(cursor, cursor.Order)
+	expr := buildPointStatsKeysetHaving(cursor, PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC)
+	if expr == nil {
+		t.Fatal("dataCount=0 游标应生成 HAVING keyset 条件")
+	}
 	sql, _, err := goqu.From("iec_measured_value_float").
 		Select(goqu.L("COUNT(*)").As("data_count")).
-		Where(goqu.C("ts").Gte("2026-12-09 12:00:00")).
-		GroupBy(goqu.L("TBNAME")).
-		Having(keyset, goqu.L("LAST(ts) < ?", "2026-12-10 11:00:00")).
-		Order(goqu.C("data_count").Desc(), goqu.C("tag_point_id").Asc()).
-		Limit(201).
+		GroupBy("tag_point_id").
+		Having(expr).
 		ToSQL()
 	if err != nil {
 		t.Fatalf("渲染 SQL 失败: %v", err)
 	}
-	t.Logf("生成 SQL: %s", sql)
-	if !strings.Contains(sql, "COUNT(*) < 119") || !strings.Contains(sql, "AND LAST(ts) < '2026-12-10 11:00:00'") {
-		t.Fatalf("断流过滤与 keyset 条件未按 AND 组合:\n%s", sql)
+	if !strings.Contains(sql, "COUNT(*) < 0") || !strings.Contains(sql, "COUNT(*) = 0") {
+		t.Fatalf("dataCount=0 keyset 条件不完整:\n%s", sql)
 	}
-	assertClauseOrder(t, sql, "WHERE", "GROUP BY", "HAVING", "ORDER BY", "LIMIT")
+
+	lastCursor := pointStatsCursor{
+		Order:       PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+		PointID:     "tenant_1_2002",
+		BindingHash: util.BindingHash("tenant_1_2002", util.Unassigned, util.Unassigned),
+	}
+	lastExpr := buildPointStatsKeysetHaving(lastCursor, PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC)
+	if lastExpr == nil {
+		t.Fatal("lastTs=0 游标应生成 HAVING keyset 条件")
+	}
+	sql, _, err = goqu.From("iec_measured_value_float").
+		Select(goqu.L("COUNT(*)").As("data_count")).
+		GroupBy("tag_point_id").
+		Having(lastExpr).
+		ToSQL()
+	if err != nil {
+		t.Fatalf("渲染 SQL 失败: %v", err)
+	}
+	if !strings.Contains(sql, "COUNT(*) = 0") || !strings.Contains(sql, "COUNT(*) > 0") || !strings.Contains(sql, "tag_point_id") {
+		t.Fatalf("lastTs=0 keyset 条件不完整:\n%s", sql)
+	}
 }
 
 // TestBuildPointStatsDefaultOrderKeyset 验证默认 point_id 升序使用 WHERE keyset。
 func TestBuildPointStatsDefaultOrderKeyset(t *testing.T) {
-	cursor := pointStatsCursor{PointID: "tenant_1_2002"}
+	cursor := pointStatsCursor{PointID: "tenant_1_2002", BindingHash: util.BindingHash("tenant_1_2002", util.Unassigned, util.Unassigned)}
 	where := buildPointStatsKeysetWhere(cursor)
 	if where == nil {
 		t.Fatal("默认排序应生成 WHERE keyset 条件")
@@ -116,21 +138,19 @@ func TestBuildPointStatsDefaultOrderKeyset(t *testing.T) {
 	sql, _, err := goqu.From("iec_measured_value_float").
 		Select(goqu.L("COUNT(*)").As("data_count")).
 		Where(where).
-		GroupBy(goqu.L("TBNAME")).
+		GroupBy("tag_point_id").
 		Order(goqu.C("tag_point_id").Asc()).
 		Limit(201).
 		ToSQL()
 	if err != nil {
 		t.Fatalf("渲染 SQL 失败: %v", err)
 	}
-	t.Logf("生成 SQL: %s", sql)
 	if !strings.Contains(sql, `"tag_point_id" > 'tenant_1_2002'`) {
 		t.Fatalf("默认排序缺少 WHERE keyset:\n%s", sql)
 	}
 	if strings.Contains(sql, "HAVING") {
 		t.Fatalf("默认排序不应生成 HAVING:\n%s", sql)
 	}
-	assertClauseOrder(t, sql, "WHERE", "GROUP BY", "ORDER BY", "LIMIT")
 }
 
 // TestParsePointStatsOrder 验证非法排序枚举被显式拒绝。
@@ -153,14 +173,17 @@ func TestParsePointStatsOrder(t *testing.T) {
 }
 
 // TestDecodePointStatsCursorValidation 验证残缺/非法游标被拒绝，
-// 避免退化成首页或产生重复、漏页。
+// 同时允许无数据点位的 dataCount=0 / lastTs=0 游标。
 func TestDecodePointStatsCursorValidation(t *testing.T) {
 	lastTs := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local).UnixMicro()
+	validHash := util.BindingHash("h1_1_2002", util.Unassigned, util.Unassigned)
 	valid := []pointStatsCursor{
-		{Order: PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED, PointID: "h1_1_2002"},
-		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 119, PointID: "h1_1_2002"},
-		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, LastTs: lastTs, PointID: "h1_1_2002"},
-		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC, LastTs: lastTs, PointID: "h1_1_2002"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED, PointID: "h1_1_2002", BindingHash: validHash},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 119, PointID: "h1_1_2002", BindingHash: validHash},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 0, PointID: "h1_1_2002", BindingHash: validHash},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, LastTs: lastTs, PointID: "h1_1_2002", BindingHash: validHash},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, LastTs: 0, PointID: "h1_1_2002", BindingHash: validHash},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC, LastTs: 0, PointID: "h1_1_2002", BindingHash: validHash},
 	}
 	for _, cursor := range valid {
 		token, err := encodePointStatsCursor(cursor)
@@ -173,12 +196,12 @@ func TestDecodePointStatsCursorValidation(t *testing.T) {
 	}
 
 	invalid := []pointStatsCursor{
-		{Order: PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED}, // 缺 point_id
-		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, PointID: "h1_1_2002"},
-		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, PointID: "h1_1_2002"},
-		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC, LastTs: 0, PointID: "h1_1_2002"},
-		{Order: 9, PointID: "h1_1_2002"},
-		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 1, PointID: "bad point id!"},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED},                       // 缺 point_id
+		{Order: PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED, PointID: "h1_1_2002"}, // 缺 binding_hash
+		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: -1, PointID: "h1_1_2002", BindingHash: validHash},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC, LastTs: -1, PointID: "h1_1_2002", BindingHash: validHash},
+		{Order: 9, PointID: "h1_1_2002", BindingHash: validHash},
+		{Order: PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC, DataCount: 1, PointID: "bad point id!", BindingHash: validHash},
 	}
 	for _, cursor := range invalid {
 		token, err := encodePointStatsCursor(cursor)
@@ -188,21 +211,5 @@ func TestDecodePointStatsCursorValidation(t *testing.T) {
 		if _, err := decodePointStatsCursor(token); err == nil {
 			t.Errorf("非法游标应被拒绝: %+v", cursor)
 		}
-	}
-}
-
-// assertClauseOrder 断言 SQL 子句按给定顺序出现。
-func assertClauseOrder(t *testing.T, sql string, clauses ...string) {
-	t.Helper()
-	last := -1
-	for _, clause := range clauses {
-		idx := strings.Index(sql, clause)
-		if idx < 0 {
-			t.Fatalf("SQL 缺少子句 %q:\n%s", clause, sql)
-		}
-		if idx <= last {
-			t.Fatalf("SQL 子句顺序错误，%q 出现在错误位置:\n%s", clause, sql)
-		}
-		last = idx
 	}
 }

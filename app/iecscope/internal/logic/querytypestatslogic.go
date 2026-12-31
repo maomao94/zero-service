@@ -7,7 +7,6 @@ import (
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/common/carbonx"
-	"zero-service/common/tsdbx"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
@@ -72,11 +71,11 @@ func (l *QueryTypeStatsLogic) QueryTypeStats(in *iecscope.QueryTypeStatsReq) (*i
 	if err != nil {
 		return nil, err
 	}
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +181,7 @@ func (l *QueryTypeStatsLogic) collectTypeStatTask(info pointTypeInfo, task typeS
 // countPoints 统计满足范围与活跃窗口的点位数量，since 为零表示不限制时间。
 func (l *QueryTypeStatsLogic) countPoints(info pointTypeInfo, filter scopeFilter, since time.Time) (int64, error) {
 	inner := l.svcCtx.DB.From(info.stable).
-		Select(tsdbx.TBName()).
+		Select(goqu.C("tag_point_id")).
 		Distinct()
 	inner = filter.apply(inner)
 	if !since.IsZero() {

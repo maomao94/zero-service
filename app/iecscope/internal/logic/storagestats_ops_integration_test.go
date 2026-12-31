@@ -161,4 +161,40 @@ func TestIntegrationStorageOps(t *testing.T) {
 		}
 	}
 	t.Logf("apps page2 items=%d", len(next.GetItems()))
+
+	tsmas, err := NewListTsmasLogic(ctx, svcCtx).ListTsmas(&iecscope.ListTsmasReq{})
+	if err != nil {
+		t.Fatalf("ListTsmas: %v", err)
+	}
+	if int(tsmas.GetTotal()) != len(tsmas.GetItems()) || tsmas.GetSampledAt() == "" {
+		t.Fatalf("tsma list meta invalid: total=%d items=%d", tsmas.GetTotal(), len(tsmas.GetItems()))
+	}
+	t.Logf("tsmas total=%d", tsmas.GetTotal())
+
+	streams, err := NewListStreamsLogic(ctx, svcCtx).ListStreams(&iecscope.ListStreamsReq{})
+	if err != nil {
+		t.Fatalf("ListStreams: %v", err)
+	}
+	if int(streams.GetTotal()) != len(streams.GetItems()) || streams.GetSampledAt() == "" {
+		t.Fatalf("stream list meta invalid: total=%d items=%d", streams.GetTotal(), len(streams.GetItems()))
+	}
+	t.Logf("streams total=%d", streams.GetTotal())
+
+	// 分页验证：存在多条流时，page_size=1 的第二页应返回不同条目且 total 保持不变。
+	if streams.GetTotal() > 1 {
+		first, err := NewListStreamsLogic(ctx, svcCtx).ListStreams(&iecscope.ListStreamsReq{PageNum: 1, PageSize: 1})
+		if err != nil {
+			t.Fatalf("ListStreams(page 1): %v", err)
+		}
+		second, err := NewListStreamsLogic(ctx, svcCtx).ListStreams(&iecscope.ListStreamsReq{PageNum: 2, PageSize: 1})
+		if err != nil {
+			t.Fatalf("ListStreams(page 2): %v", err)
+		}
+		if len(first.GetItems()) != 1 || len(second.GetItems()) != 1 ||
+			first.GetItems()[0].GetStreamName() == second.GetItems()[0].GetStreamName() ||
+			first.GetTotal() != streams.GetTotal() || second.GetTotal() != streams.GetTotal() {
+			t.Fatalf("ListStreams pagination mismatch: total=%d first=%v second=%v",
+				streams.GetTotal(), first.GetItems(), second.GetItems())
+		}
+	}
 }

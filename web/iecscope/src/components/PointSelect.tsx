@@ -6,8 +6,10 @@ import { displayUnassigned } from '../lib/format'
 import type { PointMappingItem, PointType } from '../types'
 import { pointTypeColor, pointTypeLabel } from '../types'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
-import { DetailPopover } from './DetailPopover'
+import { CopyableDetailValue, DetailCard, useDetailCard } from './DetailCard'
+import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
+import { BindingHashValue } from './PointIdentity'
 
 type MatchMode = 'fuzzy' | 'exact'
 
@@ -21,6 +23,8 @@ function looksLikePointID(value: string): boolean {
 interface PointSelectProps {
   settings: Settings
   stationId?: string
+  /** 允许场站为空时加载全部点位（筛选条件相互独立场景使用）。 */
+  allowAll?: boolean
   /** 链路技术标识多选：只返回属于这些链路的点位。 */
   linkIds?: string[]
   deviceIds?: string[]
@@ -39,6 +43,7 @@ interface PointSelectProps {
 
 export function PointSelect(props: PointSelectProps) {
   const { businessTypeLabel } = useBusinessTypes(props.settings)
+  const detailCard = useDetailCard()
   const [points, setPoints] = useState<PointMappingItem[]>([])
   const [loading, setLoading] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
@@ -49,9 +54,11 @@ export function PointSelect(props: PointSelectProps) {
   const requestSeq = useRef(0)
   const loadingRef = useRef(false)
 
+  const allowAll = props.allowAll === true
+
   async function loadPoints(station: string, keyword: string = '', token: string = '', append: boolean = false, mode: MatchMode = matchMode) {
     const seq = ++requestSeq.current
-    if (!station) {
+    if (!station && !allowAll) {
       loadingRef.current = false
       setPoints([])
       setHasMore(false)
@@ -77,7 +84,7 @@ export function PointSelect(props: PointSelectProps) {
         props.settings,
         'iecscope.listPointsByCursor',
         {
-          stationId: station,
+          stationId: station || undefined,
           linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           deviceIds: props.deviceIds && props.deviceIds.length > 0 ? props.deviceIds : undefined,
           businessType: props.businessType || undefined,
@@ -108,23 +115,23 @@ export function PointSelect(props: PointSelectProps) {
 
   function handleSearch(value: string) {
     setSearchInput(value)
-    if (props.stationId) {
-      void loadPoints(props.stationId, value, '', false)
+    if (props.stationId || allowAll) {
+      void loadPoints(props.stationId || '', value, '', false)
     }
   }
 
   function switchMatchMode(mode: MatchMode) {
     setMatchMode(mode)
-    if (props.stationId) {
-      void loadPoints(props.stationId, searchInput, '', false, mode)
+    if (props.stationId || allowAll) {
+      void loadPoints(props.stationId || '', searchInput, '', false, mode)
     }
   }
 
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.target as HTMLDivElement
     const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && !loadingRef.current && props.stationId) {
-      void loadPoints(props.stationId, searchKeyword, nextPageToken, true, matchMode)
+    if (bottom && hasMore && !loading && !loadingRef.current && (props.stationId || allowAll)) {
+      void loadPoints(props.stationId || '', searchKeyword, nextPageToken, true, matchMode)
     }
   }
 
@@ -133,8 +140,8 @@ export function PointSelect(props: PointSelectProps) {
   const pointTypesKey = (props.pointTypes ?? []).join(',')
   const deviceIdsKey = (props.deviceIds ?? []).join(',')
   useEffect(() => {
-    if (props.stationId) {
-      void loadPoints(props.stationId, '', '', false)
+    if (props.stationId || allowAll) {
+      void loadPoints(props.stationId || '', '', '', false)
     } else {
       requestSeq.current++
       loadingRef.current = false
@@ -145,7 +152,7 @@ export function PointSelect(props: PointSelectProps) {
       setHasMore(false)
       setLoading(false)
     }
-  }, [props.stationId, linkIdsKey, deviceIdsKey, props.businessType, pointTypesKey])
+  }, [props.stationId, linkIdsKey, deviceIdsKey, props.businessType, pointTypesKey, allowAll])
 
   // tags 模式允许手动输入完整点位 ID；搜索关键字不能作为点位值写入，
   // 否则筛选条件里会出现 "2001" 这类非法标签。
@@ -178,7 +185,7 @@ export function PointSelect(props: PointSelectProps) {
         allowClear={props.allowClear !== false}
         showSearch
         loading={loading}
-        disabled={props.disabled || !props.stationId}
+        disabled={props.disabled || (!allowAll && !props.stationId)}
         onSearch={handleSearch}
         onPopupScroll={handleScroll}
         filterOption={false}
@@ -236,32 +243,37 @@ export function PointSelect(props: PointSelectProps) {
             return <div>{String(option.value ?? '')}</div>
           }
           return (
-            <DetailPopover
-              copyText={p.pointId}
-              copyLabel="点位ID"
-              content={
-                <div>
-                  <div><strong>点位ID：</strong>{p.pointId}</div>
-                  <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
-                  <div><strong>所属站点：</strong>{p.stationId}</div>
-                  <div><strong>所属链路：</strong>{p.linkKey}</div>
-                  <div><strong>设备ID：</strong>{displayUnassigned(p.deviceId)}</div>
-                  <div><strong>设备名称：</strong>{displayUnassigned(p.deviceName)}</div>
-                  <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
-                  <div><strong>点位类型：</strong>{p.pointType ? pointTypeLabel(p.pointType) : '-'}</div>
-                </div>
-              }
+            <div
+              onMouseEnter={(event) => {
+                detailCard.show({
+                  rect: event.currentTarget.getBoundingClientRect(),
+                  content: (
+                    <div>
+                      <div><strong>点位ID：</strong><CopyableDetailValue text={p.pointId} label="点位ID" /></div>
+                      {p.bindingHash ? (
+                        <div><strong>绑定指纹：</strong><BindingHashValue value={p.bindingHash} /></div>
+                      ) : null}
+                      <div><strong>点位名称：</strong>{p.pointName || '-'}</div>
+                      <div><strong>所属站点：</strong>{p.stationId}</div>
+                      <div><strong>所属链路：</strong>{p.linkKey}</div>
+                      <div><strong>设备ID：</strong>{displayUnassigned(p.deviceId)}</div>
+                      <div><strong>设备名称：</strong>{displayUnassigned(p.deviceName)}</div>
+                      <div><strong>业务类型：</strong>{businessTypeLabel(p.businessType)}</div>
+                      <div><strong>点位类型：</strong>{p.pointType ? pointTypeLabel(p.pointType) : '-'}</div>
+                    </div>
+                  ),
+                })
+              }}
+              onMouseLeave={detailCard.scheduleHide}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '2px',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
                 <div
                   style={{
                     overflow: 'hidden',
@@ -286,26 +298,42 @@ export function PointSelect(props: PointSelectProps) {
                     {p.pointName}
                   </div>
                 ) : null}
+                {p.bindingHash ? (
+                  <div
+                    style={{
+                      fontFamily: 'var(--mono)',
+                      fontSize: 11,
+                      lineHeight: '16px',
+                      color: 'var(--text-3)',
+                      whiteSpace: 'normal',
+                      wordBreak: 'break-all',
+                    }}
+                  >
+                    绑定指纹：{p.bindingHash}
+                  </div>
+                ) : null}
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {p.stationId ? (
+                    <Tag color={OPTION_TAG_COLORS.station} style={OPTION_TAG_STYLE}>
+                      {p.stationId}
+                    </Tag>
+                  ) : null}
                   {p.linkKey ? (
-                    <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    <Tag color={OPTION_TAG_COLORS.link} style={OPTION_TAG_STYLE}>
                       {p.linkKey}
                     </Tag>
                   ) : null}
                   {p.pointType ? (
-                    <Tag
-                      color={pointTypeColor(p.pointType)}
-                      style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}
-                    >
+                    <Tag color={pointTypeColor(p.pointType)} style={OPTION_TAG_STYLE}>
                       {pointTypeLabel(p.pointType)}
                     </Tag>
                   ) : null}
                 </div>
               </div>
-            </DetailPopover>
           )
         }}
       />
+      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
     </>
   )
 }

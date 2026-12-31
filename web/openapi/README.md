@@ -4,6 +4,8 @@
 
 ## 功能
 
+调试 IEC 104 设备、点位台账的新增或更新接口时，须将示例中的 `deptCode` 替换为目标机构编码。更新已有记录时也要传入该字段。
+
 - **连接设置**：Base URL 支持当前站点同源、本地直连和自定义环境；实时验证 `/v1/health`。
 - **网关状态**：顶栏实时显示网关可达性与耗时，点击可重新检测。
 - **接口测试**：按服务选择接口，展开能力分组，或直接跨服务搜索。选中接口后可查看请求与响应契约、编辑 JSON，并用 Ctrl/⌘ + Enter 执行请求。修改类接口与内部运维方法保留二次确认；内部运维方法额外展示「内部」标记与风险横幅。
@@ -12,7 +14,7 @@
 - **应用管理**：JWT 鉴权，创建应用、启停、重置密钥、分页查询；secret 仅在创建/重置后展示一次，开启签名的应用在服务端 `SignKeyRevealEnabled=true` 时可审计查看当前 signKey。
 - **错误码速查**：BC=30 开放平台与常用 extproto 错误码、语义 HTTP 映射、处理建议和基础设施折叠规则。
 
-目录收录 140 个接口，包括 Podman 15 个、Modbus 23 个、GIS 24 个、IECScope 47 个和 IECCaller 31 个。统一通过 `POST /v1/gateway` 执行。实际可调用的方法由当前环境配置决定。
+目录收录 141 个接口，包括 Podman 15 个、Modbus 23 个、GIS 24 个、IECScope 48 个和 IECCaller 31 个。统一通过 `POST /v1/gateway` 执行。实际可调用的方法由当前环境配置决定。
 
 - Modbus 支持 15 个 I/O 方法、3 个寄存器换算方法和 5 个链路配置管理方法。
 - GIS 的 24 个方法通过 `GisConf` 接入 GIS 服务。
@@ -105,7 +107,7 @@ web/openapi/
     │   ├── http.ts         # Basic/Bearer 请求、信封解析、健康检查
     │   ├── methods.ts      # Podman / Modbus method 清单与示例（需与后端同步）
     │   ├── gisMethods.ts   # GIS 24 个方法
-    │   ├── iecscopeMethods.ts  # IECScope 47 个方法
+    │   ├── iecscopeMethods.ts  # IECScope 48 个方法
     │   ├── ieccallerMethods.ts # IECCaller 31 个方法
     │   ├── errors.ts       # 错误码表
     │   ├── storage.ts      # localStorage 设置与历史

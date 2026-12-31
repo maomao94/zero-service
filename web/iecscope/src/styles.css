@@ -1842,6 +1842,118 @@ code, .mono {
   color: var(--accent);
 }
 
+/* 点位身份：点位 ID 与绑定指纹紧邻展示，窄列自动换行，指纹悬浮/点击可复制完整值 */
+.point-identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.point-identity-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.binding-hash-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-hover);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 16px;
+  cursor: copy;
+  user-select: none;
+}
+
+.binding-hash-chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.binding-hash-chip-icon {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--text-3);
+  opacity: 0.55;
+  transition: opacity 0.2s, color 0.2s;
+}
+
+.binding-hash-chip--current {
+  border-color: rgba(22, 119, 255, 0.28);
+  background: rgba(22, 119, 255, 0.07);
+  color: var(--accent-strong);
+}
+
+.binding-hash-chip--history {
+  border-color: rgba(212, 136, 6, 0.35);
+  background: rgba(250, 173, 20, 0.12);
+  color: #ad6800;
+}
+
+.binding-hash-pair {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.binding-hash-pair-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.binding-hash-pair-label {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.binding-hash-pair-label--current {
+  background: rgba(22, 119, 255, 0.1);
+  color: var(--accent-strong);
+}
+
+.binding-hash-pair-label--history {
+  background: rgba(250, 173, 20, 0.2);
+  color: #ad6800;
+}
+
+.binding-hash-chip:hover,
+.binding-hash-chip:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.binding-hash-chip:hover .binding-hash-chip-icon,
+.binding-hash-chip:focus-visible .binding-hash-chip-icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
 /* 固定列与滚动区分隔线，横向滚动时也能看清固定区域边界 */
 .fixed-left-table .ant-table-cell-fix-start-shadow {
   border-right: 1px solid var(--border);
@@ -2622,6 +2734,16 @@ html body .ant-table-wrapper .ant-table-cell {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.time-range-preset-select {
+  width: 150px;
+}
+
+@media (max-width: 575px) {
+  .time-range-preset-select {
+    width: 100%;
+  }
 }
 
 .time-range-preview {

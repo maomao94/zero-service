@@ -3,12 +3,15 @@ import { useState, useEffect, useRef } from 'react'
 import { invoke } from '../lib/api'
 import type { Settings } from '../lib/api'
 import type { DeviceItem } from '../types'
-import { DetailPopover } from './DetailPopover'
+import { CopyableDetailValue, DetailCard, useDetailCard } from './DetailCard'
+import { OPTION_TAG_COLORS, OPTION_TAG_STYLE } from './optionTagStyles'
 import { TagOverflowPopover } from './TagOverflowPopover'
 
 interface DeviceSelectProps {
   settings: Settings
   stationId?: string
+  /** 允许场站为空时加载全部设备（筛选条件相互独立场景使用）。 */
+  allowAll?: boolean
   linkIds?: string[]
   value?: string | string[]
   onChange?: (value: string | string[]) => void
@@ -20,6 +23,7 @@ interface DeviceSelectProps {
 }
 
 export function DeviceSelect(props: DeviceSelectProps) {
+  const detailCard = useDetailCard()
   const [devices, setDevices] = useState<DeviceItem[]>([])
   const [selectedDevices, setSelectedDevices] = useState<DeviceItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -29,9 +33,11 @@ export function DeviceSelect(props: DeviceSelectProps) {
   const requestSeq = useRef(0)
   const loadingRef = useRef(false)
 
+  const allowAll = props.allowAll === true
+
   async function loadDevices(station: string, keyword: string = '', token: string = '', append: boolean = false) {
     const seq = ++requestSeq.current
-    if (!station) {
+    if (!station && !allowAll) {
       loadingRef.current = false
       setDevices([])
       setHasMore(false)
@@ -46,7 +52,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
         props.settings,
         'iecscope.listDevicesByCursor',
         {
-          stationId: station,
+          stationId: station || undefined,
           linkIds: props.linkIds && props.linkIds.length > 0 ? props.linkIds : undefined,
           keyword: keyword || undefined,
           pageSize: 50,
@@ -72,23 +78,23 @@ export function DeviceSelect(props: DeviceSelectProps) {
   }
 
   function handleSearch(value: string) {
-    if (props.stationId) {
-      void loadDevices(props.stationId, value, '', false)
+    if (props.stationId || allowAll) {
+      void loadDevices(props.stationId || '', value, '', false)
     }
   }
 
   function handleScroll(e: React.UIEvent<HTMLDivElement>) {
     const target = e.target as HTMLDivElement
     const bottom = target.scrollHeight - target.scrollTop <= target.clientHeight + 10
-    if (bottom && hasMore && !loading && !loadingRef.current && props.stationId) {
-      void loadDevices(props.stationId, searchKeyword, nextPageToken, true)
+    if (bottom && hasMore && !loading && !loadingRef.current && (props.stationId || allowAll)) {
+      void loadDevices(props.stationId || '', searchKeyword, nextPageToken, true)
     }
   }
 
   const linkIdsKey = (props.linkIds ?? []).join(',')
   useEffect(() => {
-    if (props.stationId) {
-      void loadDevices(props.stationId, '', '', false)
+    if (props.stationId || allowAll) {
+      void loadDevices(props.stationId || '', '', '', false)
     } else {
       requestSeq.current++
       loadingRef.current = false
@@ -98,7 +104,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
       setHasMore(false)
       setLoading(false)
     }
-  }, [props.stationId, linkIdsKey])
+  }, [props.stationId, linkIdsKey, allowAll])
 
   const selectedValues = Array.isArray(props.value) ? props.value : props.value ? [props.value] : []
   const selectedKey = JSON.stringify(selectedValues.map(String))
@@ -106,7 +112,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
   // 编辑回显或筛选回显时，已选设备可能不在当前分页/搜索结果中，按 deviceIds 单独补查，避免下拉只显示裸设备ID。
   useEffect(() => {
     const ids = JSON.parse(selectedKey) as string[]
-    if (!props.stationId || ids.length === 0) {
+    if ((!props.stationId && !allowAll) || ids.length === 0) {
       setSelectedDevices([])
       return
     }
@@ -117,7 +123,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
     }
     let cancelled = false
     void invoke<{ items?: DeviceItem[] }>(props.settings, 'iecscope.listDevicesByCursor', {
-      stationId: props.stationId,
+      stationId: props.stationId || undefined,
       deviceIds: missing.slice(0, 100),
       pageSize: Math.min(Math.max(missing.length, 1), 200),
     })
@@ -130,7 +136,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
     return () => {
       cancelled = true
     }
-  }, [props.stationId, selectedKey, devices])
+  }, [props.stationId, selectedKey, devices, allowAll])
 
   const optionDevices = [...devices]
   const seenDeviceIds = new Set(devices.map((d) => d.deviceId))
@@ -158,7 +164,7 @@ export function DeviceSelect(props: DeviceSelectProps) {
         allowClear={props.allowClear !== false}
         showSearch
         loading={loading}
-        disabled={props.disabled || !props.stationId}
+        disabled={props.disabled || (!allowAll && !props.stationId)}
         onSearch={handleSearch}
         onPopupScroll={handleScroll}
         filterOption={false}
@@ -181,20 +187,24 @@ export function DeviceSelect(props: DeviceSelectProps) {
           if (!d) return <div>{String(option.value ?? '')}</div>
           const hasName = Boolean(d.deviceName?.trim())
           return (
-            <DetailPopover
-              copyText={d.deviceId}
-              copyLabel="设备ID"
-              content={
-                <div>
-                  <div><strong>设备ID：</strong>{d.deviceId}</div>
-                  <div><strong>设备名称：</strong>{hasName ? d.deviceName : '-'}</div>
-                  <div><strong>设备类型：</strong>{d.deviceType || '-'}</div>
-                  <div><strong>所属站点：</strong>{d.stationId}</div>
-                  <div><strong>关联点位：</strong>{d.pointCount}个</div>
-                </div>
-              }
+            <div
+              onMouseEnter={(event) => {
+                detailCard.show({
+                  rect: event.currentTarget.getBoundingClientRect(),
+                  content: (
+                    <div>
+                      <div><strong>设备ID：</strong><CopyableDetailValue text={d.deviceId} label="设备ID" /></div>
+                      <div><strong>设备名称：</strong>{hasName ? d.deviceName : '-'}</div>
+                      <div><strong>设备类型：</strong>{d.deviceType || '-'}</div>
+                      <div><strong>所属站点：</strong>{d.stationId}</div>
+                      <div><strong>关联点位：</strong>{d.pointCount}个</div>
+                    </div>
+                  ),
+                })
+              }}
+              onMouseLeave={detailCard.scheduleHide}
+              style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <div
                   style={{
                     overflow: 'hidden',
@@ -207,20 +217,25 @@ export function DeviceSelect(props: DeviceSelectProps) {
                 </div>
                 <div style={{ fontSize: 12, lineHeight: '18px', color: 'var(--text-2)' }}>{d.deviceId}</div>
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                  {d.stationId ? (
+                    <Tag color={OPTION_TAG_COLORS.station} style={OPTION_TAG_STYLE}>
+                      {d.stationId}
+                    </Tag>
+                  ) : null}
                   {d.deviceType && (
-                    <Tag color="blue" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                    <Tag color={OPTION_TAG_COLORS.deviceType} style={OPTION_TAG_STYLE}>
                       {d.deviceType}
                     </Tag>
                   )}
-                  <Tag color="green" style={{ margin: 0, fontSize: '11px', lineHeight: '18px' }}>
+                  <Tag color={OPTION_TAG_COLORS.count} style={OPTION_TAG_STYLE}>
                     {d.pointCount}个点位
                   </Tag>
                 </div>
-              </div>
-            </DetailPopover>
+            </div>
           )
         }}
       />
+      <DetailCard state={detailCard.state} onMouseEnter={detailCard.cancelHide} onMouseLeave={detailCard.scheduleHide} />
     </>
   )
 }

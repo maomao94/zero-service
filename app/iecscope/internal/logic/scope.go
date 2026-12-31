@@ -44,6 +44,8 @@ const (
 	maxRecordsPageSize     = 1000
 	// maxRecordsPointIDs 原始记录单次查询允许指定的点位上限。
 	maxRecordsPointIDs = 200
+	// maxBindingHashes 单次查询允许指定的绑定指纹上限（Scope 与 QueryRecords 共用）。
+	maxBindingHashes = 100
 	// maxRecordCOTValues / maxCOTValue 原始记录传送原因过滤上限与合法取值范围（0~47）。
 	maxRecordCOTValues = 64
 	maxCOTValue        = 47
@@ -52,26 +54,8 @@ const (
 	maxEnergyPageSize     = 2000
 	// defaultActiveWindow 活跃点位默认判定窗口。
 	defaultActiveWindow = 5 * time.Minute
-	// maxEnergyWindows 统计接口允许的最大窗口数，防止大范围细粒度请求
-	// 让 TDengine 一次算出海量窗口并把结果整体拉回内存。
-	maxEnergyWindows = 2000
-	// maxCountRangeDays 计数统计月/年粒度允许的最大查询天数（约覆盖 10 年）。
-	// SQL 已使用自然月/年窗口，不再按天展开；这里只限制查询跨度，
-	// 窗口数本身由真实日历窗口计算。
-	maxCountRangeDays = 3660
-	// maxEnergySamples group_by=POINT 时窗口数 × 点位数的上限。
-	maxEnergySamples = 20000
-
-	// maxEnergyOffset 能效统计类接口允许的最大页偏移量，与样本总量上限对齐。
-	maxEnergyOffset = maxEnergySamples
-	// maxConsumptionPoints 累计量统计非 POINT 分组允许的最大点位数。
-	// 累计量无法下推 GROUP BY，所有点位的 点×窗口 行都要拉回 Go 聚合；
-	// 500 点 × 2000 窗口 = 100 万行是可接受上限。
-	maxConsumptionPoints = 500
 	// minDownsampleInterval 曲线降采样允许的最小窗口宽度。
 	minDownsampleInterval = time.Second
-	// maxDownsampleWindows 曲线降采样允许的最大窗口数。
-	maxDownsampleWindows = 10000
 )
 
 // pointTypeInfo 一种点位类型与底层稳定表的映射。
@@ -180,6 +164,8 @@ type scopeFilter struct {
 	deviceIDs []string
 	// businessTypes 业务类型编码多选。
 	businessTypes []string
+	// bindingHashes 绑定指纹多选过滤，精确匹配 tag_binding_hash。
+	bindingHashes []string
 }
 
 // parseScope 校验并解析业务过滤范围。
@@ -274,17 +260,52 @@ func parseScope(scope *iecscope.Scope) (scopeFilter, error) {
 		filter.businessTypes = append(filter.businessTypes, businessType)
 	}
 
+	bindingHashes, err := normalizeBindingHashes(scope.GetBindingHashes())
+	if err != nil {
+		return filter, err
+	}
+	filter.bindingHashes = bindingHashes
+
 	return filter, nil
 }
 
-// rejectPointIDs 拒绝聚合级接口携带 point_ids。
-// 聚合接口在 Go 侧按分组汇总，允许点位子集会破坏「分组维度由 scope 决定」的语义；
-// 点位粒度统计应使用对应的点位级接口。
-func rejectPointIDs(filter scopeFilter, pointLevelAPI string) error {
-	if len(filter.pointIDs) > 0 {
-		return paramInvalid("该接口不支持 scope.point_ids，点位粒度统计请使用 %s", pointLevelAPI)
+// normalizeBindingHashes 校验并去重绑定指纹过滤集合。
+func normalizeBindingHashes(bindingHashes []string) ([]string, error) {
+	if len(bindingHashes) == 0 {
+		return nil, nil
 	}
-	return nil
+	if len(bindingHashes) > maxBindingHashes {
+		return nil, paramRange("bindingHashes 最多 %d 个", maxBindingHashes)
+	}
+	seen := make(map[string]struct{}, len(bindingHashes))
+	out := make([]string, 0, len(bindingHashes))
+	for _, hash := range bindingHashes {
+		hash = strings.TrimSpace(hash)
+		if hash == "" {
+			continue
+		}
+		if !util.ValidBindingHash(hash) {
+			return nil, paramInvalid("bindingHashes 含非法绑定指纹: %s", hash)
+		}
+		if _, ok := seen[hash]; ok {
+			continue
+		}
+		seen[hash] = struct{}{}
+		out = append(out, hash)
+	}
+	return out, nil
+}
+
+// isAnalogPointType 判断是否为模拟量点位类型（对应原始超表上建有完整 TSMA 的三类）。
+func isAnalogPointType(pointType PointType) bool {
+	switch pointType {
+	case PointType_POINT_TYPE_MEASURED_SCALED,
+		PointType_POINT_TYPE_MEASURED_NORMAL,
+		PointType_POINT_TYPE_MEASURED_FLOAT:
+		return true
+	default:
+		return false
+	}
 }
 
 // parsePointType 解析点位类型，数据类查询一次只允许一种业务模型。
@@ -318,6 +339,14 @@ func typesFromList(list []PointType) ([]pointTypeInfo, error) {
 	return types, nil
 }
 
+// hasRangeFilter 判断除 point_ids 外是否指定了范围过滤条件。
+func (f scopeFilter) hasRangeFilter() bool {
+	if f.stationID != "" {
+		return true
+	}
+	return len(f.linkIDs) > 0 || len(f.deviceIDs) > 0 || len(f.businessTypes) > 0 || len(f.bindingHashes) > 0
+}
+
 // apply 把过滤条件追加到 goqu 数据集。
 func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 	if f.stationID != "" {
@@ -335,10 +364,15 @@ func (f scopeFilter) apply(ds *goqu.SelectDataset) *goqu.SelectDataset {
 	if len(f.businessTypes) > 0 {
 		ds = ds.Where(goqu.C("tag_business_type").In(f.businessTypes))
 	}
+	if len(f.bindingHashes) > 0 {
+		ds = ds.Where(goqu.C("tag_binding_hash").In(f.bindingHashes))
+	}
 	return ds
 }
 
 // applyTimeRange 把时间范围追加到 goqu 数据集，零值表示不限。
+// 这里按传入时间精确比较（含微秒），用于已解析的请求边界与分页游标边界；
+// 请求 endTime 的整秒闭区间语义由 parseEndTimeParam 统一归一化。
 func applyTimeRange(ds *goqu.SelectDataset, start, end time.Time) *goqu.SelectDataset {
 	if !start.IsZero() {
 		ds = ds.Where(goqu.C("ts").Gte(formatMicroTime(start)))
@@ -366,6 +400,29 @@ func parseTimeParam(name, value string) (time.Time, error) {
 		return time.Time{}, paramInvalid("%s 格式应为 yyyy-MM-dd HH:mm:ss", name)
 	}
 	return parsed, nil
+}
+
+// parseStartTimeParam 解析请求起点时间，按整秒下界从该秒 .000000 起（含）。
+// 与 parseEndTimeParam 配对使用，明确区分起点/终点语义；空字符串仍返回零值表示不限。
+func parseStartTimeParam(name, value string) (time.Time, error) {
+	parsed, err := parseTimeParam(name, value)
+	if err != nil || parsed.IsZero() {
+		return parsed, err
+	}
+	return parsed.Truncate(time.Second), nil
+}
+
+// parseEndTimeParam 解析请求终点时间，保留“按整秒闭区间包含”的语义。
+//
+// 请求时间只有秒精度（yyyy-MM-dd HH:mm:ss），而时序库记录为微秒精度；
+// endTime=23:59:59 必须包含该秒内 23:59:59.000001~23:59:59.999999 的记录，
+// 因此这里把终点扩展到该秒最后一微秒。空字符串仍返回零值表示不限。
+func parseEndTimeParam(name, value string) (time.Time, error) {
+	parsed, err := parseTimeParam(name, value)
+	if err != nil || parsed.IsZero() {
+		return parsed, err
+	}
+	return parsed.Add(time.Second - time.Microsecond), nil
 }
 
 // parseDurationParam 解析请求时长参数，空字符串使用默认值。
@@ -469,13 +526,13 @@ func decodeTimeToken(token string) (int64, error) {
 type recordCursor struct {
 	// Ts 上一页最后一条记录的时间，Unix 微秒。
 	Ts int64 `json:"ts"`
-	// PointID 上一页最后一条记录的点位 ID。
-	PointID string `json:"pid"`
+	// BindingHash 上一页最后一条记录的绑定指纹，指纹本身包含 point_id，可唯一定位版本子表。
+	BindingHash string `json:"bh"`
 }
 
 // encodeRecordCursor 编码原始记录游标。
-func encodeRecordCursor(ts int64, pointID string) (string, error) {
-	raw, err := json.Marshal(recordCursor{Ts: ts, PointID: pointID})
+func encodeRecordCursor(ts int64, bindingHash string) (string, error) {
+	raw, err := json.Marshal(recordCursor{Ts: ts, BindingHash: bindingHash})
 	if err != nil {
 		return "", fmt.Errorf("encode record cursor: %w", err)
 	}
@@ -495,7 +552,7 @@ func decodeRecordCursor(token string) (recordCursor, error) {
 	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
 		return recordCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
-	if cursor.Ts <= 0 || !util.ValidPointID(cursor.PointID) {
+	if cursor.Ts <= 0 || !util.ValidBindingHash(cursor.BindingHash) {
 		return recordCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	return cursor, nil
@@ -506,7 +563,7 @@ func decodeRecordCursor(token string) (recordCursor, error) {
 // 游标是 (排序键, point_id) 的复合键，不是单一 data_count / last_ts：
 //   - data_count、last_ts 都可能大量重复（同一窗口内可能有数千个点位
 //     data_count 相同），单字段不具备唯一性；
-//   - point_id 在结果集中唯一（GROUP BY TBNAME，一个点位一行），
+//   - point_id 在结果集中唯一（GROUP BY tag_point_id，一个点位一行），
 //     与排序键组成严格有序且唯一的元组，保证翻页不重复、不遗漏。
 //
 // 因此四种排序分别使用：
@@ -515,10 +572,11 @@ func decodeRecordCursor(token string) (recordCursor, error) {
 //   - last_ts ASC         → 游标 = (last_ts, point_id)
 //   - last_ts DESC        → 游标 = (last_ts, point_id)
 type pointStatsCursor struct {
-	Order     PointStatsOrder `json:"order"`
-	DataCount int64           `json:"dc,omitempty"`
-	LastTs    int64           `json:"lt,omitempty"` // Unix 微秒
-	PointID   string          `json:"pid"`
+	Order       PointStatsOrder `json:"order"`
+	DataCount   int64           `json:"dc,omitempty"`
+	LastTs      int64           `json:"lt,omitempty"` // Unix 微秒
+	PointID     string          `json:"pid"`
+	BindingHash string          `json:"bh"`
 }
 
 // encodePointStatsCursor 编码点位统计游标。
@@ -543,25 +601,26 @@ func decodePointStatsCursor(token string) (pointStatsCursor, error) {
 	if err := json.Unmarshal([]byte(raw), &cursor); err != nil {
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
-	// 非空游标必须携带 point_id：它是复合游标的唯一兜底键。
-	if cursor.PointID == "" {
+	// 非空游标必须携带 point_id 与 binding_hash：二者组成指纹版本唯一键。
+	if cursor.PointID == "" || cursor.BindingHash == "" {
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
-	// 校验 point_id 必须合法
-	if !util.ValidPointID(cursor.PointID) {
+	// 校验 point_id 与 binding_hash 必须合法
+	if !util.ValidPointID(cursor.PointID) || !util.ValidBindingHash(cursor.BindingHash) {
 		return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 	}
 	// 校验游标字段与排序方式匹配，避免构造出的残缺游标导致重复/漏页。
+	// 无数据点位的 dataCount / lastTs 合法取值为 0，不再要求必须大于 0。
 	switch cursor.Order {
 	case PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED:
 		// 默认排序只依赖 point_id。
 	case PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
-		if cursor.DataCount <= 0 {
+		if cursor.DataCount < 0 {
 			return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 		}
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
 		PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
-		if cursor.LastTs <= 0 {
+		if cursor.LastTs < 0 {
 			return pointStatsCursor{}, errx.NewErrorByPbCode(extproto.Code__1_00_PAGINATION_INVALID, "pageToken 不合法")
 		}
 	default:
@@ -575,51 +634,54 @@ func buildPointStatsKeysetWhere(cursor pointStatsCursor) goqu.Expression {
 	if cursor.PointID == "" {
 		return nil // 首页，无游标
 	}
-	// 默认按 point_id 升序：WHERE tag_point_id > cursor
-	return goqu.C("tag_point_id").Gt(cursor.PointID)
+	return goqu.Or(
+		goqu.C("tag_point_id").Gt(cursor.PointID),
+		goqu.And(
+			goqu.C("tag_point_id").Eq(cursor.PointID),
+			goqu.C("tag_binding_hash").Gt(cursor.BindingHash),
+		),
+	)
 }
 
 // buildPointStatsKeysetHaving 构建基于聚合列的 keyset HAVING 条件（用于非默认排序）。
-//
-// 游标是 (排序键, point_id) 的复合键：data_count、last_ts 都可能并列，
-// 单字段不唯一，必须用 point_id 兜底，构成严格有序且唯一的分页键。
-// 由于 data_count 和 last_ts 是 SELECT 别名，TDengine 的 HAVING 不支持引用
-// SELECT 别名（会报 Invalid column name），必须直接写聚合表达式 COUNT(*) / LAST(ts)。
-// tag_point_id 虽然是 tag 列，但在 GROUP BY 后每个分组唯一，可以在 HAVING 中引用。
 func buildPointStatsKeysetHaving(cursor pointStatsCursor, order PointStatsOrder) goqu.Expression {
 	if cursor.PointID == "" {
 		return nil // 首页，无游标
 	}
-
+	pointGreater := goqu.Or(
+		goqu.C("tag_point_id").Gt(cursor.PointID),
+		goqu.And(
+			goqu.C("tag_point_id").Eq(cursor.PointID),
+			goqu.C("tag_binding_hash").Gt(cursor.BindingHash),
+		),
+	)
 	switch order {
 	case PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC:
-		// 按数据量降序：HAVING (COUNT(*) < cursor) OR (COUNT(*) = cursor AND tag_point_id > cursor)
 		return goqu.Or(
 			goqu.L("COUNT(*) < ?", cursor.DataCount),
-			goqu.And(
-				goqu.L("COUNT(*) = ?", cursor.DataCount),
-				goqu.C("tag_point_id").Gt(cursor.PointID),
-			),
+			goqu.And(goqu.L("COUNT(*) = ?", cursor.DataCount), pointGreater),
 		)
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC:
-		// 按最后时间升序：HAVING (LAST(ts) > cursor) OR (LAST(ts) = cursor AND tag_point_id > cursor)
+		if cursor.LastTs == 0 {
+			return goqu.Or(
+				goqu.And(goqu.L("COUNT(*) = 0"), pointGreater),
+				goqu.L("COUNT(*) > 0"),
+			)
+		}
 		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
 			goqu.L("LAST(ts) > ?", lastTs),
-			goqu.And(
-				goqu.L("LAST(ts) = ?", lastTs),
-				goqu.C("tag_point_id").Gt(cursor.PointID),
-			),
+			goqu.And(goqu.L("LAST(ts) = ?", lastTs), pointGreater),
 		)
 	case PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC:
-		// 按最后时间降序：HAVING (LAST(ts) < cursor) OR (LAST(ts) = cursor AND tag_point_id > cursor)
+		if cursor.LastTs == 0 {
+			return goqu.And(goqu.L("COUNT(*) = 0"), pointGreater)
+		}
 		lastTs := formatMicroTime(time.UnixMicro(cursor.LastTs))
 		return goqu.Or(
+			goqu.L("COUNT(*) = 0"),
 			goqu.L("LAST(ts) < ?", lastTs),
-			goqu.And(
-				goqu.L("LAST(ts) = ?", lastTs),
-				goqu.C("tag_point_id").Gt(cursor.PointID),
-			),
+			goqu.And(goqu.L("LAST(ts) = ?", lastTs), pointGreater),
 		)
 	default:
 		return nil
@@ -648,13 +710,17 @@ func aggFuncSQL(fn AggregateFunc) (string, error) {
 	}
 }
 
-// energyIntervalClause 生成能效窗口子句。
-// 24h 使用 Asia/Shanghai 本地零点对齐子句；其他粒度使用标准微秒 INTERVAL。
+// shanghaiOffset 对应 carbonx 默认业务时区 Asia/Shanghai（UTC+8，无夏令时）。
+const shanghaiOffset = 8 * time.Hour
+
+// energyIntervalClause 生成能效与曲线窗口子句。
+// 整天窗口使用自然日 INTERVAL(Nd)，按连接时区（Asia/Shanghai）本地零点对齐；
+// 其他固定时长窗口通过 interval_offset 平移到上海本地零点网格。
 func energyIntervalClause(interval time.Duration) string {
-	if interval == 24*time.Hour {
-		return tsdbx.DayIntervalClause()
+	if interval >= 24*time.Hour && interval%(24*time.Hour) == 0 {
+		return fmt.Sprintf("INTERVAL(%dd)", int64(interval/(24*time.Hour)))
 	}
-	return tsdbx.IntervalClause(interval)
+	return tsdbx.IntervalClauseWithOffset(interval, shanghaiOffset)
 }
 
 // partitionClause 生成 TDengine 数据切分子句 + 窗口子句。
@@ -730,29 +796,17 @@ func parseTimeGranularity(granularity TimeGranularity) (TimeGranularity, error) 
 	}
 }
 
-// validateStatsInterval 校验统计粒度范围。
+// validateStatsInterval 校验统计粒度下限。
 func validateStatsInterval(interval time.Duration) error {
-	if interval < time.Minute || interval > 24*time.Hour {
-		return paramRange("interval 必须在 1m 到 24h 之间")
-	}
-	return nil
-}
-
-// validateStatsWindows 校验统计窗口数量与 POINT 分组的样本总量上限。
-func validateStatsWindows(start, end time.Time, interval time.Duration, group EnergyGroup, pointCount int) error {
-	windows := countWindows(start, end, interval)
-	if windows > maxEnergyWindows {
-		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大 interval", maxEnergyWindows)
-	}
-	if group == EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
-		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大 interval", maxEnergySamples)
+	if interval < time.Minute {
+		return paramRange("interval 不能小于 1m")
 	}
 	return nil
 }
 
 // countWindows 计算时间范围内的窗口数，start/end 必须已解析非零。
 // TDengine 窗口按 epoch 网格对齐，start 落在窗口中间时实际窗口数会比整除多 1，
-// 这里按保守口径 +1，保证上限校验不会低估实际窗口数。
+// 这里按保守口径 +1 计算。
 func countWindows(start, end time.Time, interval time.Duration) int {
 	if interval <= 0 {
 		return 0
@@ -762,30 +816,6 @@ func countWindows(start, end time.Time, interval time.Duration) int {
 		return 0
 	}
 	return int(span/interval) + 1
-}
-
-// validateCountWindows 校验计数统计窗口数量与 POINT 分组样本总量上限。
-func validateCountWindows(start, end time.Time, granularity TimeGranularity, group EnergyGroup, pointCount int) error {
-	if isCalendarGranularity(granularity) && end.After(start) {
-		days := int(end.Sub(start)/(24*time.Hour)) + 1
-		if days > maxCountRangeDays {
-			return paramRange("月/年粒度查询时间范围不能超过 %d 天，请缩小时间范围", maxCountRangeDays)
-		}
-	}
-	windows := countWindowsForGranularity(start, end, granularity)
-	if windows > maxEnergyWindows {
-		return paramRange("统计窗口数不能超过 %d，请缩小时间范围或调大粒度", maxEnergyWindows)
-	}
-	if group == EnergyGroup_ENERGY_GROUP_POINT && windows*pointCount > maxEnergySamples {
-		return paramRange("group_by=POINT 时窗口数 × 点位数不能超过 %d，请缩小范围或调大粒度", maxEnergySamples)
-	}
-	return nil
-}
-
-// isCalendarGranularity 判断是否为按本地日历切分的计数统计粒度。
-func isCalendarGranularity(granularity TimeGranularity) bool {
-	return granularity == TimeGranularity_TIME_GRANULARITY_MONTH ||
-		granularity == TimeGranularity_TIME_GRANULARITY_YEAR
 }
 
 // countWindowsForGranularity 计算时间范围内的实际窗口数。

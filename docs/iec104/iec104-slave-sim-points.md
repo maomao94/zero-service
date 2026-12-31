@@ -94,7 +94,7 @@ SELECT COUNT(*) FROM iec104.iec_packed_single_point_with_scd;   -- 1
 ```sql
 SELECT ts, asdu_type_id, point_type, ioa_value, qds, body_time
 FROM iec104.iec_single_point
-WHERE tag_link_id = 'h1h52i5nxbw9yhfa3tys' AND tag_coa = 1 AND tag_ioa = 100;
+WHERE tag_point_id = 'h1h52i5nxbw9yhfa3tys_1_100';
 ```
 
 位串解析列核对：
@@ -102,9 +102,9 @@ WHERE tag_link_id = 'h1h52i5nxbw9yhfa3tys' AND tag_coa = 1 AND tag_ioa = 100;
 ```sql
 SELECT ts, event, gs, sl1, sl2, sl3, sie, srd, res1, res2, qdp, ei, msec
 FROM iec104.iec_packed_start_events_of_protection_equipment
-WHERE tag_link_id = 'h1h52i5nxbw9yhfa3tys' AND tag_ioa = 1100;
+WHERE tag_point_id = 'h1h52i5nxbw9yhfa3tys_1_1100';
 
 SELECT ts, oci, gc, cl1, cl2, cl3, res1, res2, res3, res4, qdp, ei, msec
 FROM iec104.iec_packed_output_circuit_info
-WHERE tag_link_id = 'h1h52i5nxbw9yhfa3tys' AND tag_ioa = 1200;
+WHERE tag_point_id = 'h1h52i5nxbw9yhfa3tys_1_1200';
 ```

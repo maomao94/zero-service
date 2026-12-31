@@ -19,6 +19,8 @@ import type {
   QuerySeriesRes,
   QueryRecordsReq,
   QueryRecordsRes,
+  QueryChangesReq,
+  QueryChangesRes,
   QueryTypeStatsReq,
   QueryTypeStatsRes,
   QueryPointStatsReq,
@@ -51,8 +53,6 @@ import type {
   ClearPointSubtableRes,
   ClearStableDataReq,
   ClearStableDataRes,
-  SyncPointMappingTagsReq,
-  SyncPointMappingTagsRes,
 } from '../types'
 
 /**
@@ -131,6 +131,13 @@ export class IecScopeClient {
    */
   async queryRecords(req: QueryRecordsReq): Promise<QueryRecordsRes> {
     return invoke<QueryRecordsRes>(this.settings, 'iecscope.queryRecords', req)
+  }
+
+  /**
+   * 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录
+   */
+  async queryChanges(req: QueryChangesReq): Promise<QueryChangesRes> {
+    return invoke<QueryChangesRes>(this.settings, 'iecscope.queryChanges', req)
   }
 
   // ========================================
@@ -269,12 +276,6 @@ export class IecScopeClient {
     return invoke<ClearStableDataRes>(this.settings, 'iecscope.clearStableData', req)
   }
 
-  /**
-   * 同步点位映射标签：按关系库当前映射刷新已落库 TDengine 子表的设备和业务类型标签。
-   */
-  async syncPointMappingTags(req: SyncPointMappingTagsReq): Promise<SyncPointMappingTagsRes> {
-    return invoke<SyncPointMappingTagsRes>(this.settings, 'iecscope.syncPointMappingTags', req)
-  }
 }
 
 /**

@@ -53,11 +53,11 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 	if err != nil {
 		return nil, err
 	}
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}
@@ -71,10 +71,6 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 	if err := validateStatsInterval(interval); err != nil {
 		return nil, err
 	}
-	// 点位级接口固定 POINT 分组，校验窗口数量上限。
-	if err := validateStatsWindows(start, end, interval, EnergyGroup_ENERGY_GROUP_POINT, len(filter.pointIDs)); err != nil {
-		return nil, err
-	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultEnergyPageSize, maxEnergyPageSize)
 	if err != nil {
 		return nil, err
@@ -83,15 +79,12 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 	if err != nil {
 		return nil, err
 	}
-	if offset > maxEnergyOffset {
-		return nil, paramRange("pageToken 偏移不能超过 %d", maxEnergyOffset)
-	}
 
 	// 时序聚合与点位名称互不依赖，并发查询；名称只做展示增强。
 	var (
 		rows         []statRow
 		rowsErr      error
-		pointNames   map[string]string
+		pointMetas   map[string]model.IecDevicePointMapping
 		pointNameErr error
 	)
 	mr.FinishVoid(
@@ -99,7 +92,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 			rows, rowsErr = l.collect(info, filter, start, end, interval, pageSize, offset)
 		},
 		func() {
-			pointNames, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, filter.pointIDs)
+			pointMetas, pointNameErr = l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, filter.pointIDs)
 			if pointNameErr != nil {
 				logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", pointNameErr)
 			}
@@ -131,18 +124,20 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 			consumption = delta
 		}
 		samples = append(samples, &iecscope.ConsumptionSample{
-			Ts:           formatSecondTime(valueTime(row.Ts)),
-			StationId:    row.StationID,
-			LinkId:       row.LinkID,
-			PointId:      row.PointID,
-			Consumption:  consumption,
-			SampleCount:  valueInt64(row.SampleCount),
-			PointCount:   1,
-			CounterReset: reset,
-			DeviceId:     row.DeviceID,
-			DeviceName:   devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
-			BusinessType: row.BusinessType,
-			PointName:    pointNames[row.PointID],
+			Ts:                  formatSecondTime(valueTime(row.Ts)),
+			StationId:           row.StationID,
+			LinkId:              row.LinkID,
+			PointId:             row.PointID,
+			RelationBindingHash: mappingBindingHash(mappingPtr(pointMetas, row.PointID)),
+			TsdbBindingHash:     row.BindingHash,
+			Consumption:         consumption,
+			SampleCount:         valueInt64(row.SampleCount),
+			PointCount:          1,
+			CounterReset:        reset,
+			DeviceId:            row.DeviceID,
+			DeviceName:          devices[model.DeviceKey{Station: row.StationID, DeviceId: row.DeviceID}].DeviceName,
+			BusinessType:        row.BusinessType,
+			PointName:           pointMetas[row.PointID].PointName.String,
 		})
 	}
 	nextPageToken := dbx.NextOffsetToken(offset, pageSize, hasMore)
@@ -154,7 +149,7 @@ func (l *QueryPointConsumptionLogic) QueryPointConsumption(in *iecscope.QueryPoi
 
 // collect 按点位粒度采集每个点位每个窗口的累计量首末值。
 //
-// 使用 PARTITION BY TBNAME + INTERVAL，每点位每窗口一行，聚合在数据库侧完成；
+// 使用 PARTITION BY TBNAME，每个绑定指纹版本子表每窗口一行，聚合在数据库侧完成；
 // 排序与分页同样下推 TDengine（TDengine 3.3.8.8 实测窗口聚合带 ORDER BY 时
 // LIMIT/OFFSET 全局生效），Go 侧只拿当前页数据，不做内存排序与切片。
 func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFilter, start, end time.Time, interval time.Duration, pageSize, offset int) ([]statRow, error) {
@@ -163,15 +158,16 @@ func (l *QueryPointConsumptionLogic) collect(info pointTypeInfo, filter scopeFil
 		goqu.L("FIRST(counter_reading)").As("first_value"),
 		goqu.L("LAST(counter_reading)").As("last_value"),
 		goqu.L("COUNT(*)").As("sample_count"),
-		goqu.L("MAX(CAST(has_carry AS INT))").As("has_carry"),
-		goqu.L("MAX(CAST(is_adjusted AS INT))").As("is_adjusted"),
+		// 布尔标记直接 MAX，不做 CAST，保证与原始超表上的 TSMA 函数定义精确匹配。
+		goqu.L("MAX(has_carry)").As("has_carry"),
+		goqu.L("MAX(is_adjusted)").As("is_adjusted"),
 	)
 	query := l.svcCtx.DB.From(info.stable).Select(selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
 	suffix := tsdbx.PageSuffix(
 		tsdbx.PartitionByTBNameClause+" "+energyIntervalClause(interval),
-		[]string{"point_id"}, pageSize, offset)
+		[]string{"point_id", "binding_hash"}, pageSize, offset)
 	var rows []statRow
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {
 		return nil, dbError(err)

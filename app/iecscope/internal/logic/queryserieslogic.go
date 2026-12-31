@@ -47,11 +47,15 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 	if info.valueColumn == "" {
 		return nil, paramInvalid("pointType 不支持 UNKNOWN，无法确定主值列")
 	}
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	bindingHashes, err := normalizeBindingHashes(in.GetBindingHashes())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
+	if err != nil {
+		return nil, err
+	}
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +87,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 				Order(goqu.C("ts").Desc()).
 				Limit(uint(pageSize + 1))
 		}
+		query = applySeriesBindingHashes(query, bindingHashes)
 		query = applyTimeRange(query, start, end)
 		if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 			return nil, dbError(err)
@@ -101,9 +106,7 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		if interval < minDownsampleInterval {
 			return nil, paramRange("downsample.interval 不能小于 1s")
 		}
-		if countWindows(start, end, interval) > maxDownsampleWindows {
-			return nil, paramRange("downsample 窗口数不能超过 %d，请缩小时间范围或调大 interval", maxDownsampleWindows)
-		}
+		// 降采样不限制总窗口数，仅限制单页 pageSize；前端通过 nextPageToken 游标分页拉取全部窗口。
 		start, end = applyWindowCursor(start, end, cursor, interval, in.GetDesc())
 		if info.valueColumn == "" {
 			return &iecscope.QuerySeriesRes{PointId: pointID}, nil
@@ -115,12 +118,19 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		alias := "point_value"
 		fnExpr := fmt.Sprintf("COUNT(%s)", info.valueColumn)
 		if fn != "COUNT" {
-			fnExpr = fmt.Sprintf("%s(CAST(%s AS DOUBLE))", fn, info.valueColumn)
+			// 模拟量原始列直接聚合，避免 CAST 阻断 TSMA 命中；非模拟量保持 CAST
+			// 兼容 BOOL 等类型在不同聚合函数下的输入转换。
+			if isAnalogPointType(info.pointType) {
+				fnExpr = fmt.Sprintf("%s(%s)", fn, info.valueColumn)
+			} else {
+				fnExpr = fmt.Sprintf("%s(CAST(%s AS DOUBLE))", fn, info.valueColumn)
+			}
 		}
 		valueExpr := goqu.L(fmt.Sprintf("%s AS %s", fnExpr, alias))
 		query := l.svcCtx.DB.From(info.stable).
 			Select(tsdbx.WStart().As("ts"), valueExpr).
 			Where(goqu.C("tag_point_id").Eq(pointID))
+		query = applySeriesBindingHashes(query, bindingHashes)
 		query = applyTimeRange(query, start, end)
 		suffix := energyIntervalClause(interval)
 		if in.GetDesc() {
@@ -154,6 +164,14 @@ func (l *QuerySeriesLogic) QuerySeries(in *iecscope.QuerySeriesReq) (*iecscope.Q
 		Points:        points,
 		NextPageToken: nextPageToken,
 	}, nil
+}
+
+// applySeriesBindingHashes 按绑定指纹多选过滤曲线查询。
+func applySeriesBindingHashes(query *goqu.SelectDataset, bindingHashes []string) *goqu.SelectDataset {
+	if len(bindingHashes) > 0 {
+		query = query.Where(goqu.C("tag_binding_hash").In(bindingHashes))
+	}
+	return query
 }
 
 // seriesValueExpression 返回主值表达式，未知类型固定为 0。

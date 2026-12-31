@@ -67,16 +67,20 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	if err != nil {
 		return nil, err
 	}
+	bindingHashes, err := normalizeBindingHashes(in.GetBindingHashes())
+	if err != nil {
+		return nil, err
+	}
 	if len(pointIDs) == 0 &&
 		(strings.TrimSpace(in.GetStartTime()) == "" || strings.TrimSpace(in.GetEndTime()) == "") {
 		return nil, paramMissing("未指定 pointIds 时必须指定 startTime 和 endTime")
 	}
 
-	start, err := parseTimeParam("startTime", in.GetStartTime())
+	start, err := parseStartTimeParam("startTime", in.GetStartTime())
 	if err != nil {
 		return nil, err
 	}
-	end, err := parseTimeParam("endTime", in.GetEndTime())
+	end, err := parseEndTimeParam("endTime", in.GetEndTime())
 	if err != nil {
 		return nil, err
 	}
@@ -96,12 +100,12 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	selects := append(pointTags(), pointColumnsForRecords(info)...)
 	query := l.svcCtx.DB.From(info.stable).
 		Select(selects...).
-		Order(goqu.C("ts").Asc(), goqu.C("tag_point_id").Asc()).
+		Order(goqu.C("ts").Asc(), goqu.C("tag_binding_hash").Asc()).
 		Limit(uint(pageSize + 1))
 	if in.GetDesc() {
 		query = l.svcCtx.DB.From(info.stable).
 			Select(selects...).
-			Order(goqu.C("ts").Desc(), goqu.C("tag_point_id").Desc()).
+			Order(goqu.C("ts").Desc(), goqu.C("tag_binding_hash").Desc()).
 			Limit(uint(pageSize + 1))
 	}
 	query = applyTimeRange(query, start, end)
@@ -119,6 +123,9 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 	if len(pointIDs) > 0 {
 		query = query.Where(goqu.C("tag_point_id").In(pointIDs))
+	}
+	if len(bindingHashes) > 0 {
+		query = query.Where(goqu.C("tag_binding_hash").In(bindingHashes))
 	}
 	if len(cots) > 0 {
 		query = query.Where(goqu.C("cot").In(cots))
@@ -143,15 +150,15 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}
 
 	var (
-		rows       []pointRecordRow
-		scanErr    error
-		pointNames map[string]string
+		rows      []pointRecordRow
+		scanErr   error
+		pointMeta map[string]model.IecDevicePointMapping
 	)
 	if len(pointIDs) > 0 {
-		// 已知点位集合时可与扫描并发回填名称，减少一次串行往返。
+		// 已知点位集合时可与扫描并发回填关系库元数据，减少一次串行往返。
 		mr.FinishVoid(
 			func() { scanErr = l.svcCtx.DB.ScanStructs(l.ctx, query, &rows) },
-			func() { pointNames = l.loadPointNames(pointIDs) },
+			func() { pointMeta = l.loadPointMeta(pointIDs) },
 		)
 	} else {
 		scanErr = l.svcCtx.DB.ScanStructs(l.ctx, query, &rows)
@@ -165,12 +172,16 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 		for _, row := range rows {
 			pointIDs = append(pointIDs, row.PointID)
 		}
-		pointNames = l.loadPointNames(pointIDs)
+		pointMeta = l.loadPointMeta(pointIDs)
 	}
 
 	records := make([]*iecscope.PointRecord, 0, len(rows))
 	for _, row := range rows {
-		records = append(records, toPointRecord(row, info))
+		var mapping *model.IecDevicePointMapping
+		if meta, ok := pointMeta[row.PointID]; ok {
+			mapping = &meta
+		}
+		records = append(records, toPointRecord(row, info, mapping))
 	}
 	if len(records) > 0 {
 		deviceKeys := make([]model.DeviceKey, 0, len(records))
@@ -183,7 +194,9 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 			logx.WithContext(l.ctx).Errorf("load device names failed | 查询设备名称失败, error: %v", deviceErr)
 		}
 		for _, record := range records {
-			record.PointName = pointNames[record.GetPointId()]
+			if mapping, ok := pointMeta[record.GetPointId()]; ok {
+				record.PointName = mapping.PointName.String
+			}
 			key := model.DeviceKey{Station: record.GetStationId(), DeviceId: record.GetDeviceId()}
 			if device, ok := devices[key]; ok {
 				record.DeviceName = device.DeviceName
@@ -193,7 +206,7 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.PointID)
+		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.BindingHash)
 		if err != nil {
 			return nil, err
 		}
@@ -204,14 +217,14 @@ func (l *QueryRecordsLogic) QueryRecords(in *iecscope.QueryRecordsReq) (*iecscop
 	}, nil
 }
 
-// loadPointNames 按点位 ID 回填名称，失败只记日志、不阻断查询。
-func (l *QueryRecordsLogic) loadPointNames(pointIDs []string) map[string]string {
-	names, err := l.svcCtx.DevicePointMappingStore.FindPointNamesByPointIDs(l.ctx, pointIDs)
+// loadPointMeta 按点位 ID 回填名称与 coa/ioa（关系库为准），失败只记日志、不阻断查询。
+func (l *QueryRecordsLogic) loadPointMeta(pointIDs []string) map[string]model.IecDevicePointMapping {
+	mappings, err := l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
 	if err != nil {
-		logx.WithContext(l.ctx).Errorf("load point names failed | 查询点位名称失败, error: %v", err)
+		logx.WithContext(l.ctx).Errorf("load point meta failed | 查询点位元数据失败, error: %v", err)
 		return nil
 	}
-	return names
+	return mappings
 }
 
 // normalizeRecordPointIDs 校验并去重点位集合。
@@ -345,10 +358,10 @@ func normalizeRecordBusinessTypes(businessTypes []string) ([]string, error) {
 	return out, nil
 }
 
-// recordKeysetWhere 构造 (ts, point_id) 复合键的下一页条件。
+// recordKeysetWhere 构造 (ts, binding_hash) 复合键的下一页条件。
 //
-// 多点位查询时同一采集周期的多条记录 ts 完全相同，只用 ts 会跳过其余点位，
-// 因此第二排序键必须是点位 ID，且比较方向与 ORDER BY 一致。
+// 多条记录 ts 可能完全相同，只用 ts 会跳过同时间的其他记录，
+// 因此第二排序键必须是绑定指纹，且比较方向与 ORDER BY 一致。
 func recordKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
 	// 游标是 Unix 微秒，必须按业务时区格式化：驱动按 DSN 的 timezone 写库，
 	// 直接用本地时区格式化会在非上海时区的部署机上整体平移。
@@ -356,12 +369,12 @@ func recordKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
 	if desc {
 		return goqu.Or(
 			goqu.C("ts").Lt(ts),
-			goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_point_id").Lt(cursor.PointID)),
+			goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_binding_hash").Lt(cursor.BindingHash)),
 		)
 	}
 	return goqu.Or(
 		goqu.C("ts").Gt(ts),
-		goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_point_id").Gt(cursor.PointID)),
+		goqu.And(goqu.C("ts").Eq(ts), goqu.C("tag_binding_hash").Gt(cursor.BindingHash)),
 	)
 }
 

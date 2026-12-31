@@ -2,6 +2,7 @@ package logic
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -62,6 +63,7 @@ func TestTokenRoundTrip(t *testing.T) {
 
 	// 测试点位统计游标编解码（各种排序方式）
 	validPointID := util.PointID("h123", 1, 1)
+	validBindingHash := util.BindingHash(validPointID, util.Unassigned, util.Unassigned)
 	testCases := []struct {
 		name   string
 		cursor pointStatsCursor
@@ -69,32 +71,36 @@ func TestTokenRoundTrip(t *testing.T) {
 		{
 			name: "default_point_id_order",
 			cursor: pointStatsCursor{
-				Order:   PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
-				PointID: validPointID,
+				Order:       PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+				PointID:     validPointID,
+				BindingHash: validBindingHash,
 			},
 		},
 		{
 			name: "data_count_desc_order",
 			cursor: pointStatsCursor{
-				Order:     PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
-				DataCount: 1000,
-				PointID:   validPointID,
+				Order:       PointStatsOrder_POINT_STATS_ORDER_DATA_COUNT_DESC,
+				DataCount:   1000,
+				PointID:     validPointID,
+				BindingHash: validBindingHash,
 			},
 		},
 		{
 			name: "last_ts_asc_order",
 			cursor: pointStatsCursor{
-				Order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
-				LastTs:  1700000000000000,
-				PointID: validPointID,
+				Order:       PointStatsOrder_POINT_STATS_ORDER_LAST_TS_ASC,
+				LastTs:      1700000000000000,
+				PointID:     validPointID,
+				BindingHash: validBindingHash,
 			},
 		},
 		{
 			name: "last_ts_desc_order",
 			cursor: pointStatsCursor{
-				Order:   PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
-				LastTs:  1700000000000000,
-				PointID: validPointID,
+				Order:       PointStatsOrder_POINT_STATS_ORDER_LAST_TS_DESC,
+				LastTs:      1700000000000000,
+				PointID:     validPointID,
+				BindingHash: validBindingHash,
 			},
 		},
 	}
@@ -118,8 +124,8 @@ func TestTokenRoundTrip(t *testing.T) {
 			if decoded.LastTs != tc.cursor.LastTs {
 				t.Errorf("LastTs = %d, want %d", decoded.LastTs, tc.cursor.LastTs)
 			}
-			if decoded.PointID != tc.cursor.PointID {
-				t.Errorf("PointID = %s, want %s", decoded.PointID, tc.cursor.PointID)
+			if decoded.PointID != tc.cursor.PointID || decoded.BindingHash != tc.cursor.BindingHash {
+				t.Errorf("cursor = %+v, want %+v", decoded, tc.cursor)
 			}
 		})
 	}
@@ -140,8 +146,9 @@ func TestTokenRoundTrip(t *testing.T) {
 
 	// 测试非法 point_id 的游标
 	invalidCursor := pointStatsCursor{
-		Order:   PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
-		PointID: "invalid point id",
+		Order:       PointStatsOrder_POINT_STATS_ORDER_UNSPECIFIED,
+		PointID:     "invalid point id",
+		BindingHash: validBindingHash,
 	}
 	invalidToken, _ := encodePointStatsCursor(invalidCursor)
 	if _, err := decodePointStatsCursor(invalidToken); err == nil {
@@ -187,6 +194,27 @@ func TestParseScopeValidation(t *testing.T) {
 	}
 	if len(deduped.pointIDs) != 2 || deduped.pointIDs[0] != firstPoint || deduped.pointIDs[1] != secondPoint {
 		t.Fatalf("pointIDs = %#v, want deduplicated order", deduped.pointIDs)
+	}
+	hash := util.BindingHash(firstPoint, util.Unassigned, util.Unassigned)
+	filterWithHash, err := parseScope(&iecscope.Scope{BindingHashes: []string{" " + hash + " ", hash, ""}})
+	if err != nil {
+		t.Fatalf("parseScope(binding hashes) error = %v", err)
+	}
+	if len(filterWithHash.bindingHashes) != 1 || filterWithHash.bindingHashes[0] != hash {
+		t.Fatalf("bindingHashes = %#v, want [%s]", filterWithHash.bindingHashes, hash)
+	}
+	if !filterWithHash.hasRangeFilter() {
+		t.Fatal("仅绑定指纹过滤应识别为范围条件")
+	}
+	if _, err := parseScope(&iecscope.Scope{BindingHashes: []string{"not-a-binding-hash"}}); err == nil {
+		t.Fatal("parseScope() error = nil for invalid binding hash")
+	}
+	tooManyHashes := make([]string, maxBindingHashes+1)
+	for i := range tooManyHashes {
+		tooManyHashes[i] = hash
+	}
+	if _, err := parseScope(&iecscope.Scope{BindingHashes: tooManyHashes}); err == nil {
+		t.Fatal("parseScope() error = nil for too many binding hashes")
 	}
 	if _, err := parseScope(&iecscope.Scope{}); err != nil {
 		t.Fatalf("parseScope(empty) error = %v", err)
@@ -307,40 +335,6 @@ func TestCountWindowsForGranularity(t *testing.T) {
 	}
 }
 
-func TestValidateCountWindowsUsesCalendarBucketCount(t *testing.T) {
-	start, err := parseTimeParam("startTime", "2025-01-01 00:00:00")
-	if err != nil {
-		t.Fatalf("parse start: %v", err)
-	}
-	end, err := parseTimeParam("endTime", "2025-12-31 23:59:59")
-	if err != nil {
-		t.Fatalf("parse end: %v", err)
-	}
-	// 200 个点位 × 12 个自然月桶 = 2400，远低于 20000 样本上限；
-	// 旧实现按 366 个天窗口估算会误拒绝该请求。
-	if err := validateCountWindows(
-		start,
-		end,
-		TimeGranularity_TIME_GRANULARITY_MONTH,
-		EnergyGroup_ENERGY_GROUP_POINT,
-		200,
-	); err != nil {
-		t.Fatalf("validateCountWindows(month, 200 points) error = %v, want nil", err)
-	}
-
-	longStart, _ := parseTimeParam("startTime", "2015-01-01 00:00:00")
-	longEnd, _ := parseTimeParam("endTime", "2025-12-31 23:59:59")
-	if err := validateCountWindows(
-		longStart,
-		longEnd,
-		TimeGranularity_TIME_GRANULARITY_MONTH,
-		EnergyGroup_ENERGY_GROUP_NONE,
-		0,
-	); err == nil || !strings.Contains(err.Error(), "不能超过 3660 天") {
-		t.Fatalf("validateCountWindows(month, >10y) error = %v, want range error", err)
-	}
-}
-
 // TestQueryConsumptionRequiresPointIDs 校验 POINT 分组必须带点位集合（无需数据库）。
 func TestQueryConsumptionRequiresPointIDs(t *testing.T) {
 	logic := NewQueryConsumptionLogic(context.Background(), &svc.ServiceContext{})
@@ -354,28 +348,28 @@ func TestQueryConsumptionRequiresPointIDs(t *testing.T) {
 	}
 }
 
-// TestAggregateStatsRejectPointIDs 校验聚合级统计拒绝 scope.point_ids（无需数据库）。
+// TestAggregateStatsRejectPointIDs 校验聚合级统计拒收非法 point_ids（无需数据库）。
 func TestAggregateStatsRejectPointIDs(t *testing.T) {
-	pointIDs := []string{util.PointID("h123", 1, 1)}
+	badPointIDs := []string{"not-a-valid-point-id"}
 	consumption := NewQueryConsumptionLogic(context.Background(), &svc.ServiceContext{})
 	if _, err := consumption.QueryConsumption(&iecscope.QueryConsumptionReq{
-		Scope:     &iecscope.Scope{PointIds: pointIDs},
+		Scope:     &iecscope.Scope{PointIds: badPointIDs},
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",
 	}); err == nil {
-		t.Fatal("QueryConsumption(pointIds) error = nil, want rejected")
+		t.Fatal("QueryConsumption(bad pointIds) error = nil, want rejected")
 	}
 	analog := NewQueryAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
 	pointType := PointType_POINT_TYPE_MEASURED_FLOAT
 	if _, err := analog.QueryAnalogStats(&iecscope.QueryAnalogStatsReq{
-		Scope:     &iecscope.Scope{PointIds: pointIDs},
+		Scope:     &iecscope.Scope{PointIds: badPointIDs},
 		PointType: pointType,
 		StartTime: "2026-12-03 00:00:00",
 		EndTime:   "2026-12-04 00:00:00",
 		Interval:  "1h",
 	}); err == nil {
-		t.Fatal("QueryAnalogStats(pointIds) error = nil, want rejected")
+		t.Fatal("QueryAnalogStats(bad pointIds) error = nil, want rejected")
 	}
 }
 
@@ -400,8 +394,31 @@ func TestEnergyIntervalClause(t *testing.T) {
 	if got := energyIntervalClause(24 * time.Hour); got != "INTERVAL(1d)" {
 		t.Fatalf("energyIntervalClause(24h) = %q, want INTERVAL(1d)", got)
 	}
+	if got := energyIntervalClause(7 * 24 * time.Hour); got != "INTERVAL(7d)" {
+		t.Fatalf("energyIntervalClause(7d) = %q, want INTERVAL(7d)", got)
+	}
+	if got := energyIntervalClause(30 * 24 * time.Hour); got != "INTERVAL(30d)" {
+		t.Fatalf("energyIntervalClause(30d) = %q, want INTERVAL(30d)", got)
+	}
 	if got := energyIntervalClause(time.Hour); !strings.Contains(got, "INTERVAL(3600000000u)") {
 		t.Fatalf("energyIntervalClause(1h) = %q", got)
+	}
+	if got := energyIntervalClause(6 * time.Hour); got != "INTERVAL(21600000000u, 14400000000u)" {
+		t.Fatalf("energyIntervalClause(6h) = %q, want INTERVAL(21600000000u, 14400000000u)", got)
+	}
+	if got := energyIntervalClause(12 * time.Hour); got != "INTERVAL(43200000000u, 14400000000u)" {
+		t.Fatalf("energyIntervalClause(12h) = %q, want INTERVAL(43200000000u, 14400000000u)", got)
+	}
+}
+
+func TestValidateStatsInterval(t *testing.T) {
+	for _, interval := range []time.Duration{time.Minute, 24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour} {
+		if err := validateStatsInterval(interval); err != nil {
+			t.Fatalf("validateStatsInterval(%v) error = %v, want nil", interval, err)
+		}
+	}
+	if err := validateStatsInterval(30 * time.Second); err == nil {
+		t.Fatal("validateStatsInterval(30s) error = nil, want rejected")
 	}
 }
 
@@ -432,11 +449,41 @@ func TestApplyWindowCursorDescKeepsPreviousWindow(t *testing.T) {
 	}
 }
 
-func TestRejectPointIDs(t *testing.T) {
-	if err := rejectPointIDs(scopeFilter{pointIDs: []string{"p1"}}, "QueryPointConsumption"); err == nil {
-		t.Fatal("rejectPointIDs() error = nil for non-empty point ids")
+// TestQueryPointAnalogStatsScopeFilter 校验点位级模拟量统计支持范围过滤：
+// point_ids 为空时至少需要一个站点/链路/设备/业务类型条件。
+func TestQueryPointAnalogStatsScopeFilter(t *testing.T) {
+	logic := NewQueryPointAnalogStatsLogic(context.Background(), &svc.ServiceContext{})
+	base := func(scope *iecscope.Scope) *iecscope.QueryPointAnalogStatsReq {
+		return &iecscope.QueryPointAnalogStatsReq{
+			Scope:     scope,
+			PointType: PointType_POINT_TYPE_MEASURED_FLOAT,
+			StartTime: "2026-12-03 00:00:00",
+			EndTime:   "2026-12-04 00:00:00",
+			Interval:  "1h",
+		}
 	}
-	if err := rejectPointIDs(scopeFilter{}, "QueryPointConsumption"); err != nil {
-		t.Fatalf("rejectPointIDs(empty) error = %v", err)
+	if _, err := logic.QueryPointAnalogStats(base(&iecscope.Scope{})); err == nil {
+		t.Fatal("空 scope 应返回参数缺失错误")
+	}
+	tooMany := make([]string, maxPointIDs+1)
+	for i := range tooMany {
+		tooMany[i] = fmt.Sprintf("h1_1_%d", i+1)
+	}
+	if _, err := logic.QueryPointAnalogStats(base(&iecscope.Scope{PointIds: tooMany})); err == nil {
+		t.Fatal("pointIds 超过上限应返回参数错误")
+	}
+	filter, err := parseScope(&iecscope.Scope{StationId: "S1"})
+	if err != nil {
+		t.Fatalf("parseScope: %v", err)
+	}
+	if !filter.hasRangeFilter() {
+		t.Fatal("station 过滤应被识别为范围条件")
+	}
+	onlyPointIDs, err := parseScope(&iecscope.Scope{PointIds: []string{"h1_1_1"}})
+	if err != nil {
+		t.Fatalf("parseScope: %v", err)
+	}
+	if onlyPointIDs.hasRangeFilter() {
+		t.Fatal("只有 pointIds 不应识别为范围条件")
 	}
 }

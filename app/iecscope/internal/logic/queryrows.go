@@ -12,6 +12,73 @@ type seriesRow struct {
 	PointValue any `db:"point_value"`
 }
 
+// changeRow QueryChanges 查询结果。
+// 外层仅保留发生变化的记录，prev_value / prev_ts 来自 LAG 窗口函数，恒非空。
+type changeRow struct {
+	// Ts 当前记录时间（变位时刻）。
+	Ts time.Time `db:"ts"`
+	// PrevTs 上一条记录时间；驱动可能返回 time.Time 或文本，由 valueTime 统一解析。
+	PrevTs any `db:"prev_ts"`
+	// PointID 点位全局唯一标识。
+	PointID string `db:"point_id"`
+	// StationID 业务站点标识。
+	StationID string `db:"station_id"`
+	// LinkID 采集链路标识。
+	LinkID string `db:"link_id"`
+	// DeviceID 业务设备标识。
+	DeviceID string `db:"device_id"`
+	// BusinessType 业务类型编码。
+	BusinessType string `db:"business_type"`
+	// BindingHash 子表绑定指纹。
+	BindingHash string `db:"binding_hash"`
+	// PointValue 当前主值。
+	PointValue any `db:"point_value"`
+	// PrevValue 上一条记录主值。
+	PrevValue any `db:"prev_value"`
+}
+
+// singlePointAlarmEventRow QuerySinglePointAlarmEvents 查询结果。
+type singlePointAlarmEventRow struct {
+	// TableName 子表名。
+	TableName string `db:"table_name"`
+	// PointID 点位全局唯一标识。
+	PointID string `db:"point_id"`
+	// StationID 业务站点标识。
+	StationID string `db:"station_id"`
+	// LinkID 采集链路标识。
+	LinkID string `db:"link_id"`
+	// DeviceID 业务设备标识。
+	DeviceID string `db:"device_id"`
+	// BusinessType 业务类型编码。
+	BusinessType string `db:"business_type"`
+	// BindingHash 子表绑定指纹。
+	BindingHash string `db:"binding_hash"`
+	// Ts 告警事件时间。
+	Ts time.Time `db:"ts"`
+	// MsgID 原始消息 ID。
+	MsgID any `db:"msg_id"`
+	// TraceID 链路追踪 ID。
+	TraceID any `db:"trace_id"`
+	// IoaValue 告警值（BOOL）。
+	IoaValue any `db:"ioa_value"`
+	// Qds 品质描述字。
+	Qds any `db:"qds"`
+	// Ov 溢出标志。
+	Ov any `db:"ov"`
+	// Bl 闭锁标志。
+	Bl any `db:"bl"`
+	// Sb 取代标志。
+	Sb any `db:"sb"`
+	// Nt 非当前值标志。
+	Nt any `db:"nt"`
+	// Iv 无效标志。
+	Iv any `db:"iv"`
+	// BodyRaw 原始 body JSON，用于解析 qdsDesc 等派生字段。
+	BodyRaw any `db:"body_raw"`
+	// Cot 传送原因。
+	Cot any `db:"cot"`
+}
+
 // pointRecordRow QueryLatest / QueryRecords 查询结果。
 //
 // 13 张超表的值列和品质列不同，这里用联合结构承接；未查询的列保持 nil，
@@ -25,14 +92,12 @@ type pointRecordRow struct {
 	StationID string `db:"station_id"`
 	// LinkID 采集链路标识。
 	LinkID string `db:"link_id"`
-	// Coa 104 公共地址。
-	Coa any `db:"coa"`
-	// Ioa 104 信息对象地址。
-	Ioa any `db:"ioa"`
 	// DeviceID 业务设备标识，未配置时为 __unassigned__。
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
+	// BindingHash 子表绑定指纹。
+	BindingHash string `db:"binding_hash"`
 
 	// Ts 记录时间；QueryLatest 为 LAST_ROW(ts)。
 	Ts time.Time `db:"ts"`
@@ -142,18 +207,12 @@ type pointRecordRow struct {
 	Ext5 any `db:"ext_5"`
 }
 
-// stableRow information_schema.ins_tags 查询结果。
-type stableRow struct {
-	// 点位实际所在的超表名，用于反查 pointTypeInfo。
-	StableName string `db:"stable_name"`
-}
-
 // statRow 目录、点位统计、能效、计数统计的联合结果结构。
 //
 // 各接口按需选择列，未查询列为 nil；标签列由落库侧保证非空。
 // 数值/时间/布尔列统一用 any 承接，兼容 TDengine 不同返回类型与 NULL。
 type statRow struct {
-	// TableName 子表名，GROUP BY TBNAME 后的点位唯一表标识。
+	// TableName 子表名（兼容字段，业务 SQL 不再按 TBNAME 分组）。
 	TableName string `db:"table_name"`
 	// StationID 业务站点标识。
 	StationID string `db:"station_id"`
@@ -165,10 +224,8 @@ type statRow struct {
 	DeviceID string `db:"device_id"`
 	// BusinessType 业务类型编码，未配置时为 __unassigned__。
 	BusinessType string `db:"business_type"`
-	// Coa 104 公共地址。
-	Coa any `db:"coa"`
-	// Ioa 104 信息对象地址。
-	Ioa any `db:"ioa"`
+	// BindingHash 子表绑定指纹。
+	BindingHash string `db:"binding_hash"`
 
 	// PointCount 点位数。
 	PointCount any `db:"point_count"`
@@ -176,8 +233,6 @@ type statRow struct {
 	ActivePointCount any `db:"active_point_count"`
 	// DataCount 窗口内数据条数。
 	DataCount any `db:"data_count"`
-	// InvalidCount 窗口内无效记录条数。
-	InvalidCount any `db:"invalid_count"`
 	// Cnt 计数统计的时间桶条数。
 	Cnt any `db:"cnt"`
 
@@ -208,4 +263,8 @@ type statRow struct {
 	Max any `db:"max_value"`
 	// Min 模拟量窗口最小值。
 	Min any `db:"min_value"`
+}
+
+func pointBindingKey(pointID, bindingHash string) string {
+	return pointID + "\x00" + bindingHash
 }

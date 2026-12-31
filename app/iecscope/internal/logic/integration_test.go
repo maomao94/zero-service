@@ -212,13 +212,10 @@ func TestIntegrationQueries(t *testing.T) {
 	}
 	if len(singlePoints.GetItems()) > 0 {
 		singlePointID := singlePoints.GetItems()[0].GetPointId()
-		singleInfo, singleFound, singleErr := resolvePointInfo(ctx, svcCtx.DB, singlePointID)
-		if singleErr != nil {
-			t.Fatalf("resolve single point type: %v", singleErr)
-		}
-		if singleFound {
+		singlePointType := PointType(singlePoints.GetItems()[0].GetPointType())
+		if pointTypeInfoByType[singlePointType].valueColumn != "" {
 			singleDownsample, err := NewQuerySeriesLogic(ctx, svcCtx).QuerySeries(&iecscope.QuerySeriesReq{
-				PointType: singleInfo.pointType,
+				PointType: singlePointType,
 				PointId:   singlePointID,
 				StartTime: start,
 				EndTime:   end,

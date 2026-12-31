@@ -1,6 +1,6 @@
 # iecscope 统一下拉组件
 
-> 说明：所有业务选择器均基于 Ant Design `Select` 做业务薄封装；跨页面交互（长文本提示、游标分页等）使用 `DetailPopover`、`CursorPagination` 等统一开源组件封装。改造时优先复用现有组件，不重复自研基础能力。
+> 说明：所有业务选择器均基于 Ant Design `Select` 做业务薄封装；跨页面交互（长文本提示、游标分页等）使用 `DetailCard`、`CursorPagination` 等统一组件封装。改造时优先复用现有组件，不重复自研基础能力。
 
 ## 组件列表
 
@@ -93,6 +93,7 @@ import { PointSelect } from '@/components'
 **特性：**
 - 依赖场站（stationId）自动加载点位列表
 - 显示紫色站点Tag + 蓝色链路Tag
+- 选项展示点位ID、点位名称、完整绑定指纹与站点/链路/点位类型标签；悬浮详情卡按字段逐行展示点位ID、绑定指纹、名称、站点、链路、设备、业务类型与点位类型
 - Tooltip显示详细信息（点位ID、点位名称、站点、链路、设备ID、设备名称、业务类型、点位类型）
 - 支持模糊搜索
 - 支持滚动加载
@@ -161,9 +162,15 @@ import { PointSubtableModal } from '@/components'
 ```
 
 **特性：**
-- 调用 `iecscope.describePointSubtable`，按点位类型推导所属超表并读取 TDengine 子表存在性、标签当前值与 CREATE TABLE DDL
-- 将 `tag_device_id` / `tag_business_type` 与关系库当前映射值对比，区分「已同步 / 未同步」
+- 调用 `iecscope.describePointSubtable`，按点位类型与当前 `binding_hash` 推导所属超表并读取 TDengine 子表存在性、标签当前值与 CREATE TABLE DDL
+- 展示子表实际 tag 值、标签说明与子表 DDL；TAG 创建后不可变，不展示同步状态
+- 展示关系库 COA/IOA 与点位 ID 解析值，不一致时以橙色标记与告警条提示（点位管理列表、绑定列表、点位详情同步复用该标记）
 - 子表尚未落库时提示首次写入会自动建表
+
+### 7.1 PointSubtableHistoryModal - 点位历史指纹子表
+- 调用 `iecscope.listPointSubtables` 展示该点位存在的全部绑定指纹子表（子表名、所属超表、绑定指纹、场站/链路/设备/业务类型），弹窗内不分页
+- 支持从历史版本条目打开 `PointSubtableModal` 查看对应版本子表的结构与 TAG
+- 支持按历史版本条目清理数据（`clearPointSubtable`）或删除子表（`deletePointSubtable`），操作前需二次确认
 
 ---
 

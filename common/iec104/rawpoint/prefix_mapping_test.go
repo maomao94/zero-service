@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zero-service/common/iec104/asdutype"
+	"zero-service/common/iec104/util"
 
 	"github.com/wendy512/go-iecp5/asdu"
 )
@@ -113,7 +114,9 @@ func TestAllMonitoringAsduTypesMapToStableAndPrefix(t *testing.T) {
 			if point.Stable != want.stable {
 				t.Fatalf("stable: got %q, want %q", point.Stable, want.stable)
 			}
-			if got, wantTable := point.Table, want.prefix+"_"+testLinkID+"_1_100"; got != wantTable {
+			pointID := util.PointID(testLinkID, 1, 100)
+			wantTable := TableName(want.prefix, pointID, util.BindingHash(pointID, util.Unassigned, util.Unassigned))
+			if got := point.Table; got != wantTable {
 				t.Fatalf("table: got %q, want %q", got, wantTable)
 			}
 		})

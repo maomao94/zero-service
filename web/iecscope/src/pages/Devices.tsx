@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 import { AutoComplete, Card, Button, Input, Space, Modal, Form, Tag, message, Tooltip } from 'antd'
-import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, SyncOutlined, TagsOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
+import { SearchOutlined, PlusOutlined, EditOutlined, DeleteOutlined, ClearOutlined, EyeOutlined, ReloadOutlined, TagsOutlined, UploadOutlined, DownloadOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import { invoke } from '../lib/api'
 import { formatDisplayTime } from '../lib/format'
 import type { Settings } from '../lib/api'
 import type { CreateExportTaskRes, DeviceItem, PointMappingItem } from '../types'
 import { LedgerType, pointTypeLabel } from '../types'
-import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointMappingDetailModal, PointSubtableModal, PointBindingDrawer, ResizableTable } from '../components'
+import { StationSelect, LinkSelect, DeviceSelect, PointSelect, EllipsisText, PointIdentity, PointMappingDetailModal, PointSubtableModal, PointBindingDrawer, ResizableTable } from '../components'
 import type { PointBindTarget } from '../lib/pointBinding'
-import { syncPointMappingTags } from '../lib/pointTagSync'
 import { useBusinessTypes } from '../hooks/useBusinessTypes'
 
 interface Props {
@@ -71,7 +70,6 @@ export function DevicesPage(props: Props) {
   const [pointDetailRecord, setPointDetailRecord] = useState<PointMappingItem | null>(null)
   const [subtableRecord, setSubtableRecord] = useState<PointMappingItem | null>(null)
   const [selectedDevicePointKeys, setSelectedDevicePointKeys] = useState<React.Key[]>([])
-  const [syncingDeviceTags, setSyncingDeviceTags] = useState(false)
 
   // 关联点位抽屉（绑定/解绑点位）
   const [bindTarget, setBindTarget] = useState<PointBindTarget | null>(null)
@@ -139,15 +137,13 @@ export function DevicesPage(props: Props) {
     }
   }
 
-  // 从站点/链路详情跳转进入或场站/链路变化时，只同步筛选条件，不自动查询。
+  // 从站点/链路详情跳转进入时同步链路条件；场站变化不清空其他筛选条件。
   useEffect(() => {
     const nextLinkIds = props.linkId ? [props.linkId] : []
     setLinkIds(nextLinkIds)
-    setDeviceIds([])
-    setPointIds([])
     setPageNum(1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.stationId, props.linkId])
+  }, [props.linkId])
 
   // 重置筛选条件并清空当前结果，不自动查询。
   function resetFilters() {
@@ -211,34 +207,6 @@ export function DevicesPage(props: Props) {
     void loadDevicePoints(device, 1, 20)
   }
 
-  // 批量同步设备详情中勾选点位已落库 TDengine 子表的设备与业务类型标签。
-  function batchSyncDeviceTags() {
-    if (selectedDevicePointKeys.length === 0) {
-      message.warning('请先选择要同步标签的点位')
-      return
-    }
-    const pointIds = selectedDevicePointKeys.map(String)
-    Modal.confirm({
-      title: '确认同步时序标签',
-      content: `将按关系库当前映射刷新所选 ${pointIds.length} 个点位已落库 TDengine 子表的设备与业务类型标签；未落库或点位类型未知的点位会自动跳过。`,
-      okText: '同步标签',
-      cancelText: '取消',
-      onOk: async () => {
-        setSyncingDeviceTags(true)
-        try {
-          const res = await syncPointMappingTags(props.settings, pointIds)
-          message.success(`时序标签同步完成：更新 ${res.synced} 个，跳过 ${res.skipped} 个`)
-          setSelectedDevicePointKeys([])
-        } catch (error) {
-          const msg = error instanceof Error ? error.message : String(error)
-          message.error(`时序标签同步失败: ${msg}`)
-        } finally {
-          setSyncingDeviceTags(false)
-        }
-      },
-    })
-  }
-
   // 创建设备
   async function createDevice(values: any) {
     try {
@@ -247,7 +215,7 @@ export function DevicesPage(props: Props) {
         deviceId: values.deviceId,
         deviceName: values.deviceName,
         deviceType: values.deviceType?.trim() || '',
-        deptCode: values.deptCode || '',
+        deptCode: values.deptCode.trim(),
       })
       message.success('创建成功')
       setModalVisible(false)
@@ -266,7 +234,7 @@ export function DevicesPage(props: Props) {
         id: values.id,
         deviceName: values.deviceName,
         deviceType: values.deviceType?.trim() || '',
-        deptCode: values.deptCode || '',
+        deptCode: values.deptCode.trim(),
       })
       message.success('更新成功')
       setModalVisible(false)
@@ -519,7 +487,7 @@ export function DevicesPage(props: Props) {
             />
             <LinkSelect
               settings={props.settings}
-              stationId={stationId}
+              allowAll
               value={linkIds}
               onChange={(val) => { setLinkIds(val as string[]); setPageNum(1); }}
               mode="tags"
@@ -529,8 +497,7 @@ export function DevicesPage(props: Props) {
             />
             <DeviceSelect
               settings={props.settings}
-              stationId={stationId}
-              linkIds={linkIds}
+              allowAll
               value={deviceIds}
               onChange={(val) => { setDeviceIds(val as string[]); setPageNum(1); }}
               mode="tags"
@@ -540,9 +507,7 @@ export function DevicesPage(props: Props) {
             />
             <PointSelect
               settings={props.settings}
-              stationId={stationId}
-              linkIds={linkIds}
-              deviceIds={deviceIds}
+              allowAll
               value={pointIds}
               onChange={(val) => { setPointIds(val as string[]); setPageNum(1); }}
               mode="tags"
@@ -720,9 +685,12 @@ export function DevicesPage(props: Props) {
           <Form.Item
             label="机构编码"
             name="deptCode"
-            rules={[{ max: 64, message: '机构编码长度不能超过64个字符' }]}
+            rules={[
+              { required: true, whitespace: true, message: '请输入机构编码' },
+              { max: 64, transform: (value: string) => value?.trim(), message: '机构编码长度不能超过64个字符' },
+            ]}
           >
-            <Input placeholder="机构编码（可选）" />
+            <Input placeholder="请输入机构编码" />
           </Form.Item>
         </Form>
       </Modal>
@@ -754,27 +722,14 @@ export function DevicesPage(props: Props) {
           </div>
         )}
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-          <Tooltip title="按关系库当前映射刷新勾选点位已落库 TDengine 子表的设备与业务类型标签">
-            <Button
-              icon={<SyncOutlined />}
-              disabled={selectedDevicePointKeys.length === 0}
-              loading={syncingDeviceTags}
-              onClick={batchSyncDeviceTags}
-            >
-              批量同步标签 ({selectedDevicePointKeys.length})
-            </Button>
-          </Tooltip>
-        </div>
-
         <ResizableTable
           columns={[
             {
               title: '点位ID',
               dataIndex: 'pointId',
               key: 'pointId',
-              width: 200,
-              render: (text) => <code style={{ color: 'var(--accent)' }}>{text}</code>,
+              width: 380,
+              render: (text: string, record: PointMappingItem) => <PointIdentity pointId={text} bindingHash={record.bindingHash} />,
             },
             {
               title: '点位名称',

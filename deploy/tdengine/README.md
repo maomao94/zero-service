@@ -95,9 +95,10 @@ streamevent 服务的 IEC 104 协议采集数据写入 TDengine 超表（DDL 单
 > 超表命名规则：`iec_` + `common/iec104/asdutype.DataType` 名称的 snake_case，协议类型、Go 常量与超表名保持同一口径。
 > 2026-12-14 起超表名已按该规则统一（旧名 `iec_measured_scaled`、`iec_counter`、`iec_protection_event` 等不再使用）；旧库重跑本目录 `deploy.sh init` 会补建新表，旧表可在确认历史数据后手动清理。
 
-子表按 `<前缀>_<linkId>_<coa>_<ioa>` 自动创建，`linkId = h + base36(link_key)`，前缀见 [`docs/iec104/iec104.md`](../../docs/iec104/iec104.md)。
+
+子表按 `<前缀>_<point_id>_<binding_hash>` 自动创建，其中 `point_id = <linkId>_<coa>_<ioa>`、`linkId = h + base36(link_key)`、`binding_hash = b + 50 位 base36(sha256(point_id \x1f device_id \x1f business_type))`，前缀见 [`docs/iec104/iec104.md`](../../docs/iec104/iec104.md)。同一 `point_id` 因设备或业务类型变化会生成多张不同指纹子表，旧子表保留历史数据；子表 TAG 创建后不可变。
 业务侧按 `asdu_type_id` / `point_type` 自行归类，不在时序库内做业务分表。
-点位映射字段（`device_id`、`ext_1` ~ `ext_5`）与 `trace_id` 随原始数据冗余写入；设备名称与点位名称只存关系库（`iec_device` / `iec_device_point_mapping`），不落时序库，查询时按 `device_id` / `point_id` 回填。
+点位映射字段（`device_id`、`ext_1` ~ `ext_5`）与 `trace_id` 随原始数据冗余写入；设备名称与点位名称只存关系库（`iec_device` / `iec_device_point_mapping`），不落时序库，查询时按 `device_id` / `point_id` 回填。`coa`、`ioa` 不单独落 TAG，由 `tag_point_id`（`<linkId>_<coa>_<ioa>`）解析，关系库 `iec_device_point_mapping` 仍保留 `coa` / `ioa` 列。绑定指纹同时落 `tag_binding_hash`，与子表名后缀一致。
 位视图派生列：`iec_bit_string32.bsi`（32 位二进制串）、`iec_packed_single_point_with_scd.st` / `cd`（scd 低/高 16 位状态串）、`iec_packed_start_events_of_protection_equipment` 的 `gs/sl1/sl2/sl3/sie/srd/res1/res2`（event 逐位展开）、`iec_packed_output_circuit_info` 的 `gc/cl1/cl2/cl3/res1/res2/res3/res4`（oci 逐位展开），便于 SQL 直接按位/按列使用。
 
 初始化命令（等价手动方式）：
@@ -148,6 +149,7 @@ TaosDB:
 
 说明：
 - **部署硬性要求：所有 TDengine 连接必须显式指定上海时区 `timezone=Asia%2FShanghai`**（自然时间单位窗口、`TO_CHAR` 等时区语义依赖连接时区）；部署后需确认 `SELECT TIMEZONE();` 返回 `Asia/Shanghai`
+- **TSMA 查询优化开关**：`querySmaOptimize` 默认值为 0，且是 LOCAL 会话参数；应用 `common/dbx` 在每条新连接建立后自动执行 `ALTER LOCAL 'querySmaOptimize' '1'`。为覆盖连接池重连场景，建议同时在 taosAdapter 读取的 `/etc/taos/taos.cfg` 增加 `querySmaOptimize 1`，并在部署后用 `SHOW VARIABLES;` 确认会话值为 1；TSMA 定义见 `model/sql/tdengine_tsma.sql`
 - **自然时间窗口要求 TDengine >= 3.4.2**：`INTERVAL(1d/1n/1y)` 按连接时区对齐本地自然日/月/年边界，不再使用 `INTERVAL(1d, 16h)` 手工偏移
 - DSN 统一使用 `taos://user:pass@host:6041/db?...` 前缀，`dbx` 内部转换为 driver-go v3 `taosWS` 驱动（WebSocket 6041）
 - 配置原则：**driver-go 原生支持的参数优先写在 URL；DSN 不支持的连接池参数才用配置项**
