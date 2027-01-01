@@ -1113,7 +1113,15 @@ export interface ListPointSubtablesRes {
   total: number
 }
 
-export interface SinglePointAlarmEvent {
+export const alarmTypeOptions = [
+  { label: '全部', value: '' },
+  { label: '信号告警', value: 'signal' },
+  { label: '状态异常', value: 'abnormal' },
+  { label: '上限告警', value: 'high' },
+  { label: '下限告警', value: 'low' },
+]
+
+export interface AlarmEvent {
   ts: string
   msgId: string
   traceId: string
@@ -1127,7 +1135,12 @@ export interface SinglePointAlarmEvent {
   deviceName: string
   deviceType: string
   businessType: string
-  ioaValue: boolean
+  ioaValue: number
+  pointType: number
+  asduTypeId: number
+  alarmType: string
+  ruleCode: string
+  threshold?: number
   qds: number
   ov: boolean
   bl: boolean
@@ -1141,21 +1154,23 @@ export interface SinglePointAlarmEvent {
   tsdbBindingHash?: string
 }
 
-export interface QuerySinglePointAlarmEventsRes {
-  events: SinglePointAlarmEvent[]
+export interface QueryAlarmEventsRes {
+  events: AlarmEvent[]
   nextPageToken: string
 }
 
-export interface QuerySinglePointAlarmCountStatsReq {
+export interface QueryAlarmCountStatsReq {
   scope?: Scope
   startTime: string
   endTime: string
   granularity: TimeGranularity
   groupBy?: EnergyGroup
-  ioaValue?: boolean
+  alarmType?: string
+  pointType?: number
+  ruleCode?: string
 }
 
-export interface QuerySinglePointAlarmCountStatsRes {
+export interface QueryAlarmCountStatsRes {
   samples: CountSample[]
 }
 

@@ -5178,11 +5178,10 @@ func (x *QueryChangesRes) GetNextPageToken() string {
 	return ""
 }
 
-// QuerySinglePointAlarmEventsReq 单点告警事件查询请求。
+// QueryAlarmEventsReq 告警事件查询请求。
 //
-// 查询单点告警事件超表 iec_alarm_event_single_point（流内已过滤 cot=3 且
-// tag_business_type='alarm'），结果按 (ts, binding_hash) 复合游标分页；start_time 与 end_time 必填。
-type QuerySinglePointAlarmEventsReq struct {
+// 时间范围必填，游标按时间、绑定指纹和规则编码排序。
+type QueryAlarmEventsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围；空 Scope 表示全量。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -5196,28 +5195,30 @@ type QuerySinglePointAlarmEventsReq struct {
 	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
 	// 是否按时间倒序。
 	Desc bool `protobuf:"varint,6,opt,name=desc,proto3" json:"desc,omitempty"`
-	// 告警值筛选：未传表示全部；true 仅动作/合（1），false 仅复归/分（0）。
-	IoaValue *bool `protobuf:"varint,7,opt,name=ioa_value,json=ioaValue,proto3,oneof" json:"ioa_value,omitempty"`
+	// 可选精确过滤，空值表示全部。
+	AlarmType string `protobuf:"bytes,7,opt,name=alarm_type,json=alarmType,proto3" json:"alarm_type,omitempty"`
+	RuleCode  string `protobuf:"bytes,8,opt,name=rule_code,json=ruleCode,proto3" json:"rule_code,omitempty"`
+	PointType int32  `protobuf:"varint,9,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	// 消息 ID 多选过滤，最多 200 个；按 msg_id 精确匹配，空集合表示不过滤。
-	MsgIds        []string `protobuf:"bytes,8,rep,name=msg_ids,json=msgIds,proto3" json:"msg_ids,omitempty"`
+	MsgIds        []string `protobuf:"bytes,10,rep,name=msg_ids,json=msgIds,proto3" json:"msg_ids,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *QuerySinglePointAlarmEventsReq) Reset() {
-	*x = QuerySinglePointAlarmEventsReq{}
+func (x *QueryAlarmEventsReq) Reset() {
+	*x = QueryAlarmEventsReq{}
 	mi := &file_iecscope_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *QuerySinglePointAlarmEventsReq) String() string {
+func (x *QueryAlarmEventsReq) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*QuerySinglePointAlarmEventsReq) ProtoMessage() {}
+func (*QueryAlarmEventsReq) ProtoMessage() {}
 
-func (x *QuerySinglePointAlarmEventsReq) ProtoReflect() protoreflect.Message {
+func (x *QueryAlarmEventsReq) ProtoReflect() protoreflect.Message {
 	mi := &file_iecscope_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5229,69 +5230,83 @@ func (x *QuerySinglePointAlarmEventsReq) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use QuerySinglePointAlarmEventsReq.ProtoReflect.Descriptor instead.
-func (*QuerySinglePointAlarmEventsReq) Descriptor() ([]byte, []int) {
+// Deprecated: Use QueryAlarmEventsReq.ProtoReflect.Descriptor instead.
+func (*QueryAlarmEventsReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{49}
 }
 
-func (x *QuerySinglePointAlarmEventsReq) GetScope() *Scope {
+func (x *QueryAlarmEventsReq) GetScope() *Scope {
 	if x != nil {
 		return x.Scope
 	}
 	return nil
 }
 
-func (x *QuerySinglePointAlarmEventsReq) GetStartTime() string {
+func (x *QueryAlarmEventsReq) GetStartTime() string {
 	if x != nil {
 		return x.StartTime
 	}
 	return ""
 }
 
-func (x *QuerySinglePointAlarmEventsReq) GetEndTime() string {
+func (x *QueryAlarmEventsReq) GetEndTime() string {
 	if x != nil {
 		return x.EndTime
 	}
 	return ""
 }
 
-func (x *QuerySinglePointAlarmEventsReq) GetPageSize() int64 {
+func (x *QueryAlarmEventsReq) GetPageSize() int64 {
 	if x != nil {
 		return x.PageSize
 	}
 	return 0
 }
 
-func (x *QuerySinglePointAlarmEventsReq) GetPageToken() string {
+func (x *QueryAlarmEventsReq) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
 	}
 	return ""
 }
 
-func (x *QuerySinglePointAlarmEventsReq) GetDesc() bool {
+func (x *QueryAlarmEventsReq) GetDesc() bool {
 	if x != nil {
 		return x.Desc
 	}
 	return false
 }
 
-func (x *QuerySinglePointAlarmEventsReq) GetIoaValue() bool {
-	if x != nil && x.IoaValue != nil {
-		return *x.IoaValue
+func (x *QueryAlarmEventsReq) GetAlarmType() string {
+	if x != nil {
+		return x.AlarmType
 	}
-	return false
+	return ""
 }
 
-func (x *QuerySinglePointAlarmEventsReq) GetMsgIds() []string {
+func (x *QueryAlarmEventsReq) GetRuleCode() string {
+	if x != nil {
+		return x.RuleCode
+	}
+	return ""
+}
+
+func (x *QueryAlarmEventsReq) GetPointType() int32 {
+	if x != nil {
+		return x.PointType
+	}
+	return 0
+}
+
+func (x *QueryAlarmEventsReq) GetMsgIds() []string {
 	if x != nil {
 		return x.MsgIds
 	}
 	return nil
 }
 
-// SinglePointAlarmEvent 单条单点告警事件记录（ioa_value 布尔告警）。
-type SinglePointAlarmEvent struct {
+// AlarmEvent 单条告警事件记录。
+type AlarmEvent struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 事件时间，微秒精度。
 	Ts string `protobuf:"bytes,1,opt,name=ts,proto3" json:"ts,omitempty"`
@@ -5317,10 +5332,10 @@ type SinglePointAlarmEvent struct {
 	DeviceName string `protobuf:"bytes,11,opt,name=device_name,json=deviceName,proto3" json:"device_name,omitempty"`
 	// 业务设备类型，来自关系库 iec_device.device_type；空串表示未分类。
 	DeviceType string `protobuf:"bytes,12,opt,name=device_type,json=deviceType,proto3" json:"device_type,omitempty"`
-	// 业务类型编码，固定为 alarm（兼容前端展示）。
+	// 业务类型编码，保留事件发生时的绑定。
 	BusinessType string `protobuf:"bytes,13,opt,name=business_type,json=businessType,proto3" json:"business_type,omitempty"`
-	// 告警值：true=动作/合（1），false=复归/分（0）。
-	IoaValue bool `protobuf:"varint,14,opt,name=ioa_value,json=ioaValue,proto3" json:"ioa_value,omitempty"`
+	// 触发告警的原始主值。
+	IoaValue float64 `protobuf:"fixed64,14,opt,name=ioa_value,json=ioaValue,proto3" json:"ioa_value,omitempty"`
 	// 品质描述字原始值。
 	Qds int32 `protobuf:"varint,15,opt,name=qds,proto3" json:"qds,omitempty"`
 	// 品质描述字符串，取自 body_raw 的 qdsDesc（采集侧计算，查询层不重算）。
@@ -5342,25 +5357,31 @@ type SinglePointAlarmEvent struct {
 	// 时序库告警事件所属绑定指纹，来自 tag_binding_hash；与关系库指纹不同表示历史版本。
 	TsdbBindingHash string `protobuf:"bytes,24,opt,name=tsdb_binding_hash,json=tsdbBindingHash,proto3" json:"tsdb_binding_hash,omitempty"`
 	// 完整协议 body JSON（采集侧原始报文，含派生字段），来自时序库 body_raw 列。
-	BodyRaw       string `protobuf:"bytes,25,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
+	BodyRaw    string `protobuf:"bytes,25,opt,name=body_raw,json=bodyRaw,proto3" json:"body_raw,omitempty"`
+	PointType  int32  `protobuf:"varint,26,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
+	AsduTypeId int32  `protobuf:"varint,27,opt,name=asdu_type_id,json=asduTypeId,proto3" json:"asdu_type_id,omitempty"`
+	AlarmType  string `protobuf:"bytes,28,opt,name=alarm_type,json=alarmType,proto3" json:"alarm_type,omitempty"`
+	RuleCode   string `protobuf:"bytes,29,opt,name=rule_code,json=ruleCode,proto3" json:"rule_code,omitempty"`
+	// 仅越限规则提供触发阈值。
+	Threshold     *float64 `protobuf:"fixed64,30,opt,name=threshold,proto3,oneof" json:"threshold,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SinglePointAlarmEvent) Reset() {
-	*x = SinglePointAlarmEvent{}
+func (x *AlarmEvent) Reset() {
+	*x = AlarmEvent{}
 	mi := &file_iecscope_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SinglePointAlarmEvent) String() string {
+func (x *AlarmEvent) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SinglePointAlarmEvent) ProtoMessage() {}
+func (*AlarmEvent) ProtoMessage() {}
 
-func (x *SinglePointAlarmEvent) ProtoReflect() protoreflect.Message {
+func (x *AlarmEvent) ProtoReflect() protoreflect.Message {
 	mi := &file_iecscope_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5372,211 +5393,246 @@ func (x *SinglePointAlarmEvent) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SinglePointAlarmEvent.ProtoReflect.Descriptor instead.
-func (*SinglePointAlarmEvent) Descriptor() ([]byte, []int) {
+// Deprecated: Use AlarmEvent.ProtoReflect.Descriptor instead.
+func (*AlarmEvent) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{50}
 }
 
-func (x *SinglePointAlarmEvent) GetTs() string {
+func (x *AlarmEvent) GetTs() string {
 	if x != nil {
 		return x.Ts
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetMsgId() string {
+func (x *AlarmEvent) GetMsgId() string {
 	if x != nil {
 		return x.MsgId
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetTraceId() string {
+func (x *AlarmEvent) GetTraceId() string {
 	if x != nil {
 		return x.TraceId
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetStationId() string {
+func (x *AlarmEvent) GetStationId() string {
 	if x != nil {
 		return x.StationId
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetLinkId() string {
+func (x *AlarmEvent) GetLinkId() string {
 	if x != nil {
 		return x.LinkId
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetPointId() string {
+func (x *AlarmEvent) GetPointId() string {
 	if x != nil {
 		return x.PointId
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetPointName() string {
+func (x *AlarmEvent) GetPointName() string {
 	if x != nil {
 		return x.PointName
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetCoa() uint32 {
+func (x *AlarmEvent) GetCoa() uint32 {
 	if x != nil {
 		return x.Coa
 	}
 	return 0
 }
 
-func (x *SinglePointAlarmEvent) GetIoa() uint32 {
+func (x *AlarmEvent) GetIoa() uint32 {
 	if x != nil {
 		return x.Ioa
 	}
 	return 0
 }
 
-func (x *SinglePointAlarmEvent) GetDeviceId() string {
+func (x *AlarmEvent) GetDeviceId() string {
 	if x != nil {
 		return x.DeviceId
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetDeviceName() string {
+func (x *AlarmEvent) GetDeviceName() string {
 	if x != nil {
 		return x.DeviceName
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetDeviceType() string {
+func (x *AlarmEvent) GetDeviceType() string {
 	if x != nil {
 		return x.DeviceType
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetBusinessType() string {
+func (x *AlarmEvent) GetBusinessType() string {
 	if x != nil {
 		return x.BusinessType
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetIoaValue() bool {
+func (x *AlarmEvent) GetIoaValue() float64 {
 	if x != nil {
 		return x.IoaValue
 	}
-	return false
+	return 0
 }
 
-func (x *SinglePointAlarmEvent) GetQds() int32 {
+func (x *AlarmEvent) GetQds() int32 {
 	if x != nil {
 		return x.Qds
 	}
 	return 0
 }
 
-func (x *SinglePointAlarmEvent) GetQdsDesc() string {
+func (x *AlarmEvent) GetQdsDesc() string {
 	if x != nil {
 		return x.QdsDesc
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetOv() bool {
+func (x *AlarmEvent) GetOv() bool {
 	if x != nil {
 		return x.Ov
 	}
 	return false
 }
 
-func (x *SinglePointAlarmEvent) GetBl() bool {
+func (x *AlarmEvent) GetBl() bool {
 	if x != nil {
 		return x.Bl
 	}
 	return false
 }
 
-func (x *SinglePointAlarmEvent) GetSb() bool {
+func (x *AlarmEvent) GetSb() bool {
 	if x != nil {
 		return x.Sb
 	}
 	return false
 }
 
-func (x *SinglePointAlarmEvent) GetNt() bool {
+func (x *AlarmEvent) GetNt() bool {
 	if x != nil {
 		return x.Nt
 	}
 	return false
 }
 
-func (x *SinglePointAlarmEvent) GetIv() bool {
+func (x *AlarmEvent) GetIv() bool {
 	if x != nil {
 		return x.Iv
 	}
 	return false
 }
 
-func (x *SinglePointAlarmEvent) GetCot() int32 {
+func (x *AlarmEvent) GetCot() int32 {
 	if x != nil {
 		return x.Cot
 	}
 	return 0
 }
 
-func (x *SinglePointAlarmEvent) GetRelationBindingHash() string {
+func (x *AlarmEvent) GetRelationBindingHash() string {
 	if x != nil {
 		return x.RelationBindingHash
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetTsdbBindingHash() string {
+func (x *AlarmEvent) GetTsdbBindingHash() string {
 	if x != nil {
 		return x.TsdbBindingHash
 	}
 	return ""
 }
 
-func (x *SinglePointAlarmEvent) GetBodyRaw() string {
+func (x *AlarmEvent) GetBodyRaw() string {
 	if x != nil {
 		return x.BodyRaw
 	}
 	return ""
 }
 
-// QuerySinglePointAlarmEventsRes 单点告警事件查询响应。
-type QuerySinglePointAlarmEventsRes struct {
+func (x *AlarmEvent) GetPointType() int32 {
+	if x != nil {
+		return x.PointType
+	}
+	return 0
+}
+
+func (x *AlarmEvent) GetAsduTypeId() int32 {
+	if x != nil {
+		return x.AsduTypeId
+	}
+	return 0
+}
+
+func (x *AlarmEvent) GetAlarmType() string {
+	if x != nil {
+		return x.AlarmType
+	}
+	return ""
+}
+
+func (x *AlarmEvent) GetRuleCode() string {
+	if x != nil {
+		return x.RuleCode
+	}
+	return ""
+}
+
+func (x *AlarmEvent) GetThreshold() float64 {
+	if x != nil && x.Threshold != nil {
+		return *x.Threshold
+	}
+	return 0
+}
+
+// QueryAlarmEventsRes 告警事件查询响应。
+type QueryAlarmEventsRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 当前页告警事件。
-	Events []*SinglePointAlarmEvent `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
+	Events []*AlarmEvent `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
 	// 下一页游标，为空表示没有更多。
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *QuerySinglePointAlarmEventsRes) Reset() {
-	*x = QuerySinglePointAlarmEventsRes{}
+func (x *QueryAlarmEventsRes) Reset() {
+	*x = QueryAlarmEventsRes{}
 	mi := &file_iecscope_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *QuerySinglePointAlarmEventsRes) String() string {
+func (x *QueryAlarmEventsRes) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*QuerySinglePointAlarmEventsRes) ProtoMessage() {}
+func (*QueryAlarmEventsRes) ProtoMessage() {}
 
-func (x *QuerySinglePointAlarmEventsRes) ProtoReflect() protoreflect.Message {
+func (x *QueryAlarmEventsRes) ProtoReflect() protoreflect.Message {
 	mi := &file_iecscope_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5588,31 +5644,30 @@ func (x *QuerySinglePointAlarmEventsRes) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use QuerySinglePointAlarmEventsRes.ProtoReflect.Descriptor instead.
-func (*QuerySinglePointAlarmEventsRes) Descriptor() ([]byte, []int) {
+// Deprecated: Use QueryAlarmEventsRes.ProtoReflect.Descriptor instead.
+func (*QueryAlarmEventsRes) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{51}
 }
 
-func (x *QuerySinglePointAlarmEventsRes) GetEvents() []*SinglePointAlarmEvent {
+func (x *QueryAlarmEventsRes) GetEvents() []*AlarmEvent {
 	if x != nil {
 		return x.Events
 	}
 	return nil
 }
 
-func (x *QuerySinglePointAlarmEventsRes) GetNextPageToken() string {
+func (x *QueryAlarmEventsRes) GetNextPageToken() string {
 	if x != nil {
 		return x.NextPageToken
 	}
 	return ""
 }
 
-// QuerySinglePointAlarmCountStatsReq 单点告警计数统计请求。
+// QueryAlarmCountStatsReq 告警计数统计请求。
 //
-// 直接查询告警事件超表 iec_alarm_event_single_point（流内已过滤 cot=3 且
-// tag_business_type='alarm'），按时间粒度统计窗口内告警事件条数；
+// 按时间粒度汇总各规则告警发生次数。
 // 返回结构复用 CountSample，时间桶按 [start_time, end_time] 完整铺满（无数据桶 count=0）。
-type QuerySinglePointAlarmCountStatsReq struct {
+type QueryAlarmCountStatsReq struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
 	Scope *Scope `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
@@ -5624,26 +5679,28 @@ type QuerySinglePointAlarmCountStatsReq struct {
 	Granularity int32 `protobuf:"varint,4,opt,name=granularity,proto3" json:"granularity,omitempty"`
 	// 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），4 按点位（POINT，需配合 scope.point_ids），5 按业务设备（DEVICE）。
 	GroupBy int32 `protobuf:"varint,5,opt,name=group_by,json=groupBy,proto3" json:"group_by,omitempty"`
-	// 告警值筛选：未传表示全部；true 仅动作/合（1），false 仅复归/分（0）。
-	IoaValue      *bool `protobuf:"varint,6,opt,name=ioa_value,json=ioaValue,proto3,oneof" json:"ioa_value,omitempty"`
+	// 可选精确过滤，空值表示全部。
+	AlarmType     string `protobuf:"bytes,6,opt,name=alarm_type,json=alarmType,proto3" json:"alarm_type,omitempty"`
+	RuleCode      string `protobuf:"bytes,7,opt,name=rule_code,json=ruleCode,proto3" json:"rule_code,omitempty"`
+	PointType     int32  `protobuf:"varint,8,opt,name=point_type,json=pointType,proto3" json:"point_type,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *QuerySinglePointAlarmCountStatsReq) Reset() {
-	*x = QuerySinglePointAlarmCountStatsReq{}
+func (x *QueryAlarmCountStatsReq) Reset() {
+	*x = QueryAlarmCountStatsReq{}
 	mi := &file_iecscope_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *QuerySinglePointAlarmCountStatsReq) String() string {
+func (x *QueryAlarmCountStatsReq) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*QuerySinglePointAlarmCountStatsReq) ProtoMessage() {}
+func (*QueryAlarmCountStatsReq) ProtoMessage() {}
 
-func (x *QuerySinglePointAlarmCountStatsReq) ProtoReflect() protoreflect.Message {
+func (x *QueryAlarmCountStatsReq) ProtoReflect() protoreflect.Message {
 	mi := &file_iecscope_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5655,55 +5712,69 @@ func (x *QuerySinglePointAlarmCountStatsReq) ProtoReflect() protoreflect.Message
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use QuerySinglePointAlarmCountStatsReq.ProtoReflect.Descriptor instead.
-func (*QuerySinglePointAlarmCountStatsReq) Descriptor() ([]byte, []int) {
+// Deprecated: Use QueryAlarmCountStatsReq.ProtoReflect.Descriptor instead.
+func (*QueryAlarmCountStatsReq) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{52}
 }
 
-func (x *QuerySinglePointAlarmCountStatsReq) GetScope() *Scope {
+func (x *QueryAlarmCountStatsReq) GetScope() *Scope {
 	if x != nil {
 		return x.Scope
 	}
 	return nil
 }
 
-func (x *QuerySinglePointAlarmCountStatsReq) GetStartTime() string {
+func (x *QueryAlarmCountStatsReq) GetStartTime() string {
 	if x != nil {
 		return x.StartTime
 	}
 	return ""
 }
 
-func (x *QuerySinglePointAlarmCountStatsReq) GetEndTime() string {
+func (x *QueryAlarmCountStatsReq) GetEndTime() string {
 	if x != nil {
 		return x.EndTime
 	}
 	return ""
 }
 
-func (x *QuerySinglePointAlarmCountStatsReq) GetGranularity() int32 {
+func (x *QueryAlarmCountStatsReq) GetGranularity() int32 {
 	if x != nil {
 		return x.Granularity
 	}
 	return 0
 }
 
-func (x *QuerySinglePointAlarmCountStatsReq) GetGroupBy() int32 {
+func (x *QueryAlarmCountStatsReq) GetGroupBy() int32 {
 	if x != nil {
 		return x.GroupBy
 	}
 	return 0
 }
 
-func (x *QuerySinglePointAlarmCountStatsReq) GetIoaValue() bool {
-	if x != nil && x.IoaValue != nil {
-		return *x.IoaValue
+func (x *QueryAlarmCountStatsReq) GetAlarmType() string {
+	if x != nil {
+		return x.AlarmType
 	}
-	return false
+	return ""
 }
 
-// QuerySinglePointAlarmCountStatsRes 单点告警计数统计响应。
-type QuerySinglePointAlarmCountStatsRes struct {
+func (x *QueryAlarmCountStatsReq) GetRuleCode() string {
+	if x != nil {
+		return x.RuleCode
+	}
+	return ""
+}
+
+func (x *QueryAlarmCountStatsReq) GetPointType() int32 {
+	if x != nil {
+		return x.PointType
+	}
+	return 0
+}
+
+// QueryAlarmCountStatsRes 告警计数统计响应。
+type QueryAlarmCountStatsRes struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// 统计结果，时间桶完整铺满（无数据桶 count=0），按时间桶升序排列。
 	Samples       []*CountSample `protobuf:"bytes,1,rep,name=samples,proto3" json:"samples,omitempty"`
@@ -5711,20 +5782,20 @@ type QuerySinglePointAlarmCountStatsRes struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *QuerySinglePointAlarmCountStatsRes) Reset() {
-	*x = QuerySinglePointAlarmCountStatsRes{}
+func (x *QueryAlarmCountStatsRes) Reset() {
+	*x = QueryAlarmCountStatsRes{}
 	mi := &file_iecscope_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *QuerySinglePointAlarmCountStatsRes) String() string {
+func (x *QueryAlarmCountStatsRes) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*QuerySinglePointAlarmCountStatsRes) ProtoMessage() {}
+func (*QueryAlarmCountStatsRes) ProtoMessage() {}
 
-func (x *QuerySinglePointAlarmCountStatsRes) ProtoReflect() protoreflect.Message {
+func (x *QueryAlarmCountStatsRes) ProtoReflect() protoreflect.Message {
 	mi := &file_iecscope_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5736,12 +5807,12 @@ func (x *QuerySinglePointAlarmCountStatsRes) ProtoReflect() protoreflect.Message
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use QuerySinglePointAlarmCountStatsRes.ProtoReflect.Descriptor instead.
-func (*QuerySinglePointAlarmCountStatsRes) Descriptor() ([]byte, []int) {
+// Deprecated: Use QueryAlarmCountStatsRes.ProtoReflect.Descriptor instead.
+func (*QueryAlarmCountStatsRes) Descriptor() ([]byte, []int) {
 	return file_iecscope_proto_rawDescGZIP(), []int{53}
 }
 
-func (x *QuerySinglePointAlarmCountStatsRes) GetSamples() []*CountSample {
+func (x *QueryAlarmCountStatsRes) GetSamples() []*CountSample {
 	if x != nil {
 		return x.Samples
 	}
@@ -15945,8 +16016,8 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x11tsdb_binding_hash\x18\x11 \x01(\tR\x0ftsdbBindingHash\"j\n" +
 	"\x0fQueryChangesRes\x12/\n" +
 	"\achanges\x18\x01 \x03(\v2\x15.iecscope.PointChangeR\achanges\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x9a\x02\n" +
-	"\x1eQuerySinglePointAlarmEventsReq\x12%\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xba\x02\n" +
+	"\x13QueryAlarmEventsReq\x12%\n" +
 	"\x05scope\x18\x01 \x01(\v2\x0f.iecscope.ScopeR\x05scope\x12\x1d\n" +
 	"\n" +
 	"start_time\x18\x02 \x01(\tR\tstartTime\x12\x19\n" +
@@ -15954,12 +16025,16 @@ const file_iecscope_proto_rawDesc = "" +
 	"\tpage_size\x18\x04 \x01(\x03R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x12\n" +
-	"\x04desc\x18\x06 \x01(\bR\x04desc\x12 \n" +
-	"\tioa_value\x18\a \x01(\bH\x00R\bioaValue\x88\x01\x01\x12\x17\n" +
-	"\amsg_ids\x18\b \x03(\tR\x06msgIdsB\f\n" +
+	"\x04desc\x18\x06 \x01(\bR\x04desc\x12\x1d\n" +
 	"\n" +
-	"_ioa_value\"\x9a\x05\n" +
-	"\x15SinglePointAlarmEvent\x12\x0e\n" +
+	"alarm_type\x18\a \x01(\tR\talarmType\x12\x1b\n" +
+	"\trule_code\x18\b \x01(\tR\bruleCode\x12\x1d\n" +
+	"\n" +
+	"point_type\x18\t \x01(\x05R\tpointType\x12\x17\n" +
+	"\amsg_ids\x18\n" +
+	" \x03(\tR\x06msgIds\"\xbd\x06\n" +
+	"\n" +
+	"AlarmEvent\x12\x0e\n" +
 	"\x02ts\x18\x01 \x01(\tR\x02ts\x12\x15\n" +
 	"\x06msg_id\x18\x02 \x01(\tR\x05msgId\x12\x19\n" +
 	"\btrace_id\x18\x03 \x01(\tR\atraceId\x12\x1d\n" +
@@ -15978,7 +16053,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\vdevice_type\x18\f \x01(\tR\n" +
 	"deviceType\x12#\n" +
 	"\rbusiness_type\x18\r \x01(\tR\fbusinessType\x12\x1b\n" +
-	"\tioa_value\x18\x0e \x01(\bR\bioaValue\x12\x10\n" +
+	"\tioa_value\x18\x0e \x01(\x01R\bioaValue\x12\x10\n" +
 	"\x03qds\x18\x0f \x01(\x05R\x03qds\x12\x19\n" +
 	"\bqds_desc\x18\x10 \x01(\tR\aqdsDesc\x12\x0e\n" +
 	"\x02ov\x18\x11 \x01(\bR\x02ov\x12\x0e\n" +
@@ -15989,21 +16064,33 @@ const file_iecscope_proto_rawDesc = "" +
 	"\x03cot\x18\x16 \x01(\x05R\x03cot\x122\n" +
 	"\x15relation_binding_hash\x18\x17 \x01(\tR\x13relationBindingHash\x12*\n" +
 	"\x11tsdb_binding_hash\x18\x18 \x01(\tR\x0ftsdbBindingHash\x12\x19\n" +
-	"\bbody_raw\x18\x19 \x01(\tR\abodyRaw\"\x81\x01\n" +
-	"\x1eQuerySinglePointAlarmEventsRes\x127\n" +
-	"\x06events\x18\x01 \x03(\v2\x1f.iecscope.SinglePointAlarmEventR\x06events\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xf2\x01\n" +
-	"\"QuerySinglePointAlarmCountStatsReq\x12%\n" +
+	"\bbody_raw\x18\x19 \x01(\tR\abodyRaw\x12\x1d\n" +
+	"\n" +
+	"point_type\x18\x1a \x01(\x05R\tpointType\x12 \n" +
+	"\fasdu_type_id\x18\x1b \x01(\x05R\n" +
+	"asduTypeId\x12\x1d\n" +
+	"\n" +
+	"alarm_type\x18\x1c \x01(\tR\talarmType\x12\x1b\n" +
+	"\trule_code\x18\x1d \x01(\tR\bruleCode\x12!\n" +
+	"\tthreshold\x18\x1e \x01(\x01H\x00R\tthreshold\x88\x01\x01B\f\n" +
+	"\n" +
+	"_threshold\"k\n" +
+	"\x13QueryAlarmEventsRes\x12,\n" +
+	"\x06events\x18\x01 \x03(\v2\x14.iecscope.AlarmEventR\x06events\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\x92\x02\n" +
+	"\x17QueryAlarmCountStatsReq\x12%\n" +
 	"\x05scope\x18\x01 \x01(\v2\x0f.iecscope.ScopeR\x05scope\x12\x1d\n" +
 	"\n" +
 	"start_time\x18\x02 \x01(\tR\tstartTime\x12\x19\n" +
 	"\bend_time\x18\x03 \x01(\tR\aendTime\x12 \n" +
 	"\vgranularity\x18\x04 \x01(\x05R\vgranularity\x12\x19\n" +
-	"\bgroup_by\x18\x05 \x01(\x05R\agroupBy\x12 \n" +
-	"\tioa_value\x18\x06 \x01(\bH\x00R\bioaValue\x88\x01\x01B\f\n" +
+	"\bgroup_by\x18\x05 \x01(\x05R\agroupBy\x12\x1d\n" +
 	"\n" +
-	"_ioa_value\"U\n" +
-	"\"QuerySinglePointAlarmCountStatsRes\x12/\n" +
+	"alarm_type\x18\x06 \x01(\tR\talarmType\x12\x1b\n" +
+	"\trule_code\x18\a \x01(\tR\bruleCode\x12\x1d\n" +
+	"\n" +
+	"point_type\x18\b \x01(\x05R\tpointType\"J\n" +
+	"\x17QueryAlarmCountStatsRes\x12/\n" +
 	"\asamples\x18\x01 \x03(\v2\x15.iecscope.CountSampleR\asamples\"\xba\x01\n" +
 	"\x11QueryTypeStatsReq\x12%\n" +
 	"\x05scope\x18\x01 \x01(\v2\x0f.iecscope.ScopeR\x05scope\x12\x1f\n" +
@@ -16850,7 +16937,7 @@ const file_iecscope_proto_rawDesc = "" +
 	"\astation\x18\x01 \x01(\tR\astation\x12#\n" +
 	"\rbusiness_type\x18\x02 \x01(\tR\fbusinessType\x12\x1b\n" +
 	"\tpoint_ids\x18\x03 \x03(\tR\bpointIds\"\x1d\n" +
-	"\x1bUnbindBusinessTypePointsRes2\xbb$\n" +
+	"\x1bUnbindBusinessTypePointsRes2\xf9#\n" +
 	"\bIecScope\x12D\n" +
 	"\fListStations\x12\x19.iecscope.ListStationsReq\x1a\x19.iecscope.ListStationsRes\x12\\\n" +
 	"\x14GetDashboardOverview\x12!.iecscope.GetDashboardOverviewReq\x1a!.iecscope.GetDashboardOverviewRes\x12;\n" +
@@ -16869,9 +16956,9 @@ const file_iecscope_proto_rawDesc = "" +
 	"\vQueryLatest\x12\x18.iecscope.QueryLatestReq\x1a\x18.iecscope.QueryLatestRes\x12A\n" +
 	"\vQuerySeries\x12\x18.iecscope.QuerySeriesReq\x1a\x18.iecscope.QuerySeriesRes\x12D\n" +
 	"\fQueryRecords\x12\x19.iecscope.QueryRecordsReq\x1a\x19.iecscope.QueryRecordsRes\x12D\n" +
-	"\fQueryChanges\x12\x19.iecscope.QueryChangesReq\x1a\x19.iecscope.QueryChangesRes\x12q\n" +
-	"\x1bQuerySinglePointAlarmEvents\x12(.iecscope.QuerySinglePointAlarmEventsReq\x1a(.iecscope.QuerySinglePointAlarmEventsRes\x12}\n" +
-	"\x1fQuerySinglePointAlarmCountStats\x12,.iecscope.QuerySinglePointAlarmCountStatsReq\x1a,.iecscope.QuerySinglePointAlarmCountStatsRes\x12J\n" +
+	"\fQueryChanges\x12\x19.iecscope.QueryChangesReq\x1a\x19.iecscope.QueryChangesRes\x12P\n" +
+	"\x10QueryAlarmEvents\x12\x1d.iecscope.QueryAlarmEventsReq\x1a\x1d.iecscope.QueryAlarmEventsRes\x12\\\n" +
+	"\x14QueryAlarmCountStats\x12!.iecscope.QueryAlarmCountStatsReq\x1a!.iecscope.QueryAlarmCountStatsRes\x12J\n" +
 	"\x0eQueryTypeStats\x12\x1b.iecscope.QueryTypeStatsReq\x1a\x1b.iecscope.QueryTypeStatsRes\x12M\n" +
 	"\x0fQueryPointStats\x12\x1c.iecscope.QueryPointStatsReq\x1a\x1c.iecscope.QueryPointStatsRes\x12P\n" +
 	"\x10QueryConsumption\x12\x1d.iecscope.QueryConsumptionReq\x1a\x1d.iecscope.QueryConsumptionRes\x12_\n" +
@@ -16980,11 +17067,11 @@ var file_iecscope_proto_goTypes = []any{
 	(*QueryChangesReq)(nil),                            // 46: iecscope.QueryChangesReq
 	(*PointChange)(nil),                                // 47: iecscope.PointChange
 	(*QueryChangesRes)(nil),                            // 48: iecscope.QueryChangesRes
-	(*QuerySinglePointAlarmEventsReq)(nil),             // 49: iecscope.QuerySinglePointAlarmEventsReq
-	(*SinglePointAlarmEvent)(nil),                      // 50: iecscope.SinglePointAlarmEvent
-	(*QuerySinglePointAlarmEventsRes)(nil),             // 51: iecscope.QuerySinglePointAlarmEventsRes
-	(*QuerySinglePointAlarmCountStatsReq)(nil),         // 52: iecscope.QuerySinglePointAlarmCountStatsReq
-	(*QuerySinglePointAlarmCountStatsRes)(nil),         // 53: iecscope.QuerySinglePointAlarmCountStatsRes
+	(*QueryAlarmEventsReq)(nil),                        // 49: iecscope.QueryAlarmEventsReq
+	(*AlarmEvent)(nil),                                 // 50: iecscope.AlarmEvent
+	(*QueryAlarmEventsRes)(nil),                        // 51: iecscope.QueryAlarmEventsRes
+	(*QueryAlarmCountStatsReq)(nil),                    // 52: iecscope.QueryAlarmCountStatsReq
+	(*QueryAlarmCountStatsRes)(nil),                    // 53: iecscope.QueryAlarmCountStatsRes
 	(*QueryTypeStatsReq)(nil),                          // 54: iecscope.QueryTypeStatsReq
 	(*TypeStat)(nil),                                   // 55: iecscope.TypeStat
 	(*QueryTypeStatsRes)(nil),                          // 56: iecscope.QueryTypeStatsRes
@@ -17139,10 +17226,10 @@ var file_iecscope_proto_depIdxs = []int32{
 	2,   // 28: iecscope.QueryRecordsRes.records:type_name -> iecscope.PointRecord
 	0,   // 29: iecscope.QueryChangesReq.scope:type_name -> iecscope.Scope
 	47,  // 30: iecscope.QueryChangesRes.changes:type_name -> iecscope.PointChange
-	0,   // 31: iecscope.QuerySinglePointAlarmEventsReq.scope:type_name -> iecscope.Scope
-	50,  // 32: iecscope.QuerySinglePointAlarmEventsRes.events:type_name -> iecscope.SinglePointAlarmEvent
-	0,   // 33: iecscope.QuerySinglePointAlarmCountStatsReq.scope:type_name -> iecscope.Scope
-	67,  // 34: iecscope.QuerySinglePointAlarmCountStatsRes.samples:type_name -> iecscope.CountSample
+	0,   // 31: iecscope.QueryAlarmEventsReq.scope:type_name -> iecscope.Scope
+	50,  // 32: iecscope.QueryAlarmEventsRes.events:type_name -> iecscope.AlarmEvent
+	0,   // 33: iecscope.QueryAlarmCountStatsReq.scope:type_name -> iecscope.Scope
+	67,  // 34: iecscope.QueryAlarmCountStatsRes.samples:type_name -> iecscope.CountSample
 	0,   // 35: iecscope.QueryTypeStatsReq.scope:type_name -> iecscope.Scope
 	55,  // 36: iecscope.QueryTypeStatsRes.items:type_name -> iecscope.TypeStat
 	0,   // 37: iecscope.QueryPointStatsReq.scope:type_name -> iecscope.Scope
@@ -17207,8 +17294,8 @@ var file_iecscope_proto_depIdxs = []int32{
 	40,  // 96: iecscope.IecScope.QuerySeries:input_type -> iecscope.QuerySeriesReq
 	44,  // 97: iecscope.IecScope.QueryRecords:input_type -> iecscope.QueryRecordsReq
 	46,  // 98: iecscope.IecScope.QueryChanges:input_type -> iecscope.QueryChangesReq
-	49,  // 99: iecscope.IecScope.QuerySinglePointAlarmEvents:input_type -> iecscope.QuerySinglePointAlarmEventsReq
-	52,  // 100: iecscope.IecScope.QuerySinglePointAlarmCountStats:input_type -> iecscope.QuerySinglePointAlarmCountStatsReq
+	49,  // 99: iecscope.IecScope.QueryAlarmEvents:input_type -> iecscope.QueryAlarmEventsReq
+	52,  // 100: iecscope.IecScope.QueryAlarmCountStats:input_type -> iecscope.QueryAlarmCountStatsReq
 	54,  // 101: iecscope.IecScope.QueryTypeStats:input_type -> iecscope.QueryTypeStatsReq
 	57,  // 102: iecscope.IecScope.QueryPointStats:input_type -> iecscope.QueryPointStatsReq
 	60,  // 103: iecscope.IecScope.QueryConsumption:input_type -> iecscope.QueryConsumptionReq
@@ -17265,8 +17352,8 @@ var file_iecscope_proto_depIdxs = []int32{
 	41,  // 154: iecscope.IecScope.QuerySeries:output_type -> iecscope.QuerySeriesRes
 	45,  // 155: iecscope.IecScope.QueryRecords:output_type -> iecscope.QueryRecordsRes
 	48,  // 156: iecscope.IecScope.QueryChanges:output_type -> iecscope.QueryChangesRes
-	51,  // 157: iecscope.IecScope.QuerySinglePointAlarmEvents:output_type -> iecscope.QuerySinglePointAlarmEventsRes
-	53,  // 158: iecscope.IecScope.QuerySinglePointAlarmCountStats:output_type -> iecscope.QuerySinglePointAlarmCountStatsRes
+	51,  // 157: iecscope.IecScope.QueryAlarmEvents:output_type -> iecscope.QueryAlarmEventsRes
+	53,  // 158: iecscope.IecScope.QueryAlarmCountStats:output_type -> iecscope.QueryAlarmCountStatsRes
 	56,  // 159: iecscope.IecScope.QueryTypeStats:output_type -> iecscope.QueryTypeStatsRes
 	59,  // 160: iecscope.IecScope.QueryPointStats:output_type -> iecscope.QueryPointStatsRes
 	62,  // 161: iecscope.IecScope.QueryConsumption:output_type -> iecscope.QueryConsumptionRes
@@ -17335,8 +17422,7 @@ func file_iecscope_proto_init() {
 	file_iecscope_proto_msgTypes[35].OneofWrappers = []any{}
 	file_iecscope_proto_msgTypes[42].OneofWrappers = []any{}
 	file_iecscope_proto_msgTypes[43].OneofWrappers = []any{}
-	file_iecscope_proto_msgTypes[49].OneofWrappers = []any{}
-	file_iecscope_proto_msgTypes[52].OneofWrappers = []any{}
+	file_iecscope_proto_msgTypes[50].OneofWrappers = []any{}
 	file_iecscope_proto_msgTypes[165].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

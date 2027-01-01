@@ -4,7 +4,7 @@
 --   tdengine_query.sql    业务只读查询
 --   tdengine_ops.sql      运维只读查询
 --   tdengine_stream.sql   可选流计算小时结果超表（与本节 TSMA 无依赖关系）
--- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
+-- 验证环境：TDengine 3.4.5.0 社区版，库名 iec104。
 -- 命名约定：原始超表 iec_*；结果超表 iec_stat_*；流 iec_stream_*；TSMA iec_tsma_*。
 --
 -- 设计前提（2026-12 起）：
@@ -25,7 +25,7 @@
 --        及 QueryCountStats；
 --      - 累计量原始表：QueryConsumption / QueryPointConsumption 及 QueryCountStats；
 --      - 单点、双点遥信原始表：QueryCountStats；
---      - 单点告警事件超表：QuerySinglePointAlarmCountStats（该表由 tdengine_stream.sql 的
+--      - 告警事件超表：QueryAlarmCountStats（该表由 tdengine_stream.sql 的
 --        告警流自动创建，需先创建告警流再执行本文件对应 TSMA）。
 --      其余 6 张低频/事件类原始表的计数统计仍走原始表查询；如后续实测有需要，
 --      可按同样 COUNT(ts) 模板在剩余 3 个配额内按需追加。
@@ -54,7 +54,7 @@
 --   DROP TSMA IF EXISTS iec_tsma_integrated_totals_1h;
 --   DROP TSMA IF EXISTS iec_tsma_single_point_1h;
 --   DROP TSMA IF EXISTS iec_tsma_double_point_1h;
---   DROP TSMA IF EXISTS iec_tsma_alarm_event_single_point_1h;
+--   DROP TSMA IF EXISTS iec_tsma_alarm_event_1h;
 
 USE iec104;
 
@@ -115,11 +115,11 @@ CREATE TSMA iec_tsma_double_point_1h
   INTERVAL(1h);
 
 -- ===========================================================================
--- 7. 单点告警事件超表：告警计数统计（COUNT(*) 复用 COUNT(ts)）
---    前提：iec_alarm_event_single_point 已由 tdengine_stream.sql 告警流创建。
+-- 7. 告警事件超表：告警计数统计（COUNT(*) 复用 COUNT(ts)）
+--    前提：iec_alarm_event 已由 tdengine_stream.sql 告警流创建。
 -- ===========================================================================
-CREATE TSMA iec_tsma_alarm_event_single_point_1h
-  ON iec_alarm_event_single_point
+CREATE TSMA iec_tsma_alarm_event_1h
+  ON iec_alarm_event
   FUNCTION(COUNT(ts))
   INTERVAL(1h);
 
@@ -141,7 +141,7 @@ CREATE TSMA iec_tsma_alarm_event_single_point_1h
 --   'iec_tsma_integrated_totals_1h',
 --   'iec_tsma_single_point_1h',
 --   'iec_tsma_double_point_1h',
---   'iec_tsma_alarm_event_single_point_1h'
+--   'iec_tsma_alarm_event_1h'
 -- )
 -- ORDER BY stream_name;
 --

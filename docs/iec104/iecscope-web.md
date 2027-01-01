@@ -65,7 +65,7 @@
 
 | 菜单 | 用途 | 主要接口 |
 | --- | --- | --- |
-| 状态概览 | 场站/链路/点位/设备规模、Top N 场站点位分布、可切换时间粒度的告警趋势、快捷入口 | `getDashboardOverview`、`querySinglePointAlarmCountStats` |
+| 状态概览 | 场站/链路/点位/设备规模、Top N 场站点位分布、可切换时间粒度的告警趋势、快捷入口 | `getDashboardOverview`、`queryAlarmCountStats` |
 | 场站概览 | 按场站查看链路数、点位数、设备数，查看站点详情，选链路后下发测试命令/总召唤 | `listStations`、`getStationDetail`、`listLinks`、ieccaller 命令接口 |
 | 链路目录 | 按场站查看采集链路、从站地址与点位数，查看链路详情，可直接下发测试命令/总召唤 | `listLinks`、`getLinkDetail`、ieccaller 命令接口 |
 | 点位管理 | 点位配置查询、新增/编辑、设备与业务类型绑定、历史指纹子表与当前子表结构/标签查看、按筛选条件导出、清空点位数据、删除点位、删除点表、清缓存 | `listPoints`、`listPointSubtables`、`describePointSubtable`、`createExportTask`、`clearPointSubtable`、`deletePointSubtable`、ieccaller 点位接口 |
@@ -78,8 +78,8 @@
 | 曲线分析 | 选择点位类型与最多 5 个点位同图对比、降采样、CSV 导出；支持绑定指纹多选过滤 | `querySeries` |
 | 原始记录 | 每个 Tab 独立筛选，按类型查单/多点位或整类历史记录，支持绑定指纹、传送原因与主值三态/双点状态/开闭区间筛选、动态列、游标分页 | `queryRecords` |
 | 变位查询 | 按离散状态类型（单点/双点/步位置/32位状态/成组单点）筛选时间窗内旧值→新值变化记录，支持场站/链路/设备/业务类型/点位/绑定指纹过滤与游标分页 | `queryChanges` |
-| 单点告警 | 查询单点告警事件（动作/复归），支持场站/链路/设备/业务类型/点位/绑定指纹/告警值过滤、时间范围、排序与游标分页 | `querySinglePointAlarmEvents` |
-| 统计分析 | 类型/点位/累计量/模拟量/计数统计/告警统计；支持绑定指纹多选过滤；告警统计支持场站/链路/设备/点位分组与告警值过滤 | `queryTypeStats` 等 8 个统计接口 |
+| 告警 | 查询告警事件（仅发生），支持场站/链路/设备/业务类型/点位/绑定指纹/告警类型过滤、时间范围、排序与游标分页 | `queryAlarmEvents` |
+| 统计分析 | 类型/点位/累计量/模拟量/计数统计/告警统计；支持绑定指纹多选过滤；告警统计支持场站/链路/设备/点位分组与告警类型过滤 | `queryTypeStats` 等 8 个统计接口 |
 | 存储运维 | TDengine 容量、超表/子表、数据量、运行态吞吐、节点状态、正在执行的 SQL、应用明细、TSMA 物化聚合、流式计算管理、清空超表 | `getStorageStats`、`listStableStats`、`getStableDataMetrics`、`getClusterStats`、`getWriteStats`、`getQueryStats`、`listRunningQueries`、`listStorageApps`、`listTsmas`、`dropTsma`、`listStreams`、`stopStream`、`startStream`、`dropStream`、`clearStableData` |
 | 服务管理 | Docker 运行节点、容器/镜像查看、容器启停/重启/日志/详情、删除容器或镜像 | `pod.listNodes`、`pod.list`、`pod.get`、`pod.stats`、`pod.logs`、`pod.start`/`stop`/`restart`/`delete`、`image.list`/`remove` |
 | 密钥管理 | 开放网关应用创建/启停、请求签名开关、密钥重置、signKey 查看与连接凭据回填（仅限内网运维） | opengtw `/open-admin/v1/app/*`（直连管理面） |
@@ -90,7 +90,7 @@
 
 ## 4. 状态概览与目录
 
-状态概览通过 `getDashboardOverview` 展示场站、链路、点位和设备数量，以及各场站的点位分布。告警趋势由 `querySinglePointAlarmCountStats` 提供，可单独刷新。切换到小时、日、月或季度、年时，时间范围分别重置为今天、本月、今年、近五年，也可自定义起止时间。
+状态概览通过 `getDashboardOverview` 展示场站、链路、点位和设备数量，以及各场站的点位分布。告警趋势由 `queryAlarmCountStats` 提供，可单独刷新。切换到小时、日、月或季度、年时，时间范围分别重置为今天、本月、今年、近五年，也可自定义起止时间。
 
 本版更新的界面截图使用本地模拟网关返回的演示数据，各页面的数量和时间范围仅用于说明操作。
 
@@ -256,21 +256,19 @@
 
 <img src="../images/iecscope/changes.png" alt="变位查询：对照上一次时间、变位时间、前值和新值" style="max-width: 92%; height: auto;" />
 
-### 6.5 单点告警
+### 6.5 告警
 
-查询流计算告警事件超表 `iec_alarm_event_single_point`（流内已过滤业务类型为 `alarm` 且传送原因为突发 `cot=3`）中的告警事件，展示告警动作（1/合）与告警复归（0/分）事件；支持场站、链路、业务类型、设备、点位（最多 200 个）、告警值（全部/动作/复归）、时间范围、升降序与每页条数，采用 `(ts, binding_hash)` 复合游标分页（`nextPageToken`），表格展示事件时间、消息 ID、追踪 ID、告警值、点位名称/ID、场站/链路、设备（ID/名称/类型）、公共地址/信息对象地址、品质字、品质描述、溢出/闭锁/取代/非当前值/无效品质位与传送原因；表头支持拖拽调整列宽，操作列支持查看记录详情（JSON 与 bodyRaw 复制）及直接复制 bodyRaw。
+告警事件和告警统计均支持按点位类型、告警类型、规则编码组合筛选。规则编码精确匹配，例如 `humidity_high`。切换点位类型会清空已选点位。事件详情展示点位、时间、主值、阈值、规则编码、传送原因和原始报文。
 
 排查具体消息时，在「消息ID」中输入或粘贴多个 ID，按回车添加，按 `msg_id` 精确匹配。点位重新绑定后，可通过「绑定指纹」限定要查看的历史版本。
 
-<img src="../images/iecscope/single-point-alarms.png" alt="单点告警：按绑定指纹、消息 ID 和告警值筛选事件" style="max-width: 92%; height: auto;" />
 
 ## 7. 统计分析
 
 统计分析按「类型统计 / 点位统计 / 累计量（聚合/点位级）/ 模拟量（聚合/点位级）/ 计数统计 / 告警统计」拆分 Tab。模拟量（点位级）支持不选点位时按场站/链路/设备/业务类型范围查询，点位集合仍可选且最多 200 个。
 
-「告警统计」可按场站、链路、设备或点位分组，也可查看汇总。只统计动作次数时，请将告警值设为「动作」，避免把复归事件也计入。接口按小时、日、月或年返回计数，无数据的时间桶补零；季度由页面汇总月数据。图表最多展示 12 个分组，表格可翻页并支持 CSV 导出。
+「告警统计」可按场站、链路、设备或点位分组，也可查看汇总。计数仅包含告警发生记录。接口按小时、日、月或年返回计数，无数据的时间桶补零；季度由页面汇总月数据。图表最多展示 12 个分组，表格可翻页并支持 CSV 导出。
 
-<img src="../images/iecscope/alarm-stats.png" alt="告警统计：时间粒度、分组维度和告警值筛选" style="max-width: 92%; height: auto;" />
 
 <div align="center">
   <img src="../images/iecscope/stats-analysis.png" alt="统计分析：类型统计的点位数、活跃点位、数据量与首末上报时间" style="max-width: 92%; height: auto;" />

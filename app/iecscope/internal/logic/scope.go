@@ -528,11 +528,16 @@ type recordCursor struct {
 	Ts int64 `json:"ts"`
 	// BindingHash 上一页最后一条记录的绑定指纹，指纹本身包含 point_id，可唯一定位版本子表。
 	BindingHash string `json:"bh"`
+	RuleCode    string `json:"rule,omitempty"`
 }
 
 // encodeRecordCursor 编码原始记录游标。
 func encodeRecordCursor(ts int64, bindingHash string) (string, error) {
-	raw, err := json.Marshal(recordCursor{Ts: ts, BindingHash: bindingHash})
+	return marshalRecordCursor(recordCursor{Ts: ts, BindingHash: bindingHash})
+}
+
+func marshalRecordCursor(cursor recordCursor) (string, error) {
+	raw, err := json.Marshal(cursor)
 	if err != nil {
 		return "", fmt.Errorf("encode record cursor: %w", err)
 	}

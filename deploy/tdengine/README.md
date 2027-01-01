@@ -15,7 +15,7 @@ TDengine 时序数据库本机 Docker 单机部署（社区版），用于时序
 ## 快速开始
 
 ```bash
-# 1. 部署（自动拉取最新镜像 tdengine/tsdb:latest）
+# 1. 部署（使用指定镜像 tdengine/tsdb:3.4.5.0）
 bash deploy/tdengine/deploy.sh
 # 端口冲突时只修改宿主机映射端口（容器内端口不变）
 TDENGINE_HOST_PORT=16030 TDENGINE_REST_PORT=16041 bash deploy/tdengine/deploy.sh
@@ -255,16 +255,16 @@ TDengine 支持多节点集群部署。官方 docker-compose 示例：
 ```yaml
 services:
   td1:
-    image: tdengine/tsdb:latest
+    image: tdengine/tsdb:3.4.5.0
     environment:
       - TAOS_FQDN=td1
   td2:
-    image: tdengine/tsdb:latest
+    image: tdengine/tsdb:3.4.5.0
     environment:
       - TAOS_FQDN=td2
       - TAOS_FIRST_EP=td1:6030
   td3:
-    image: tdengine/tsdb:latest
+    image: tdengine/tsdb:3.4.5.0
     environment:
       - TAOS_FQDN=td3
       - TAOS_FIRST_EP=td1:6030
@@ -276,7 +276,7 @@ services:
 
 - 社区版镜像：`tdengine/tsdb`（3.3.7.0 起由 `tdengine/tdengine` 更名）
 - 企业版镜像：`tdengine/tsdb-ee`（3.3.7.0 起由 `tdengine/tdengine-ee` 更名）
-- 当前 latest 版本：3.4.4.2
+- 部署版本：3.4.5.0
 - 支持架构：linux/amd64、linux/arm64
 
 ## 多实例部署（iecstash 直连 + streamevent）

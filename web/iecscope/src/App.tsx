@@ -14,7 +14,7 @@ import { LivePage } from './pages/Live'
 import { SeriesPage } from './pages/Series'
 import { RecordsPage } from './pages/Records'
 import { ChangesPage } from './pages/Changes'
-import { SinglePointAlarmsPage } from './pages/SinglePointAlarms'
+import { AlarmsPage } from './pages/Alarms'
 import { StatsPage } from './pages/Stats'
 import { SqlConsolePage } from './pages/SqlConsole'
 import { DictionaryPage } from './pages/Dictionary'
@@ -28,7 +28,7 @@ import { OpenGatewayKeysPage } from './pages/OpenGatewayKeys'
 import type { GatewayCredentialsPatch } from './components'
 import { LedgerType } from './types'
 
-type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports' | 'downloads' | 'live' | 'series' | 'records' | 'changes' | 'singlePointAlarms' | 'stats' | 'storage' | 'services' | 'keys' | 'sql' | 'dict' | 'commands' | 'businesstypes'
+type Page = 'dashboard' | 'stations' | 'links' | 'points' | 'devices' | 'imports' | 'downloads' | 'live' | 'series' | 'records' | 'changes' | 'alarms' | 'stats' | 'storage' | 'services' | 'keys' | 'sql' | 'dict' | 'commands' | 'businesstypes'
 
 const NAV_ITEMS = [
   { key: 'dashboard' as const, label: '状态概览', icon: Home },
@@ -44,7 +44,7 @@ const NAV_ITEMS = [
   { key: 'series' as const, label: '曲线分析', icon: TrendingUp },
   { key: 'records' as const, label: '原始记录', icon: FileText },
   { key: 'changes' as const, label: '变位查询', icon: Repeat },
-  { key: 'singlePointAlarms' as const, label: '单点告警', icon: Bell },
+  { key: 'alarms' as const, label: '告警', icon: Bell },
   { key: 'stats' as const, label: '统计分析', icon: BarChart3 },
   { key: 'storage' as const, label: '存储运维', icon: Database },
   { key: 'services' as const, label: '服务管理', icon: Container },
@@ -245,8 +245,8 @@ export function App() {
         return <RecordsPage settings={settings} onError={handleError} />
       case 'changes':
         return <ChangesPage settings={settings} onError={handleError} />
-      case 'singlePointAlarms':
-        return <SinglePointAlarmsPage settings={settings} onError={handleError} />
+      case 'alarms':
+        return <AlarmsPage settings={settings} onError={handleError} />
       case 'stats':
         return (
           <StatsPage

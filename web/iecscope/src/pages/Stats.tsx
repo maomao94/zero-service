@@ -53,6 +53,8 @@ interface Props {
   onError: (message: string) => void
 }
 
+import { AlarmFilters, alarmPointTypes, type AlarmCriteria } from '../components/AlarmFilters'
+
 type TabKey = 'type' | 'point' | 'consumption' | 'pointConsumption' | 'analog' | 'pointAnalog' | 'count' | 'alarm'
 
 // 统计 Tab 专有筛选项统一按三列栅格排列，保证各 Tab 查询区域纵向对齐。
@@ -743,7 +745,7 @@ export function StatsPage(props: Props) {
   const [appliedGroupCount, setAppliedGroupCount] = useState(1)
   const [groupAlarm, setGroupAlarm] = useState(1)
   const [appliedGroupAlarm, setAppliedGroupAlarm] = useState(1)
-  const [alarmValueFilter, setAlarmValueFilter] = useState<'all' | 'action' | 'recover'>('all')
+  const [alarmCriteria, setAlarmCriteria] = useState<AlarmCriteria>({})
 
   const [deviceIds, setDeviceIds] = useState<string[]>([])
   const [businessTypes, setBusinessTypes] = useState<string[]>([])
@@ -1221,7 +1223,7 @@ export function StatsPage(props: Props) {
     }
   }
 
-  // ---------- 告警统计（单点告警事件超表计数，不分页） ----------
+  // ---------- 告警统计（告警事件超表计数，不分页） ----------
   async function queryAlarmCountStats() {
     if (!checkRange()) return
     if (groupAlarm === 4 && !checkPointIds(true)) return
@@ -1238,7 +1240,6 @@ export function StatsPage(props: Props) {
     if (businessTypes.length > 0) scope.businessTypes = businessTypes
     if (bindingHashes.length > 0) scope.bindingHashes = bindingHashes
     if (pointIds.length > 0) scope.pointIds = pointIds
-    const ioaValue = alarmValueFilter === 'all' ? undefined : alarmValueFilter === 'action'
 
     const runId = ++requestSeq.current
     requestAbort.current?.abort()
@@ -1250,13 +1251,13 @@ export function StatsPage(props: Props) {
     try {
       const res = await invoke<{ samples: CountSample[] }>(
         props.settings,
-        'iecscope.querySinglePointAlarmCountStats',
+        'iecscope.queryAlarmCountStats',
         {
           scope,
           ...timeParams(),
           granularity: effectiveGranularity,
           groupBy: groupAlarm,
-          ioaValue,
+          ...alarmCriteria,
         },
         { signal: controller.signal },
       )
@@ -1715,9 +1716,9 @@ export function StatsPage(props: Props) {
       pointIdPlaceholder = groupCount === 4 ? '选择或输入该类型点位 ID' : '选择或输入点位 ID（可选）'
       break
     case 'alarm':
-      pointIdTypes = [PointType.SINGLE_POINT]
-      pointIdHint = groupAlarm === 4 ? '按点位分组时必填，最多 200 个' : '可选，最多 200 个；仅单点遥信点位'
-      pointIdPlaceholder = groupAlarm === 4 ? '选择或输入单点告警点位 ID' : '选择或输入点位 ID（可选）'
+      pointIdTypes = alarmPointTypes(alarmCriteria)
+      pointIdHint = groupAlarm === 4 ? '按点位分组时必填，最多 200 个' : '可选，最多 200 个'
+      pointIdPlaceholder = groupAlarm === 4 ? '选择或输入告警点位 ID' : '选择或输入点位 ID（可选）'
       break
   }
 
@@ -1991,20 +1992,7 @@ export function StatsPage(props: Props) {
 
             {tab === 'alarm' && (
               <>
-                <Col {...STATS_FILTER_COL}>
-                  <FilterField label="告警值">
-                    <Select
-                      value={alarmValueFilter}
-                      onChange={setAlarmValueFilter}
-                      style={{ width: '100%' }}
-                      options={[
-                        { label: '全部', value: 'all' },
-                        { label: '是（动作/合）', value: 'action' },
-                        { label: '否（复归/分）', value: 'recover' },
-                      ]}
-                    />
-                  </FilterField>
-                </Col>
+                <AlarmFilters compact value={alarmCriteria} onChange={setAlarmCriteria} onPointTypeChange={() => setPointIds([])} />
                 <Col {...STATS_FILTER_COL}>
                   <FilterField label="分组维度">
                     <Select value={groupAlarm} onChange={setGroupAlarm} options={GROUP_COUNT} style={{ width: '100%' }} />
@@ -2054,7 +2042,7 @@ export function StatsPage(props: Props) {
                 requiresInterval
                   ? '累计量/模拟量统计接口：窗口最小 1 分钟（档位与曲线降采样一致，支持天级窗口）；前端分页拉取完整结果，图表最多展示 12 个分组，表格按页查看。'
                   : tab === 'alarm'
-                    ? '单点告警统计接口：直接查询告警事件超表，按小时/天/月/年粒度返回完整时间桶（无数据桶为 0）；季度由前端按月粒度结果汇总；图表最多展示 12 个分组，表格按页查看。'
+                    ? '告警统计接口：直接查询告警事件超表，按小时/天/月/年粒度返回完整时间桶（无数据桶为 0）；季度由前端按月粒度结果汇总；图表最多展示 12 个分组，表格按页查看。'
                     : '计数统计接口：按小时/天/月/年粒度返回完整时间桶；季度由前端按月粒度结果汇总；图表最多展示 12 个分组，表格按页查看。'
               }
             />

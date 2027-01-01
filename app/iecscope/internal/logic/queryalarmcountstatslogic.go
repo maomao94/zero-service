@@ -9,34 +9,32 @@ import (
 	"zero-service/app/iecscope/internal/svc"
 	"zero-service/model"
 
-	"github.com/doug-martin/goqu/v9"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/core/mr"
 )
 
-// QuerySinglePointAlarmCountStatsLogic 单点告警计数统计。
-type QuerySinglePointAlarmCountStatsLogic struct {
+// QueryAlarmCountStatsLogic 告警计数统计。
+type QueryAlarmCountStatsLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
-// NewQuerySinglePointAlarmCountStatsLogic 创建单点告警计数统计。
-func NewQuerySinglePointAlarmCountStatsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *QuerySinglePointAlarmCountStatsLogic {
-	return &QuerySinglePointAlarmCountStatsLogic{
+// NewQueryAlarmCountStatsLogic 创建告警计数统计。
+func NewQueryAlarmCountStatsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *QueryAlarmCountStatsLogic {
+	return &QueryAlarmCountStatsLogic{
 		ctx:    ctx,
 		svcCtx: svcCtx,
 		Logger: logx.WithContext(ctx),
 	}
 }
 
-// QuerySinglePointAlarmCountStats 按时间粒度统计窗口内单点告警事件条数。
+// QueryAlarmCountStats 按时间粒度统计窗口内告警事件条数。
 //
-// 直接查询告警事件超表 iec_alarm_event_single_point（流内已固定过滤 cot=3 且
-// tag_business_type='alarm'），按分组维度下推 PARTITION BY tag + INTERVAL；
+// 在统一告警事件表上按 TAG 分组并使用 INTERVAL 聚合。
 // 时间桶按 [start_time, end_time] 完整铺满，无数据桶返回 count=0。
 // 结果集 = 分组数 × 完整时间桶数，不分页，输出顺序与 QueryCountStats 一致。
-func (l *QuerySinglePointAlarmCountStatsLogic) QuerySinglePointAlarmCountStats(in *iecscope.QuerySinglePointAlarmCountStatsReq) (*iecscope.QuerySinglePointAlarmCountStatsRes, error) {
+func (l *QueryAlarmCountStatsLogic) QueryAlarmCountStats(in *iecscope.QueryAlarmCountStatsReq) (*iecscope.QueryAlarmCountStatsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
 		return nil, err
@@ -50,7 +48,7 @@ func (l *QuerySinglePointAlarmCountStatsLogic) QuerySinglePointAlarmCountStats(i
 		return nil, err
 	}
 	if start.IsZero() || end.IsZero() {
-		return nil, paramMissing("单点告警计数统计必须提供 startTime 与 endTime")
+		return nil, paramMissing("告警计数统计必须提供 startTime 与 endTime")
 	}
 	granularity, err := parseTimeGranularity(in.GetGranularity())
 	if err != nil {
@@ -72,7 +70,7 @@ func (l *QuerySinglePointAlarmCountStatsLogic) QuerySinglePointAlarmCountStats(i
 	)
 	mr.FinishVoid(
 		func() {
-			rows, rowsErr = l.collect(filter, in.IoaValue, group, granularity, start, end)
+			rows, rowsErr = l.collect(filter, in, group, granularity, start, end)
 		},
 		func() {
 			if group != EnergyGroup_ENERGY_GROUP_POINT {
@@ -98,7 +96,7 @@ func (l *QuerySinglePointAlarmCountStatsLogic) QuerySinglePointAlarmCountStats(i
 		pointID := row.PointID
 		deviceID := row.DeviceID
 		fullKey := energyKey(ts, stationID, linkID, pointID, deviceID)
-		data[fullKey] = valueInt64(row.Cnt)
+		data[fullKey] += valueInt64(row.Cnt)
 		gk, gs, gl, gp, gd := energyGroupKey(group, stationID, linkID, pointID, deviceID)
 		if _, ok := groups[gk]; !ok {
 			groups[gk] = countGroup{stationID: gs, linkID: gl, pointID: gp, deviceID: gd}
@@ -159,24 +157,21 @@ func (l *QuerySinglePointAlarmCountStatsLogic) QuerySinglePointAlarmCountStats(i
 			})
 		}
 	}
-	return &iecscope.QuerySinglePointAlarmCountStatsRes{
+	return &iecscope.QueryAlarmCountStatsRes{
 		Samples: samples,
 	}, nil
 }
 
 // collect 按分组维度下推 PARTITION BY tag + INTERVAL 统计告警事件条数。
-func (l *QuerySinglePointAlarmCountStatsLogic) collect(filter scopeFilter, ioaValue *bool, group EnergyGroup, granularity TimeGranularity, start, end time.Time) ([]statRow, error) {
+func (l *QueryAlarmCountStatsLogic) collect(filter scopeFilter, in alarmFilter, group EnergyGroup, granularity TimeGranularity, start, end time.Time) ([]statRow, error) {
 	spec := buildCountStatsQuerySpec(group)
-	query := l.svcCtx.DB.From(singlePointAlarmEventStable).Select(spec.selects...)
+	if err := validateAlarmRule(in); err != nil {
+		return nil, err
+	}
+	query := l.svcCtx.DB.From(alarmStable).Select(spec.selects...)
 	query = filter.apply(query)
 	query = applyTimeRange(query, start, end)
-	if ioaValue != nil {
-		if *ioaValue {
-			query = query.Where(goqu.L("ioa_value = TRUE"))
-		} else {
-			query = query.Where(goqu.L("ioa_value = FALSE"))
-		}
-	}
+	query = applyAlarmFilter(query, in)
 	var rows []statRow
 	suffix := partitionClause(spec.partitionCols, countIntervalClause(granularity))
 	if err := l.svcCtx.DB.ScanStructsSuffix(l.ctx, query, suffix, &rows); err != nil {

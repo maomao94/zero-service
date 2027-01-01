@@ -2,10 +2,12 @@ package logic
 
 import (
 	"context"
+	"regexp"
 	"strings"
 
 	"zero-service/app/iecscope/iecscope"
 	"zero-service/app/iecscope/internal/svc"
+	"zero-service/common/carbonx"
 	"zero-service/common/dbx"
 	"zero-service/model"
 
@@ -13,36 +15,67 @@ import (
 	"github.com/zeromicro/go-zero/core/logx"
 )
 
-// singlePointAlarmEventStable 单点告警事件超表名，由 iec_stream_alarm_event_single_point 流写入。
-const singlePointAlarmEventStable = "iec_alarm_event_single_point"
+const alarmStable = "iec_alarm_event"
 
-// maxSinglePointAlarmMsgIDs 单次单点告警查询允许指定的消息 ID 上限。
-const maxSinglePointAlarmMsgIDs = 200
+var alarmRulePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
 
-// QuerySinglePointAlarmEventsLogic 单点告警事件查询。
-type QuerySinglePointAlarmEventsLogic struct {
+func validateAlarmRule(in alarmFilter) error {
+	requested := in.GetRuleCode()
+	if requested != "" && !alarmRulePattern.MatchString(requested) {
+		return paramRange("ruleCode 须以小写字母开头，仅含小写字母、数字和下划线，最多 64 位")
+	}
+	return nil
+}
+
+type alarmFilter interface {
+	GetPointType() int32
+	GetAlarmType() string
+	GetRuleCode() string
+}
+
+func applyAlarmFilter(q *goqu.SelectDataset, in alarmFilter) *goqu.SelectDataset {
+	if rule := in.GetRuleCode(); rule != "" {
+		q = q.Where(goqu.C("rule_code").Eq(rule))
+	}
+	if in.GetPointType() != 0 {
+		q = q.Where(goqu.C("point_type").Eq(in.GetPointType()))
+	}
+	if in.GetAlarmType() != "" {
+		q = q.Where(goqu.C("alarm_type").Eq(in.GetAlarmType()))
+	}
+	return q
+}
+
+func alarmKeysetWhere(cursor recordCursor, desc bool) goqu.Expression {
+	rule := goqu.C("rule_code").Gt(cursor.RuleCode)
+	if desc {
+		rule = goqu.C("rule_code").Lt(cursor.RuleCode)
+	}
+	return goqu.Or(recordKeysetWhere(cursor, desc), goqu.And(goqu.C("ts").Eq(carbonx.FormatUnixMicro(cursor.Ts)), goqu.C("tag_binding_hash").Eq(cursor.BindingHash), rule))
+}
+
+// maxAlarmMsgIDs 单次告警查询允许指定的消息 ID 上限。
+const maxAlarmMsgIDs = 200
+
+// QueryAlarmEventsLogic 告警事件查询。
+type QueryAlarmEventsLogic struct {
 	ctx    context.Context
 	svcCtx *svc.ServiceContext
 	logx.Logger
 }
 
-// NewQuerySinglePointAlarmEventsLogic 创建单点告警事件查询。
-func NewQuerySinglePointAlarmEventsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *QuerySinglePointAlarmEventsLogic {
-	return &QuerySinglePointAlarmEventsLogic{
+// NewQueryAlarmEventsLogic 创建告警事件查询。
+func NewQueryAlarmEventsLogic(ctx context.Context, svcCtx *svc.ServiceContext) *QueryAlarmEventsLogic {
+	return &QueryAlarmEventsLogic{
 		ctx:    ctx,
 		svcCtx: svcCtx,
 		Logger: logx.WithContext(ctx),
 	}
 }
 
-// QuerySinglePointAlarmEvents 查询单点告警事件，按 (ts, binding_hash) 复合游标分页。
-//
-// 查询流计算生成的告警事件超表 iec_alarm_event_single_point；流内已固定过滤
-// cot=3（突发/自发）且 tag_business_type='alarm'；ioa_value=true 动作/合，
-// false 复归/分，未筛选时两个值都返回。
-// 时间范围必填，支持 scope 范围过滤、时间排序与 ioa_value 状态筛选。
+// QueryAlarmEvents 查询告警事件，按 (ts, binding_hash, rule_code) 复合游标分页。
 // coa/ioa 以关系库映射为准，映射缺失时回退解析 point_id；点位与设备名称按当前页补齐。
-func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecscope.QuerySinglePointAlarmEventsReq) (*iecscope.QuerySinglePointAlarmEventsRes, error) {
+func (l *QueryAlarmEventsLogic) QueryAlarmEvents(in *iecscope.QueryAlarmEventsReq) (*iecscope.QueryAlarmEventsRes, error) {
 	filter, err := parseScope(in.GetScope())
 	if err != nil {
 		return nil, err
@@ -56,7 +89,7 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		return nil, err
 	}
 	if start.IsZero() || end.IsZero() {
-		return nil, paramMissing("单点告警事件查询必须提供 startTime 与 endTime")
+		return nil, paramMissing("告警事件查询必须提供 startTime 与 endTime")
 	}
 	pageSize, err := normalizePageSize(in.GetPageSize(), defaultRecordsPageSize, maxRecordsPageSize)
 	if err != nil {
@@ -66,12 +99,20 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 	if err != nil {
 		return nil, err
 	}
-	msgIDs, err := normalizeSinglePointAlarmMsgIDs(in.GetMsgIds())
+	msgIDs, err := normalizeAlarmMsgIDs(in.GetMsgIds())
 	if err != nil {
 		return nil, err
 	}
 
-	query := l.svcCtx.DB.From(singlePointAlarmEventStable).Select(append(pointTags(),
+	if cursor.Ts > 0 && (!alarmRulePattern.MatchString(cursor.RuleCode) || (in.RuleCode != "" && cursor.RuleCode != in.RuleCode)) {
+		return nil, paramRange("pageToken 不合法")
+	}
+	if err := validateAlarmRule(in); err != nil {
+		return nil, err
+	}
+	var rows []alarmEventRow
+	query := l.svcCtx.DB.From(alarmStable).Select(append(pointTags(),
+		goqu.C("point_type"), goqu.C("asdu_type_id"), goqu.C("alarm_type"), goqu.C("rule_code"), goqu.C("threshold"),
 		goqu.C("ts"),
 		goqu.C("msg_id"),
 		goqu.C("trace_id"),
@@ -90,24 +131,17 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 	if len(msgIDs) > 0 {
 		query = query.Where(goqu.C("msg_id").In(msgIDs))
 	}
-	if in.IoaValue != nil {
-		if *in.IoaValue {
-			query = query.Where(goqu.L("ioa_value = TRUE"))
-		} else {
-			query = query.Where(goqu.L("ioa_value = FALSE"))
-		}
-	}
+	query = applyAlarmFilter(query, in)
 	if cursor.Ts > 0 {
-		query = query.Where(recordKeysetWhere(cursor, in.GetDesc()))
+		query = query.Where(alarmKeysetWhere(cursor, in.Desc))
 	}
 	if in.GetDesc() {
-		query = query.Order(goqu.C("ts").Desc(), goqu.C("tag_binding_hash").Desc())
+		query = query.Order(goqu.C("ts").Desc(), goqu.C("tag_binding_hash").Desc(), goqu.C("rule_code").Desc())
 	} else {
-		query = query.Order(goqu.C("ts").Asc(), goqu.C("tag_binding_hash").Asc())
+		query = query.Order(goqu.C("ts").Asc(), goqu.C("tag_binding_hash").Asc(), goqu.C("rule_code").Asc())
 	}
 	query = query.Limit(uint(pageSize + 1))
 
-	var rows []singlePointAlarmEventRow
 	if err := l.svcCtx.DB.ScanStructs(l.ctx, query, &rows); err != nil {
 		return nil, dbError(err)
 	}
@@ -121,7 +155,7 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 	if len(pointIDs) > 0 {
 		metas, metaErr := l.svcCtx.DevicePointMappingStore.FindPointMappingsByPointIDs(l.ctx, pointIDs)
 		if metaErr != nil {
-			logx.WithContext(l.ctx).Errorf("load single point alarm meta failed | 查询单点告警点位元数据失败, error: %v", metaErr)
+			logx.WithContext(l.ctx).Errorf("load alarm meta failed | 查询告警点位元数据失败, error: %v", metaErr)
 		} else {
 			pointMeta = metas
 		}
@@ -150,13 +184,13 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 	if len(deviceKeys) > 0 {
 		found, deviceErr := l.svcCtx.IecDeviceStore.FindByKeys(l.ctx, deviceKeys)
 		if deviceErr != nil {
-			logx.WithContext(l.ctx).Errorf("load single point alarm device names failed | 查询单点告警设备名称失败, error: %v", deviceErr)
+			logx.WithContext(l.ctx).Errorf("load alarm device names failed | 查询告警设备名称失败, error: %v", deviceErr)
 		} else {
 			devices = found
 		}
 	}
 
-	events := make([]*iecscope.SinglePointAlarmEvent, 0, len(rows))
+	events := make([]*iecscope.AlarmEvent, 0, len(rows))
 	for _, row := range rows {
 		var mapping *model.IecDevicePointMapping
 		if meta, ok := pointMeta[row.PointID]; ok {
@@ -170,7 +204,7 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 		deviceID := deviceIDsByPoint[row.PointID]
 		device := devices[model.DeviceKey{Station: row.StationID, DeviceId: deviceID}]
 		derived := parseRecordDerived(valueString(row.BodyRaw))
-		events = append(events, &iecscope.SinglePointAlarmEvent{
+		events = append(events, &iecscope.AlarmEvent{
 			Ts:                  formatMicroTime(row.Ts),
 			MsgId:               valueString(row.MsgID),
 			TraceId:             valueString(row.TraceID),
@@ -186,39 +220,40 @@ func (l *QuerySinglePointAlarmEventsLogic) QuerySinglePointAlarmEvents(in *iecsc
 			BusinessType:        row.BusinessType,
 			RelationBindingHash: mappingBindingHash(mapping),
 			TsdbBindingHash:     row.BindingHash,
-			IoaValue:            valueBool(row.IoaValue),
-			Qds:                 int32(valueInt64(row.Qds)),
-			Ov:                  valueBool(row.Ov),
-			Bl:                  valueBool(row.Bl),
-			Sb:                  valueBool(row.Sb),
-			Nt:                  valueBool(row.Nt),
-			Iv:                  valueBool(row.Iv),
-			QdsDesc:             derived.qdsDesc,
-			Cot:                 int32(valueInt64(row.Cot)),
-			BodyRaw:             valueString(row.BodyRaw),
+			IoaValue:            row.IoaValue, PointType: row.PointType, AsduTypeId: row.AsduTypeID,
+			AlarmType: row.AlarmType, RuleCode: row.RuleCode, Threshold: row.Threshold,
+			Qds:     int32(valueInt64(row.Qds)),
+			Ov:      valueBool(row.Ov),
+			Bl:      valueBool(row.Bl),
+			Sb:      valueBool(row.Sb),
+			Nt:      valueBool(row.Nt),
+			Iv:      valueBool(row.Iv),
+			QdsDesc: derived.qdsDesc,
+			Cot:     int32(valueInt64(row.Cot)),
+			BodyRaw: valueString(row.BodyRaw),
 		})
 	}
 	nextPageToken := ""
 	if hasMore && len(rows) > 0 {
 		last := rows[len(rows)-1]
-		nextPageToken, err = encodeRecordCursor(last.Ts.UnixMicro(), last.BindingHash)
+		nextPageToken, err = marshalRecordCursor(recordCursor{Ts: last.Ts.UnixMicro(), BindingHash: last.BindingHash, RuleCode: last.RuleCode})
 		if err != nil {
 			return nil, err
 		}
 	}
-	return &iecscope.QuerySinglePointAlarmEventsRes{
+	return &iecscope.QueryAlarmEventsRes{
 		Events:        events,
 		NextPageToken: nextPageToken,
 	}, nil
 }
 
-// normalizeSinglePointAlarmMsgIDs 校验、去重单点告警查询的消息 ID 过滤集合。
-func normalizeSinglePointAlarmMsgIDs(values []string) ([]string, error) {
+// normalizeAlarmMsgIDs 校验、去重告警查询的消息 ID 过滤集合。
+func normalizeAlarmMsgIDs(values []string) ([]string, error) {
 	if len(values) == 0 {
 		return nil, nil
 	}
-	if len(values) > maxSinglePointAlarmMsgIDs {
-		return nil, paramRange("msgIds 最多 %d 个", maxSinglePointAlarmMsgIDs)
+	if len(values) > maxAlarmMsgIDs {
+		return nil, paramRange("msgIds 最多 %d 个", maxAlarmMsgIDs)
 	}
 	seen := make(map[string]struct{}, len(values))
 	out := make([]string, 0, len(values))
