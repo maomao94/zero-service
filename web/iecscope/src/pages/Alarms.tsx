@@ -1,16 +1,17 @@
 import { useState } from 'react'
-import { Button, Card, Col, Modal, Row, Select, Space, Table, Tag, Tooltip, message } from 'antd'
+import { Button, Card, Col, Descriptions, Modal, Row, Select, Space, Table, Tag, Tooltip, message } from 'antd'
 import { AlertOutlined, CopyOutlined, EyeOutlined } from '@ant-design/icons'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { invoke, describeError } from '../lib/api'
 import type { Settings } from '../lib/api'
-import type { SinglePointAlarmEvent } from '../types'
-import { PointType } from '../types'
+import type { AlarmEvent } from '../types'
+import { alarmTypeOptions, pointTypeLabel } from '../types'
+import { AlarmFilters, alarmPointTypes, type AlarmCriteria } from '../components/AlarmFilters'
 import {
   StationSelect,
   LinkSelect,
-  AlarmBusinessTypeSelect,
+  BusinessTypeSelect,
   DeviceSelect,
   PointSelect,
   EllipsisText,
@@ -39,7 +40,7 @@ interface Props {
   onError: (message: string) => void
 }
 
-interface SinglePointAlarmQuerySnapshot {
+interface AlarmQuerySnapshot extends AlarmCriteria {
   scope: {
     stationId?: string
     linkIds?: string[]
@@ -52,7 +53,6 @@ interface SinglePointAlarmQuerySnapshot {
   endTime: string
   pageSize: number
   desc: boolean
-  ioaValue?: boolean
   msgIds?: string[]
 }
 
@@ -64,11 +64,11 @@ const TABLE_COMPONENTS = { header: { cell: ResizableTitle } }
 const boolLabel = (value?: boolean) => (value ? '是' : '否')
 const normalizeMsgIdList = (values: string[]) => Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)))
 
-export function SinglePointAlarmsPage(props: Props) {
+export function AlarmsPage(props: Props) {
   const [stationId, setStationId] = useState('')
   const [linkIds, setLinkIds] = useState<string[]>([])
   const [deviceIds, setDeviceIds] = useState<string[]>([])
-  const [businessType, setBusinessType] = useState('alarm')
+  const [businessType, setBusinessType] = useState('')
   const [pointIds, setPointIds] = useState<string[]>([])
   const [bindingHashes, setBindingHashes] = useState<string[]>([])
   const [msgIds, setMsgIds] = useState<string[]>([])
@@ -76,16 +76,16 @@ export function SinglePointAlarmsPage(props: Props) {
   const [endTime, setEndTime] = useState(() => dayjs().endOf('day'))
   const [desc, setDesc] = useState(true)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
-  const [valueFilter, setValueFilter] = useState<'all' | 'action' | 'recover'>('all')
-  const [selected, setSelected] = useState<SinglePointAlarmEvent | null>(null)
+  const [criteria, setCriteria] = useState<AlarmCriteria>({})
+  const [selected, setSelected] = useState<AlarmEvent | null>(null)
   const { businessTypeLabel } = useBusinessTypes(props.settings, props.onError)
   const { cotLabel } = useCotDict(props.settings, props.onError)
   const { withResizableColumns } = useResizableColumns()
 
-  const pagers = useCursorQueries<SinglePointAlarmEvent, SinglePointAlarmQuerySnapshot>({
+  const pagers = useCursorQueries<AlarmEvent, AlarmQuerySnapshot>({
     queryKey: (params, pageToken, requestId) => [
       'iecscope',
-      'querySinglePointAlarmEvents',
+      'queryAlarmEvents',
       props.settings.baseUrl,
       props.settings.appId,
       params,
@@ -93,16 +93,16 @@ export function SinglePointAlarmsPage(props: Props) {
       requestId,
     ],
     queryFn: async (params, pageToken, signal) => {
-      const res = await invoke<{ events?: SinglePointAlarmEvent[]; nextPageToken?: string }>(
+      const res = await invoke<{ events?: AlarmEvent[]; nextPageToken?: string }>(
         props.settings,
-        'iecscope.querySinglePointAlarmEvents',
+        'iecscope.queryAlarmEvents',
         { ...params, pageToken: pageToken || undefined },
         { signal },
       )
       return { items: res.events ?? [], nextPageToken: res.nextPageToken ?? '' }
     },
     onFirstPageSuccess: (_id, page) => {
-      message.success(`加载了 ${page.items.length} 条单点告警事件`)
+      message.success(`加载了 ${page.items.length} 条告警事件`)
       props.onError('')
     },
     onError: (_id, error) => {
@@ -111,7 +111,7 @@ export function SinglePointAlarmsPage(props: Props) {
       message.error(msg)
     },
   })
-  const pager = pagers.getPager('singlePointAlarms')
+  const pager = pagers.getPager('alarms')
 
   function runQuery() {
     if (!startTime.isBefore(endTime)) {
@@ -128,10 +128,7 @@ export function SinglePointAlarmsPage(props: Props) {
       message.error(`消息ID最多 ${MAX_MSG_IDS} 个`)
       return
     }
-    let ioaValue: boolean | undefined
-    if (valueFilter === 'action') ioaValue = true
-    if (valueFilter === 'recover') ioaValue = false
-    pagers.run('singlePointAlarms', {
+    pagers.run('alarms', {
       scope: {
         stationId: stationId || undefined,
         linkIds: linkIds.length > 0 ? linkIds : undefined,
@@ -144,12 +141,12 @@ export function SinglePointAlarmsPage(props: Props) {
       endTime: endTime.format('YYYY-MM-DD HH:mm:ss'),
       pageSize,
       desc,
-      ioaValue,
+      ...criteria,
       msgIds: normalizedMsgIds.length > 0 ? normalizedMsgIds : undefined,
     })
   }
 
-  const columns: ColumnsType<SinglePointAlarmEvent> = [
+  const columns: ColumnsType<AlarmEvent> = [
     {
       title: '事件时间',
       dataIndex: 'ts',
@@ -164,11 +161,7 @@ export function SinglePointAlarmsPage(props: Props) {
       key: 'ioaValue',
       width: 130,
       fixed: 'left',
-      render: (value?: boolean) => (
-        <Tag color={value ? 'red' : 'green'} style={{ marginInlineEnd: 0 }}>
-          {value ? '1（动作/合）' : '0（复归/分）'}
-        </Tag>
-      ),
+      render: (value: number) => <Tag color="red">{value ?? 0}</Tag>,
     },
     {
       title: '点位名称',
@@ -178,12 +171,16 @@ export function SinglePointAlarmsPage(props: Props) {
       fixed: 'left',
       render: (value?: string) => (value ? <EllipsisText text={value} label="点位名称" /> : '-'),
     },
+    { title: '点位类型', dataIndex: 'pointType', width: 155, render: pointTypeLabel },
+    { title: '告警类型', dataIndex: 'alarmType', width: 115, render: (value: string) => alarmTypeOptions.find((item) => item.value === value)?.label ?? value },
+    { title: '阈值', dataIndex: 'threshold', width: 100, render: (value?: number) => value ?? '-' },
+    { title: '规则编码', dataIndex: 'ruleCode', width: 260 },
     {
       title: '点位ID',
       dataIndex: 'pointId',
       key: 'pointId',
       width: 380,
-      render: (value?: string, record?: SinglePointAlarmEvent) => (value || record?.relationBindingHash || record?.tsdbBindingHash ? <PointIdentity pointId={value} relationBindingHash={record?.relationBindingHash} tsdbBindingHash={record?.tsdbBindingHash} /> : '-'),
+      render: (value?: string, record?: AlarmEvent) => (value || record?.relationBindingHash || record?.tsdbBindingHash ? <PointIdentity pointId={value} relationBindingHash={record?.relationBindingHash} tsdbBindingHash={record?.tsdbBindingHash} /> : '-'),
     },
     {
       title: '场站',
@@ -351,9 +348,9 @@ export function SinglePointAlarmsPage(props: Props) {
   return (
     <div style={{ padding: '24px', backgroundColor: 'var(--bg-main)', minHeight: '100vh' }}>
       <div style={{ marginBottom: 20 }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>单点告警管理</h1>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600 }}>告警管理</h1>
         <p style={{ margin: '4px 0 0 0', color: 'var(--text-2)', fontSize: 14 }}>
-          查询告警事件超表中业务类型为 alarm 且传送原因为突发（cot=3）的单点告警事件，展示动作（1/合）与复归（0/分）事件；按 (ts, binding_hash) 游标分页翻页。
+          单点信号、双点异常及短浮点越限事件
         </p>
       </div>
 
@@ -394,10 +391,12 @@ export function SinglePointAlarmsPage(props: Props) {
             </Col>
             <Col {...FILTER_COL}>
               <FilterField label="告警业务类型">
-                <AlarmBusinessTypeSelect
+                <BusinessTypeSelect
+                  settings={props.settings}
+                  allowClear
                   value={businessType}
                   onChange={(value) => {
-                    setBusinessType(value)
+                    setBusinessType(typeof value === 'string' ? value : '')
                     setPointIds([])
                   }}
                   style={{ width: '100%' }}
@@ -422,37 +421,24 @@ export function SinglePointAlarmsPage(props: Props) {
               </FilterField>
             </Col>
             <Col {...FILTER_COL_WIDE}>
-              <FilterField label="点位" hint="最多 200 个；仅单点告警点位">
+              <FilterField label="点位" hint="最多 200 个">
                 <PointSelect
                   settings={props.settings}
                   stationId={stationId}
                   linkIds={linkIds}
                   deviceIds={deviceIds}
                   businessType={businessType || undefined}
-                  pointTypes={[PointType.SINGLE_POINT]}
+                  pointTypes={alarmPointTypes(criteria)}
                   mode="multiple"
                   maxCount={MAX_POINT_IDS}
                   value={pointIds}
                   onChange={(value) => setPointIds((Array.isArray(value) ? value : value ? [value] : []).slice(0, MAX_POINT_IDS))}
-                  placeholder="不选则查询全部单点告警点位"
+                  placeholder="不选则查询全部告警点位"
                   style={{ width: '100%' }}
                 />
               </FilterField>
             </Col>
-            <Col {...FILTER_COL}>
-              <FilterField label="告警值">
-                <Select
-                  value={valueFilter}
-                  onChange={setValueFilter}
-                  style={{ width: '100%' }}
-                  options={[
-                    { label: '全部', value: 'all' },
-                    { label: '是（动作/合）', value: 'action' },
-                    { label: '否（复归/分）', value: 'recover' },
-                  ]}
-                />
-              </FilterField>
-            </Col>
+            <AlarmFilters value={criteria} onChange={setCriteria} onPointTypeChange={() => setPointIds([])} />
             <Col {...FILTER_COL_WIDE}>
               <FilterField label="绑定指纹" hint={`最多 ${MAX_BINDING_HASHES} 个；按 tag_binding_hash 精确匹配`}>
                 <BindingHashSelect
@@ -509,7 +495,7 @@ export function SinglePointAlarmsPage(props: Props) {
             hasNext={pager.hasNext}
             currentCount={pager.items.length}
             loading={pager.loading}
-            onChangePage={(targetPage) => pagers.goTo('singlePointAlarms', targetPage)}
+            onChangePage={(targetPage) => pagers.goTo('alarms', targetPage)}
             onPageSizeChange={(size) => setPageSize(size)}
           />
         </Space>
@@ -521,7 +507,7 @@ export function SinglePointAlarmsPage(props: Props) {
           components={TABLE_COMPONENTS}
           columns={resizableColumns}
           dataSource={pager.items}
-          rowKey={(record, index) => `${record.pointId}-${record.ts}-${index}`}
+          rowKey={(record) => `${record.tsdbBindingHash}-${record.ts}-${record.ruleCode}`}
           loading={pager.loading}
           pagination={false}
           locale={{ emptyText: '选择时间范围后点击「查询」' }}
@@ -532,7 +518,7 @@ export function SinglePointAlarmsPage(props: Props) {
 
       {/* 详情弹窗 */}
       <Modal
-        title="记录详情"
+        title="告警详情"
         open={!!selected}
         onCancel={() => setSelected(null)}
         footer={null}
@@ -540,6 +526,14 @@ export function SinglePointAlarmsPage(props: Props) {
       >
         {selected && (
           <div>
+            <Descriptions size="small" column={{ xs: 1, sm: 2, md: 2 }} style={{ marginBottom: 20 }} items={[
+              { key: 'point', label: '点位', children: selected.pointName || selected.pointId },
+              { key: 'ts', label: '事件时间', children: selected.ts },
+              { key: 'value', label: '告警值', children: <strong>{selected.ioaValue ?? 0}</strong> },
+              { key: 'threshold', label: '阈值', children: selected.threshold ?? '无' },
+              { key: 'rule', label: '规则编码', children: selected.ruleCode },
+              { key: 'cot', label: '传送原因', children: cotLabel(selected.cot) },
+            ]} />
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
               <h4 style={{ margin: 0 }}>记录内容</h4>
               <Space size={8}>

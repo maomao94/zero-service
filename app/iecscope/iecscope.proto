@@ -59,13 +59,11 @@ service IecScope {
   rpc QueryRecords(QueryRecordsReq) returns (QueryRecordsRes);
   // 变位查询：按离散状态点位类型查询时间窗内主值发生变化的记录（旧值→新值）。
   rpc QueryChanges(QueryChangesReq) returns (QueryChangesRes);
-  // 单点告警事件查询：查询流计算生成的告警事件超表 iec_alarm_event_single_point，
-  // 流内固定筛选 cot=3 且 tag_business_type='alarm' 的布尔告警（1 动作/0 复归），
-  // 按 (ts, binding_hash) 复合游标分页，支持范围过滤、时间范围、排序与告警值状态筛选。
-  rpc QuerySinglePointAlarmEvents(QuerySinglePointAlarmEventsReq) returns (QuerySinglePointAlarmEventsRes);
-  // 单点告警计数统计：按时间粒度与分组维度统计告警事件超表 iec_alarm_event_single_point
+  // 告警事件查询：按 (ts, binding_hash, rule_code) 分页，仅返回告警发生记录。
+  rpc QueryAlarmEvents(QueryAlarmEventsReq) returns (QueryAlarmEventsRes);
+  // 告警计数统计：按时间粒度与分组维度统计各规则告警事件
   // 内的告警事件条数（按年/月/日/时补零铺满时间桶），支持场站/链路/设备/点位分组与 scope 过滤。
-  rpc QuerySinglePointAlarmCountStats(QuerySinglePointAlarmCountStatsReq) returns (QuerySinglePointAlarmCountStatsRes);
+  rpc QueryAlarmCountStats(QueryAlarmCountStatsReq) returns (QueryAlarmCountStatsRes);
   // 类型统计：每种点位类型的点位数、活跃点位数、数据量与首末时间。
   // 支持按站点/链路/设备范围统计，或指定点位集合（scope.point_ids 最多 200 个）。
   rpc QueryTypeStats(QueryTypeStatsReq) returns (QueryTypeStatsRes);
@@ -1161,11 +1159,10 @@ message QueryChangesRes {
   string next_page_token = 2 [json_name = "nextPageToken"];
 }
 
-// QuerySinglePointAlarmEventsReq 单点告警事件查询请求。
+// QueryAlarmEventsReq 告警事件查询请求。
 //
-// 查询单点告警事件超表 iec_alarm_event_single_point（流内已过滤 cot=3 且
-// tag_business_type='alarm'），结果按 (ts, binding_hash) 复合游标分页；start_time 与 end_time 必填。
-message QuerySinglePointAlarmEventsReq {
+// 时间范围必填，游标按时间、绑定指纹和规则编码排序。
+message QueryAlarmEventsReq {
   // 业务过滤范围；空 Scope 表示全量。
   Scope scope = 1 [json_name = "scope"];
   // 查询起点，yyyy-MM-dd HH:mm:ss，必填。
@@ -1178,14 +1175,16 @@ message QuerySinglePointAlarmEventsReq {
   string page_token = 5 [json_name = "pageToken"];
   // 是否按时间倒序。
   bool desc = 6 [json_name = "desc"];
-  // 告警值筛选：未传表示全部；true 仅动作/合（1），false 仅复归/分（0）。
-  optional bool ioa_value = 7 [json_name = "ioaValue"];
+  // 可选精确过滤，空值表示全部。
+  string alarm_type = 7 [json_name = "alarmType"];
+  string rule_code = 8 [json_name = "ruleCode"];
+  int32 point_type = 9 [json_name = "pointType"];
   // 消息 ID 多选过滤，最多 200 个；按 msg_id 精确匹配，空集合表示不过滤。
-  repeated string msg_ids = 8 [json_name = "msgIds"];
+  repeated string msg_ids = 10 [json_name = "msgIds"];
 }
 
-// SinglePointAlarmEvent 单条单点告警事件记录（ioa_value 布尔告警）。
-message SinglePointAlarmEvent {
+// AlarmEvent 单条告警事件记录。
+message AlarmEvent {
   // 事件时间，微秒精度。
   string ts = 1 [json_name = "ts"];
   // 原始消息 ID，用于回溯原始记录/推送定位。
@@ -1210,10 +1209,10 @@ message SinglePointAlarmEvent {
   string device_name = 11 [json_name = "deviceName"];
   // 业务设备类型，来自关系库 iec_device.device_type；空串表示未分类。
   string device_type = 12 [json_name = "deviceType"];
-  // 业务类型编码，固定为 alarm（兼容前端展示）。
+  // 业务类型编码，保留事件发生时的绑定。
   string business_type = 13 [json_name = "businessType"];
-  // 告警值：true=动作/合（1），false=复归/分（0）。
-  bool ioa_value = 14 [json_name = "ioaValue"];
+  // 触发告警的原始主值。
+  double ioa_value = 14 [json_name = "ioaValue"];
   // 品质描述字原始值。
   int32 qds = 15 [json_name = "qds"];
   // 品质描述字符串，取自 body_raw 的 qdsDesc（采集侧计算，查询层不重算）。
@@ -1236,22 +1235,27 @@ message SinglePointAlarmEvent {
   string tsdb_binding_hash = 24 [json_name = "tsdbBindingHash"];
   // 完整协议 body JSON（采集侧原始报文，含派生字段），来自时序库 body_raw 列。
   string body_raw = 25 [json_name = "bodyRaw"];
+  int32 point_type = 26 [json_name = "pointType"];
+  int32 asdu_type_id = 27 [json_name = "asduTypeId"];
+  string alarm_type = 28 [json_name = "alarmType"];
+  string rule_code = 29 [json_name = "ruleCode"];
+  // 仅越限规则提供触发阈值。
+  optional double threshold = 30 [json_name = "threshold"];
 }
 
-// QuerySinglePointAlarmEventsRes 单点告警事件查询响应。
-message QuerySinglePointAlarmEventsRes {
+// QueryAlarmEventsRes 告警事件查询响应。
+message QueryAlarmEventsRes {
   // 当前页告警事件。
-  repeated SinglePointAlarmEvent events = 1 [json_name = "events"];
+  repeated AlarmEvent events = 1 [json_name = "events"];
   // 下一页游标，为空表示没有更多。
   string next_page_token = 2 [json_name = "nextPageToken"];
 }
 
-// QuerySinglePointAlarmCountStatsReq 单点告警计数统计请求。
+// QueryAlarmCountStatsReq 告警计数统计请求。
 //
-// 直接查询告警事件超表 iec_alarm_event_single_point（流内已过滤 cot=3 且
-// tag_business_type='alarm'），按时间粒度统计窗口内告警事件条数；
+// 按时间粒度汇总各规则告警发生次数。
 // 返回结构复用 CountSample，时间桶按 [start_time, end_time] 完整铺满（无数据桶 count=0）。
-message QuerySinglePointAlarmCountStatsReq {
+message QueryAlarmCountStatsReq {
   // 业务过滤范围；group_by=POINT 时 point_ids 必填且最多 200 个。
   Scope scope = 1 [json_name = "scope"];
   // 统计窗口起点，yyyy-MM-dd HH:mm:ss，必填。
@@ -1262,12 +1266,14 @@ message QuerySinglePointAlarmCountStatsReq {
   int32 granularity = 4 [json_name = "granularity"];
   // 分组维度原始编号：0 未指定（按 1 处理），1 整体汇总（NONE），2 按站点（STATION），3 按链路（LINK），4 按点位（POINT，需配合 scope.point_ids），5 按业务设备（DEVICE）。
   int32 group_by = 5 [json_name = "groupBy"];
-  // 告警值筛选：未传表示全部；true 仅动作/合（1），false 仅复归/分（0）。
-  optional bool ioa_value = 6 [json_name = "ioaValue"];
+  // 可选精确过滤，空值表示全部。
+  string alarm_type = 6 [json_name = "alarmType"];
+  string rule_code = 7 [json_name = "ruleCode"];
+  int32 point_type = 8 [json_name = "pointType"];
 }
 
-// QuerySinglePointAlarmCountStatsRes 单点告警计数统计响应。
-message QuerySinglePointAlarmCountStatsRes {
+// QueryAlarmCountStatsRes 告警计数统计响应。
+message QueryAlarmCountStatsRes {
   // 统计结果，时间桶完整铺满（无数据桶 count=0），按时间桶升序排列。
   repeated CountSample samples = 1 [json_name = "samples"];
 }

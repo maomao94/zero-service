@@ -3,7 +3,7 @@
 #
 # 前置: Docker >= 20.10.0
 # 说明:
-#   - 镜像 tdengine/tsdb:latest（社区版，3.3.7.0 起 tdengine/tdengine 更名为 tdengine/tsdb）
+#   - 镜像 tdengine/tsdb:3.4.5.0（社区版，3.3.7.0 起 tdengine/tdengine 更名为 tdengine/tsdb）
 #   - 数据持久化在 ./data（对应容器 /var/lib/taos），down 不丢数据
 #   - 日志持久化在 ./log（对应容器 /var/log/taos）
 #   - 默认宿主机端口 6030/6041；端口冲突时设置 TDENGINE_HOST_PORT / TDENGINE_REST_PORT
@@ -25,7 +25,7 @@
 
 services:
   tdengine:
-    image: tdengine/tsdb:latest  # Docker Hub 官方社区版镜像（本地已有则不重复拉取）
+    image: tdengine/tsdb:3.4.5.0  # Docker Hub 官方社区版镜像（本地已有则不重复拉取）
     container_name: tdengine
     hostname: tdengine
     ports:

@@ -3,8 +3,8 @@
 --   tdengine.sql          原始 12 张 IEC 104 超表 DDL
 --   tdengine_query.sql    业务只读查询
 --   tdengine_ops.sql      运维只读查询
---   tdengine_tsma.sql     原始超表上的 TSMA 物化聚合（与流结果表无依赖）
--- 验证环境：TDengine 3.4.4.2 社区版，库名 iec104。
+--   tdengine_tsma.sql     原始超表与告警事件超表上的 TSMA 物化聚合
+-- 验证环境：TDengine 3.4.5.0 社区版，库名 iec104。
 -- 命名约定：原始超表 iec_*；结果超表 iec_stat_*；流 iec_stream_*；TSMA iec_tsma_*。
 --
 -- 使用前必读：
@@ -14,15 +14,13 @@
 --   2. 时序序列维度 = 指纹版本子表，统计流按
 --      tag_station, tag_link_id, tag_point_id, tag_binding_hash 分区，
 --      结果超表 TAG 同步携带 tag_binding_hash。
---      单点告警流从 iec_single_point 写入独立告警事件超表 iec_alarm_event_single_point。
+--      全部告警规则共写 iec_alarm_event，要求 TDengine 3.4.5.0。
 --   3. 流定义不支持 ALTER STREAM；修改窗口、分组或聚合 SQL 必须 DROP STREAM 后重建。
 --      DROP STREAM 只删除流定义与任务，输出表和历史结果保留，需要重新生成时需同步清理输出表。
 --   4. 建议由 CREATE STREAM ... INTO <输出超表> 自动创建输出超表，本文件不预先建结果表；
---      TDengine 3.4.4.2 实测预建同名结果表时可能报 Out table cols type mismatch。
---   5. STREAM_OPTIONS(FILL_HISTORY_FIRST) 会把创建前的历史数据回填进结果表；
---      3.4.4.2 未提供 ARCHIVE SELECT / RECALCULATE STREAM，修改定义后需重新回填或按需重建。
---   6. 设备维度、业务类型筛选请在查询侧通过关系库 iec_device_point_mapping 汇总；
---      告警事件流按固定标签筛选 cot=3 AND tag_business_type='alarm'。
+--      告警流输出列顺序、类型及复合主键须保持一致。
+--   5. STREAM_OPTIONS(FILL_HISTORY_FIRST) 用于统计流回填，告警流只处理实时写入。
+--   6. 遥信、遥测的告警条件与传送原因见第 5 节。
 --
 -- 清理 / 修改参考（按需执行，均为会停流或丢历史结果的运维操作）：
 --   DROP STREAM IF EXISTS iec_stream_measured_float_1h;
@@ -30,11 +28,14 @@
 --   DROP STREAM IF EXISTS iec_stream_single_point_1h;
 --   DROP STREAM IF EXISTS iec_stream_double_point_1h;
 --   DROP STREAM IF EXISTS iec_stream_alarm_event_single_point;
+--   DROP STREAM IF EXISTS iec_stream_alarm_event_double_point_indeterminate;
+--   DROP STREAM IF EXISTS iec_stream_alarm_event_humidity_high;
+--   DROP STREAM IF EXISTS iec_stream_alarm_event_humidity_low;
 --   DROP STABLE IF EXISTS iec_stat_measured_float_hourly;
 --   DROP STABLE IF EXISTS iec_stat_integrated_totals_count_hourly;
 --   DROP STABLE IF EXISTS iec_stat_single_point_hourly;
 --   DROP STABLE IF EXISTS iec_stat_double_point_hourly;
---   DROP STABLE IF EXISTS iec_alarm_event_single_point;
+--   DROP STABLE IF EXISTS iec_alarm_event;
 -- 说明：DROP STREAM 不删除输出表；TSMA 直接建在原始超表上（见 tdengine_tsma.sql），
 --       与流结果超表无依赖关系。
 
@@ -132,24 +133,20 @@ CREATE STREAM IF NOT EXISTS iec_stream_double_point_1h
       AND ts < _twend;
 
 -- ===========================================================================
--- 5. 单点告警事件：告警点位 + 突发/自发（cot=3），单点 0/1 两个值都入库
--- ---------------------------------------------------------------------------
--- 所有 TAG 不可变，流可安全引用 tag_business_type / tag_device_id / tag_binding_hash。
--- cot=3 表示突发/自发（Spontaneous），单点两个值都写入告警事件超表：
---   ioa_value=true（1）表示告警动作/合，false（0）表示告警复归/分。
--- 输出超表 iec_alarm_event_single_point 保留绑定指纹 TAG，查询按指纹版本分页。
--- 输出列同时保留品质描述字原始值 qds 与解析后的品质位 ov/bl/sb/nt/iv，
--- 以及原始 body_raw（供查询层解析 qdsDesc 等派生字段，口径与原始单点超表一致）。
--- 修改输出列需 DROP STREAM 与 DROP STABLE 后重建（ALTER STREAM 不支持改列结构）。
--- ===========================================================================
+-- 5. 通用告警事件：同一绑定、同一规则每次开窗仅写一行。无效/非当前值不改变窗口。
+-- 同一子表按 (ts, rule_code) 唯一，ts 直接取原始记录的微秒时间。
+-- 创建本节全部告警流后，执行 tdengine_tsma.sql 第 7 节创建小时计数 TSMA。
+-- 遥信只允许突发开窗，总召正常值可关窗。双点 0 过渡态不改变窗口。
+-- humidity 按百分数绑定，首次总召越限按发现时间告警。不同限值需限定互斥点位范围。
+
 CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
-  COUNT_WINDOW(1)
+  EVENT_WINDOW(START WITH cot = 3 AND ioa_value = true END WITH ioa_value = false)
   FROM iec_single_point
   PARTITION BY tbname, tag_station, tag_link_id, tag_point_id, tag_binding_hash, tag_device_id, tag_business_type
-  STREAM_OPTIONS(PRE_FILTER(cot = 3 AND tag_business_type = 'alarm'))
-  INTO iec_alarm_event_single_point
-  OUTPUT_SUBTABLE(CONCAT('alarm_event_', tbname))
-  (ts, msg_id, trace_id, ioa_value, qds, ov, bl, sb, nt, iv, body_raw, cot)
+  STREAM_OPTIONS(PRE_FILTER(tag_business_type = 'alarm' AND cot IN (3, 20) AND iv = false AND nt = false) | EVENT_TYPE(WINDOW_OPEN))
+  INTO iec_alarm_event
+  OUTPUT_SUBTABLE(CONCAT('ae_', tag_point_id, '_', tag_binding_hash))
+  (ts, rule_code COMPOSITE KEY, msg_id, trace_id, point_type, asdu_type_id, cot, ioa_value, alarm_type, threshold, qds, ov, bl, sb, nt, iv, body_raw)
   TAGS (
     tag_station VARCHAR(64) AS tag_station,
     tag_link_id VARCHAR(64) AS tag_link_id,
@@ -159,8 +156,76 @@ CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
     tag_business_type VARCHAR(64) AS tag_business_type
   )
   AS
-    SELECT ts, msg_id, trace_id, ioa_value, qds, ov, bl, sb, nt, iv, body_raw, cot
-    FROM %%trows;
+    SELECT ts, CAST('single_point' AS VARCHAR(64)), msg_id, trace_id, point_type, asdu_type_id, cot, CAST(ioa_value AS DOUBLE),
+           CAST('signal' AS VARCHAR(32)), CAST(NULL AS DOUBLE),
+           qds, ov, bl, sb, nt, iv, body_raw
+    FROM %%tbname WHERE ts = _twstart;
+
+CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_double_point_indeterminate
+  EVENT_WINDOW(START WITH cot = 3 AND ioa_value = 3 END WITH ioa_value IN (1, 2))
+  FROM iec_double_point
+  PARTITION BY tbname, tag_station, tag_link_id, tag_point_id, tag_binding_hash, tag_device_id, tag_business_type
+  STREAM_OPTIONS(PRE_FILTER(tag_business_type = 'alarm' AND cot IN (3, 20) AND iv = false AND nt = false) | EVENT_TYPE(WINDOW_OPEN))
+  INTO iec_alarm_event
+  OUTPUT_SUBTABLE(CONCAT('ae_', tag_point_id, '_', tag_binding_hash))
+  (ts, rule_code COMPOSITE KEY, msg_id, trace_id, point_type, asdu_type_id, cot, ioa_value, alarm_type, threshold, qds, ov, bl, sb, nt, iv, body_raw)
+  TAGS (
+    tag_station VARCHAR(64) AS tag_station,
+    tag_link_id VARCHAR(64) AS tag_link_id,
+    tag_point_id VARCHAR(80) AS tag_point_id,
+    tag_binding_hash VARCHAR(64) AS tag_binding_hash,
+    tag_device_id VARCHAR(64) AS tag_device_id,
+    tag_business_type VARCHAR(64) AS tag_business_type
+  )
+  AS
+    SELECT ts, CAST('double_point_indeterminate' AS VARCHAR(64)), msg_id, trace_id, point_type, asdu_type_id, cot, CAST(ioa_value AS DOUBLE),
+           CAST('abnormal' AS VARCHAR(32)), CAST(NULL AS DOUBLE),
+           qds, ov, bl, sb, nt, iv, body_raw
+    FROM %%tbname WHERE ts = _twstart;
+
+CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_humidity_high
+  EVENT_WINDOW(START WITH ioa_value > 75 END WITH ioa_value <= 75)
+  FROM iec_measured_value_float
+  PARTITION BY tbname, tag_station, tag_link_id, tag_point_id, tag_binding_hash, tag_device_id, tag_business_type
+  STREAM_OPTIONS(PRE_FILTER(tag_business_type = 'humidity' AND cot IN (1, 2, 3, 20) AND iv = false AND nt = false) | EVENT_TYPE(WINDOW_OPEN))
+  INTO iec_alarm_event
+  OUTPUT_SUBTABLE(CONCAT('ae_', tag_point_id, '_', tag_binding_hash))
+  (ts, rule_code COMPOSITE KEY, msg_id, trace_id, point_type, asdu_type_id, cot, ioa_value, alarm_type, threshold, qds, ov, bl, sb, nt, iv, body_raw)
+  TAGS (
+    tag_station VARCHAR(64) AS tag_station,
+    tag_link_id VARCHAR(64) AS tag_link_id,
+    tag_point_id VARCHAR(80) AS tag_point_id,
+    tag_binding_hash VARCHAR(64) AS tag_binding_hash,
+    tag_device_id VARCHAR(64) AS tag_device_id,
+    tag_business_type VARCHAR(64) AS tag_business_type
+  )
+  AS
+    SELECT ts, CAST('humidity_high' AS VARCHAR(64)), msg_id, trace_id, point_type, asdu_type_id, cot, CAST(ioa_value AS DOUBLE),
+           CAST('high' AS VARCHAR(32)), CAST(75 AS DOUBLE),
+           qds, ov, bl, sb, nt, iv, body_raw
+    FROM %%tbname WHERE ts = _twstart;
+
+CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_humidity_low
+  EVENT_WINDOW(START WITH ioa_value < 10 END WITH ioa_value >= 10)
+  FROM iec_measured_value_float
+  PARTITION BY tbname, tag_station, tag_link_id, tag_point_id, tag_binding_hash, tag_device_id, tag_business_type
+  STREAM_OPTIONS(PRE_FILTER(tag_business_type = 'humidity' AND cot IN (1, 2, 3, 20) AND iv = false AND nt = false) | EVENT_TYPE(WINDOW_OPEN))
+  INTO iec_alarm_event
+  OUTPUT_SUBTABLE(CONCAT('ae_', tag_point_id, '_', tag_binding_hash))
+  (ts, rule_code COMPOSITE KEY, msg_id, trace_id, point_type, asdu_type_id, cot, ioa_value, alarm_type, threshold, qds, ov, bl, sb, nt, iv, body_raw)
+  TAGS (
+    tag_station VARCHAR(64) AS tag_station,
+    tag_link_id VARCHAR(64) AS tag_link_id,
+    tag_point_id VARCHAR(80) AS tag_point_id,
+    tag_binding_hash VARCHAR(64) AS tag_binding_hash,
+    tag_device_id VARCHAR(64) AS tag_device_id,
+    tag_business_type VARCHAR(64) AS tag_business_type
+  )
+  AS
+    SELECT ts, CAST('humidity_low' AS VARCHAR(64)), msg_id, trace_id, point_type, asdu_type_id, cot, CAST(ioa_value AS DOUBLE),
+           CAST('low' AS VARCHAR(32)), CAST(10 AS DOUBLE),
+           qds, ov, bl, sb, nt, iv, body_raw
+    FROM %%tbname WHERE ts = _twstart;
 
 -- ===========================================================================
 -- 6. 查询前检查（只读）
@@ -183,9 +248,9 @@ CREATE STREAM IF NOT EXISTS iec_stream_alarm_event_single_point
 -- SELECT COUNT(*) AS cnt FROM iec_stat_single_point_hourly;
 -- SELECT COUNT(*) AS cnt FROM iec_stat_double_point_hourly;
 --
--- 6.4 单点告警事件超表检查
+-- 6.4 告警事件超表检查
 -- SELECT ts, msg_id, trace_id, ioa_value, qds, cot, tag_station, tag_link_id, tag_point_id,
 --        tag_binding_hash, tag_device_id, tag_business_type
--- FROM iec_alarm_event_single_point
+-- FROM iec_alarm_event
 -- ORDER BY ts DESC
 -- LIMIT 20;

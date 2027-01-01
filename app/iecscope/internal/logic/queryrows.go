@@ -37,8 +37,8 @@ type changeRow struct {
 	PrevValue any `db:"prev_value"`
 }
 
-// singlePointAlarmEventRow QuerySinglePointAlarmEvents 查询结果。
-type singlePointAlarmEventRow struct {
+// alarmEventRow QueryAlarmEvents 查询结果。
+type alarmEventRow struct {
 	// TableName 子表名。
 	TableName string `db:"table_name"`
 	// PointID 点位全局唯一标识。
@@ -58,9 +58,13 @@ type singlePointAlarmEventRow struct {
 	// MsgID 原始消息 ID。
 	MsgID any `db:"msg_id"`
 	// TraceID 链路追踪 ID。
-	TraceID any `db:"trace_id"`
-	// IoaValue 告警值（BOOL）。
-	IoaValue any `db:"ioa_value"`
+	TraceID    any      `db:"trace_id"`
+	IoaValue   float64  `db:"ioa_value"`
+	PointType  int32    `db:"point_type"`
+	AsduTypeID int32    `db:"asdu_type_id"`
+	AlarmType  string   `db:"alarm_type"`
+	RuleCode   string   `db:"rule_code"`
+	Threshold  *float64 `db:"threshold"`
 	// Qds 品质描述字。
 	Qds any `db:"qds"`
 	// Ov 溢出标志。

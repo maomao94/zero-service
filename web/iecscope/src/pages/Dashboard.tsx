@@ -103,7 +103,7 @@ export function Dashboard({ settings, onNavigate, onError }: Props) {
     if (stationId) scope.stationId = stationId
     setAlarmLoading(true)
     try {
-      const res = await invoke<{ samples?: CountSample[] }>(settings, 'iecscope.querySinglePointAlarmCountStats', {
+      const res = await invoke<{ samples?: CountSample[] }>(settings, 'iecscope.queryAlarmCountStats', {
         scope,
         startTime: alarmStart,
         endTime: alarmEnd,

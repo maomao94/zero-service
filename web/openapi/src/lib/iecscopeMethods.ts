@@ -364,9 +364,9 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
   ),
   method(
     'iecscope-data',
-    'QuerySinglePointAlarmCountStats',
-    '单点告警计数统计',
-    '直接查询告警事件超表，按时间粒度统计窗口内单点告警事件条数，支持按场站/链路/设备/点位分组。',
+    'QueryAlarmCountStats',
+    '告警计数统计',
+    '直接查询告警事件超表，按时间粒度统计窗口内告警事件条数，支持按场站/链路/设备/点位分组。',
     {
       scope: { stationId: '330KV' },
       startTime: '2026-01-01 00:00:00',
@@ -380,14 +380,16 @@ export const IECSCOPE_METHODS: MethodDefinition[] = [
       field('endTime', 'string', '统计窗口终点，yyyy-MM-dd HH:mm:ss', true),
       field('granularity', 'int32', '时间粒度编号：1 小时、2 天、3 月、4 年，按 Asia/Shanghai 对齐', true),
       field('groupBy', 'int32', GROUP_BY_NOTE),
-      field('ioaValue', 'bool', '告警值筛选：不传=全部，true=动作/合（1），false=复归/分（0）'),
+      field('alarmType', 'string', '告警类型：signal、abnormal、high、low'),
+      field('ruleCode', 'string', '规则编码'),
+      field('pointType', 'int32', '原始点位类型'),
     ],
     [
       field('samples', 'CountSample[]', '告警事件计数时间桶，无数据桶 count=0，按时间升序'),
       field('samples[].bucket', 'string', '时间桶标签'),
       field('samples[].count', 'int64', '告警事件条数'),
     ],
-    ['固定查询告警事件超表 iec_alarm_event_single_point（cot=3 且业务类型 alarm）；groupBy=POINT 时 scope.pointIds 必填且最多 200 个。'],
+    ['仅统计告警发生次数；groupBy=POINT 时 scope.pointIds 必填且最多 200 个。'],
   ),
 
   // ---------------- 统计 ----------------

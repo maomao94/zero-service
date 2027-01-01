@@ -16,7 +16,7 @@
 # 重新初始化（危险操作，脚本不代做）: stop 后手动 rm -rf data log，再执行本脚本
 #
 # 说明:
-#   - 镜像 tdengine/tsdb:latest（社区版，3.3.7.0 起 tdengine/tdengine 更名为 tdengine/tsdb）
+#   - 镜像 tdengine/tsdb:3.4.5.0（社区版，3.3.7.0 起 tdengine/tdengine 更名为 tdengine/tsdb）
 #   - 默认宿主机端口 6030/6041；端口冲突时设置 TDENGINE_HOST_PORT / TDENGINE_REST_PORT
 #   - 默认账号 root/taosdata，生产环境务必通过 TDENGINE_ROOT_PASSWORD 修改
 #   - REST 接口: curl -u root:taosdata -d "show databases" localhost:6041/rest/sql
